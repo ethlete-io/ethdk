@@ -2,6 +2,8 @@ import { computed, inject, InjectionToken, Pipe, PipeTransform, Signal, signal }
 import { FreePart, freePartOf } from '../app/free-section.component';
 import { PartRecord } from '../app/studio-bridge';
 
+export { injectStudioData, injectStudioFrame } from './design-data';
+
 /** The product's part records a design component's `studioPart` pipe reads, provided by the canvas site that mounts it. */
 export const STUDIO_PARTS = new InjectionToken<Signal<readonly PartRecord[]>>('STUDIO_PARTS');
 

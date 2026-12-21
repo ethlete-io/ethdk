@@ -110,7 +110,8 @@ const componentClassOf = (source, declarations, className) => {
 };
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
-const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components', DESIGN_MODULE]);
+const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
+const STUDIO_PART_IMPORT = `import { StudioPartPipe } from '${DESIGN_MODULE}';`;
 
 /** The import statements of `source` above its class that the scaffold does not write itself, in order. */
 export const keptImportsOf = (source, className) => {
@@ -120,7 +121,8 @@ export const keptImportsOf = (source, className) => {
 
   return [...head.matchAll(IMPORT_STATEMENT)]
     .filter((match) => !GENERATED_SOURCES.has(match[2]))
-    .map((match) => match[0].trim());
+    .map((match) => match[0].trim())
+    .filter((statement) => statement !== STUDIO_PART_IMPORT);
 };
 
 const classTailOf = (source, className) => {
@@ -151,7 +153,7 @@ export function designSourceOf({
   return [
     `import { ${['Component', ...core].join(', ')} } from '@angular/core';`,
     ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
-    ...(studioParts ? [`import { StudioPartPipe } from '${DESIGN_MODULE}';`] : []),
+    ...(studioParts ? [STUDIO_PART_IMPORT] : []),
     ...keptImportsOf(source, className),
     '',
     '@Component({',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -35,6 +35,16 @@ const productOf = async (dir) => {
   await rename(join(design, name), join(design, 'produkt-a'));
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: { 'produkt-a': entry } }, null, 2));
   await writeFile(join(design, 'produkt-a', 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+  const data = join(design, 'produkt-a', 'data');
+  await mkdir(data, { recursive: true });
+  await writeFile(
+    join(data, 'titel.json'),
+    JSON.stringify({
+      name: 'Titel',
+      fields: { titel: 'Titel' },
+      rows: [{ titel: 'Erster Titel' }, { titel: 'Zweiter Titel' }, { titel: 'Dritter Titel' }],
+    }),
+  );
   const start = join(design, 'produkt-a', 'pages', 'start');
   await rm(start, { recursive: true, force: true });
   await cp(round, join(start, 'layouts-round-1'), { recursive: true });
@@ -234,6 +244,87 @@ test(
     if (framesShot) await shotOf(framesShot, 'r1:variante-a:desktop', 'r1:variante-a:phone');
     const freeShot = process.env['STUDIO_V3_FREE_VARIANT_SHOT'];
     if (freeShot) await shotOf(freeShot, 'r1:variante-c:desktop', 'r1:variante-c:phone');
+
+    const dataFrames = ['r1:variante-a:desktop', 'r1:variante-a:phone'];
+    await writeFile(
+      variantFile('page.component.ts'),
+      (await readFile(variantFile('page.component.ts'), 'utf8'))
+        .replace(
+          '\n\n@Component',
+          "\nimport { injectStudioData, injectStudioFrame } from 'studio:design';\n\n@Component",
+        )
+        .replace(
+          "protected readonly label = 'Etikett 1';",
+          `protected readonly label = 'Etikett 1';
+  protected readonly data = injectStudioData();
+  protected readonly frame = injectStudioFrame();`,
+        ),
+    );
+    const dataImport = await waitFor(async () => {
+      const failures = await root.locator('[data-design-error^="r1:variante-a:"]').allTextContents();
+      if (failures.length) return { failures };
+      const mounted = await root
+        .locator(`${host(dataFrames[0])} > *`)
+        .evaluate((element) => typeof window.ng.getComponent(element).data === 'function', undefined, { timeout: 500 });
+
+      return mounted ? { failures: [] } : null;
+    }, 'the variant imports the data and frame helpers');
+    assert.deepEqual(dataImport.failures, []);
+    await writeFile(
+      variantFile('page.component.html'),
+      (await readFile(variantFile('page.component.html'), 'utf8')).replace(
+        '<div class="hoehe"></div>',
+        `<p class="geraet">{{ frame.device() }} · {{ frame.width() }} px</p>
+        <ul>
+          @for (r of data().titel; track $index) { <li class="zeile">{{ r.titel }}</li> }
+        </ul>
+        <div class="hoehe"></div>`,
+      ),
+    );
+    const rowsOf = () => Promise.all(dataFrames.map((id) => root.locator(`${host(id)} .zeile`).allTextContents()));
+    await waitFor(
+      async () => (await rowsOf()).every((rows) => rows.length === 3),
+      'injected rows paint in both frames',
+      30_000,
+    );
+    const initialRows = ['Erster Titel', 'Zweiter Titel', 'Dritter Titel'];
+    assert.deepEqual(await rowsOf(), [initialRows, initialRows]);
+    assert.deepEqual(await Promise.all(dataFrames.map((id) => text(id, '.geraet'))), [
+      'desktop · 1280 px',
+      'phone · 390 px',
+    ]);
+    const mounted = await Promise.all(dataFrames.map((id) => root.locator(`${host(id)} > *`).elementHandle()));
+    const nextRows = ['Neuer Titel', 'Zweiter Titel'];
+    await page.evaluate((titles) => {
+      const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+
+      return window.studioV3.setDataRows({
+        key: shell.chat().key,
+        productId: 'produkt-a',
+        id: 'titel',
+        rows: titles.map((titel) => ({ titel })),
+      });
+    }, nextRows);
+    await waitFor(
+      async () => (await rowsOf()).every((rows) => rows.length === 2),
+      'a data edit reaches both frames',
+      30_000,
+    );
+    assert.deepEqual(await rowsOf(), [nextRows, nextRows]);
+    for (const [index, id] of dataFrames.entries()) {
+      assert.equal(
+        await root.locator(`${host(id)} > *`).evaluate((element, before) => element === before, mounted[index]),
+        true,
+        `the data edit keeps the component mounted (${id})`,
+      );
+    }
+    const dataShot = process.env['STUDIO_V3_DESIGN_DATA_SHOT'];
+    if (dataShot) {
+      const viewport = page.viewportSize();
+      await shotOf(dataShot, ...dataFrames);
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).fit('all'));
+    }
 
     await rm(join(roundDir, 'variante-fehler.json'));
     await rm(join(roundDir, 'variante-fehler'), { recursive: true });

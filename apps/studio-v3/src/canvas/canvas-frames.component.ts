@@ -123,6 +123,9 @@ const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [s
                 [page]="frame.page ?? null"
                 [marked]="frame.marked"
                 [parts]="frame.parts ?? content().parts"
+                [dataSets]="content().dataSets"
+                [device]="frame.device ?? 'desktop'"
+                [width]="frame.w"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
               />

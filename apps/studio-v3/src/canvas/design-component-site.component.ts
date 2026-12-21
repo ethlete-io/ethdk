@@ -21,10 +21,19 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animationFrames, catchError, defer, map, of, skip, Subject, switchMap, take, tap } from 'rxjs';
 import { injectRenderer } from '@ethlete/core';
-import { observeBorderBoxes } from '../app/canvas-layout';
+import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
 import { designHostStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
-import { Direction, Pairing, PaletteColors, PartRecord, SpacingScale, StartPage } from '../app/studio-bridge';
+import {
+  Direction,
+  Pairing,
+  PaletteColors,
+  PartRecord,
+  ProductDataSet,
+  SpacingScale,
+  StartPage,
+} from '../app/studio-bridge';
+import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { injectDesignFrames } from './design-frames';
 import { freeSectionDomOf, holdFreePageNavigation, renderedSectionAt } from './free-section-dom';
 import { STUDIO_PARTS } from './studio-design';
@@ -98,7 +107,13 @@ export class DesignComponentSiteComponent {
   public page = input<StartPage | null>(null);
   public marked = input<string | null>(null);
   public parts = input<readonly PartRecord[]>([]);
+  public dataSets = input<readonly ProductDataSet[]>([]);
+  public device = input.required<FrameDevice>();
+  public width = input.required<number>();
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
+  private data = computed<StudioData>(() =>
+    Object.assign(Object.create(null), Object.fromEntries(this.dataSets().map(({ id, rows }) => [id, rows]))),
+  );
   protected hostStyle = computed(() =>
     designHostStyleOf(this.direction(), {
       palette: this.palette(),
@@ -253,6 +268,8 @@ export class DesignComponentSiteComponent {
       providers: [
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_PARTS, useValue: this.parts },
+        { provide: STUDIO_DATA, useValue: this.data },
+        { provide: STUDIO_FRAME, useValue: { device: this.device, width: this.width } },
       ],
       parent: this.injector,
     });
