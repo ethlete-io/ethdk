@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
 import { codexAgentOf } from './codex-json.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
+import { freePageCatalogOf } from './free-page-parts-prompt.mjs';
 import { PROMPT_BLOCKS } from './prompt-block-registry.mjs';
 import { SDK_PROMPT } from './sdk-rules.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -15,10 +16,10 @@ const UNKNOWN_SESSION = /no conversation found/i;
 
 const SECTION_FORMAT = /### Section format\n[\s\S]*?(?=### Changes to the page)/u;
 
-/** The agent's system prompt: `agent-prompt.md` with every block marker filled, plus the SDK rules when `sdkBase`. A `freePage` prompt leaves out the section format rules. */
+/** The agent's system prompt: `agent-prompt.md` with every block marker filled, plus the SDK rules when `sdkBase`. A `freePage` prompt swaps the section format rules for the short SDK part catalog. */
 export const instructionsOf = (sdkBase, { freePage = false } = {}) => {
   const source = readFileSync(PROMPT_PATH, 'utf8');
-  const text = freePage ? source.replace(SECTION_FORMAT, '') : source;
+  const text = freePage ? source.replace(SECTION_FORMAT, () => `${freePageCatalogOf()}\n\n`) : source;
   const blocks = Object.fromEntries(
     Object.entries(PROMPT_BLOCKS).filter(([name]) => text.includes(`<!-- block:${name} -->`)),
   );

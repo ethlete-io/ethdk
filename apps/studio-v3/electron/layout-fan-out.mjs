@@ -97,16 +97,16 @@ export const workerPromptOf = (variant, brief, folder, request = null) => {
 ${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}
 The other variants of this round follow these directions; make your page clearly different from what they would draw:
 ${siblings}
-Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Read \`assets/images.json\`, \`foundations/\` and \`data/\` as you need them.
+Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Decide the phone (390 px) explicitly, not as the desktop page squeezed: its navigation (a bottom bar for a few peer destinations, a compact trigger for a longer list), its first screen, and any secondary content to reorder or trim. Read \`assets/images.json\`, \`foundations/\` and \`data/\` as you need them.
 Write the page as described in „Start page“ into exactly two files with Write and Edit: \`${dir}/${variant.id}.html\` and \`${dir}/${variant.id}.css\`. Write no other file; Studio writes \`${dir}/${variant.id}.json\` itself. When both files stand, end the turn with one short sentence.`;
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
 
 const SHOT_JUDGEMENT =
-  'Lies beide Bilder und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
+  'Lies beide Bilder und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Auf dem Handy: Findet jemand jedes Hauptziel und erreicht die Hauptaktion einhändig? Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
 
-const repairPromptOf = (lines, { shots = [], files }) => {
+export const repairPromptOf = (lines, { shots = [], files }) => {
   const findings = lines.length
     ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
     : '';
