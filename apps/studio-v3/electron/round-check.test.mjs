@@ -1,5 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
@@ -154,4 +155,37 @@ test('a further page layout round names a part without a parts.json entry and a 
     dataSets: [{ id: 'news', fields: { title: 'Titel' }, rows: [] }],
   };
   assert.deepEqual(roundFindingsOf({ state: written, knownEtVars: null }), []);
+});
+
+test('a free layout variant whose phone bar drifts from its desktop nav gets a nav-twin finding naming its file', () => {
+  const html = readFileSync(new URL('./fixtures/b1989-per-breakpoint/page.html', import.meta.url), 'utf8');
+  const free = (id, markup) => ({
+    id,
+    name: `Var ${id}`,
+    why: 'w',
+    recommended: id === 'a',
+    page: { free: { html: markup, css: '' }, sections: [{ id: 'kopfzeile', name: 'Kopfzeile' }] },
+  });
+  const state = {
+    base: 'sdk',
+    pageId: 'start',
+    page: null,
+    layoutRounds: [
+      {
+        number: 1,
+        files: 2,
+        variants: [free('a', html), free('b', html.replace('<span>Themen</span>', '<span>Ideen</span>'))],
+      },
+    ],
+    sectionRounds: [],
+  };
+  const findings = roundFindingsOf({ state, knownEtVars: null });
+  assert.deepEqual(
+    findings.map(({ rule, round, variant }) => [rule, round, variant]),
+    [['nav-twin', 'layout:1', 'Var b']],
+  );
+  assert.match(
+    findings[0].text,
+    /^pages\/start\/layouts-round-1\/b\.html, Variante „Var b“: .*nur Desktop „Themen“; nur Mobil „Ideen“/u,
+  );
 });

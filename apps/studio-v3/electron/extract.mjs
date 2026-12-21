@@ -19,6 +19,7 @@ import {
   usesOf,
 } from './composed-page.mjs';
 import { extractPromptOf, extractRepairPromptOf } from './extract-prompt.mjs';
+import { navTwinFindingsOf } from './markup-rules.mjs';
 import { repeatGroupsOf, sameBuild, tooSmall } from './repeats.mjs';
 import { freePageOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 
@@ -328,6 +329,7 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
       }
     }
   }
+  for (const { agentText } of navTwinFindingsOf(document.body.innerHTML)) lines.push(agentText);
 
   return lines;
 }

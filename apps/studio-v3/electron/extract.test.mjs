@@ -198,3 +198,33 @@ test('a split element keeps the device its section is declared for in its json',
   assert.deepEqual(await metaOf('leiste'), { name: 'Leiste', page: 'start', only: 'phone' });
   assert.deepEqual(await metaOf('kopfzeile'), { name: 'Kopfzeile', page: 'start' });
 });
+
+test('a split keeps the phone bar and the desktop nav at the same destinations', () => {
+  const nav = (only, labels) =>
+    `<nav class="n-${only}" data-only="${only}">${labels.map((label) => `<a class="l" href="#">${label}</a>`).join('')}</nav>`;
+  const lift = {
+    id: 'navi',
+    props: {},
+    css: '',
+    html: nav('phone', ['Start', 'Katalog', 'Merkliste']),
+  };
+  const parts = (html) => ({
+    shell: '<studio-use part="kopf"></studio-use><studio-use part="leiste"></studio-use>',
+    elements: [
+      {
+        id: 'kopf',
+        html: `<header data-section="kopf">${nav('desktop', ['Start', 'Katalog', 'Merkliste'])}</header>`,
+        css: '',
+      },
+      { id: 'leiste', html: '<div data-section="leiste"><studio-use part="navi"></studio-use></div>', css: '' },
+    ],
+    components: [{ ...lift, html }],
+  });
+  const groups = [{ id: 'w1', places: [{ section: 'leiste', path: [0] }], html: '' }];
+
+  assert.deepEqual(componentFindingsOf({ groups, ...parts(lift.html) }), []);
+  assert.match(
+    componentFindingsOf({ groups, ...parts(lift.html.replace('Katalog', 'Alles')) }).join('\n'),
+    /„kopf“ › nav\.n-desktop \(nur Desktop\) und „leiste“ › nav\.n-phone \(nur Mobil\).*nur Desktop „Katalog“; nur Mobil „Alles“/u,
+  );
+});

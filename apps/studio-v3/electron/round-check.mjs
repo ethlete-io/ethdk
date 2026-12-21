@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { dataSetsOf } from './data-sets.mjs';
-import { knownEtVarsOf, markupFindingsOf } from './markup-rules.mjs';
+import { knownEtVarsOf, markupFindingsOf, navTwinFindingsOf } from './markup-rules.mjs';
 import { pageFilesOf, pageIconsOf, pageRoleErrorsOf, partRefsOf, START_PAGE_ID } from './page.mjs';
 import { missingPartErrorsOf } from './product-state.mjs';
 
@@ -66,6 +66,7 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
   const checked = [];
   const iconChecked = [];
+  const twinChecked = [];
   const roundFindings = [];
   if (!state.page) {
     for (const round of state.layoutRounds ?? []) {
@@ -86,6 +87,7 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
       }
       for (const variant of round.variants) {
         iconChecked.push({ tag, file: `${dir}/${variant.id}.${variant.page.free ? 'html' : 'json'}`, variant });
+        if (variant.page.free) twinChecked.push({ tag, file: `${dir}/${variant.id}.html`, variant });
       }
       if (pageId === START_PAGE_ID) continue;
       for (const variant of round.variants) {
@@ -157,6 +159,15 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
           text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
         }),
       ),
+    ),
+    ...twinChecked.flatMap(({ tag, file, variant }) =>
+      navTwinFindingsOf(variant.page.free.html).map((finding) => ({
+        rule: finding.rule,
+        key: `round:${file}:${variant.id}:${finding.key}`,
+        round: tag,
+        variant: variant.name,
+        text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
+      })),
     ),
     ...(knownIcons
       ? iconChecked.flatMap(({ tag, file, variant, page = variant.page }) =>

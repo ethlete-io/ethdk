@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { navTwinFindingsOf } from './markup-rules.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 
@@ -35,6 +36,22 @@ const PAGE_CSS = `body { margin: 0; background: #10131a; color: #eef2f8; font-fa
 .kopf { display: flex; align-items: center; gap: 12px; padding: 16px 24px; }
 .marke { margin-right: auto; font-size: 20px; }
 .inhalt { padding: 24px; min-height: 480px; }`;
+
+const TWIN_HTML = `<header data-section="kopf" class="kopf">
+<nav class="haupt" data-only="desktop"><a class="link" href="/start">Start</a><a class="link" href="/kader">Kader</a><a class="link" href="/tickets">Tickets</a></nav>
+<studio-part ref="navi" data-only="phone"><studio-icon name="menu"></studio-icon>Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part>
+</header>`;
+
+test('a phone-only navigation sheet trigger is the twin of the desktop nav: same links pass, a renamed link is named', () => {
+  assert.deepEqual(navTwinFindingsOf(TWIN_HTML), []);
+  const found = navTwinFindingsOf(TWIN_HTML.replace('/kader">Kader</a></li>', '/kader">Mannschaft</a></li>'));
+  assert.equal(found.length, 1);
+  assert.match(
+    found[0].agentText,
+    /„kopf“ › nav\.haupt \(nur Desktop\) und „kopf“ › studio-part ref="navi" \(nur Mobil\)/u,
+  );
+  assert.match(found[0].agentText, /nur Desktop „Kader“; nur Mobil „Mannschaft“/u);
+});
 
 const freePageOf = async (product) => {
   const start = join(product, 'pages/start');
