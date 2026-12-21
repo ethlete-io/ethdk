@@ -300,6 +300,9 @@ test(
           'protected readonly count = signal(0);',
           `protected readonly count = signal(0);
   public constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      throw new Error('onDestroy wirft');
+    });
     inject(DestroyRef).onDestroy(() => ((window as any).destroyedClean = true));
   }
   public ngOnDestroy() {
@@ -321,6 +324,11 @@ test(
       true,
       'a throwing ngOnDestroy does not skip the rest of the frame cleanup',
     );
+    assert.equal(
+      await root.locator('[data-design-error="r1:variante-b:desktop"]').count(),
+      0,
+      'a throwing DestroyRef callback does not block the replacement mount',
+    );
 
     await root.locator(host('r1:variante-a:desktop')).dispatchEvent('pointerdown');
     await root.evaluate(
@@ -337,6 +345,26 @@ test(
       await root.locator('[data-design-error="r1:variante-a:phone"]').count(),
       0,
       'the other device frame of the same folder stays clean',
+    );
+
+    const helperFile = join(roundDir, 'shared.ts');
+    await writeFile(helperFile, "export const HILFE = 'Hilfe 0';\n");
+    await editVariant(
+      'variante-b',
+      (ts) => `import { HILFE } from '../shared';\n${ts.replace(/'Etikett \d'/u, 'HILFE')}`,
+      async () => (await text('r1:variante-b:desktop', '.etikett')).trim() === 'Hilfe 0',
+      'a variant importing a helper outside its folder mounts',
+    );
+    await writeFile(helperFile, "export const HILFE = 'Hilfe 1';\n");
+    await waitFor(
+      async () => (await text('r1:variante-b:desktop', '.etikett')).trim() === 'Hilfe 1',
+      'a helper outside the variant folder reaches the frames that import it',
+      30_000,
+    );
+    assert.equal(
+      (await text('r1:variante-b:phone', '.etikett')).trim(),
+      'Hilfe 1',
+      'every frame of the importing variant takes the new helper',
     );
 
     await editVariant(

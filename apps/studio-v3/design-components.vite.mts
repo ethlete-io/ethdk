@@ -1,8 +1,10 @@
 import { resolve } from 'node:path';
 import { atRule, parse, type Root } from 'postcss';
+import { designImportersOf } from './design-importers.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
+import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
 import type { Plugin, PluginOption, ViteDevServer } from 'vite';
 
 const DESIGN_DIR = '/.ethlete/design/';
@@ -35,7 +37,7 @@ export function designStyles() {
       const product = productDirOf(file);
       const css = designCssOf(root.toString(), {
         devices: DESIGN_DEVICES,
-        assetUrlOf: (path) => `/@fs${product}/${path}`,
+        assetUrlOf: (path) => fsUrlOf(`${product}/${path}`),
       });
       root.removeAll();
       root.append(parse(css, { from: file }).nodes);
@@ -141,8 +143,13 @@ export function designComponents(): Plugin {
       handler({ file, modules, timestamp }) {
         if (this.environment.name !== 'client' || !isDesignSource(file)) return;
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
+        const importers = [...designImportersOf(changed, isDesignSource)];
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
-        this.environment.hot.send({ type: 'custom', event: 'studio:design-changed', data: { file, at: Date.now() } });
+        this.environment.hot.send({
+          type: 'custom',
+          event: 'studio:design-changed',
+          data: { file, at: Date.now(), importers },
+        });
 
         return [];
       },

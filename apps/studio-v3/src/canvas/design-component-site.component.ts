@@ -35,6 +35,8 @@ const componentOf = (module: Record<string, unknown>) => {
 
 const GUARDED = new WeakSet<object>();
 
+type OnDestroy = DestroyRef['onDestroy'];
+
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
 
 const firstLineOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
@@ -58,6 +60,7 @@ export class DesignComponentSiteComponent {
 
   private injector = inject(Injector);
   private frames = injectDesignFrames();
+  private destroyRef = inject(DestroyRef);
   public file = input.required<string>();
   public frameId = input.required<string>();
   public direction = input.required<Direction>();
@@ -101,12 +104,13 @@ export class DesignComponentSiteComponent {
       )
       .subscribe();
     const unregister = this.frames.register({
+      file: () => this.file(),
       folder: () => folderOf(this.file()),
       contains: (node) => this.host().nativeElement.contains(node),
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
       remount: () => this.mounts$.next(this.frames.moduleUrlOf(this.file())),
     });
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       unregister();
       this.unmount();
     });
@@ -126,7 +130,34 @@ export class DesignComponentSiteComponent {
     const ref = this.ref;
     this.ref = null;
     this.appRef.detachView(ref.hostView);
-    ref.destroy();
+    try {
+      ref.destroy();
+    } catch (error) {
+      console.error(error);
+    }
+    ref.location.nativeElement.remove();
+  }
+
+  private withGuardedDestroyCallbacks<T>(create: () => T) {
+    const prototype = Object.getPrototypeOf(this.destroyRef) as { onDestroy: OnDestroy };
+    const original = prototype.onDestroy;
+    const { guarded } = {
+      guarded(this: DestroyRef, callback: () => void) {
+        return original.call(this, () => {
+          try {
+            callback();
+          } catch (error) {
+            console.error(error);
+          }
+        });
+      },
+    };
+    prototype.onDestroy = guarded;
+    try {
+      return create();
+    } finally {
+      prototype.onDestroy = original;
+    }
   }
 
   private guardDestroy(type: Type<unknown>) {
@@ -156,7 +187,9 @@ export class DesignComponentSiteComponent {
       ],
       parent: this.injector,
     });
-    const ref = createComponent(type, { environmentInjector: this.environment, elementInjector });
+    const ref = this.withGuardedDestroyCallbacks(() =>
+      createComponent(type, { environmentInjector: this.environment, elementInjector }),
+    );
     this.ref = ref;
     this.host().nativeElement.replaceChildren(ref.location.nativeElement as Node);
     ref.changeDetectorRef.detectChanges();

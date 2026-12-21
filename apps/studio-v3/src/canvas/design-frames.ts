@@ -2,9 +2,11 @@
 import { DOCUMENT, ErrorHandler, inject, Provider } from '@angular/core';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { fromEvent, merge, tap } from 'rxjs';
+import { moduleUrlOf } from './design-frame-urls.ts';
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
 export type DesignFrame = {
+  file: () => string;
   folder: () => string;
   contains: (node: Node) => boolean;
   fail: (error: unknown, inChangeDetection: boolean) => void;
@@ -22,10 +24,16 @@ class DesignFrames {
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
 
   public constructor() {
-    import.meta.hot?.on('studio:design-changed', ({ file, at }: { file: string; at: number }) => {
-      this.changes.set(file, at);
-      for (const frame of this.frames) if (file.startsWith(frame.folder())) frame.remount(at);
-    });
+    import.meta.hot?.on(
+      'studio:design-changed',
+      ({ file, at, importers }: { file: string; at: number; importers: string[] }) => {
+        const changed = [file, ...importers];
+        for (const path of changed) this.changes.set(path, at);
+        for (const frame of this.frames) {
+          if (changed.some((path) => path === frame.file() || path.startsWith(frame.folder()))) frame.remount(at);
+        }
+      },
+    );
     const document = inject(DOCUMENT);
     const win = document.defaultView;
     if (!win) return;
@@ -53,13 +61,15 @@ class DesignFrames {
     ).subscribe();
   }
 
-  /** The import URL of a design component file, stamped with the newest change in its folder so a module loaded before that change is not reused. */
+  /** The import URL of a design component file, stamped with the newest change to it, its folder or a helper it imports. */
   public moduleUrlOf(file: string) {
     const folder = file.slice(0, file.lastIndexOf('/') + 1);
     let at = 0;
-    for (const [changed, time] of this.changes) if (changed.startsWith(folder)) at = Math.max(at, time);
+    for (const [changed, time] of this.changes) {
+      if (changed === file || changed.startsWith(folder)) at = Math.max(at, time);
+    }
 
-    return at ? `/@fs${file}?t=${at}` : `/@fs${file}`;
+    return moduleUrlOf(file, at);
   }
 
   public register(frame: DesignFrame) {
