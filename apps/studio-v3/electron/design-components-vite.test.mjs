@@ -175,6 +175,31 @@ test('the design Tailwind entry scans the open project even when it compiled bef
   }
 });
 
+test('replacing the only utility of a design template drops the rule it generated', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-tw-replace-'));
+  try {
+    const folder = join(dir, '.ethlete', 'design', 'p');
+    await mkdir(folder, { recursive: true });
+    const file = join(folder, 'x.html');
+    await writeFile(file, '<div class="mt-[37px]"></div>');
+    switchTo(dir);
+    assert.match(await compile(await transformed()), /mt-\\\[37px\\\]/u);
+    await writeFile(file, '<div class="mt-[41px]"></div>');
+    const environment = {
+      name: 'client',
+      config: { root: '/studio' },
+      moduleGraph: { getModulesByFile: () => undefined, invalidateModule: () => undefined },
+      hot: { send: () => undefined },
+    };
+    designComponents().hotUpdate.handler.call({ environment }, { file, modules: [], timestamp: 1, type: 'update' });
+    const css = await compile(await transformed());
+    assert.match(css, /mt-\\\[41px\\\]/u);
+    assert.doesNotMatch(css, /37px/u, 'the removed utility is gone');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('the design Tailwind entry scans JS, TS, JSX and TSX design helpers', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-tw-helpers-'));
   try {

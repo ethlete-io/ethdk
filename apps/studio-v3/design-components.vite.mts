@@ -114,7 +114,9 @@ export function designStyles() {
   };
 }
 
-/** Gives the design Tailwind entry the open project's design folder as its `@source`, in the css text itself: Tailwind reuses its compiler and scanner while the input css is unchanged. */
+let designSourceRevision = 0;
+
+/** Gives the design Tailwind entry the open project's design folder as its `@source`, in the css text itself: Tailwind reuses its compiler and scanner, and so keeps removed utilities, while the input css is unchanged: a revision comment changes it after each design file change. */
 export function designTailwindSources(): Plugin {
   return {
     name: 'studio-design-tailwind-sources',
@@ -122,7 +124,7 @@ export function designTailwindSources(): Plugin {
     transform(code, id) {
       if (!isTailwindEntry(id.split('?')[0]) || !designRoot) return;
 
-      return `${code}\n@source ${JSON.stringify(`${designRoot}/**/*.{html,ts,mts,cts,tsx,js,mjs,cjs,jsx}`)};\n`;
+      return `${code}\n@source ${JSON.stringify(`${designRoot}/**/*.{html,ts,mts,cts,tsx,js,mjs,cjs,jsx}`)};\n/* design sources ${designSourceRevision} */\n`;
     },
   };
 }
@@ -272,6 +274,7 @@ export function designComponents(): Plugin {
       handler({ file, modules, timestamp, type, server }) {
         if (this.environment.name !== 'client') return;
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
+        if (template) designSourceRevision += 1;
         if (template && (type !== 'update' || isDesignModule(file))) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
           if (type === 'create') {
