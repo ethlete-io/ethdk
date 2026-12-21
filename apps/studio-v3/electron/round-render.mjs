@@ -36,6 +36,8 @@ const KIND_TEXT = {
   squeezed: ({ numbers }) =>
     `schmaler als sein Inhalt (${numbers.width} px breit, Inhalt braucht ${numbers.contentWidth} px)`,
   covered: ({ numbers }) => `feste Fläche (${numbers.top}–${numbers.bottom} px) liegt über Inhalt`,
+  'end-covered': ({ numbers }) =>
+    `feste Leiste unten (${numbers.height} px hoch) verdeckt das Seitenende, der letzte Inhalt rollt nie unter ihr hervor: gib dem Seitenende mindestens ${numbers.space} px Abstand`,
   'broken-image': () => 'Bild fehlt oder lädt nicht (nimm einen Pfad aus `assets/images.json`)',
 };
 
@@ -59,7 +61,7 @@ const withTimeout = (promise, ms, what) => {
   ]).finally(() => clearTimeout(timer));
 };
 
-/** One hidden offscreen canvas window of a fixed size, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also writes a PNG of each frame there and returns them as `shots`. `renderBitmaps` returns each frame's `shots` as one raw BGRA `bitmap` of the whole frame instead. Frames larger than the window, or outside it, are captured in window-sized tiles. */
+/** One hidden offscreen canvas window of a fixed size, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also renders the phone's first screen at device height (`screen: true`) and writes a PNG of each frame there, returned as `shots`. `renderBitmaps` returns each frame's `shots` as one raw BGRA `bitmap` of the whole frame instead. Frames larger than the window, or outside it, are captured in window-sized tiles. */
 export function roundRenderOf({
   BrowserWindow,
   nativeImage,
@@ -224,7 +226,7 @@ export function roundRenderOf({
 
   const shotsOf = async (frames, keep, job, { whole = false } = {}) => {
     const shots = [];
-    for (const { device, box } of frames) {
+    for (const { device, box, screen = false } of frames) {
       if (!box || box.width < 1 || box.height < 1) continue;
       const x = Math.max(0, Math.round(box.x));
       const y = Math.max(0, Math.round(box.y));
@@ -235,7 +237,15 @@ export function roundRenderOf({
       if (!shot) continue;
       owned(job);
       shots.push(
-        whole ? { device, ...shot } : { device, width: shot.width, height: shot.height, ...(await keep(device, shot)) },
+        whole
+          ? { device, ...shot }
+          : {
+              device,
+              ...(screen ? { screen } : {}),
+              width: shot.width,
+              height: shot.height,
+              ...(await keep(screen ? `${device}-screen` : device, shot)),
+            },
       );
     }
 
@@ -288,7 +298,7 @@ export function roundRenderOf({
   };
 
   const render = (state, round, variantId, { shotDir = null } = {}) =>
-    queued({ state, round, variantId }, shotDir ? pngTo(shotDir, variantId) : null);
+    queued({ state, round, variantId, screen: !!shotDir }, shotDir ? pngTo(shotDir, variantId) : null);
 
   const renderBitmaps = (state, round, variantId) => queued({ state, round, variantId }, () => ({}), { whole: true });
 

@@ -1,11 +1,12 @@
-/* eslint-disable ethlete/no-dom-query -- the round render measures the agent's free markup inside a frame; no Angular query reaches that DOM */
+/* eslint-disable ethlete/no-dom-query, ethlete/no-direct-dom-manipulation -- the round render measures the agent's free markup inside a frame; no Angular query or renderer reaches that DOM */
 import { CanvasBridge, CanvasContent } from '../app/canvas-bridge';
 import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-layout';
 import { layoutCanvasOf } from '../app/logo-canvas';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
 import { freeSectionIdOf } from './free-page-frame';
+import { FREE_PAGE_VIEWPORT_H } from './free-page-site.component';
 
-export type RenderedFindingKind = 'overflow' | 'cut' | 'squeezed' | 'covered' | 'broken-image';
+export type RenderedFindingKind = 'overflow' | 'cut' | 'squeezed' | 'covered' | 'end-covered' | 'broken-image';
 
 export type RenderedFinding = {
   device: FrameDevice;
@@ -24,6 +25,7 @@ export type RenderedFrame = {
   height: number;
   contentHeight: number;
   box: { x: number; y: number; width: number; height: number } | null;
+  screen?: boolean;
 };
 
 export type RenderedVariant = { frames: RenderedFrame[]; findings: RenderedFinding[] };
@@ -44,6 +46,7 @@ export type RoundRenderInput = {
   > & { adopted: AdoptedDirection; dataSets: CanvasContent['dataSets'] };
   round: number;
   variantId: string;
+  screen?: boolean;
 };
 
 export type RoundRender = { render(input: RoundRenderInput): Promise<RenderedVariant> };
@@ -150,6 +153,58 @@ const brokenImageRefOf = (element: Element) => {
   return (
     [...background.matchAll(CSS_URL)].map((match) => match[1] ?? '').find((url) => !url.startsWith('data:')) ?? null
   );
+};
+
+const HIT_TEST_ATTRIBUTE = 'data-round-hit-test';
+
+const overlapOf = (rect: DOMRect, area: DOMRect) => ({
+  left: Math.max(rect.left, area.left),
+  right: Math.min(rect.right, area.right),
+  top: Math.max(rect.top, area.top),
+  bottom: Math.min(rect.bottom, area.bottom),
+});
+
+/** Per fixed element, the first text it really hides: a point of the text under the element hit-tests to the element, so a layer painted behind the text hides nothing. */
+const hiddenTextsOf = (doc: Document, { fixedAreas, texts }: { fixedAreas: Element[]; texts: Text[] }) => {
+  const hidden = new Map<Element, Text>();
+  if (!fixedAreas.length) return hidden;
+  const root = doc.documentElement;
+  root.setAttribute(HIT_TEST_ATTRIBUTE, '');
+  const translate = root.style.translate;
+  const hitAt = (x: number, y: number) => {
+    const { clientWidth: width, clientHeight: height } = root;
+    const dx = x < 0 || x >= width ? Math.round(x - width / 2) : 0;
+    const dy = y < 0 || y >= height ? Math.round(y - height / 2) : 0;
+    root.style.translate = dx || dy ? `${-dx}px ${-dy}px` : translate;
+
+    return doc.elementFromPoint(x - dx, y - dy);
+  };
+  try {
+    for (const fixed of fixedAreas) {
+      const area = fixed.getBoundingClientRect();
+      if (!area.width || !area.height) continue;
+      const under = texts.find(
+        (node) =>
+          !fixed.contains(node) &&
+          textRectsOf(node).some((rect) => {
+            const { left, right, top, bottom } = overlapOf(rect, area);
+            if (right - left < 1 || bottom - top < 1) return false;
+
+            return [0.25, 0.5, 0.75].some((at) => {
+              const hit = hitAt(left + (right - left) * at, (top + bottom) / 2);
+
+              return !!hit && fixed.contains(hit);
+            });
+          }),
+      );
+      if (under) hidden.set(fixed, under);
+    }
+  } finally {
+    root.style.translate = translate;
+    root.removeAttribute(HIT_TEST_ATTRIBUTE);
+  }
+
+  return hidden;
 };
 
 /** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content; on a free page also broken pictures and no "squeezed". */
@@ -279,26 +334,23 @@ export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): Rendered
     );
   }
 
-  for (const fixed of elements.filter((element) => getComputedStyle(element).position === 'fixed')) {
+  const fixedAreas = elements.filter((element) => getComputedStyle(element).position === 'fixed');
+  const hidden = hiddenTextsOf(box.ownerDocument, { fixedAreas, texts });
+  for (const fixed of fixedAreas) {
     const area = fixed.getBoundingClientRect();
-    if (!area.width || !area.height) continue;
-    const under = texts.find(
-      (node) =>
-        !fixed.contains(node) &&
-        textRectsOf(node).some(
-          (rect) =>
-            rect.left < area.right && rect.right > area.left && rect.top < area.bottom && rect.bottom > area.top,
-        ),
-    );
-    if (!under?.parentElement) continue;
+    const under = hidden.get(fixed);
+    if (!under) continue;
+    const atEnd = area.top - frame.top > frame.height / 2;
     add(
       {
-        kind: 'covered',
+        kind: atEnd ? 'end-covered' : 'covered',
         sectionId: sectionOf(fixed),
         element: elementNameOf(fixed),
         selector: '',
         text: snippetOf(under.textContent),
-        numbers: { top: Math.round(area.top - frame.top), bottom: Math.round(area.bottom - frame.top) },
+        numbers: atEnd
+          ? { height: Math.round(area.height), space: Math.ceil(frame.bottom - area.top) }
+          : { top: Math.round(area.top - frame.top), bottom: Math.round(area.bottom - frame.top) },
       },
       fixed,
     );
@@ -341,12 +393,24 @@ const settled = (win: Window) =>
     .then(() => Promise.all([...win.document.images].map((image) => imageLoaded(win, image))))
     .then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)));
 
+const SCREEN_SUFFIX = ':screen';
+const SCREEN_GAP = 160;
+
+/** The phone frame again at device height beside it: the first screen, with fixed and sticky bars where a phone shows them. */
+const screenFrameOf = (phone: CanvasFrame): CanvasFrame => ({
+  ...phone,
+  id: `${phone.id}${SCREEN_SUFFIX}`,
+  x: phone.x + phone.w + SCREEN_GAP,
+  h: FREE_PAGE_VIEWPORT_H.phone,
+});
+
 const framesOf = (input: RoundRenderInput, heights: Readonly<Record<string, number>>): CanvasFrame[] => {
   const rounds = layoutCanvasOf(input.state, input.state.adopted).rounds.filter(({ number }) => number === input.round);
-
-  return pageVariantsLayoutOf({ rounds, heights, capPhone: false }).frames.filter(
+  const frames = pageVariantsLayoutOf({ rounds, heights, capPhone: false }).frames.filter(
     ({ optionId }) => optionId === input.variantId,
   );
+
+  return input.screen ? [...frames, ...frames.filter(({ device }) => device === 'phone').map(screenFrameOf)] : frames;
 };
 
 /** Publishes the round render on the canvas window: renders one layout variant in its desktop and phone frame, exactly as the canvas shows it, and measures both. */
@@ -382,6 +446,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         return {
           frames: frames.map(({ id, device, w, h }) => {
             const rect = boxOf(id)?.getBoundingClientRect();
+            const screen = id.endsWith(SCREEN_SUFFIX);
 
             return {
               id,
@@ -390,12 +455,13 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
               height: h,
               contentHeight: heights[id] ?? 0,
               box: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
+              ...(screen ? { screen } : {}),
             };
           }),
           findings: frames.flatMap(({ id, device }) => {
             const box = boxOf(id);
 
-            return box && device === 'phone' ? findingsOfFrame(box, device) : [];
+            return box && device === 'phone' && !id.endsWith(SCREEN_SUFFIX) ? findingsOfFrame(box, device) : [];
           }),
         };
       });

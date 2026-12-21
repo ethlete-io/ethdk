@@ -29,6 +29,16 @@ body {
   container-type: normal;
 }
 
+/* The round render's hit test sees the page's paint order, not the canvas' pointer settings. */
+html[data-round-hit-test] [data-frame-box] et-free-section,
+html[data-round-hit-test] [data-frame-box] et-free-section * {
+  pointer-events: auto !important;
+}
+
+html[data-round-hit-test] [data-canvas-hit-surface] {
+  pointer-events: none !important;
+}
+
 [data-frame-scroll] {
   scrollbar-width: none;
 }
@@ -37,7 +47,9 @@ body {
   cursor: inherit;
 }
 
-[data-frame-box] et-free-section[data-free-page] {
+/* The frame box is the containing block of a free page's position: fixed elements, so they pin to the frame's
+   screen: no element between it and the page may take a container type, contain or transform. */
+[data-frame-box] {
   container: studio-free-page / inline-size;
 }
 
@@ -46,7 +58,7 @@ body {
   display: flex;
   flex-direction: column;
   font-size: 10px;
-  contain: layout;
+  isolation: isolate;
   overflow: clip;
   background-color: Canvas;
   color: CanvasText;
