@@ -283,7 +283,6 @@ test(
   { timeout: 180_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-frame-remount-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const { project, roundDir } = await canvasProductOf(dir);
     for (const [id, markup] of [
       ['variante-a', '<input aria-label="Notiz">'],
@@ -305,6 +304,7 @@ test(
       );
     }
     const { page } = await launchCanvasApp(t, { dir, project });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     const canvas = await openCanvas(page);
     const hostA = canvas.locator('[data-design-host="r1:variante-a:desktop"]');
     const hostB = canvas.locator('[data-design-host="r1:variante-b:desktop"]');
@@ -333,7 +333,6 @@ test(
   { timeout: 180_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-queued-scroll-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const { project, roundDir } = await canvasProductOf(dir);
     const css = join(roundDir, 'variante-a', 'page.component.css');
     const html = join(roundDir, 'variante-a', 'page.component.html');
@@ -346,6 +345,7 @@ test(
       (await readFile(html, 'utf8')).replace('<div class="hoehe"></div>', '<div class="hoehe">Weiter unten</div>'),
     );
     const { page } = await launchCanvasApp(t, { dir, project });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     const root = await openCanvas(page);
     const phone = 'r1:variante-a:phone';
     const phoneScroll = root.locator(`[data-frame-scroll="${phone}"]`);

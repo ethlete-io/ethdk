@@ -26,7 +26,6 @@ const resolvingStepsOf = (log, host) => {
 
 test('a dns-prefetch link in the canvas starts no DNS lookup', { timeout: 300_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-dns-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const { project } = await canvasProductOf(dir);
   const netLog = join(dir, 'net-log.json');
   const { page, stop } = await launchCanvasApp(t, {
@@ -34,6 +33,7 @@ test('a dns-prefetch link in the canvas starts no DNS lookup', { timeout: 300_00
     project,
     args: [`--log-net-log=${netLog}`, '--net-log-capture-mode=Everything'],
   });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   const canvas = await openCanvas(page);
   const shellOrigin = new URL(page.url()).origin;
   const host = `dns-${Date.now().toString(36)}.example.com`;

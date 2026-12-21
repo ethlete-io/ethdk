@@ -49,10 +49,10 @@ test(
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-design-hmr-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const { project, roundDir } = await canvasProductOf(dir);
     const variant = join(roundDir, 'variante-a');
     const { page } = await launchCanvasApp(t, { dir, project });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     const canvas = await openCanvas(page);
     assert.equal(await brandOf(canvas), 'a0');
     const counter = await reloadCounterOf(page);
@@ -92,7 +92,6 @@ test(
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-design-hmr-closed-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const projects = {};
     for (const name of ['a', 'b']) {
       projects[name] = join(dir, name);
@@ -113,6 +112,7 @@ test(
     await waitFor(async () => (await fetch(`${origin}/canvas.html`)).ok, 'Vite answers');
     const browser = await chromium.launch();
     t.after(() => browser.close());
+    t.after(() => rm(dir, { recursive: true, force: true }));
     const shell = await browser.newPage();
     await shell.goto(`${origin}/index.html`);
     const canvas = await browser.newPage();

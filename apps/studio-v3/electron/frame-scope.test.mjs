@@ -14,11 +14,11 @@ test(
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-frame-scope-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const { project, roundDir } = await canvasProductOf(dir);
     await rm(roundDir, { recursive: true });
     await cp(round, roundDir, { recursive: true });
     const { page } = await launchCanvasApp(t, { dir, project });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     await page.locator('et-select').first().click({ timeout: 90_000 });
     await page
       .locator('et-select-option')

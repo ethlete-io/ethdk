@@ -17,7 +17,7 @@ const pageOf = async (t, body, css = '') => {
   await page.setContent(
     `<style>${canvas.replaceAll(/^@(?:import|source)[^;]*;$/gmu, '')}</style><style>${utilities}</style>` +
       `<style>@layer design-utilities { [data-design-host] .w-20 { width: 80px; } } ${css}</style>` +
-      `<div data-design-host data-free-root data-own-classes style="width: 600px"><main data-free-body>${body}</main></div>`,
+      `<div data-design-host data-free-root style="width: 600px"><main data-free-body>${body}</main></div>`,
   );
 
   return page;
@@ -56,7 +56,6 @@ test('a picture fills its box at its ratio, a class of the page or a utility set
 
   assert.deepEqual(await sizeOf('plain'), [320, 180]);
   assert.deepEqual(await sizeOf('own'), [160, 90]);
-  await page.locator('[data-own-classes]').evaluate((host) => host.removeAttribute('data-own-classes'));
   await page.locator('#plain').evaluate((image) => image.classList.add('w-20'));
   assert.deepEqual(await sizeOf('plain'), [80, 45]);
 });

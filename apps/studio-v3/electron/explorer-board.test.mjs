@@ -128,7 +128,6 @@ test(
 
 test('a free-page data usage opens its page from the data board', { timeout: 240_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-data-usage-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const project = join(dir, 'project');
   await cp(new URL('./fixtures/video-logo-project', import.meta.url), project, { recursive: true });
   const product = join(project, '.ethlete', 'design', 'product-a');
@@ -148,6 +147,7 @@ test('a free-page data usage opens its page from the data board', { timeout: 240
   );
 
   const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page.getByRole('option', { name: 'Product A' }).click();
   await page.getByRole('navigation', { name: 'Explorer' }).locator('[data-board-group="daten"]').click();

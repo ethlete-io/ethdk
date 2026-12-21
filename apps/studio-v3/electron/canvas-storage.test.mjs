@@ -12,7 +12,6 @@ test(
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-storage-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const { project } = await canvasProductOf(dir);
 
     const first = await launchCanvasApp(t, { dir, project });
@@ -41,6 +40,7 @@ test(
     await first.stop();
 
     const second = await launchCanvasApp(t, { dir, project });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     const left = await (
       await openCanvas(second.page)
     ).evaluate(

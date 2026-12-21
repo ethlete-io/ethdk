@@ -18,9 +18,9 @@ test(
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-vite-restart-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const { project, roundDir } = await canvasProductOf(dir);
     const { app, page } = await launchCanvasApp(t, { dir, project });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     const canvas = await openCanvas(page);
     assert.equal(await brandOf(canvas), 'a0');
     const shellUrl = new URL(page.url());
