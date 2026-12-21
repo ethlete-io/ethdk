@@ -38,10 +38,10 @@ export const canvasProductOf = async (dir) => {
   return { project, roundDir: join(start, 'layouts-round-1') };
 };
 
-/** Starts a headless Studio on a free port for `project`, with its config folders in `dir`; stops it in `t.after`. */
-export const launchCanvasApp = async (t, { dir, project }) => {
+/** Starts a headless Studio with `args` on a free port for `project`, its config folders in `dir`; stops it in `t.after`. */
+export const launchCanvasApp = async (t, { dir, project, args = [] }) => {
   const cdpPort = await freePort();
-  const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+  const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`, ...args], {
     env: {
       ...process.env,
       PATH: `${dirname(process.execPath)}:${process.env.PATH}`,

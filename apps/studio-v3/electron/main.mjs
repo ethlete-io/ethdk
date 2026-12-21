@@ -32,6 +32,9 @@ if (
 }
 
 for (const [name, value] of gpuSwitchesOf(process.env, process.argv)) app.commandLine.appendSwitch(name, value);
+// CSP and the webRequest block do not see a canvas `<link rel=dns-prefetch>`, which would still send a DNS query for
+// any host. Studio's own pages are all on 127.0.0.1.
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost');
 registerCanvasScheme(protocol);
 
 const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
