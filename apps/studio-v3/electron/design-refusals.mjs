@@ -22,7 +22,7 @@ const FIELD_TAG = 'studio-field';
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
 
 const PENDING_STUDIO_TAGS = HANDLED_STUDIO_TAGS.filter(
-  (tag) => tag !== PART_TAG && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, tag),
+  (tag) => tag !== PART_TAG && tag !== REPEAT_TAG && tag !== FIELD_TAG && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, tag),
 );
 
 /** @param {TmplAstElement} element @param {string} name */

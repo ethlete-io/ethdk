@@ -113,6 +113,18 @@ test('a trigger part without a link or with studio markup inside stays as writte
   );
 });
 
+test('a trigger part keeps a studio-repeat over its links: every link inside gets the item markup, the repeat stays for the row expansion', () => {
+  const { html, expanded } = expand(
+    '<studio-part ref="mehr">Mehr<studio-repeat set="seiten"><a href="/x"><studio-field name="titel" /></a></studio-repeat></studio-part>',
+    { mehr: { kind: 'menu' } },
+  );
+  assert.equal(expanded, 1);
+  assert.match(
+    html,
+    /<ng-template etMenuSurface><et-menu><studio-repeat set="seiten"><a et-menu-item \(click\)="\$event.preventDefault\(\)" href="\/x"><studio-field name="titel" \/><\/a><\/studio-repeat><\/et-menu><\/ng-template>/u,
+  );
+});
+
 test('an icon and a logo in a trigger label stay as written inside its button', () => {
   const { html, expanded } = expand(
     '<studio-part ref="n"><studio-icon name="menu" class="i"></studio-icon><studio-logo></studio-logo>Menü<a href="/a">A</a></studio-part>',

@@ -846,6 +846,44 @@ test(
     }
     const repeatShot = process.env['STUDIO_V3_REPEAT_SHOT'];
     if (repeatShot) await shotOf(repeatShot, c2, 'r2:variante-c:phone');
+    const partsFile = join(productDir, 'parts.json');
+    const partsBefore = await readFile(partsFile, 'utf8');
+    const partsJson = JSON.parse(partsBefore);
+    partsJson.parts['mehr'] = { kind: 'menu' };
+    await writeFile(partsFile, JSON.stringify(partsJson, null, 2));
+    await writeFile(
+      html2,
+      parseable.replace(
+        '</section>',
+        '<studio-part ref="mehr" class="mehr-menue">Mehr<studio-repeat set="titel" by="titel"><a href="/titel" class="menue-link"><studio-field name="titel" /></a></studio-repeat></studio-part></section>',
+      ),
+    );
+    for (const device of ['desktop', 'phone']) {
+      const frameId = `r2:variante-c:${device}`;
+      await waitFor(
+        async () => (await root.locator(`${host(frameId)} [data-part-id="mehr"] button`).count()) === 1,
+        `a menu part with a repeat over its links renders as the SDK menu in the ${device} frame`,
+        30_000,
+      );
+      assert.equal(await root.locator(`et-free-page-site[data-frame-id="${frameId}"]`).count(), 0);
+      assert.equal(await root.locator(`[data-design-error="${frameId}"]`).count(), 0);
+    }
+    await root.evaluate(() => {
+      const menu = window.ng.getDirectives(document.querySelector('[data-part-id="mehr"]')).find((d) => 'toggle' in d);
+      menu.toggle({ source: 'click' });
+    });
+    await waitFor(
+      async () => (await root.locator('[data-row] a.menue-link').count()) === 3,
+      'the open menu lists one link per row of the repeat',
+      30_000,
+    );
+    assert.equal(
+      (await root.locator('[data-row] a.menue-link').allTextContents()).map((line) => line.trim()).join('|'),
+      threeTitles.join('|'),
+    );
+    const menuShot = process.env['STUDIO_V3_MENU_REPEAT_SHOT'];
+    if (menuShot) await shotOf(menuShot, c2, 'r2:variante-c:phone');
+    await writeFile(partsFile, partsBefore);
     await writeFile(html2, parseable.replace('</section>', repeat('gibts-nicht')));
     await waitFor(
       async () => /Datensatz "gibts-nicht"/u.test(await root.locator(`[data-design-error="${c2}"]`).textContent()),

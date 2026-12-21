@@ -137,12 +137,20 @@ const isLink = (node) => node instanceof TmplAstElement && node.name === 'a';
 /** @param {TemplateNode} node @returns {boolean} */
 const holdsLink = (node) => isLink(node) || childrenOf(node).some(holdsLink);
 
+/** @param {TemplateNode} node */
+const isRepeat = (node) =>
+  node instanceof TmplAstElement && node.name === 'studio-repeat' && Boolean(staticAttributeOf(node, 'set'));
+
+/** A repeat over a set and its fields: markup `expandStudioMedia` writes after the parts, so a trigger part moves it as written. */
+/** @param {TmplAstElement} node */
+const isRowMarkup = (node) => node.name === 'studio-field' || (isRepeat(node) && node.endSourceSpan !== null);
+
 /** True when `nodes` hold markup a moved trigger child cannot carry: a `studio-*` element other than an icon or logo, a `studio-role`, an unclosed element or anything but elements and text. */
 /** @param {TemplateNode[]} nodes @returns {boolean} */
 const holdsForeign = (nodes) =>
   nodes.some((node) =>
     node instanceof TmplAstElement
-      ? (node.name.startsWith('studio-') && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, node.name)) ||
+      ? (node.name.startsWith('studio-') && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, node.name) && !isRowMarkup(node)) ||
         Boolean(staticAttributeOf(node, 'studio-role')) ||
         (node.endSourceSpan === null && !node.startSourceSpan.toString().endsWith('/>')) ||
         holdsForeign(node.children)
@@ -159,7 +167,7 @@ const triggerSplitOf = (children) => {
   /** @param {TemplateNode[]} list @param {boolean} top */
   const walk = (list, top) => {
     for (const node of list) {
-      if (isLink(node)) links.push(node);
+      if (isLink(node) || (isRepeat(node) && holdsLink(node))) links.push(/** @type {TmplAstElement} */ (node));
       else if (holdsLink(node)) walk(childrenOf(node), false);
       else if (top && isItem(node)) label.push(node);
     }
@@ -324,13 +332,35 @@ const triggerEditsOf = (html, element, { ref, row, split }, taken) => {
     `[style]="${lookup}.style"`,
   ];
   const button = [...attrsOf(studioAttrsOf(trigger.button, names)), 'et-button', 'type="button"', 'tabindex="-1"'];
-  const links = split.links
-    .map((link) => {
-      const own = [...unsetAttrsOf(trigger.item, ownNamesOf(link)), '(click)="$event.preventDefault()"'];
+  const linkOf = (/** @type {TmplAstElement} */ link) => {
+    const own = [...unsetAttrsOf(trigger.item, ownNamesOf(link)), '(click)="$event.preventDefault()"'];
 
-      return `<a ${own.join(' ')}${sourceOf(link).slice(2)}`;
-    })
-    .join('');
+    return `<a ${own.join(' ')}${sourceOf(link).slice(2)}`;
+  };
+  const itemOf = (/** @type {TmplAstElement} */ node) => {
+    if (isLink(node)) return linkOf(node);
+    const from = node.sourceSpan.start.offset;
+    /** @type {TmplAstElement[]} */
+    const inner = [];
+    const collect = (/** @type {TemplateNode[]} */ list) => {
+      for (const child of list) {
+        if (isLink(child)) inner.push(/** @type {TmplAstElement} */ (child));
+        else collect(childrenOf(child));
+      }
+    };
+    collect(node.children);
+
+    return inner
+      .sort((a, b) => b.sourceSpan.start.offset - a.sourceSpan.start.offset)
+      .reduce(
+        (text, link) =>
+          text.slice(0, link.sourceSpan.start.offset - from) +
+          linkOf(link) +
+          text.slice(link.sourceSpan.end.offset - from),
+        sourceOf(node),
+      );
+  };
+  const links = split.links.map(itemOf).join('');
   const list = 'list' in trigger && trigger.list ? trigger.list : null;
   const panel = /** @type {readonly string[]} */ (trigger.panel);
   const surface =

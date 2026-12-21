@@ -100,3 +100,27 @@ test('a nested repeat, a field outside a repeat and a repeat without set id stay
     /keine id/u,
   );
 });
+
+test('a repeat inside a trigger part is expanded with the part and keeps its refusals: missing set, unknown field, nested repeat', () => {
+  PARTS.mehr = { kind: 'menu' };
+  const partOf = (inner) => `<section data-section="a"><studio-part ref="mehr">Mehr${inner}</studio-part></section>`;
+  const repeat = (set, field) =>
+    `<studio-repeat set="${set}"><a href="/x"><studio-field name="${field}" /></a></studio-repeat>`;
+  assert.deepEqual(refusalsOf(partOf(repeat('titel', 'name')), { sets: SETS }), []);
+  assert.deepEqual(refusalsOf(partOf(repeat('weg', 'name')), { sets: SETS }), [
+    '<studio-repeat> wiederholt den Datensatz "weg", es fehlt data/weg.json',
+  ]);
+  assert.deepEqual(refusalsOf(partOf(repeat('titel', 'score')), { sets: SETS }), [
+    '<studio-repeat set="titel"> liest das Feld "score", data/titel.json hat es nicht',
+  ]);
+  assert.deepEqual(
+    refusalsOf(
+      partOf(
+        '<studio-repeat set="titel"><studio-repeat set="titel"><a href="/x">A</a></studio-repeat></studio-repeat>',
+      ),
+      { sets: SETS },
+    ),
+    ['<studio-repeat> darf nicht in einem <studio-repeat> stehen'],
+  );
+  delete PARTS.mehr;
+});
