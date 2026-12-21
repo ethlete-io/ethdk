@@ -35,7 +35,7 @@ import {
 } from '../app/studio-bridge';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { injectDesignFrames } from './design-frames';
-import { freeSectionDomOf, holdFreePageNavigation, renderedSectionAt } from './free-section-dom';
+import { freeSectionDomOf, holdFreePageNavigation, partIdAtIn, renderedSectionAt } from './free-section-dom';
 import { STUDIO_PARTS } from './studio-design';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
@@ -199,8 +199,9 @@ export class DesignComponentSiteComponent {
     return page && section ? sectionLabelOf(page, section) : null;
   }
 
-  public partIdAt(_point: { x: number; y: number }): string | null {
-    return null;
+  /** The part under a canvas point, the innermost one: a button in a card beats the card. */
+  public partIdAt(point: { x: number; y: number }) {
+    return partIdAtIn(this.elementRef.nativeElement, point);
   }
 
   private fail(error: unknown, inChangeDetection: boolean) {

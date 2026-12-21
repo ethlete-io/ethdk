@@ -1,6 +1,6 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
 import { AngularRenderer } from '@ethlete/core';
-import { rectHolds } from '../app/canvas-layout';
+import { innermostPartOf, rectHolds, shownRectOf } from '../app/canvas-layout';
 import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermostSectionsOf } from './free-page-frame';
 
 const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
@@ -55,6 +55,16 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     },
   };
 };
+
+/** The innermost part under a canvas point among the `data-part-id` elements under `host`: a button in a card beats the card. */
+export const partIdAtIn = (host: HTMLElement, point: { x: number; y: number }) =>
+  innermostPartOf(
+    [...host.querySelectorAll<HTMLElement>('[data-part-id]')].map((element) => ({
+      partId: element.dataset['partId'] ?? '',
+      rect: shownRectOf(element),
+    })),
+    point,
+  );
 
 /** Holds a link or form in a free page from navigating the canvas document; returns the listener teardown. */
 export const holdFreePageNavigation = (host: HTMLElement, renderer: AngularRenderer) => [

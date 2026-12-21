@@ -935,6 +935,17 @@ export const visibleRectOf = (rect: Rect, clips: readonly Rect[]): Rect => {
   return { ...cut, right: Math.max(cut.left, cut.right), bottom: Math.max(cut.top, cut.bottom) };
 };
 
+/** The part of `element` that shows on screen after every ancestor with a non-visible overflow clipped it. */
+export const shownRectOf = (element: HTMLElement): Rect => {
+  const clips: DOMRect[] = [];
+  for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(ancestor);
+    if (overflowX !== 'visible' || overflowY !== 'visible') clips.push(ancestor.getBoundingClientRect());
+  }
+
+  return visibleRectOf(element.getBoundingClientRect(), clips);
+};
+
 type PartHit = { partId: string; rect: Rect };
 
 /** The part under a point: of all hit parts the smallest one, so a button inside a card wins over the card. */
