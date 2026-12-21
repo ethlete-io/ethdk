@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -136,7 +136,7 @@ test('a split may lift a section area once and nest uses through a slot, never a
   assert.match(componentFindingsOf({ groups: shelfGroups, ...linked }).join('\n'), /navi ist zu klein/u);
 });
 
-test('a split names two components of one build and a component the page never uses', () => {
+test('a split names two components of one build', () => {
   const twin = { ...card, id: 'kachel', html: cardHtml };
   const element = sectionHtml
     .replace(
@@ -151,12 +151,6 @@ test('a split names two components of one build and a component the page never u
   assert.match(
     componentFindingsOf({ groups: shelfGroups, ...partsOf(element, [{ ...card, html: cardHtml }, twin]) }).join('\n'),
     /karte und kachel haben denselben Aufbau/u,
-  );
-
-  const unused = element.replace('part="kachel"', 'part="karte"');
-  assert.match(
-    componentFindingsOf({ groups: shelfGroups, ...partsOf(unused, [{ ...card, html: cardHtml }, twin]) }).join('\n'),
-    /kachel wird auf der Seite nirgends verwendet/u,
   );
 });
 
@@ -227,4 +221,83 @@ test('a split keeps the phone bar and the desktop nav at the same destinations',
     componentFindingsOf({ groups, ...parts(lift.html.replace('Katalog', 'Alles')) }).join('\n'),
     /„kopf“ › nav\.n-desktop \(nur Desktop\) und „leiste“ › nav\.n-phone \(nur Mobil\).*nur Desktop „Katalog“; nur Mobil „Alles“/u,
   );
+});
+
+const unusedSplitOf = async (t) => {
+  const dir = await freeProductOf(t);
+  const page = join(dir, 'pages/start');
+  await writeFile(join(page, 'page.html'), sectionHtml);
+  await writeFile(join(page, 'page.css'), '');
+  const staged = join(page, 'extract');
+  const usedCard = '<studio-use part="karte" bild="a.webp" titel="A"></studio-use>';
+  const usedCardB = '<studio-use part="karte" bild="b.webp" titel="B" neu="neu"></studio-use>';
+  const lifted = sectionHtml
+    .replace(/<li class="c-card"><img src="a.webp".*?<\/li>/u, usedCard)
+    .replace(/<li class="c-card"><img src="b.webp".*?<\/li>/u, usedCardB);
+  const writeComponent = async (id, html, props = {}) => {
+    await mkdir(join(staged, 'components', id), { recursive: true });
+    await writeFile(join(staged, 'components', id, `${id}.html`), html);
+    await writeFile(join(staged, 'components', id, `${id}.json`), JSON.stringify({ name: id, props }));
+  };
+  const turns = [];
+  const lift = () => ({
+    send: async (text) => {
+      turns.push(text);
+      if (turns.length === 1) {
+        await writeFile(join(staged, 'elements/first/first.html'), lifted);
+        await writeComponent('karte', cardHtml, card.props);
+        await writeComponent('leer', '<div class="c-empty"><b>Leer</b><i>x</i></div>');
+      }
+    },
+    stop: () => undefined,
+  });
+  const look = async () => ['desktop', 'phone'].map((device) => ({ device, same: true }));
+
+  return { dir, lift, look, turns };
+};
+
+test('a lift turn that leaves an unused component ends extracted with only the used one', async (t) => {
+  const { dir, lift, look, turns } = await unusedSplitOf(t);
+
+  const result = await extractElements(dir, { look, lift });
+
+  assert.equal(result.state, 'extracted');
+  assert.equal(turns.length, 1);
+  assert.deepEqual(await readdir(join(dir, 'components')), ['karte']);
+});
+
+test('a repair turn that stops using a component no longer refuses on its folder', async (t) => {
+  const { dir, lift, look, turns } = await unusedSplitOf(t);
+  const elementPath = join(dir, 'pages/start/extract/elements/first/first.html');
+  const nav = sectionHtml.match(/<nav class="c-nav">.*?<\/nav>/u)[0];
+  const cardB = sectionHtml.match(/<li class="c-card"><img src="b.webp".*?<\/li>/u)[0];
+  const first = lift();
+  const repairing = () => ({
+    send: async (text) => {
+      await first.send(text);
+      const lifted = await readFile(elementPath, 'utf8');
+      if (turns.length === 1) {
+        await writeFile(
+          elementPath,
+          lifted
+            .replace(/<studio-use part="karte" bild="b.webp"[^>]*><\/studio-use>/u, cardB)
+            .replace(/<nav class="c-nav">.*?<\/nav>/u, '<studio-use part="leer"></studio-use>'),
+        );
+      } else {
+        await writeFile(
+          elementPath,
+          lifted
+            .replace('<studio-use part="leer"></studio-use>', nav)
+            .replace(cardB, '<studio-use part="karte" bild="b.webp" titel="B" neu="neu"></studio-use>'),
+        );
+      }
+    },
+    stop: () => undefined,
+  });
+
+  const result = await extractElements(dir, { look, lift: repairing });
+
+  assert.equal(result.state, 'extracted');
+  assert.equal(turns.length, 2);
+  assert.deepEqual(await readdir(join(dir, 'components')), ['karte']);
 });

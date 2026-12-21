@@ -318,7 +318,6 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
       );
     }
   }
-  for (const { id } of components) if (!countOf(id)) lines.push(`${id} wird auf der Seite nirgends verwendet`);
   const firsts = components.map(({ id }) => roots.find((root) => root.getAttribute(USE_MARK) === id)).filter(Boolean);
   for (const [index, first] of firsts.entries()) {
     for (const other of firsts.slice(index + 1)) {
@@ -332,6 +331,26 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
   for (const { agentText } of navTwinFindingsOf(document.body.innerHTML)) lines.push(agentText);
 
   return lines;
+}
+
+async function dropUnusedComponents(staging) {
+  const shell = await read(join(staging, 'page.html'));
+  const elements = await elementsIn(join(staging, ELEMENTS_DIR));
+  const components = await componentsIn(join(staging, COMPONENTS_DIR));
+  const used = new Set();
+  const visit = (html) => {
+    for (const { part } of usesOf(html)) {
+      if (used.has(part)) continue;
+      used.add(part);
+      const component = components.find(({ id }) => id === part);
+      if (component) visit(component.html);
+    }
+  };
+  visit(shell);
+  for (const { html } of elements) visit(html);
+  for (const { id } of components) {
+    if (!used.has(id)) await rm(join(staging, COMPONENTS_DIR, id), { recursive: true, force: true });
+  }
 }
 
 async function stagedPartsOf(staging, css) {
@@ -405,6 +424,7 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
           return refuseTimed(`der Agent hat außerhalb der Bausteine geschrieben (${changed.join(', ')})`);
         }
       }
+      if (turns) await dropUnusedComponents(staging);
       parts = await stagedPartsOf(staging, css);
       let lines = turns ? componentFindingsOf({ groups, ...parts }) : [];
       if (!lines.length) {
