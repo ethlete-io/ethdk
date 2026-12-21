@@ -46,6 +46,7 @@ let viteUrl;
 const viteRestarts = [];
 const VITE_RESTART_LIMIT = 3;
 const VITE_RESTART_WINDOW_MS = 60_000;
+const CANVAS_STORAGES = ['cachestorage', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'websql'];
 let stopAgents = () => undefined;
 
 async function stopVite() {
@@ -226,6 +227,10 @@ async function start() {
     roots: () => canvasRootsOf(workspaceRoot, project && designRootOf(project)),
   });
   blockCanvasEgress({ session: session.defaultSession, hmr });
+  // The canvas stores as a third-party frame of the shell. Clearing by CANVAS_ORIGIN (clearStorageData and clearData
+  // with 'origin-in-all-contexts', Electron 45) leaves that partition, so this clears the session, which only the
+  // shell and the canvas use.
+  await session.defaultSession.clearStorageData({ storages: CANVAS_STORAGES });
   await openWindow(url);
 }
 
