@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
 import { designImportersOf } from './design-importers.mts';
-import { isDesignModule, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
+import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
@@ -107,6 +107,7 @@ export function designStyles() {
       const css = designCssOf(root.toString(), {
         devices: DESIGN_DEVICES,
         assetUrlOf: (path) => fsUrlOf(`${product}/${path}`),
+        freePage: isFreePageFile(file),
       });
       root.removeAll();
       root.append(parse(css, { from: file }).nodes);

@@ -28,7 +28,6 @@ const PAGE_HTML = `<header data-section="kopf" class="kopf"><h1>Tomflix</h1>
 <studio-part ref="anmelden" class="kopf__knopf">Anmelden</studio-part></header>
 <section data-section="reihe" class="reihe">
 <studio-part ref="reihe-karussell"><article class="karte">Eins</article><article class="karte">Zwei</article></studio-part>
-<studio-part ref="reihe-headless"><div studio-role="track" class="spur"><article class="karte">Drei</article><article class="karte">Vier</article></div><button studio-role="previous" class="zurueck">Zurück</button></studio-part>
 </section>
 <script>document.body.dataset.ran = 'yes';</script>`;
 
@@ -37,27 +36,26 @@ const PAGE_CSS = `body { background: #10131a; color: #eef2f8; }
 .karte { height: 120px; background: #2a3242; border-radius: 8px; }
 @media (max-width: 600px) { .kopf { padding: 8px; } }`;
 
+const partsOf = (variant) =>
+  JSON.stringify({
+    parts: {
+      anmelden: { name: 'Anmelden', kind: 'button', appearance: { variant, size: 'md' } },
+      'reihe-karussell': { name: 'Reihe', kind: 'carousel', appearance: { itemSize: 'full' } },
+    },
+  });
+
 const freePageOf = async (product) => {
   const start = join(product, 'pages/start');
   await writeFile(join(start, 'page.html'), PAGE_HTML);
   await writeFile(join(start, 'page.css'), PAGE_CSS);
   await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
-  await writeFile(
-    join(product, 'parts.json'),
-    JSON.stringify({
-      parts: {
-        anmelden: { name: 'Anmelden', kind: 'button', appearance: { variant: 'filled', size: 'md' } },
-        'reihe-karussell': { name: 'Reihe', kind: 'carousel', appearance: { itemSize: 'full' } },
-        'reihe-headless': { name: 'Reihe offen', kind: 'carousel', tier: 'headless', appearance: { itemSize: 'full' } },
-      },
-    }),
-  );
+  await writeFile(join(product, 'parts.json'), partsOf('filled'));
   const adopted = join(product, 'start/adopted.json');
   await writeFile(adopted, JSON.stringify({ ...JSON.parse(await readFile(adopted, 'utf8')), startseite: 2 }));
 };
 
 test(
-  'a free page renders in the canvas document: its studio-parts as SDK hosts, its own elements as written, no script runs',
+  'a free page mounts as a design component: its studio-parts as SDK hosts that follow parts.json live, its own elements as written, no script runs',
   { timeout: 240_000 },
   async (t) => {
     const project = await mkdtemp(join(tmpdir(), 'studio-v3-free-live-'));
@@ -100,18 +98,16 @@ test(
       .click();
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
     const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
-    const site = () => canvas().locator('et-free-page-site[data-frame-id="page:desktop"][data-ready]');
+    const site = () => canvas().locator('et-design-component-site[data-frame-id="page:desktop"][data-ready]');
     await waitFor(async () => (await site().count()) === 1, 'the free page on the canvas');
 
     const found = await site().evaluate((host) => ({
       iframes: host.querySelectorAll('iframe').length,
       button: host.querySelector('[data-free-body] button[et-button][data-part-id="anmelden"]')?.textContent.trim(),
       carousel: host.querySelector('[data-free-body] et-carousel[data-part-id="reihe-karussell"]')?.tagName,
-      headless: {
-        host: !!host.querySelector('[data-part-id="reihe-headless"][data-part-tier="headless"]'),
-        track: host.querySelectorAll('[data-part-id="reihe-headless"] et-scrollable [etcarouselitem]').length,
-        previous: !!host.querySelector('[data-part-id="reihe-headless"] button[etcarouselprevious].zurueck'),
-      },
+      slides: host.querySelectorAll('[data-part-id="reihe-karussell"] [etcarouselitem]:not([data-clone]) .karte')
+        .length,
+      variant: host.querySelector('[data-part-id="anmelden"]')?.getAttribute('data-variant'),
       heading: host.querySelector('[data-section="kopf"] > h1')?.textContent,
       ran: host.querySelector('[data-free-body]')?.dataset.ran ?? null,
       scripts: host.querySelectorAll('script').length,
@@ -122,7 +118,8 @@ test(
       iframes: 0,
       button: 'Anmelden',
       carousel: 'ET-CAROUSEL',
-      headless: { host: true, track: 2, previous: true },
+      slides: 2,
+      variant: 'filled',
       heading: 'Tomflix',
       ran: null,
       scripts: 0,
@@ -130,9 +127,14 @@ test(
       background: 'rgb(16, 19, 26)',
     });
     const phonePadding = await canvas()
-      .locator('et-free-page-site[data-frame-id="page:phone"] .kopf')
+      .locator('et-design-component-site[data-frame-id="page:phone"] .kopf')
       .evaluate((element) => getComputedStyle(element).paddingTop);
     assert.equal(phonePadding, '8px', 'a width media query of the page answers to the phone frame');
+    await writeFile(join(product, 'parts.json'), partsOf('outline'));
+    await waitFor(
+      async () => (await site().locator('button[data-part-id="anmelden"]').getAttribute('data-variant')) === 'outline',
+      'the button follows its parts.json variant',
+    );
     if (shot) await canvas().locator('[data-frame-box="page:desktop"]').screenshot({ path: shot });
   },
 );

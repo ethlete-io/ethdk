@@ -243,7 +243,9 @@ const STUDIO_ELEMENT = /<studio-/iu;
 
 const freeDesignComponentOf = async (dir, id, html, names, root) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
-  const parsed = templateImportsOf(html, `${id}.html`);
+  const { partKindsOf } = await import('./studio-part-markup.mjs');
+  const kindOf = partKindsOf(root);
+  const parsed = templateImportsOf(html, `${id}.html`, { kindOf });
   const files = freeDesignFilesOf(id);
   if (parsed.error) {
     return STUDIO_ELEMENT.test(html)
@@ -251,7 +253,7 @@ const freeDesignComponentOf = async (dir, id, html, names, root) => {
       : { file: join(dir, files.source), unknownElements: [], error: parsed.error };
   }
   if (parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
-  const read = scaffoldDesignComponent(dir, names, { root, files });
+  const read = scaffoldDesignComponent(dir, names, { root, files, kindOf });
   if (read.error) return null;
 
   return { file: join(dir, files.source), unknownElements: read.unknownElements };

@@ -199,3 +199,15 @@ test('designCssOf scopes a layer inside a mixed-device media query to the device
   assert.doesNotMatch(css, /@media/u);
   assert.match(css, /@container studio-free-page style\(--studio-device: phone\) \{\s*@layer base/u);
 });
+
+test("designCssOf narrows a free page's * and bare-tag subjects to the page's own elements, so its reset never reaches the SDK parts in it", () => {
+  const css = designCss('* { margin: 0 } p::before, .x a { top: 0 } .y, body { color: red }', {
+    devices: DEVICES,
+    freePage: true,
+  });
+
+  assert.match(css, /\*:where\(\[data-free-el\]\) \{ margin: 0 \}/u);
+  assert.match(css, /p:where\(\[data-free-el\]\)::before, \.x a:where\(\[data-free-el\]\) \{ top: 0 \}/u);
+  assert.match(css, /\.y, :host \{ color: red \}/u);
+  assert.doesNotMatch(designCssOf('* { margin: 0 }'), /data-free-el/u);
+});

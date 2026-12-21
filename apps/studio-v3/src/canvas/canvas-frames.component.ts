@@ -118,6 +118,7 @@ const sectionsOfSite = (site: PageSiteComponent | FreePageSiteComponent | Design
                 [spacing]="frame.spacing"
                 [page]="frame.page ?? null"
                 [marked]="frame.marked"
+                [parts]="frame.parts ?? content().parts"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
               />

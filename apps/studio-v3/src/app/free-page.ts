@@ -155,6 +155,8 @@ const CONTAINER = '@container studio-free-page';
 
 type FreePageCssOptions = {
   scope: string | null;
+  /** With `scope: null`: a `*` or bare-tag subject narrowed to the page's own elements, as for a free page's stylesheet. */
+  ownElements?: boolean;
   suffix: string;
   viewport: FreePageViewport;
   devices?: Readonly<Record<string, FreePageViewport>>;
@@ -272,8 +274,8 @@ const hostSelectorOf = (selector: string) => {
   return `${out}${text.slice(last)}`.replace(/:host(?:\s*>?\s*:host)+/gu, ':host');
 };
 
-const scopedSelectorOf = (selector: string, scope: string | null) => {
-  if (scope === null) return hostSelectorOf(selector);
+const scopedSelectorOf = (selector: string, { scope, ownElements }: CssContext) => {
+  if (scope === null) return hostSelectorOf(ownElements ? ownSubjectOf(selector.trim()) : selector);
   const own = ownSubjectOf(selector.trim())
     .replace(ROOT_SELECTOR, (...[, before]: string[]) => `${before}${FREE_ROOT}`)
     .replace(BODY_SELECTOR, (...[, before]: string[]) => `${before}${FREE_BODY}`);
@@ -594,7 +596,7 @@ const scopedRulesOf = (source: string, options: CssContext): string => {
         continue;
       } else {
         out += `${topLevelSplit(prelude, ',')
-          .map((selector) => scopedSelectorOf(selector, scope))
+          .map((selector) => scopedSelectorOf(selector, options))
           .join(', ')} {`;
       }
       kinds.push('block');

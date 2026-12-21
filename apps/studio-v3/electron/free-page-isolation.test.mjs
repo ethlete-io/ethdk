@@ -91,7 +91,7 @@ before(async () => {
   await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
   const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
   for (const device of ['desktop', 'phone']) {
-    sites[device] = () => canvas().locator(`et-free-page-site[data-frame-id="page:${device}"][data-ready]`);
+    sites[device] = () => canvas().locator(`et-design-component-site[data-frame-id="page:${device}"][data-ready]`);
     await waitFor(async () => (await sites[device]().count()) === 1, `the ${device} free page on the canvas`);
   }
 });

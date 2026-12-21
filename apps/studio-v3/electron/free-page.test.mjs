@@ -206,7 +206,7 @@ test('the pick keeps a free variant component class, so the adopted page renders
   assert.equal(await readFile(join(start, 'page.component.ts'), 'utf8'), adopted, 'the read keeps the adopted head');
 });
 
-test('an adopted free page Angular cannot parse names its parse error; one with a Studio element stays on the free page site', async (t) => {
+test('an adopted free page Angular cannot parse names its parse error; one with a Studio element it cannot expand stays on the free page site', async (t) => {
   const { readFile, rm, writeFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { dir, folder, start } = await adoptedFreeProductOf();
@@ -220,6 +220,11 @@ test('an adopted free page Angular cannot parse names its parse error; one with 
   assert.match(broken.error, /\{/u);
 
   await writeFile(join(start, 'page.html'), html.replace('</header>', '<studio-part ref="x">X</studio-part></header>'));
+  assert.equal((await startStateOf(folder)).page.component.file, join(start, 'page.component.ts'));
+  await writeFile(
+    join(start, 'page.html'),
+    html.replace('</header>', '<studio-part ref="x"><div studio-role="track">X</div></studio-part></header>'),
+  );
   assert.equal((await startStateOf(folder)).page.component, undefined);
 });
 

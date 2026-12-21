@@ -14,9 +14,11 @@ export type DesignAssetUrlOf = (assetPath: string) => string | null;
 export type DesignCssOptions = {
   devices: Readonly<Record<string, FreePageViewport>>;
   assetUrlOf?: DesignAssetUrlOf;
+  /** A free page's stylesheet: its `*` and bare-tag subjects reach only the page's own elements, never the SDK parts in it. */
+  freePage?: boolean;
 };
 
-export const designCssOf = (css: string, { devices, assetUrlOf = () => null }: DesignCssOptions) => {
+export const designCssOf = (css: string, { devices, assetUrlOf = () => null, freePage = false }: DesignCssOptions) => {
   const urls = Object.fromEntries(
     freeAssetPathsOf({ html: '', css }).flatMap((path) => {
       const url = assetUrlOf(path);
@@ -28,6 +30,7 @@ export const designCssOf = (css: string, { devices, assetUrlOf = () => null }: D
 
   return freePageCssOf(withAssets, {
     scope: null,
+    ownElements: freePage,
     suffix: 'design',
     viewport: Object.values(devices)[0] as FreePageViewport,
     devices,

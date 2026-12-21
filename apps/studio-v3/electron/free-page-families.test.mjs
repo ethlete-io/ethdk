@@ -105,7 +105,7 @@ test(
       .click();
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
     const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
-    const site = () => canvas().locator('et-free-page-site[data-frame-id="page:desktop"][data-ready]');
+    const site = () => canvas().locator('et-design-component-site[data-frame-id="page:desktop"][data-ready]');
     await waitFor(async () => (await site().count()) === 1, 'the free page on the canvas');
 
     const found = await site().evaluate((host) => {

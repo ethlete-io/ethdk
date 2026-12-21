@@ -839,10 +839,17 @@ const OPEN_TAG = /^<[^\s/>]+/u;
 
 const LAYOUT_ROUND_DIR = /^layouts-round-[1-9]\d*$/u;
 
-const isFreePageTemplate = (file: string) =>
-  !file.endsWith('.component.html') &&
-  (LAYOUT_ROUND_DIR.test(posix.basename(posix.dirname(file))) ||
-    (posix.basename(file) === 'page.html' && posix.basename(posix.dirname(posix.dirname(file))) === 'pages'));
+/** Whether `file` is a free page's own template or stylesheet: a layout round's `<id>.html`/`<id>.css` or a page folder's `page.html`/`page.css`. */
+export const isFreePageFile = (file: string) => {
+  const ext = posix.extname(file);
+
+  return (
+    (ext === '.html' || ext === '.css') &&
+    !file.endsWith(`.component${ext}`) &&
+    (LAYOUT_ROUND_DIR.test(posix.basename(posix.dirname(file))) ||
+      (posix.basename(file) === `page${ext}` && posix.basename(posix.dirname(posix.dirname(file))) === 'pages'))
+  );
+};
 
 /** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (a layout round's `<id>.html` or a page folder's `page.html`) marks each of its own elements `data-free-el`, SDK hosts excluded, so Studio's preflight and utilities never reach them. */
 export function designTemplateMarkupOf(content: string, file: string, product: string) {
@@ -861,7 +868,7 @@ export function designTemplateMarkupOf(content: string, file: string, product: s
           if (edit) edits.push(edit);
         }
         const start = element.startSourceSpan.start.offset;
-        const tag = isFreePageTemplate(file) && !isSdkHost(element) ? OPEN_TAG.exec(content.slice(start)) : null;
+        const tag = isFreePageFile(file) && !isSdkHost(element) ? OPEN_TAG.exec(content.slice(start)) : null;
         if (tag) edits.push({ from: start + tag[0].length, to: start + tag[0].length, text: ' data-free-el' });
         super.visitElement(element);
       }

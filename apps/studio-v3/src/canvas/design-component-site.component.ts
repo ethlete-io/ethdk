@@ -24,9 +24,10 @@ import { injectRenderer } from '@ethlete/core';
 import { observeBorderBoxes } from '../app/canvas-layout';
 import { designHostStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
-import { Direction, Pairing, PaletteColors, SpacingScale, StartPage } from '../app/studio-bridge';
+import { Direction, Pairing, PaletteColors, PartRecord, SpacingScale, StartPage } from '../app/studio-bridge';
 import { injectDesignFrames } from './design-frames';
 import { freeSectionDomOf, holdFreePageNavigation } from './free-section-dom';
+import { STUDIO_PARTS } from './studio-design';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
 
@@ -90,6 +91,7 @@ export class DesignComponentSiteComponent {
   public spacing = input<SpacingScale | null>(null);
   public page = input<StartPage | null>(null);
   public marked = input<string | null>(null);
+  public parts = input<readonly PartRecord[]>([]);
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
   protected hostStyle = computed(() =>
     designHostStyleOf(this.direction(), {
@@ -242,6 +244,7 @@ export class DesignComponentSiteComponent {
     const elementInjector = Injector.create({
       providers: [
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
+        { provide: STUDIO_PARTS, useValue: this.parts },
       ],
       parent: this.injector,
     });
