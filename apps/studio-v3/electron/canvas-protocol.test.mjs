@@ -289,6 +289,34 @@ test('a linked package exposes its declared modules and styles from its real fol
   }
 });
 
+test('a linked package without a files list can load its relative module dependencies inside its root', async (t) => {
+  const { workspace, outside, sources } = await foldersOf(t);
+  const linked = join(dirname(workspace), 'linked');
+  const files = {
+    [join(linked, 'package.json')]: JSON.stringify({ main: './index.js' }),
+    [join(linked, 'index.js')]: "export { helper } from './helper.js';",
+    [join(linked, 'helper.js')]: "export { helper } from './source/value.js';",
+    [join(linked, 'source', 'value.js')]: 'export const helper = 1;',
+    [join(linked, 'unused.js')]: '',
+    [join(outside, 'private.js')]: '',
+  };
+  for (const [file, content] of Object.entries(files)) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content);
+  }
+  await symlink(linked, join(workspace, 'node_modules', 'linked'));
+  await symlink(join(outside, 'private.js'), join(linked, 'private.js'));
+  const allowed = (file) =>
+    canvasRequestAllowed({ url: `${CANVAS_ORIGIN}/@fs${pathToFileURL(file).pathname}`, method: 'GET' }, sources);
+
+  for (const file of ['index.js', 'helper.js', 'source/value.js']) {
+    assert.equal(await allowed(join(linked, file)), true, file);
+  }
+  for (const file of ['unused.js', '../outside/private.js', 'private.js']) {
+    assert.equal(await allowed(join(linked, file)), false, file);
+  }
+});
+
 test('workspace links allow component design exports and refuse CLI documentation and unpublished sources', async () => {
   const workspace = fileURLToPath(new URL('../../../', import.meta.url));
   const appRoot = join(workspace, 'apps', 'studio-v3');

@@ -173,9 +173,33 @@ const matchesFilesEntry = (file, entry) => {
   return !!pattern && (posix.matchesGlob(file, pattern) || posix.matchesGlob(file, `${pattern}/**`));
 };
 
+const isPackageSource = (file) =>
+  PACKAGE_SOURCE.test(file) && !PACKAGE_TEST.test(file) && !file.split('/').some((part) => part.startsWith('.'));
+
+const linkedImportAllowed = async (file, target, entries) => {
+  const pending = entries.filter((entry) => typeof entry === 'string').map((entry) => resolve(target, entry));
+  const visited = new Set();
+  for (const candidate of pending) {
+    if (!isInside(candidate, target)) continue;
+    const module = await moduleFileOf(candidate);
+    const real = module && (await realpath(module).catch(() => null));
+    if (!real || !isInside(real, target) || visited.has(real)) continue;
+    const source = relative(target, real).split(sep).join('/');
+    if (!isPackageSource(source)) continue;
+    if (source === file) return true;
+
+    visited.add(real);
+    const code = await readFile(real, 'utf8').catch(() => '');
+    for (const [, specifier, dynamic] of code.matchAll(RELATIVE_IMPORT)) {
+      pending.push(resolve(dirname(real), specifier ?? dynamic));
+    }
+  }
+
+  return false;
+};
+
 const linkedSourceAllowed = async (file, target) => {
-  if (!PACKAGE_SOURCE.test(file) || PACKAGE_TEST.test(file) || file.split('/').some((part) => part.startsWith('.')))
-    return false;
+  if (!isPackageSource(file)) return false;
 
   try {
     const manifest = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'));
@@ -184,14 +208,15 @@ const linkedSourceAllowed = async (file, target) => {
     const entries = [manifest.main ?? (manifest.exports == null ? 'index.js' : null), manifest.module, manifest.style];
     if (entries.some((entry) => typeof entry === 'string' && entry.replace(/^\.\//u, '') === file)) return true;
 
-    if (
-      exportTargetsOf(manifest.exports).some((entry) =>
-        new RegExp(`^${entry.split('*').map(RegExp.escape).join('.*')}$`, 'u').test(file),
-      )
-    )
+    const exports = exportTargetsOf(manifest.exports);
+    if (exports.some((entry) => new RegExp(`^${entry.split('*').map(RegExp.escape).join('.*')}$`, 'u').test(file)))
       return true;
 
-    const files = Array.isArray(manifest.files) ? manifest.files.filter((entry) => typeof entry === 'string') : [];
+    if (!Array.isArray(manifest.files)) {
+      return linkedImportAllowed(file, target, [...entries, ...exports.filter((entry) => !entry.includes('*'))]);
+    }
+
+    const files = manifest.files.filter((entry) => typeof entry === 'string');
     const included = files.filter((entry) => !entry.startsWith('!'));
     const excluded = files.filter((entry) => entry.startsWith('!'));
 
