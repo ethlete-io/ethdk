@@ -27,3 +27,56 @@ export const writeSplitPage = async (product, files = {}) => {
     await writeFile(join(product, path), text);
   }
 };
+
+const media = (asset, purpose) =>
+  `<studio-media kind="image" asset="${asset}" purpose="${purpose}" aspect="4:3"></studio-media>`;
+const rows = (set) =>
+  `<studio-repeat set="${set}"><article><studio-field name="titel"></studio-field><studio-media kind="image" field="bild" purpose="Zeile" aspect="1:1"></studio-media></article></studio-repeat>`;
+const dataSet = (name, bild) =>
+  JSON.stringify({ name, fields: { titel: 'Titel', bild: 'Bild' }, images: ['bild'], rows: [{ titel: name, bild }] });
+const partsFile = (id) => JSON.stringify({ parts: { [id]: { kind: 'button', appearance: { variant: 'filled' } } } });
+const button = (id) => `<studio-part ref="${id}">Los</studio-part>`;
+const kachel = (id, html) => ({
+  [`components/${id}/${id}.json`]: '{ "name": "Kachel", "tag": "div" }',
+  [`components/${id}/${id}.html`]: html,
+});
+const block = (id, html) => ({
+  [`elements/${id}/${id}.json`]: '{ "name": "Block", "page": "start", "tag": "section" }',
+  [`elements/${id}/${id}.html`]: html,
+});
+const pageOfProduct = (split, html) => ({
+  'pages/start/page.json': JSON.stringify({ free: true, ...(split ? { split } : {}) }),
+  'pages/start/page.html': html,
+});
+
+/** Two products, each as one page and split into Bausteine: the split one holds its part, images and data set in Bausteine only. `image` is one that only a nested Baustein uses. */
+export const PRODUCTS = [
+  {
+    name: 'shop',
+    image: 'angebot-siegel',
+    files: { 'parts.json': partsFile('kaufen'), 'data/waren.json': dataSet('Waren', 'ware-eins') },
+    whole: pageOfProduct(
+      false,
+      `<section data-section="regal" data-name="Regal">${media('regal-kopf', 'Kopf')}${rows('waren')}<div>${media('angebot-siegel', 'Siegel')}${button('kaufen')}</div></section>`,
+    ),
+    split: {
+      ...pageOfProduct(true, '<section studio-element-regal data-section="regal" data-name="Regal"></section>'),
+      ...block('regal', `${media('regal-kopf', 'Kopf')}${rows('waren')}<div studio-component-angebot></div>`),
+      ...kachel('angebot', `${media('angebot-siegel', 'Siegel')}${button('kaufen')}`),
+    },
+  },
+  {
+    name: 'club',
+    image: 'wappen',
+    files: { 'parts.json': partsFile('beitreten'), 'data/termine.json': dataSet('Termine', 'halle') },
+    whole: pageOfProduct(
+      false,
+      `<section data-section="kalender" data-name="Kalender">${rows('termine')}<div>${media('wappen', 'Wappen')}${button('beitreten')}</div></section>`,
+    ),
+    split: {
+      ...pageOfProduct(true, '<section studio-element-kalender data-section="kalender" data-name="Kalender"></section>'),
+      ...block('kalender', `${rows('termine')}<div studio-component-verein></div>`),
+      ...kachel('verein', `${media('wappen', 'Wappen')}${button('beitreten')}`),
+    },
+  },
+];

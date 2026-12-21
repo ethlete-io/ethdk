@@ -581,11 +581,16 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   ];
   const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
   const dataSets = await readDataSets(folder, errors);
-  const parts = partRecordsOf(storedParts, page, pages, dataRowsOf(dataSets));
-  const refs = new Set(pages.flatMap((candidate) => partRefsOf(candidate.page, candidate.sectionRounds)));
+  const { pagesWithBausteine } = await import('./bausteine.mjs');
+  const readPages = pagesWithBausteine(folder, pages);
+  const readPage = pagesWithBausteine(folder, [{ id: pageId, page }])[0].page;
+  const parts = partRecordsOf(storedParts, readPage, readPages, dataRowsOf(dataSets));
+  const refs = new Set(readPages.flatMap((candidate) => partRefsOf(candidate.page, candidate.sectionRounds)));
   errors.push(...missingPartErrorsOf(refs, storedParts));
   errors.push(
-    ...new Set(pages.flatMap((candidate) => pageRoleErrorsOf(candidate.page, candidate.sectionRounds, storedParts))),
+    ...new Set(
+      readPages.flatMap((candidate) => pageRoleErrorsOf(candidate.page, candidate.sectionRounds, storedParts)),
+    ),
   );
   const partRounds = [];
   for (const record of parts) {
@@ -623,7 +628,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
 
   const brief = await readJson(join(start, 'brief.json'));
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
-  const images = imagesOf(pages, imageRecord ?? {}, dataRowsOf(dataSets));
+  const images = imagesOf(readPages, imageRecord ?? {}, dataRowsOf(dataSets));
   const roundImages = roundImagesOf(
     { layoutRounds: pendingShown ? pendingShown.rounds : startRounds, sectionRounds },
     imageRecord ?? {},
@@ -685,7 +690,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     imageUrls,
     assetUrls,
     designImageUrls: sources,
-    dataSets: dataSetsOf(pages, dataSets, errors),
+    dataSets: dataSetsOf(readPages, dataSets, errors),
     dataRows: dataRowsOf(dataSets),
     settled,
     comments: (await readComments(folder)).comments,

@@ -1,8 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './composed-page.mjs';
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
+import { pageFilesOf } from './page.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
 const KINDS = [
@@ -85,3 +87,39 @@ export function scaffoldBausteine(html, bausteine, { root, kindOf, sets }) {
 
   return [...lines];
 }
+
+const isSplit = (folder, id) => {
+  try {
+    return JSON.parse(readFileSync(join(folder, pageFilesOf(id).page), 'utf8')).split === true;
+  } catch {
+    return false;
+  }
+};
+
+const withBausteineHtml = (html, bausteine) => {
+  const { body } = new JSDOM(html).window.document;
+  const fill = (element, open) => {
+    for (const child of [...element.children]) fill(child, open);
+    for (const baustein of bausteine) {
+      if (!element.hasAttribute(baustein.attribute) || open.includes(baustein)) continue;
+      const own = element.children.length;
+      element.insertAdjacentHTML('beforeend', readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8'));
+      for (const child of [...element.children].slice(own)) fill(child, [...open, baustein]);
+    }
+  };
+  for (const child of [...body.children]) fill(child, []);
+
+  return body.innerHTML;
+};
+
+/** `pages` (each with its `page`) as the readers of parts, images and data sets see them: the free html of a split page holds the html of each Baustein it places. */
+export const pagesWithBausteine = (folder, pages) => {
+  const bausteine = bausteineIn(folder, basename(folder));
+
+  return pages.map((entry) => {
+    const { free } = entry.page ?? {};
+    if (!free || !isSplit(folder, entry.id)) return entry;
+
+    return { ...entry, page: { ...entry.page, free: { ...free, html: withBausteineHtml(free.html, bausteine) } } };
+  });
+};

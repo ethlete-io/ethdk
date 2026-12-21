@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { withoutDesignReloads } from '../design-components.vite.mts';
 import { designSourceRefusalOf } from '../design-source-fence.mts';
-import { writeSplitPage } from './fixtures/split-page.mjs';
+import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
+import { swapImage } from './images.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const splitOf = async (t, files) => {
@@ -83,3 +84,31 @@ test('a failed template update of a Baustein names the page that imports it, so 
   listeners['angular:invalidate']({ id: encodeURIComponent(`${file}@Karte`) });
   assert.deepEqual(sent[0].data.importers, [page.file]);
 });
+
+for (const { name, image, files, whole, split } of PRODUCTS) {
+  test(`${name}: parts, images and data sets of a split page read as before the split, and an image of a Baustein swaps`, async (t) => {
+    const stateOf = async (page) => {
+      const { product } = await splitOf(t, { ...files, ...page });
+
+      return { product, state: await startStateOf(product) };
+    };
+    const readOf = ({ parts, images, dataSets, errors }) => ({ parts, images, dataSets, errors });
+    const before = await stateOf(whole);
+    const after = await stateOf(split);
+    assert.equal(before.state.parts[0].usedBy.length, 1);
+    assert.deepEqual(readOf(after.state), readOf(before.state));
+    assert.equal(after.state.page.component.error, undefined);
+    assert.equal(after.state.page.free.html, split['pages/start/page.html']);
+    const { pages, dataRows } = after.state;
+    const file = await swapImage(after.product, {
+      id: image,
+      name: 'neu.png',
+      bytes: Buffer.from('bild'),
+      pages,
+      data: dataRows,
+    });
+    assert.equal(file, `images/${image}.png`);
+    const swapped = await startStateOf(after.product);
+    assert.equal(swapped.images.find((entry) => entry.id === image).file, file);
+  });
+}

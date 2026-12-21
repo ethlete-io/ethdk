@@ -167,7 +167,8 @@ export async function freeAssetUrlsOf(folder, pages) {
 
 /** Replaces the placeholder `id` (an image some page uses, rows of `data` included) with the real file `name` (`bytes`): writes `assets/images/<id>.<ext>`, drops an older file of that id and records it in `assets/images.json`. */
 export async function swapImage(folder, { id, name, bytes, pages, data: rows = {} }) {
-  if (!imagesOf(pages, {}, rows).some((image) => image.id === id))
+  const { pagesWithBausteine } = await import('./bausteine.mjs');
+  if (!imagesOf(pagesWithBausteine(folder, pages), {}, rows).some((image) => image.id === id))
     throw new Error(`Keine Seite verwendet das Bild "${id}"`);
   const ext = extname(String(name)).toLowerCase();
   if (!TYPES[ext]) throw new Error(`"${name}" ist kein Bild (png, jpg, webp, gif)`);
