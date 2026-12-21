@@ -1,5 +1,5 @@
 import { allowDesignRoot } from './design-root.mjs';
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants } from 'node:os';
@@ -108,7 +108,6 @@ async function waitForViteListen({ stdout, url, signal }) {
 }
 
 async function openWindow(url) {
-  const origin = new URL(url).origin;
   const studioWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -142,24 +141,13 @@ async function openWindow(url) {
   // The hidden render window would keep the app alive after the last visible window closes ('window-all-closed').
   studioWindow.once('closed', () => roundRender.stop());
 
-  const openExternal = (destination) => {
-    if (['https:', 'http:', 'mailto:', 'tel:'].includes(destination.protocol)) {
-      void shell.openExternal(destination.href).catch((error) => console.error(`Studio v3: ${error.message}`));
-    }
-  };
   const guardNavigation = (event) => {
     const byShell = event.initiator === null || event.initiator?.parent === null;
-    if (navigationAllowed({ url: event.url, isMainFrame: event.isMainFrame, byShell }, url)) return;
-    event.preventDefault();
-    if (event.isMainFrame) openExternal(new URL(event.url));
+    if (!navigationAllowed({ url: event.url, isMainFrame: event.isMainFrame, byShell }, url)) event.preventDefault();
   };
   studioWindow.webContents.on('will-frame-navigate', guardNavigation);
   studioWindow.webContents.on('will-redirect', guardNavigation);
-  studioWindow.webContents.setWindowOpenHandler(({ url: target }) => {
-    const destination = new URL(target);
-    if (destination.origin !== origin) openExternal(destination);
-    return { action: 'deny' };
-  });
+  studioWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await studioWindow.loadURL(url);
 }
 

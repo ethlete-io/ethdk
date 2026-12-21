@@ -145,5 +145,13 @@ test(
     await settle();
     assert.deepEqual(strayFrames(), [], 'the canvas frame stays on the canvas origin');
     assert.match(canvas.url(), /^studio-canvas:\/\/canvas\//u);
+
+    await canvas.evaluate(() => {
+      window.open('https://example.invalid/popup');
+      window.top.location.href = 'mailto:someone@example.invalid';
+    });
+    await settle();
+    assert.equal(await readFile(opener.log, 'utf8'), '', 'a denied popup or navigation opens nothing outside Studio');
+    assert.deepEqual(windowUrls(), [entry]);
   },
 );
