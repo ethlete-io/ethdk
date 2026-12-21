@@ -127,3 +127,21 @@ test('every Studio element keeps the device it declares with data-only', () => {
     ],
   );
 });
+
+test('one bad studio element is skipped, its children and the rest of the page stay, and the error is reported', () => {
+  const errors = [];
+  const nodes = freePageNodesOf(
+    bodyOf(
+      '<p>vor</p><studio-part><span>innen</span></studio-part><studio-icon name="m" color="red"></studio-icon><p>nach</p>',
+    ),
+    (message) => errors.push(message),
+  );
+
+  assert.deepEqual(
+    nodes.map((node) => node.tag),
+    ['p', 'span', 'p'],
+  );
+  assert.equal(errors.length, 2);
+  assert.match(errors[0], /<studio-part> braucht "ref"/u);
+  assert.match(errors[1], /Attribut "color"/u);
+});

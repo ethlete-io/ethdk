@@ -1,5 +1,6 @@
 import { JSDOM } from 'jsdom';
 import {
+  freePageErrorsOf,
   freePageNodesOf,
   freeRefsOf,
   freeTreeOf,
@@ -103,7 +104,9 @@ export const pageRoleErrorsOf = (page, rounds = [], stored = null) => {
 
     return kind && sdkPartRowOf(kind)?.shape === 'trigger' ? kind : undefined;
   };
-  const freePage = page?.free?.html ? [freePageNodesOf(new JSDOM(page.free.html).window.document.body)] : [];
+  const freeBody = page?.free?.html ? new JSDOM(page.free.html).window.document.body : null;
+  const freePage = freeBody ? [freePageNodesOf(freeBody)] : [];
+  const freeErrors = freeBody ? freePageErrorsOf(freeBody).map((error) => `Seite "${START_PAGE_ID}": ${error}`) : [];
 
   return [
     ...new Set([
@@ -113,6 +116,7 @@ export const pageRoleErrorsOf = (page, rounds = [], stored = null) => {
         return [...headlessRoleErrorsOf(nodes, partOf), ...partChildErrorsOf(nodes, triggerKindOf)];
       }),
       ...freePage.flatMap((nodes) => partChildErrorsOf(nodes, triggerKindOf)),
+      ...freeErrors,
     ]),
   ];
 };

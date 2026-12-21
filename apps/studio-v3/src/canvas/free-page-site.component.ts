@@ -159,7 +159,7 @@ export class FreePageSiteComponent {
             tag: 'div',
             namespace: null,
             attributes: attributesOf(doc.body, [[FREE_BODY_ATTRIBUTE, '']]),
-            children: freePageNodesOf(doc.body),
+            children: freePageNodesOf(doc.body, (message) => console.error(`Seite: ${message}`)),
           },
         ],
       },

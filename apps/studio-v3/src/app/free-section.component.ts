@@ -571,161 +571,249 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
           @case ('element') {
             @switch (node.tag) {
               @case ('div') {
-                <div [class]="node.className" [attr.aria-label]="node.label || null">
+                <div
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </div>
               }
               @case ('section') {
-                <section [class]="node.className" [attr.aria-label]="node.label || null">
+                <section
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </section>
               }
               @case ('header') {
-                <header [class]="node.className" [attr.aria-label]="node.label || null">
+                <header
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </header>
               }
               @case ('footer') {
-                <footer [class]="node.className" [attr.aria-label]="node.label || null">
+                <footer
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </footer>
               }
               @case ('nav') {
-                <nav [class]="node.className" [attr.aria-label]="node.label || null">
+                <nav
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </nav>
               }
               @case ('main') {
-                <main [class]="node.className" [attr.aria-label]="node.label || null">
+                <main
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </main>
               }
               @case ('article') {
-                <article [class]="node.className" [attr.aria-label]="node.label || null">
+                <article
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </article>
               }
               @case ('aside') {
-                <aside [class]="node.className" [attr.aria-label]="node.label || null">
+                <aside
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </aside>
               }
               @case ('ul') {
-                <ul [class]="node.className" [attr.aria-label]="node.label || null">
+                <ul
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </ul>
               }
               @case ('ol') {
-                <ol [class]="node.className" [attr.aria-label]="node.label || null">
+                <ol
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </ol>
               }
               @case ('li') {
-                <li [class]="node.className" [attr.aria-label]="node.label || null">
+                <li
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </li>
               }
               @case ('h1') {
-                <h1 [class]="node.className" [attr.aria-label]="node.label || null">
+                <h1
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </h1>
               }
               @case ('h2') {
-                <h2 [class]="node.className" [attr.aria-label]="node.label || null">
+                <h2
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </h2>
               }
               @case ('h3') {
-                <h3 [class]="node.className" [attr.aria-label]="node.label || null">
+                <h3
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </h3>
               }
               @case ('h4') {
-                <h4 [class]="node.className" [attr.aria-label]="node.label || null">
+                <h4
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </h4>
               }
               @case ('p') {
-                <p [class]="node.className" [attr.aria-label]="node.label || null">
+                <p [class]="node.className" [attr.data-only]="node.only ?? null" [attr.aria-label]="node.label || null">
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </p>
               }
               @case ('span') {
-                <span [class]="node.className" [attr.aria-label]="node.label || null">
+                <span
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </span>
               }
               @case ('strong') {
-                <strong [class]="node.className" [attr.aria-label]="node.label || null">
+                <strong
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </strong>
               }
               @case ('em') {
-                <em [class]="node.className" [attr.aria-label]="node.label || null">
+                <em
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </em>
               }
               @case ('small') {
-                <small [class]="node.className" [attr.aria-label]="node.label || null">
+                <small
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </small>
               }
               @case ('figure') {
-                <figure [class]="node.className" [attr.aria-label]="node.label || null">
+                <figure
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </figure>
               }
               @case ('figcaption') {
-                <figcaption [class]="node.className" [attr.aria-label]="node.label || null">
+                <figcaption
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
                 </figcaption>
               }
               @case ('blockquote') {
-                <blockquote [class]="node.className" [attr.aria-label]="node.label || null">
+                <blockquote
+                  [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
+                  [attr.aria-label]="node.label || null"
+                >
                   <ng-container
                     *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                   />
@@ -734,6 +822,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               @case ('time') {
                 <time
                   [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
                   [attr.aria-label]="node.label || null"
                   [attr.datetime]="node.datetime ?? null"
                 >
@@ -745,6 +834,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               @case ('a') {
                 <a
                   [class]="node.className"
+                  [attr.data-only]="node.only ?? null"
                   [attr.aria-label]="node.label || null"
                   [attr.href]="node.href ?? null"
                   (click)="$event.preventDefault()"
@@ -756,10 +846,10 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 </a>
               }
               @case ('br') {
-                <br [class]="node.className" />
+                <br [class]="node.className" [attr.data-only]="node.only ?? null" />
               }
               @case ('hr') {
-                <hr [class]="node.className" />
+                <hr [class]="node.className" [attr.data-only]="node.only ?? null" />
               }
             }
           }

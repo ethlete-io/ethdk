@@ -367,3 +367,11 @@ test('a menu or sheet part splits its children into the button label and its lin
   assert.equal(errors.length, 1);
   assert.match(errors[0], /^Teil "leer": menu .*mindestens einen Link <a href="…">/u);
 });
+
+test('a plain element in a section takes data-only phone or desktop and keeps it', () => {
+  const [phone, desktop] = freeTreeOf('<nav data-only="phone">Menü</nav><div data-only="desktop"></div>');
+
+  assert.equal(phone.only, 'phone');
+  assert.equal(desktop.only, 'desktop');
+  assert.throws(() => freeTreeOf('<p data-only="tablet">x</p>'), /data-only "tablet"/u);
+});

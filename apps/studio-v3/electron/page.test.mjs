@@ -508,3 +508,16 @@ test('onlyNodesOf names the declared nodes per device for the review turn', () =
     { phone: ['Leiste'], desktop: ['nav.top-nav', 'aside'] },
   );
 });
+
+test('the check reports a studio element the page cannot show, naming element, attribute and page', () => {
+  const free = freePageOf({
+    html: '<section data-section="kopf"><studio-part>Los</studio-part><studio-icon name="menu" color="red"></studio-icon><studio-media kind="audio"></studio-media><p>bleibt</p></section>',
+  });
+  const errors = pageRoleErrorsOf(free, [], { parts: {} });
+
+  assert.equal(errors.length, 3);
+  assert.ok(errors.every((error) => error.startsWith('Seite "start": ')));
+  assert.ok(errors.some((error) => error.includes('<studio-part> braucht "ref"')));
+  assert.ok(errors.some((error) => error.includes('Attribut "color"')));
+  assert.ok(errors.some((error) => error.includes('"kind" ist image oder video')));
+});

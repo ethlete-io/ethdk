@@ -10,6 +10,7 @@ export type FreeNode =
       href?: string;
       datetime?: string;
       role?: string;
+      only?: 'phone' | 'desktop';
       children: FreeNode[];
     }
   | { kind: 'role'; roleKey: string; tag: FreeTag; className: string; label: string; children: FreeNode[] }
@@ -139,7 +140,16 @@ const DATETIME_FORMS = [
 const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 
 /** The attributes every plain element of `FREE_TAGS` takes. */
-export const PLAIN_ATTRIBUTES = ['class', 'aria-label', 'aria-current', 'data-page', 'datetime', 'href', 'studio-role'];
+export const PLAIN_ATTRIBUTES = [
+  'class',
+  'aria-label',
+  'aria-current',
+  'data-page',
+  'datetime',
+  'href',
+  'studio-role',
+  'data-only',
+];
 
 /** The attributes each Studio element takes. */
 export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
@@ -351,6 +361,7 @@ const nodeOf = (open: Open): FreeNode => {
     return { kind: 'media', media, label, className, ...only, ...imageAssetOf(open) };
   }
 
+  const only = onlyOf(open);
   const href = open.attributes.get('href');
   const datetime = open.attributes.get('datetime');
   const role = open.attributes.get('studio-role')?.trim();
@@ -368,6 +379,7 @@ const nodeOf = (open: Open): FreeNode => {
     tag: open.name as FreeTag,
     className,
     label: open.attributes.get('aria-label') ?? '',
+    ...only,
     ...(href === undefined ? {} : { href }),
     ...(datetime === undefined ? {} : { datetime: datetime.trim() }),
     ...(role === undefined ? {} : { role }),
@@ -781,18 +793,20 @@ const keptAttributesOf = (element: Element): [string, string][] =>
     .filter(({ name, value }) => !/^on/iu.test(name) && name !== 'srcdoc' && !SCRIPT_URL.test(value))
     .map(({ name, value }) => [name, value]);
 
-const pageNodeOf = (node: Node): FreeNode[] => {
+const pageNodeOf = (node: Node, errors: string[]): FreeNode[] => {
   if (node.nodeType === 3) return [{ kind: 'text', text: node.nodeValue ?? '' }];
   if (node.nodeType !== 1) return [];
   const element = node as Element;
   const tag = element.localName;
   if (DROPPED_TAGS.has(tag)) return [];
-  const children = [...element.childNodes].flatMap(pageNodeOf);
+  const children = [...element.childNodes].flatMap((child) => pageNodeOf(child, errors));
   if (tag.startsWith('studio-')) {
     try {
       return [nodeOf({ name: tag, attributes: new Map(keptAttributesOf(element)), children })];
-    } catch {
-      return [];
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+
+      return children;
     }
   }
 
@@ -807,5 +821,19 @@ const pageNodeOf = (node: Node): FreeNode[] => {
   ];
 };
 
-/** The tree the canvas renders a free page's parsed `<body>` as: each element as itself, `studio-*` elements as in a free section, scripts, styles, frames and event-handler attributes dropped. */
-export const freePageNodesOf = (body: Element): FreeNode[] => [...body.childNodes].flatMap(pageNodeOf);
+/** The tree the canvas renders a free page's parsed `<body>` as: each element as itself, `studio-*` elements as in a free section, scripts, styles, frames and event-handler attributes dropped. A `studio-*` element Studio cannot show is skipped (its children stay) and its error goes to `onError`. */
+export const freePageNodesOf = (body: Element, onError?: (message: string) => void): FreeNode[] => {
+  const errors: string[] = [];
+  const nodes = [...body.childNodes].flatMap((child) => pageNodeOf(child, errors));
+  for (const message of errors) onError?.(message);
+
+  return nodes;
+};
+
+/** The errors of every `studio-*` element of a free page's parsed `<body>` that Studio cannot show: the ones the canvas skips. */
+export const freePageErrorsOf = (body: Element): string[] => {
+  const errors: string[] = [];
+  freePageNodesOf(body, (message) => errors.push(message));
+
+  return errors;
+};
