@@ -4,6 +4,7 @@ import {
   ApplicationRef,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -20,7 +21,7 @@ import {
   CanvasMeasure,
   CanvasPointerInput,
   CanvasView,
-  publishCanvasBridge,
+  serveCanvasBridge$,
 } from '../app/canvas-bridge';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager } from '@ethlete/components';
@@ -182,6 +183,7 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 })
 export class CanvasFramesComponent {
   private appRef = inject(ApplicationRef);
+  private destroyRef = inject(DestroyRef);
   private renderer = injectRenderer();
   private overlayManager = injectOverlayManager();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
@@ -226,10 +228,17 @@ export class CanvasFramesComponent {
     onMeasure: (callback) => {
       this.measured = callback;
     },
-    sectionIdAt: (frameId, point) => this.pageSiteOf(frameId)?.sectionIdAt(point) ?? null,
-    sectionNameAt: (frameId, point) => this.siteOf(frameId)?.sectionAt(point) ?? null,
-    partIdAt: (frameId, point) => this.pageSiteOf(frameId)?.partIdAt(point) ?? null,
-    sectionTopOf: (frameId, sectionId) => this.pageSiteOf(frameId)?.sectionTopsOf()[sectionId] ?? null,
+    pointInfoAt: (frameId, point) => {
+      const pageSite = this.pageSiteOf(frameId);
+      const sectionId = pageSite?.sectionIdAt(point) ?? null;
+
+      return {
+        sectionId,
+        sectionName: this.siteOf(frameId)?.sectionAt(point) ?? null,
+        partId: pageSite?.partIdAt(point) ?? null,
+        sectionTop: sectionId === null ? null : (pageSite?.sectionTopsOf()[sectionId] ?? null),
+      };
+    },
     sectionRectsOf: (sectionId) =>
       this.pageSites().flatMap(({ site }) =>
         site.sectionRectOf(sectionId).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })),
@@ -242,7 +251,7 @@ export class CanvasFramesComponent {
     afterNextRender(() => {
       if (!win) return;
       publishRoundRender(win, this.bridge);
-      publishCanvasBridge(win, this.bridge);
+      serveCanvasBridge$(win, this.bridge).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     });
     if (win) {
       // eslint-disable-next-line ethlete/prefer-scroll-state -- the canvas document must never scroll: Studio's chips and pins assume its origin

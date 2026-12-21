@@ -1,8 +1,11 @@
 import {
   Component,
   computed,
+  DestroyRef,
+  DOCUMENT,
   effect,
   ElementRef,
+  inject,
   input,
   linkedSignal,
   model,
@@ -25,10 +28,21 @@ import {
   TextareaComponent,
 } from '@ethlete/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { debounceTime, Subject, switchMap, tap } from 'rxjs';
+import { DomSanitizer } from '@angular/platform-browser';
+import { debounceTime, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { framePickOf, partNameOf } from './explorer-tree';
-import { CanvasBridge, canvasBridgeOf$, CanvasInput, canvasPointOf, studioRectOf } from './canvas-bridge';
+import {
+  CanvasInput,
+  CanvasPoint,
+  CanvasPointInfo,
+  canvasPointOf,
+  CanvasRect,
+  CanvasRemote,
+  canvasRemotes$,
+  NO_POINT_INFO,
+  studioRectOf,
+} from './canvas-bridge';
 import { GuideStep, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
 import { zoomKeyOf } from './view-key';
 import {
@@ -115,6 +129,7 @@ const FIT_ICON: IconDefinition = {
   data: `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`,
 };
 
+const CANVAS_URL = 'canvas.html';
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 const FIT_PADDING = 72;
@@ -140,9 +155,8 @@ const COMMENT_BOX_W = 320;
     >
       <iframe
         #canvasFrame
-        (load)="connectCanvas()"
+        [src]="canvasUrl"
         class="absolute inset-0 size-full border-0"
-        src="canvas.html"
         title="Canvas"
         tabindex="-1"
       ></iframe>
@@ -430,6 +444,8 @@ const COMMENT_BOX_W = 320;
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
 export class CanvasComponent {
+  private document = inject(DOCUMENT);
+  private destroyRef = inject(DestroyRef);
   public layoutAt = input.required<(zoom: number) => CanvasLayout>();
   public step = input.required<string>();
   public fitKey = input.required<string>();
@@ -462,11 +478,11 @@ export class CanvasComponent {
   public heights = output<Record<string, number>>();
   private canvasFrame = viewChild.required<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
+
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private commentBox = viewChild<ElementRef<HTMLElement>>('commentBox');
-
-  private canvasLoads$ = new Subject<Window>();
-  private bridge = signal<CanvasBridge | null>(null);
+  protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(CANVAS_URL);
+  private bridge = signal<CanvasRemote | null>(null);
   private sectionTops = signal<Record<string, Record<string, number>>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -692,21 +708,27 @@ export class CanvasComponent {
       });
     });
 
-    this.canvasLoads$
-      .pipe(
-        switchMap((win) => canvasBridgeOf$(win)),
-        tap((bridge) => {
-          bridge.onInput((input) => this.canvasInput(input));
-          bridge.onMeasure(({ heights, sectionTops, pinned }) => {
+    const shell = this.document.defaultView;
+    if (shell) {
+      canvasRemotes$({
+        shell,
+        frameOf: () => this.canvasFrame().nativeElement.contentWindow,
+        origin: new URL(CANVAS_URL, this.document.baseURI).origin,
+        listeners: {
+          input: (input) => this.canvasInput(input),
+          measure: ({ heights, sectionTops, pinned }) => {
             this.sectionTops.set(sectionTops);
             this.pinnedSections.set(pinned);
             if (heights) this.heights.emit(heights);
-          });
-          this.bridge.set(bridge);
-        }),
-        takeUntilDestroyed(),
-      )
-      .subscribe();
+          },
+        },
+      })
+        .pipe(
+          tap((bridge) => this.bridge.set(bridge)),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+    }
 
     effect(() => this.bridge()?.setView({ tx: this.tx(), ty: this.ty(), scale: this.scale() }));
 
@@ -872,36 +894,23 @@ export class CanvasComponent {
     this.reasonText.set('');
   }
 
-  protected connectCanvas() {
-    const win = this.canvasFrame().nativeElement.contentWindow;
-    if (win) this.canvasLoads$.next(win);
-  }
-
   protected chooseFrame(frame: CanvasFrame, event?: MouseEvent) {
     if (this.tool() === 'comment' || frame.inWork) return;
 
-    const pick = framePickOf({
-      changeMode: this.changeMode(),
-      frame,
-      section: event ? (this.bridge()?.sectionIdAt(frame.id, this.canvasPointOf(event)) ?? null) : null,
-    });
-    if (pick.kind === 'section') this.pickSection.emit(pick.section);
-    if (pick.kind !== 'frame') return;
+    const changeMode = this.changeMode();
+    const bridge = this.bridge();
+    if (!event || !bridge || framePickOf({ changeMode, frame, section: null }).kind !== 'none') {
+      this.pickFrame(frame, { section: null, changeMode });
 
-    this.choose.emit({
-      id: frame.selectId,
-      label: frame.selectLabel,
-      variant:
-        frame.variant && frame.round
-          ? {
-              round: frame.round,
-              id: frame.optionId,
-              label: frame.selectLabel,
-              kind: frame.kind,
-              targetId: frame.targetId,
-            }
-          : undefined,
-    });
+      return;
+    }
+    bridge
+      .pointInfoAt$(frame.id, this.canvasPointOf(event))
+      .pipe(
+        tap(({ sectionId }) => this.pickFrame(frame, { section: sectionId, changeMode })),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
   }
 
   protected zoomWheel(event: WheelEvent) {
@@ -973,6 +982,27 @@ export class CanvasComponent {
       if (hit) this.chooseFrame(hit.frame, event);
       else this.choose.emit(null);
     }
+  }
+
+  private pickFrame(frame: CanvasFrame, { section, changeMode }: { section: string | null; changeMode: boolean }) {
+    const pick = framePickOf({ changeMode, frame, section });
+    if (pick.kind === 'section') this.pickSection.emit(pick.section);
+    if (pick.kind !== 'frame') return;
+
+    this.choose.emit({
+      id: frame.selectId,
+      label: frame.selectLabel,
+      variant:
+        frame.variant && frame.round
+          ? {
+              round: frame.round,
+              id: frame.optionId,
+              label: frame.selectLabel,
+              kind: frame.kind,
+              targetId: frame.targetId,
+            }
+          : undefined,
+    });
   }
 
   private canvasInput(input: CanvasInput) {
@@ -1108,9 +1138,19 @@ export class CanvasComponent {
   }
 
   private revealSection(section: string, onlyIfHidden = false) {
+    this.bridge()
+      ?.sectionRectsOf$(section)
+      .pipe(
+        tap((rects) => this.revealRects(rects, onlyIfHidden)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  private revealRects(rects: CanvasRect[], onlyIfHidden: boolean) {
     const element = this.viewport().nativeElement;
     const offset = this.canvasFrame().nativeElement.getBoundingClientRect();
-    const boxes = (this.bridge()?.sectionRectsOf(section) ?? []).map((rect) => studioRectOf(rect, offset));
+    const boxes = rects.map((rect) => studioRectOf(rect, offset));
     const shift = revealShiftOf({
       viewport: element.getBoundingClientRect(),
       boxes,
@@ -1128,15 +1168,23 @@ export class CanvasComponent {
     const hit = this.canvasHitOf(event);
     if (!hit || hit.frame.inWork) return;
 
-    this.commentText.set('');
-    const bridge = this.bridge();
-    const frameId = hit.frame.id;
     const point = this.canvasPointOf(event);
-    const section = bridge?.sectionNameAt(frameId, point) ?? null;
-    const partId = bridge?.partIdAt(frameId, point) ?? null;
-    const sectionId = bridge?.sectionIdAt(frameId, point) ?? null;
-    const sectionTop = bridge && sectionId ? bridge.sectionTopOf(frameId, sectionId) : null;
-    const sectionY = sectionTop === null ? null : (point.y - sectionTop) / this.scale();
+    const scale = this.scale();
+    (this.bridge()?.pointInfoAt$(hit.frame.id, point) ?? of(NO_POINT_INFO))
+      .pipe(
+        tap((info) => this.draftCommentAt(hit, { point, scale, info })),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  private draftCommentAt(
+    hit: NonNullable<ReturnType<typeof this.canvasHitOf>>,
+    { point, scale, info }: { point: CanvasPoint; scale: number; info: CanvasPointInfo },
+  ) {
+    const { sectionName: section, partId, sectionId, sectionTop } = info;
+    this.commentText.set('');
+    const sectionY = sectionTop === null ? null : (point.y - sectionTop) / scale;
     const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, sectionY });
     this.reasonText.set('');
     this.draft.set({

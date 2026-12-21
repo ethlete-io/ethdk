@@ -1,10 +1,44 @@
-import { filter, fromEvent, map, Observable, of, take } from 'rxjs';
+import {
+  defaultIfEmpty,
+  defer,
+  EMPTY,
+  filter,
+  fromEvent,
+  map,
+  merge,
+  Observable,
+  of,
+  Subject,
+  switchMap,
+  take,
+  timeout,
+} from 'rxjs';
 import { CanvasFrame } from './canvas-layout';
 import { PartRecord, ProductDataSet } from './studio-bridge';
+import {
+  CANVAS_CONNECT,
+  CANVAS_HANDSHAKE_KEY,
+  CANVAS_HELLO,
+  CanvasInput,
+  CanvasMeasure,
+  canvasMessageOf,
+  CanvasPoint,
+  CanvasPointInfo,
+  CanvasQuery,
+  CanvasRect,
+  isCanvasHandshake,
+  pointInfoOf,
+  sectionRectsOf,
+} from './canvas-messages';
 
-export type CanvasPoint = { x: number; y: number };
-
-export type CanvasRect = { left: number; right: number; top: number; bottom: number };
+export type {
+  CanvasInput,
+  CanvasMeasure,
+  CanvasPoint,
+  CanvasPointerInput,
+  CanvasPointInfo,
+  CanvasRect,
+} from './canvas-messages';
 
 export type CanvasView = { tx: number; ty: number; scale: number };
 
@@ -19,65 +53,167 @@ export type CanvasContent = {
   dataSets: readonly ProductDataSet[];
 };
 
-export type CanvasMeasure = {
-  heights: Record<string, number> | null;
-  sectionTops: Record<string, Record<string, number>>;
-  /** Per frame, the sections pinned to its screen: marking one never scrolls the frame. */
-  pinned: Record<string, string[]>;
-};
-
-export type CanvasPointerInput = {
-  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'dblclick' | 'wheel';
-  x: number;
-  y: number;
-  button: number;
-  buttons: number;
-  pointerId: number;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  deltaX: number;
-  deltaY: number;
-};
-
-export type CanvasInput =
-  CanvasPointerInput | { type: 'escape' } | { type: 'frame-scroll'; frameId: string; top: number };
-
 export type CanvasInputMode = { operating: string | null; cursor: 'grabbing' | 'crosshair' | 'default' };
 
-/** The calls Studio makes into the canvas document; every point and rect is in the canvas document's client coordinates. */
+/** The calls the canvas document serves; every point and rect is in the canvas document's client coordinates. */
 export type CanvasBridge = {
   setView(view: CanvasView): void;
   setContent(content: CanvasContent): void;
   setInputMode(mode: CanvasInputMode): void;
   onInput(callback: (input: CanvasInput) => void): void;
   onMeasure(callback: (measure: CanvasMeasure) => void): void;
-  sectionIdAt(frameId: string, point: CanvasPoint): string | null;
-  sectionNameAt(frameId: string, point: CanvasPoint): string | null;
-  partIdAt(frameId: string, point: CanvasPoint): string | null;
-  sectionTopOf(frameId: string, sectionId: string): number | null;
+  pointInfoAt(frameId: string, point: CanvasPoint): CanvasPointInfo;
   sectionRectsOf(sectionId: string): CanvasRect[];
 };
 
-export const CANVAS_BRIDGE_KEY = 'studioCanvas';
-export const CANVAS_READY_EVENT = 'studio-canvas-ready';
-
-type CanvasWindow = Window & { [CANVAS_BRIDGE_KEY]?: CanvasBridge };
-
-/** Publishes the bridge on the canvas document's window and tells a waiting Studio. */
-export const publishCanvasBridge = (win: Window, bridge: CanvasBridge) => {
-  (win as CanvasWindow)[CANVAS_BRIDGE_KEY] = bridge;
-  win.dispatchEvent(new Event(CANVAS_READY_EVENT));
+/** Studio's side of a connected canvas document: its answers arrive later and fall back on a timeout. */
+export type CanvasRemote = {
+  setView(view: CanvasView): void;
+  setContent(content: CanvasContent): void;
+  setInputMode(mode: CanvasInputMode): void;
+  pointInfoAt$(frameId: string, point: CanvasPoint): Observable<CanvasPointInfo>;
+  sectionRectsOf$(sectionId: string): Observable<CanvasRect[]>;
 };
 
-/** Emits the bridge once the canvas document in `win` has published it. */
-export const canvasBridgeOf$ = (win: Window): Observable<CanvasBridge> => {
-  const published = (win as CanvasWindow)[CANVAS_BRIDGE_KEY];
-  if (published) return of(published);
+type ShellMessage =
+  | { kind: 'view'; view: CanvasView }
+  | { kind: 'content'; content: CanvasContent }
+  | { kind: 'input-mode'; mode: CanvasInputMode }
+  | { kind: 'ask'; id: number; query: CanvasQuery };
 
-  return fromEvent(win, CANVAS_READY_EVENT).pipe(
-    map(() => (win as CanvasWindow)[CANVAS_BRIDGE_KEY]),
-    filter((bridge): bridge is CanvasBridge => !!bridge),
-    take(1),
+const ANSWER_TIMEOUT_MS = 1000;
+export const NO_POINT_INFO: CanvasPointInfo = { sectionId: null, sectionName: null, partId: null, sectionTop: null };
+
+const remoteOf = (port: MessagePort, answers$: Observable<{ id: number; answer: unknown }>): CanvasRemote => {
+  let lastId = 0;
+  const send = (message: ShellMessage) => port.postMessage(message);
+  const ask$ = <T>({
+    query,
+    valid,
+    fallback,
+  }: {
+    query: CanvasQuery;
+    valid: (answer: unknown) => T | null;
+    fallback: T;
+  }) =>
+    defer(() => {
+      const id = ++lastId;
+      const answer$ = answers$.pipe(
+        filter((answer) => answer.id === id),
+        take(1),
+        map(({ answer }) => valid(answer) ?? fallback),
+        defaultIfEmpty(fallback),
+        timeout({ first: ANSWER_TIMEOUT_MS, with: () => of(fallback) }),
+      );
+      send({ kind: 'ask', id, query });
+
+      return answer$;
+    });
+
+  return {
+    setView: (view) => send({ kind: 'view', view }),
+    setContent: (content) => send({ kind: 'content', content }),
+    setInputMode: (mode) => send({ kind: 'input-mode', mode }),
+    pointInfoAt$: (frameId, point) =>
+      ask$({ query: { kind: 'point', frameId, point }, valid: pointInfoOf, fallback: NO_POINT_INFO }),
+    sectionRectsOf$: (sectionId) =>
+      ask$({ query: { kind: 'section-rects', sectionId }, valid: sectionRectsOf, fallback: [] }),
+  };
+};
+
+/**
+ * Connects Studio to the canvas document in the iframe whose window `frameOf` returns, served from `origin`.
+ * Emits a remote per hello the canvas sends; every message of the canvas is checked before `listeners` see it.
+ */
+export const canvasRemotes$ = ({
+  shell,
+  frameOf,
+  origin,
+  listeners,
+}: {
+  shell: Window;
+  frameOf: () => Window | null;
+  origin: string;
+  listeners: { input: (input: CanvasInput) => void; measure: (measure: CanvasMeasure) => void };
+}): Observable<CanvasRemote> =>
+  fromEvent<MessageEvent>(shell, 'message').pipe(
+    filter(
+      (event) =>
+        event.source !== null &&
+        event.source === frameOf() &&
+        event.origin === origin &&
+        isCanvasHandshake(event.data, CANVAS_HELLO),
+    ),
+    switchMap(
+      (event) =>
+        new Observable<CanvasRemote>((subscriber) => {
+          const channel = new MessageChannel();
+          const port = channel.port1;
+          const answers$ = new Subject<{ id: number; answer: unknown }>();
+          port.onmessage = ({ data }: MessageEvent) => {
+            const message = canvasMessageOf(data);
+            if (message?.kind === 'input') listeners.input(message.input);
+            if (message?.kind === 'measure') listeners.measure(message.measure);
+            if (message?.kind === 'answer') answers$.next(message);
+          };
+          (event.source as Window).postMessage({ [CANVAS_HANDSHAKE_KEY]: CANVAS_CONNECT }, origin, [channel.port2]);
+          subscriber.next(remoteOf(port, answers$));
+
+          return () => {
+            port.onmessage = null;
+            port.close();
+            answers$.complete();
+          };
+        }),
+    ),
+  );
+
+const serve = (port: MessagePort, bridge: CanvasBridge) => {
+  bridge.onInput((input) => port.postMessage({ kind: 'input', input }));
+  bridge.onMeasure((measure) => port.postMessage({ kind: 'measure', measure }));
+  port.onmessage = ({ data }: MessageEvent<ShellMessage>) => {
+    if (data.kind === 'view') bridge.setView(data.view);
+    if (data.kind === 'content') bridge.setContent(data.content);
+    if (data.kind === 'input-mode') bridge.setInputMode(data.mode);
+    if (data.kind !== 'ask') return;
+
+    const { query } = data;
+    const answer =
+      query.kind === 'point' ? bridge.pointInfoAt(query.frameId, query.point) : bridge.sectionRectsOf(query.sectionId);
+    port.postMessage({ kind: 'answer', id: data.id, answer });
+  };
+};
+
+/** Offers `bridge` to the Studio window that embeds the canvas document `win`; does nothing in a top-level window. */
+export const serveCanvasBridge$ = (win: Window, bridge: CanvasBridge): Observable<never> => {
+  const shellOrigin = win.location.ancestorOrigins?.[0];
+  if (win.parent === win || !shellOrigin) return EMPTY;
+
+  const connects$ = fromEvent<MessageEvent>(win, 'message').pipe(
+    filter(
+      (event) =>
+        event.source === win.parent &&
+        event.origin === shellOrigin &&
+        !!event.ports[0] &&
+        isCanvasHandshake(event.data, CANVAS_CONNECT),
+    ),
+    map((event) => event.ports[0] as MessagePort),
+  );
+  const hello$ = defer(() => {
+    win.parent.postMessage({ [CANVAS_HANDSHAKE_KEY]: CANVAS_HELLO }, shellOrigin);
+
+    return EMPTY;
+  });
+
+  return merge(connects$, hello$).pipe(
+    switchMap(
+      (port) =>
+        new Observable<never>(() => {
+          serve(port, bridge);
+
+          return () => port.close();
+        }),
+    ),
   );
 };
 
