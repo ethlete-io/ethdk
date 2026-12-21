@@ -15,9 +15,17 @@ export type FreeNode =
   | { kind: 'role'; roleKey: string; tag: FreeTag; className: string; label: string; children: FreeNode[] }
   | { kind: 'part'; ref: string; className: string; only?: 'phone' | 'desktop'; children: FreeNode[] }
   | { kind: 'raw'; tag: string; namespace: 'svg' | 'math' | null; attributes: [string, string][]; children: FreeNode[] }
-  | { kind: 'logo'; className: string }
-  | { kind: 'icon'; name: string; className: string }
-  | { kind: 'repeat'; set: string; by?: string; className: string; children: FreeNode[]; rows?: number }
+  | { kind: 'logo'; className: string; only?: 'phone' | 'desktop' }
+  | { kind: 'icon'; name: string; className: string; only?: 'phone' | 'desktop' }
+  | {
+      kind: 'repeat';
+      set: string;
+      by?: string;
+      className: string;
+      only?: 'phone' | 'desktop';
+      children: FreeNode[];
+      rows?: number;
+    }
   | { kind: 'row'; value: string; children: FreeNode[] }
   | { kind: 'field'; name: string }
   | {
@@ -25,6 +33,7 @@ export type FreeNode =
       media: 'image' | 'video';
       label: string;
       className: string;
+      only?: 'phone' | 'desktop';
       asset?: string;
       field?: string;
       purpose?: string;
@@ -133,13 +142,24 @@ const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 export const PLAIN_ATTRIBUTES = ['class', 'aria-label', 'aria-current', 'data-page', 'datetime', 'href', 'studio-role'];
 
 /** The attributes each Studio element takes. */
-export const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
-  'studio-part': ['ref', 'class', 'data-page', 'aria-current', 'data-only'],
-  'studio-logo': ['class'],
-  'studio-icon': ['name', 'class'],
-  'studio-media': ['kind', 'label', 'class', 'asset', 'field', 'purpose', 'aspect', 'fit'],
-  'studio-repeat': ['set', 'by', 'class'],
-  'studio-field': ['name'],
+export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
+  Object.entries({
+    'studio-part': ['ref', 'class', 'data-page', 'aria-current'],
+    'studio-logo': ['class'],
+    'studio-icon': ['name', 'class'],
+    'studio-media': ['kind', 'label', 'class', 'asset', 'field', 'purpose', 'aspect', 'fit'],
+    'studio-repeat': ['set', 'by', 'class'],
+    'studio-field': ['name'],
+  }).map(([tag, names]) => [tag, [...names, 'data-only']]),
+);
+
+const onlyOf = (open: Open): { only?: 'phone' | 'desktop' } => {
+  const only = open.attributes.get('data-only');
+  if (only === undefined) return {};
+  if (only !== 'phone' && only !== 'desktop')
+    throw new Error(`<${open.name}>: data-only "${only}" gibt es nicht: nur "phone" oder "desktop"`);
+
+  return { only };
 };
 
 const required = (open: Open, name: string) => {
@@ -280,20 +300,10 @@ const nodeOf = (open: Open): FreeNode => {
   }
   const className = open.attributes.get('class')?.trim() ?? '';
   if (open.name === 'studio-part') {
-    const only = open.attributes.get('data-only');
-    if (only !== undefined && only !== 'phone' && only !== 'desktop')
-      throw new Error(`<studio-part>: data-only "${only}" gibt es nicht: nur "phone" oder "desktop"`);
-
-    return {
-      kind: 'part',
-      ref: required(open, 'ref'),
-      className,
-      ...(only ? { only } : {}),
-      children: open.children,
-    };
+    return { kind: 'part', ref: required(open, 'ref'), className, ...onlyOf(open), children: open.children };
   }
-  if (open.name === 'studio-logo') return { kind: 'logo', className };
-  if (open.name === 'studio-icon') return { kind: 'icon', name: required(open, 'name'), className };
+  if (open.name === 'studio-logo') return { kind: 'logo', className, ...onlyOf(open) };
+  if (open.name === 'studio-icon') return { kind: 'icon', name: required(open, 'name'), className, ...onlyOf(open) };
   if (open.name === 'studio-repeat') {
     const set = required(open, 'set');
     if (!ASSET_ID.test(set)) throw new Error(`<studio-repeat>: set "${set}" ist keine id (a-z, 0-9, -)`);
@@ -304,11 +314,13 @@ const nodeOf = (open: Open): FreeNode => {
     if (by !== undefined && !FIELD_NAME.test(by))
       throw new Error(`<studio-repeat>: by "${by}" ist kein Feldname (a-z, A-Z, 0-9)`);
 
-    return { kind: 'repeat', set, ...(by ? { by } : {}), className, children: open.children };
+    return { kind: 'repeat', set, ...(by ? { by } : {}), className, ...onlyOf(open), children: open.children };
   }
   if (open.name === 'studio-field') {
     const name = required(open, 'name');
     if (!FIELD_NAME.test(name)) throw new Error(`<studio-field>: name "${name}" ist kein Feldname (a-z, A-Z, 0-9)`);
+
+    onlyOf(open);
 
     return { kind: 'field', name };
   }
@@ -317,17 +329,18 @@ const nodeOf = (open: Open): FreeNode => {
     if (media !== 'image' && media !== 'video') throw new Error('<studio-media>: "kind" ist image oder video');
 
     const label = open.attributes.get('label')?.trim() ?? '';
+    const only = onlyOf(open);
     if (media === 'video') {
       for (const name of ['asset', 'field', 'fit']) {
         if (open.attributes.has(name)) throw new Error(`<studio-media>: "${name}" gibt es nur bei kind="image"`);
       }
 
       const aspect = open.attributes.get('aspect')?.trim();
-      if (aspect === undefined) return { kind: 'media', media, label, className };
+      if (aspect === undefined) return { kind: 'media', media, label, className, ...only };
       if (!ASPECT.test(aspect))
         throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 16:9`);
 
-      return { kind: 'media', media, label, className, aspect };
+      return { kind: 'media', media, label, className, ...only, aspect };
     }
     if (!open.attributes.has('asset') && !open.attributes.has('field')) {
       throw new Error(
@@ -335,7 +348,7 @@ const nodeOf = (open: Open): FreeNode => {
       );
     }
 
-    return { kind: 'media', media, label, className, ...imageAssetOf(open) };
+    return { kind: 'media', media, label, className, ...only, ...imageAssetOf(open) };
   }
 
   const href = open.attributes.get('href');

@@ -105,3 +105,25 @@ test('a studio-part keeps the device it declares with data-only, like any elemen
   assert.equal(part.only, 'phone');
   assert.deepEqual(plain.attributes, [['data-only', 'desktop']]);
 });
+
+test('every Studio element keeps the device it declares with data-only', () => {
+  const nodes = freePageNodesOf(
+    bodyOf(
+      '<studio-icon name="menu" data-only="phone"></studio-icon><studio-logo data-only="desktop"></studio-logo>' +
+        '<studio-media kind="video" label="Clip" data-only="phone"></studio-media>' +
+        '<studio-media kind="image" label="Bild" asset="bild-a" purpose="Bild" aspect="2:3" data-only="desktop"></studio-media>' +
+        '<studio-repeat set="liste" data-only="phone"><studio-field name="titel"></studio-field></studio-repeat>',
+    ),
+  );
+
+  assert.deepEqual(
+    nodes.map((node) => [node.kind, node.only]),
+    [
+      ['icon', 'phone'],
+      ['logo', 'desktop'],
+      ['media', 'phone'],
+      ['media', 'desktop'],
+      ['repeat', 'phone'],
+    ],
+  );
+});

@@ -453,7 +453,11 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
             </ng-container>
           }
           @case ('logo') {
-            <studio-logo [class]="node.className" class="inline-flex h-10 items-center">
+            <studio-logo
+              [attr.data-only]="node.only ?? null"
+              [class]="node.className"
+              class="inline-flex h-10 items-center"
+            >
               @if (logoUrl(); as url) {
                 <img [src]="url" [alt]="brand()" class="h-full w-auto max-w-none" />
               } @else {
@@ -468,6 +472,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
           }
           @case ('icon') {
             <span
+              [attr.data-only]="node.only ?? null"
               [style]="icon(node.name)"
               [class]="node.className"
               class="inline-block size-[var(--studio-icon-size,1.2em)] shrink-0 bg-current"
@@ -482,6 +487,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               >
             }
             <div
+              [attr.data-only]="node.only ?? null"
               [class]="node.className"
               [class.outline-2]="dataMarked()"
               [class.outline-dashed]="dataMarked()"
@@ -506,6 +512,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                  these hosts take a data-attribute variant, which no section class can match. -->
             @if (node.media === 'image') {
               <et-picture
+                [attr.data-only]="node.only ?? null"
                 [attr.data-image]="node.asset ?? null"
                 [attr.data-image-state]="node.asset && images()[node.asset] ? 'real' : 'placeholder'"
                 [attr.title]="node.asset ? node.label + ' · ' + node.purpose + ' ' + node.aspect : node.label"
@@ -522,6 +529,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               />
             } @else {
               <studio-media
+                [attr.data-only]="node.only ?? null"
                 [attr.aria-label]="node.label || null"
                 [attr.data-media]="node.media"
                 [style.aspect-ratio]="ASPECT_RATIO_OF(node.aspect)"
