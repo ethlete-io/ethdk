@@ -130,6 +130,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('button') {
                   <button
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [variant]="part.inputs.variant"
                     [size]="part.inputs.size"
                     [style]="part.style"
@@ -148,6 +149,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('card') {
                   <et-card
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [variant]="part.inputs.variant"
                     [style]="part.style"
                     [class]="node.className"
@@ -161,6 +163,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('scrollable') {
                   <et-scrollable
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [itemSize]="part.inputs.itemSize"
                     [style]="part.style"
                     [class]="node.className"
@@ -180,6 +183,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                     <div
                       #partHost="etPart"
                       [attr.data-part-id]="part.id"
+                      [attr.data-only]="node.only ?? null"
                       [style]="part.style"
                       [class]="node.className"
                       etCarousel
@@ -225,6 +229,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   } @else {
                     <et-carousel
                       [attr.data-part-id]="part.id"
+                      [attr.data-only]="node.only ?? null"
                       [itemSize]="part.inputs.itemSize"
                       [style]="part.style"
                       [class]="node.className"
@@ -241,6 +246,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('tabs') {
                   <et-tab-group
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [size]="part.inputs.size"
                     [orientation]="part.inputs.orientation"
                     [fit]="part.inputs.fit"
@@ -261,6 +267,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('accordion') {
                   <et-accordion-group
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [style]="part.style"
                     [class]="node.className"
                     etPart
@@ -274,7 +281,13 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   </et-accordion-group>
                 }
                 @case ('chip') {
-                  <et-chip [attr.data-part-id]="part.id" [style]="part.style" [class]="node.className" etPart>
+                  <et-chip
+                    [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                  >
                     <ng-container
                       *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                     />
@@ -283,6 +296,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('badge') {
                   <et-badge
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [variant]="part.inputs.variant"
                     [size]="part.inputs.size"
                     [iconAlignment]="part.inputs.iconAlignment"
@@ -298,6 +312,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('avatar') {
                   <et-avatar
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [size]="part.inputs.size"
                     [shape]="part.inputs.shape"
                     [style]="part.style"
@@ -312,6 +327,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('divider') {
                   <et-divider
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [orientation]="part.inputs.orientation"
                     [style]="part.style"
                     [class]="node.className"
@@ -323,7 +339,13 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   </et-divider>
                 }
                 @case ('breadcrumb') {
-                  <et-breadcrumb [attr.data-part-id]="part.id" [style]="part.style" [class]="node.className" etPart>
+                  <et-breadcrumb
+                    [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                  >
                     @for (item of node.children; track $index) {
                       <ng-template etBreadcrumbItemTemplate
                         ><span etBreadcrumbItem
@@ -340,6 +362,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 @case ('pagination') {
                   <et-pagination
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [size]="part.inputs.size"
                     [style]="part.style"
                     [class]="node.className"
@@ -356,6 +379,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                     #menuHost
                     [container]="FRAME_BOX_OF(menuHost)"
                     [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
                     [style]="part.style"
                     [class]="node.className"
                     etMenu
@@ -383,7 +407,13 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   </div>
                 }
                 @case ('navigation-sheet') {
-                  <div [attr.data-part-id]="part.id" [style]="part.style" [class]="node.className" etPart>
+                  <div
+                    [attr.data-part-id]="part.id"
+                    [attr.data-only]="node.only ?? null"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                  >
                     @let split = TRIGGER_CHILDREN_OF(node.children);
                     <button [etSheetTrigger]="surface" et-button type="button" tabindex="-1">
                       <ng-container

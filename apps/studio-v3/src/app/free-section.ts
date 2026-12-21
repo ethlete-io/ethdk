@@ -13,7 +13,7 @@ export type FreeNode =
       children: FreeNode[];
     }
   | { kind: 'role'; roleKey: string; tag: FreeTag; className: string; label: string; children: FreeNode[] }
-  | { kind: 'part'; ref: string; className: string; children: FreeNode[] }
+  | { kind: 'part'; ref: string; className: string; only?: 'phone' | 'desktop'; children: FreeNode[] }
   | { kind: 'raw'; tag: string; namespace: 'svg' | 'math' | null; attributes: [string, string][]; children: FreeNode[] }
   | { kind: 'logo'; className: string }
   | { kind: 'icon'; name: string; className: string }
@@ -134,7 +134,7 @@ export const PLAIN_ATTRIBUTES = ['class', 'aria-label', 'aria-current', 'data-pa
 
 /** The attributes each Studio element takes. */
 export const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
-  'studio-part': ['ref', 'class', 'data-page', 'aria-current'],
+  'studio-part': ['ref', 'class', 'data-page', 'aria-current', 'data-only'],
   'studio-logo': ['class'],
   'studio-icon': ['name', 'class'],
   'studio-media': ['kind', 'label', 'class', 'asset', 'field', 'purpose', 'aspect', 'fit'],
@@ -280,7 +280,17 @@ const nodeOf = (open: Open): FreeNode => {
   }
   const className = open.attributes.get('class')?.trim() ?? '';
   if (open.name === 'studio-part') {
-    return { kind: 'part', ref: required(open, 'ref'), className, children: open.children };
+    const only = open.attributes.get('data-only');
+    if (only !== undefined && only !== 'phone' && only !== 'desktop')
+      throw new Error(`<studio-part>: data-only "${only}" gibt es nicht: nur "phone" oder "desktop"`);
+
+    return {
+      kind: 'part',
+      ref: required(open, 'ref'),
+      className,
+      ...(only ? { only } : {}),
+      children: open.children,
+    };
   }
   if (open.name === 'studio-logo') return { kind: 'logo', className };
   if (open.name === 'studio-icon') return { kind: 'icon', name: required(open, 'name'), className };

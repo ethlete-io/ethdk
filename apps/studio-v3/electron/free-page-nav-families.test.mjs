@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { JSDOM } from 'jsdom';
+import { freePageNodesOf } from '../src/app/free-section.ts';
 import { navTwinFindingsOf } from './markup-rules.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
@@ -51,6 +53,16 @@ test('a phone-only navigation sheet trigger is the twin of the desktop nav: same
     /„kopf“ › nav\.haupt \(nur Desktop\) und „kopf“ › studio-part ref="navi" \(nur Mobil\)/u,
   );
   assert.match(found[0].agentText, /nur Desktop „Kader“; nur Mobil „Mannschaft“/u);
+});
+
+test('the render keeps the studio-part the twin check reads as phone-only, with the same device', () => {
+  const nodes = freePageNodesOf(new JSDOM(TWIN_HTML).window.document.body);
+  const header = nodes.find((node) => node.kind === 'raw' && node.tag === 'header');
+
+  assert.deepEqual(
+    header.children.filter((node) => node.kind === 'part').map(({ ref, only }) => [ref, only]),
+    [['navi', 'phone']],
+  );
 });
 
 const freePageOf = async (product) => {

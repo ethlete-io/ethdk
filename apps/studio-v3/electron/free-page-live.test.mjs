@@ -95,3 +95,13 @@ test('freePageNodesOf keeps elements as themselves, a studio-part as its part an
   assert.equal(header.children[1].children[0].namespace, 'svg');
   assert.deepEqual(header.children[2].attributes, []);
 });
+
+test('a studio-part keeps the device it declares with data-only, like any element of the page', () => {
+  const [part, plain] = freePageNodesOf(
+    bodyOf('<studio-part ref="navi" data-only="phone">Menü</studio-part><nav data-only="desktop">Start</nav>'),
+  );
+
+  assert.equal(part?.kind, 'part');
+  assert.equal(part.only, 'phone');
+  assert.deepEqual(plain.attributes, [['data-only', 'desktop']]);
+});
