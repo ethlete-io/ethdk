@@ -1,6 +1,7 @@
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parse, type Root } from 'postcss';
+import { fileURLToPath } from 'node:url';
+import { parse, type AtRule, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
 import { designImportersOf } from './design-importers.mts';
 import { isDesignModule, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
@@ -28,7 +29,49 @@ const productDirOf = (file: string) => {
   return file.slice(0, at) + product;
 };
 
-/** Rewrites a design component's css file for its canvas frame before Angular scopes it (`designCssOf`). */
+const TAILWIND_PACKAGE = realpathSync(fileURLToPath(new URL('../../node_modules/tailwindcss', import.meta.url)));
+
+const isTailwindPackageFile = (file: string) => {
+  try {
+    return realpathSync(file).startsWith(`${TAILWIND_PACKAGE}/`);
+  } catch {
+    return false;
+  }
+};
+
+const isWrapper = (node: ChildNode['parent'] | Document): node is AtRule | Rule =>
+  node?.type === 'atrule' || node?.type === 'rule';
+
+const removeWithEmptyWrappers = (node: ChildNode) => {
+  let parent: ChildNode['parent'] | Document = node.parent;
+  node.remove();
+  while (isWrapper(parent) && parent.nodes?.length === 0) {
+    const wrapper: AtRule | Rule = parent;
+    parent = wrapper.parent;
+    wrapper.remove();
+  }
+};
+
+const isTailwindImported = (node: ChildNode | Container) => {
+  const from = node.source?.input.file;
+
+  return !!from && isTailwindPackageFile(from);
+};
+
+const withoutTailwindImports = (root: Root) => {
+  const imported: ChildNode[] = [];
+  root.walk((node) => {
+    if (isTailwindImported(node) && !(node.parent && node.parent !== root && isTailwindImported(node.parent))) {
+      imported.push(node);
+    }
+  });
+  for (const node of imported) removeWithEmptyWrappers(node);
+};
+
+/**
+ * Rewrites a design component's css file for its canvas frame before Angular scopes it (`designCssOf`). An
+ * `@import "tailwindcss"` or `tailwindcss/*` is dropped: the canvas already loads the frame-aware design Tailwind.
+ */
 export function designStyles() {
   return {
     postcssPlugin: 'studio-design-styles',
@@ -36,6 +79,7 @@ export function designStyles() {
       const file = root.source?.input.file;
       if (!isDesignStyle(file)) return;
       const product = productDirOf(file);
+      withoutTailwindImports(root);
       root.walk((node) => {
         const from = node.source?.input.file;
         if (from && !isInsideProduct(from, product) && !isWorkspacePackageFile(from)) {

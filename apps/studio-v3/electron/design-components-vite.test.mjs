@@ -492,19 +492,19 @@ const packageProjectOf = async (modules) => {
   const folder = join(dir, '.ethlete/design/produkt/v');
   await mkdir(folder, { recursive: true });
   if (modules === 'own') {
-    await mkdir(join(dir, 'node_modules/tailwindcss'), { recursive: true });
+    await mkdir(join(dir, 'node_modules/@angular/cdk'), { recursive: true });
     await writeFile(
-      join(dir, 'node_modules/tailwindcss/package.json'),
-      JSON.stringify({ name: 'tailwindcss', exports: { '.': { style: './index.css' }, './theme.css': './index.css' } }),
+      join(dir, 'node_modules/@angular/cdk/package.json'),
+      JSON.stringify({ name: '@angular/cdk', exports: { './overlay-prebuilt.css': { style: './geheim.css' } } }),
     );
-    await writeFile(join(dir, 'node_modules/tailwindcss/index.css'), '.x { content: "GEHEIM"; }');
+    await writeFile(join(dir, 'node_modules/@angular/cdk/geheim.css'), '.x { content: "GEHEIM"; }');
   } else if (modules === 'workspace') {
     await symlink(WORKSPACE_MODULES, join(dir, 'node_modules'));
   }
   await writeFile(join(folder, 'ok.html'), '<p>sauber</p>');
   await writeFile(
     join(folder, 'paket.css'),
-    "@import 'tailwindcss';\n@import 'tailwindcss/theme.css';\n.a { color: blue; }",
+    "@import 'tailwindcss';\n@import '@angular/cdk/overlay-prebuilt.css';\n.a { color: blue; }",
   );
   await writeFile(join(folder, 'paket.component.ts'), componentOf("templateUrl: './ok.html', styleUrl: './paket.css'"));
 
@@ -531,14 +531,13 @@ test('a design stylesheet imports a package from the Studio workspace, whether t
   try {
     for (const project of projects) {
       const css = (await preprocess(project)).code;
-      assert.match(css, /--color-red-500/u);
-      assert.match(css, /@layer utilities/u);
-      assert.doesNotMatch(css, /GEHEIM|@import/u);
+      assert.match(css, /\.cdk-overlay-container/u);
+      assert.doesNotMatch(css, /GEHEIM|@import|--color-red-500/u);
       const { server, served } = await angularServerOf(project.dir);
       try {
         const code = await served(join(project.folder, 'paket.component.ts'));
         assert.doesNotMatch(code, /GEHEIM|Studio lehnt/u);
-        assert.match(code, /--color-red-500/u);
+        assert.match(code, /cdk-overlay-container/u);
       } finally {
         await server.close();
       }
@@ -580,6 +579,46 @@ test('a design template whose real path leaves its product or that links a style
       () => designTemplateTransform('<link rel="stylesheet" href="./a.css">', join(folder, 'ok.html')),
       /link/u,
     );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+const fixtureRound = fileURLToPath(new URL('./fixtures/design-component-round/layouts-round-1', import.meta.url));
+
+const designCssPipelineOf = async (dir, file) => {
+  const config = await resolveConfig(
+    {
+      configFile: false,
+      root: dir,
+      logLevel: 'silent',
+      css: { postcss: { plugins: [designStyles(), tailwindcss(), designTailwindOutput()] } },
+      resolve: { alias: [designPackageAlias] },
+    },
+    'serve',
+  );
+  const { readFile } = await import('node:fs/promises');
+
+  return (await preprocessCSS(await readFile(file, 'utf8'), file, config)).code;
+};
+
+test('a design stylesheet that imports tailwindcss leaves its utilities and theme to the frame-aware design Tailwind', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-css-tailwind-'));
+  const folder = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1/variante-b');
+  await mkdir(folder, { recursive: true });
+  const { cp } = await import('node:fs/promises');
+  await cp(join(fixtureRound, 'variante-b'), folder, { recursive: true });
+  await writeFile(
+    join(folder, 'schichten.css'),
+    "@import 'tailwindcss/theme.css' layer(theme);\n@import 'tailwindcss/preflight' layer(base);\n@import \"tailwindcss/utilities\" layer(utilities);\n.eigen { color: blue; }",
+  );
+  try {
+    const page = await designCssPipelineOf(dir, join(folder, 'page.component.css'));
+    assert.match(page, /padding: ?24px/u);
+    assert.doesNotMatch(page, /--spacing|--color-red-500|p-10|@media|100vh|@layer/u);
+    const layers = await designCssPipelineOf(dir, join(folder, 'schichten.css'));
+    assert.match(layers, /\.eigen/u);
+    assert.doesNotMatch(layers, /--spacing|--color-red-500|box-sizing|@layer/u);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
