@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse, type Root } from 'postcss';
 import { designImportersOf } from './design-importers.mts';
@@ -5,7 +6,7 @@ import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
-import type { DevEnvironment, Plugin, PluginOption, ViteDevServer } from 'vite';
+import type { DevEnvironment, FSWatcher, Plugin, PluginOption, ViteDevServer } from 'vite';
 
 const DESIGN_DIR = '/.ethlete/design/';
 const isDesignSource = (file: string) => file.includes(DESIGN_DIR) && file.endsWith('.ts');
@@ -72,6 +73,32 @@ export function designTailwindOutput() {
   };
 }
 
+const CHANGE_SETTLE_MS = 100;
+
+const stampOf = (file: string) => {
+  const stats = statSync(file, { bigint: true, throwIfNoEntry: false });
+
+  return stats ? `${stats.ino}:${stats.size}:${stats.mtimeNs}` : null;
+};
+
+// Workaround: chokidar drops a second `change` of a path within 50 ms of the first (`_throttle` in its `_emit`) and
+// never sends it later, so a quick second save would leave Vite serving the first one.
+const settleDesignChanges = (watcher: FSWatcher) => {
+  const pending = new Map<string, ReturnType<typeof setTimeout>>();
+  watcher.on('change', (file: string) => {
+    if (!file.includes(DESIGN_DIR)) return;
+    const before = stampOf(file);
+    clearTimeout(pending.get(file));
+    const timer = setTimeout(() => {
+      pending.delete(file);
+      const after = stampOf(file);
+      if (after && after !== before) watcher.emit('change', file);
+    }, CHANGE_SETTLE_MS);
+    timer.unref();
+    pending.set(file, timer);
+  });
+};
+
 type DesignRootMessage = { type?: string; root?: string };
 
 const allowDesignRoot = (server: ViteDevServer, project: string, previous: string | null) => {
@@ -131,6 +158,7 @@ export function designComponents(): Plugin {
     configureServer(server) {
       const project = process.env['STUDIO_V3_PROJECT'];
       let allowed = project ? allowDesignRoot(server, project, null) : null;
+      if (server.watcher) settleDesignChanges(server.watcher);
       const onMessage = (message: DesignRootMessage) => {
         if (message?.type !== 'studio:design-root' || !message.root) return;
         allowed = allowDesignRoot(server, message.root, allowed);

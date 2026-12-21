@@ -6,7 +6,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/postcss';
 import postcss from 'postcss';
+import { createServer } from 'vite';
 import { designComponents, designTailwindOutput, designTailwindSources } from '../design-components.vite.mts';
+import { designSourceFence } from '../design-source-fence.mts';
 
 const environmentOf = (byFile) => {
   const invalidated = [];
@@ -75,7 +77,7 @@ const switchTo = (root) => {
     config,
     environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
     httpServer: { once: () => undefined },
-    watcher: { add: () => undefined },
+    watcher: { add: () => undefined, on: () => undefined },
   };
   const handlers = [];
   const onProcess = process.on;
@@ -177,4 +179,48 @@ test('a design template change hands Vite only js modules, so the page is not re
   const file = '/p/.ethlete/design/x/a.html';
   assert.deepEqual(handler.call({ environment }, { file, modules: [], timestamp: 1, type: 'create' }), [js]);
   assert.deepEqual(handler.call({ environment }, { file, modules: [asset], timestamp: 2, type: 'update' }), [js]);
+});
+
+const designServerOf = async (dir) => {
+  const server = await createServer({
+    configFile: false,
+    root: dir,
+    logLevel: 'silent',
+    appType: 'custom',
+    plugins: [designSourceFence((id) => id.includes('/.ethlete/design/') && id.endsWith('.ts')), designComponents()],
+    server: { middlewareMode: true, ws: false, fs: { allow: [dir] } },
+  });
+  const environment = server.environments.client;
+  const served = (file) => environment.transformRequest(`/@fs${file}`).then((result) => result?.code ?? '');
+
+  return { server, served };
+};
+
+const settle = async (check, what, ms = 3000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (await check()) return;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+};
+
+test('a second save of a design file right after the first one still reaches the served module', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-save-'));
+  const file = join(dir, '.ethlete/design/produkt/pages/start/v/page.component.ts');
+  await mkdir(join(file, '..'), { recursive: true });
+  await writeFile(file, "export const A = 'sauber';\n");
+  const { server, served } = await designServerOf(dir);
+  try {
+    assert.match(await served(file), /sauber/u);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await writeFile(file, "export const A = 'abgelehnt';\nexport const B = () => parent;\n");
+    await settle(async () => /Studio lehnt/u.test(await served(file)), 'the refusal is served');
+    await writeFile(file, "export const A = 'wieder sauber';\n");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.match(await served(file), /wieder sauber/u, 'the clean save replaces the cached refusal');
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });
