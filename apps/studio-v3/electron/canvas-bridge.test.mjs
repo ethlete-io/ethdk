@@ -7,11 +7,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
-import { appPort, freePort } from './fixtures/free-port.mjs';
+import { freePort } from './fixtures/free-port.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 
 const shot = process.env['STUDIO_V3_CANVAS_BRIDGE_SHOT'];
-const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const round = fileURLToPath(new URL('./fixtures/design-component-round/layouts-round-1', import.meta.url));
@@ -44,7 +43,7 @@ const productOf = async (dir) => {
 };
 
 test(
-  'the canvas runs on its own origin: design frames paint, an html edit lands by HMR, a comment draft opens, and a forged hello that takes the port over is replaced by the real canvas again',
+  'the canvas runs on its own origin: design frames paint, an html edit lands by HMR on a free port, a comment draft opens, and a forged hello that takes the port over is replaced by the real canvas again',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-bridge-'));
@@ -57,7 +56,7 @@ test(
         CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
         CODEX_HOME: join(dir, 'codex-config'),
         STUDIO_V3_PROJECT: project,
-        STUDIO_V3_PORT: String(port),
+        STUDIO_V3_PORT: '0',
       },
       stdio: 'ignore',
       detached: true,
