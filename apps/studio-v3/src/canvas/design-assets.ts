@@ -52,7 +52,9 @@ export class StudioMediaPipe implements PipeTransform {
   public transform = injectStudioAssets();
 }
 
-const studioRowsOf = (data: Signal<StudioData>) => (set: string) => data()[set] ?? [];
+const NO_ROWS: StudioData[string] = [];
+
+const studioRowsOf = (data: Signal<StudioData>) => (set: string) => data()[set] ?? NO_ROWS;
 
 @Pipe({ name: 'studioRows', pure: false })
 export class StudioRowsPipe implements PipeTransform {

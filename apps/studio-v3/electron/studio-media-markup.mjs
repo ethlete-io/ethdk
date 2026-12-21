@@ -1,5 +1,8 @@
-import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
+import { parseTemplate, TmplAstElement, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { aspectRatioOf, isAssetId } from '../src/app/studio-image.ts';
+
+/** The mark `expandStudioParts` sets on a repeat whose rows get no box of their own: `items` puts the row hooks on the row's elements, `contents` keeps them on a `display: contents` span. */
+export const REPEAT_ROWS = 'studio-rows';
 
 const FIELD = /^[a-z][a-z0-9]*$/iu;
 const MEDIA = /<studio-(?:media|repeat)\b/iu;
@@ -18,8 +21,17 @@ const attr = (name, value) => (value ? ` ${name}="${escaped(value)}"` : '');
 const classAndDeviceOf = (element) =>
   attr('class', read(element, 'class')) + attr('data-only', read(element, 'data-only'));
 
-/** @param {Element} element @param {boolean} inRepeat */
-const pictureOf = (element, inRepeat) => {
+/** The outermost elements of one row, through `ng-template`, `ng-container` and control flow blocks. */
+/** @param {any[]} nodes @returns {Element[]} */
+const rowElementsOf = (nodes) =>
+  nodes.flatMap((node) =>
+    node instanceof TmplAstElement && node.name !== 'ng-container'
+      ? [node]
+      : rowElementsOf(node.children ?? node.branches ?? node.groups ?? []),
+  );
+
+/** @param {Element} element @param {boolean} inRepeat @param {string} rowHooks */
+const pictureOf = (element, inRepeat, rowHooks) => {
   if (read(element, 'kind') !== 'image' || element.children.length) return null;
   const asset = read(element, 'asset');
   const field = read(element, 'field');
@@ -37,7 +49,7 @@ const pictureOf = (element, inRepeat) => {
 
   return (
     `@if (${lookup}; as studioImage) {` +
-    `<img${classAndDeviceOf(element)} alt="${escaped(label)}" title="${escaped(title)}"` +
+    `<img${classAndDeviceOf(element)}${rowHooks} alt="${escaped(label)}" title="${escaped(title)}"` +
     ` style="aspect-ratio: ${ratio}; object-fit: ${fit}"${attr('[attr.data-image]', `${ref} || null`)}` +
     ' [src]="studioImage.url" [attr.data-image-state]="studioImage.state" /> }'
   );
@@ -53,14 +65,17 @@ export function expandStudioMedia(html, file) {
   let pictures = 0;
   let rows = false;
   let inRepeat = false;
+  /** @type {Map<Element, string>} */
+  const rowHooks = new Map();
   /** @param {SourceSpan} span @param {string} text */
   const replace = (span, text) => edits.push({ from: span.start.offset, to: span.end.offset, text });
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
       /** @override @param {Element} element */
       visitElement(element) {
+        const hooks = rowHooks.get(element) ?? '';
         if (element.name === 'studio-media') {
-          const picture = pictureOf(element, inRepeat);
+          const picture = pictureOf(element, inRepeat, hooks);
           if (picture) {
             replace(element.sourceSpan, picture);
             pictures++;
@@ -74,20 +89,33 @@ export function expandStudioMedia(html, file) {
 
           return;
         }
+        if (hooks) {
+          const at = element.startSourceSpan.start.offset + 1 + element.name.length;
+          edits.push({ from: at, to: at, text: hooks });
+        }
         if (element.name === 'studio-repeat') {
           const set = read(element, 'set');
           const by = read(element, 'by');
           if (inRepeat || !element.endSourceSpan || !isAssetId(set) || (by && !FIELD.test(by))) return;
+          const rowsMode = read(element, REPEAT_ROWS);
+          if (rowsMode === 'items') {
+            const only = attr('data-only', read(element, 'data-only'));
+            for (const item of rowElementsOf(element.children)) {
+              const text = (by ? ` [attr.data-row]="studioRow.${by}"` : '') + (read(item, 'data-only') ? '' : only);
+              if (text) rowHooks.set(item, text);
+            }
+          }
           inRepeat = true;
           super.visitElement(element);
           inRepeat = false;
           const loop = `('${set}' | studioRows)`;
-          const row = by ? `<span style="display: contents" [attr.data-row]="studioRow.${by}">` : '';
+          const row =
+            by && rowsMode !== 'items' ? `<span style="display: contents" [attr.data-row]="studioRow.${by}">` : '';
           replace(
             element.startSourceSpan,
-            `<div${classAndDeviceOf(element)} data-set="${set}" [attr.data-set-rows]="${loop}.length">@for (studioRow of ${loop}; track $index) {${row}`,
+            `${rowsMode ? '' : `<div${classAndDeviceOf(element)} data-set="${set}" [attr.data-set-rows]="${loop}.length">`}@for (studioRow of ${loop}; track $index) {${row}`,
           );
-          replace(element.endSourceSpan, `${by ? '</span>' : ''}}</div>`);
+          replace(element.endSourceSpan, `${row ? '</span>' : ''}}${rowsMode ? '' : '</div>'}`);
           rows = true;
 
           return;
