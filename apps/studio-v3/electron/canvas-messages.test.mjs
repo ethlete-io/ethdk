@@ -132,22 +132,23 @@ const shellOf = (t) => {
   const offers = [];
   const frame = { postMessage: (data, origin, [port]) => offers.push({ data, origin, port }) };
   const remotes = [];
+  const inputs = [];
   const subscription = canvasRemotes$({
     shell,
     frameOf: () => frame,
     origin: CANVAS_ORIGIN,
-    listeners: { input: () => undefined, measure: () => undefined },
+    listeners: { input: (input) => inputs.push(input), measure: () => undefined },
   }).subscribe((remote) => remotes.push(remote));
   t.after(() => {
     subscription.unsubscribe();
     for (const { port } of offers) port.close();
   });
-  const hello = (document = DOCUMENT) =>
+  const hello = (document = DOCUMENT, ports = []) =>
     shell.dispatchEvent(
-      messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN }),
+      messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN, ports }),
     );
 
-  return { offers, remotes, hello };
+  return { offers, remotes, inputs, hello };
 };
 
 test('the shell publishes no remote for a hello until the canvas acknowledges the port with its document', async (t) => {
@@ -192,33 +193,36 @@ const canvasOf = (t) => {
   const hellos = [];
   const parent = { postMessage: (data, origin) => hellos.push({ data, origin }) };
   win.parent = parent;
+  const registered = { input: new Set(), measure: new Set() };
+  const register = (kind) => (callback) => {
+    registered[kind].add(callback);
+
+    return () => registered[kind].delete(callback);
+  };
   const bridge = {
     setView: () => undefined,
     setContent: () => undefined,
     setInputMode: () => undefined,
-    onInput: () => undefined,
-    onMeasure: () => undefined,
+    onInput: register('input'),
+    onMeasure: register('measure'),
     pointInfoAt: () => INFO,
     sectionRectsOf: () => [],
   };
   const subscription = serveCanvasBridge$({ win, bridge, shellOrigin: SHELL_ORIGIN }).subscribe();
   t.after(() => subscription.unsubscribe());
+  const connectWith = (document, ports) =>
+    win.dispatchEvent(
+      messageEvent({ data: { studioCanvas: 'connect', document }, source: parent, origin: SHELL_ORIGIN, ports }),
+    );
   const connect = (document) => {
     const channel = new MessageChannel();
     t.after(() => channel.port1.close());
-    win.dispatchEvent(
-      messageEvent({
-        data: { studioCanvas: 'connect', document },
-        source: parent,
-        origin: SHELL_ORIGIN,
-        ports: [channel.port2],
-      }),
-    );
+    connectWith(document, [channel.port2]);
 
     return channel.port1;
   };
 
-  return { hellos, connect };
+  return { hellos, registered, connect, connectWith };
 };
 
 test('the canvas serves only a connect that names its own document, and acknowledges it', async (t) => {
@@ -264,4 +268,87 @@ test('a document acknowledged later takes the remote over and the earlier port i
   await settle();
   assert.equal(remotes.length, 2, 'the later document took it over');
   assert.equal(await earlierClosed, true, 'the earlier port is closed');
+});
+
+const spareChannel = (t) => {
+  const channel = new MessageChannel();
+  t.after(() => channel.port1.close());
+
+  return channel;
+};
+
+test('the shell refuses a hello or a ready that carries a port, and closes that port', async (t) => {
+  const { offers, remotes, hello } = shellOf(t);
+  const helloSpare = spareChannel(t);
+  const helloSpareClosed = closed(helloSpare.port1, 500);
+  hello(DOCUMENT, [helloSpare.port2]);
+  assert.equal(offers.length, 0, 'a hello with a port is no hello');
+  assert.equal(await helloSpareClosed, true, 'the port of the refused hello is closed');
+
+  hello();
+  const readySpare = spareChannel(t);
+  const readySpareClosed = closed(readySpare.port1, 500);
+  offers[0].port.postMessage({ kind: 'ready', document: DOCUMENT }, [readySpare.port2]);
+  assert.equal(await readySpareClosed, true, 'the port of the refused ready is closed');
+  assert.deepEqual(remotes, [], 'a ready with a port acknowledges nothing');
+});
+
+test('the shell ignores a canvas message that carries a port, and closes that port', async (t) => {
+  const { offers, remotes, inputs, hello } = shellOf(t);
+  hello();
+  offers[0].port.postMessage({ kind: 'ready', document: DOCUMENT });
+  await settle();
+  assert.ok(remotes.at(-1), 'connected');
+
+  const spare = spareChannel(t);
+  const spareClosed = closed(spare.port1, 500);
+  offers[0].port.postMessage({ kind: 'input', input: pointer }, [spare.port2]);
+  assert.equal(await spareClosed, true, 'the transferred port is closed');
+  assert.deepEqual(inputs, [], 'the message with a port is ignored');
+
+  offers[0].port.postMessage({ kind: 'input', input: pointer });
+  await settle();
+  assert.equal(inputs.length, 1, 'the same message without a port gets through');
+});
+
+test('the canvas refuses a connect without exactly one port, and closes its ports', async (t) => {
+  const { hellos, connectWith } = canvasOf(t);
+  const document = canvasHandshakeOf(hellos[0].data, 'hello');
+  const first = spareChannel(t);
+  const second = spareChannel(t);
+  const firstReady = nextMessage(first.port1, 200);
+  const bothClosed = Promise.all([closed(first.port1, 500), closed(second.port1, 500)]);
+  connectWith(document, [first.port2, second.port2]);
+  await assert.rejects(firstReady, /no message/u, 'a connect with two ports is not served');
+  assert.deepEqual(await bothClosed, [true, true], 'both ports are closed');
+});
+
+test('the canvas ignores a command that carries a port, and closes that port', async (t) => {
+  const { hellos, connect } = canvasOf(t);
+  const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
+  await nextMessage(port);
+
+  const spare = spareChannel(t);
+  const spareClosed = closed(spare.port1, 500);
+  const answer = nextMessage(port, 200);
+  port.postMessage({ kind: 'ask', id: 1, query: { kind: 'point', frameId: 'f', point: { x: 1, y: 2 } } }, [
+    spare.port2,
+  ]);
+  await assert.rejects(answer, /no message/u, 'a command with a port is not answered');
+  assert.equal(await spareClosed, true, 'the transferred port is closed');
+});
+
+test('the canvas keeps one forwarding callback per kind and unregisters both when the shell drops its port', async (t) => {
+  const { hellos, registered, connect } = canvasOf(t);
+  const document = canvasHandshakeOf(hellos[0].data, 'hello');
+  await nextMessage(connect(document));
+  const port = connect(document);
+  await nextMessage(port);
+  assert.equal(registered.input.size, 1, 'a reconnect replaces the input callback');
+  assert.equal(registered.measure.size, 1, 'a reconnect replaces the measure callback');
+
+  port.close();
+  await settle();
+  assert.equal(registered.input.size, 0, 'the input callback is unregistered');
+  assert.equal(registered.measure.size, 0, 'the measure callback is unregistered');
 });

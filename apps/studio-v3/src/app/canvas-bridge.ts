@@ -5,6 +5,7 @@ import {
   filter,
   finalize,
   fromEvent,
+  ignoreElements,
   map,
   merge,
   mergeMap,
@@ -70,8 +71,8 @@ export type CanvasBridge = {
   setView(view: CanvasView): void;
   setContent(content: CanvasContent): void;
   setInputMode(mode: CanvasInputMode): void;
-  onInput(callback: (input: CanvasInput) => void): void;
-  onMeasure(callback: (measure: CanvasMeasure) => void): void;
+  onInput(callback: (input: CanvasInput) => void): () => void;
+  onMeasure(callback: (measure: CanvasMeasure) => void): () => void;
   pointInfoAt(frameId: string, point: CanvasPoint): CanvasPointInfo;
   sectionRectsOf(sectionId: string): CanvasRect[];
 };
@@ -137,13 +138,20 @@ type CanvasListeners = { input: (input: CanvasInput) => void; measure: (measure:
 
 const portClosed$ = (port: MessagePort) => fromEvent(port, 'close').pipe(take(1));
 
+const carriesPorts = (event: MessageEvent, count: number) => {
+  if (event.ports.length === count) return true;
+  for (const port of event.ports) port.close();
+
+  return false;
+};
+
 const acknowledgedPort$ = ({ frame, origin, document }: { frame: Window; origin: string; document: string }) =>
   defer(() => {
     const { port1: port, port2 } = new MessageChannel();
     let handedOver = false;
     const acknowledged$ = fromEvent<MessageEvent>(port, 'message').pipe(
-      filter(({ data }) => {
-        const message = canvasMessageOf(data);
+      filter((event) => {
+        const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
 
         return message?.kind === 'ready' && message.document === document;
       }),
@@ -164,8 +172,8 @@ const acknowledgedPort$ = ({ frame, origin, document }: { frame: Window; origin:
 const connectedRemote$ = (port: MessagePort, listeners: CanvasListeners) =>
   defer(() => {
     const answers$ = new Subject<{ id: number; answer: unknown }>();
-    port.onmessage = ({ data }: MessageEvent) => {
-      const message = canvasMessageOf(data);
+    port.onmessage = (event: MessageEvent) => {
+      const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
       if (message?.kind === 'input') listeners.input(message.input);
       if (message?.kind === 'measure') listeners.measure(message.measure);
       if (message?.kind === 'answer') answers$.next(message);
@@ -205,6 +213,7 @@ export const canvasRemotes$ = ({
       const frame = frameOf();
       const document = canvasHandshakeOf(event.data, CANVAS_HELLO);
       if (!frame || event.source !== frame || event.origin !== origin || !document) return EMPTY;
+      if (!carriesPorts(event, 0)) return EMPTY;
 
       return acknowledgedPort$({ frame, origin, document });
     }),
@@ -212,9 +221,12 @@ export const canvasRemotes$ = ({
   );
 
 const serve = (port: MessagePort, bridge: CanvasBridge) => {
-  bridge.onInput((input) => port.postMessage({ kind: 'input', input }));
-  bridge.onMeasure((measure) => port.postMessage({ kind: 'measure', measure }));
-  port.onmessage = ({ data }: MessageEvent<ShellMessage>) => {
+  const stopInput = bridge.onInput((input) => port.postMessage({ kind: 'input', input }));
+  const stopMeasure = bridge.onMeasure((measure) => port.postMessage({ kind: 'measure', measure }));
+  port.onmessage = (event: MessageEvent<ShellMessage>) => {
+    if (!carriesPorts(event, 0)) return;
+
+    const { data } = event;
     if (data.kind === 'view') bridge.setView(data.view);
     if (data.kind === 'content') bridge.setContent(data.content);
     if (data.kind === 'input-mode') bridge.setInputMode(data.mode);
@@ -224,6 +236,12 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     const answer =
       query.kind === 'point' ? bridge.pointInfoAt(query.frameId, query.point) : bridge.sectionRectsOf(query.sectionId);
     port.postMessage({ kind: 'answer', id: data.id, answer });
+  };
+
+  return () => {
+    stopInput();
+    stopMeasure();
+    port.onmessage = null;
   };
 };
 
@@ -249,8 +267,8 @@ export const serveCanvasBridge$ = ({
       (event) =>
         event.source === win.parent &&
         event.origin === shellOrigin &&
-        !!event.ports[0] &&
-        canvasHandshakeOf(event.data, CANVAS_CONNECT) === document,
+        canvasHandshakeOf(event.data, CANVAS_CONNECT) === document &&
+        carriesPorts(event, 1),
     ),
     map((event) => event.ports[0] as MessagePort),
   );
@@ -261,18 +279,20 @@ export const serveCanvasBridge$ = ({
   });
 
   return merge(connects$, hello$).pipe(
-    switchMap(
-      (port) =>
-        new Observable<never>(() => {
-          serve(port, bridge);
-          port.postMessage({ kind: 'ready', document });
-          const closed = portClosed$(port).subscribe(hello);
+    switchMap((port) =>
+      defer(() => {
+        const stopServing = serve(port, bridge);
+        port.postMessage({ kind: 'ready', document });
 
-          return () => {
-            closed.unsubscribe();
+        return portClosed$(port).pipe(
+          tap(hello),
+          ignoreElements(),
+          finalize(() => {
+            stopServing();
             port.close();
-          };
-        }),
+          }),
+        );
+      }),
     ),
   );
 };

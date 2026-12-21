@@ -225,9 +225,17 @@ export class CanvasFramesComponent {
     setInputMode: (mode) => this.setInputMode(mode),
     onInput: (callback) => {
       this.input = callback;
+
+      return () => {
+        if (this.input === callback) this.input = null;
+      };
     },
     onMeasure: (callback) => {
       this.measured = callback;
+
+      return () => {
+        if (this.measured === callback) this.measured = null;
+      };
     },
     pointInfoAt: (frameId, point) => {
       const pageSite = this.pageSiteOf(frameId);
