@@ -66,15 +66,24 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   flex-direction: column;
   font-size: 10px;
   isolation: isolate;
-  overflow: clip;
   background-color: Canvas;
   color: CanvasText;
+}
+
+/* The frame is the page's viewport: a browser propagates root and body overflow to the viewport, so neither ever
+   scrolls. Content below the body reaches the frame, whose height takes it in. */
+[data-free-root] {
+  overflow: clip visible !important;
 }
 
 div:where([data-free-body]) {
   all: initial;
   display: block;
   flex: 1 0 auto;
+}
+
+[data-free-body] {
+  overflow: visible !important;
 }
 
 /* Studio's own css never reaches a free page's elements: the page is written against browser defaults. Inside an SDK

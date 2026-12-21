@@ -506,7 +506,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         const heights = Object.fromEntries(
           [...win.document.querySelectorAll<HTMLElement>('[data-frame-box] [data-frame-id]')].map((site) => [
             site.dataset['frameId'] ?? '',
-            site.offsetHeight,
+            Math.max(site.offsetHeight, site.scrollHeight),
           ]),
         );
         bridge.setContent(contentOf(input, framesOf(input, { heights })));

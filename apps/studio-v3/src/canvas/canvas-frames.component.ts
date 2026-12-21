@@ -268,7 +268,12 @@ export class CanvasFramesComponent {
         observeBorderBoxes([...elements, ...sections], () =>
           this.measured?.(
             this.measureOf(
-              Object.fromEntries(elements.map((element) => [element.dataset['frameId'] ?? '', element.offsetHeight])),
+              Object.fromEntries(
+                elements.map((element) => [
+                  element.dataset['frameId'] ?? '',
+                  Math.max(element.offsetHeight, element.scrollHeight),
+                ]),
+              ),
             ),
           ),
         ),

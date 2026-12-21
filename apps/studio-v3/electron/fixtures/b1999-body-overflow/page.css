@@ -1,0 +1,36 @@
+* { box-sizing: border-box; }
+body { margin: 0; overflow-x: hidden; font-family: sans-serif; background: #111; color: #eee; }
+.kopf { display: flex; align-items: center; gap: 24px; padding: 16px 32px; position: sticky; top: 0; background: #181818; }
+.logo { font-weight: 700; color: #fff; text-decoration: none; }
+.top-nav { display: flex; gap: 20px; flex: 1; }
+.nav-link { color: #bbb; text-decoration: none; }
+.nav-link.is-active { color: #fff; }
+.suche { display: flex; gap: 8px; align-items: center; }
+.suche-feld { padding: 8px; border-radius: 6px; border: 1px solid #444; background: #222; color: #eee; }
+.suche-hinweis { color: #888; font-size: 12px; }
+.suche--inhalt { display: none; }
+.menu-knopf { display: none; }
+.buehne { position: relative; display: grid; grid-template-columns: 2fr 1fr; gap: 32px; padding: 64px 32px; min-height: 60vh; }
+.buehne-licht { position: absolute; inset: 40px 0 -80px; transform: scale(1.05); background: radial-gradient(ellipse at center, #e332 0%, transparent 70%); pointer-events: none; }
+.buehne-tipp { background: #1d1d1d; padding: 24px; border-radius: 12px; }
+.knopf { display: inline-block; padding: 12px 20px; background: #e33; color: #fff; border-radius: 8px; text-decoration: none; }
+.finden { padding: 0 32px; }
+.reihe { padding: 32px; }
+.karten { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.karte { background: #1d1d1d; padding: 16px; border-radius: 12px; min-height: 160px; }
+.fuss { padding: 32px; color: #888; }
+.leiste { display: none; }
+@media (max-width: 720px) {
+  .top-nav { display: none; }
+  .suche--kopf { display: none; }
+  .suche--inhalt { display: flex; }
+  .menu-knopf { display: block; margin-left: auto; }
+  .buehne { grid-template-columns: 1fr; padding: 32px 16px; }
+  .buehne-tipp { display: none; }
+  .finden { padding: 0 16px; order: -1; }
+  .karten { grid-template-columns: 1fr; }
+  .fuss { padding-bottom: 96px; }
+  .leiste { display: flex; position: fixed; left: 0; right: 0; bottom: 0; height: 64px; background: #181818; justify-content: space-around; align-items: center; }
+  .leiste-link { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #bbb; text-decoration: none; font-size: 12px; }
+  .leiste-icon { width: 20px; height: 20px; background: #666; border-radius: 4px; }
+}

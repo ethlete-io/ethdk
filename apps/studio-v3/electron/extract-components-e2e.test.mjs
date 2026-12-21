@@ -36,6 +36,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const perDevice = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint', import.meta.url));
+const bodyOverflow = fileURLToPath(new URL('./fixtures/b1999-body-overflow', import.meta.url));
 
 const adoptedByHand = async (product, pageFiles) => {
   const start = join(product, 'pages/start');
@@ -429,6 +430,68 @@ test(
           .getByText(/^Im Kontext:/u)
           .filter({ hasText: /Startseite ›/u })
           .waitFor({ state: 'detached' });
+      },
+    );
+  },
+);
+
+test(
+  'an element opened alone whose page clips body overflow-x and holds a child below its section shows all of it without a scrollbar',
+  { timeout: 240_000 },
+  async () => {
+    await withPickedPage(
+      {
+        picked: false,
+        pageFiles: { html: join(bodyOverflow, 'page.html'), css: join(bodyOverflow, 'page.css') },
+        lifted: join(perDevice, 'lift'),
+      },
+      async ({ page, explorer, product }) => {
+        await waitFor(() => composedOf(product), 'composed page.json');
+        const label = explorer.locator('.et-tree-node-label').filter({ has: page.locator('[title="Bühne"]') });
+        await label.first().click({ timeout: 60_000 });
+        const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+        const measure = () =>
+          canvas()
+            .locator('[data-frame-box]')
+            .evaluateAll((boxes) =>
+              boxes.map((box) => {
+                const scroller = box.querySelector('[data-frame-scroll]');
+                const body = box.querySelector('[data-free-body]');
+                const glow = box.querySelector('.buehne-licht')?.getBoundingClientRect();
+                const frame = box.getBoundingClientRect();
+                const scale = frame.width / box.offsetWidth;
+
+                return {
+                  id: box.dataset.frameBox,
+                  ready: !!box.querySelector('et-free-page-site[data-ready]'),
+                  bodyScrolls: body ? ['auto', 'scroll', 'hidden'].includes(getComputedStyle(body).overflowY) : null,
+                  bodyBar: body ? body.offsetWidth - body.clientWidth : null,
+                  bodyHidden: body ? body.scrollHeight - body.clientHeight : null,
+                  scrollerHidden: scroller.scrollHeight - scroller.clientHeight,
+                  glowCut: glow ? Math.round((glow.bottom - (frame.bottom - box.clientTop * scale)) / scale) : null,
+                };
+              }),
+            );
+        const frames = await waitFor(async () => {
+          const found = await measure();
+          if (found.length && found.every(({ id, ready }) => id.startsWith('component-buehne:') && ready)) return found;
+          await label.first().click({ timeout: 5_000 });
+
+          return null;
+        }, 'Bühne alone on the canvas');
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        const settled = await measure();
+        if (shotDir) await page.screenshot({ path: join(shotDir, 'alone-body-overflow.png') });
+        assert.equal(frames.length, 2, JSON.stringify(frames));
+        for (const frame of settled) {
+          assert.equal(frame.bodyScrolls, false, `${frame.id}: the page body is a scroller ${JSON.stringify(frame)}`);
+          assert.equal(frame.bodyBar, 0, `${frame.id}: the page body shows a scrollbar ${JSON.stringify(frame)}`);
+          assert.ok(frame.scrollerHidden <= 0, `${frame.id}: the frame hides content ${JSON.stringify(frame)}`);
+          assert.ok(
+            frame.glowCut <= 0,
+            `${frame.id}: the frame cuts the child below the section ${JSON.stringify(frame)}`,
+          );
+        }
       },
     );
   },
