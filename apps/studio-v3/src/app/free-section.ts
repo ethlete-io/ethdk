@@ -81,7 +81,7 @@ const VOID_TAGS = new Set(['br', 'hr', 'studio-logo', 'studio-icon', 'studio-med
 const HINTS: Record<string, string> = {
   button: 'ein Button ist <studio-part ref="…">',
   template: 'eine Liste aus Serverdaten ist <studio-repeat set="…">',
-  img: 'ein Bild ist <studio-media kind="image" asset="…" purpose="…" aspect="2:3" label="…">',
+  img: 'ein Bild ist <studio-media kind="image" asset="…" purpose="…" aspect="4:3" label="…">',
   video: 'ein Video ist <studio-media kind="video" label="…">',
   svg: 'ein Icon ist <studio-icon name="…">',
   style: 'CSS gehört in "css"',
@@ -201,12 +201,12 @@ const imageAssetOf = (open: Open) => {
   const source = imageSourceOf(open);
   const purpose = required(open, 'purpose');
   const aspect = required(open, 'aspect');
-  if (!aspectRatioOf(aspect)) throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 2:3`);
+  if (!aspectRatioOf(aspect)) throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 4:3`);
   const fit = open.attributes.get('fit')?.trim();
   if (fit === undefined || fit === 'cover') return { ...source, purpose, aspect };
   if (fit !== 'contain')
     throw new Error(
-      `<studio-media>: fit "${fit}" gibt es nicht; "contain" zeigt ein Bild ganz (Titel-Art, Logo), ohne fit füllt es den Rahmen`,
+      `<studio-media>: fit "${fit}" gibt es nicht; "contain" zeigt ein Bild ganz (Logo, Schriftzug, Freisteller), ohne fit füllt es den Rahmen`,
     );
 
   return { ...source, purpose, aspect, fit: 'contain' as const };
@@ -344,7 +344,7 @@ const nodeOf = (open: Open): FreeNode => {
     }
     if (!open.attributes.has('asset') && !open.attributes.has('field')) {
       throw new Error(
-        '<studio-media>: ein Bild braucht "asset", "purpose" und "aspect", z. B. asset="poster-a" purpose="Poster" aspect="2:3"; in einem <studio-repeat> field="<Bildfeld>" statt "asset"',
+        '<studio-media>: ein Bild braucht "asset", "purpose" und "aspect", z. B. asset="bild-1" purpose="<Zweck>" aspect="4:3"; in einem <studio-repeat> field="<Bildfeld>" statt "asset"',
       );
     }
 

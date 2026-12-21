@@ -89,12 +89,17 @@ const DRAWN = (body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">${body}</svg>`;
 const drawnChoice = { id: 'eigen', set: DRAWN_SET, name: 'Eigene Linie', style: 'Kontur 1,5 px', why: 'Passt.' };
 
-test('a media product finds play, film, series and search in every shipped set', () => {
-  for (const name of ['play', 'film', 'series', 'search']) {
-    assert.ok(ICON_NAMES.includes(name), name);
-    for (const set of ICON_SETS)
-      assert.ok(existsSync(new URL(iconFileOf(set.id, name), ICONS_DIR)), `${set.id}/${name}`);
-  }
+test('an adopted shipped set keeps the icons and card icons its file declares', () => {
+  const round = iconRoundOf(fixture, 1);
+  const declared = {
+    ...adoptedIconsJsonOf(round, round.sets[0], ['arrow-right', 'wrench', 'anchor', 'ruler']),
+    cardIcons: ['wrench', 'anchor', 'ruler'],
+  };
+  const adopted = adoptedIconsOf(JSON.stringify(declared));
+
+  assert.deepEqual(adopted.icons, declared.icons);
+  assert.deepEqual(adopted.cardIcons, declared.cardIcons);
+  assert.throws(() => adoptedIconsOf(JSON.stringify({ ...declared, cardIcons: ['wrench', 'anchor', 'rocket'] })));
 });
 
 test('a round may offer a drawn set beside a shipped set, and it reads back after the adopt', () => {

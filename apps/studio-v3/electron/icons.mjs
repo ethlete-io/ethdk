@@ -36,8 +36,8 @@ export const ICON_NAMES = [
   'home',
   'smile',
   'play',
-  'film',
-  'series',
+  'calendar',
+  'image',
   'search',
   'menu',
   'close',
@@ -96,14 +96,14 @@ const setNamed = (id, where) => {
   return set;
 };
 
-const cardIconsOf = (cardIcons) => {
+const cardIconsOf = (cardIcons, known = ICON_NAMES) => {
   if (!Array.isArray(cardIcons) || cardIcons.length !== CARD_COUNT) {
     throw new Error(`"cardIcons" braucht genau ${CARD_COUNT} Icons`);
   }
 
   return cardIcons.map((name, index) => {
-    if (!ICON_NAMES.includes(name)) {
-      throw new Error(`cardIcons[${index}] muss eines dieser Icons sein: ${ICON_NAMES.join(', ')}`);
+    if (!known.includes(name)) {
+      throw new Error(`cardIcons[${index}] muss eines dieser Icons sein: ${known.join(', ')}`);
     }
 
     return name;
@@ -222,6 +222,9 @@ export function adoptedIconsOf(text) {
   if (!data || typeof data.round !== 'number') throw new Error('"round" fehlt');
   if (!isText(data.id)) throw new Error('"id" fehlt');
   const { set, id, name, style, licence } = ownSetOf(data);
+  const icons = Array.isArray(data.icons)
+    ? data.icons.filter((name) => typeof name === 'string' && ICON_NAME.test(name))
+    : ICON_NAMES;
 
   return {
     round: data.round,
@@ -231,11 +234,8 @@ export function adoptedIconsOf(text) {
     name,
     style,
     licence,
-    cardIcons: cardIconsOf(data.cardIcons),
-    icons:
-      set === DRAWN_SET && Array.isArray(data.icons)
-        ? data.icons.filter((name) => typeof name === 'string' && ICON_NAME.test(name))
-        : ICON_NAMES,
+    cardIcons: cardIconsOf(data.cardIcons, [...new Set([...ICON_NAMES, ...icons])]),
+    icons,
   };
 }
 

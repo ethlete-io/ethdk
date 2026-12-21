@@ -197,7 +197,7 @@ export const pageFilesOf = (id) => {
 
 const TRANSLITERATED = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
 
-/** The page id for a page name such as „Bibliotheksseite“: lowercase letters, digits and dashes. */
+/** The page id for a page name such as „Über uns“: lowercase letters, digits and dashes. */
 export const pageIdOf = (name) =>
   String(name)
     .toLowerCase()
@@ -308,7 +308,7 @@ export const sectionRoundDirOf = (dir) => {
 
 const NEW_SECTION_ROUND_DIR = /^new-after-([a-z0-9-]+)-round-([1-9]\d*)$/u;
 
-/** The section id it follows and the round number of a new-section round folder such as `new-after-serien-round-1`, else null. */
+/** The section id it follows and the round number of a new-section round folder such as `new-after-vorteile-round-1`, else null. */
 export const newSectionRoundDirOf = (dir) => {
   const match = NEW_SECTION_ROUND_DIR.exec(dir);
 
