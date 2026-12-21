@@ -50,7 +50,7 @@ const setUp = async (name, agentScript) => {
   return { dir, a, b, restore };
 };
 
-const openStudio = (dir, next, onEvent = () => undefined) => {
+const openStudio = (dir, next, onEvent = () => undefined, onProject = undefined) => {
   const handlers = new Map();
   const events = [];
   const call = (name, request) => handlers.get(name)({}, request);
@@ -58,6 +58,7 @@ const openStudio = (dir, next, onEvent = () => undefined) => {
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [next] }) },
     app: { getPath: () => dir },
+    onProject,
     window: {
       isDestroyed: () => false,
       webContents: {
@@ -167,6 +168,41 @@ setInterval(() => undefined, 1000);
     assert.doesNotMatch(heard, /zeichnet SDK-Teile von Hand/u);
   } finally {
     studio.stop();
+    await setup.restore();
+  }
+});
+
+test('an action of the old project UI during a pending switch never applies to the new project', async () => {
+  const setup = await setUp('pending-switch', '#!/usr/bin/env node\nsetInterval(() => undefined, 1000);\n');
+  const { dir, a, b } = setup;
+  await productOf(a, 'frischling', 'Frischling');
+  const inB = await productOf(b, 'frischling', 'Frischling B');
+  const page = {
+    sections: ['eins', 'zwei'].map((id) => ({ id, name: id, purpose: 'p', why: 'w', html: '<p>x</p>', css: '' })),
+  };
+  await mkdir(join(inB, 'pages', 'start'), { recursive: true });
+  const pagePath = join(inB, 'pages', 'start', 'page.json');
+  await writeFile(pagePath, JSON.stringify(page));
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  const studio = openStudio(dir, b, undefined, () => pending);
+  try {
+    const opening = studio.call('project:open');
+    await wait(50);
+    await assert.rejects(
+      studio.call('section:move', { key: 'frischling', productId: 'frischling', section: 'eins', delta: 1, text: 't' }),
+      /gewechselt/,
+    );
+    release();
+    await opening;
+    assert.deepEqual(
+      JSON.parse(await readFile(pagePath, 'utf8')).sections.map((section) => section.id),
+      ['eins', 'zwei'],
+    );
+  } finally {
+    release();
+    studio.stop();
+    await wait(200);
     await setup.restore();
   }
 });

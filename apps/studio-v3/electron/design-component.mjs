@@ -117,12 +117,26 @@ export function templateImportsOf(html, file = TEMPLATE) {
   return { imports: [...groups].sort(), unknownElements: [...unknown].sort() };
 }
 
-const CLASS_DECLARATION = /^[ \t]*(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([\w$]+)/gmu;
+const CLASS_DECLARATION =
+  /^[ \t]*(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class(?:\s+(?!extends\b|implements\b)([\w$]+))?/gmu;
+const COMPONENT_DECORATOR = /@Component\s*\(/u;
+
+const componentClassOf = (source, declarations, className) => {
+  const named = declarations.find((match) => match[1] === className);
+  if (named) return named;
+  const decorated = declarations.find((match, index) => {
+    const from = index === 0 ? 0 : declarations[index - 1].index;
+
+    return COMPONENT_DECORATOR.test(source.slice(from, match.index));
+  });
+
+  return decorated ?? declarations[0];
+};
 
 const classTailOf = (source, className) => {
   if (source === null || source.trim() === '') return ' {}\n';
   const declarations = [...source.matchAll(CLASS_DECLARATION)];
-  const declared = declarations.find((match) => match[1] === className) ?? declarations[0];
+  const declared = componentClassOf(source, declarations, className);
   if (!declared) return null;
   const after = source.slice(declared.index + declared[0].length);
 
@@ -146,32 +160,53 @@ export function designSourceOf({ className, selector, imports, source = null }) 
     `  styleUrl: './${STYLE}',`,
     `  imports: [${imports.join(', ')}],`,
     '})',
-    `export class ${className}${tail}`,
+    `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,
   ].join('\n');
 }
 
 const insideOf = (root, path) => path === root || path.startsWith(root + sep);
 
-/** Writes the Studio-owned head of `<dir>/page.component.ts` from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`; a variant it cannot read or keep comes back as `error`. */
-export function scaffoldDesignComponent(dir, names, { root = null } = {}) {
+/** Writes `next` to `file` only while it still holds `expected` (`null`: the file must not exist); `false` when it changed meanwhile. */
+export function writeIfUnchanged(file, expected, next) {
+  const current = lstatSync(file, { throwIfNoEntry: false }) ? readFileSync(file, 'utf8') : null;
+  if (current !== expected) return false;
+  writeFileSync(file, next);
+
+  return true;
+}
+
+const WRITE_ATTEMPTS = 5;
+
+/** Writes the Studio-owned head of `<dir>/page.component.ts` from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content); a variant it cannot read or keep comes back as `error`. */
+export function scaffoldDesignComponent(dir, names, { root = null, beforeWrite = null } = {}) {
   try {
     if (lstatSync(dir).isSymbolicLink()) return { error: 'Der Ordner ist ein Symlink', written: false };
     if (root && !insideOf(realpathSync(root), realpathSync(dir))) {
       return { error: 'Der Ordner liegt außerhalb des Design-Ordners', written: false };
     }
-    const read = templateImportsOf(readFileSync(join(dir, TEMPLATE), 'utf8'));
+    const templatePath = join(dir, TEMPLATE);
+    if (lstatSync(templatePath).isSymbolicLink()) return { error: `${TEMPLATE} ist ein Symlink`, written: false };
+    if (lstatSync(join(dir, STYLE), { throwIfNoEntry: false })?.isSymbolicLink()) {
+      return { error: `${STYLE} ist ein Symlink`, written: false };
+    }
+    const read = templateImportsOf(readFileSync(templatePath, 'utf8'));
     if (read.error) return { ...read, written: false };
     const target = join(dir, SOURCE);
-    const existing = lstatSync(target, { throwIfNoEntry: false });
-    if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
-    const source = existing ? readFileSync(target, 'utf8') : null;
-    const next = designSourceOf({ ...designClassOf(names), imports: read.imports, source });
-    if (next === null)
-      return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
-    const written = next !== source;
-    if (written) writeFileSync(target, next);
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+      const existing = lstatSync(target, { throwIfNoEntry: false });
+      if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
+      const source = existing ? readFileSync(target, 'utf8') : null;
+      const next = designSourceOf({ ...designClassOf(names), imports: read.imports, source });
+      if (next === null)
+        return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
+      if (next === source) return { imports: read.imports, unknownElements: read.unknownElements, written: false };
+      beforeWrite?.();
+      if (writeIfUnchanged(target, source, next)) {
+        return { imports: read.imports, unknownElements: read.unknownElements, written: true };
+      }
+    }
 
-    return { imports: read.imports, unknownElements: read.unknownElements, written };
+    return { error: `${SOURCE} ändert sich laufend, Studio schreibt sie nicht`, written: false };
   } catch (error) {
     return { error: error.code === 'ENOENT' ? `${TEMPLATE} fehlt` : error.message, written: false };
   }

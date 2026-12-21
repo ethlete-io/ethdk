@@ -1,3 +1,4 @@
+import { allowDesignRoot } from './design-root.mjs';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -118,19 +119,7 @@ async function openWindow(url) {
     onProject: (root) => {
       if (!vite?.connected) return undefined;
 
-      return new Promise((resolve) => {
-        const done = () => {
-          clearTimeout(timer);
-          vite.off('message', onMessage);
-          resolve();
-        };
-        const onMessage = (message) => {
-          if (message?.type === 'studio:design-root-ready' && message.root === root) done();
-        };
-        const timer = setTimeout(done, 3000);
-        vite.on('message', onMessage);
-        vite.send({ type: 'studio:design-root', root });
-      });
+      return allowDesignRoot(vite, root);
     },
   });
   stopAgents = () => {

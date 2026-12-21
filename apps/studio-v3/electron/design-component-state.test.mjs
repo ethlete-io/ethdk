@@ -37,3 +37,48 @@ test('a symlinked or doubled variant folder is an error and nothing is written o
     state.errors.join('\n'),
   );
 });
+
+const productWithRound = (t) => {
+  const base = mkdtempSync(join(tmpdir(), 'design-state-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const folder = join(base, 'product');
+  const start = join(folder, 'pages', 'start');
+  mkdirSync(start, { recursive: true });
+  writeFileSync(join(folder, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+
+  return { base, folder, start };
+};
+
+test('a round folder that is a symlink alias never takes the identity of the real round', async (t) => {
+  const { folder, start } = productWithRound(t);
+  cpSync(FIXTURE, join(start, 'layouts-round-2'), { recursive: true });
+  symlinkSync(join(start, 'layouts-round-2'), join(start, 'layouts-round-1'));
+
+  const state = await startStateOf(folder);
+  assert.ok(
+    state.errors.some((line) => line.includes('layouts-round-1') && line.includes('Symlink')),
+    state.errors.join('\n'),
+  );
+  assert.equal(existsSync(join(start, 'layouts-round-2', 'variante-a', 'page.component.ts')), true);
+  assert.equal(
+    state.errors.some((line) => line.includes('layouts-round-2')),
+    false,
+    state.errors.join('\n'),
+  );
+});
+
+test('a variant that lost its component template is an error, not the stale legacy preview', async (t) => {
+  const { folder, start } = productWithRound(t);
+  const round = join(start, 'layouts-round-1');
+  cpSync(FIXTURE, round, { recursive: true });
+  await startStateOf(folder);
+  rmSync(join(round, 'variante-a', 'page.component.html'));
+  writeFileSync(join(round, 'variante-a.html'), '<p>old</p>');
+  writeFileSync(join(round, 'variante-a.css'), '');
+
+  const state = await startStateOf(folder);
+  assert.ok(
+    state.errors.some((line) => line.includes('variante-a/page.component.html')),
+    state.errors.join('\n'),
+  );
+});

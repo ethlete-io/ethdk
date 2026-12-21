@@ -301,12 +301,18 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         continue;
       }
       const componentDir = join(folder, roundDir, id);
-      if (existsSync(join(componentDir, 'page.component.html'))) {
+      if (
+        existsSync(join(componentDir, 'page.component.html')) ||
+        existsSync(join(componentDir, 'page.component.ts'))
+      ) {
         const real = await realpath(componentDir).catch(() => componentDir);
         const names = [basename(folder), basename(dirname(roundDir)), basename(roundDir), id];
-        const component = scaffolded.has(real)
-          ? { error: `Der Ordner ist schon die Variante ${scaffolded.get(real)}` }
-          : await designComponentOf(componentDir, names, folder);
+        const aliased = real !== join(await realpath(folder).catch(() => folder), roundDir, id);
+        const component = aliased
+          ? { error: 'Der Ordner liegt hinter einem Symlink' }
+          : scaffolded.has(real)
+            ? { error: `Der Ordner ist schon die Variante ${scaffolded.get(real)}` }
+            : await designComponentOf(componentDir, names, folder);
         if (!component.error) scaffolded.set(real, id);
         if (component.error) {
           const line = `${roundDir}/${id}/page.component.html ist ungültig: ${component.error}`;

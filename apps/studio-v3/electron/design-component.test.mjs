@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
+import { designClassOf, scaffoldDesignComponent, templateImportsOf, writeIfUnchanged } from './design-component.mjs';
 
 const NAMES = ['produkt-a', 'start', 'layouts-round-1', 'variante-a'];
 
@@ -160,4 +160,67 @@ test('a template that vanished after the existence check is an error, not a thro
   const read = scaffoldDesignComponent(dir, NAMES);
   assert.match(read.error, /fehlt/u);
   assert.equal(read.written, false);
+});
+
+test('the decorated component class is kept, not the first class of the file', (t) => {
+  const dir = variantDir(t, '<p data-section="a">x</p>');
+  const file = join(dir, 'page.component.ts');
+  writeFileSync(
+    file,
+    `class Helper { marker = 1; }\n\n@Component({ selector: 'x', template: '' })\nexport class Page {\n  protected readonly count = signal(0);\n}\n`,
+  );
+  const read = scaffoldDesignComponent(dir, NAMES);
+  assert.equal(read.error, undefined);
+  const next = readFileSync(file, 'utf8');
+  assert.ok(next.includes('protected readonly count = signal(0);'), next);
+  assert.match(next, /export class DesignProduktAStartLayoutsRound1VarianteA \{\n {2}protected readonly count/u);
+});
+
+test('an anonymous default class is a valid component class', (t) => {
+  const dir = variantDir(t, '<p data-section="a">x</p>');
+  const file = join(dir, 'page.component.ts');
+  writeFileSync(file, `export default class { count = 1; }\n`);
+  const read = scaffoldDesignComponent(dir, NAMES);
+  assert.equal(read.error, undefined);
+  assert.match(readFileSync(file, 'utf8'), /export class DesignProduktAStartLayoutsRound1VarianteA \{ count = 1; \}/u);
+});
+
+test('a symlinked template is never followed', (t) => {
+  const outside = mkdtempSync(join(tmpdir(), 'design-outside-'));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  const dir = variantDir(t, '<p>x</p>');
+  writeFileSync(join(outside, 'page.component.html'), '<p data-section="a">outside</p>');
+  rmSync(join(dir, 'page.component.html'));
+  symlinkSync(join(outside, 'page.component.html'), join(dir, 'page.component.html'));
+  const read = scaffoldDesignComponent(dir, NAMES);
+  assert.match(read.error, /Symlink/u);
+  assert.equal(readdirSync(dir).includes('page.component.ts'), false);
+});
+
+test('a file that changed since it was read is never overwritten', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'design-write-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'page.component.ts');
+  writeFileSync(file, 'newer');
+  assert.equal(writeIfUnchanged(file, 'older', 'next'), false);
+  assert.equal(readFileSync(file, 'utf8'), 'newer');
+  assert.equal(writeIfUnchanged(file, 'newer', 'next'), true);
+  assert.equal(readFileSync(file, 'utf8'), 'next');
+});
+
+test('the scaffold retries on the newer body when the file changes under it', (t) => {
+  const dir = variantDir(t, '<p data-section="a">x</p>');
+  const file = join(dir, 'page.component.ts');
+  writeFileSync(file, `export class Old {\n  a = 1;\n}\n`);
+  let raced = false;
+  const read = scaffoldDesignComponent(dir, NAMES, {
+    beforeWrite: () => {
+      if (raced) return;
+      raced = true;
+      writeFileSync(file, `export class Old {\n  b = 2;\n}\n`);
+    },
+  });
+  assert.equal(read.error, undefined);
+  const next = readFileSync(file, 'utf8');
+  assert.ok(next.includes('b = 2;') && !next.includes('a = 1;'), next);
 });

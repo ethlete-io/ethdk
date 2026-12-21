@@ -68,7 +68,7 @@ export function registerStudioIpc({
 }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
-  const run = { project: fixedProject, generation: 0, closed: false };
+  const run = { project: fixedProject, generation: 0, closed: false, switching: false };
   const isCurrent = (at) => !run.closed && at === run.generation;
 
   const recorder = runRecorderFromEnv();
@@ -312,6 +312,7 @@ export function registerStudioIpc({
   const handlers = {
     'project:get': () => recovered.then(projectInfo),
     'project:open': async () => {
+      if (run.switching) throw new Error('Das Projekt wird gerade gewechselt.');
       const picked = await dialog.showOpenDialog(window, {
         title: 'Projekt öffnen',
         defaultPath: dialogStartOf({ project: run.project, env: process.env, cwd: process.cwd() }),
@@ -330,10 +331,19 @@ export function registerStudioIpc({
         return projectInfo();
       }
       stopAll({ flushed: true });
+      const previous = run.project;
       run.project = picked.filePaths[0];
-      await onProject(run.project);
-      await recoverSplits(run.project);
-      await writeFile(settingsPath, JSON.stringify({ project: run.project }));
+      run.switching = true;
+      try {
+        await onProject(run.project);
+        await recoverSplits(run.project);
+        await writeFile(settingsPath, JSON.stringify({ project: run.project }));
+      } catch (error) {
+        run.project = previous;
+        throw error;
+      } finally {
+        run.switching = false;
+      }
 
       return projectInfo();
     },
@@ -500,7 +510,21 @@ export function registerStudioIpc({
     'board:force-states',
     'board:release-states',
   ]);
-  for (const [channel, handler] of Object.entries(handlers)) {
+  const duringSwitch = new Set([
+    'project:get',
+    'project:open',
+    'agent-settings:get',
+    'agent-settings:set',
+    'view:remember',
+  ]);
+  for (const [channel, bare] of Object.entries(handlers)) {
+    const handler = duringSwitch.has(channel)
+      ? bare
+      : async (...args) => {
+          if (run.switching) throw new Error('Das Projekt wird gerade gewechselt.');
+
+          return bare(...args);
+        };
     if (!recorder || unrecorded.has(channel)) {
       ipcMain.handle(channel, handler);
       continue;
@@ -527,7 +551,7 @@ export function registerStudioIpc({
     }
   }
   if (run.project) {
-    onProject(run.project);
+    void Promise.resolve(onProject(run.project)).catch((error) => console.error(`Studio v3: ${error.message}`));
     recovered = recoverSplits(run.project);
   }
 
