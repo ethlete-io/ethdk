@@ -136,6 +136,27 @@ test('the plugin throws for a refused design file and ignores the rest', () => {
   assert.equal(plugin.enforce, 'pre');
 });
 
+test('a .tsx, .jsx or extensionless design helper is judged, in the parser mode of its file type', () => {
+  const plugin = designSourceFence();
+  const run = (code, id) => plugin.transform.handler.call({}, code, id);
+  for (const ext of ['.tsx', '.jsx', '']) {
+    const id = FILE.replace(/page\.component\.ts$/u, `helper${ext}`);
+    assert.match(run(`fetch('/x');`, id)?.code ?? '', /^throw new Error\(/u, ext || 'extensionless');
+    assert.equal(run(`const a = 1;`, id), undefined, ext || 'extensionless');
+  }
+  const tsx = FILE.replace(/\.ts$/u, '.tsx');
+  assert.match(
+    designSourceRefusalOf(`export const A = () => <a title="x">{parent.name}</a>;\n`, tsx) ?? '',
+    /"parent"/u,
+  );
+  assert.equal(designSourceRefusalOf(`export const A = <T,>(x: T) => <b>{x}</b>;\n`, tsx), null);
+  assert.match(
+    designSourceRefusalOf(`export const A = () => <i>{top.location}</i>;\n`, FILE.replace(/\.ts$/u, '.jsx')) ?? '',
+    /"top"/u,
+  );
+  assert.equal(run(`fetch('/x');`, '/p/.ethlete/design/app/pages/start/README.md'), undefined);
+});
+
 test('a name declared in one scope does not exempt a global use of it in another', () => {
   assert.match(
     refusal(`function f(parent) { return parent; }\nexport const g = () => parent.x;`),

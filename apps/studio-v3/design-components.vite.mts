@@ -107,7 +107,7 @@ export function designTailwindSources(): Plugin {
     transform(code, id) {
       if (!isTailwindEntry(id.split('?')[0]) || !designRoot) return;
 
-      return `${code}\n@source ${JSON.stringify(`${designRoot}/**/*.{html,ts,mts,cts,js,mjs,cjs}`)};\n`;
+      return `${code}\n@source ${JSON.stringify(`${designRoot}/**/*.{html,ts,mts,cts,tsx,js,mjs,cjs,jsx}`)};\n`;
     },
   };
 }

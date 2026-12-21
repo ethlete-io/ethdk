@@ -8,10 +8,24 @@ import type { Alias, Plugin, Rollup } from 'vite';
 type PluginContext = Rollup.PluginContext;
 
 const DESIGN_DIR = '/.ethlete/design/';
-const DESIGN_MODULE = /\.(?:[cm]?[jt]s)$/u;
+const SCRIPT_KINDS: Record<string, ts.ScriptKind> = {
+  '': ts.ScriptKind.JS,
+  '.js': ts.ScriptKind.JS,
+  '.mjs': ts.ScriptKind.JS,
+  '.cjs': ts.ScriptKind.JS,
+  '.jsx': ts.ScriptKind.JSX,
+  '.ts': ts.ScriptKind.TS,
+  '.mts': ts.ScriptKind.TS,
+  '.cts': ts.ScriptKind.TS,
+  '.tsx': ts.ScriptKind.TSX,
+};
 
-/** True for a JS or TS module in a design folder: the modules the fence judges and Studio reloads by frame. */
-export const isDesignModule = (file: string) => file.includes(DESIGN_DIR) && DESIGN_MODULE.test(file);
+const scriptKindOf = (file: string) => SCRIPT_KINDS[posix.extname(file)];
+
+const isScriptFile = (file: string) => scriptKindOf(file) !== undefined;
+
+/** True for a JS, TS, JSX, TSX or extensionless module in a design folder: the modules the fence judges and Studio reloads by frame. */
+export const isDesignModule = (file: string) => file.includes(DESIGN_DIR) && isScriptFile(file);
 
 const ALLOWED_PACKAGES = new Set([
   '@angular/core',
@@ -482,7 +496,9 @@ export function designSourceRefusalOf(
   file: string,
   product: string | null = productFolderOf(file),
 ): string | null {
-  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const kind = scriptKindOf(file) ?? ts.ScriptKind.TS;
+  const fileName = posix.extname(file) ? file : `${file}.js`;
+  const source = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true, kind);
   const checker = checkerOf(source);
   const component = componentNamesOf(source);
 
@@ -727,7 +743,7 @@ export function designSourceFence(): Plugin {
           return `${REFUSED_MODULE}${encodeURIComponent(message)}`;
         }
 
-        if (!productFolderOf(file) && DESIGN_MODULE.test(file)) {
+        if (!productFolderOf(file) && isScriptFile(file)) {
           realProducts.set(file, product);
         }
 

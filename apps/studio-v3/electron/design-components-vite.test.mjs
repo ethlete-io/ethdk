@@ -64,6 +64,26 @@ test('a changed design .mjs helper sends design-changed with the design modules 
   assert.deepEqual(result, []);
 });
 
+test('a changed design .tsx, .jsx or extensionless helper reloads the frames of the design modules that import it', () => {
+  for (const name of ['helper.tsx', 'helper.jsx', 'helper']) {
+    const file = `/p/.ethlete/design/produkt/pages/start/layouts-round-1/a/${name}`;
+    const component = {
+      file: '/p/.ethlete/design/produkt/pages/start/layouts-round-1/a/page.ts',
+      importers: new Set(),
+    };
+    const helper = { id: 'helper', importers: new Set([component]) };
+    const { environment, invalidated, sent } = environmentOf(new Map([[file, new Set([helper])]]));
+    const result = designComponents().hotUpdate.handler.call(
+      { environment },
+      { file, modules: [], timestamp: 5, type: 'update' },
+    );
+    assert.deepEqual(invalidated, [helper], name);
+    assert.equal(sent.at(-1)?.event, 'studio:design-changed', name);
+    assert.deepEqual(sent.at(-1).data.importers, [component.file], name);
+    assert.deepEqual(result, [], name);
+  }
+});
+
 test('the design root of a project switch replaces the old one and is acknowledged', () => {
   const allow = ['/workspace'];
   const config = { server: { fs: { allow } } };
@@ -153,17 +173,21 @@ test('the design Tailwind entry scans the open project even when it compiled bef
   }
 });
 
-test('the design Tailwind entry scans JS and TS design helpers', async () => {
+test('the design Tailwind entry scans JS, TS, JSX and TSX design helpers', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-tw-helpers-'));
   try {
     const folder = join(dir, '.ethlete', 'design', 'p');
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, 'a.mjs'), `export const A = 'p-[43px]';\n`);
     await writeFile(join(folder, 'b.js'), `export const B = 'mt-[47px]';\n`);
+    await writeFile(join(folder, 'c.tsx'), `export const C = () => <i className="pb-[53px]" />;\n`);
+    await writeFile(join(folder, 'd.jsx'), `export const D = () => <i className="mb-[59px]" />;\n`);
     switchTo(dir);
     const css = await compile(await transformed());
     assert.match(css, /p-\\\[43px\\\]/u);
     assert.match(css, /mt-\\\[47px\\\]/u);
+    assert.match(css, /pb-\\\[53px\\\]/u);
+    assert.match(css, /mb-\\\[59px\\\]/u);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -270,13 +294,13 @@ test('a second save of a design file right after the first one still reaches the
   }
 });
 
-test('a design .js or .mts helper with a banned global is served as a refusal', async () => {
+test('a design .js, .mts, .tsx, .jsx or extensionless helper with a banned global is served as a refusal', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-helper-'));
   const folder = join(dir, '.ethlete/design/produkt/pages/start/v');
   await mkdir(folder, { recursive: true });
   const { server, served } = await designServerOf(dir);
   try {
-    for (const name of ['helper.js', 'helper.mjs', 'helper.mts', 'helper.cjs']) {
+    for (const name of ['helper.js', 'helper.mjs', 'helper.mts', 'helper.cjs', 'helper.tsx', 'helper.jsx', 'helper']) {
       await writeFile(join(folder, name), 'export const B = () => parent;\n');
       assert.match(await served(join(folder, name)), /Studio lehnt/u, name);
     }
