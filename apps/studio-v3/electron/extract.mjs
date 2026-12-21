@@ -248,6 +248,21 @@ const listMateOf = (root, section) => {
 const NOT_TEXT =
   'a, button, img, input, select, textarea, svg, picture, video, audio, canvas, iframe, ul, ol, li, menu, nav, table, form, studio-slot, studio-use, [studio-src], [role="list"]';
 
+const CONTROL = 'a, button, input, select, textarea, summary';
+
+const bareWrapper = ({ html, props }) => {
+  if (Object.keys(props).length) return false;
+  const { body } = new JSDOM(html.trim()).window.document;
+  if (body.textContent.trim()) return false;
+  let at = body.children.length === 1 ? body.children[0] : null;
+  while (at && at.tagName !== 'STUDIO-SLOT') {
+    if (at.matches(CONTROL) || at.matches('[aria-label], [aria-labelledby], [role]')) return false;
+    at = at.children.length === 1 ? at.children[0] : null;
+  }
+
+  return Boolean(at);
+};
+
 const textOnly = (html) => {
   const { body } = new JSDOM(html.trim()).window.document;
 
@@ -378,6 +393,10 @@ export function componentFindingsOf({ groups, shell, elements, components, origi
     } else if (listed) {
       lines.push(
         `${id} gibt es nur einmal und steht in der Liste von ${listed}: ein Baustein braucht zwei Verwendungen, ein einzelner Eintrag bleibt im Element`,
+      );
+    } else if (countOf(id) === 1 && bareWrapper(byId.get(id))) {
+      lines.push(
+        `${id} ist nur eine Hülle um einen <studio-slot> ohne Eigenschaft, Namen, Rolle oder Bedienelement und damit kein Bereich: sie bleibt im Element, ihr Inhalt steht dort direkt`,
       );
     } else if (countOf(id) === 1 && textOnly(byId.get(id).html)) {
       lines.push(

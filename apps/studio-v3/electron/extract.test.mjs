@@ -395,7 +395,7 @@ test('a split refuses a component named like an element or another component', (
   assert.doesNotMatch(componentFindingsOf({ groups: [], ...withName('Seite') }).join('\n'), /heißen beide/u);
 });
 
-test('a split keeps a text-only area in the element but lets a list area and a wrapper stand', () => {
+test('a split keeps a text-only area in the element but lets a list area and a named wrapper stand and refuses a bare one', () => {
   const wrap = {
     id: 'liste',
     props: {},
@@ -426,7 +426,19 @@ test('a split keeps a text-only area in the element but lets a list area and a w
 
   assert.match(componentFindingsOf({ groups: [], ...textPage }).join('\n'), /nur aus Text/u);
   assert.doesNotMatch(componentFindingsOf({ groups, ...page(heading) }).join('\n'), /nur aus Text/u);
-  assert.doesNotMatch(componentFindingsOf({ groups, ...page(wrap) }).join('\n'), /nur aus Text|Hülle/u);
+  const named = { ...wrap, html: '<ol class="c-list" aria-label="Auswahl"><studio-slot></studio-slot></ol>' };
+  const surface = { ...wrap, css: '.c-list { background: var(--x); box-shadow: 0 0 1px #000; }' };
+
+  assert.match(componentFindingsOf({ groups, ...page(wrap) }).join('\n'), /Hülle/u);
+  assert.match(componentFindingsOf({ groups, ...page(surface) }).join('\n'), /Hülle/u);
+  assert.doesNotMatch(componentFindingsOf({ groups, ...page(named) }).join('\n'), /nur aus Text|Hülle/u);
+  assert.doesNotMatch(
+    componentFindingsOf({
+      groups,
+      ...page({ ...wrap, html: '<ul role="list" class="c-list"><studio-slot></studio-slot></ul>' }),
+    }).join('\n'),
+    /Hülle/u,
+  );
 });
 
 test('the repair prompt never asks the agent or the person to delete', () => {
