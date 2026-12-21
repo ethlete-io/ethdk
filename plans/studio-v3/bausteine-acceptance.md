@@ -43,36 +43,36 @@ Names are suggestions; a different fitting German name passes criterion 6.
 
 ### Elements (8)
 
-| Element | Section |
-| --- | --- |
-| Kopfzeile | logo (foundation, used), Navigation, profile button (et-button, stays in the Kopfzeile) |
-| Bühne | Leinwand, Highlight-Auswahl |
-| Weiterschauen | heading + row of 4 scenes with progress |
-| Neu hinzugefügt | heading + row of 4 scenes with a date badge |
-| Merkliste | heading + row of 5 posters |
-| Genres | heading with subline, 3 genre cards + "Weitere Genres", rows Krimi and Familie |
-| Empfehlungen | "Als Nächstes im Saal": one large pick + list of 4 |
-| Fußzeile | logo + line |
+| Element         | Section                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------- |
+| Kopfzeile       | logo (foundation, used), Navigation, profile button (et-button, stays in the Kopfzeile) |
+| Bühne           | Leinwand, Highlight-Auswahl                                                             |
+| Weiterschauen   | heading + row of 4 scenes with progress                                                 |
+| Neu hinzugefügt | heading + row of 4 scenes with a date badge                                             |
+| Merkliste       | heading + row of 5 posters                                                              |
+| Genres          | heading with subline, 3 genre cards + "Weitere Genres", rows Krimi and Familie          |
+| Empfehlungen    | "Als Nächstes im Saal": one large pick + list of 4                                      |
+| Fußzeile        | logo + line                                                                             |
 
 ### Areas inside sections (expected, once each; Q4)
 
-| Area | In | Contents | SDK |
-| --- | --- | --- | --- |
-| Navigation | Kopfzeile | links Start/Filme/Serien with active state | – (links) |
-| Leinwand | Bühne | background image, title art, kicker, meta, text, actions | et-picture, et-button |
-| Highlight-Auswahl | Bühne | the 3 Highlight-Einträge, navigation of the Bühne carousel | carousel custom navigation |
+| Area              | In        | Contents                                                   | SDK                        |
+| ----------------- | --------- | ---------------------------------------------------------- | -------------------------- |
+| Navigation        | Kopfzeile | links Start/Filme/Serien with active state                 | – (links)                  |
+| Leinwand          | Bühne     | background image, title art, kicker, meta, text, actions   | et-picture, et-button      |
+| Highlight-Auswahl | Bühne     | the 3 Highlight-Einträge, navigation of the Bühne carousel | carousel custom navigation |
 
 ### Components (expected)
 
-| Component | Count | Contents / inputs | SDK |
-| --- | --- | --- | --- |
-| Szene | 8× | landscape image, title art, optional progress, optional badge, info line | et-picture; badge via et-badge |
-| Poster | 15× | poster image, title, meta | et-picture; et-card tier 2 if used |
-| Abschnittskopf | 3× | icon + heading (Weiterschauen, Neu, Merkliste) | – |
-| Genre-Fach | 3× | ambient light, stacked 3 posters, name, count | product component (Tom's example), et-picture inside |
-| Genre-Reihe | 2× | title + poster row (Krimi, Familie) | row is et-scrollable |
-| Highlight-Eintrag | 3× | thumbnail + label in the Bühne pick | part of the Bühne carousel navigation |
-| Empfehlungs-Eintrag | 4× | thumbnail, title, meta, reason | et-picture |
+| Component           | Count | Contents / inputs                                                        | SDK                                                  |
+| ------------------- | ----- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
+| Szene               | 8×    | landscape image, title art, optional progress, optional badge, info line | et-picture; badge via et-badge                       |
+| Poster              | 15×   | poster image, title, meta                                                | et-picture; et-card tier 2 if used                   |
+| Abschnittskopf      | 3×    | icon + heading (Weiterschauen, Neu, Merkliste)                           | –                                                    |
+| Genre-Fach          | 3×    | ambient light, stacked 3 posters, name, count                            | product component (Tom's example), et-picture inside |
+| Genre-Reihe         | 2×    | title + poster row (Krimi, Familie)                                      | row is et-scrollable                                 |
+| Highlight-Eintrag   | 3×    | thumbnail + label in the Bühne pick                                      | part of the Bühne carousel navigation                |
+| Empfehlungs-Eintrag | 4×    | thumbnail, title, meta, reason                                           | et-picture                                           |
 
 One Szene, not two: Weiterschauen and Neu share the build; progress and badge are inputs (criterion 3).
 
