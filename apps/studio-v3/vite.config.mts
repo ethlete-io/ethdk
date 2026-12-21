@@ -29,10 +29,11 @@ const port = Number(process.env['STUDIO_V3_PORT'] ?? 4520);
 
 export default defineConfig({
   root,
-  css: { postcss: { plugins: [designStyles(), designTailwindSources(), tailwindcss(), designTailwindOutput()] } },
+  css: { postcss: { plugins: [designStyles(), tailwindcss(), designTailwindOutput()] } },
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v3-${port}`,
   plugins: [
     ...withoutDesignReloads([angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot })]),
+    designTailwindSources(),
     designComponents(),
   ],
   resolve: {

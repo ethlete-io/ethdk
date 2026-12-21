@@ -27,6 +27,26 @@ const scopeUtilities = (layer: AtRule) => {
   });
 };
 
+const REM_PX = 16;
+
+const minWidthPxOf = (media: AtRule) => {
+  const match = /^\(\s*(?:min-)?width\s*(?:>=|:)\s*(\d*\.?\d+)(px|rem|em)\s*\)$/u.exec(media.params.trim());
+  if (!match) return null;
+
+  return Number(match[1]) * (match[2] === 'px' ? 1 : REM_PX);
+};
+
+const sortedByMinWidth = (layer: AtRule) => {
+  const medias = (layer.nodes ?? []).filter(
+    (node): node is AtRule => node.type === 'atrule' && node.name === 'media' && minWidthPxOf(node) !== null,
+  );
+  const sorted = [...medias].sort((a, b) => (minWidthPxOf(a) ?? 0) - (minWidthPxOf(b) ?? 0));
+  medias.forEach((slot, index) => {
+    const next = sorted[index];
+    if (next && next !== slot) slot.replaceWith(next.clone());
+  });
+};
+
 const scopeTheme = (layer: AtRule) => {
   layer.walkRules((rule) => {
     if (rule.selectors.some((selector) => selector === ':root' || selector === ':host')) rule.selector = DESIGN_HOST;
@@ -44,7 +64,10 @@ export const designTailwindCssOf = (css: string) => {
     if (!layer.nodes) return;
     if (layer.params === 'base') layer.remove();
     else if (layer.params === 'theme') scopeTheme(layer);
-    else if (layer.params === 'utilities') scopeUtilities(layer);
+    else if (layer.params === 'utilities') {
+      sortedByMinWidth(layer);
+      scopeUtilities(layer);
+    }
   });
 
   return designCssOf(root.toString(), { devices: DESIGN_DEVICES });

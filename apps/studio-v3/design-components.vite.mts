@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
-import { atRule, parse, type Root } from 'postcss';
+import { parse, type Root } from 'postcss';
 import { designImportersOf } from './design-importers.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
-import type { Plugin, PluginOption, ViteDevServer } from 'vite';
+import type { DevEnvironment, Plugin, PluginOption, ViteDevServer } from 'vite';
 
 const DESIGN_DIR = '/.ethlete/design/';
 const isDesignSource = (file: string) => file.includes(DESIGN_DIR) && file.endsWith('.ts');
@@ -45,13 +45,15 @@ export function designStyles() {
   };
 }
 
-/** Gives the design Tailwind entry the open project's design folder as its `@source`, so utilities of any design template are generated. */
-export function designTailwindSources() {
+/** Gives the design Tailwind entry the open project's design folder as its `@source`, in the css text itself: Tailwind reuses its compiler and scanner while the input css is unchanged. */
+export function designTailwindSources(): Plugin {
   return {
-    postcssPlugin: 'studio-design-tailwind-sources',
-    Once(root: Root) {
-      if (!isTailwindEntry(root.source?.input.file) || !designRoot) return;
-      root.append(atRule({ name: 'source', params: JSON.stringify(`${designRoot}/**/*.{html,ts}`) }));
+    name: 'studio-design-tailwind-sources',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!isTailwindEntry(id.split('?')[0]) || !designRoot) return;
+
+      return `${code}\n@source ${JSON.stringify(`${designRoot}/**/*.{html,ts}`)};\n`;
     },
   };
 }
@@ -82,24 +84,24 @@ const allowDesignRoot = (server: ViteDevServer, project: string, previous: strin
     if (!allow.includes(root)) allow.push(root);
   }
 
+  server.watcher?.add(root);
   designRoot = root;
 
   return root;
 };
 
-const refreshDesignTailwind = (server: ViteDevServer) => {
-  const environment = server.environments.client;
-  const entry = `${server.config.root}${TAILWIND_ENTRY}`;
+const refreshDesignTailwind = (environment: DevEnvironment, timestamp = Date.now()) => {
+  const entry = `${environment.config.root}${TAILWIND_ENTRY}`;
   for (const module of environment.moduleGraph.getModulesByFile(entry) ?? []) {
     environment.moduleGraph.invalidateModule(module);
     environment.hot.send({
       type: 'update',
       updates: [
         {
-          type: 'css-update',
+          type: 'js-update',
           path: module.url,
           acceptedPath: module.url,
-          timestamp: Date.now(),
+          timestamp,
           firstInvalidatedBy: module.url,
         },
       ],
@@ -132,7 +134,7 @@ export function designComponents(): Plugin {
       const onMessage = (message: DesignRootMessage) => {
         if (message?.type !== 'studio:design-root' || !message.root) return;
         allowed = allowDesignRoot(server, message.root, allowed);
-        refreshDesignTailwind(server);
+        refreshDesignTailwind(server.environments.client);
         process.send?.({ type: 'studio:design-root-ready', root: message.root });
       };
       process.on('message', onMessage);
@@ -140,8 +142,11 @@ export function designComponents(): Plugin {
     },
     hotUpdate: {
       order: 'post',
-      handler({ file, modules, timestamp }) {
-        if (this.environment.name !== 'client' || !isDesignSource(file)) return;
+      handler({ file, modules, timestamp, type }) {
+        if (this.environment.name !== 'client') return;
+        const template = file.includes(DESIGN_DIR) && /\.(?:html|ts)$/u.test(file);
+        if (template && (type !== 'update' || file.endsWith('.ts'))) refreshDesignTailwind(this.environment, timestamp);
+        if (!isDesignSource(file)) return;
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignSource)];
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);

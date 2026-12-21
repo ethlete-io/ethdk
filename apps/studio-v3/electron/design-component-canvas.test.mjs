@@ -285,6 +285,27 @@ test(
       'lg: is off on the phone frame',
     );
     console.log(JSON.stringify({ tailwindMs }));
+    const sheetHas = (fragment) =>
+      root.evaluate(
+        (text) =>
+          [...document.styleSheets].some((sheet) => {
+            try {
+              return [...sheet.cssRules].some((rule) => rule.cssText.includes(text));
+            } catch {
+              return false;
+            }
+          }),
+        fragment,
+      );
+    await writeFile(join(roundDir, 'variante-b', 'neu.html'), '<div class="mt-[37px]"></div>');
+    await waitFor(
+      () => sheetHas('mt-\\[37px\\]'),
+      'a class in a template file created after start is generated',
+      30_000,
+    );
+    const tsFile = join(roundDir, 'variante-a', 'page.component.ts');
+    await writeFile(tsFile, `${await readFile(tsFile, 'utf8')}\nexport const INLINE_KLASSE = 'pb-[53px]';\n`);
+    await waitFor(() => sheetHas('pb-\\[53px\\]'), 'a class added to a .ts template is generated', 30_000);
     const tailwindShot = process.env['STUDIO_V3_DESIGN_TAILWIND_SHOT'];
     if (tailwindShot) await shotOf(tailwindShot, tailwindFrames[0], tailwindFrames[1]);
 

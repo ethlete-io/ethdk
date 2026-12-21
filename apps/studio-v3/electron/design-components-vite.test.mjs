@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { designComponents } from '../design-components.vite.mts';
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/postcss';
+import postcss from 'postcss';
+import { designComponents, designTailwindOutput, designTailwindSources } from '../design-components.vite.mts';
 
 const environmentOf = (byFile) => {
   const invalidated = [];
@@ -11,6 +17,7 @@ const environmentOf = (byFile) => {
     sent,
     environment: {
       name: 'client',
+      config: { root: '/studio' },
       moduleGraph: {
         getModulesByFile: (file) => byFile.get(file),
         invalidateModule: (module) => invalidated.push(module),
@@ -22,11 +29,14 @@ const environmentOf = (byFile) => {
 
 test('a changed design helper is invalidated even when the Angular hook emptied the module list', () => {
   const file = '/p/.ethlete/design/produkt/pages/start/layouts-round-1/a/helper.ts';
-  const helper = { id: 'helper' };
+  const helper = { id: 'helper', importers: new Set() };
   const { environment, invalidated, sent } = environmentOf(new Map([[file, new Set([helper])]]));
-  const result = designComponents().hotUpdate.handler.call({ environment }, { file, modules: [], timestamp: 5 });
+  const result = designComponents().hotUpdate.handler.call(
+    { environment },
+    { file, modules: [], timestamp: 5, type: 'update' },
+  );
   assert.deepEqual(invalidated, [helper]);
-  assert.equal(sent[0].event, 'studio:design-changed');
+  assert.equal(sent.at(-1).event, 'studio:design-changed');
   assert.deepEqual(result, []);
 });
 
@@ -57,4 +67,94 @@ test('the design root of a project switch replaces the old one and is acknowledg
     { type: 'studio:design-root-ready', root: '/a' },
     { type: 'studio:design-root-ready', root: '/b' },
   ]);
+});
+
+const switchTo = (root) => {
+  const config = { server: { fs: { allow: [] } } };
+  const server = {
+    config,
+    environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
+    httpServer: { once: () => undefined },
+    watcher: { add: () => undefined },
+  };
+  const handlers = [];
+  const onProcess = process.on;
+  const send = process.send;
+  process.on = (event, handler) => event === 'message' && handlers.push(handler);
+  process.send = () => undefined;
+  try {
+    designComponents().configureServer(server);
+    handlers[0]({ type: 'studio:design-root', root });
+  } finally {
+    process.on = onProcess;
+    process.send = send;
+  }
+};
+
+const entry = fileURLToPath(new URL('../src/canvas/design-tailwind.css', import.meta.url));
+const compile = async (css) => {
+  const result = await postcss([tailwindcss(), designTailwindOutput()]).process(css, { from: entry });
+
+  return result.css;
+};
+const entryCss = async () => (await import('node:fs/promises')).readFile(entry, 'utf8');
+const transformed = async () => {
+  const code = await entryCss();
+  const result = designTailwindSources().transform.call({}, code, entry);
+
+  return result ?? code;
+};
+
+test('the design Tailwind entry scans the open project even when it compiled before a project was open, and again after a switch', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-tw-'));
+  try {
+    for (const [name, klass] of [
+      ['a', 'p-[37px]'],
+      ['b', 'mt-[41px]'],
+    ]) {
+      await mkdir(join(dir, name, '.ethlete', 'design', 'p'), { recursive: true });
+      await writeFile(join(dir, name, '.ethlete', 'design', 'p', 'x.html'), `<div class="${klass}"></div>`);
+    }
+    const before = await compile(await transformed());
+    assert.doesNotMatch(before, /37px|41px/u);
+    switchTo(join(dir, 'a'));
+    const first = await compile(await transformed());
+    assert.match(first, /p-\\\[37px\\\]/u, 'the first project utility is generated');
+    switchTo(join(dir, 'b'));
+    const second = await compile(await transformed());
+    assert.match(second, /mt-\\\[41px\\\]/u, 'the second project utility is generated');
+    assert.doesNotMatch(second, /37px/u, 'the first project is no longer scanned');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Studio own Tailwind scan does not read the electron test sources', async () => {
+  const canvas = fileURLToPath(new URL('../src/canvas/canvas.css', import.meta.url));
+  const { readFile } = await import('node:fs/promises');
+  const result = await postcss([tailwindcss()]).process(await readFile(canvas, 'utf8'), { from: canvas });
+  assert.doesNotMatch(result.css, /lg\\:mt-\\\[21px\\\]/u);
+});
+
+test('a created or edited design template refreshes the Tailwind entry as a js module update', () => {
+  const root = '/studio';
+  const module = { url: '/src/canvas/design-tailwind.css' };
+  const invalidated = [];
+  const sent = [];
+  const environment = {
+    name: 'client',
+    config: { root },
+    moduleGraph: {
+      getModulesByFile: (file) => (file === `${root}/src/canvas/design-tailwind.css` ? new Set([module]) : undefined),
+      invalidateModule: (m) => invalidated.push(m),
+    },
+    hot: { send: (message) => sent.push(message) },
+  };
+  const handler = designComponents().hotUpdate.handler;
+  handler.call({ environment }, { file: '/p/.ethlete/design/x/new.html', modules: [], timestamp: 1, type: 'create' });
+  assert.deepEqual(invalidated, [module]);
+  assert.equal(sent[0].updates[0].type, 'js-update');
+  assert.equal(sent[0].updates[0].path, module.url);
+  handler.call({ environment }, { file: '/p/.ethlete/design/x/a.ts', modules: [], timestamp: 2, type: 'update' });
+  assert.equal(sent.filter((message) => message.type === 'update').length, 2, 'an inline template edit refreshes it');
 });

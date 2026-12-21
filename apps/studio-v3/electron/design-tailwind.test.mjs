@@ -45,3 +45,22 @@ test('designTailwindCssOf turns breakpoints into frame container queries and 100
   assert.match(css, /height: calc\(100 \* var\(--studio-vh\)\)/u);
   assert.doesNotMatch(css, /@media \(width/u);
 });
+
+test('designTailwindCssOf keeps rem and px breakpoints in ascending order of their width', () => {
+  const css = designTailwindCssOf(`
+@layer utilities {
+  .p-4 { padding: 4px; }
+  @media (width >= 1024px) {
+    .lg\\:p-10 { padding: 10px; }
+  }
+  @media (width >= 48rem) {
+    .min-\\[48rem\\]\\:p-4 { padding: 4px; }
+  }
+}`);
+
+  assert.ok(
+    css.indexOf('min-\\[48rem\\]\\:p-4') < css.indexOf('lg\\:p-10'),
+    'the 768px rule comes before the 1024px rule',
+  );
+  assert.match(css, /@container studio-free-page \(width >= 768px\)/u);
+});
