@@ -319,7 +319,12 @@ export const chatSessionsOf = ({
           }
           if (event.error) emit({ key, type: 'error', text: event.error });
           session.binding = new Promise((resolve) => {
-            void afterTurn(key, session, resolve).finally(resolve);
+            afterTurn(key, session, resolve)
+              .catch((error) => {
+                if (sessions.get(key) === session)
+                  emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
+              })
+              .finally(resolve);
           });
           idle();
           return;

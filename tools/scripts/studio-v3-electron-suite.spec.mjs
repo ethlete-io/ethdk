@@ -7,15 +7,20 @@ const sources = {
   'b.test.mjs': "spawn('node', [headless])\n// headless.mjs",
   'c.test.mjs': "import test from 'node:test';",
   'd.test.mjs': "import { _electron } from 'playwright';",
+  'e.test.mjs': "import { launch } from './fixtures/app.mjs';",
+  'fixtures/app.mjs': "import { spawn } from 'node:child_process';\nspawn('node', ['headless.mjs']);",
 };
 
 test('files that start Electron are split from unit files and run with a concurrency cap', () => {
-  const split = splitSuite(Object.keys(sources), (file) => sources[file]);
-  assert.deepEqual(split.electron, ['a.test.mjs', 'b.test.mjs', 'd.test.mjs']);
+  const split = splitSuite(
+    ['a.test.mjs', 'b.test.mjs', 'c.test.mjs', 'd.test.mjs', 'e.test.mjs'],
+    (file) => sources[file],
+  );
+  assert.deepEqual(split.electron, ['a.test.mjs', 'b.test.mjs', 'd.test.mjs', 'e.test.mjs']);
   assert.deepEqual(split.unit, ['c.test.mjs']);
   assert.deepEqual(suiteCommands(split, electronConcurrency(12, undefined)), [
     ['node', '--test', 'c.test.mjs'],
-    ['node', '--test', '--test-concurrency=6', 'a.test.mjs', 'b.test.mjs', 'd.test.mjs'],
+    ['node', '--test', '--test-concurrency=6', 'a.test.mjs', 'b.test.mjs', 'd.test.mjs', 'e.test.mjs'],
   ]);
 });
 

@@ -18,11 +18,31 @@ export const electronConcurrency = (
 
 const STARTS_ELECTRON = /_electron\b|headless\.mjs|startXvfb|\.bin\/electron/;
 
-/** Splits spec files into those that start Electron and pure unit files. */
-export const splitSuite = (files, read = (file) => readFileSync(file, 'utf8')) => ({
-  electron: files.filter((file) => STARTS_ELECTRON.test(read(file))),
-  unit: files.filter((file) => !STARTS_ELECTRON.test(read(file))),
-});
+const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+\.mjs)['"]/g;
+
+const startsElectron = (file, read, seen = new Set()) => {
+  if (seen.has(file)) return false;
+  seen.add(file);
+  let source;
+  try {
+    source = read(file);
+  } catch {
+    return false;
+  }
+  if (STARTS_ELECTRON.test(source)) return true;
+  return [...source.matchAll(RELATIVE_IMPORT)].some(([, specifier]) =>
+    startsElectron(join(dirname(file), specifier), read, seen),
+  );
+};
+
+/** Splits spec files into those that start Electron, directly or through a relative import, and pure unit files. */
+export const splitSuite = (files, read = (file) => readFileSync(file, 'utf8')) => {
+  const starts = new Map(files.map((file) => [file, startsElectron(file, read)]));
+  return {
+    electron: files.filter((file) => starts.get(file)),
+    unit: files.filter((file) => !starts.get(file)),
+  };
+};
 
 export const suiteCommands = (split, concurrency = electronConcurrency()) =>
   [
