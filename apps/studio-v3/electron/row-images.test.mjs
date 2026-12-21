@@ -178,5 +178,5 @@ test('title art keeps its whole picture with fit="contain", other fits are refus
     /"fit" gibt es nur bei kind="image"/,
   );
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
-  assert.match(prompt, /title art .* is never cropped: write\s+it with `fit="contain"`/u);
+  assert.match(prompt, /Transparent artwork .* is never cropped: write\s+it with `fit="contain"`/u);
 });
