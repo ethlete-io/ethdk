@@ -805,10 +805,29 @@ const assetUrlOf = (ref: string, product: string) => {
   return path ? `${fsUrlOf(product + path)}${/#.*$/u.exec(ref)?.[0] ?? ''}` : ref;
 };
 
-const srcsetAssetsOf = (value: string, product: string) =>
-  value.replace(/[^\s,][^\s]*/gu, (ref, at: number) =>
-    at === 0 || /,\s*$/u.test(value.slice(0, at)) ? assetUrlOf(ref, product) : ref,
-  );
+const srcsetAssetsOf = (value: string, product: string) => {
+  let out = '';
+  let rest = value;
+  while (rest) {
+    const [lead = ''] = /^[\s,]*/u.exec(rest) ?? [];
+    const [url = ''] = /^\S*/u.exec(rest.slice(lead.length)) ?? [];
+    const ref = url.replace(/,+$/u, '');
+    const [descriptor = ''] = ref === url ? (/^[^,]*/u.exec(rest.slice(lead.length + url.length)) ?? []) : [];
+    out += `${lead}${assetUrlOf(ref, product)}${url.slice(ref.length)}${descriptor}`;
+    rest = rest.slice(lead.length + url.length + descriptor.length);
+  }
+
+  return out;
+};
+
+const ATTRIBUTE_ENTITIES: Record<string, string> = { '&': '&amp;', '"': '&quot;', "'": '&#39;' };
+
+const attributeTextOf = (value: string, quote: string) => {
+  const delimiter = quote === "'" ? "'" : '"';
+  const text = value.replace(new RegExp(`[&${delimiter}]`, 'gu'), (char) => ATTRIBUTE_ENTITIES[char] ?? char);
+
+  return quote === delimiter ? text : `"${text}"`;
+};
 
 type TemplateEdit = { from: number; to: number; text: string };
 
@@ -824,7 +843,7 @@ const rewrittenValueOf = (name: string, value: string, product: string) => {
   return value.trim() === value ? assetUrlOf(value, product) : value;
 };
 
-const attributeEditOf = (attribute: TmplAstTextAttribute, product: string): TemplateEdit | null => {
+const attributeEditOf = (attribute: TmplAstTextAttribute, product: string, content: string): TemplateEdit | null => {
   const { sourceSpan, valueSpan, name, value } = attribute;
   if (/^on/iu.test(name) || name === 'srcdoc' || SCRIPT_URL.test(value)) {
     return { from: sourceSpan.start.offset, to: sourceSpan.end.offset, text: '' };
@@ -832,7 +851,13 @@ const attributeEditOf = (attribute: TmplAstTextAttribute, product: string): Temp
   if (!valueSpan || !(ASSET_ATTRIBUTES.has(name.toLowerCase()) || name.toLowerCase() === 'style')) return null;
   const rewritten = rewrittenValueOf(name.toLowerCase(), value, product);
 
-  return rewritten === value ? null : { from: valueSpan.start.offset, to: valueSpan.end.offset, text: rewritten };
+  return rewritten === value
+    ? null
+    : {
+        from: valueSpan.start.offset,
+        to: valueSpan.end.offset,
+        text: attributeTextOf(rewritten, content[valueSpan.start.offset - 1] ?? ''),
+      };
 };
 
 const OPEN_TAG = /^<[^\s/>]+/u;
@@ -864,7 +889,7 @@ export function designTemplateMarkupOf(content: string, file: string, product: s
     new (class extends TmplAstRecursiveVisitor {
       override visitElement(element: TmplAstElement) {
         for (const attribute of element.attributes) {
-          const edit = attributeEditOf(attribute, product);
+          const edit = attributeEditOf(attribute, product, content);
           if (edit) edits.push(edit);
         }
         const start = element.startSourceSpan.start.offset;

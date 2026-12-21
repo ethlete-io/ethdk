@@ -295,3 +295,19 @@ test('a design template turns viewport units in static inline styles into the fr
   );
   assert.match(out, />100vh<\/section>/u);
 });
+
+test('a design template rewrites every srcset candidate, also with no space after the comma', () => {
+  const out = designTemplateTransform('<img srcset="assets/a.png 1x,assets/b.png 2x">', FREE_TEMPLATE);
+  assert.match(
+    out,
+    /srcset="\/@fs\/p\/\.ethlete\/design\/app\/assets\/a\.png 1x,\/@fs\/p\/\.ethlete\/design\/app\/assets\/b\.png 2x"/u,
+  );
+});
+
+test('a design template keeps entity-quoted inline css urls inside their attribute', () => {
+  const out = designTemplateTransform(
+    '<div style="background:url(&quot;./assets/hero.png&quot;)"></div>',
+    FREE_TEMPLATE,
+  );
+  assert.match(out, /style="background:url\(&quot;\/@fs\/p\/\.ethlete\/design\/app\/assets\/hero\.png&quot;\)"/u);
+});
