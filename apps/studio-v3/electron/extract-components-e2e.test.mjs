@@ -2,7 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { copyFile, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -38,9 +38,13 @@ const waitFor = async (check, what, ms = 90_000) => {
 const perDevice = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint', import.meta.url));
 const bodyOverflow = fileURLToPath(new URL('./fixtures/b1999-body-overflow', import.meta.url));
 
+// A stray end tag does not parse as an Angular template, so the page gets no component and Studio still splits it.
+const STRAY_TAG = '</b>';
+
 const adoptedByHand = async (product, pageFiles) => {
   const start = join(product, 'pages/start');
   await copyFile(pageFiles?.html ?? join(start, 'layouts-round-2/stoebern.html'), join(start, 'page.html'));
+  if (pageFiles) await appendFile(join(start, 'page.html'), STRAY_TAG);
   await copyFile(pageFiles?.css ?? join(start, 'layouts-round-2/stoebern.css'), join(start, 'page.css'));
   await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
   const adopted = join(product, 'start/adopted.json');
@@ -50,6 +54,7 @@ const adoptedByHand = async (product, pageFiles) => {
 const withPickedPage = async ({ extract = '', picked = true, pageFiles = null, lifted = '' }, check) => {
   const project = copyOfCase('STUDIO_V3_EXTRACT_CASE', 'studio-v3-extract-', fixture);
   const product = join(project, '.ethlete/design/tomflix');
+  await appendFile(join(product, 'pages/start/layouts-round-2/stoebern.html'), STRAY_TAG);
   if (!picked) await adoptedByHand(product, pageFiles);
   const port = await appPort('STUDIO_V3_PORT');
   const cdpPort = await freePort();
@@ -148,6 +153,10 @@ test(
       assert.equal(await folders('elements'), 10);
       assert.equal(await folders('components'), 8);
       assert.equal(await readFile(join(product, 'pages/start/free.html'), 'utf8'), roundHtml);
+      assert.equal(
+        await readFile(join(product, 'pages/start/free.css'), 'utf8'),
+        await readFile(join(product, 'pages/start/layouts-round-2/stoebern.css'), 'utf8'),
+      );
       await assert.rejects(readdir(join(product, 'pages/start/extract')));
       assert.match(await readFile(join(product, 'elements/titelbild/titelbild.html'), 'utf8'), /<studio-use /u);
 

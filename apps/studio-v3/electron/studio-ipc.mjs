@@ -36,6 +36,7 @@ import {
   extractElements,
   EXTRACT_DONE_TEXT,
   extractRefusalOf,
+  isAngularPageIn,
   LIFT_TOOLS,
   liftSessionOf,
   renderedLookOf,
@@ -255,6 +256,13 @@ export function registerStudioIpc({
     return session;
   };
 
+  // The state read scaffolds the component of a free page: checked before it, a page without a scaffold yet would be split.
+  const isDrawnAsAngular = async (folder) => {
+    await startStateOf(folder, { pageId: START_PAGE_ID });
+
+    return isAngularPageIn(folder);
+  };
+
   const extractAfterPick = (key, productId, at, folder, { detached = false } = {}) => {
     if (!renderBitmaps || !isCurrent(at)) return;
     const look = renderedLookOf({ renderBitmaps, stateOf: () => startStateOf(folder, { pageId: START_PAGE_ID }) });
@@ -300,7 +308,8 @@ export function registerStudioIpc({
     await recovered;
     const page = await readJson(join(folder, 'pages', START_PAGE_ID, 'page.json'));
     const adopted = (await readJson(join(folder, 'start', 'adopted.json')))?.startseite;
-    if (page?.free !== true || adopted === undefined || !isCurrent(at) || extracting.has(folder)) return;
+    if (page?.free !== true || page.split === true || adopted === undefined) return;
+    if ((await isDrawnAsAngular(folder)) || !isCurrent(at) || extracting.has(folder)) return;
     const session = chat.liveSession(key);
     extractAfterPick(key, productId, at, folder, { detached: session?.productId !== productId });
   };
@@ -409,8 +418,8 @@ export function registerStudioIpc({
       });
       await settleQuestions(key, productId);
       await emitStart(key, productId);
-      if (step === 'startseite' && !section && !partId && pageId === START_PAGE_ID)
-        extractAfterPick(key, productId, at, folder);
+      const pickedStartPage = step === 'startseite' && !section && !partId && pageId === START_PAGE_ID;
+      if (pickedStartPage && !(await isDrawnAsAngular(folder))) extractAfterPick(key, productId, at, folder);
       const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
       const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
       if (foundation) starts.open(key, productId, { kind: foundation });

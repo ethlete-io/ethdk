@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -108,7 +108,9 @@ const studioPageOf = async () => {
 };
 
 const adoptedSectionOf = (root, id) =>
-  root.locator(`et-free-page-site[data-frame-id="page:desktop"][data-ready] [data-free-body] [data-section="${id}"]`);
+  root.locator(
+    `et-design-component-site[data-frame-id="page:desktop"][data-ready] [data-free-body] [data-section="${id}"]`,
+  );
 
 test(
   'the picked free page is stored as written, shows after a restart, and a section round or a further page on it is refused',
@@ -176,25 +178,16 @@ test(
     assert.match(adoptedSource, /import \{ shout \} from '\.\/helper';/u);
     assert.match(await readFile(join(start, 'helper.ts'), 'utf8'), /shout/u, 'the helper is copied next to the page');
     const round = join(fixtures, 'tomflix-free-round');
-    await waitFor(async () => {
-      const json = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
-
-      return json.composed && !json.pending;
-    }, 'the split of the picked page');
-    assert.deepEqual((await readdir(join(start, '..', '..', 'elements'))).sort(), ['fuss', 'pille', 'regale']);
-    assert.equal(await readFile(join(start, 'free.html'), 'utf8'), await readFile(join(round, 'pille.html'), 'utf8'));
-    assert.equal(await readFile(join(start, 'free.css'), 'utf8'), await readFile(join(round, 'pille.css'), 'utf8'));
+    assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true });
+    assert.equal(await readFile(join(start, 'page.html'), 'utf8'), await readFile(join(round, 'pille.html'), 'utf8'));
+    assert.equal(await readFile(join(start, 'page.css'), 'utf8'), await readFile(join(round, 'pille.css'), 'utf8'));
     const startNode = page.locator('[role="treeitem"]').filter({ hasText: 'Startseite' }).first();
     await waitFor(async () => /Fertig/u.test(await startNode.innerText()), 'Startseite shows Fertig');
-    await waitFor(
-      () => page.locator('[role="treeitem"][aria-level="2"]').filter({ hasText: 'Bausteine' }).count(),
-      'the Bausteine row',
-    );
     assert.equal(await page.getByRole('button', { name: 'Sammlung bauen' }).count(), 0, 'no chip for a further page');
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-adopted.png') });
 
-    const elements = page.locator('[role="treeitem"][aria-level="3"]');
-    await elements.filter({ hasText: 'regale' }).first().click();
+    const sections = page.locator('[role="treeitem"]');
+    await sections.filter({ hasText: 'regale' }).first().click();
     await say(page, 'Mach die Regale größer.');
     await waitFor(() => chatLine(SECTION_REFUSAL).count(), 'the chat line refusing the section round');
     assert.equal(await root.locator('[data-frame-box^="section:regale:"]').count(), 0, 'no frames for the round');

@@ -1,4 +1,5 @@
 import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { serialized } from './adopt.mjs';
@@ -139,14 +140,18 @@ const DEVICE_NAMES = { desktop: 'Desktop', phone: 'Mobil' };
 
 const DEVICES = ['desktop', 'phone'];
 
-/** Splits the free start page of `folder` into its elements, provided its look does not change: Studio stages the elements in `pages/start/extract/`, renders the page before and after in its desktop and phone frame (`look(before, after)` resolves `{ device, same }` per frame) and swaps them in only when every frame is the same; the original files stay as `free.html` and `free.css`. With `lift` (a function that opens an agent session `{ send(text), stop() }` working in the staging folder it is given, `send` resolving at the turn's end) the structures the page repeats become components in one agent turn, with one repair turn. Resolves `{ state: 'extracted' | 'refused' | 'skipped', reason?, turnMs? }`. */
+/** Whether the start page of `folder` has a scaffolded component, so it draws as an Angular page. */
+export const isAngularPageIn = (folder) =>
+  existsSync(join(folder, pageFilesOf(START_PAGE_ID).dir, 'page.component.ts'));
+
+/** Splits the free start page of `folder` into its elements unless it is an Angular page (`isAngularPageIn`) or already split (`split` in its `page.json`), both `skipped`, provided its look does not change: Studio stages the elements in `pages/start/extract/`, renders the page before and after in its desktop and phone frame (`look(before, after)` resolves `{ device, same }` per frame) and swaps them in only when every frame is the same; the original files stay as `free.html` and `free.css`. With `lift` (a function that opens an agent session `{ send(text), stop() }` working in the staging folder it is given, `send` resolving at the turn's end) the structures the page repeats become components in one agent turn, with one repair turn. Resolves `{ state: 'extracted' | 'refused' | 'skipped', reason?, turnMs? }`. */
 export async function extractElements(folder, { look, lift = null }) {
   const files = pageFilesOf(START_PAGE_ID);
   const pagePath = join(folder, files.page);
   const staging = join(folder, files.dir, 'extract');
   await serialized(folder, () => restoreUnfinishedSwap(folder, files));
   const pageText = await read(pagePath);
-  if (pageText === null || !isFreeJson(pageText)) return { state: 'skipped' };
+  if (pageText === null || !isUnsplitFreeJson(pageText) || isAngularPageIn(folder)) return { state: 'skipped' };
   const html = await read(join(folder, files.html));
   const css = (await read(join(folder, files.css))) ?? '';
   const refuse = async (reason) => {
@@ -164,9 +169,11 @@ export async function extractElements(folder, { look, lift = null }) {
   }
 }
 
-const isFreeJson = (text) => {
+const isUnsplitFreeJson = (text) => {
   try {
-    return JSON.parse(text).free === true;
+    const { free, split } = JSON.parse(text);
+
+    return free === true && split !== true;
   } catch {
     return false;
   }

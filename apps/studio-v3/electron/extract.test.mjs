@@ -456,10 +456,6 @@ test('extractElements refuses a page whose look comes from Angular bindings the 
     '$1<h1>{{ title }}</h1>',
   );
   await writeFile(pagePath, html);
-  await writeFile(
-    join(dir, 'pages/start/page.component.ts'),
-    "import { Component } from '@angular/core';\n\n@Component({ selector: 'x', templateUrl: './page.html' })\nexport class Page {\n  protected readonly title = 'Hallo';\n}\n",
-  );
   const look = async () => [
     { device: 'desktop', same: true },
     { device: 'phone', same: true },
@@ -471,5 +467,36 @@ test('extractElements refuses a page whose look comes from Angular bindings the 
   assert.match(result.reason, /Angular/u);
   assert.deepEqual(JSON.parse(await readFile(join(dir, 'pages/start/page.json'), 'utf8')), { free: true });
   assert.equal(await readFile(pagePath, 'utf8'), html);
+  await assert.rejects(readdir(join(dir, 'elements')));
+});
+
+test('extractElements skips a page with a scaffolded component', async (t) => {
+  const dir = await freeProductOf(t);
+  const html = await readFile(join(dir, 'pages/start/page.html'), 'utf8');
+  await writeFile(join(dir, 'pages/start/page.component.ts'), 'export class Page {}\n');
+  let looked = 0;
+  const look = async () => {
+    looked++;
+
+    return [
+      { device: 'desktop', same: true },
+      { device: 'phone', same: true },
+    ];
+  };
+
+  assert.deepEqual(await extractElements(dir, { look }), { state: 'skipped' });
+  assert.equal(looked, 0);
+  assert.equal(await readFile(join(dir, 'pages/start/page.html'), 'utf8'), html);
+  await assert.rejects(readdir(join(dir, 'elements')));
+});
+
+test('extractElements skips a page that is already split, also without a scaffolded component', async (t) => {
+  const dir = await freeProductOf(t);
+  await writeFile(join(dir, 'pages/start/page.json'), JSON.stringify({ free: true, split: true }));
+  const html = await readFile(join(dir, 'pages/start/page.html'), 'utf8');
+  const look = async () => assert.fail('a split page is not rendered for a split');
+
+  assert.deepEqual(await extractElements(dir, { look }), { state: 'skipped' });
+  assert.equal(await readFile(join(dir, 'pages/start/page.html'), 'utf8'), html);
   await assert.rejects(readdir(join(dir, 'elements')));
 });
