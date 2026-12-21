@@ -199,7 +199,8 @@ const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture =
   };
 };
 
-const roundFilesOf = (ids) => ids.flatMap((id) => [`${id}.css`, `${id}.html`, `${id}.json`]).sort();
+const roundFilesOf = (ids) =>
+  ids.flatMap((id) => [`${id}.component.ts`, `${id}.css`, `${id}.html`, `${id}.json`]).sort();
 const workersOf = (launches) => launches.filter(({ role }) => role === 'worker');
 const busyEnds = (events) => events.filter((event) => event.type === 'busy' && !event.busy).length;
 const announcements = (events) =>
