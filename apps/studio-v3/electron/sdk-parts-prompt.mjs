@@ -16,8 +16,18 @@ const itemsLineOf = (rows) => {
 
   return kinds.length
     ? [
-        `In ${new Intl.ListFormat('en').format(kinds)} every child is one card or slide; a \`<studio-repeat>\` inside gives one per row.`,
+        `In ${new Intl.ListFormat('en').format(kinds)} every child is one card, slide, tab, panel or crumb; a \`<studio-repeat>\` inside gives one per row.`,
       ]
+    : [];
+};
+
+const labelsLineOf = (rows) => {
+  const kinds = Object.entries(rows)
+    .filter(([, row]) => row.item?.label)
+    .map(([kind]) => `\`${kind}\``);
+
+  return kinds.length
+    ? [`In ${new Intl.ListFormat('en').format(kinds)} the \`aria-label\` of a child is its title.`]
     : [];
 };
 
@@ -30,4 +40,9 @@ const itemOf = (kind, row, docs) => {
 
 /** The prompt list of the SDK part kinds: one line per registry row, its name and the first JSDoc sentence of its component. */
 export const sdkPartsPromptOf = (rows = SDK_PARTS, docs = docsOfFile()) =>
-  [LADDER, ...itemsLineOf(rows), ...Object.entries(rows).map(([kind, row]) => itemOf(kind, row, docs))].join('\n');
+  [
+    LADDER,
+    ...itemsLineOf(rows),
+    ...labelsLineOf(rows),
+    ...Object.entries(rows).map(([kind, row]) => itemOf(kind, row, docs)),
+  ].join('\n');

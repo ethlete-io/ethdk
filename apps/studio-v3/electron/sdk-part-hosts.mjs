@@ -72,7 +72,21 @@ const headlessHostOf = (kind, row) => {
 const contentHostOf = (row) =>
   `<${row.host} ${[...bindingsOf(row), ...staticAttrsOf(row)].join(' ')}>\n${children('node.children')}\n</${row.host}>`;
 
+const wrappedOf = (row) => {
+  const { tag, directive, label, inner } = row.item;
+  const open = [tag, ...(directive ? [directive] : []), ...(label ? [`[${label}]="ITEM_LABEL_OF(item, $index)"`] : [])];
+  const body = children('[item]');
+
+  return (
+    `<${row.host} ${[...bindingsOf(row), ...staticAttrsOf(row)].join(' ')}>\n` +
+    `@for (item of node.children; track $index) {<${open.join(' ')}>${
+      inner ? `<${inner.tag} ${inner.directive}>${body}</${inner.tag}>` : body
+    }</${tag}>}\n</${row.host}>`
+  );
+};
+
 const SHAPES = {
+  wrapped: wrappedOf,
   content: contentHostOf,
   items: contentHostOf,
   template: (row) =>
@@ -122,9 +136,12 @@ const sourcesOf = async (dir) =>
     .map((entry) => join(entry.parentPath, entry.name));
 
 const firstSentenceOf = (text) => {
-  const flat = text.replace(/\s+/gu, ' ').trim();
+  const flat = text
+    .replace(/\{@link\s+([^}\s]+)[^}]*\}/gu, '$1')
+    .replace(/\s+/gu, ' ')
+    .trim();
 
-  return flat.match(/^.*?\.(?=\s|$)/u)?.[0] ?? flat;
+  return flat.match(/^.*?(?<!\be\.g|\bi\.e)\.(?=\s|$)/u)?.[0] ?? flat;
 };
 
 const classDocOf = async (name, files) => {

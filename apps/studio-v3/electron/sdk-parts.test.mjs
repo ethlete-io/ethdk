@@ -26,7 +26,7 @@ import { SDK_PART_DOCS_FILE, sdkPartsPromptOf } from './sdk-parts-prompt.mjs';
 const app = fileURLToPath(new URL('..', import.meta.url));
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
 
-const BADGE = {
+const PILL = {
   component: 'BadgeComponent',
   shape: 'content',
   host: 'et-badge',
@@ -126,7 +126,7 @@ test('the prompt names every registry kind in one line, without inputs, values o
   for (const [kind, row] of Object.entries(SDK_PARTS)) {
     const line = prompt.split('\n').find((candidate) => candidate.startsWith(`- \`${kind}\` (\`${row.host}\``));
     assert.ok(line, kind);
-    assert.equal(line.match(/\.(?=\s|$)/gu)?.length, 1, line);
+    assert.equal(line.replace(/\b(e\.g|i\.e)\./gu, '').match(/\.(?=\s|$)/gu)?.length, 1, line);
     for (const name of Object.keys(row.inputs)) assert.ok(!line.includes(`\`${name}\``), `${kind}.${name}`);
   }
   assert.ok(!prompt.includes('quarter (four cards fill the width)'));
@@ -148,16 +148,26 @@ test('the check names a wrong input, value or variable with the ones the part ta
   assert.deepEqual(appearanceOf('button', { size: 'lg' }), { variant: 'filled', size: 'lg' });
 });
 
+test('a wrong value of a new family is refused with the allowed ones', () => {
+  assert.throws(
+    () => appearanceOf('tabs', { variant: 'huge' }),
+    /"variant" "huge" gibt es für tabs nicht, erlaubt sind primary, secondary.*; Standard secondary/u,
+  );
+  assert.throws(() => appearanceOf('avatar', { shape: 'star' }), /erlaubt sind circle, square/u);
+  assert.deepEqual(appearanceOf('divider', {}), { orientation: 'horizontal' });
+  assert.deepEqual(appearanceOf('chip', {}), {});
+});
+
 test('a test-only row is one more list item with the first JSDoc sentence of its component', async () => {
-  const rows = { ...SDK_PARTS, badge: BADGE };
+  const rows = { ...SDK_PARTS, pill: PILL };
   const docs = await sdkPartDocsOf(rows);
   const before = sdkPartsPromptOf(SDK_PARTS, await sdkPartDocsOf(SDK_PARTS)).split('\n');
   const after = sdkPartsPromptOf(rows, docs).split('\n');
 
   assert.equal(after.length, before.length + 1);
   assert.match(
-    after.find((line) => line.startsWith('- `badge`')),
-    /^- `badge` \(`et-badge`\): A small, non-interactive pill for a status word or a count - "Active", "Beta", "3 new"\./u,
+    after.find((line) => line.startsWith('- `pill`')),
+    /^- `pill` \(`et-badge`\): A small, non-interactive pill for a status word or a count - "Active", "Beta", "3 new"\./u,
   );
 });
 
@@ -179,28 +189,34 @@ test('part validation reads the registry: every row is a kind with its inputs an
 
 test('a new family is one registry row: one more branch, one more import, nothing else', () => {
   const before = sdkPartHostsOf(SDK_PARTS);
-  const after = sdkPartHostsOf({ ...SDK_PARTS, badge: BADGE });
+  const after = sdkPartHostsOf({ ...SDK_PARTS, pill: PILL });
   const branch = after.slice(before.length - 1, -1);
   assert.equal(after, `${before.slice(0, -1)}${branch}}`);
   assert.match(
     branch,
-    /^@case \('badge'\) \{<et-badge \[attr\.data-part-id\]="part\.id" \[variant\]="part\.inputs\.variant"/u,
+    /^@case \('pill'\) \{<et-badge \[attr\.data-part-id\]="part\.id" \[variant\]="part\.inputs\.variant"/u,
   );
   assert.match(
     branch,
     /etPart>\n<ng-container \*ngTemplateOutlet="nodesTpl; context: \{ \$implicit: node\.children, injector: inj \}; injector: inj" \/>\n<\/et-badge>\}$/u,
   );
-  assert.match(sdkPartImportsOf({ ...SDK_PARTS, badge: BADGE }), /BADGE_IMPORTS, BUTTON_IMPORTS/u);
+  assert.match(
+    sdkPartImportsOf({
+      ...SDK_PARTS,
+      key: { ...PILL, component: 'KbdComponent', host: 'et-kbd', imports: 'KBD_IMPORTS', inputs: {} },
+    }),
+    /BUTTON_IMPORTS, .*KBD_IMPORTS/u,
+  );
 });
 
 test(
   'a test-only row compiles against the real SDK component; a value the component does not take fails',
   { timeout: 180_000 },
   async () => {
-    const good = await compiles('badge', BADGE);
+    const good = await compiles('pill', PILL);
     assert.equal(good.ok, true, good.out);
-    const bad = await compiles('badge', {
-      ...BADGE,
+    const bad = await compiles('pill', {
+      ...PILL,
       inputs: { variant: { values: ['tonal', 'sparkly'], fallback: 'tonal' } },
     });
     assert.equal(bad.ok, false);

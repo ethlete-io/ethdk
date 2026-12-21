@@ -25,4 +25,29 @@ export const SDK_PART_INPUTS = {
       about: { auto: 'slides keep their own width', full: 'one slide fills the width, a stage' },
     },
   },
+  tabs: {
+    size: { values: ['sm', 'md', 'lg'], fallback: 'md' },
+    orientation: { values: ['horizontal', 'vertical'], fallback: 'horizontal' },
+    fit: {
+      values: ['content', 'fill'],
+      fallback: 'content',
+      about: { content: 'tabs keep their own width', fill: 'tabs share the bar equally' },
+    },
+    align: { values: ['start', 'center', 'end'], fallback: 'start' },
+    variant: { values: ['primary', 'secondary'], fallback: 'secondary' },
+  },
+  accordion: {},
+  chip: {},
+  badge: {
+    variant: { values: ['filled', 'outline', 'tonal'], fallback: 'tonal' },
+    size: { values: ['sm', 'md', 'lg'], fallback: 'md' },
+    iconAlignment: { values: ['start', 'end'], fallback: 'start' },
+  },
+  avatar: {
+    size: { values: ['xs', 'sm', 'md', 'lg', 'xl'], fallback: 'md' },
+    shape: { values: ['circle', 'square'], fallback: 'circle' },
+  },
+  divider: { orientation: { values: ['horizontal', 'vertical'], fallback: 'horizontal' } },
+  breadcrumb: {},
+  pagination: { size: { values: ['sm', 'md'], fallback: 'md' } },
 } as const;

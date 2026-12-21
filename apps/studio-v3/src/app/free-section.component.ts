@@ -67,6 +67,18 @@ export const trackItemsOf = (children: readonly FreeNode[]): FreeNode[] =>
     return [child];
   });
 
+/** The title of one tab or panel: the `aria-label` of the child, else its 1-based position. */
+export const itemLabelOf = (node: FreeNode, index: number) => {
+  const label =
+    node.kind === 'element'
+      ? node.label
+      : node.kind === 'raw'
+        ? (node.attributes.find(([name]) => name === 'aria-label')?.[1] ?? '')
+        : '';
+
+  return label.trim() || String(index + 1);
+};
+
 const roleOf = (node: FreeNode) => {
   if (node.kind === 'element' && node.role) return { ...node, role: node.role };
   if (node.kind !== 'raw') return null;
@@ -222,6 +234,119 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                       </ng-template>
                     </et-carousel>
                   }
+                }
+                @case ('tabs') {
+                  <et-tab-group
+                    [attr.data-part-id]="part.id"
+                    [size]="part.inputs.size"
+                    [orientation]="part.inputs.orientation"
+                    [fit]="part.inputs.fit"
+                    [align]="part.inputs.align"
+                    [variant]="part.inputs.variant"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                  >
+                    @for (item of node.children; track $index) {
+                      <et-tab [label]="ITEM_LABEL_OF(item, $index)"
+                        ><ng-container
+                          *ngTemplateOutlet="nodesTpl; context: { $implicit: [item], injector: inj }; injector: inj"
+                      /></et-tab>
+                    }
+                  </et-tab-group>
+                }
+                @case ('accordion') {
+                  <et-accordion-group
+                    [attr.data-part-id]="part.id"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                  >
+                    @for (item of node.children; track $index) {
+                      <et-accordion [label]="ITEM_LABEL_OF(item, $index)"
+                        ><ng-container
+                          *ngTemplateOutlet="nodesTpl; context: { $implicit: [item], injector: inj }; injector: inj"
+                      /></et-accordion>
+                    }
+                  </et-accordion-group>
+                }
+                @case ('chip') {
+                  <et-chip [attr.data-part-id]="part.id" [style]="part.style" [class]="node.className" etPart>
+                    <ng-container
+                      *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                    />
+                  </et-chip>
+                }
+                @case ('badge') {
+                  <et-badge
+                    [attr.data-part-id]="part.id"
+                    [variant]="part.inputs.variant"
+                    [size]="part.inputs.size"
+                    [iconAlignment]="part.inputs.iconAlignment"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                  >
+                    <ng-container
+                      *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                    />
+                  </et-badge>
+                }
+                @case ('avatar') {
+                  <et-avatar
+                    [attr.data-part-id]="part.id"
+                    [size]="part.inputs.size"
+                    [shape]="part.inputs.shape"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                  >
+                    <ng-container
+                      *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                    />
+                  </et-avatar>
+                }
+                @case ('divider') {
+                  <et-divider
+                    [attr.data-part-id]="part.id"
+                    [orientation]="part.inputs.orientation"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                  >
+                    <ng-container
+                      *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                    />
+                  </et-divider>
+                }
+                @case ('breadcrumb') {
+                  <et-breadcrumb [attr.data-part-id]="part.id" [style]="part.style" [class]="node.className" etPart>
+                    @for (item of node.children; track $index) {
+                      <ng-template etBreadcrumbItemTemplate
+                        ><span etBreadcrumbItem
+                          ><ng-container
+                            *ngTemplateOutlet="
+                              nodesTpl;
+                              context: { $implicit: [item], injector: inj };
+                              injector: inj
+                            " /></span
+                      ></ng-template>
+                    }
+                  </et-breadcrumb>
+                }
+                @case ('pagination') {
+                  <et-pagination
+                    [attr.data-part-id]="part.id"
+                    [size]="part.inputs.size"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                    totalPages="12"
+                  >
+                    <ng-container
+                      *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                    />
+                  </et-pagination>
                 }
               }
               <!-- /sdk-part-hosts -->
@@ -573,6 +698,7 @@ export class FreeSectionComponent {
   public partHosts = viewChildren(PartHostDirective);
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
+  protected readonly ITEM_LABEL_OF = itemLabelOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
   protected readonly PLACEHOLDER_SRC_OF = placeholderSrcOf;
   protected shownNodes = computed(() => {
@@ -605,7 +731,7 @@ export class FreeSectionComponent {
         };
       }
       const shape = record !== undefined && !block ? sdkPartRowOf(record.kind)?.shape : undefined;
-      const slides = shape === 'template' || shape === 'items';
+      const slides = shape === 'template' || shape === 'items' || shape === 'wrapped';
 
       return { ...node, children: slides ? trackItemsOf(children) : children } as FreeNode;
     };
