@@ -300,6 +300,7 @@ type PairInput = {
   shows: 'page' | 'section';
   capPhone?: boolean;
   fit?: boolean;
+  devicePages?: Partial<Record<FrameDevice, StartPage>>;
 };
 
 const pairOf = ({
@@ -316,18 +317,22 @@ const pairOf = ({
   shows,
   capPhone = true,
   fit = false,
+  devicePages,
 }: PairInput): CanvasFrame[] => {
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? FRAME_MIN_H));
+  const shown = [
+    { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, w: PAGE_DESKTOP_W },
+    { suffix: 'phone' as const, label: 'Mobil', w: PAGE_PHONE_W },
+  ].filter(({ suffix }) => !devicePages || devicePages[suffix]);
+  let x = left;
 
-  return [
-    { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, x: left, w: PAGE_DESKTOP_W },
-    { suffix: 'phone' as const, label: 'Mobil', x: left + PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
-  ].map(({ suffix, label, x, w }) => {
+  return shown.map(({ suffix, label, w }) => {
     const id = `${idBase}:${suffix}`;
     const contentH = contentOf(suffix);
-    const frame = frameOf(option, {
+    const page = devicePages?.[suffix];
+    const frame = frameOf(page ? { ...option, page } : option, {
       idBase: id,
       selectId: round === null ? id : selectId,
       round,
@@ -338,6 +343,7 @@ const pairOf = ({
       y,
       h: suffix === 'phone' && shows === 'page' && capPhone ? Math.min(contentH, PAGE_PHONE_H) : contentH,
     });
+    x += w + PAGE_PHONE_GAP;
 
     return {
       ...frame,
@@ -365,7 +371,7 @@ export const scrollMaxOf = (frame: { h: number; contentH?: number }) =>
 export const scrollToSectionOf = (frame: { h: number; contentH?: number }, sectionTop: number) =>
   Math.min(scrollMaxOf(frame), Math.max(0, Math.round(sectionTop - SCROLL_PADDING)));
 
-/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured; `rounds` (one section's alternatives, a pair each, as tall as the section alone) follow below, newest first, older ones collapsed unless `expanded`. */
+/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (one section's alternatives, a pair each, as tall as the section alone) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
   option,
   heights = {},
@@ -376,10 +382,12 @@ export const pageLayoutOf = ({
   expanded = new Set(),
   idBase = 'page',
   fit = false,
+  devicePages,
 }: {
   option: CanvasOption & { page: StartPage };
   idBase?: string;
   fit?: boolean;
+  devicePages?: Partial<Record<FrameDevice, StartPage>>;
   heights?: Readonly<Record<string, number>>;
   zoom?: number;
   label?: string;
@@ -396,7 +404,18 @@ export const pageLayoutOf = ({
     y += Math.max(...pair.map((frame) => frame.h));
   };
   place(
-    pairOf({ option, idBase, selectId: idBase, round: null, y, heights, marked, shows: fit ? 'section' : 'page', fit }),
+    pairOf({
+      option,
+      idBase,
+      selectId: idBase,
+      round: null,
+      y,
+      heights,
+      marked,
+      shows: fit ? 'section' : 'page',
+      fit,
+      devicePages,
+    }),
   );
 
   const newest = rounds.at(-1);
@@ -436,7 +455,7 @@ export const pageLayoutOf = ({
     });
   }
 
-  return { rows, frames, bounds: { width: PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W, height: y }, zoom };
+  return { rows, frames, bounds: { width: Math.max(0, ...frames.map((frame) => frame.x + frame.w)), height: y }, zoom };
 };
 
 const PAGE_PAIR_W = PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W;

@@ -109,7 +109,7 @@ const reply = (text) => {
 };
 
 const extract = (staging) => {
-  cpSync(fixture('b1979-components'), staging, { recursive: true });
+  cpSync(process.env.FAKE_AGENT_EXTRACT_FIXTURE || fixture('b1979-components'), staging, { recursive: true });
   if (process.env.FAKE_AGENT_EXTRACT !== 'drop') return;
   const path = join(staging, 'elements', 'titelbild', 'titelbild.html');
   const html = readFileSync(path, 'utf8');

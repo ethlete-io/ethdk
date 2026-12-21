@@ -82,6 +82,8 @@ const unitsOf = (css, document, sectionOf) =>
   });
 
 /** Splits a free page into one element per outermost `data-section`: each element's html is its section's markup byte for byte, a css rule goes to the element whose section holds everything it matches, every other rule stays on the page. `order` lists the owner of each css rule in the page's order (null for the page), so composing keeps the cascade. */
+const onlyOf = (value) => (value === 'phone' || value === 'desktop' ? value : null);
+
 export function elementsOf({ html, css }) {
   const dom = new JSDOM(html, { includeNodeLocations: true });
   const { document } = dom.window;
@@ -102,10 +104,12 @@ export function elementsOf({ html, css }) {
     const id = idOf(section);
     shell += html.slice(at, startOffset) + useTagOf(id);
     at = endOffset;
+    const only = onlyOf(section.getAttribute('data-only'));
 
     return {
       id,
       name: section.getAttribute('data-name')?.trim() || id,
+      ...(only ? { only } : {}),
       html: html.slice(startOffset, endOffset),
       css: cssTextOf(units.filter((unit) => unit.owner === id)),
     };
@@ -320,7 +324,7 @@ export const componentEntriesOf = (root, components) =>
 export const composedPageJsonOf = (order, { pending = false, parts = null } = {}) =>
   `${JSON.stringify(pending ? { composed: true, pending: true, order, parts } : { composed: true, order }, null, 2)}\n`;
 
-/** Every element under `root` (a product folder's `elements/`), each `{ id, name, page, html, css }`, by id. */
+/** Every element under `root` (a product folder's `elements/`), each `{ id, name, page, only?, html, css }`, by id. */
 export async function elementsIn(root) {
   const ids = await readdir(root).catch(() => []);
   const read = await Promise.all(
@@ -329,11 +333,13 @@ export async function elementsIn(root) {
       const html = await readText(join(dir, `${id}.html`));
       if (html === null) return null;
       const meta = (await readJson(join(dir, `${id}.json`))) ?? {};
+      const only = onlyOf(meta.only);
 
       return {
         id,
         name: typeof meta.name === 'string' ? meta.name : id,
         page: typeof meta.page === 'string' ? meta.page : null,
+        ...(only ? { only } : {}),
         html,
         css: (await readText(join(dir, `${id}.css`))) ?? '',
       };
@@ -345,10 +351,10 @@ export async function elementsIn(root) {
 
 /** The files of each element of a split page under `root`: `[path, text]` pairs for `writeAllAtomic`. */
 export const elementEntriesOf = (root, elements, pageId) =>
-  elements.flatMap(({ id, name, html, css }) => [
+  elements.flatMap(({ id, name, only, html, css }) => [
     [join(root, id, `${id}.html`), html],
     [join(root, id, `${id}.css`), css],
-    [join(root, id, `${id}.json`), `${JSON.stringify({ name, page: pageId }, null, 2)}\n`],
+    [join(root, id, `${id}.json`), `${JSON.stringify({ name, page: pageId, ...(only ? { only } : {}) }, null, 2)}\n`],
   ]);
 
 /** The components of the product `folder`, each with how often the elements use it (also inside another component), the ids of the pages those elements belong to and the ids of the elements. */

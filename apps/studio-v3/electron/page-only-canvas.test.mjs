@@ -119,6 +119,7 @@ test(
     if (shots) await row.screenshot({ path: join(shots, 'tree-row.png') });
 
     const before = await frameStateOf(root, 'page:desktop');
+    const phoneBefore = await frameStateOf(root, 'page:phone');
     await row.click();
     const phone = await waitFor(
       async () => {
@@ -132,12 +133,13 @@ test(
     await page.waitForTimeout(800);
     const phoneAfter = await frameStateOf(root, 'page:phone');
     const desktop = await frameStateOf(root, 'page:desktop');
-    console.log(JSON.stringify({ before, desktop, phone, phoneAfter }));
+    console.log(JSON.stringify({ before, phoneBefore, desktop, phone, phoneAfter }));
 
     assert.equal(desktop.leiste, null, 'the bar is absent on desktop');
     assert.equal(desktop.outline, null, 'no outline on desktop for a section it does not show');
     assert.equal(desktop.scrollTop, before.scrollTop, 'the desktop frame does not scroll');
     assert.ok(phoneAfter.leiste, 'the bar is shown on the phone');
+    assert.equal(phoneAfter.scrollTop, phoneBefore.scrollTop, 'the phone frame does not scroll to a bar pinned to it');
     assert.deepEqual(phoneAfter.outline, phoneAfter.leiste, 'the phone outline sits on the bar');
     if (shots) {
       await root.locator('[data-frame-box="page:phone"]').screenshot({ path: join(shots, 'phone-frame.png') });

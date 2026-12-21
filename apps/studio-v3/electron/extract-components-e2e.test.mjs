@@ -35,19 +35,21 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-const adoptedByHand = async (product) => {
+const perDevice = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint', import.meta.url));
+
+const adoptedByHand = async (product, pageFiles) => {
   const start = join(product, 'pages/start');
-  await copyFile(join(start, 'layouts-round-2/stoebern.html'), join(start, 'page.html'));
-  await copyFile(join(start, 'layouts-round-2/stoebern.css'), join(start, 'page.css'));
+  await copyFile(pageFiles?.html ?? join(start, 'layouts-round-2/stoebern.html'), join(start, 'page.html'));
+  await copyFile(pageFiles?.css ?? join(start, 'layouts-round-2/stoebern.css'), join(start, 'page.css'));
   await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
   const adopted = join(product, 'start/adopted.json');
   await writeFile(adopted, JSON.stringify({ ...JSON.parse(await readFile(adopted, 'utf8')), startseite: 2 }));
 };
 
-const withPickedPage = async ({ extract = '', picked = true }, check) => {
+const withPickedPage = async ({ extract = '', picked = true, pageFiles = null, lifted = '' }, check) => {
   const project = copyOfCase('STUDIO_V3_EXTRACT_CASE', 'studio-v3-extract-', fixture);
   const product = join(project, '.ethlete/design/tomflix');
-  if (!picked) await adoptedByHand(product);
+  if (!picked) await adoptedByHand(product, pageFiles);
   const port = await appPort('STUDIO_V3_PORT');
   const cdpPort = await freePort();
   const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
@@ -58,6 +60,7 @@ const withPickedPage = async ({ extract = '', picked = true }, check) => {
       CLAUDE_CONFIG_DIR: join(work, 'claude-config'),
       FAKE_AGENT_PROJECT: project,
       FAKE_AGENT_EXTRACT: extract,
+      FAKE_AGENT_EXTRACT_FIXTURE: lifted,
       STUDIO_V3_PROJECT: project,
       STUDIO_V3_PORT: String(port),
       STUDIO_V3_RECORD: '',
@@ -268,5 +271,79 @@ test(
       );
       await waitFor(async () => (await rowsOf(explorer)).some(({ name }) => name === 'Bausteine'), 'Bausteine rows');
     });
+  },
+);
+
+test(
+  'a component used on one device only shows alone in that device frame, one used on both in each frame with its own use',
+  { timeout: 240_000 },
+  async () => {
+    await withPickedPage(
+      {
+        picked: false,
+        pageFiles: { html: join(perDevice, 'bar-wrapped/page.html'), css: join(perDevice, 'page.css') },
+        lifted: join(perDevice, 'lift'),
+      },
+      async ({ page, explorer, product }) => {
+        await waitFor(() => composedOf(product), 'composed page.json');
+        assert.match(await readFile(join(product, 'elements/finden/finden.html'), 'utf8'), /<studio-use part="suche"/u);
+        const labelOf = (name) =>
+          explorer.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${name}"]`) });
+        await labelOf('Navigationsleiste').waitFor({ timeout: 60_000 });
+        for (const name of ['Navigationsleiste', 'Leiste']) {
+          assert.equal(await labelOf(name).locator('[data-only="phone"]').count(), 1, `${name} carries the phone mark`);
+        }
+        assert.equal(await labelOf('Suche').locator('[data-only]').count(), 0, 'Suche exists on both devices');
+        if (shotDir) await explorer.screenshot({ path: join(shotDir, 'per-device-tree.png') });
+
+        const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+        const framesOf = (id) =>
+          waitFor(async () => {
+            const frames = await canvas()
+              .locator('[data-frame-box]')
+              .evaluateAll((boxes) =>
+                boxes.map((box) => ({
+                  id: box.dataset.frameBox,
+                  height: Number.parseFloat(box.style.height),
+                  forms: box.querySelectorAll('[data-free-body] form').length,
+                  bars: box.querySelectorAll('[data-free-body] nav.leiste').length,
+                  ready: !!box.querySelector('et-free-page-site[data-ready]'),
+                })),
+              );
+
+            return frames.length && frames.every((frame) => frame.id.startsWith(`component-${id}:`) && frame.ready)
+              ? frames
+              : null;
+          }, `${id} alone on the canvas`);
+
+        await labelOf('Suche').click();
+        const search = await framesOf('suche');
+        assert.deepEqual(
+          search.map(({ id, forms }) => [id, forms]),
+          [
+            ['component-suche:desktop', 1],
+            ['component-suche:phone', 1],
+          ],
+        );
+        assert.ok(
+          search.every(({ height }) => height > 0),
+          JSON.stringify(search),
+        );
+        if (shotDir) await page.screenshot({ path: join(shotDir, 'per-device-suche.png') });
+
+        await labelOf('Navigationsleiste').click();
+        const bar = await framesOf('leiste-bar');
+        assert.deepEqual(
+          bar.map(({ id, bars }) => [id, bars]),
+          [['component-leiste-bar:phone', 1]],
+        );
+        await waitFor(async () => {
+          const [{ height }] = await framesOf('leiste-bar');
+
+          return height === 64;
+        }, 'the bar frame 64 tall');
+        if (shotDir) await page.screenshot({ path: join(shotDir, 'per-device-leiste.png') });
+      },
+    );
   },
 );

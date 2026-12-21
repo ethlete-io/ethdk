@@ -806,7 +806,7 @@ export class StudioShellComponent {
     if (picked.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
     const component = chat.page?.components?.find((candidate) => candidate.id === picked.id);
 
-    return component?.alone && chat.page?.free ? { ...component, alone: component.alone } : null;
+    return component && (component.alone.desktop || component.alone.phone) && chat.page?.free ? component : null;
   });
   private replacing = signal<{ key: string; section: string } | null>(null);
   private partPick = signal<{ key: string; part: string } | null>(null);
@@ -971,13 +971,17 @@ export class StudioShellComponent {
     const page = current?.page;
     const alone = this.aloneComponent();
     if (current && page?.free && alone) {
+      const free = page.free;
+      const devicePages = Object.fromEntries(
+        (['desktop', 'phone'] as const).flatMap((device) => {
+          const html = alone.alone[device];
+
+          return html === null ? [] : [[device, { ...page, free: { ...free, html } }]];
+        }),
+      );
       const options = {
-        option: {
-          ...current,
-          id: `component:${alone.id}`,
-          name: alone.name,
-          page: { ...page, free: { ...page.free, html: alone.alone } },
-        },
+        option: { ...current, id: `component:${alone.id}`, name: alone.name, page },
+        devicePages,
         heights: this.heights(),
         label: alone.name,
         idBase: `component-${alone.id}`,
@@ -1140,8 +1144,15 @@ export class StudioShellComponent {
       new Map<unknown, 'phone' | 'desktop'>(
         this.explorer()
           .flatMap((group) => group.nodes)
-          .flatMap((node) => [...node.sections, ...node.elements].map((row) => [node, row] as const))
-          .flatMap(([node, row]) => (row.only ? [[sectionNodeValueOf(node.pageId, row.id), row.only] as const] : [])),
+          .flatMap((node) => [
+            ...[...node.sections, ...node.elements].map(
+              (row) => [sectionNodeValueOf(node.pageId, row.id), row] as const,
+            ),
+            ...[...(node.components ?? []), ...node.elements.flatMap((element) => element.children ?? [])].map(
+              (row) => [componentNodeValueOf(node.pageId, row.id), row] as const,
+            ),
+          ])
+          .flatMap(([value, row]) => (row.only ? [[value, row.only] as const] : [])),
       ),
   );
 

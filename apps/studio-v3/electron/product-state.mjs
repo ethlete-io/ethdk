@@ -71,20 +71,45 @@ export const missingPartErrorsOf = (refs, stored) =>
     .filter((ref) => !stored?.parts?.[ref])
     .map((ref) => `${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
 
-/** The html that shows component `id` alone: its first use in `marked` (a composed page with every component root marked), inside a bare copy of each ancestor so selectors that need its context still match; null when the page does not use it. */
+const DEVICES = ['desktop', 'phone'];
+
+/** The html that shows component `id` alone on each device: the first use in `marked` (a composed page with every component root marked) that device shows by its nearest `data-only`, inside a bare copy of each ancestor so selectors that need its context still match; null on a device that shows no use. */
 export const componentAloneOf = (marked, id) => {
   const { document } = new JSDOM(marked).window;
-  const use = [...document.querySelectorAll(`[${USE_MARK}]`)].find((element) => element.getAttribute(USE_MARK) === id);
-  if (!use) return null;
-  let alone = use.cloneNode(true);
-  for (let parent = use.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-    const bare = parent.cloneNode(false);
-    bare.append(alone);
-    alone = bare;
-  }
-  for (const element of [alone, ...alone.querySelectorAll(`[${USE_MARK}]`)]) element.removeAttribute(USE_MARK);
+  const uses = [...document.querySelectorAll(`[${USE_MARK}]`)].filter(
+    (element) => element.getAttribute(USE_MARK) === id,
+  );
+  const aloneOf = (use) => {
+    let alone = use.cloneNode(true);
+    for (let parent = use.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      const bare = parent.cloneNode(false);
+      bare.append(alone);
+      alone = bare;
+    }
+    for (const element of [alone, ...alone.querySelectorAll(`[${USE_MARK}]`)]) element.removeAttribute(USE_MARK);
 
-  return alone.outerHTML;
+    return alone.outerHTML;
+  };
+  const shownOn = (use, device) => {
+    const only = use.closest('[data-only]')?.getAttribute('data-only');
+
+    return !DEVICES.includes(only) || only === device;
+  };
+
+  return Object.fromEntries(
+    DEVICES.map((device) => {
+      const use = uses.find((candidate) => shownOn(candidate, device));
+
+      return [device, use ? aloneOf(use) : null];
+    }),
+  );
+};
+
+/** The one device a component shows on, from its html alone per device; undefined when it shows on both or none. */
+export const componentOnlyOf = (alone) => {
+  const shown = DEVICES.filter((device) => alone?.[device]);
+
+  return shown.length === 1 ? shown[0] : undefined;
 };
 
 async function componentsAloneIn(folder, files) {
@@ -329,10 +354,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     if (page.free) freeStart = true;
     if (page.composed) {
       const alone = await componentsAloneIn(folder, files);
-      page.components = (await componentUsesIn(folder)).map((component) => ({
-        ...component,
-        alone: alone.get(component.id) ?? null,
-      }));
+      page.components = (await componentUsesIn(folder)).map((component) => {
+        const shown = alone.get(component.id) ?? { desktop: null, phone: null };
+        const only = componentOnlyOf(shown);
+
+        return { ...component, alone: shown, ...(only ? { only } : {}) };
+      });
     }
     const stored = await readJson(join(folder, files.changes));
     const settledAt = settledAtOf(stored);

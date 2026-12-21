@@ -471,6 +471,7 @@ export class CanvasComponent {
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
+  private pinnedSections = signal<Record<string, string[]>>({});
   private scrollStore = signal<ScrollStore>({});
   private scrollScope = computed(() => {
     const target = this.viewTarget();
@@ -696,8 +697,9 @@ export class CanvasComponent {
         switchMap((win) => canvasBridgeOf$(win)),
         tap((bridge) => {
           bridge.onInput((input) => this.canvasInput(input));
-          bridge.onMeasure(({ heights, sectionTops }) => {
+          bridge.onMeasure(({ heights, sectionTops, pinned }) => {
             this.sectionTops.set(sectionTops);
+            this.pinnedSections.set(pinned);
             if (heights) this.heights.emit(heights);
           });
           this.bridge.set(bridge);
@@ -1031,12 +1033,14 @@ export class CanvasComponent {
 
   private scrollPhonesTo(section: string) {
     const tops = this.sectionTops();
+    const pinned = this.pinnedSections();
     this.scrollStore.update((store) =>
       scrollStoreWith(store, {
         scope: this.scrollScope(),
         offsets: Object.fromEntries(
           this.layout().frames.flatMap((frame) => {
             const top = tops[frame.id]?.[section];
+            if (pinned[frame.id]?.includes(section)) return [];
 
             return scrollMaxOf(frame) > 0 && top !== undefined ? [[frame.id, scrollToSectionOf(frame, top)]] : [];
           }),

@@ -259,12 +259,11 @@ export class CanvasFramesComponent {
       );
       onCleanup(
         observeBorderBoxes([...elements, ...sections], () =>
-          this.measured?.({
-            heights: Object.fromEntries(
-              elements.map((element) => [element.dataset['frameId'] ?? '', element.offsetHeight]),
+          this.measured?.(
+            this.measureOf(
+              Object.fromEntries(elements.map((element) => [element.dataset['frameId'] ?? '', element.offsetHeight])),
             ),
-            sectionTops: this.sectionTops(),
-          }),
+          ),
         ),
       );
     });
@@ -280,7 +279,7 @@ export class CanvasFramesComponent {
     const rescaled = this.scale !== (scale || 1);
     this.scale = scale || 1;
     this.renderer.setStyle(this.layer().nativeElement, { transform: `translate(${tx}px, ${ty}px) scale(${scale})` });
-    if (rescaled) this.measured?.({ heights: null, sectionTops: this.sectionTops() });
+    if (rescaled) this.measured?.(this.measureOf(null));
   }
 
   private setContent(content: CanvasContent) {
@@ -290,7 +289,7 @@ export class CanvasFramesComponent {
       const frameId = ref.nativeElement.dataset['frameScroll'] ?? '';
       if (frameId !== this.inputMode().operating) ref.nativeElement.scrollTop = content.scrolls[frameId] ?? 0;
     }
-    this.measured?.({ heights: null, sectionTops: this.sectionTops() });
+    this.measured?.(this.measureOf(null));
   }
 
   private setInputMode(mode: CanvasInputMode) {
@@ -344,6 +343,18 @@ export class CanvasFramesComponent {
     const site = this.siteOf(frameId);
 
     return site instanceof PageSiteComponent || site instanceof FreePageSiteComponent ? site : null;
+  }
+
+  private measureOf(heights: CanvasMeasure['heights']): CanvasMeasure {
+    return {
+      heights,
+      sectionTops: this.sectionTops(),
+      pinned: Object.fromEntries(
+        this.pageSites().flatMap(({ site, element }) =>
+          site instanceof FreePageSiteComponent ? [[element.dataset['frameId'] ?? '', site.pinnedSectionsOf()]] : [],
+        ),
+      ),
+    };
   }
 
   private sectionTops() {

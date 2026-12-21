@@ -292,3 +292,31 @@ test('panning to a row puts its heading at the padding below the top and keeps t
   assert.equal(rowPanOf(shown, { rowId: 'round-1', scale: 0.4, padding: 72 }), 72 - 1200);
   assert.equal(rowPanOf(shown, { rowId: 'round-2', scale: 0.4, padding: 72 }), null);
 });
+
+test('a part shown alone per device gets one frame per device it exists on, each with its own page, from the left', () => {
+  const phonePage = { ...page, replies: ['phone'] };
+  const desktopPage = { ...page, replies: ['desktop'] };
+  const options = {
+    option: { ...directionOf('page'), page },
+    idBase: 'component-x',
+    fit: true,
+    heights: { 'component-x:desktop': 80, 'component-x:phone': 64 },
+  };
+
+  const phoneOnly = pageLayoutOf({ ...options, devicePages: { phone: phonePage } });
+  assert.deepEqual(
+    phoneOnly.frames.map((frame) => [frame.id, frame.x, frame.h, frame.page === phonePage]),
+    [['component-x:phone', 0, 64, true]],
+  );
+  assert.equal(phoneOnly.bounds.width, phoneOnly.frames[0].w);
+
+  const both = pageLayoutOf({ ...options, devicePages: { desktop: desktopPage, phone: phonePage } });
+  assert.deepEqual(
+    both.frames.map((frame) => [frame.device, frame.page]),
+    [
+      ['desktop', desktopPage],
+      ['phone', phonePage],
+    ],
+  );
+  assert.equal(both.bounds.width, both.frames[1].x + both.frames[1].w);
+});

@@ -234,6 +234,7 @@ const componentRowsOf = (
         name: component.name,
         state: 'done',
         note: [`${component.uses}×`, ...elsewhere].join(' · '),
+        ...(component.only ? { only: component.only } : {}),
       };
     });
 

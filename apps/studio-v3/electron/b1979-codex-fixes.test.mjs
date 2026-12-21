@@ -168,7 +168,7 @@ test('a committed swap stays extracted when the staging folder cannot be removed
   const locked = join(dir, files.dir, 'extract', 'elements');
   t.after(() => chmod(locked, 0o700).catch(() => undefined));
   const restore = useTextWriter(async (path, written) => {
-    if (path.includes(`${files.page}.`) && written.includes('"composed"') && !written.includes('"pending"')) {
+    if (path.includes(`${files.page}.`) && written.includes('"pending"')) {
       await chmod(locked, 0o500);
     }
     await writeFile(path, written);

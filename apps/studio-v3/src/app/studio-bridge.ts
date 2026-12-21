@@ -197,7 +197,10 @@ export type StartPage = {
     uses: number;
     pages: string[];
     elements: string[];
-    alone: string | null;
+    /** The html that shows the component alone on each device; null on a device no use of it shows on. */
+    alone: Record<'desktop' | 'phone', string | null>;
+    /** The one device the component exists on, when it exists on one only. */
+    only?: 'phone' | 'desktop';
   }[];
 };
 

@@ -184,3 +184,17 @@ test('a split refuses a component used once that is one entry of a list of anoth
     /mehr gibt es nur einmal und steht in der Liste von karte/u,
   );
 });
+
+test('a split element keeps the device its section is declared for in its json', async (t) => {
+  const dir = await freeProductOf(t);
+  const pageFiles = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint/', import.meta.url));
+  await cp(join(pageFiles, 'page.html'), join(dir, 'pages/start/page.html'));
+  await cp(join(pageFiles, 'page.css'), join(dir, 'pages/start/page.css'));
+  const look = async () => ['desktop', 'phone'].map((device) => ({ device, same: true }));
+
+  assert.equal((await extractElements(dir, { look })).state, 'extracted');
+
+  const metaOf = async (id) => JSON.parse(await readFile(join(dir, `elements/${id}/${id}.json`), 'utf8'));
+  assert.deepEqual(await metaOf('leiste'), { name: 'Leiste', page: 'start', only: 'phone' });
+  assert.deepEqual(await metaOf('kopfzeile'), { name: 'Kopfzeile', page: 'start' });
+});

@@ -53,6 +53,13 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   container: studio-free-page / inline-size;
 }
 
+/* A part shown alone fits its frame to its content: a fixed element there is laid out in flow, or the frame has no
+   height. Set by the frame only, never written to the part. */
+[data-studio-in-flow] {
+  position: relative !important;
+  inset: auto !important;
+}
+
 [data-free-root] {
   all: initial;
   display: flex;

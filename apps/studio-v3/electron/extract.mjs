@@ -462,6 +462,7 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
         [join(folder, files.html), parts.shell],
         [join(folder, files.css), parts.css],
       ]);
+      await rm(staging, { recursive: true, force: true }).catch(() => undefined);
       await writeAllAtomic([[pagePath, composedPageJsonOf(parts.order)]]);
     } catch (error) {
       await changedLiveFilesOf(folder, files, before)
@@ -471,7 +472,6 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
       throw error;
     }
     await removeParts(folder, partsNotIn(stale, written)).catch(() => undefined);
-    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
 
     return { state: 'extracted', components: parts.components.length, turnMs };
   });

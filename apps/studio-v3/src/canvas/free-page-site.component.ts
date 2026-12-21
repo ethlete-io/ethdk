@@ -56,6 +56,10 @@ let freePages = 0;
 
 const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
 
+const IN_FLOW_ATTRIBUTE = 'data-studio-in-flow';
+
+const isFixed = (element: Element) => getComputedStyle(element).position === 'fixed';
+
 /** A free page in a canvas frame, rendered live in the canvas document: its own elements as written, its `studio-part`s as SDK components, scripts off. */
 @Component({
   selector: 'et-free-page-site',
@@ -199,7 +203,7 @@ export class FreePageSiteComponent {
       this.renderer.listen(this.host, 'submit', (event) => event.preventDefault()),
     ];
     afterNextRender(() => {
-      const scroller = this.host.closest('[data-frame-scroll]');
+      const scroller = this.host.closest<HTMLElement>('[data-frame-scroll]');
       if (scroller) {
         // eslint-disable-next-line ethlete/prefer-scroll-state -- only a count bump: a fixed section moves against the site when its frame scrolls, so its outline is measured again
         unlisten.push(this.renderer.listen(scroller, 'scroll', () => this.layoutCount.update((count) => count + 1)));
@@ -217,6 +221,7 @@ export class FreePageSiteComponent {
         this.ready.set(false);
         afterNextRender(
           {
+            write: () => this.layFixedInFlow(),
             read: () => {
               void this.document.fonts.ready.then(() => this.ready.set(true));
             },
@@ -281,6 +286,24 @@ export class FreePageSiteComponent {
     return [...this.host.querySelectorAll<HTMLElement>('[data-section]')].filter(
       (element) => ids.has(freeSectionIdOf(element) ?? '') && !element.parentElement?.closest('[data-section]'),
     );
+  }
+
+  /** The ids of the shown top-level sections whose root is `position: fixed`: they stay pinned in the frame whatever it scrolls to. */
+  public pinnedSectionsOf() {
+    return this.shownSectionElementsOf()
+      .filter(isFixed)
+      .map((element) => freeSectionIdOf(element) ?? '');
+  }
+
+  private layFixedInFlow() {
+    const body = this.host.querySelector('[data-free-body]');
+    if (!body) return;
+    for (const element of body.querySelectorAll<HTMLElement>(`[${IN_FLOW_ATTRIBUTE}]`))
+      this.renderer.removeAttribute(element, IN_FLOW_ATTRIBUTE);
+    if (!this.fit()) return;
+    for (const element of [...body.querySelectorAll<HTMLElement>('*')].filter(isFixed)) {
+      this.renderer.setAttribute(element, IN_FLOW_ATTRIBUTE, '');
+    }
   }
 
   private shownSectionElementsOf() {

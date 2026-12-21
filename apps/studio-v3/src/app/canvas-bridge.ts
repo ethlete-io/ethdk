@@ -22,6 +22,8 @@ export type CanvasContent = {
 export type CanvasMeasure = {
   heights: Record<string, number> | null;
   sectionTops: Record<string, Record<string, number>>;
+  /** Per frame, the sections pinned to its screen: marking one never scrolls the frame. */
+  pinned: Record<string, string[]>;
 };
 
 export type CanvasPointerInput = {
