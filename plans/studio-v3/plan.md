@@ -490,6 +490,12 @@ the render, the shot round within the worker's own turn).
   runs need them. B1984.
 - Tom 21.12.: the gate for B1984/B1985 is Tom's test-10: the split of a real page must yield sensible Bausteine
   (sections as elements, real repeats as components with fitting names). If it does not, that is the next work.
+- Tom 21.12. night (Q1 ok): B1984 starts without waiting for test-10; B1985 still waits for it.
+- Tom 21.12. night: phone variants are the desktop page squeezed; almost no hamburger/menu sheet or bottom bar.
+  Studio breaks visibly when phone has a different structure than desktop, yet that is needed (desktop top nav,
+  phone bottom bar). B1989: the page format, split, areas, look compare and render must carry a per-breakpoint
+  structure (elements shown only on one breakpoint, a nav that moves), and behaviour such as a menu sheet comes from
+  SDK parts in the registry. Cause scan first (agent-results/b1989-mobile-scan.md), then slices.
 - Tom 21.12. (Q3 ok): acceptance criteria for Bausteine plus the tomflix Startseite reference list in
   `bausteine-acceptance.md`; every split result is compared against both.
 
