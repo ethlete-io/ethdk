@@ -242,6 +242,9 @@ export type PartAlternative = {
   why: string;
   recommended: boolean;
   appearance: Record<string, string>;
+  inWork?: boolean;
+  /** Set while the alternative is still being drawn: its frame shows this state text in place of the page. */
+  drawing?: string;
 };
 
 export type PartRound = {
@@ -261,6 +264,8 @@ export type SectionAlternative = {
   section: FreeSectionBody;
   /** Set while Studio's check of the round has an open finding: shown marked "in Arbeit", every action refused. */
   inWork?: boolean;
+  /** Set while the alternative is still being drawn: its frame shows this state text in place of the page. */
+  drawing?: string;
 };
 
 export type SectionRound = {

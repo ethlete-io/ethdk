@@ -85,3 +85,61 @@ test('a foundation step opened at turn start shows its round until the round fil
   );
   starts.clear();
 });
+
+test('a section round shows a placeholder per alternative as soon as the agent writes into it', () => {
+  const { starts } = trackerOf();
+  const session = sessionOf();
+  const settled = { section: 'hero', number: 2, alternatives: [{ id: 'a', name: 'Alt' }] };
+  const state = { pageId: 'start', sectionRounds: [settled] };
+  starts.event(session, write('pages/start/hero-round-3/b.json'));
+  starts.event(session, write('pages/start/new-after-hero-round-1/a.json'));
+  starts.event(session, write('pages/sammlung/kopf-round-2/a.json'));
+  const shown = starts.marked('p', state, () => session).sectionRounds;
+  assert.deepEqual(
+    shown.map(({ section, number, after }) => [section, number, !!after]),
+    [
+      ['hero', 1, true],
+      ['hero', 2, false],
+      ['hero', 3, false],
+    ],
+  );
+  assert.deepEqual(
+    shownOf(
+      shown.find(({ number }) => number === 3),
+      'alternatives',
+    ),
+    [['b', 'b', 'Wird gezeichnet\nSchreibt a.json']],
+  );
+  const landed = { section: 'hero', number: 3, alternatives: [{ id: 'b', name: 'Breit' }] };
+  const after = { section: 'hero', after: true, number: 1, alternatives: [{ id: 'a', name: 'Neu' }] };
+  assert.deepEqual(
+    starts.marked('p', { ...state, sectionRounds: [settled, landed, after] }, () => session).sectionRounds,
+    [settled, landed, after],
+  );
+  starts.turnEnded(session);
+  assert.deepEqual(
+    starts.marked('p', state, () => session),
+    state,
+  );
+  starts.clear();
+});
+
+test('a part round shows one placeholder from the write into its round file until the file lands', () => {
+  const { starts } = trackerOf();
+  const session = sessionOf();
+  const state = { parts: [{ id: 'button-haupt', kind: 'button' }], partRounds: [] };
+  starts.event(session, write('parts/button-haupt/round-1.json'));
+  starts.event(session, write('parts/gibt-es-nicht/round-1.json'));
+  const [round, ...rest] = starts.marked('p', state, () => session).partRounds;
+  assert.deepEqual(rest, []);
+  assert.deepEqual([round.partId, round.kind, round.number], ['button-haupt', 'button', 1]);
+  assert.deepEqual(shownOf(round, 'alternatives'), [
+    ['plant', 'Alternativen', 'Wird gezeichnet\nSchreibt round-1.json'],
+  ]);
+  const landed = { ...state, partRounds: [{ partId: 'button-haupt', number: 1, alternatives: [{ id: 'a' }] }] };
+  assert.deepEqual(
+    starts.marked('p', landed, () => session),
+    landed,
+  );
+  starts.clear();
+});

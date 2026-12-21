@@ -263,7 +263,7 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
     const open = isNewest || expanded.has(roundKeyOf(round));
     startRow({
       id: roundRowIdOf(round),
-      label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      label: open ? roundHeadingOf(round) : collapsedRoundLabelOf(round),
       kind: round.kind ?? null,
       targetId: round.targetId ?? null,
       toggle: isNewest ? null : { round: roundKeyOf(round), open },
@@ -433,7 +433,7 @@ export const pageLayoutOf = ({
     y += open ? ROW_GAP : ROW_GAP / 2;
     rows.push({
       id: roundRowIdOf(round),
-      label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      label: open ? roundHeadingOf(round) : collapsedRoundLabelOf(round),
       kind: round.kind ?? null,
       targetId: round.targetId ?? null,
       y,
@@ -495,7 +495,7 @@ export const pageVariantsLayoutOf = ({
     if (rows.length) y += open ? ROW_GAP : ROW_GAP / 2;
     rows.push({
       id: `round-${round.number}`,
-      label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      label: open ? roundHeadingOf(round) : collapsedRoundLabelOf(round),
       kind: null,
       targetId: null,
       y,
@@ -985,6 +985,17 @@ export const pinLabelOf = ({ frame, section, part }: { frame: string; section: s
 /** The row heading of an open round: its number, its title and the agent's note, whichever exist. */
 export const roundHeadingOf = (round: { number: number; title: string; note: string }) =>
   [`Runde ${round.number}`, round.title, round.note].filter(Boolean).join(' · ');
+
+/** The row of a collapsed round: its option count, or the name of its only option. */
+export const collapsedRoundLabelOf = ({
+  number,
+  plural,
+  options: [only, ...rest],
+}: {
+  number: number;
+  plural: string;
+  options: { name: string }[];
+}) => `Runde ${number} · ${only && !rest.length ? only.name : `${rest.length + (only ? 1 : 0)} ${plural}`}`;
 
 /** Whether a selected round option still has its frame on `layout`. */
 export const selectionHeldBy = (

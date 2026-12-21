@@ -1,6 +1,7 @@
 import { isAbsolute, relative, sep } from 'node:path';
 import { agentStepsOf } from './agent-status.mjs';
-import { layoutRoundNumberOf, START_PAGE_ID } from './page.mjs';
+import { layoutRoundNumberOf, newSectionRoundDirOf, sectionRoundDirOf, START_PAGE_ID } from './page.mjs';
+import { partRoundNumberOf } from './parts.mjs';
 
 const STEP_REFRESH_MS = 400;
 
@@ -37,6 +38,8 @@ const FOUNDATIONS = {
 };
 
 const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
+const SECTION_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
+const PART_FILE = /^parts\/([^/]+)\/(round-\d+\.json)$/u;
 
 /** A variant still being drawn, shown as a calm frame with its name and `drawing` state in place of its page. */
 export const placeholderOf = ({ id, name, why = '', drawing }) => ({
@@ -50,13 +53,35 @@ export const placeholderOf = ({ id, name, why = '', drawing }) => ({
   drawing,
 });
 
-/** The round a write to `path` (product-relative, `/`-separated) starts: a foundation round file, or one variant file of a page's layout round; null for any other file. */
+/** The round a write to `path` (product-relative, `/`-separated) starts: a foundation round file, one variant file of a page's layout or section round, or a part's round file; null for any other file. */
 export const roundOfPath = (path) => {
   const layout = LAYOUT_FILE.exec(path);
   if (layout) {
     const number = layoutRoundNumberOf(layout[2]);
 
     return number === null ? null : { kind: 'layout', pageId: layout[1], number, variantId: layout[3] };
+  }
+  const section = SECTION_FILE.exec(path);
+  if (section) {
+    const after = newSectionRoundDirOf(section[2]);
+    const of = after ?? sectionRoundDirOf(section[2]);
+
+    return of
+      ? {
+          kind: 'section',
+          pageId: section[1],
+          number: of.number,
+          variantId: section[3],
+          target: of.section,
+          after: Boolean(after),
+        }
+      : null;
+  }
+  const part = PART_FILE.exec(path);
+  if (part) {
+    const number = partRoundNumberOf(part[2]);
+
+    return number === null ? null : { kind: 'part', pageId: null, number, variantId: null, target: part[1] };
   }
   for (const [kind, { file }] of Object.entries(FOUNDATIONS)) {
     const match = file.exec(path);
@@ -79,6 +104,12 @@ const productPathOf = (root, path) => {
 };
 
 const byFileOrder = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+const sameRound = (entry, round) =>
+  entry.kind === round.kind &&
+  entry.number === round.number &&
+  (entry.target ?? null) === (round.target ?? null) &&
+  !!entry.after === !!round.after;
 
 /** The state text inside a placeholder frame while the agent plans its round, before it writes a variant. */
 export const PLANNING = 'Wird geplant';
@@ -125,7 +156,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     if (round) {
       const entries = entriesOf(written.productId);
       const entry =
-        entries.find(({ kind, number }) => kind === round.kind && number === round.number) ??
+        entries.find((candidate) => sameRound(candidate, round)) ??
         entries.find(({ kind, planning }) => kind === round.kind && planning) ??
         null;
       const next = {
@@ -133,6 +164,8 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         kind: round.kind,
         number: round.number,
         pageId: round.pageId,
+        target: round.target ?? null,
+        after: !!round.after,
         planning: false,
         ids: [...(entry?.ids ?? []), round.variantId].filter(
           (id, index, ids) => id !== null && ids.indexOf(id) === index,
@@ -199,6 +232,55 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
             ? rounds.map((candidate) => (candidate === landed ? round : candidate))
             : [...rounds, round].sort((a, b) => a.number - b.number),
         };
+        continue;
+      }
+      if (entry.kind === 'section') {
+        if ((state.pageId ?? START_PAGE_ID) !== (entry.pageId ?? START_PAGE_ID)) continue;
+        const rounds = shown.sectionRounds ?? [];
+        const landed =
+          rounds.find(
+            ({ section, number, after }) =>
+              section === entry.target && number === entry.number && !!after === entry.after,
+          ) ?? null;
+        const alternatives = landed?.alternatives ?? [];
+        const missing = entry.ids.filter((id) => !alternatives.some((alternative) => alternative.id === id));
+        if (landed && !missing.length) continue;
+        const placeholders = missing.map((id) => ({ ...placeholderOf({ id, name: id, drawing }), section: null }));
+        const round = {
+          ...(landed ?? {
+            section: entry.target,
+            replace: false,
+            ...(entry.after ? { after: true } : {}),
+            number: entry.number,
+            files: 0,
+            note: '',
+            replies: [],
+          }),
+          alternatives: [...alternatives, ...placeholders].sort(byFileOrder),
+        };
+        shown = {
+          ...shown,
+          sectionRounds: landed
+            ? rounds.map((candidate) => (candidate === landed ? round : candidate))
+            : [...rounds, round].sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
+        };
+        continue;
+      }
+      if (entry.kind === 'part') {
+        const rounds = shown.partRounds ?? [];
+        const record = (state.parts ?? []).find(({ id }) => id === entry.target);
+        if (!record || rounds.some(({ partId, number }) => partId === entry.target && number === entry.number)) {
+          continue;
+        }
+        const round = {
+          partId: entry.target,
+          kind: record.kind,
+          number: entry.number,
+          note: '',
+          replies: [],
+          alternatives: [{ ...placeholderOf({ id: 'plant', name: 'Alternativen', drawing }), appearance: {} }],
+        };
+        shown = { ...shown, partRounds: [...rounds, round] };
         continue;
       }
       const { roundsKey, optionsKey, plural } = FOUNDATIONS[entry.kind];

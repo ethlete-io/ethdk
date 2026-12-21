@@ -98,11 +98,11 @@ const until = async (check, what) => {
   assert.fail(`timed out: ${what}`);
 };
 
-const studioWith = async ({ plan = null, prepare }) => {
+const studioWith = async ({ plan = null, prepare, keepPage = false }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-round-starts-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-round-starts-project-');
   const folder = join(project, '.ethlete', 'design', 'tomflix');
-  await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
+  if (!keepPage) await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
   await rm(join(folder, 'start', 'agent-sessions.json'), { force: true });
   const prepared = await prepare(folder);
   const bin = join(dir, 'bin');
@@ -345,6 +345,86 @@ test(
       await delay(300);
       assert.equal(lastStart(studio.events).colorRounds.length, 1);
       assert.ok(lastStart(studio.events).colorRounds[0].palettes.every(({ drawing }) => !drawing));
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'a section round and a part round show a placeholder from the first write until their files land',
+  { timeout: 60_000 },
+  async () => {
+    const sectionRoundOf = (start) =>
+      start?.sectionRounds?.find(({ section, number }) => section === 'hero' && number === 2) ?? null;
+    const partRoundOf = (start) =>
+      start?.partRounds?.find(({ partId, number }) => partId === 'button-haupt' && number === 1) ?? null;
+    const studio = await studioWith({
+      keepPage: true,
+      plan: ({ alternative, partRound }) => ({
+        1: [
+          { stream: 'pages/start/hero-round-2/a.json' },
+          { gate: 's1' },
+          { write: 'pages/start/hero-round-2/a.json', text: alternative },
+          { stream: 'parts/button-haupt/round-1.json' },
+          { gate: 's2' },
+          { write: 'parts/button-haupt/round-1.json', text: partRound },
+          { gate: 's3' },
+          { reply: 'Neue Highlights und ein neuer Hauptbutton.' },
+        ],
+      }),
+      prepare: async (folder) => {
+        const changes = join(folder, 'pages', 'start', 'changes.json');
+        await writeFile(changes, JSON.stringify({ ...JSON.parse(await readFile(changes, 'utf8')), asked: ['hero'] }));
+        const [alternative] = JSON.parse(
+          await readFile(join(folder, 'pages', 'start', 'hero-round-1.json'), 'utf8'),
+        ).alternatives;
+        delete alternative.id;
+
+        return {
+          alternative: JSON.stringify(alternative),
+          partRound: await readFile(new URL('./fixtures/c4-part-round.json', import.meta.url), 'utf8'),
+        };
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await until(() => lastStart(studio.events), 'the page shown');
+      assert.equal(sectionRoundOf(lastStart(studio.events)), null);
+      await studio.call('chat:send', { ...studio.request, text: 'Andere Highlights.', step: 'startseite' });
+      await until(() => sectionRoundOf(lastStart(studio.events)), 'the section round before its file lands');
+      assert.deepEqual(shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives'), [
+        ['a', 'a', 'Wird gezeichnet'],
+      ]);
+
+      await studio.open('s1');
+      await until(
+        () => shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives')[0]?.[2] === 'drawn',
+        'the landed alternative replaces its placeholder',
+      );
+      await until(() => partRoundOf(lastStart(studio.events)), 'the part round before its file lands');
+      assert.deepEqual(shownOf(partRoundOf(lastStart(studio.events)), 'alternatives'), [
+        ['plant', 'Alternativen', 'Wird gezeichnet'],
+      ]);
+
+      await studio.open('s2');
+      await until(
+        () => shownOf(partRoundOf(lastStart(studio.events)), 'alternatives').length === 3,
+        'the landed part round replaces its placeholder',
+      );
+      assert.ok(
+        shownOf(partRoundOf(lastStart(studio.events)), 'alternatives').every(([, , state]) => state === 'drawn'),
+      );
+      const ends = busyEnds(studio.events);
+      await studio.open('s3');
+      await until(() => busyEnds(studio.events) > ends, 'turn end');
+      await delay(300);
+      assert.ok(
+        [
+          ...shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives'),
+          ...shownOf(partRoundOf(lastStart(studio.events)), 'alternatives'),
+        ].every(([, , state]) => state === 'drawn'),
+      );
     } finally {
       await studio.close();
     }

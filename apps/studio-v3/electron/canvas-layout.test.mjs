@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  collapsedRoundLabelOf,
   FRAME_MIN_H,
   labelBoxesOf,
   newRoundPanOf,
@@ -319,4 +320,15 @@ test('a part shown alone per device gets one frame per device it exists on, each
     ],
   );
   assert.equal(both.bounds.width, both.frames[1].x + both.frames[1].w);
+});
+
+test('a collapsed round with one option names it, never "1 Seiten"', () => {
+  assert.equal(
+    collapsedRoundLabelOf({ number: 1, plural: 'Seiten', options: [{ name: 'Alter Aufbau' }] }),
+    'Runde 1 · Alter Aufbau',
+  );
+  assert.equal(
+    collapsedRoundLabelOf({ number: 2, plural: 'Seiten', options: [{ name: 'a' }, { name: 'b' }] }),
+    'Runde 2 · 2 Seiten',
+  );
 });
