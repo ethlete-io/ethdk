@@ -334,6 +334,10 @@ export function blockCanvasEgress({ session, port }) {
   return () => session.webRequest.onBeforeRequest(null);
 }
 
+// Never Origin: net.fetch runs a CORS check on a forwarded canvas Origin, which Vite does not answer, and every module
+// script of the canvas then fails with net::ERR_UNEXPECTED.
+const FORWARDED_HEADERS = ['accept', 'if-none-match', 'range', 'sec-fetch-dest'];
+
 const refused = () => new Response(null, { status: 404 });
 
 /**
@@ -356,10 +360,9 @@ export function handleCanvasProtocol({ protocol, net, port, shellOrigin, appRoot
     const target = canvasTargetOf(request.url, port);
     if (!target || !(await canvasRequestAllowed(request, { appRoot, roots: roots(), modules }))) return refused();
 
-    const headers = new Headers(request.headers);
-    // net.fetch runs a CORS check on a forwarded canvas Origin, which Vite does not answer: every module script
-    // of the canvas then fails with net::ERR_UNEXPECTED.
-    headers.delete('origin');
+    const headers = new Headers(
+      FORWARDED_HEADERS.flatMap((name) => (request.headers.has(name) ? [[name, request.headers.get(name)]] : [])),
+    );
 
     let response;
     try {

@@ -343,6 +343,44 @@ test('a refused canvas request never reaches the dev server', async (t) => {
   assert.deepEqual(server.hits, ['/src/canvas/main.ts']);
 });
 
+test('a canvas request reaches the dev server with only the headers Vite reads', async (t) => {
+  const { sources } = await foldersOf(t);
+  const seen = [];
+  const server = await devServerOf(t, (request, response) => {
+    seen.push(request.headers);
+    response.end('served');
+  });
+  let handler;
+  handleCanvasProtocol({
+    protocol: { handle: (_scheme, handle) => (handler = handle), unhandle: () => undefined },
+    net: { fetch: (url, init) => fetch(url, init) },
+    port: server.port,
+    shellOrigin: `http://127.0.0.1:${server.port}`,
+    appRoot: sources.appRoot,
+    roots: () => sources.roots,
+  });
+  const forwarded = { accept: 'text/css', 'if-none-match': 'W/"1"', range: 'bytes=0-1', 'sec-fetch-dest': 'style' };
+  await handler(
+    new Request(`${CANVAS_ORIGIN}/src/canvas/main.ts`, {
+      headers: {
+        ...forwarded,
+        cookie: 'shell=secret',
+        authorization: 'Bearer secret',
+        origin: CANVAS_ORIGIN,
+        referer: `${CANVAS_ORIGIN}/canvas.html`,
+        'x-forwarded-host': 'elsewhere.invalid',
+        'x-studio-secret': 'secret',
+      },
+    }),
+  );
+
+  assert.equal(seen.length, 1);
+  for (const [name, value] of Object.entries(forwarded)) assert.equal(seen[0][name], value, name);
+  for (const name of ['cookie', 'authorization', 'origin', 'referer', 'x-forwarded-host', 'x-studio-secret']) {
+    assert.equal(seen[0][name], undefined, name);
+  }
+});
+
 test('a redirect of the dev server is refused, not followed', async (t) => {
   const { workspace, sources } = await foldersOf(t);
   const server = await devServerOf(t, (request, response) => {
