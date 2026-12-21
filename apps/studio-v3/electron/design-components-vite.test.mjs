@@ -548,6 +548,24 @@ test('a design stylesheet imports a package from the Studio workspace, whether t
   }
 });
 
+test('the design package alias leaves the Vite client and its env import to Vite', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-client-'));
+  const server = await createServer({
+    configFile: false,
+    root: dir,
+    logLevel: 'silent',
+    server: { middlewareMode: true, ws: false },
+    resolve: { alias: [designPackageAlias] },
+  });
+  try {
+    const client = await server.environments.client.transformRequest('/@vite/client');
+    assert.match(client?.code ?? '', /vite\/dist\/client\/env\.mjs/u);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a design template whose real path leaves its product or that links a stylesheet is refused when Angular reads it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-template-'));
   const folder = join(dir, '.ethlete/design/produkt/v');

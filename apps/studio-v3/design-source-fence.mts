@@ -301,7 +301,8 @@ const isWorkspacePackageImport = (url: string) => {
   }
 };
 
-const BARE_SPECIFIER = /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*(?:\/.*)?$/u;
+// Vite lists user aliases before its own `@vite/client` and `@vite/env` aliases and stops at the first match.
+const BARE_SPECIFIER = /^(?!@vite\/)(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*(?:\/.*)?$/u;
 
 const designPackageResolver = function (this: PluginContext, source: string, importer: string | undefined) {
   const importerPath = importer?.split('?')[0];
