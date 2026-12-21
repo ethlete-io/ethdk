@@ -54,6 +54,13 @@ test('designCssOf evaluates height, orientation and ratio features per frame dev
   assert.match(css, /@container studio-free-page \(min-width: 600px\) and style\(--studio-device: phone\) \{\s*\.e/u);
 });
 
+test('designCssOf answers a width feature in vh per device against that frame height', () => {
+  const css = designCssOf('@media (min-width: 100vh) { .a { top: 1px } }');
+
+  assert.match(css, /@container studio-free-page style\(--studio-device: desktop\) \{\s*\.a/u);
+  assert.doesNotMatch(css, /100vh/u);
+});
+
 test('designCssOf drops imports, strips comments, keeps font faces and leaves keyframe names to Angular', () => {
   const css = designCssOf(
     '@charset "utf-8"; @import url(x.css); /* note */ @font-face { font-family: F; src: url(f.woff2) } @keyframes spin { from { opacity: 0 } to { opacity: 1 } } .a { animation: spin 1s }',

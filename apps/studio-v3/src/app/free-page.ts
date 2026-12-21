@@ -128,8 +128,10 @@ const PAGE_SUBJECT = /^(?::root|html|body)(?![\w-])/iu;
 const PSEUDO_ELEMENT = /^(?:::|:(?:before|after|first-line|first-letter)(?![\w-]))/iu;
 const WIDTH_FEATURE =
   /^\(\s*(?:(?:min-|max-)?(?:width|inline-size)\s*:[^()]*|[^()]*\b(?:width|inline-size)\b[^()]*[<>=][^()]*)\)$/iu;
-const SIZE_NAME = /^(?:height|block-size|aspect-ratio)$/iu;
-const MEDIA_FIXED_UNIT_PX: Readonly<Record<string, number>> = { px: 1, em: 16, rem: 16 };
+const SIZE_NAME = /^(?:width|inline-size|height|block-size|aspect-ratio)$/iu;
+const WIDTH_NAME = /^(?:width|inline-size)$/iu;
+const VIEWPORT_UNIT = /\d(?:[sld]?v[whib]|vmin|vmax)(?![\w-])/iu;
+const DEFAULT_FONT_PX = 16;
 const REMOTE_IMPORT = /^@import\s+(?:url\(\s*)?["']?(?:https?:)?\/\//iu;
 const LAYER_OR_KEYFRAMES = /@(?:-\w+-)?keyframes|@layer/iu;
 const CONTAINER = '@container studio-free-page';
@@ -139,7 +141,31 @@ type FreePageCssOptions = {
   suffix: string;
   viewport: FreePageViewport;
   devices?: Readonly<Record<string, FreePageViewport>>;
+  /** The browser's default font size in px, which media-query `rem` and `em` resolve against. Defaults to the canvas browser's own, else 16. */
+  mediaFontPx?: number;
 };
+
+type CssContext = FreePageCssOptions & { mediaFontPx: number };
+
+type ProbeElement = { style: { cssText: string }; remove: () => void };
+type ProbeDom = {
+  document?: { body?: { append: (probe: ProbeElement) => void }; createElement: (tag: string) => ProbeElement };
+  getComputedStyle?: (probe: ProbeElement) => { fontSize: string };
+};
+
+/* eslint-disable ethlete/no-direct-dom-manipulation -- a pure css module with no injection context; only a throwaway probe measures the browser default font size */
+const browserFontPx = () => {
+  const { document, getComputedStyle } = globalThis as unknown as ProbeDom;
+  if (!document?.body || !getComputedStyle) return DEFAULT_FONT_PX;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;visibility:hidden;font-size:medium';
+  document.body.append(probe);
+  const px = Number.parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+
+  return px > 0 ? px : DEFAULT_FONT_PX;
+};
+/* eslint-enable ethlete/no-direct-dom-manipulation */
 
 const stringEndOf = (text: string, open: number) => {
   const quote = text[open];
@@ -245,7 +271,7 @@ const mediaUnitPxOf = (unit: string, { width, height }: FreePageViewport) => {
   if (lower === 'vmin') return Math.min(width, height) / 100;
   if (lower === 'vmax') return Math.max(width, height) / 100;
 
-  return MEDIA_FIXED_UNIT_PX[lower];
+  return lower === 'px' ? 1 : undefined;
 };
 
 const lengthOf = (text: string, size: FreePageViewport) => {
@@ -255,8 +281,8 @@ const lengthOf = (text: string, size: FreePageViewport) => {
   return number === undefined || per === undefined ? null : Number(number) * per;
 };
 
-const mediaLengthsInPxOf = (feature: string) =>
-  withLengthsOf(feature, { units: 'rem|em', inMedia: true, replace: (number) => pxOf(Number(number) * 16) });
+const mediaLengthsInPxOf = (feature: string, { mediaFontPx }: CssContext) =>
+  withLengthsOf(feature, { units: 'rem|em', inMedia: true, replace: (number) => pxOf(Number(number) * mediaFontPx) });
 
 const ratioOf = (text: string) => {
   const [, over, under = '1'] = /^(\d*\.?\d+)\s*(?:\/\s*(\d*\.?\d+))?$/u.exec(text.trim()) ?? [];
@@ -276,9 +302,10 @@ const sizeFeatureOf = (feature: string, size: FreePageViewport): boolean | null 
   if (orientation) return height >= width === (orientation.toLowerCase() === 'portrait');
   const valueOf = (name: string, text: string) =>
     name.endsWith('aspect-ratio') ? ratioOf(text) : lengthOf(text, size);
-  const actualOf = (name: string) => (name.endsWith('aspect-ratio') ? width / height : height);
+  const actualOf = (name: string) =>
+    name.endsWith('aspect-ratio') ? width / height : WIDTH_NAME.test(name) ? width : height;
   const [, bound = '', name, text = ''] =
-    /^(min-|max-)?(height|block-size|aspect-ratio)\s*:\s*(.+)$/iu.exec(inner) ?? [];
+    /^(min-|max-)?(width|inline-size|height|block-size|aspect-ratio)\s*:\s*(.+)$/iu.exec(inner) ?? [];
   if (name) {
     const value = valueOf(name.toLowerCase(), text);
     if (value === null) return null;
@@ -299,14 +326,11 @@ const sizeFeatureOf = (feature: string, size: FreePageViewport): boolean | null 
   );
 };
 
-const widthFeatureHoldsAt = (feature: string, { width }: FreePageViewport) =>
-  sizeFeatureOf(feature.replace(/\b(?:inline-size|width)\b/giu, 'height'), { width, height: width });
-
 type QueryPart = { container: string[]; media: string[]; sized: boolean };
 
 const deviceQueryOf = (device: string) => `style(--studio-device: ${device})`;
 
-const frameSizeOf = (feature: string, options: FreePageCssOptions): boolean | string | null => {
+const frameSizeOf = (feature: string, options: CssContext): boolean | string | null => {
   const { viewport, devices } = options;
   if (!devices) return sizeFeatureOf(feature, viewport);
   const holding = Object.entries(devices).map(([device, size]): [string, boolean | null] => [
@@ -350,16 +374,17 @@ const negatedOf = (part: QueryPart | false | null): QueryPart | false | null => 
   return { container: [`not (${part.container.join(' and ')})`], media: [], sized: false };
 };
 
-const queryPartOf = (query: string, options: FreePageCssOptions): QueryPart | false | null => {
+const queryPartOf = (query: string, options: CssContext): QueryPart | false | null => {
   const trimmed = query.trim();
   if (/^not\b/iu.test(trimmed)) return negatedOf(queryPartOf(trimmed.replace(/^not\s*/iu, ''), options));
   const part: QueryPart = { container: [], media: [], sized: false };
   for (const feature of featuresOf(trimmed)) {
-    if (WIDTH_FEATURE.test(feature)) {
-      part.container.push(mediaLengthsInPxOf(feature));
+    const px = mediaLengthsInPxOf(feature, options);
+    if (WIDTH_FEATURE.test(feature) && !VIEWPORT_UNIT.test(feature)) {
+      part.container.push(px);
       continue;
     }
-    const size = frameSizeOf(feature, options);
+    const size = frameSizeOf(px, options);
     if (size === false) return false;
     if (size === null) part.media.push(feature);
     else if (typeof size === 'string') part.container.push(size);
@@ -374,7 +399,7 @@ const containerOf = (parts: readonly QueryPart[]) =>
     ? (parts[0]?.container.join(' and ') ?? '')
     : parts.map(({ container }) => `(${container.join(' and ')})`).join(' or ');
 
-const mediaRuleOf = (params: string, options: FreePageCssOptions): string[][] | null => {
+const mediaRuleOf = (params: string, options: CssContext): string[][] | null => {
   const queries = queriesOf(params);
   if (!queries) return null;
   const parts = queries.map((query) => queryPartOf(query, options));
@@ -394,15 +419,14 @@ const mediaRuleOf = (params: string, options: FreePageCssOptions): string[][] | 
   ]);
 };
 
-const mediaHoldsAt = (params: string, size: FreePageViewport): boolean | null => {
+const mediaHoldsAt = (params: string, options: CssContext): boolean | null => {
+  const size = options.viewport;
   const queries = queriesOf(params);
   if (!queries) return null;
   const results = queries.map((query) => {
     const negated = /^\s*not\b/iu.test(query);
     const features = featuresOf(negated ? query.replace(/^\s*not\s*/iu, '') : query).map((feature) =>
-      WIDTH_FEATURE.test(feature)
-        ? widthFeatureHoldsAt(mediaLengthsInPxOf(feature), size)
-        : sizeFeatureOf(feature, size),
+      sizeFeatureOf(mediaLengthsInPxOf(feature, options), size),
     );
 
     return features.includes(null) ? null : features.every(Boolean) !== negated;
@@ -411,8 +435,11 @@ const mediaHoldsAt = (params: string, size: FreePageViewport): boolean | null =>
   return results.includes(null) ? null : results.some(Boolean);
 };
 
-const mediaHoldsFor = (params: string, { viewport, devices }: FreePageCssOptions) => {
-  const results = (devices ? Object.values(devices) : [viewport]).map((size) => mediaHoldsAt(params, size));
+const mediaHoldsFor = (params: string, options: CssContext) => {
+  const { viewport, devices } = options;
+  const results = (devices ? Object.values(devices) : [viewport]).map((size) =>
+    mediaHoldsAt(params, { ...options, viewport: size }),
+  );
   if (results.includes(null)) return null;
 
   return results.every(Boolean) ? true : results.some(Boolean) ? null : false;
@@ -437,7 +464,7 @@ const wrappedIn = (preludes: readonly string[][], inner: string) =>
 
 const NESTED_MEDIA = /(^|[;}\s])@media\s*([^;{}]*)$/iu;
 
-const scopedRulesOf = (source: string, options: FreePageCssOptions): string => {
+const scopedRulesOf = (source: string, options: CssContext): string => {
   const { scope } = options;
   let out = '';
   let from = 0;
@@ -532,7 +559,8 @@ const frameWidthRulesOf = ({ devices, viewport }: FreePageCssOptions) =>
     .join('');
 
 /** A free page's css for the canvas document: every rule scoped under `scope`, a `*` or bare-tag subject on the page's own elements only, or with `scope: null` for an Angular design component: `:root`/`html`/`body` as `:host`, `vh`/`vw` as `--studio-vh`/`--studio-vw` lengths, size media features as `--studio-device` container style queries over `devices`, no scoping or keyframe renaming, `:root`/`html` on the page root (`[data-free-root]`), `body` on its body (`[data-free-body]`), width media queries on the `studio-free-page` container, height and orientation media features against `viewport`, `vw` as `cqw`, keyframes renamed per `scope`. */
-export const freePageCssOf = (css: string, options: FreePageCssOptions) => {
+export const freePageCssOf = (css: string, given: FreePageCssOptions) => {
+  const options: CssContext = { ...given, mediaFontPx: given.mediaFontPx ?? browserFontPx() };
   const source = withoutCommentsOf(css);
   if (options.scope === null) {
     const out = scopedRulesOf(withFrameLengthsOf(source), options);

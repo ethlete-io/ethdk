@@ -66,6 +66,37 @@ test('freePageCssOf answers height and orientation features against the viewport
   assert.equal(css('not (orientation: landscape)'), '@media all');
 });
 
+test('freePageCssOf keeps a hoisted keyframes block only when a width feature against vh holds on the frame', () => {
+  const css = (query, viewport) =>
+    scoped(`@media ${query} { @keyframes spin { to { opacity: 0 } } .a { animation: spin 1s } }`, viewport);
+
+  assert.doesNotMatch(css('(width >= 100vh)'), /@keyframes|spin/u);
+  assert.match(css('(width >= 100vh)', { width: 1280, height: 800 }), /@keyframes spin-p1/u);
+});
+
+test('freePageCssOf compares a width feature in vh with the frame height, not the canvas', () => {
+  const css = (query) => scoped(`@media ${query} { .a { color: red } }`).split(' {')[0];
+
+  assert.equal(css('(min-width: 100vh)'), '@media not all');
+  assert.equal(css('(max-width: 100vh)'), '@media all');
+  assert.equal(css('(min-width: 50vw)'), '@media all');
+});
+
+test('freePageCssOf reads media rem and em against the browser default font size', () => {
+  const css = (query, mediaFontPx) =>
+    freePageCssOf(`@media ${query} { .a { color: red } }`, {
+      scope: SCOPE,
+      suffix: 'p1',
+      viewport: PHONE,
+      mediaFontPx,
+    }).split(' {')[0];
+
+  assert.equal(css('(max-width: 20rem)', 20), '@container studio-free-page (max-width: 400px)');
+  assert.equal(css('(max-width: 20rem)', 16), '@container studio-free-page (max-width: 320px)');
+  assert.equal(css('(min-height: 50rem)', 20), '@media not all');
+  assert.equal(css('(min-height: 50rem)', 16), '@media all');
+});
+
 test('freePageCssOf renames keyframes per page, keeps font faces and drops imports', () => {
   const css = scoped(
     '@import url(x.css); @keyframes fade { from { opacity: 0 } to { opacity: 1 } } .c { animation: fade 1s } @font-face { font-family: X; src: url("a.woff2"); }',
