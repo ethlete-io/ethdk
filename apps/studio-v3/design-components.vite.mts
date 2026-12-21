@@ -1,8 +1,39 @@
 import { resolve } from 'node:path';
+import { parse, type Root } from 'postcss';
+import { designCssOf } from './src/app/design-css.ts';
+import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 import type { Plugin, PluginOption, ViteDevServer } from 'vite';
 
 const DESIGN_DIR = '/.ethlete/design/';
 const isDesignSource = (file: string) => file.includes(DESIGN_DIR) && file.endsWith('.ts');
+
+const isDesignStyle = (file: string | undefined): file is string =>
+  !!file?.includes(DESIGN_DIR) && file.endsWith('.css');
+
+const productDirOf = (file: string) => {
+  const at = file.indexOf(DESIGN_DIR) + DESIGN_DIR.length;
+  const product = file.slice(at).split('/')[0] ?? '';
+
+  return file.slice(0, at) + product;
+};
+
+/** Rewrites a design component's css file for its canvas frame before Angular scopes it (`designCssOf`). */
+export function designStyles() {
+  return {
+    postcssPlugin: 'studio-design-styles',
+    Once(root: Root) {
+      const file = root.source?.input.file;
+      if (!isDesignStyle(file)) return;
+      const product = productDirOf(file);
+      const css = designCssOf(root.toString(), {
+        devices: DESIGN_DEVICES,
+        assetUrlOf: (path) => `/@fs${product}/${path}`,
+      });
+      root.removeAll();
+      root.append(parse(css, { from: file }).nodes);
+    },
+  };
+}
 
 type DesignRootMessage = { type?: string; root?: string };
 

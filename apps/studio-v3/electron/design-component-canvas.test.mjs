@@ -111,6 +111,30 @@ test(
     assert.match(scaffolded, /export class DesignProduktAStartLayoutsRound1VarianteA \{/u);
     assert.match(scaffolded, /selector: 'studio-design-produkt-a-start-layouts-round-1-variante-a'/u);
 
+    const styleOf = (frameId, selector) =>
+      root.locator(`${host(frameId)} ${selector}`).evaluate((element) => {
+        const style = getComputedStyle(element);
+
+        return { color: style.color, decoration: style.textDecorationLine, height: element.offsetHeight };
+      });
+    const desktopText = await styleOf('r1:variante-a:desktop', '.schmal');
+    const phoneText = await styleOf('r1:variante-a:phone', '.schmal');
+    assert.equal(desktopText.color, 'rgb(0, 200, 0)', 'a max-width media rule does not match the desktop frame');
+    assert.equal(phoneText.color, 'rgb(255, 0, 0)', 'a max-width media rule matches the phone frame');
+    assert.equal(desktopText.decoration, 'none', 'a min-height media rule is judged against the desktop screen');
+    assert.equal(phoneText.decoration, 'underline', 'a min-height media rule is judged against the phone screen');
+    assert.equal((await styleOf('r1:variante-a:desktop', '.hoehe')).height, 400, '50vh is half the desktop screen');
+    assert.equal((await styleOf('r1:variante-a:phone', '.hoehe')).height, 422, '50vh is half the phone screen');
+    const painted = await root
+      .locator('[data-design-host]')
+      .evaluateAll((hosts) =>
+        [...document.querySelectorAll('*')]
+          .filter((element) => getComputedStyle(element).backgroundColor === 'rgb(1, 2, 3)')
+          .map((element) => element.matches('[data-design-host] > *') && hosts.some((h) => h.contains(element))),
+      );
+    assert.ok(painted.length >= 2 && painted.every(Boolean), 'a body rule paints the component host only');
+    const hostHeight = (frameId) => root.locator(`${host(frameId)} > *`).evaluate((element) => element.offsetHeight);
+    assert.ok((await hostHeight('r1:variante-a:phone')) >= 844, 'the host fills the phone screen');
     const failed = await waitFor(
       () => root.locator('[data-design-error="r1:variante-fehler:desktop"]').textContent(),
       'the throwing variant shows its error',
@@ -176,26 +200,29 @@ test(
     );
     assert.equal(await root.locator('[data-design-error]').count(), 2, 'only the throwing variant shows an error');
     console.log(JSON.stringify({ coldMs, htmlMs, cssMs, tsMs, afterFault }));
-    if (shot) {
+    const shotOf = async (path, from, to) => {
       await page.setViewportSize({ width: 2400, height: 1100 });
       await page.waitForTimeout(500);
-      const angular = await root.locator('[data-frame-box="r1:variante-b:phone"]').boundingBox();
-      const html = await root.locator('[data-frame-box="r1:variante-c:desktop"]').boundingBox();
+      const first = await root.locator(`[data-frame-box="${from}"]`).boundingBox();
+      const last = await root.locator(`[data-frame-box="${to}"]`).boundingBox();
       const clip = await page.evaluate(
-        ({ from, to }) => {
+        ({ start, end }) => {
           const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
           const view = canvas.viewport().nativeElement.getBoundingClientRect();
           const left = view.left + 24;
-          const factor = Math.min(4, (view.right - 24 - left) / (to - from));
-          const origin = (from * factor - left) / (factor - 1);
+          const factor = Math.min(4, (view.right - 24 - left) / (end - start));
+          const origin = (start * factor - left) / (factor - 1);
           canvas.zoomBy(factor, { x: origin - view.left, y: 0 });
 
           return { x: view.left, y: view.top, width: view.width, height: view.height };
         },
-        { from: angular.x, to: html.x + html.width },
+        { start: first.x, end: last.x + last.width },
       );
       await page.waitForTimeout(500);
-      await page.screenshot({ path: shot, clip });
-    }
+      await page.screenshot({ path, clip });
+    };
+    if (shot) await shotOf(shot, 'r1:variante-b:phone', 'r1:variante-c:desktop');
+    const framesShot = process.env['STUDIO_V3_DESIGN_FRAMES_SHOT'];
+    if (framesShot) await shotOf(framesShot, 'r1:variante-a:desktop', 'r1:variante-a:phone');
   },
 );

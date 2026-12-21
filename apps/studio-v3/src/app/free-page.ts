@@ -111,6 +111,13 @@ const VIEWPORT_WIDTH = /(?<![\w.])(\d+(?:\.\d+)?|\.\d+)(?:[sld]?vw|[sld]?vi)(?![
 const MEDIA_UNIT_PX: Readonly<Record<string, number>> = { px: 1, em: 16, rem: 16 };
 const CONTAINER = '@container studio-free-page';
 
+type FreePageCssOptions = {
+  scope: string | null;
+  suffix: string;
+  viewport: FreePageViewport;
+  devices?: Readonly<Record<string, FreePageViewport>>;
+};
+
 const topLevelIndexes = (text: string, at: (char: string, index: number) => boolean) => {
   const found: number[] = [];
   let depth = 0;
@@ -144,7 +151,16 @@ const ownSubjectOf = (selector: string) => {
   return `${selector.slice(0, at)}${OWN_ELEMENT}${selector.slice(at)}`;
 };
 
-const scopedSelectorOf = (selector: string, scope: string) => {
+const HOST_TARGET = /(^|[\s>+~(,])(?::root|html|body)(?![\w-])((?:[.#[:](?:[^\s>+~,)[]|\[[^\]]*\])*)*)/giu;
+
+const hostSelectorOf = (selector: string) =>
+  selector
+    .trim()
+    .replace(HOST_TARGET, (...[, before, compound]: string[]) => `${before}:host${compound ? `(${compound})` : ''}`)
+    .replace(/:host(?:\s*>?\s*:host)+/gu, ':host');
+
+const scopedSelectorOf = (selector: string, scope: string | null) => {
+  if (scope === null) return hostSelectorOf(selector);
   const own = ownSubjectOf(selector.trim())
     .replace(ROOT_SELECTOR, (...[, before]: string[]) => `${before}${FREE_ROOT}`)
     .replace(BODY_SELECTOR, (...[, before]: string[]) => `${before}${FREE_BODY}`);
@@ -200,7 +216,23 @@ const sizeFeatureOf = (feature: string, { width, height }: FreePageViewport): bo
 
 type QueryPart = { container: string[]; media: string[]; sized: boolean };
 
-const queryPartOf = (query: string, viewport: FreePageViewport): QueryPart | false | null => {
+const deviceQueryOf = (device: string) => `style(--studio-device: ${device})`;
+
+const frameSizeOf = (feature: string, options: FreePageCssOptions): boolean | string | null => {
+  const { viewport, devices } = options;
+  if (!devices) return sizeFeatureOf(feature, viewport);
+  const holding = Object.entries(devices).map(([device, size]): [string, boolean | null] => [
+    device,
+    sizeFeatureOf(feature, size),
+  ]);
+  if (holding.some(([, holds]) => holds === null)) return null;
+  const only = holding.filter(([, holds]) => holds);
+  if (only.length === holding.length) return true;
+
+  return only.length === 1 ? deviceQueryOf(only[0]?.[0] ?? '') : only.length ? null : false;
+};
+
+const queryPartOf = (query: string, options: FreePageCssOptions): QueryPart | false | null => {
   const trimmed = query.trim();
   if (
     /^not\b/iu.test(trimmed) ||
@@ -215,9 +247,10 @@ const queryPartOf = (query: string, viewport: FreePageViewport): QueryPart | fal
       part.container.push(feature);
       continue;
     }
-    const size = sizeFeatureOf(feature, viewport);
+    const size = frameSizeOf(feature, options);
     if (size === false) return false;
     if (size === null) part.media.push(feature);
+    else if (typeof size === 'string') part.container.push(size);
     else part.sized = true;
   }
 
@@ -229,8 +262,8 @@ const containerOf = (parts: readonly QueryPart[]) =>
     ? (parts[0]?.container.join(' and ') ?? '')
     : parts.map(({ container }) => `(${container.join(' and ')})`).join(' or ');
 
-const mediaRuleOf = (params: string, viewport: FreePageViewport): string[][] | null => {
-  const parts = topLevelSplit(params, ',').map((query) => queryPartOf(query, viewport));
+const mediaRuleOf = (params: string, options: FreePageCssOptions): string[][] | null => {
+  const parts = topLevelSplit(params, ',').map((query) => queryPartOf(query, options));
   const live = parts.filter((part): part is QueryPart => !!part);
   if (parts.includes(null)) return null;
   if (!live.length) return [['@media not all']];
@@ -262,10 +295,8 @@ const closingBraceOf = (source: string, open: number) => {
   return source.length;
 };
 
-type FreePageCssOptions = { scope: string; suffix: string; viewport: FreePageViewport };
-
 const scopedRulesOf = (source: string, options: FreePageCssOptions): string => {
-  const { scope, suffix, viewport } = options;
+  const { scope } = options;
   let out = '';
   let from = 0;
   const kinds: ('rules' | 'block')[] = [];
@@ -288,7 +319,7 @@ const scopedRulesOf = (source: string, options: FreePageCssOptions): string => {
       else if (prelude.startsWith('@')) {
         const [, name = '', params = ''] = /^@([\w-]+)\s*([\s\S]*)$/u.exec(prelude) ?? [];
         const lower = name.toLowerCase();
-        const media = lower === 'media' ? mediaRuleOf(params, viewport) : null;
+        const media = lower === 'media' ? mediaRuleOf(params, options) : null;
         if (media) {
           const close = closingBraceOf(source, at);
           const inner = scopedRulesOf(source.slice(at + 1, close), options);
@@ -302,7 +333,7 @@ const scopedRulesOf = (source: string, options: FreePageCssOptions): string => {
           continue;
         }
         const grouping = ['media', 'supports', 'container', 'layer', 'scope'].includes(lower);
-        if (lower.endsWith('keyframes')) out += `@${name} ${params.trim()}-${suffix} {`;
+        if (lower.endsWith('keyframes') && scope !== null) out += `@${name} ${params.trim()}-${options.suffix} {`;
         else out += `${prelude} {`;
         kinds.push(grouping ? 'rules' : 'block');
         from = at + 1;
@@ -326,11 +357,24 @@ const scopedRulesOf = (source: string, options: FreePageCssOptions): string => {
   return out;
 };
 
-/** A free page's css for the canvas document: every rule scoped under `scope`, a `*` or bare-tag subject on the page's own elements only, `:root`/`html` on the page root (`[data-free-root]`), `body` on its body (`[data-free-body]`), width media queries on the `studio-free-page` container, height and orientation media features against `viewport`, `vw` as `cqw`, keyframes renamed per `scope`. */
+const FRAME_VH = 'var(--studio-vh)';
+
+const FRAME_UNIT = /(?<![\w.])(-?(?:\d+(?:\.\d+)?|\.\d+))(s?vh|dvh|lvh|vmin|vmax)(?![\w-])/giu;
+
+const withFrameHeightOf = (text: string) =>
+  text.replace(FRAME_UNIT, (...[, number, unit]: string[]) => {
+    const per =
+      { vmin: `min(1cqw, ${FRAME_VH})`, vmax: `max(1cqw, ${FRAME_VH})` }[(unit ?? '').toLowerCase()] ?? FRAME_VH;
+
+    return `calc(${number} * ${per})`;
+  });
+
+/** A free page's css for the canvas document: every rule scoped under `scope`, a `*` or bare-tag subject on the page's own elements only, or with `scope: null` for an Angular design component: `:root`/`html`/`body` as `:host`, `vh` as `--studio-vh` lengths, size media features as `--studio-device` container style queries over `devices`, no scoping or keyframe renaming, `:root`/`html` on the page root (`[data-free-root]`), `body` on its body (`[data-free-body]`), width media queries on the `studio-free-page` container, height and orientation media features against `viewport`, `vw` as `cqw`, keyframes renamed per `scope`. */
 export const freePageCssOf = (css: string, options: FreePageCssOptions) => {
   const source = css
     .replace(/\/\*[\s\S]*?\*\//gu, '')
     .replace(VIEWPORT_WIDTH, (...[, number]: string[]) => `${number}cqw`);
+  if (options.scope === null) return scopedRulesOf(withFrameHeightOf(source), options);
   const keyframes = [...source.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/giu)].map((match) => match[1] ?? '');
   const out = scopedRulesOf(source, options);
   if (!keyframes.length) return out;

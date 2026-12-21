@@ -53,6 +53,13 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   container: studio-free-page / inline-size;
 }
 
+/* A design component's host stands for the page: it fills the frame like a page fills its viewport. A rule in the
+   component's own css (`:host`, `body`) still wins. */
+:where([data-design-host] > *) {
+  display: block;
+  min-height: calc(100 * var(--studio-vh));
+}
+
 /* A part shown alone fits its frame to its content: a fixed element there is laid out in flow, or the frame has no
    height. Set by the frame only, never written to the part. */
 [data-studio-in-flow] {

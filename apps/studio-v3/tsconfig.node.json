@@ -11,5 +11,11 @@
     "checkJs": true,
     "noEmit": true
   },
-  "include": ["vite.config.mts", "design-components.vite.mts"]
+  "include": [
+    "vite.config.mts",
+    "design-components.vite.mts",
+    "src/app/design-css.ts",
+    "src/app/design-devices.ts",
+    "src/app/free-page.ts"
+  ]
 }

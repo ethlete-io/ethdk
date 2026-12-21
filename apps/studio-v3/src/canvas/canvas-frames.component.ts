@@ -27,6 +27,7 @@ import { injectOverlayManager } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { filter, fromEvent, merge, tap } from 'rxjs';
 import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/canvas-layout';
+import { DESIGN_FRAME_VH } from '../app/design-devices';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
@@ -69,6 +70,8 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
             frame.selectId === content().selectedId || frame.id === inputMode().operating
           "
           [attr.data-frame-box]="frame.id"
+          [style.--studio-device]="frame.device ?? 'desktop'"
+          [style.--studio-vh.px]="designVhOf(frame.device)"
           [attr.data-operating]="frame.id === inputMode().operating || null"
           class="@container absolute box-content overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
@@ -296,6 +299,10 @@ export class CanvasFramesComponent {
         ),
       );
     });
+  }
+
+  protected designVhOf(device: 'desktop' | 'phone' | null | undefined) {
+    return DESIGN_FRAME_VH[device ?? 'desktop'];
   }
 
   protected frameScrolled(frameId: string, event: Event) {

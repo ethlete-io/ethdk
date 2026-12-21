@@ -8,6 +8,7 @@ import type {
   SpacingScale,
   StartPage,
 } from './studio-bridge';
+import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts';
 
 export type CanvasOption = {
   id: string;
@@ -289,9 +290,7 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
   return { rows, frames, bounds: { width: FRAME_W, height: y }, zoom };
 };
 
-export const PAGE_DESKTOP_W = 1280;
-export const PAGE_PHONE_W = 390;
-export const PAGE_PHONE_H = 844;
+export { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W };
 const PAGE_PHONE_GAP = 160;
 
 type PairInput = {
