@@ -61,6 +61,7 @@ export type ShellMessage = { revision: number } & (
   | { kind: 'content'; content: CanvasContent }
   | { kind: 'input-mode'; mode: CanvasInputMode }
   | { kind: 'ask'; id: number; query: CanvasQuery }
+  | { kind: 'beat' }
 );
 
 /** `revision` is the latest view or content revision the canvas applied before it sent the message. */
@@ -68,6 +69,7 @@ export type CanvasMessage =
   | { kind: 'input'; revision: number; input: CanvasInput }
   | { kind: 'measure'; revision: number; measure: CanvasMeasure }
   | { kind: 'answer'; revision: number; id: number; answer: unknown }
+  | { kind: 'beat'; revision: number; unsettled: string[] }
   | { kind: 'ready'; document: string };
 
 export const CANVAS_HELLO = 'hello';
@@ -237,6 +239,11 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
     return id !== null && id >= 0 && revision !== null
       ? { kind: 'answer', revision, id, answer: message['answer'] }
       : null;
+  }
+  if (message['kind'] === 'beat') {
+    const unsettled = listOf(message['unsettled'], textOf);
+
+    return unsettled && revision !== null ? { kind: 'beat', revision, unsettled } : null;
   }
   if (message['kind'] === 'ready') {
     const document = documentIdOf(message['document']);
@@ -458,6 +465,7 @@ export const shellMessageOf = (data: unknown): ShellMessage | null => {
 
     return id !== null && id >= 0 && query ? { kind: 'ask', revision, id, query } : null;
   }
+  if (message['kind'] === 'beat') return { kind: 'beat', revision };
 
   return null;
 };

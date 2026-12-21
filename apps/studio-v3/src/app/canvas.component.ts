@@ -136,6 +136,13 @@ const CLICK_SLOP = 3;
 const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;
 
+const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
+  ...frame,
+  page: null,
+  drawing: 'blockiert',
+  drawingStep: [frame.label, 'hat den Canvas blockiert und wird nicht geladen.'].join(' '),
+});
+
 @Component({
   selector: 'et-canvas',
   template: `
@@ -152,13 +159,15 @@ const COMMENT_BOX_W = 320;
       (scroll)="resetScroll()"
       class="absolute inset-0 touch-none overflow-hidden bg-et-surface-next-background select-none"
     >
-      <iframe
-        #canvasFrame
-        [src]="canvasUrl"
-        class="absolute inset-0 size-full border-0"
-        title="Canvas"
-        tabindex="-1"
-      ></iframe>
+      @for (load of [canvasLoad()]; track load) {
+        <iframe
+          #canvasFrame
+          [src]="canvasUrl"
+          class="absolute inset-0 size-full border-0"
+          title="Canvas"
+          tabindex="-1"
+        ></iframe>
+      }
       <div class="pointer-events-none absolute inset-0">
         @for (row of rowsOnScreen(); track row.id) {
           <div
@@ -475,7 +484,7 @@ export class CanvasComponent {
   public sectionDrop = output();
   public sectionReplace = output();
   public heights = output<Record<string, number>>();
-  private canvasFrame = viewChild.required<ElementRef<HTMLIFrameElement>>('canvasFrame');
+  private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
@@ -483,6 +492,8 @@ export class CanvasComponent {
   private readonly canvasSource = injectStudioBridge().canvasUrl;
   protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(this.canvasSource);
   private bridge = signal<CanvasRemote | null>(null);
+  protected canvasLoad = signal(0);
+  private hungFrames = signal<ReadonlySet<string>>(new Set());
   private sectionTops = signal<Record<string, Record<string, number>>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -712,10 +723,11 @@ export class CanvasComponent {
     if (shell) {
       canvasRemotes$({
         shell,
-        frameOf: () => this.canvasFrame().nativeElement.contentWindow,
+        frameOf: () => this.canvasFrame()?.nativeElement.contentWindow ?? null,
         origin: new URL(this.canvasSource, this.document.baseURI).origin,
         listeners: {
           input: (input) => this.canvasInput(input),
+          hung: (unsettled) => this.reloadHungCanvas(unsettled),
           measure: ({ heights, sectionTops, pinned }) => {
             this.sectionTops.set(sectionTops);
             this.pinnedSections.set(pinned);
@@ -736,15 +748,16 @@ export class CanvasComponent {
       const operating = this.operated();
       const cursor = this.dragging() ? 'grabbing' : this.tool() === 'comment' ? 'crosshair' : 'default';
       this.bridge()?.setInputMode({ operating, cursor });
-      const frame = this.canvasFrame().nativeElement;
-      if (!operating && frame.ownerDocument.activeElement === frame) frame.blur();
+      const frame = this.canvasFrame()?.nativeElement;
+      if (!operating && frame && frame.ownerDocument.activeElement === frame) frame.blur();
     });
 
     effect(() => {
       const bridge = this.bridge();
       const layout = this.layout();
+      const hung = this.hungFrames();
       const content = {
-        frames: layout.frames,
+        frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
         selectedId: this.selection()?.id ?? null,
         scrolls: Object.fromEntries(layout.frames.map((frame) => [frame.id, this.scrollOf(frame)])),
         parts: this.parts(),
@@ -985,6 +998,20 @@ export class CanvasComponent {
     }
   }
 
+  private canvasOffset() {
+    return (this.canvasFrame() ?? this.viewport()).nativeElement.getBoundingClientRect();
+  }
+
+  private reloadHungCanvas(unsettled: string[]) {
+    const frames = this.layout().frames;
+    const suspects = unsettled.length
+      ? unsettled
+      : frames.filter((frame) => frame.page?.component && !frame.drawing).map((frame) => frame.id);
+    this.hungFrames.update((hung) => new Set([...hung, ...suspects]));
+    this.bridge.set(null);
+    this.canvasLoad.update((load) => load + 1);
+  }
+
   private pickFrame(frame: CanvasFrame, { section, changeMode }: { section: string | null; changeMode: boolean }) {
     const pick = framePickOf({ changeMode, frame, section });
     if (pick.kind === 'section') this.pickSection.emit(pick.section);
@@ -1021,7 +1048,7 @@ export class CanvasComponent {
       return;
     }
 
-    const offset = this.canvasFrame().nativeElement.getBoundingClientRect();
+    const offset = this.canvasOffset();
     const init = {
       bubbles: true,
       cancelable: true,
@@ -1051,10 +1078,7 @@ export class CanvasComponent {
   }
 
   private canvasPointOf(event: MouseEvent) {
-    return canvasPointOf(
-      { x: event.clientX, y: event.clientY },
-      this.canvasFrame().nativeElement.getBoundingClientRect(),
-    );
+    return canvasPointOf({ x: event.clientX, y: event.clientY }, this.canvasOffset());
   }
 
   private canvasHitOf(event: MouseEvent) {
@@ -1151,7 +1175,7 @@ export class CanvasComponent {
 
   private revealRects(rects: CanvasRect[], onlyIfHidden: boolean) {
     const element = this.viewport().nativeElement;
-    const offset = this.canvasFrame().nativeElement.getBoundingClientRect();
+    const offset = this.canvasOffset();
     const boxes = rects.map((rect) => studioRectOf(rect, offset));
     const shift = revealShiftOf({
       viewport: element.getBoundingClientRect(),

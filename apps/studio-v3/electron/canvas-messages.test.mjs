@@ -155,17 +155,19 @@ const closed = (port, ms) =>
   });
 const settle = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const shellOf = (t) => {
+const shellOf = (t, beat) => {
   const shell = new EventTarget();
   const offers = [];
   const frame = { postMessage: (data, origin, [port]) => offers.push({ data, origin, port }) };
   const remotes = [];
   const inputs = [];
+  const hangs = [];
   const subscription = canvasRemotes$({
     shell,
     frameOf: () => frame,
     origin: CANVAS_ORIGIN,
-    listeners: { input: (input) => inputs.push(input), measure: () => undefined },
+    listeners: { input: (input) => inputs.push(input), measure: () => undefined, hung: (ids) => hangs.push(ids) },
+    beat,
   }).subscribe((remote) => remotes.push(remote));
   t.after(() => {
     subscription.unsubscribe();
@@ -176,7 +178,7 @@ const shellOf = (t) => {
       messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN, ports }),
     );
 
-  return { offers, remotes, inputs, hello };
+  return { offers, remotes, inputs, hangs, hello };
 };
 
 test('the shell publishes no remote for a hello until the canvas acknowledges the port with its document', async (t) => {
@@ -228,7 +230,14 @@ const canvasOf = (t) => {
     return () => registered[kind].delete(callback);
   };
   const calls = [];
+  const unsettled = { ids: [], changed: () => undefined };
   const bridge = {
+    unsettled: () => unsettled.ids,
+    onUnsettled: (callback) => {
+      unsettled.changed = callback;
+
+      return () => (unsettled.changed = () => undefined);
+    },
     setView: (view) => calls.push({ view }),
     setContent: (content) => calls.push({ content }),
     setInputMode: (mode) => calls.push({ mode }),
@@ -251,7 +260,7 @@ const canvasOf = (t) => {
     return channel.port1;
   };
 
-  return { hellos, registered, calls, connect, connectWith };
+  return { hellos, registered, calls, unsettled, connect, connectWith };
 };
 
 test('the canvas serves only a connect that names its own document, and acknowledges it', async (t) => {
@@ -672,4 +681,53 @@ test('an answer from a revision older than the latest view or content sent compl
   const next = asks.filter(({ kind }) => kind === 'ask').at(-1);
   canvasPort.postMessage({ kind: 'answer', revision: next.revision, id: next.id, answer: INFO });
   assert.deepEqual(await fresh, { values: [INFO], complete: true });
+});
+
+test('a beat carries the revision, and the canvas answer names its unsettled frames', () => {
+  assert.deepEqual(shellMessageOf({ kind: 'beat', revision: 3 }), { kind: 'beat', revision: 3 });
+  assert.equal(shellMessageOf({ kind: 'beat' }), null);
+  assert.deepEqual(canvasMessageOf({ kind: 'beat', revision: 3, unsettled: ['f1'], more: 1 }), {
+    kind: 'beat',
+    revision: 3,
+    unsettled: ['f1'],
+  });
+  assert.equal(canvasMessageOf({ kind: 'beat', revision: 3, unsettled: [1] }), null);
+  assert.equal(canvasMessageOf({ kind: 'beat', revision: 3 }), null);
+});
+
+test('the canvas answers a beat with its unsettled frames and reports a change before it runs design code', async (t) => {
+  const { hellos, unsettled, connect } = canvasOf(t);
+  const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
+  await nextMessage(port);
+  unsettled.ids = ['f1'];
+  const answer = nextMessage(port);
+  port.postMessage({ kind: 'beat', revision: 0 });
+  assert.deepEqual(await answer, { kind: 'beat', revision: 0, unsettled: ['f1'] });
+
+  unsettled.ids = ['f1', 'f2'];
+  const pushed = nextMessage(port);
+  unsettled.changed();
+  assert.deepEqual(await pushed, { kind: 'beat', revision: 0, unsettled: ['f1', 'f2'] });
+});
+
+test('the shell gives up a canvas that stops answering beats and names the frames it last reported unsettled', async (t) => {
+  const { offers, remotes, hangs, hello } = shellOf(t, { everyMs: 20, missedTicks: 3 });
+  hello();
+  const port = offers[0].port;
+  let answering = true;
+  port.addEventListener('message', ({ data }) => {
+    if (data.kind === 'beat' && answering) port.postMessage({ kind: 'beat', revision: 0, unsettled: ['f1'] });
+  });
+  port.postMessage({ kind: 'ready', document: DOCUMENT });
+  await settle(200);
+  assert.equal(remotes.length, 1, 'an answering canvas keeps its remote');
+  assert.ok(remotes[0]);
+  assert.deepEqual(hangs, []);
+
+  const portClosed = closed(port, 500);
+  answering = false;
+  await settle(200);
+  assert.deepEqual(hangs, [['f1']]);
+  assert.equal(remotes.at(-1), null, 'the hung canvas loses its remote');
+  assert.equal(await portClosed, true, 'the hung canvas port is closed');
 });

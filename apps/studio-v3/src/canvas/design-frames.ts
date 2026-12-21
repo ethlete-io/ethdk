@@ -22,6 +22,8 @@ class DesignFrames {
   private frames = new Set<DesignFrame>();
   private changes = new Map<string, number>();
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
+  private unsettledFrames = new Set<string>();
+  private unsettledListeners = new Set<() => void>();
 
   public constructor() {
     import.meta.hot?.on(
@@ -70,6 +72,24 @@ class DesignFrames {
     }
 
     return moduleUrlOf(file, at);
+  }
+
+  /** Marks the canvas frame `frameId` as running design code until it is settled again, and tells every listener at once. */
+  public settle(frameId: string, settled: boolean) {
+    if (settled !== this.unsettledFrames.has(frameId)) return;
+    if (settled) this.unsettledFrames.delete(frameId);
+    else this.unsettledFrames.add(frameId);
+    for (const listener of this.unsettledListeners) listener();
+  }
+
+  public unsettled() {
+    return [...this.unsettledFrames];
+  }
+
+  public watchUnsettled(listener: () => void) {
+    this.unsettledListeners.add(listener);
+
+    return () => this.unsettledListeners.delete(listener);
   }
 
   public register(frame: DesignFrame) {

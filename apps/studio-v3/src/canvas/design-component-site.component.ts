@@ -87,6 +87,7 @@ export class DesignComponentSiteComponent {
     });
     this.mounts$
       .pipe(
+        tap(() => this.frames.settle(this.frameId(), false)),
         switchMap((source) =>
           defer(() => import(/* @vite-ignore */ source) as Promise<Record<string, unknown>>).pipe(
             map((module) => this.create(componentOf(module))),
@@ -99,7 +100,10 @@ export class DesignComponentSiteComponent {
             switchMap(() => painted$()),
           ),
         ),
-        tap(() => this.ready.set(true)),
+        tap(() => {
+          this.ready.set(true);
+          this.frames.settle(this.frameId(), true);
+        }),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -111,6 +115,7 @@ export class DesignComponentSiteComponent {
       remount: () => this.mounts$.next(this.frames.moduleUrlOf(this.file())),
     });
     this.destroyRef.onDestroy(() => {
+      this.frames.settle(this.frameId(), true);
       unregister();
       this.unmount();
     });

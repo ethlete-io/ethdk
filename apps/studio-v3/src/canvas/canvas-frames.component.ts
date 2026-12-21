@@ -33,6 +33,7 @@ import { DESIGN_FRAME_VH } from '../app/design-devices';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
+import { injectDesignFrames } from './design-frames';
 import { FrameViewportDirective } from './frame-viewport';
 import { FreePageSiteComponent } from './free-page-site.component';
 import { publishRoundRender } from './round-render';
@@ -187,6 +188,7 @@ export class CanvasFramesComponent {
   private destroyRef = inject(DestroyRef);
   private renderer = injectRenderer();
   private overlayManager = injectOverlayManager();
+  private designFrames = injectDesignFrames();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private frameBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
@@ -252,6 +254,8 @@ export class CanvasFramesComponent {
       this.pageSites().flatMap(({ site }) =>
         site.sectionRectOf(sectionId).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })),
       ),
+    unsettled: () => this.designFrames.unsettled(),
+    onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
   };
 
   public constructor() {

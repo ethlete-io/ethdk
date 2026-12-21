@@ -5,6 +5,7 @@ import {
   finalize,
   fromEvent,
   ignoreElements,
+  interval,
   map,
   merge,
   mergeMap,
@@ -14,6 +15,7 @@ import {
   switchMap,
   take,
   takeUntil,
+  takeWhile,
   tap,
   timeout,
   timer,
@@ -64,6 +66,10 @@ export type CanvasBridge = {
   onMeasure(callback: (measure: CanvasMeasure) => void): () => void;
   pointInfoAt(frameId: string, point: CanvasPoint): CanvasPointInfo;
   sectionRectsOf(sectionId: string): CanvasRect[];
+  /** The frames whose design code is loading or running and has not painted yet. */
+  unsettled(): string[];
+  /** Calls `callback` synchronously each time `unsettled()` changes, before the changed frame runs any design code. */
+  onUnsettled(callback: () => void): () => void;
 };
 
 /**
@@ -86,7 +92,7 @@ type CanvasAnswer = { revision: number; id: number; answer: unknown };
 
 const STALE = Symbol('stale');
 
-const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>): CanvasRemote => {
+const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   let lastId = 0;
   let revision = 0;
   const send = (message: ShellMessage) => port.postMessage(message);
@@ -106,18 +112,29 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>): Canvas
       return answer$;
     });
 
-  return {
+  const remote: CanvasRemote = {
     setView: (view) => send({ kind: 'view', revision: ++revision, view }),
     setContent: (content) => send({ kind: 'content', revision: ++revision, content }),
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
     pointInfoAt$: (frameId, point) => ask$({ kind: 'point', frameId, point }, pointInfoOf),
     sectionRectsOf$: (sectionId) => ask$({ kind: 'section-rects', sectionId }, sectionRectsOf),
   };
+
+  return { remote, beat: () => send({ kind: 'beat', revision }) };
 };
 
 const HANDSHAKE_TIMEOUT_MS = 2000;
 
-type CanvasListeners = { input: (input: CanvasInput) => void; measure: (measure: CanvasMeasure) => void };
+type CanvasListeners = {
+  input: (input: CanvasInput) => void;
+  measure: (measure: CanvasMeasure) => void;
+  hung: (unsettled: string[]) => void;
+};
+
+/** How often the shell asks the canvas for a beat, and after how many unanswered ticks it gives the canvas up. */
+export type CanvasBeat = { everyMs: number; missedTicks: number };
+
+const CANVAS_BEAT: CanvasBeat = { everyMs: 500, missedTicks: 10 };
 
 const portClosed$ = (port: MessagePort) => fromEvent(port, 'close').pipe(take(1));
 
@@ -152,21 +169,44 @@ const acknowledgedPort$ = ({ frame, origin, document }: { frame: Window; origin:
     return acknowledged$;
   });
 
-const connectedRemote$ = (port: MessagePort, listeners: CanvasListeners) =>
+const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: CanvasListeners; beat: CanvasBeat }) =>
   defer(() => {
     const answers$ = new Subject<CanvasAnswer>();
+    let unsettled: string[] = [];
+    let awaitingBeat = false;
+    let missed = 0;
     port.onmessage = (event: MessageEvent) => {
       const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
       if (message?.kind === 'input') listeners.input(message.input);
       if (message?.kind === 'measure') listeners.measure(message.measure);
       if (message?.kind === 'answer') answers$.next(message);
+      if (message?.kind === 'beat') {
+        unsettled = message.unsettled;
+        awaitingBeat = false;
+      }
     };
+    const { remote, beat: askBeat } = remoteOf(port, answers$);
     const disconnected$ = portClosed$(port).pipe(
       tap(() => answers$.complete()),
       map(() => null),
     );
+    // Counts ticks, not wall time: a hidden window throttles its timers, and a late tick must not read as a hang.
+    const hung$ = interval(beat.everyMs).pipe(
+      filter(() => {
+        if (awaitingBeat) return ++missed >= beat.missedTicks;
+        awaitingBeat = true;
+        missed = 0;
+        askBeat();
 
-    return merge(of(remoteOf(port, answers$)), disconnected$).pipe(
+        return false;
+      }),
+      take(1),
+      tap(() => listeners.hung(unsettled)),
+      map(() => null),
+    );
+
+    return merge(of(remote), disconnected$, hung$).pipe(
+      takeWhile((connected) => connected !== null, true),
       finalize(() => {
         port.onmessage = null;
         port.close();
@@ -178,18 +218,21 @@ const connectedRemote$ = (port: MessagePort, listeners: CanvasListeners) =>
 /**
  * Connects Studio to the canvas document in the iframe whose window `frameOf` returns, served from `origin`.
  * Emits a remote once a canvas document acknowledged the port offered for its hello, and null when that document
- * disconnects; every message of the canvas is checked before `listeners` see it.
+ * disconnects or stops answering beats; every message of the canvas is checked before `listeners` see it.
+ * `listeners.hung` gets the frames the canvas last reported unsettled when it stopped answering.
  */
 export const canvasRemotes$ = ({
   shell,
   frameOf,
   origin,
   listeners,
+  beat = CANVAS_BEAT,
 }: {
   shell: Window;
   frameOf: () => Window | null;
   origin: string;
   listeners: CanvasListeners;
+  beat?: CanvasBeat;
 }): Observable<CanvasRemote | null> =>
   fromEvent<MessageEvent>(shell, 'message').pipe(
     mergeMap((event) => {
@@ -200,7 +243,7 @@ export const canvasRemotes$ = ({
 
       return acknowledgedPort$({ frame, origin, document });
     }),
-    switchMap((port) => connectedRemote$(port, listeners)),
+    switchMap((port) => connectedRemote$(port, { listeners, beat })),
   );
 
 const serve = (port: MessagePort, bridge: CanvasBridge) => {
@@ -208,6 +251,8 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   const send = (message: CanvasMessage) => port.postMessage(message);
   const stopInput = bridge.onInput((input) => send({ kind: 'input', revision, input }));
   const stopMeasure = bridge.onMeasure((measure) => send({ kind: 'measure', revision, measure }));
+  const sendBeat = () => send({ kind: 'beat', revision, unsettled: bridge.unsettled() });
+  const stopUnsettled = bridge.onUnsettled(sendBeat);
   port.onmessage = (event: MessageEvent) => {
     const data = carriesPorts(event, 0) ? shellMessageOf(event.data) : null;
     if (!data) return;
@@ -216,6 +261,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     if (data.kind === 'view') bridge.setView(data.view);
     if (data.kind === 'content') bridge.setContent(data.content);
     if (data.kind === 'input-mode') bridge.setInputMode(data.mode);
+    if (data.kind === 'beat') sendBeat();
     if (data.kind !== 'ask') return;
 
     const { query } = data;
@@ -227,6 +273,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   return () => {
     stopInput();
     stopMeasure();
+    stopUnsettled();
     port.onmessage = null;
   };
 };
