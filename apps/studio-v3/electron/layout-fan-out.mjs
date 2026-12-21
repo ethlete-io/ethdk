@@ -9,6 +9,7 @@ import { agentOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
+import { PARTS_FILE, partRecordsOf, storedPartsOf } from './parts.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
@@ -86,6 +87,8 @@ export const layoutBriefOf = (text) => {
 export const variantMetaTextOf = ({ name, direction }, recommended) =>
   `${JSON.stringify({ name, why: direction, recommended }, null, 2)}\n`;
 
+const partsFileOf = (dir, id) => `${dir}/parts/${id}.json`;
+
 /** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings', so it invents a page clearly different from theirs. */
 export const workerPromptOf = (variant, brief, folder, request = null) => {
   const siblings = brief
@@ -100,7 +103,7 @@ ${facts.length ? `What Studio knows of the product (do not read these files agai
 The other variants of this round follow these directions; make your page clearly different from what they would draw:
 ${siblings}
 Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Decide the phone (390 px) explicitly, not as the desktop page squeezed: its navigation (a bottom bar for a few peer destinations, a compact trigger for a longer list), its first screen, and any secondary content to reorder or trim. A node that exists on one device only carries \`data-only="phone"\` or \`data-only="desktop"\`; hide it on the other device with your own media query, and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one \`data-only\` each, only when their anatomy differs. Read \`assets/images.json\`, \`foundations/\` and \`data/\` as you need them.
-Write the page as described in „Start page“ into exactly two files with Write and Edit: \`${dir}/${variant.id}.html\` and \`${dir}/${variant.id}.css\`. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When both files stand, end the turn with one short sentence.`;
+Write the page as described in „Start page“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` and \`${partsFileOf(dir, variant.id)}\`. The last one holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
@@ -309,6 +312,7 @@ export function layoutFanOutOf({
       endedAt: null,
       repairs: 0,
       published: false,
+      partIds: new Set(),
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
       steps: agentStepsOf({ folder: round.folder, now }),
     };
@@ -350,10 +354,50 @@ export function layoutFanOutOf({
 
   const fileOf = (round, worker, ext = 'json') => join(round.folder, round.dir, `${worker.id}.${ext}`);
 
-  const removeFilesOf = (round, worker) =>
-    Promise.all(['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })));
+  const removeFilesOf = async (round, worker) => {
+    await Promise.all([
+      ...['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
+      rm(join(round.folder, partsFileOf(round.dir, worker.id)), { force: true }),
+      storeParts(round, worker, {}),
+    ]);
+  };
 
-  const filesNamedOf = (round, worker) => `\`${round.dir}/${worker.id}.html\` und \`${round.dir}/${worker.id}.css\``;
+  const filesNamedOf = (round, worker) =>
+    `\`${round.dir}/${worker.id}.html\`, \`${round.dir}/${worker.id}.css\` und für Teile \`${partsFileOf(round.dir, worker.id)}\``;
+
+  const plannedPartsOf = async (round, worker) => {
+    const file = partsFileOf(round.dir, worker.id);
+    try {
+      const { parts } = storedPartsOf(await readText(join(round.folder, file)));
+      partRecordsOf({ parts }, null);
+
+      return parts;
+    } catch (error) {
+      throw new Error(`${file}: ${error.message}`, { cause: error });
+    }
+  };
+
+  /** Replaces the records `worker` added to `parts.json` with `parts`; a record the product already had stays. */
+  const storeParts = (round, worker, parts) => {
+    const store = async () => {
+      if (!Object.keys(parts).length && !worker.partIds.size) return;
+      const path = join(round.folder, PARTS_FILE);
+      const text = await readText(path);
+      const data = text === null ? {} : JSON.parse(text);
+      const kept = Object.entries(data.parts ?? {}).filter(([id]) => !worker.partIds.has(id));
+      const taken = new Set(kept.map(([id]) => id));
+      const added = Object.entries(parts).filter(([id]) => !taken.has(id));
+      worker.partIds = new Set(added.map(([id]) => id));
+      await writeAtomic(
+        path,
+        `${JSON.stringify({ ...data, parts: Object.fromEntries([...kept, ...added]) }, null, 2)}\n`,
+      );
+    };
+    // The workers of a round end at the same time: unordered, one write would lose the other's records.
+    round.partsWrite = (round.partsWrite ?? Promise.resolve()).catch(() => undefined).then(store);
+
+    return round.partsWrite;
+  };
 
   const freeFilesOf = async (round, worker) => ({
     html: await readText(fileOf(round, worker, 'html')),
@@ -391,6 +435,18 @@ export function layoutFanOutOf({
       layoutVariantOf(text, worker.id, files);
     } catch (error) {
       return retry(round, worker, [`${round.dir}/${error.message}`]);
+    }
+    let parts;
+    try {
+      parts = await plannedPartsOf(round, worker);
+    } catch (error) {
+      return retry(round, worker, [error.message]);
+    }
+    if (!live(round)) return;
+    try {
+      await storeParts(round, worker, parts);
+    } catch (error) {
+      return retry(round, worker, [`${PARTS_FILE}: ${error.message}`]);
     }
     if (!live(round)) return;
     await writeAtomic(fileOf(round, worker), text);
@@ -457,6 +513,7 @@ export function layoutFanOutOf({
     }
     if (!live(round)) return;
     round.closed = true;
+    await rm(join(round.folder, round.dir, 'parts'), { recursive: true, force: true });
     clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);

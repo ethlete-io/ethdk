@@ -69,3 +69,13 @@ test('the start page prompt draws an Angular template with Tailwind, Studio elem
     assert.match(start, /fix every one before you end the turn/u);
   }
 });
+
+test('a variant session knows the record of an SDK part and may write it, and no sentence prefers its own markup', () => {
+  const brief = [{ id: 'a', name: 'A', direction: 'd', recommended: true }];
+  assert.match(workerPromptOf(brief[0], brief, '/nonexistent'), /`pages\/start\/layouts-round-1\/parts\/a\.json`/u);
+  for (const prompt of [instructionsOf(false), instructionsOf(false, { freePage: true })]) {
+    assert.equal(prompt.split('{ "parts": { "<id>": { "name"').length, 2, 'the record format stands once');
+    assert.doesNotMatch(prompt, /plain markup is fine too|may build its own anatomy/u);
+    assert.match(prompt, /own anatomy in plain markup only where none does/u);
+  }
+});

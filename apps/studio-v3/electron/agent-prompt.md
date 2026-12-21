@@ -442,7 +442,7 @@ No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-su
   <!-- block:theme-tokens -->
 
 Build from the SDK before your own markup: every control (button, menu, navigation, tabs, chips, a row of cards: `scrollable`,
-one current slide at a time: `carousel`) is a `<studio-part ref="<part id>">` with its record in `parts.json` (see Parts); never hand-build a
+one current slide at a time: `carousel`) is a `<studio-part ref="<part id>">` with its record in `parts.json`; never hand-build a
 control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio's elements, each in one line:
 
 - `<studio-part ref="<part id>">`: an SDK part; children are its label or items, a link `<a href>` an entry it opens.
@@ -453,6 +453,12 @@ control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio'
 - `<studio-repeat set="<id>">` (optional `by="<feld>"`; `label="<feld>"` titles each tab or accordion item): one block per row of the data set
   `data/<id>.json`; it holds the block once and never another repeat. A picture of the row is `<studio-media kind="image" field="<Bildfeld>" …>`.
 - `<studio-field name="<feld>">`: the row's text of that field, always empty inside, only in a `studio-repeat`.
+
+Parts: before the page references a part, plan it in `parts.json` as
+`{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "<kind>", "appearance": { … } } } }`, with a kind from the
+list of SDK part kinds below. Reuse one record wherever the same part appears (every match card is one record). Only add
+records or rename them; never change the `appearance` of an existing record, never write `settledAt`, `inherited` or
+`reason`: Studio keeps those. Every `ref` needs a record.
 
 Lists that come from a server (titles, matches, news) are data sets, never fixed copy: `data/<id>.json` as
 `{ "name": "<lesbarer Name>", "source": "<woher später>", "fields": { "<feld>": "<Bezeichnung>" }, "images":
@@ -531,7 +537,7 @@ Further pages and section rounds write sections as JSON, in this format:
 <!-- block:markup-elements -->
 
 Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
-for an SDK part where one fits (children allowed; your own anatomy in plain markup is fine too), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name of a file in
+for an SDK part (children allowed; your own anatomy in plain markup only where no SDK part fits), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name of a file in
 `assets/icons/` (see Icons on a page), `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
 `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
 picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, and
@@ -564,11 +570,7 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
 - A row of cards people scroll is a `scrollable` part (gap: `--track-gap`); `carousel` is only for one current slide at a time.
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
-- Parts: before a section references a part, plan it in `parts.json` as
-  `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "<kind>", "appearance": { … } } } }`, with a kind from
-  the list below. Reuse one record wherever the same part appears (every match card is one
-  record). Only add records or rename them; never change the `appearance` of an existing record, never write
-  `settledAt`, `inherited` or `reason`: Studio keeps those. Every `ref` needs a record.
+- Parts: the kinds a record in `parts.json` can have (its format is under „Start page“, Parts).
 
 <!-- block:sdk-parts -->
 

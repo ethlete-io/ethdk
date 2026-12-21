@@ -82,13 +82,18 @@ const variantReply = () => {
   const bad = JSON.parse(fs.readFileSync(path.join(dir, 'bad.json'), 'utf8'))[variant] ?? 0;
   fs.writeFileSync(path.join(process.cwd(), files.html), freeHtmlOf(variant, n > bad));
   fs.writeFileSync(path.join(process.cwd(), files.css), freeCssOf(variant));
+  const records = fs.existsSync(path.join(dir, 'parts.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'parts.json'), 'utf8'))[variant] : null;
+  if (records && files.parts) {
+    fs.mkdirSync(path.dirname(path.join(process.cwd(), files.parts)), { recursive: true });
+    fs.writeFileSync(path.join(process.cwd(), files.parts), JSON.stringify({ parts: records[n - 1] ?? records.at(-1) }));
+  }
   return 'Die Seite steht.';
 };
 const answer = async (text) => {
   n++;
   if (role === 'worker' && !variant) {
     variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
-    files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1] };
+    files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1], parts: /\`([^\`]+\\/parts\\/[^\`]+\\.json)\`/.exec(text)?.[1] };
   }
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n, text }) + '\\n');
   if (role === 'parent' && n > 1) return reply('Gut, die Startseite steht.');
@@ -314,9 +319,9 @@ test(
       for (const prompt of prompts) {
         assert.ok(
           prompt.text.includes(
-            `\`pages/start/layouts-round-1/${prompt.variant}.html\` and \`pages/start/layouts-round-1/${prompt.variant}.css\``,
+            `\`pages/start/layouts-round-1/${prompt.variant}.html\`, \`pages/start/layouts-round-1/${prompt.variant}.css\``,
           ),
-          `${prompt.variant}: its two files`,
+          `${prompt.variant}: its files`,
         );
         assert.match(prompt.text, /Write no other file/u);
         const own = BRIEF.variants.find(({ id }) => id === prompt.variant);
@@ -368,7 +373,7 @@ test(
       const seitenleiste = prompts.find(({ variant }) => variant === 'seitenleiste');
       assert.equal(repair.sessionId, seitenleiste.sessionId, 'the repair goes to the same worker session');
       assert.match(repair.text, /seitenleiste\.html: Kein Teil der Seite trägt data-section/u);
-      assert.match(repair.text, /Korrigiere `pages\/start\/layouts-round-1\/seitenleiste\.html` und/u);
+      assert.match(repair.text, /Korrigiere `pages\/start\/layouts-round-1\/seitenleiste\.html`, /u);
       assert.doesNotMatch(repair.text, /kopfleiste|pille/u);
       assert.equal(studio.published('seitenleiste'), false, 'a page without data-section is not published');
       await until(() => drawnOf(lastStart(studio.events)).length === 2, 'the state of two variants');
@@ -769,6 +774,54 @@ test(
         assert.match(turns[1].text, /als Gestalter gegen die Richtung/u);
       }
       assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(['kopfleiste', 'pille', 'seitenleiste']));
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'the records each variant session plans land in parts.json together, a refused one comes back to it, a dropped variant leaves none',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      bad: { seitenleiste: 9 },
+      fixture: fileURLToPath(new URL('./fixtures/b1958-test-5/', import.meta.url)),
+    });
+    const button = (variant) => ({ name: 'Ansehen', kind: 'button', appearance: { variant } });
+    const partsOf = async () =>
+      JSON.parse(await readFile(join(studio.folder, 'parts.json'), 'utf8').catch(() => '{}')).parts ?? {};
+    try {
+      const before = await partsOf();
+      await writeFile(
+        join(studio.dir, 'parts.json'),
+        JSON.stringify({
+          kopfleiste: [{ 'kopfleiste-ansehen': button('filled') }],
+          pille: [{ 'pille-ansehen': button('gibt-es-nicht') }, { 'pille-ansehen': button('tonal') }],
+          seitenleiste: [{ 'seitenleiste-ansehen': button('filled') }],
+        }),
+      );
+      await studio.call('product:watch', studio.request);
+      await studio.call('chat:send', {
+        ...studio.request,
+        text: 'lass uns nun die startseite gestalten',
+        step: 'startseite',
+        context: null,
+        contextSection: null,
+        commentIds: [],
+      });
+      const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`]);
+      await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+
+      assert.deepEqual(await partsOf(), {
+        ...before,
+        'kopfleiste-ansehen': button('filled'),
+        'pille-ansehen': button('tonal'),
+      });
+      const repair = (await studio.turns()).find(({ variant, n }) => variant === 'pille' && n === 2);
+      assert.match(repair.text, /layouts-round-1\/parts\/pille\.json: .*gibt-es-nicht/u);
+      assert.equal((await readdir(studio.roundDir)).includes('parts'), false);
     } finally {
       await studio.close();
     }
