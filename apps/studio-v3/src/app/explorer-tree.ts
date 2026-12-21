@@ -15,7 +15,14 @@ import type {
 
 export type ExplorerNodeState = 'open' | 'running' | 'done';
 
-export type ExplorerSection = { id: string; name: string; state: ExplorerNodeState; note?: string };
+export type ExplorerSection = {
+  id: string;
+  name: string;
+  state: ExplorerNodeState;
+  note?: string;
+  /** The components used once, inside this element only: its areas, listed under it. */
+  children?: ExplorerSection[];
+};
 
 export const PART_NODE_PREFIX = 'part:';
 
@@ -28,7 +35,7 @@ export type ExplorerNode = {
   sections: ExplorerSection[];
   /** The elements of a page split into elements, listed as „Bausteine“ instead of its sections. */
   elements: ExplorerSection[];
-  /** The components listed under „Bausteine“ after the elements, each noted with its use count. */
+  /** The components listed under „Bausteine“ after the elements, each noted with its use count; an area of one element is listed under it instead. */
   components?: ExplorerSection[];
 };
 
@@ -206,18 +213,33 @@ const resultOf = (step: GuideStep, results: ExplorerResults) =>
     startseite: pageResultOf(results.page),
   })[step as string] ?? null;
 
-const componentRowsOf = ({ id: pageId, page }: PageEntry, pages: readonly PageEntry[]): ExplorerSection[] =>
-  (page?.components ?? []).map((component) => {
-    const elsewhere = component.pages
-      .filter((id) => id !== pageId)
-      .map((id) => pages.find((entry) => entry.id === id)?.name ?? id);
+const areaElementOf = (component: { uses: number; elements?: string[] }) =>
+  component.uses === 1 && component.elements?.length === 1 ? component.elements[0] : null;
 
-    return {
-      id: component.id,
-      name: component.name,
-      state: 'done',
-      note: [`${component.uses}×`, ...elsewhere].join(' · '),
-    };
+const componentRowsOf = (
+  { id: pageId, page }: PageEntry,
+  { pages, elementId = null }: { pages: readonly PageEntry[]; elementId?: string | null },
+): ExplorerSection[] =>
+  (page?.components ?? [])
+    .filter((component) => areaElementOf(component) === elementId)
+    .map((component) => {
+      const elsewhere = component.pages
+        .filter((id) => id !== pageId)
+        .map((id) => pages.find((entry) => entry.id === id)?.name ?? id);
+
+      return {
+        id: component.id,
+        name: component.name,
+        state: 'done',
+        note: [`${component.uses}×`, ...elsewhere].join(' · '),
+      };
+    });
+
+const elementRowsOf = (entry: PageEntry, pages: readonly PageEntry[]): ExplorerSection[] =>
+  sectionsOf({ page: entry.page }).map((element) => {
+    const children = componentRowsOf(entry, { pages, elementId: element.id });
+
+    return children.length ? { ...element, children } : element;
   });
 
 const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: readonly PageEntry[] }): ExplorerNode[] =>
@@ -235,8 +257,8 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
       ...(entry.page?.composed
         ? {
             sections: [],
-            elements: sectionsOf({ page: entry.page }),
-            components: componentRowsOf(entry, results.pages),
+            elements: elementRowsOf(entry, results.pages),
+            components: componentRowsOf(entry, { pages: results.pages }),
           }
         : {
             sections: shown ? sectionsOf({ ...results, page: entry.page }) : sectionsOf({ page: entry.page }),

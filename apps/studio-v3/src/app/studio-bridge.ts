@@ -186,8 +186,15 @@ export type StartPage = {
   free?: FreePageFiles;
   /** Set on a free page Studio split into elements: one per section, composed back to `free`. */
   composed?: boolean;
-  /** The components of a composed page's product: how often its elements use each and on which pages. */
-  components?: { id: string; name: string; uses: number; pages: string[]; alone: string | null }[];
+  /** The components of a composed page's product: how often its elements use each, on which pages and in which elements. */
+  components?: {
+    id: string;
+    name: string;
+    uses: number;
+    pages: string[];
+    elements: string[];
+    alone: string | null;
+  }[];
 };
 
 export type LayoutVariant = {

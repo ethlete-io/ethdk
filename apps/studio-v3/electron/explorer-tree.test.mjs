@@ -279,3 +279,36 @@ test('a composed page lists its components after the elements with their use cou
     ],
   );
 });
+
+test('a component used once in one element is listed under that element, not after the elements', () => {
+  const composed = {
+    sections: [
+      { id: 'kopf', name: 'Kopf' },
+      { id: 'liste', name: 'Liste' },
+    ],
+    replies: [],
+    composed: true,
+    components: [
+      { id: 'menue', name: 'Menü', uses: 1, pages: ['start'], elements: ['kopf'] },
+      { id: 'karte', name: 'Karte', uses: 4, pages: ['start'], elements: ['liste'] },
+      { id: 'marke', name: 'Marke', uses: 1, pages: ['start'], elements: [] },
+    ],
+  };
+  const [, , pages] = explorerOf('startseite', {
+    page: composed,
+    pages: [{ id: 'start', name: 'Startseite', page: composed }],
+  });
+  const start = pages.nodes[0];
+
+  assert.deepEqual(
+    start.elements.map(({ name, children }) => [name, children?.map(({ name, note }) => [name, note])]),
+    [
+      ['Kopf', [['Menü', '1×']]],
+      ['Liste', undefined],
+    ],
+  );
+  assert.deepEqual(
+    start.components.map(({ name }) => name),
+    ['Karte', 'Marke'],
+  );
+});

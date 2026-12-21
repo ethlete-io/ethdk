@@ -81,6 +81,7 @@ import {
   elementsNodeValueOf,
   ELEMENTS_VALUE_PREFIX,
   ExplorerNode,
+  ExplorerSection,
   START_PAGE_ID,
 } from './explorer-tree';
 import {
@@ -875,8 +876,14 @@ export class StudioShellComponent {
           sections.map((section): TreeNode<string> => ({
             value: sectionNodeValueOf(item.pageId, section.id),
             label: section.name,
-            isLeaf: true,
+            isLeaf: !section.children?.length,
             disabled: section.state === 'open',
+          }));
+        const componentRowsOf = (item: ExplorerNode, components: ExplorerSection[] = []) =>
+          components.map((component): TreeNode<string> => ({
+            value: componentNodeValueOf(item.pageId, component.id),
+            label: component.name,
+            isLeaf: true,
           }));
         const children: Record<string, TreeNode<string>[]> = Object.fromEntries(
           group.nodes.flatMap((item) =>
@@ -885,15 +892,14 @@ export class StudioShellComponent {
                   [nodeValueOf(item), [{ value: elementsNodeValueOf(item.pageId), label: 'Bausteine', isLeaf: false }]],
                   [
                     elementsNodeValueOf(item.pageId),
-                    [
-                      ...sectionRowsOf(item, item.elements),
-                      ...(item.components ?? []).map((component): TreeNode<string> => ({
-                        value: componentNodeValueOf(item.pageId, component.id),
-                        label: component.name,
-                        isLeaf: true,
-                      })),
-                    ],
+                    [...sectionRowsOf(item, item.elements), ...componentRowsOf(item, item.components)],
                   ],
+                  ...item.elements
+                    .filter((element) => element.children?.length)
+                    .map((element): [string, TreeNode<string>[]] => [
+                      sectionNodeValueOf(item.pageId, element.id),
+                      componentRowsOf(item, element.children),
+                    ]),
                 ]
               : [[nodeValueOf(item), sectionRowsOf(item, item.sections)]],
           ),
@@ -926,7 +932,13 @@ export class StudioShellComponent {
           value,
           expanded: group.nodes.flatMap((item) =>
             item.elements.length
-              ? [nodeValueOf(item), elementsNodeValueOf(item.pageId)]
+              ? [
+                  nodeValueOf(item),
+                  elementsNodeValueOf(item.pageId),
+                  ...item.elements
+                    .filter((element) => element.children?.length)
+                    .map((element) => sectionNodeValueOf(item.pageId, element.id)),
+                ]
               : item.sections.length
                 ? [nodeValueOf(item)]
                 : [],
@@ -1622,7 +1634,9 @@ export class StudioShellComponent {
     for (const node of this.explorer().flatMap((group) => group.nodes)) {
       const row =
         node.elements.find((element) => sectionNodeValueOf(node.pageId, element.id) === value) ??
-        node.components?.find((component) => componentNodeValueOf(node.pageId, component.id) === value);
+        [...(node.components ?? []), ...node.elements.flatMap((element) => element.children ?? [])].find(
+          (component) => componentNodeValueOf(node.pageId, component.id) === value,
+        );
       if (row) return row;
     }
 

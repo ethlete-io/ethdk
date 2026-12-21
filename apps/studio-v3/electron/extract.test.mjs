@@ -135,3 +135,27 @@ test('a split may lift a section area once and nest uses through a slot, never a
   ]);
   assert.match(componentFindingsOf({ groups: shelfGroups, ...linked }).join('\n'), /navi ist zu klein/u);
 });
+
+test('a split names two components of one build and a component the page never uses', () => {
+  const twin = { ...card, id: 'kachel', html: cardHtml };
+  const element = sectionHtml
+    .replace(
+      /<li class="c-card"><img src="a.webp".*?<\/li>/u,
+      '<studio-use part="karte" bild="a.webp" titel="A"></studio-use>',
+    )
+    .replace(
+      /<li class="c-card"><img src="b.webp".*?<\/li>/u,
+      '<studio-use part="kachel" bild="b.webp" titel="B" neu="neu"></studio-use>',
+    );
+
+  assert.match(
+    componentFindingsOf({ groups: shelfGroups, ...partsOf(element, [{ ...card, html: cardHtml }, twin]) }).join('\n'),
+    /karte und kachel haben denselben Aufbau/u,
+  );
+
+  const unused = element.replace('part="kachel"', 'part="karte"');
+  assert.match(
+    componentFindingsOf({ groups: shelfGroups, ...partsOf(unused, [{ ...card, html: cardHtml }, twin]) }).join('\n'),
+    /kachel wird auf der Seite nirgends verwendet/u,
+  );
+});

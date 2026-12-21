@@ -209,7 +209,7 @@ const COMPONENT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
 const placeKeyOf = (section, path) => `${section}|${path.join('.')}`;
 
-/** What keeps the staged components of a split page from standing in for its repeated structures `groups`: unknown or badly declared props, a use of an unknown component or prop, a repeated place that is no component use, a use where Studio found no repetition that is no single area of a section or is too small, two components of the same build. Empty when they fit. */
+/** What keeps the staged components of a split page from standing in for its repeated structures `groups`: unknown or badly declared props, a use of an unknown component or prop, a repeated place that is no component use, a use where Studio found no repetition that is no single area of a section or is too small, a component the page never uses, two components of the same build. Empty when they fit. */
 export function componentFindingsOf({ groups, shell, elements, components }) {
   const lines = [];
   const elementIds = new Set(elements.map(({ id }) => id));
@@ -297,6 +297,7 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
       );
     }
   }
+  for (const { id } of components) if (!countOf(id)) lines.push(`${id} wird auf der Seite nirgends verwendet`);
   const firsts = components.map(({ id }) => roots.find((root) => root.getAttribute(USE_MARK) === id)).filter(Boolean);
   for (const [index, first] of firsts.entries()) {
     for (const other of firsts.slice(index + 1)) {
