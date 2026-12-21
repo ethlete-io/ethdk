@@ -28,11 +28,21 @@ export function canvasPageOf(html, shellOrigin) {
   );
 }
 
-/** Whether a window or frame may navigate to `url`: only the shell origin and the canvas origin. */
-export function navigationAllowed(url, shellOrigin) {
-  const destination = new URL(url);
+export const SHELL_ENTRY_ARGUMENT = '--studio-shell-entry=';
 
-  return destination.origin === shellOrigin || isCanvas(destination);
+/**
+ * Whether a navigation may go on. The main frame only reloads the shell entry, and only when the shell itself asks;
+ * a subframe stays on the shell origin and the canvas origin.
+ */
+export function navigationAllowed({ url, isMainFrame, byShell }, shellEntry) {
+  const destination = new URL(url);
+  if (isMainFrame) {
+    destination.hash = '';
+
+    return byShell && destination.href === shellEntry;
+  }
+
+  return destination.origin === new URL(shellEntry).origin || isCanvas(destination);
 }
 
 /** Must run before the app is ready: Chromium reads the scheme privileges once at startup. */

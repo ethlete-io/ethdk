@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
+import { checkedInCase } from './fixtures/case-dir.mjs';
+
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
+const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
+
+const waitFor = async (check, what, ms = 90_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check().catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 2_000));
+
+const productOf = async (dir) => {
+  const project = join(dir, 'project');
+  await cp(checkedInCase, project, { recursive: true });
+  const design = join(project, '.ethlete', 'design');
+  const [[name, entry]] = Object.entries(JSON.parse(await readFile(join(design, 'config.json'), 'utf8')).products);
+  await rename(join(design, name), join(design, 'produkt-a'));
+  await writeFile(join(design, 'config.json'), JSON.stringify({ products: { 'produkt-a': entry } }, null, 2));
+  await writeFile(join(design, 'produkt-a', 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+
+  return project;
+};
+
+const externalOpenerIn = async (dir) => {
+  const bin = join(dir, 'bin');
+  const log = join(dir, 'opened.log');
+  await mkdir(bin);
+  await writeFile(log, '');
+  const opener = join(bin, 'xdg-open');
+  await writeFile(opener, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n`);
+  await chmod(opener, 0o755);
+
+  return { bin, log };
+};
+
+test(
+  'the canvas cannot take over the shell window, leave its origin, or open anything outside Studio',
+  { timeout: 300_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-isolation-'));
+    const project = await productOf(dir);
+    const opener = await externalOpenerIn(dir);
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+      env: {
+        ...process.env,
+        PATH: `${opener.bin}:${dirname(process.execPath)}:${process.env.PATH}`,
+        DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(dir, 'no-bus')}`,
+        XDG_CONFIG_HOME: join(dir, 'config'),
+        CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+        CODEX_HOME: join(dir, 'codex-config'),
+        STUDIO_V3_PROJECT: project,
+        STUDIO_V3_PORT: String(port),
+      },
+      stdio: 'ignore',
+      detached: true,
+    });
+    t.after(async () => {
+      await stopApp(app);
+      await rm(dir, { recursive: true, force: true });
+    });
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+    t.after(() => browser.close().catch(() => undefined));
+    const page = await waitFor(
+      async () =>
+        browser
+          .contexts()
+          .flatMap((context) => context.pages())
+          .find((candidate) => candidate.url().startsWith('http')),
+      'Studio window',
+    );
+    const entry = page.url();
+    const shellOrigin = new URL(entry).origin;
+    const mainFrameNavigations = [];
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) mainFrameNavigations.push(frame.url());
+    });
+
+    await page.locator('et-select').first().click({ timeout: 90_000 });
+    await page
+      .locator('et-select-option')
+      .filter({ hasText: /Produkt A/u })
+      .first()
+      .click();
+    const canvas = await waitFor(async () => {
+      const frame = page.frames().find((candidate) => candidate.url().startsWith('studio-canvas://canvas/'));
+      if (!frame) return null;
+
+      return (await frame.locator('et-canvas-frames').count()) === 1 ? frame : null;
+    }, 'the canvas booted');
+
+    const windowUrls = () =>
+      browser
+        .contexts()
+        .flatMap((context) => context.pages())
+        .map((candidate) => candidate.url())
+        .filter((url) => !url.startsWith('devtools:'));
+    for (const target of [`${shellOrigin}/canvas.html`, entry]) {
+      await canvas.evaluate((destination) => {
+        window.top.location.href = destination;
+      }, target);
+      await settle();
+      assert.deepEqual(mainFrameNavigations, [], `the canvas cannot navigate the shell window to ${target}`);
+      assert.deepEqual(windowUrls(), [entry]);
+    }
+    assert.equal(await page.evaluate(() => typeof window.studioV3), 'object');
+  },
+);

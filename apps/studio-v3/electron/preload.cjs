@@ -1,32 +1,38 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('studioV3', {
-  canvasUrl: 'studio-canvas://canvas/canvas.html',
-  project: () => ipcRenderer.invoke('project:get'),
-  openProject: () => ipcRenderer.invoke('project:open'),
-  startChat: (request) => ipcRenderer.invoke('chat:start', request),
-  send: (request) => ipcRenderer.invoke('chat:send', request),
-  answer: (request) => ipcRenderer.invoke('chat:answer', request),
-  agentSettings: (claudeConfigDir) => ipcRenderer.invoke('agent-settings:get', claudeConfigDir),
-  setAgentSettings: (settings) => ipcRenderer.invoke('agent-settings:set', settings),
-  rememberView: (change) => ipcRenderer.invoke('view:remember', change),
-  watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
-  showPage: (request) => ipcRenderer.invoke('page:show', request),
-  adopt: (request) => ipcRenderer.invoke('option:adopt', request),
-  moveSection: (request) => ipcRenderer.invoke('section:move', request),
-  dropSection: (request) => ipcRenderer.invoke('section:drop', request),
-  addComment: (request) => ipcRenderer.invoke('comment:add', request),
-  updateComment: (request) => ipcRenderer.invoke('comment:update', request),
-  deleteComment: (request) => ipcRenderer.invoke('comment:delete', request),
-  setPartReason: (request) => ipcRenderer.invoke('part:reason', request),
-  swapImage: (request) => ipcRenderer.invoke('image:swap', request),
-  setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
-  removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
-  forceBoardStates: () => ipcRenderer.invoke('board:force-states'),
-  releaseBoardStates: () => ipcRenderer.invoke('board:release-states'),
-  onEvent: (listener) => {
-    const handler = (_event, event) => listener(event);
-    ipcRenderer.on('studio:event', handler);
-    return () => ipcRenderer.removeListener('studio:event', handler);
-  },
-});
+const SHELL_ENTRY_ARGUMENT = '--studio-shell-entry=';
+const shellEntry = process.argv.find((argument) => argument.startsWith(SHELL_ENTRY_ARGUMENT));
+const isShellEntry =
+  shellEntry !== undefined && location.href.split('#')[0] === shellEntry.slice(SHELL_ENTRY_ARGUMENT.length);
+
+if (isShellEntry)
+  contextBridge.exposeInMainWorld('studioV3', {
+    canvasUrl: 'studio-canvas://canvas/canvas.html',
+    project: () => ipcRenderer.invoke('project:get'),
+    openProject: () => ipcRenderer.invoke('project:open'),
+    startChat: (request) => ipcRenderer.invoke('chat:start', request),
+    send: (request) => ipcRenderer.invoke('chat:send', request),
+    answer: (request) => ipcRenderer.invoke('chat:answer', request),
+    agentSettings: (claudeConfigDir) => ipcRenderer.invoke('agent-settings:get', claudeConfigDir),
+    setAgentSettings: (settings) => ipcRenderer.invoke('agent-settings:set', settings),
+    rememberView: (change) => ipcRenderer.invoke('view:remember', change),
+    watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
+    showPage: (request) => ipcRenderer.invoke('page:show', request),
+    adopt: (request) => ipcRenderer.invoke('option:adopt', request),
+    moveSection: (request) => ipcRenderer.invoke('section:move', request),
+    dropSection: (request) => ipcRenderer.invoke('section:drop', request),
+    addComment: (request) => ipcRenderer.invoke('comment:add', request),
+    updateComment: (request) => ipcRenderer.invoke('comment:update', request),
+    deleteComment: (request) => ipcRenderer.invoke('comment:delete', request),
+    setPartReason: (request) => ipcRenderer.invoke('part:reason', request),
+    swapImage: (request) => ipcRenderer.invoke('image:swap', request),
+    setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
+    removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
+    forceBoardStates: () => ipcRenderer.invoke('board:force-states'),
+    releaseBoardStates: () => ipcRenderer.invoke('board:release-states'),
+    onEvent: (listener) => {
+      const handler = (_event, event) => listener(event);
+      ipcRenderer.on('studio:event', handler);
+      return () => ipcRenderer.removeListener('studio:event', handler);
+    },
+  });

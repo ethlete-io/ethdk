@@ -6,7 +6,12 @@ import { constants } from 'node:os';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import { handleCanvasProtocol, navigationAllowed, registerCanvasScheme } from './canvas-protocol.mjs';
+import {
+  handleCanvasProtocol,
+  navigationAllowed,
+  registerCanvasScheme,
+  SHELL_ENTRY_ARGUMENT,
+} from './canvas-protocol.mjs';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { roundRenderOf } from './round-render.mjs';
@@ -107,7 +112,13 @@ async function openWindow(url) {
   const studioWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: preloadPath },
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      preload: preloadPath,
+      additionalArguments: [`${SHELL_ENTRY_ARGUMENT}${url}`],
+    },
   });
 
   const roundRender = roundRenderOf({ BrowserWindow, nativeImage, url });
@@ -137,7 +148,8 @@ async function openWindow(url) {
     }
   };
   const guardNavigation = (event) => {
-    if (navigationAllowed(event.url, origin)) return;
+    const byShell = event.initiator === null || event.initiator?.parent === null;
+    if (navigationAllowed({ url: event.url, isMainFrame: event.isMainFrame, byShell }, url)) return;
     event.preventDefault();
     if (event.isMainFrame) openExternal(new URL(event.url));
   };
