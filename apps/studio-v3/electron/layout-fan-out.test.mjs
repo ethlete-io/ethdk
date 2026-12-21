@@ -231,7 +231,10 @@ test(
       await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
       await studio.open('parent-1');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
-      await until(() => roundOneOf(lastStart(studio.events)), 'the round before any variant is done');
+      await until(
+        () => roundOneOf(lastStart(studio.events))?.variants.length === 3,
+        'the round with a placeholder per variant, before any variant is done',
+      );
       assert.equal(studio.published('pille'), false);
       assert.deepEqual(shownOf(lastStart(studio.events)), [
         ['kopfleiste', 'Abendkino', 'placeholder'],

@@ -13,7 +13,7 @@ test('files that start Electron are split from unit files and run with a concurr
   const split = splitSuite(Object.keys(sources), (file) => sources[file]);
   assert.deepEqual(split.electron, ['a.test.mjs', 'b.test.mjs', 'd.test.mjs']);
   assert.deepEqual(split.unit, ['c.test.mjs']);
-  assert.deepEqual(suiteCommands(split), [
+  assert.deepEqual(suiteCommands(split, electronConcurrency(12, undefined)), [
     ['node', '--test', 'c.test.mjs'],
     ['node', '--test', '--test-concurrency=6', 'a.test.mjs', 'b.test.mjs', 'd.test.mjs'],
   ]);
