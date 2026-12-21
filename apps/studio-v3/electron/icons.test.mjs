@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  ADOPTED_SVGS,
   adoptedIconsJsonOf,
   adoptedIconsOf,
+  DRAWN_SET,
+  drawnFolderOf,
+  drawnIconErrorOf,
   ICON_NAMES,
   ICON_SETS,
   iconFileOf,
   iconFilesOf,
   iconRoundOf,
   ICONS_DIR,
+  iconSvgsOf,
   iconsRoundNumberOf,
 } from './icons.mjs';
 import { laterStepOf } from './questions.mjs';
@@ -76,4 +83,81 @@ test('every bundled set holds every icon', () => {
 test('the icons step comes after the spacing step', () => {
   assert.equal(laterStepOf('abstaende', 'icons'), 'icons');
   assert.equal(laterStepOf('icons', 'abstaende'), 'icons');
+});
+
+const DRAWN = (body) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">${body}</svg>`;
+const drawnChoice = { id: 'eigen', set: DRAWN_SET, name: 'Eigene Linie', style: 'Kontur 1,5 px', why: 'Passt.' };
+
+test('a media product finds play, film, series and search in every shipped set', () => {
+  for (const name of ['play', 'film', 'series', 'search']) {
+    assert.ok(ICON_NAMES.includes(name), name);
+    for (const set of ICON_SETS)
+      assert.ok(existsSync(new URL(iconFileOf(set.id, name), ICONS_DIR)), `${set.id}/${name}`);
+  }
+});
+
+test('a round may offer a drawn set beside a shipped set, and it reads back after the adopt', () => {
+  const raw = JSON.parse(fixture);
+  const round = iconRoundOf(JSON.stringify({ ...raw, sets: [raw.sets[0], { ...drawnChoice, recommended: false }] }), 2);
+  const drawn = round.sets.find((choice) => choice.set === DRAWN_SET);
+
+  assert.equal(drawn.name, 'Eigene Linie');
+  assert.notEqual(drawn.svgKey, round.sets[0].svgKey);
+  assert.throws(() => iconRoundOf(JSON.stringify({ ...raw, sets: [raw.sets[0], { ...drawnChoice, name: '' }] }), 2));
+
+  const adopted = adoptedIconsOf(JSON.stringify(adoptedIconsJsonOf(round, drawn, ['play', 'arrow-right'])));
+  assert.equal(adopted.set, DRAWN_SET);
+  assert.equal(adopted.svgKey, ADOPTED_SVGS);
+  assert.deepEqual(adopted.icons, ['play', 'arrow-right']);
+});
+
+test('a drawn icon must paint with currentColor, carry a viewBox and hold only shapes', () => {
+  assert.equal(drawnIconErrorOf(DRAWN('<path d="M5 12h14"/>')), null);
+  for (const set of ICON_SETS) {
+    for (const name of ICON_NAMES)
+      assert.equal(drawnIconErrorOf(readFileSync(new URL(iconFileOf(set.id, name), ICONS_DIR), 'utf8')), null);
+  }
+  assert.match(drawnIconErrorOf(DRAWN('<path fill="#e50914" d="M5 12h14"/>')), /currentColor/);
+  assert.match(drawnIconErrorOf('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1"/></svg>'), /viewBox/);
+  assert.ok(drawnIconErrorOf(DRAWN('<image href="x.png"/>')));
+  assert.ok(drawnIconErrorOf(DRAWN('<path style="fill:red" d="M0 0"/>')));
+  assert.ok(drawnIconErrorOf(DRAWN('<g/>')));
+});
+
+test('the canvas gets a drawn set, the adopted set and an icon a layout variant drew, never a refused file', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'icons-'));
+  try {
+    const raw = JSON.parse(fixture);
+    const round = iconRoundOf(
+      JSON.stringify({ ...raw, sets: [raw.sets[0], { ...drawnChoice, recommended: false }] }),
+      1,
+    );
+    const drawnDir = join(folder, drawnFolderOf(1, 'eigen'));
+    mkdirSync(drawnDir, { recursive: true });
+    for (const name of ['arrow-right', ...round.cardIcons])
+      writeFileSync(join(drawnDir, `${name}.svg`), DRAWN('<path d="M5 12h14"/>'));
+    writeFileSync(join(drawnDir, 'play.svg'), DRAWN('<path fill="red" d="M5 5l14 7-14 7z"/>'));
+    const assets = join(folder, 'assets', 'icons');
+    mkdirSync(assets, { recursive: true });
+    writeFileSync(
+      join(assets, 'arrow-right.svg'),
+      readFileSync(new URL(iconFileOf('lucide', 'arrow-right'), ICONS_DIR)),
+    );
+    writeFileSync(join(assets, 'ticket.svg'), DRAWN('<rect x="3" y="6" width="18" height="12"/>'));
+    const adopted = adoptedIconsOf(JSON.stringify(adoptedIconsJsonOf(round, round.sets[0])));
+    const errors = [];
+
+    const svgs = await iconSvgsOf(folder, [round], adopted, errors);
+
+    const drawn = round.sets[1].svgKey;
+    assert.deepEqual(Object.keys(svgs[drawn]).sort(), ['arrow-right', ...round.cardIcons].sort());
+    assert.ok(svgs[round.sets[0].svgKey]['arrow-right']);
+    assert.ok(svgs[adopted.svgKey].ticket);
+    assert.ok(svgs[adopted.svgKey]['arrow-right']);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /icons-round-1\/eigen\/play\.svg .*currentColor/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

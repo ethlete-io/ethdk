@@ -212,7 +212,7 @@ const canvasOf = (
         options: round.sets.map((choice) => ({
           ...choice,
           ...site,
-          icons: { svgs: chat.iconSvgs[choice.set] ?? {}, cardIcons: round.cardIcons },
+          icons: { svgs: chat.iconSvgs[choice.svgKey] ?? {}, cardIcons: round.cardIcons },
         })),
       })),
       current: icons
@@ -220,7 +220,7 @@ const canvasOf = (
             ...icons,
             recommended: false,
             ...site,
-            icons: { svgs: chat.iconSvgs[icons.set] ?? {}, cardIcons: icons.cardIcons },
+            icons: { svgs: chat.iconSvgs[icons.svgKey] ?? {}, cardIcons: icons.cardIcons },
           }
         : { ...(spacing ?? typography), recommended: false, ...site, icons: null },
       adoptedRound: icons?.round ?? null,
@@ -728,7 +728,7 @@ export class StudioShellComponent {
   protected boardIcons = computed(() => {
     const chat = this.chat();
 
-    return chat?.icons ? { svgs: chat.iconSvgs[chat.icons.set] ?? {}, cardIcons: chat.icons.cardIcons } : null;
+    return chat?.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {}, cardIcons: chat.icons.cardIcons } : null;
   });
   protected boardStyle = computed(() => {
     const chat = this.chat();

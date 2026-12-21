@@ -28,6 +28,18 @@ const ADOPTED_FILES = [
   'foundations/icons/icons.json',
 ];
 const DATA_DIR = 'data';
+const ICONS_ASSETS = 'assets/icons';
+
+const iconNamesIn = (folder) => {
+  try {
+    return readdirSync(join(folder, ICONS_ASSETS))
+      .filter((file) => file.endsWith('.svg'))
+      .map((file) => file.slice(0, -'.svg'.length))
+      .sort();
+  } catch {
+    return [];
+  }
+};
 
 const sessionsPathOf = (folder) => join(folder, 'start', 'agent-sessions.json');
 
@@ -173,6 +185,8 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
     if (text === null) continue;
     facts.push(`- ${file}: ${file === BRIEF_FILE ? briefWithoutPrinciplesOf(text) : compactOf(file, text)}`);
   }
+  const icons = iconNamesIn(folder);
+  if (icons.length) facts.push(`- Icons in ${ICONS_ASSETS}/ (studio-icon names): ${icons.join(', ')}`);
   const principles = principlesFactOf(folder);
   if (principles) facts.push(`- ${principles}`);
   const parts = Object.entries(jsonAt(folder, PARTS_FILE)?.parts ?? {});

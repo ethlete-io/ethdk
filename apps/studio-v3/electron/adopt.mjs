@@ -5,7 +5,7 @@ import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
 import { startPageFilesIn } from './composed-page.mjs';
 import { FONTS_DIR } from './fonts.mjs';
-import { adoptedIconsJsonOf, iconFilesOf, ICONS_DIR } from './icons.mjs';
+import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
 import {
   isPageId,
@@ -380,10 +380,20 @@ async function writeAdopted(folder, state, { step, round, id }) {
     const assets = join(folder, 'assets', 'icons');
     await mkdir(icons, { recursive: true });
     await mkdir(assets, { recursive: true });
-    for (const file of iconFilesOf(choice.set)) {
-      await writeAtomic(join(assets, file.to), await readFile(new URL(file.from, ICONS_DIR)));
+    if (choice.set === DRAWN_SET) {
+      const svgs = Object.entries(state.iconSvgs?.[choice.svgKey] ?? {});
+      if (!svgs.length) throw new Error(`Iconset ${id} aus Runde ${round} hat keine gültigen Icons`);
+      for (const [name, svg] of svgs) await writeAtomic(join(assets, `${name}.svg`), svg);
+    } else {
+      for (const file of iconFilesOf(choice.set)) {
+        await writeAtomic(join(assets, file.to), await readFile(new URL(file.from, ICONS_DIR)));
+      }
     }
-    await writeAtomic(join(icons, 'icons.json'), `${JSON.stringify(adoptedIconsJsonOf(iconRound, choice), null, 2)}\n`);
+    const names = choice.set === DRAWN_SET ? Object.keys(state.iconSvgs[choice.svgKey]) : undefined;
+    await writeAtomic(
+      join(icons, 'icons.json'),
+      `${JSON.stringify(adoptedIconsJsonOf(iconRound, choice, names), null, 2)}\n`,
+    );
     return;
   }
   if (step === 'logo') {

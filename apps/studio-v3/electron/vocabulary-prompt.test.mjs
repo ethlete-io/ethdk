@@ -28,6 +28,8 @@ const NOT_A_PROMPT_LIST = new Set([
   'ICON_SETS',
   'SITE_ICONS',
   'ICONS_DIR',
+  'DRAWN_SET',
+  'ADOPTED_SVGS',
   'PAGE_FILE',
   'PAGE_DIR',
   'CHANGES_FILE',

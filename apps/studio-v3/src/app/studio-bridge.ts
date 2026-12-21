@@ -137,6 +137,7 @@ export type AdoptedScale = SpacingScale & { round: number };
 export type IconChoice = {
   id: string;
   set: string;
+  svgKey: string;
   name: string;
   style: string;
   licence: string;
@@ -150,6 +151,7 @@ export type AdoptedIcons = {
   round: number;
   id: string;
   set: string;
+  svgKey: string;
   name: string;
   style: string;
   licence: string;

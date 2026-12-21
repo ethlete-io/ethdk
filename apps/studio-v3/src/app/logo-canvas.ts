@@ -12,7 +12,7 @@ export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
   palette: chat.colors?.colors ?? null,
   typography: chat.typography,
   spacing: chat.spacing,
-  icons: chat.icons ? { svgs: chat.iconSvgs[chat.icons.set] ?? {}, cardIcons: chat.icons.cardIcons } : null,
+  icons: chat.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {}, cardIcons: chat.icons.cardIcons } : null,
 });
 
 /** The Logo step's canvas: each logo of each round in the navigation of the adopted direction's sample site. */

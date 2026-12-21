@@ -49,7 +49,7 @@ export const VOCABULARY_BLOCKS = {
   'theme-tokens': themeTokensPrompt,
   'markup-elements': elementsPrompt,
   'css-at-rules': () => `Only these at-rules: ${ALLOWED_AT_RULES.map((name) => `\`@${name}\``).join(', ')}.`,
-  'icon-names': () => `- Every set holds these icons: ${names(ICON_NAMES)}.`,
+  'icon-names': () => `- Every shipped set holds these icons: ${names(ICON_NAMES)}.`,
   'page-areas': () => names(PAGE_AREAS),
   'reply-max-length': () => String(REPLY_MAX_LENGTH),
   'data-set-max-rows': () => String(MAX_ROWS),

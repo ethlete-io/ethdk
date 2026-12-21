@@ -98,7 +98,7 @@ ${facts.length ? `What Studio knows of the product (do not read these files agai
 The other variants of this round follow these directions; make your page clearly different from what they would draw:
 ${siblings}
 Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Decide the phone (390 px) explicitly, not as the desktop page squeezed: its navigation (a bottom bar for a few peer destinations, a compact trigger for a longer list), its first screen, and any secondary content to reorder or trim. Read \`assets/images.json\`, \`foundations/\` and \`data/\` as you need them.
-Write the page as described in „Start page“ into exactly two files with Write and Edit: \`${dir}/${variant.id}.html\` and \`${dir}/${variant.id}.css\`. Write no other file; Studio writes \`${dir}/${variant.id}.json\` itself. When both files stand, end the turn with one short sentence.`;
+Write the page as described in „Start page“ into exactly two files with Write and Edit: \`${dir}/${variant.id}.html\` and \`${dir}/${variant.id}.css\`. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When both files stand, end the turn with one short sentence.`;
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };

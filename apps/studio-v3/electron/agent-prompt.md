@@ -391,8 +391,15 @@ three cards.
 ```
 
 - Two to four sets per round, each a different `set`, all fitting the adopted direction; exactly one has
-  `"recommended": true`. The app shows each set under its own name: do not add a name.
-- `set` is one of these icon sets (Studio ships them, they work offline; style, licence):
+  `"recommended": true`. The app shows a shipped set under its own name: do not add a name to it.
+- A set you draw yourself is as good an option as a shipped one; offer one when the direction asks for a line or
+  character no shipped set has. It has `"set": "drawn"`, a short German `name` and `style` (e.g. „Kontur 1,5 px,
+  eckige Enden“), and its icons as files `start/icons-round-<n>/<id>/<icon name>.svg`: at least `arrow-right` and the
+  three `cardIcons`, best every name of the list below, all in one consistent style. Each file is one
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="…">` with shapes only (`path`, `rect`, `circle`, `ellipse`, `line`,
+  `polyline`, `polygon`, `g`); `fill` and `stroke` are only `currentColor` or `none` (the page colours the icon); no
+  `style`, links, images, gradients or text; below 8 kB. Studio leaves out a file that breaks this and tells you why.
+- Any other `set` is one of these icon sets (Studio ships them, they work offline; style, licence):
   - `lucide`: Kontur 2 px, runde Enden; ISC.
   - `phosphor-light`: feine Kontur; MIT.
   - `phosphor-bold`: kräftige Kontur; MIT.
@@ -407,7 +414,7 @@ three cards.
 - A rejection or change wish in the chat in this step answers with a new icon round.
 
 When the person adopts a set, Studio writes it into `foundations/icons/` and the icon files into `assets/icons/`
-itself (do not write there) and sends you "Icons „<name>“ übernommen.". That starts the step Startseite.
+itself (do not write there in this step) and sends you "Icons „<name>“ übernommen.". That starts the step Startseite.
 
 ## Start page
 
@@ -426,7 +433,13 @@ name>"` (e.g. `data-name="Kopfzeile"`): Studio selects, comments and changes the
   exactly one variant `"recommended": true`. In a round Studio draws itself, Studio writes this file.
 
 The adopted foundations are available, not required: `foundations/` holds the colours, fonts, spacing, logo and icons,
-and Studio offers them on the page as `--et-*` CSS variables. Pictures are the product's real files: `assets/images.json`
+and Studio offers them on the page as `--et-*` CSS variables.
+
+Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` in the text colour, sized by its CSS
+(`width`/`height`, default 1.2em). When the page needs an icon the adopted set lacks, draw it yourself as
+`assets/icons/<name>.svg` (a new lowercase name, never overwrite an existing file) in the style of the set's other
+files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. It is stored
+with the set, so later rounds and pages reuse it by name; never put the same icon inline as `<svg>` in the page. Pictures are the product's real files: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`. Never
 invent an image URL or file. The copy is German sample copy for THIS product from the brief: real, short, no
 placeholder text; it states only facts the brief or the answers name.
@@ -490,8 +503,8 @@ Further pages and section rounds write sections as JSON, in this format:
 <!-- block:markup-elements -->
 
 Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
-for an SDK part where one fits (children allowed; your own anatomy in plain markup is fine too), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
-`foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
+for an SDK part where one fits (children allowed; your own anatomy in plain markup is fine too), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name of a file in
+`assets/icons/` (see Icons on a page), `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
 `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
 picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, and
 `<studio-repeat set="<id>">` with `<studio-field name="<feld>">` for a list from a server.
