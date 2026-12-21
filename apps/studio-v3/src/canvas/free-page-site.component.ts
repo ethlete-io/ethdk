@@ -1,12 +1,14 @@
-/* eslint-disable ethlete/no-dom-query -- a free page lives in its own iframe document; no Angular query reaches into it */
+/* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
 import { DOCUMENT } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   signal,
   untracked,
@@ -14,35 +16,63 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { injectRenderer } from '@ethlete/core';
-import { observeBorderBoxes, rectHolds } from '../app/canvas-layout';
-import { siteStyleOf } from '../app/direction-theme';
+import { innermostPartOf, observeBorderBoxes, rectHolds } from '../app/canvas-layout';
+import { fontStackOf, headingFontOf, siteStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
-import { freePageAtViewportOf, freePageDocumentOf, freePageWithAssetUrlsOf } from '../app/free-page';
-import { Direction, Pairing, PaletteColors, SpacingScale, StartPage } from '../app/studio-bridge';
+import { freePageAtViewportOf, freePageCssOf, freePageWithAssetUrlsOf } from '../app/free-page';
+import { FreeNode, freePageNodesOf } from '../app/free-section';
+import { FreeSectionComponent } from '../app/free-section.component';
 import {
-  eventCopyOf,
-  FORWARDED_EVENTS,
-  fontFacesOf,
-  freeSectionIdOf,
-  isMouseEvent,
-  LocalRect,
-} from './free-page-frame';
+  Direction,
+  Pairing,
+  PaletteColors,
+  PartRecord,
+  ProductDataSet,
+  SiteIcons,
+  SpacingScale,
+  StartPage,
+} from '../app/studio-bridge';
+import { freeSectionIdOf, LocalRect } from './free-page-frame';
 
 /** The screen height a free page's `vh` lengths resolve against, per frame device. */
 export const FREE_PAGE_VIEWPORT_H = { desktop: 800, phone: 844 } as const;
 
-/** A free page in a canvas frame: its own sandboxed document, as wide as the frame and as tall as its content, scripts off. */
+const FREE_ROOT_ATTRIBUTE = 'data-free-root';
+const FREE_BODY_ATTRIBUTE = 'data-free-body';
+
+const styleTextOf = (style: Readonly<Record<string, string>>) =>
+  Object.entries(style)
+    .map(([name, value]) => name + ': ' + value + ';')
+    .join(' ');
+
+const attributesOf = (element: Element | null, own: [string, string][]): [string, string][] => [
+  ...[...(element?.attributes ?? [])]
+    .filter(({ name }) => !/^on/iu.test(name) && name !== 'style')
+    .map(({ name, value }): [string, string] => [name, value]),
+  ...own,
+];
+
+let freePages = 0;
+
+/** A free page in a canvas frame, rendered live in the canvas document: its own elements as written, its `studio-part`s as SDK components, scripts off. */
 @Component({
   selector: 'et-free-page-site',
   template: `
-    <iframe
-      #page
+    <et-free-section
       [class.pointer-events-none]="!operating()"
-      class="block w-full border-0"
-      sandbox="allow-same-origin"
-      title="Seite"
+      [nodes]="nodes()"
+      [css]="css()"
+      [sectionScope]="SCOPE"
+      [parts]="parts()"
+      [icons]="icons()"
+      [logoUrl]="logoUrl()"
+      [images]="images()"
+      [dataSets]="dataSets()"
+      [brand]="direction().sample.brand"
+      [headingFont]="headingFont()"
+      [headingWeight]="headingWeight()"
       data-free-page
-    ></iframe>
+    />
     @if (markedRect(); as rect) {
       <div
         [style.left.px]="rect.left"
@@ -54,11 +84,13 @@ export const FREE_PAGE_VIEWPORT_H = { desktop: 800, phone: 844 } as const;
     }
   `,
   encapsulation: ViewEncapsulation.None,
+  imports: [FreeSectionComponent],
   host: { class: 'relative block', '[attr.data-ready]': 'ready() || null' },
 })
 export class FreePageSiteComponent {
   private renderer = injectRenderer();
   private document = inject(DOCUMENT);
+  private injector = inject(Injector);
   private hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
   public page = input.required<StartPage>();
   public direction = input.required<Direction>();
@@ -67,59 +99,120 @@ export class FreePageSiteComponent {
   public spacing = input<SpacingScale | null>(null);
   public marked = input<string | null>(null);
   public assetUrls = input<Readonly<Record<string, string>>>({});
+  public parts = input<readonly PartRecord[]>([]);
+  public icons = input<SiteIcons | null>(null);
+  public logo = input<string | null>(null);
+  public images = input<Readonly<Record<string, string>>>({});
+  public dataSets = input<readonly ProductDataSet[]>([]);
   public device = input<'desktop' | 'phone'>('desktop');
   public width = input.required<number>();
   public operating = input(false);
   public fit = input(false);
 
-  private frame = viewChild.required<ElementRef<HTMLIFrameElement>>('page');
-  private fontFaces = fontFacesOf(this.document);
-  private loaded = signal(0);
+  private section = viewChild.required(FreeSectionComponent);
+  private host = this.hostRef.nativeElement;
+  protected readonly SCOPE = `free-page-${++freePages}`;
   protected ready = signal(false);
+  private layoutCount = signal(0);
   private viewportH = computed(() => (this.fit() ? 0 : FREE_PAGE_VIEWPORT_H[this.device()]));
-  private source = computed(() => {
-    const free = this.page().free ?? { html: '', css: '' };
-    const style = siteStyleOf(this.direction(), {
-      palette: this.palette(),
-      typography: this.typography(),
-      spacing: this.spacing(),
-    });
-
-    return freePageDocumentOf(
-      freePageAtViewportOf(freePageWithAssetUrlsOf(free, this.assetUrls()), {
-        width: this.width(),
-        height: this.viewportH(),
+  private files = computed(() =>
+    freePageAtViewportOf(freePageWithAssetUrlsOf(this.page().free ?? { html: '', css: '' }, this.assetUrls()), {
+      width: this.width(),
+      height: this.viewportH(),
+    }),
+  );
+  protected css = computed(() =>
+    freePageCssOf(this.files().css, {
+      scope: `[data-studio-section=${JSON.stringify(this.SCOPE)}]`,
+      suffix: this.SCOPE,
+    }),
+  );
+  protected nodes = computed((): FreeNode[] => {
+    const doc = new DOMParser().parseFromString(this.files().html, 'text/html');
+    const style = `${styleTextOf(
+      siteStyleOf(this.direction(), {
+        palette: this.palette(),
+        typography: this.typography(),
+        spacing: this.spacing(),
       }),
-      { rootStyle: style, fontFaces: this.fontFaces },
-    );
+    )} min-height: ${this.viewportH()}px;`;
+
+    return [
+      {
+        kind: 'raw',
+        tag: 'div',
+        namespace: null,
+        attributes: attributesOf(doc.documentElement, [
+          [FREE_ROOT_ATTRIBUTE, ''],
+          ['style', style],
+        ]),
+        children: [
+          {
+            kind: 'raw',
+            tag: 'div',
+            namespace: null,
+            attributes: attributesOf(doc.body, [[FREE_BODY_ATTRIBUTE, '']]),
+            children: freePageNodesOf(doc.body),
+          },
+        ],
+      },
+    ];
   });
+  protected logoUrl = computed(() => {
+    const svg = this.logo();
+
+    return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
+  });
+  protected headingFont = computed(() => {
+    const heading = this.typography()?.heading;
+
+    return heading ? fontStackOf(heading) : headingFontOf(this.direction());
+  });
+  protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
   protected markedRect = computed((): LocalRect | null => {
-    this.loaded();
+    this.layoutCount();
     const id = this.marked();
     const element = id ? this.sectionElementsOf().find((section) => freeSectionIdOf(section) === id) : null;
     if (!element) return null;
-    const { left, top, width, height } = element.getBoundingClientRect();
+    const { scale, rect: origin } = this.placement();
+    if (!scale) return null;
+    const rect = element.getBoundingClientRect();
 
-    return { left, top, width, height };
+    return {
+      left: (rect.left - origin.left) / scale,
+      top: (rect.top - origin.top) / scale,
+      width: rect.width / scale,
+      height: rect.height / scale,
+    };
   });
 
   public constructor() {
-    const host = this.hostRef.nativeElement;
-    let stopWatching = () => undefined as void;
-    inject(DestroyRef).onDestroy(() => stopWatching());
+    const stopObserving = observeBorderBoxes([this.host], () => this.layoutCount.update((count) => count + 1));
+    const unlisten = [
+      this.renderer.listen(this.host, 'click', (event) => {
+        const target = event.target as Partial<Element> | null;
+        if (target?.closest?.('a[href], form')) event.preventDefault();
+      }),
+      this.renderer.listen(this.host, 'submit', (event) => event.preventDefault()),
+    ];
+    inject(DestroyRef).onDestroy(() => {
+      stopObserving();
+      for (const stop of unlisten) stop();
+    });
 
     effect(() => {
-      const source = this.source();
-      const frame = this.frame().nativeElement;
+      this.nodes();
+      this.css();
       untracked(() => {
-        stopWatching();
         this.ready.set(false);
-        this.renderer.setStyle(frame, { height: `${this.viewportH()}px` });
-        const unlisten = this.renderer.listen(frame, 'load', () => {
-          unlisten();
-          stopWatching = this.watch(frame, host);
-        });
-        this.renderer.setProperty(frame, 'srcdoc', source);
+        afterNextRender(
+          {
+            read: () => {
+              void this.document.fonts.ready.then(() => this.ready.set(true));
+            },
+          },
+          { injector: this.injector },
+        );
       });
     });
   }
@@ -134,107 +227,51 @@ export class FreePageSiteComponent {
 
   /** The id of the page section under a canvas point: the outermost `data-section` there. */
   public sectionIdAt(point: { x: number; y: number }) {
-    const { scale, rect } = this.placement();
-    const doc = this.frame().nativeElement.contentDocument;
-    if (!doc || !scale) return null;
     const ids = new Set(this.page().sections.map(({ id }) => id));
-    const local = { x: (point.x - rect.left) / scale, y: (point.y - rect.top) / scale };
-    for (let at = doc.elementFromPoint(local.x, local.y); at; at = at.parentElement) {
-      const id = freeSectionIdOf(at);
-      if (id && ids.has(id)) return id;
-    }
-    const hit = this.sectionElementsOf().find((element) => rectHolds(element.getBoundingClientRect(), local));
+    const hit = [...this.host.querySelectorAll<HTMLElement>('[data-section]')].find(
+      (element) => ids.has(freeSectionIdOf(element) ?? '') && rectHolds(element.getBoundingClientRect(), point),
+    );
 
     return hit ? freeSectionIdOf(hit) : null;
   }
 
-  public partIdAt(): string | null {
-    return null;
+  /** The part under a canvas point, the innermost one: a button in a card beats the card. */
+  public partIdAt(point: { x: number; y: number }) {
+    return innermostPartOf(
+      this.section()
+        .partHosts()
+        .map((part) => ({ partId: part.partId(), rect: part.rect() })),
+      point,
+    );
   }
 
   public sectionRectOf(id: string) {
     return this.sectionElementsOf()
       .filter((element) => freeSectionIdOf(element) === id)
-      .map((element) => this.canvasRectOf(element.getBoundingClientRect()));
+      .map((element) => element.getBoundingClientRect());
   }
 
   public sectionTopsOf() {
     return Object.fromEntries(
       this.sectionElementsOf().map((element): [string, number] => [
         freeSectionIdOf(element) ?? '',
-        this.canvasRectOf(element.getBoundingClientRect()).top,
+        element.getBoundingClientRect().top,
       ]),
     );
   }
 
   /** The top-level sections of the page, in document order: the `data-section` elements no other one holds. */
   public sectionElementsOf(): HTMLElement[] {
-    const doc = this.frame().nativeElement.contentDocument;
-    if (!doc) return [];
     const ids = new Set(this.page().sections.map(({ id }) => id));
 
-    return [...doc.querySelectorAll<HTMLElement>('[data-section]')].filter(
+    return [...this.host.querySelectorAll<HTMLElement>('[data-section]')].filter(
       (element) => ids.has(freeSectionIdOf(element) ?? '') && !element.parentElement?.closest('[data-section]'),
     );
   }
 
   private placement() {
-    const frame = this.frame().nativeElement;
-    const rect = frame.getBoundingClientRect();
+    const rect = this.host.getBoundingClientRect();
 
-    return { rect, scale: frame.offsetWidth ? rect.width / frame.offsetWidth : 0 };
-  }
-
-  private canvasRectOf(local: { left: number; right: number; top: number; bottom: number }) {
-    const { rect, scale } = this.placement();
-
-    return {
-      left: rect.left + local.left * scale,
-      right: rect.left + local.right * scale,
-      top: rect.top + local.top * scale,
-      bottom: rect.top + local.bottom * scale,
-    };
-  }
-
-  private watch(frame: HTMLIFrameElement, host: HTMLElement) {
-    const doc = frame.contentDocument;
-    const win = frame.contentWindow;
-    if (!doc || !win) return () => undefined;
-    const fit = () => {
-      const height = Math.max(this.viewportH(), doc.documentElement.scrollHeight);
-      if (frame.offsetHeight !== height) this.renderer.setStyle(frame, { height: `${height}px` });
-      this.loaded.update((count) => count + 1);
-    };
-    const stopObserving = observeBorderBoxes([doc.documentElement, doc.body].filter(Boolean), fit);
-    const unlisten = [
-      this.renderer.listen(doc, 'load', fit),
-      this.renderer.listen(doc, 'click', (event) => {
-        const target = event.target as Partial<Element> | null;
-        if (target?.closest?.('a[href], form')) event.preventDefault();
-      }),
-      ...FORWARDED_EVENTS.map((type) => this.renderer.listen(doc, type, (event) => this.forward(event, host))),
-    ];
-    fit();
-    void doc.fonts.ready.then(() => {
-      fit();
-      this.ready.set(true);
-    });
-
-    return () => {
-      stopObserving();
-      for (const stop of unlisten) stop();
-    };
-  }
-
-  private forward(event: Event, host: HTMLElement) {
-    if (event.type === 'keydown' && (event as KeyboardEvent).key !== 'Escape') return;
-    const { rect, scale } = this.placement();
-    const point = isMouseEvent(event)
-      ? { x: rect.left + event.clientX * scale, y: rect.top + event.clientY * scale }
-      : { x: 0, y: 0 };
-    const copy = eventCopyOf(event, point);
-    if (!copy) return;
-    host.dispatchEvent(copy);
-    if (copy.defaultPrevented) event.preventDefault();
+    return { rect, scale: this.host.offsetWidth ? rect.width / this.host.offsetWidth : 0 };
   }
 }

@@ -17,11 +17,13 @@ import { maskOf } from './direction-site.component';
 import {
   aspectRatioOf,
   FreeNode,
+  FreeTag,
   partStyleOf,
   placeholderStyleOf,
   withDataRowsOf,
   withPartIconsOf,
 } from './free-section';
+import { FreeElementDirective } from './free-element.directive';
 import { PartHostDirective } from './part-host.directive';
 import { PlaceholderLabelDirective } from './placeholder-label.directive';
 import { placeholderSrcOf } from './picture-placeholder';
@@ -64,6 +66,17 @@ export const trackItemsOf = (children: readonly FreeNode[]): FreeNode[] =>
 
     return [child];
   });
+
+const roleOf = (node: FreeNode) => {
+  if (node.kind === 'element' && node.role) return { ...node, role: node.role };
+  if (node.kind !== 'raw') return null;
+  const attribute = (name: string) => node.attributes.find(([key]) => key === name)?.[1];
+  const role = attribute('studio-role');
+
+  return role
+    ? { role, tag: node.tag as FreeTag, className: attribute('class') ?? '', label: attribute('aria-label') ?? '' }
+    : null;
+};
 
 /** The SDK host a `studio-part` ref renders as: the registry row of the part's kind with its inputs, the fallback family for a part the product does not know. */
 export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart => {
@@ -213,6 +226,13 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               }
               <!-- /sdk-part-hosts -->
             }
+          }
+          @case ('raw') {
+            <ng-container *etFreeElement="node">
+              <ng-container
+                *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+              />
+            </ng-container>
           }
           @case ('logo') {
             <studio-logo [class]="node.className" class="inline-flex h-10 items-center">
@@ -523,7 +543,14 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
     <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: shownNodes(), injector: null }" />
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [SDK_PART_IMPORTS, PICTURE_IMPORTS, NgTemplateOutlet, PartHostDirective, PlaceholderLabelDirective],
+  imports: [
+    SDK_PART_IMPORTS,
+    PICTURE_IMPORTS,
+    NgTemplateOutlet,
+    FreeElementDirective,
+    PartHostDirective,
+    PlaceholderLabelDirective,
+  ],
   host: { class: 'block @container', '[attr.data-studio-section]': 'sectionScope()' },
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
@@ -563,16 +590,17 @@ export class FreeSectionComponent {
       const inside =
         node.kind === 'part' ? (record && block ? { kind: record.kind, block, direct: true } : undefined) : headless;
       const childScope = inside && node.kind !== 'part' ? { ...inside, direct: false } : inside;
-      const role = node.kind === 'element' && node.role && headless ? headless.block.roles[node.role] : undefined;
+      const own = roleOf(node);
+      const role = own && headless ? headless.block.roles[own.role] : undefined;
       const placed = role && (role.place === 'anywhere' || headless?.direct);
       const children = node.children.map((child) => withSlides(child, childScope));
-      if (node.kind === 'element' && role && placed && headless) {
+      if (own && role && placed && headless) {
         return {
           kind: 'role',
-          roleKey: `${headless.kind}.${node.role}`,
-          tag: node.tag,
-          className: node.className,
-          label: node.label,
+          roleKey: `${headless.kind}.${own.role}`,
+          tag: own.tag,
+          className: own.className,
+          label: own.label,
           children: role.each ? trackItemsOf(children) : children,
         };
       }

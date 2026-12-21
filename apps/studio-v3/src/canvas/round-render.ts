@@ -130,12 +130,8 @@ const snippetOf = (text: string | null | undefined) => {
 
 /** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content. */
 const siteOf = (box: HTMLElement) => {
-  const doc = box.querySelector<HTMLIFrameElement>('iframe[data-free-page]')?.contentDocument;
-  if (doc?.body) {
-    const width = doc.documentElement.clientWidth;
-
-    return { site: doc.body, free: true, frame: { left: 0, top: 0, right: width, width } };
-  }
+  const body = box.querySelector('[data-free-page] [data-free-body]');
+  if (body) return { site: body, free: true, frame: box.getBoundingClientRect() };
   const site = box.querySelector('et-page-site');
 
   return site ? { site, free: false, frame: box.getBoundingClientRect() } : null;
@@ -339,17 +335,10 @@ const freePagesReady = (win: Window) => {
   });
 };
 
-const imagesOf = (doc: Document) => [
-  ...doc.images,
-  ...[...doc.querySelectorAll<HTMLIFrameElement>('iframe[data-free-page]')].flatMap((frame) => [
-    ...(frame.contentDocument?.images ?? []),
-  ]),
-];
-
 const settled = (win: Window) =>
   freePagesReady(win)
     .then(() => win.document.fonts.ready)
-    .then(() => Promise.all(imagesOf(win.document).map((image) => imageLoaded(win, image))))
+    .then(() => Promise.all([...win.document.images].map((image) => imageLoaded(win, image))))
     .then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)));
 
 const framesOf = (input: RoundRenderInput, heights: Readonly<Record<string, number>>): CanvasFrame[] => {

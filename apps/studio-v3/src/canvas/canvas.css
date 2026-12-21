@@ -36,3 +36,33 @@ body {
 [data-frame-box]:not([data-operating]) * {
   cursor: inherit;
 }
+
+[data-frame-box] et-free-section[data-free-page] {
+  container: studio-free-page / inline-size;
+}
+
+[data-free-root] {
+  all: initial;
+  display: flex;
+  flex-direction: column;
+  font-size: 10px;
+  contain: layout;
+  overflow: clip;
+  background-color: Canvas;
+  color: CanvasText;
+}
+
+div:where([data-free-body]) {
+  all: initial;
+  display: block;
+  flex: 1 0 auto;
+}
+
+/* Undoes Tailwind's preflight on a free page's own elements: the page is written against browser defaults. */
+@layer base {
+  [data-free-body] *:not([data-part-id], [data-part-id] *),
+  [data-free-body] *:not([data-part-id], [data-part-id] *)::before,
+  [data-free-body] *:not([data-part-id], [data-part-id] *)::after {
+    all: revert-layer;
+  }
+}
