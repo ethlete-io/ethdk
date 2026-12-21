@@ -17,15 +17,7 @@ import {
   USE_MARK,
 } from './composed-page.mjs';
 import { freeAssetUrlsOf, IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, roundImagesOf } from './images.mjs';
-import {
-  adoptedIconsOf,
-  iconFileOf,
-  iconRoundOf,
-  ICON_NAMES,
-  ICONS_DIR,
-  iconsRoundNumberOf,
-  SITE_ICONS,
-} from './icons.mjs';
+import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
 import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
   currentPageMarkedIn,
@@ -38,7 +30,6 @@ import {
   roundFileIdOf,
   nextShownPageIdOf,
   pageFilesOf,
-  pageIconsOf,
   pageIdsOf,
   pageOf,
   pageInFrameOf,
@@ -125,23 +116,6 @@ export const spacingFolderOf = (folder) => join(folder, 'foundations', 'spacing'
 export const iconsFolderOf = (folder) => join(folder, 'foundations', 'icons');
 export const logoFolderOf = (folder) => join(folder, 'foundations', 'logo');
 const LOGO_HEADING = { weight: 700 };
-
-async function iconSvgsOf(iconRounds, icons, pages) {
-  const pageIcons = pages.flatMap((page) => pageIconsOf(page)).filter((name) => ICON_NAMES.includes(name));
-  const uses = [
-    ...iconRounds.flatMap((round) => round.sets.map((choice) => [choice.set, round.cardIcons])),
-    ...(icons ? [[icons.set, [...icons.cardIcons, ...pageIcons]]] : []),
-  ];
-  const svgs = {};
-  for (const [set, cardIcons] of uses) {
-    svgs[set] ??= {};
-    for (const name of [...SITE_ICONS, ...cardIcons]) {
-      svgs[set][name] ??= await readFile(new URL(iconFileOf(set, name), ICONS_DIR), 'utf8');
-    }
-  }
-
-  return svgs;
-}
 
 export async function productsOf(project) {
   const root = designRootOf(project);
@@ -547,12 +521,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     typography,
     spacing,
     icons,
-    iconSvgs: await iconSvgsOf(iconRounds, icons, [
-      ...pages.map((candidate) => candidate.page),
-      ...(pendingShown ? pendingShown.rounds : startRounds).flatMap((round) =>
-        round.variants.map((variant) => variant.page),
-      ),
-    ]),
+    iconSvgs: await iconSvgsOf(folder, iconRounds, icons, errors),
     logo,
     logoSvgs,
     page,

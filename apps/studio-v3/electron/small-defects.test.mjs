@@ -1,9 +1,10 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { ICONS_DIR, iconFilesOf } from './icons.mjs';
 import { startStateOf } from './product-state.mjs';
 import { freeRoundFixture } from './fixtures/layout-round.mjs';
 
@@ -16,8 +17,12 @@ test('a layout round of free pages before any pick shows and keeps the adopted c
     await writeFile(join(folder, 'product.json'), JSON.stringify({ name: 'Tomflix' }));
     await writeFile(
       join(folder, 'foundations', 'icons', 'icons.json'),
-      JSON.stringify({ round: 1, id: 'a', set: 'phosphor-light', cardIcons: ['leaf', 'heart', 'shield'] }),
+      JSON.stringify({ round: 1, id: 'phosphor-light', set: 'phosphor-light', cardIcons: ['leaf', 'heart', 'shield'] }),
     );
+    await mkdir(join(folder, 'assets', 'icons'), { recursive: true });
+    for (const { from, to } of iconFilesOf('phosphor-light')) {
+      await copyFile(new URL(from, ICONS_DIR), join(folder, 'assets', 'icons', to));
+    }
     await mkdir(join(folder, 'pages', 'start', 'layouts-round-1'));
     for (const { id, text, html, css } of freeRoundFixture('tomflix-free-round')) {
       const file = (ext) => join(folder, 'pages', 'start', 'layouts-round-1', `${id}.${ext}`);
