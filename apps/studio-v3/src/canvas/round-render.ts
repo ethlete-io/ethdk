@@ -136,7 +136,9 @@ const snippetOf = (text: string | null | undefined) => {
 
 /** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content. */
 const siteOf = (box: HTMLElement) => {
-  const body = box.querySelector('[data-free-page] [data-free-body]');
+  const body = box.querySelector(
+    '[data-free-page] [data-free-body], [data-design-host][data-free-root] > [data-free-body]',
+  );
   if (body) return { site: body, free: true, frame: box.getBoundingClientRect() };
   const site = box.querySelector('et-page-site');
 
@@ -426,7 +428,9 @@ const freePagesReady = (win: Window) => {
 
   return new Promise<void>((resolve) => {
     const check = () => {
-      const waiting = win.document.querySelector('et-free-page-site:not([data-ready])');
+      const waiting = win.document.querySelector(
+        'et-free-page-site:not([data-ready]), et-design-component-site:not([data-ready])',
+      );
       if (!waiting || Date.now() > end) resolve();
       else win.setTimeout(check, 30);
     };

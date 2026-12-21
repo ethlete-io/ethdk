@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const shot = process.env['STUDIO_V3_DESIGN_COMPONENT_SHOT'];
 const port = await appPort('STUDIO_V3_PORT');
@@ -588,6 +589,34 @@ test(
     await waitFor(
       async () => (await text('r1:variante-a:desktop', '.etikett').catch(() => '')).trim() === 'Etikett 9',
       'a reopened round imports the current module',
+    );
+
+    await writeFile(
+      freeHtml,
+      (await readFile(freeHtml, 'utf8')).replace(
+        '</section>',
+        '<img class="kaputt" src="assets/fehlt.png" alt="" /><div class="breit" style="width: 2000px">breit</div></section>',
+      ),
+    );
+    await waitFor(
+      async () => (await root.locator(`${host('r1:variante-c:phone')} img.kaputt`).count()) === 1,
+      'the broken image lands',
+      30_000,
+    );
+    const state = await startStateOf(dirname(dirname(dirname(roundDir))), { pageId: 'start' });
+    const rendered = await root.evaluate((input) => window.studioRoundRender.render(input), {
+      state,
+      round: 1,
+      variantId: 'variante-c',
+    });
+    const kinds = rendered.findings.map(({ kind, element }) => `${kind} ${element}`);
+    assert.ok(
+      kinds.some((line) => /^broken-image img\.kaputt/u.test(line)),
+      `the round check finds the broken image on a scaffolded free variant: ${JSON.stringify(kinds)}`,
+    );
+    assert.ok(
+      kinds.some((line) => /^overflow div\.breit/u.test(line)),
+      `the round check finds the overflow on a scaffolded free variant: ${JSON.stringify(kinds)}`,
     );
   },
 );
