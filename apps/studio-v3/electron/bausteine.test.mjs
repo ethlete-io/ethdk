@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { withoutDesignReloads } from '../design-components.vite.mts';
 import { designSourceRefusalOf } from '../design-source-fence.mts';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -55,4 +56,30 @@ test('a missing Baustein, a wrong tag and a Baustein in itself are refused with 
     const { component } = await splitOf(t, files);
     assert.match((await component())?.error ?? '', expected);
   }
+});
+
+test('a failed template update of a Baustein names the page that imports it, so its frames mount again', () => {
+  const listeners = {};
+  const sent = [];
+  const page = { file: '/p/.ethlete/design/x/pages/start/page.component.ts', importers: new Set() };
+  const file = '/p/.ethlete/design/x/components/karte/karte.component.ts';
+  const module = { file, importers: new Set([page]) };
+  const angular = {
+    name: 'angular',
+    handleHotUpdate: () => undefined,
+    configureServer: (server) => server.ws.on('angular:invalidate', () => undefined),
+  };
+  withoutDesignReloads([angular]);
+  angular.configureServer({
+    config: { logger: { warn: () => undefined } },
+    ws: { on: (event, listener) => (listeners[event] = listener) },
+    environments: {
+      client: {
+        moduleGraph: { getModulesByFile: () => new Set([module]), invalidateModule: () => undefined },
+        hot: { send: (message) => sent.push(message) },
+      },
+    },
+  });
+  listeners['angular:invalidate']({ id: encodeURIComponent(`${file}@Karte`) });
+  assert.deepEqual(sent[0].data.importers, [page.file]);
 });

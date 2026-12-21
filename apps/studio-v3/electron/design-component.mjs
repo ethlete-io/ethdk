@@ -121,7 +121,12 @@ export function templateImportsOf(html, file = TEMPLATE, { kindOf = null, bauste
     ...[...elements].sort(),
   ];
 
-  return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioImports, used: [...used] };
+  return {
+    imports: [...groups].sort(),
+    unknownElements: [...unknown].sort(),
+    studioImports,
+    ...(bausteine.length ? { used: [...used] } : {}),
+  };
 }
 
 const CLASS_DECLARATION =
@@ -279,7 +284,7 @@ export function scaffoldDesignComponent(
       const next = designSourceOf({
         ...designClassOf(names),
         ...(selector ? { selector } : {}),
-        bausteine: read.used.map((baustein) => ({
+        bausteine: (read.used ?? []).map((baustein) => ({
           className: baustein.className,
           from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
         })),
