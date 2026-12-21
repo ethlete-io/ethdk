@@ -32,12 +32,12 @@ const optionOf = (id) => ({
 
 const TEETIME_MEASURED = { 'page:desktop': 1412, 'page:phone': 2523 };
 
-test('on the TeeTime start page the phone frame is no taller than the desktop frame beside it', () => {
+test('on the TeeTime start page the phone frame is one phone screen high', () => {
   const layout = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
   const [desktop, phone] = layout.frames;
 
   assert.equal(desktop.h, 1412);
-  assert.ok(phone.h <= desktop.h, `phone ${phone.h} is taller than desktop ${desktop.h}`);
+  assert.equal(phone.h, 844);
   assert.equal(layout.bounds.height, desktop.y + desktop.h);
 });
 
@@ -46,14 +46,14 @@ test('the phone frame keeps its measured content height as the room to scroll', 
   const [desktop, phone] = layout.frames;
 
   assert.equal(scrollMaxOf(desktop), 0);
-  assert.equal(scrollMaxOf(phone), 2523 - 1412);
+  assert.equal(scrollMaxOf(phone), 2523 - 844);
 });
 
-test('a phone frame shorter than the desktop keeps its own height and does not scroll', () => {
-  const layout = pageLayoutOf({ option: optionOf('page'), heights: { 'page:desktop': 2000, 'page:phone': 900 } });
+test('a phone frame shorter than a phone screen keeps its own height and does not scroll', () => {
+  const layout = pageLayoutOf({ option: optionOf('page'), heights: { 'page:desktop': 2000, 'page:phone': 600 } });
   const phone = layout.frames[1];
 
-  assert.equal(phone.h, 900);
+  assert.equal(phone.h, 600);
   assert.equal(scrollMaxOf(phone), 0);
 });
 
@@ -77,7 +77,7 @@ const TEST4_LAYOUTS_MEASURED = {
   'r1:zwei-spalten:phone': 5808,
 };
 
-test('on the test-4 start-page layouts every phone frame is at most as tall as its desktop and scrolls the rest', () => {
+test('on the test-4 start-page layouts every phone frame is at most one phone screen high and scrolls the rest', () => {
   const layout = pageVariantsLayoutOf({
     rounds: [
       {
@@ -96,12 +96,13 @@ test('on the test-4 start-page layouts every phone frame is at most as tall as i
   for (const id of ['kinosaal', 'seitenleiste', 'zwei-spalten']) {
     const desktop = frameOf(`r1:${id}:desktop`);
     const phone = frameOf(`r1:${id}:phone`);
-    assert.ok(phone.h <= desktop.h, `${id}: phone ${phone.h} is taller than desktop ${desktop.h}`);
+    assert.ok(phone.h <= 844, `${id}: phone ${phone.h} is taller than a phone screen`);
+    assert.equal(phone.y, desktop.y);
   }
   const phone = frameOf('r1:zwei-spalten:phone');
-  assert.equal(phone.h, 3437);
-  assert.equal(scrollMaxOf(phone), 5808 - 3437);
-  assert.equal(frameOf('r1:kinosaal:phone').h, 2548);
+  assert.equal(phone.h, 844);
+  assert.equal(scrollMaxOf(phone), 5808 - 844);
+  assert.equal(frameOf('r1:kinosaal:phone').h, 844);
 });
 
 test('jumping to a section scrolls the phone frame to it and never past its end', () => {
@@ -111,7 +112,7 @@ test('jumping to a section scrolls the phone frame to it and never past its end'
   assert.equal(scrollToSectionOf(phone, 944), 928);
   assert.equal(scrollToSectionOf(phone, 100), 84);
   assert.equal(scrollToSectionOf(phone, 5), 0);
-  assert.equal(scrollToSectionOf(phone, 2400), 1111);
+  assert.equal(scrollToSectionOf(phone, 2400), 1679);
 });
 
 test('a pin on the scrolled phone frame moves with the content and hides once scrolled out', () => {
@@ -181,7 +182,7 @@ test('a horizontal swipe over a scrollable phone frame pans the canvas and scrol
 });
 
 test('a plain wheel over a phone frame that cannot scroll zooms the canvas', () => {
-  const layout = pageLayoutOf({ option: optionOf('page'), heights: { 'page:desktop': 2000, 'page:phone': 900 } });
+  const layout = pageLayoutOf({ option: optionOf('page'), heights: { 'page:desktop': 2000, 'page:phone': 600 } });
   const phone = layout.frames[1];
   const outcome = wheelOutcomeOf(layout, {
     point: { x: phone.x + 50, y: phone.y + 50 },
@@ -221,7 +222,7 @@ test('a legacy pin with only an absolute y below a shortened page is clamped to 
   const pins = [
     { id: 'k1', step: 'startseite', round: null, option: 'phone', x: 10, y: 5000, text: 'x', sentAt: null },
   ];
-  const shown = pinsOnCanvasOf(layout, { pins, scrolls: { [phone.id]: 1111 } });
+  const shown = pinsOnCanvasOf(layout, { pins, scrolls: { [phone.id]: 1679 } });
 
   assert.deepEqual(
     shown.map((pin) => pin.y),

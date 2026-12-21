@@ -283,6 +283,7 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
 
 export const PAGE_DESKTOP_W = 1280;
 export const PAGE_PHONE_W = 390;
+export const PAGE_PHONE_H = 844;
 const PAGE_PHONE_GAP = 160;
 
 type PairInput = {
@@ -319,7 +320,6 @@ const pairOf = ({
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? FRAME_MIN_H));
-  const desktopH = contentOf('desktop');
 
   return [
     { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, x: left, w: PAGE_DESKTOP_W },
@@ -336,7 +336,7 @@ const pairOf = ({
       targetId,
       x,
       y,
-      h: suffix === 'phone' && shows === 'page' && capPhone ? Math.min(contentH, desktopH) : contentH,
+      h: suffix === 'phone' && shows === 'page' && capPhone ? Math.min(contentH, PAGE_PHONE_H) : contentH,
     });
 
     return {
@@ -442,7 +442,7 @@ export const pageLayoutOf = ({
 const PAGE_PAIR_W = PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W;
 const PAGE_VARIANT_GAP = 400;
 
-/** Lays out rounds of whole-page variants newest first (a phone frame is at most as tall as its desktop frame unless `capPhone` is false), the variants of a round side by side, each as a desktop and a phone frame; older rounds are collapsed unless `expanded`. */
+/** Lays out rounds of whole-page variants newest first (a phone frame is at most one phone screen high unless `capPhone` is false), the variants of a round side by side, each as a desktop and a phone frame; older rounds are collapsed unless `expanded`. */
 export const pageVariantsLayoutOf = ({
   rounds,
   heights = {},

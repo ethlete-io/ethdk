@@ -141,7 +141,7 @@ test(
     console.log(JSON.stringify({ rowLeft, zoom: zoomBefore }));
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1876-mode.png') });
 
-    await page.mouse.dblclick(...Object.values(await centerOf(phone.locator('[data-section-id="hero"]'))));
+    await page.mouse.dblclick(...Object.values(await centerOf(phone)));
     await waitFor(async () => (await phone.getAttribute('data-operating')) !== null, 'mode on the phone frame');
     assert.equal(await desktop.getAttribute('data-operating'), null, 'one frame at a time');
     await page.mouse.wheel(0, 500);
