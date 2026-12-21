@@ -1,5 +1,5 @@
 import { allowDesignRoot } from './design-root.mjs';
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants } from 'node:os';
@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import {
+  blockCanvasEgress,
   canvasRootsOf,
   handleCanvasProtocol,
   navigationAllowed,
@@ -191,6 +192,7 @@ async function start() {
     appRoot: fileURLToPath(new URL('..', import.meta.url)),
     roots: () => canvasRootsOf(workspaceRoot, designRoot),
   });
+  blockCanvasEgress({ session: session.defaultSession, port: new URL(url).port });
   await openWindow(url);
 }
 

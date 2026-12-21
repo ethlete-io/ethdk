@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -64,6 +65,22 @@ const outsideLinkIn = async (dir, project) => {
   await symlink(outside, link);
 
   return `${link}/secret.txt`;
+};
+
+const egressServer = async (t) => {
+  const requests = [];
+  const server = createServer((request, response) => {
+    requests.push(`${request.method} ${request.url} cookie=${request.headers.cookie ?? ''}`);
+    response.end('reached');
+  });
+  server.on('upgrade', (request, socket) => {
+    requests.push(`UPGRADE ${request.url} cookie=${request.headers.cookie ?? ''}`);
+    socket.destroy();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  return { origin: `http://127.0.0.1:${server.address().port}`, requests };
 };
 
 test(
@@ -150,6 +167,66 @@ test(
       'the canvas reaches no dev server path outside its own',
     );
 
+    const egress = await egressServer(t);
+    await page.evaluate(() => {
+      localStorage.setItem('studio-shell-secret', 'shell-storage');
+      document.cookie = 'studio-shell-secret=shell-cookie; path=/';
+    });
+    const canvasSees = await canvas.evaluate(
+      async ({ target, editorUrl }) => {
+        const attempt = (start) => {
+          try {
+            return start();
+          } catch (error) {
+            return error;
+          }
+        };
+        fetch(`${target}/fetch`, { mode: 'no-cors', credentials: 'include' }).catch(() => undefined);
+        attempt(() => new WebSocket(`${target.replace('http', 'ws')}/socket`));
+        const image = new Image();
+        image.src = `${target}/image.png`;
+        document.body.append(image);
+        const styled = document.createElement('div');
+        styled.style.cssText = `width: 4px; height: 4px; background-image: url("${target}/style.png")`;
+        document.body.append(styled);
+        const editorProbe = new Image();
+        editorProbe.src = editorUrl;
+        attempt(() => navigator.sendBeacon(`${target}/beacon`, 'x'));
+        const sandboxed = document.createElement('iframe');
+        sandboxed.setAttribute('sandbox', 'allow-scripts');
+        sandboxed.srcdoc = `<script>fetch('${target}/sandboxed', { mode: 'no-cors' }).catch(() => {});</script>`;
+        document.body.append(sandboxed);
+        attempt(
+          () =>
+            new Worker(
+              URL.createObjectURL(new Blob([`fetch('${target}/worker', { mode: 'no-cors' }).catch(() => {});`])),
+            ),
+        );
+
+        return { storage: localStorage.getItem('studio-shell-secret'), cookie: document.cookie };
+      },
+      {
+        target: egress.origin,
+        editorUrl: `${shellOrigin}/__open-in-editor?file=${encodeURIComponent(join(project, '.ethlete', 'design', 'config.json'))}`,
+      },
+    );
+    await settle();
+    assert.deepEqual(
+      {
+        requests: egress.requests,
+        editor: await readFile(opener.editorLog, 'utf8'),
+        storage: canvasSees.storage,
+        cookie: canvasSees.cookie,
+      },
+      { requests: [], editor: '', storage: null, cookie: '' },
+      'the canvas reaches no other host and not the shell dev server, and sees no shell storage or cookie',
+    );
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem('studio-shell-secret')),
+      'shell-storage',
+      'the shell keeps its own storage',
+    );
+
     const windowUrls = () =>
       browser
         .contexts()
@@ -171,7 +248,11 @@ test(
         .frames()
         .filter((frame) => frame !== page.mainFrame())
         .map((frame) => frame.url())
-        .filter((url) => !['', 'about:blank'].includes(url) && !url.startsWith('studio-canvas://canvas/'));
+        .filter(
+          (url) =>
+            !['', 'about:blank', 'about:srcdoc', 'chrome-error://chromewebdata/'].includes(url) &&
+            !url.startsWith('studio-canvas://canvas/'),
+        );
     await canvas.evaluate(
       (destinations) => {
         for (const destination of destinations) {

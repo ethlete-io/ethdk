@@ -189,14 +189,83 @@ export function registerCanvasScheme(protocol) {
   ]);
 }
 
+const hmrHostOf = (port) => `127.0.0.1:${port}`;
+
+/** The content security policy of every canvas response: only the canvas origin and the HMR socket on `port`. */
+export const canvasPolicyOf = (port) =>
+  [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "media-src 'self' data: blob:",
+    `connect-src 'self' ws://${hmrHostOf(port)}`,
+    "worker-src 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+  ].join('; ');
+
+const LOCAL_SCHEMES = new Set([`${CANVAS_SCHEME}:`, 'data:', 'blob:']);
+
+/**
+ * Whether a request may go on. A request of the canvas reaches only the canvas scheme and the HMR socket on `port`:
+ * its frame or one of the frames around it is on the canvas origin (`frameOrigins`, innermost first), or a frameless
+ * request of a page names the canvas as its referrer. `frameOrigins` is null for a frame disposed before its request
+ * is judged, which counts as the canvas.
+ */
+export function canvasEgressAllowed({ url, frameOrigins, referrer, fromPage }, port) {
+  const fromCanvas =
+    !frameOrigins ||
+    frameOrigins.includes(CANVAS_ORIGIN) ||
+    (!frameOrigins.length && fromPage && (referrer ?? '').startsWith(`${CANVAS_ORIGIN}/`));
+  if (!fromCanvas) return true;
+  const target = new URL(url);
+  if (LOCAL_SCHEMES.has(target.protocol)) return target.protocol !== `${CANVAS_SCHEME}:` || isCanvas(target);
+
+  return target.protocol === 'ws:' && target.host === hmrHostOf(port);
+}
+
+const frameOriginsOf = (frame) => {
+  const origins = [];
+  try {
+    for (let current = frame; current; current = current.parent) origins.push(current.origin);
+  } catch {
+    return null;
+  }
+
+  return origins;
+};
+
+/** Cancels every request of the canvas that leaves the canvas scheme and the HMR socket on `port`. */
+export function blockCanvasEgress({ session, port }) {
+  session.webRequest.onBeforeRequest((details, callback) => {
+    const allowed = canvasEgressAllowed(
+      {
+        url: details.url,
+        frameOrigins: frameOriginsOf(details.frame),
+        referrer: details.referrer,
+        fromPage: details.webContentsId !== undefined,
+      },
+      port,
+    );
+    callback({ cancel: !allowed });
+  });
+
+  return () => session.webRequest.onBeforeRequest(null);
+}
+
 const refused = () => new Response(null, { status: 404 });
 
 /**
- * Serves the canvas origin from the local Vite server on `port`, its page naming `shellOrigin` as its one shell.
+ * Serves the canvas origin from the local Vite server on `port`, its page naming `shellOrigin` as its one shell, every
+ * response under `canvasPolicyOf(port)`.
  * `roots()` names the folders a `/@fs` request may read from, `appRoot` the app whose canvas modules it serves; a
  * redirect of the dev server is refused, never followed.
  */
 export function handleCanvasProtocol({ protocol, net, port, shellOrigin, appRoot, roots }) {
+  const policy = canvasPolicyOf(port);
   let known = canvasModulesOf(appRoot);
   const modules = async (path) => {
     const current = await known;
@@ -225,14 +294,20 @@ export function handleCanvasProtocol({ protocol, net, port, shellOrigin, appRoot
     } catch {
       return new Response(null, { status: 502 });
     }
-    if (new URL(request.url).pathname !== CANVAS_PAGE || !response.ok) return response;
-
-    const pageHeaders = new Headers(response.headers);
-    pageHeaders.delete('content-length');
+    const responseHeaders = new Headers(response.headers);
+    responseHeaders.set('content-security-policy', policy);
+    if (new URL(request.url).pathname !== CANVAS_PAGE || !response.ok) {
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders,
+      });
+    }
+    responseHeaders.delete('content-length');
 
     return new Response(canvasPageOf(await response.text(), shellOrigin), {
       status: response.status,
-      headers: pageHeaders,
+      headers: responseHeaders,
     });
   });
 

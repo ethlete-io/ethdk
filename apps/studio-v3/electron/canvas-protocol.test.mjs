@@ -9,8 +9,10 @@ import { runInNewContext } from 'node:vm';
 import {
   CANVAS_ORIGIN,
   CANVAS_URL,
+  canvasEgressAllowed,
   canvasModulesOf,
   canvasPageOf,
+  canvasPolicyOf,
   canvasRequestAllowed,
   canvasRootsOf,
   canvasTargetOf,
@@ -268,4 +270,75 @@ test('a redirect of the dev server is refused, not followed', async (t) => {
 
   assert.notEqual(response.status, 200);
   assert.deepEqual(server.hits, ['/src/canvas/main.ts']);
+});
+
+test('every canvas response, its page and its modules, carries the canvas policy', async (t) => {
+  const { sources } = await foldersOf(t);
+  const server = await devServerOf(t, (_request, response) => response.end('<html><head></head></html>'));
+  const serve = canvasHandlerOf(server.port, sources);
+
+  for (const path of ['/canvas.html', '/src/canvas/main.ts']) {
+    assert.equal((await serve(path)).headers.get('content-security-policy'), canvasPolicyOf(server.port), path);
+  }
+  assert.match(canvasPolicyOf(4520), /connect-src 'self' ws:\/\/127\.0\.0\.1:4520(?:;|$)/u);
+  assert.match(canvasPolicyOf(4520), /default-src 'self'/u);
+});
+
+test('a request of the canvas reaches only the canvas scheme and the HMR socket', () => {
+  const fromCanvas = (url, frameOrigins = [CANVAS_ORIGIN, 'http://127.0.0.1:4520']) =>
+    canvasEgressAllowed({ url, frameOrigins, referrer: '', fromPage: true }, 4520);
+
+  for (const url of [
+    `${CANVAS_ORIGIN}/src/canvas/main.ts`,
+    'data:image/png;base64,AA',
+    'blob:studio-canvas://canvas/1',
+  ]) {
+    assert.equal(fromCanvas(url), true, url);
+  }
+  assert.equal(fromCanvas('ws://127.0.0.1:4520/?token=t'), true);
+  for (const url of [
+    'http://127.0.0.1:4521/fetch',
+    'ws://127.0.0.1:4521/socket',
+    'http://127.0.0.1:4520/__open-in-editor?file=/x',
+    'https://example.invalid/image.png',
+    'wss://127.0.0.1:4520/',
+    'studio-canvas://other/canvas.html',
+  ]) {
+    assert.equal(fromCanvas(url), false, url);
+  }
+  assert.equal(
+    fromCanvas('http://127.0.0.1:4521/sandboxed', ['null', CANVAS_ORIGIN, 'http://127.0.0.1:4520']),
+    false,
+    'a frame inside the canvas is the canvas',
+  );
+  assert.equal(fromCanvas('http://127.0.0.1:4521/gone', null), false, 'a disposed frame counts as the canvas');
+  assert.equal(
+    canvasEgressAllowed(
+      {
+        url: 'http://127.0.0.1:4521/worker',
+        frameOrigins: [],
+        referrer: `${CANVAS_ORIGIN}/canvas.html`,
+        fromPage: true,
+      },
+      4520,
+    ),
+    false,
+    'a frameless request of a page with the canvas as referrer is the canvas',
+  );
+});
+
+test('a request of the shell or of the canvas proxy goes on', () => {
+  const allowed = (url, frameOrigins, extra = {}) =>
+    canvasEgressAllowed({ url, frameOrigins, referrer: '', fromPage: true, ...extra }, 4520);
+
+  assert.equal(allowed('http://127.0.0.1:4520/src/main.ts', ['http://127.0.0.1:4520']), true);
+  assert.equal(allowed('https://example.invalid/', ['http://127.0.0.1:4520']), true);
+  assert.equal(
+    allowed('http://127.0.0.1:4520/src/canvas/main.ts', [], {
+      referrer: `${CANVAS_ORIGIN}/canvas.html`,
+      fromPage: false,
+    }),
+    true,
+    'the proxy forwards the canvas referrer from the main process',
+  );
 });
