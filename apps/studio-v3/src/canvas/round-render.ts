@@ -536,7 +536,8 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
 
         return {
           frames: frames.map(({ id, device, w, h }) => {
-            const rect = boxOf(id)?.getBoundingClientRect();
+            const element = boxOf(id);
+            const rect = element?.getBoundingClientRect();
             const screen = isScreenFrame(id);
 
             return {
@@ -545,7 +546,15 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
               width: w,
               height: h,
               contentHeight: heights[id] ?? 0,
-              box: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
+              box:
+                element && rect
+                  ? {
+                      x: rect.x + element.clientLeft,
+                      y: rect.y + element.clientTop,
+                      width: element.clientWidth,
+                      height: element.clientHeight,
+                    }
+                  : null,
               ...(screen ? { screen } : {}),
               ...(id.endsWith(OPEN_SUFFIX) ? { open: true } : {}),
             };

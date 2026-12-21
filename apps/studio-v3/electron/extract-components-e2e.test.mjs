@@ -220,6 +220,53 @@ test(
   },
 );
 
+test('every element and component opened alone fits its frame without a scrollbar', { timeout: 240_000 }, async () => {
+  await withPickedPage({}, async ({ page, explorer, product }) => {
+    await waitFor(() => composedOf(product), 'composed page.json');
+    const listed = await waitFor(async () => {
+      const all = await rowsOf(explorer);
+      const at = all.findIndex(({ name }) => name === 'Bausteine');
+
+      return at >= 0 && all.length >= at + 19 ? all.slice(at + 1, at + 19) : null;
+    }, 'Bausteine rows');
+    const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+    const overflowOf = () =>
+      canvas()
+        .locator('[data-frame-scroll]')
+        .evaluateAll((scrollers) =>
+          scrollers.map((scroller) => ({
+            id: scroller.dataset.frameScroll,
+            scrollWidth: scroller.scrollWidth,
+            clientWidth: scroller.clientWidth,
+            scrollHeight: scroller.scrollHeight,
+            clientHeight: scroller.clientHeight,
+            bar: scroller.offsetWidth - scroller.clientWidth,
+            ready: !!scroller.querySelector('et-free-page-site[data-ready]'),
+          })),
+        );
+    for (const { name } of listed) {
+      await explorer
+        .locator('.et-tree-node-label')
+        .filter({ has: page.locator(`[title="${name}"]`) })
+        .first()
+        .click();
+      const frames = await waitFor(async () => {
+        const found = await overflowOf();
+
+        return found.length && found.every(({ ready }) => ready) ? found : null;
+      }, `${name} alone on the canvas`);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const settled = await overflowOf();
+      if (shotDir) await page.screenshot({ path: join(shotDir, `alone-${name}.png`) });
+      assert.ok(frames.length > 0);
+      for (const frame of settled) {
+        assert.equal(frame.bar, 0, `${name}: ${frame.id} shows a scrollbar ${JSON.stringify(frame)}`);
+        assert.ok(frame.scrollHeight <= frame.clientHeight, `${name}: ${frame.id} overflows ${JSON.stringify(frame)}`);
+      }
+    }
+  });
+});
+
 test(
   'a component turn that leaves one nav tile out is refused with one chat line and the page stays free',
   { timeout: 240_000 },

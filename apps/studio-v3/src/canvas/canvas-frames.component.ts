@@ -69,7 +69,7 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
           "
           [attr.data-frame-box]="frame.id"
           [attr.data-operating]="frame.id === inputMode().operating || null"
-          class="@container absolute overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
+          class="@container absolute box-content overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
         >
           <div
