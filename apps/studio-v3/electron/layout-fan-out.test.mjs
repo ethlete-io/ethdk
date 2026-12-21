@@ -573,7 +573,11 @@ test(
         const shots = [
           { device: 'desktop', width: 1280, height: 2400 },
           { device: 'phone', width: 390, height: 3100 },
-        ].map((shot) => ({ ...shot, path: join(shotDir, `${variantId}-${shot.device}.png`) }));
+          { device: 'phone', screen: true, width: 390, height: 844 },
+        ].map((shot) => ({
+          ...shot,
+          path: join(shotDir, `${variantId}-${shot.device}${shot.screen ? '-screen' : ''}.png`),
+        }));
         await Promise.all(shots.map(({ path, device }) => writeFile(path, `png ${variantId} ${device}`)));
 
         return { frames: [], findings: [], shots };
@@ -598,11 +602,18 @@ test(
         const review = turns[1].text;
         assert.match(review, /als Gestalter gegen die Richtung/u);
         assert.match(review, /Hierarchie, Rhythmus/u);
+        assert.match(review, /Lies alle Bilder/u);
+        assert.match(
+          review,
+          /am Bild „erster Bildschirm“.*einhändig/u,
+          'the one-handed question names the phone screen',
+        );
         assert.match(review, /mit Edit, oder lass sie unverändert/u);
         assert.doesNotMatch(review, /nicht übernommen/u, 'a clean variant is reviewed, not rejected');
         for (const [device, size] of [
           ['Desktop', '1280×2400'],
           ['Mobil', '390×3100'],
+          ['Mobil, erster Bildschirm', '390×844'],
         ]) {
           assert.ok(review.includes(`- ${device} (${size} px): ${join(shotDir, id)}`), `${id}: ${device} shot`);
         }

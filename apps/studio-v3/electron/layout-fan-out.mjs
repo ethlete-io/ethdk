@@ -102,9 +102,11 @@ Write the page as described in „Start page“ into exactly two files with Writ
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
+const shotNameOf = ({ device, screen }) =>
+  screen ? `${DEVICE_NAME[device] ?? device}, erster Bildschirm` : (DEVICE_NAME[device] ?? device);
 
 const SHOT_JUDGEMENT =
-  'Lies beide Bilder und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Auf dem Handy: Findet jemand jedes Hauptziel und erreicht die Hauptaktion einhändig? Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
+  'Lies alle Bilder (die ganze Seite auf Desktop und Mobil, dazu den ersten Mobil-Bildschirm) und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Auf dem Handy, am Bild „erster Bildschirm“, wo eine feste Leiste am unteren Rand steht: Findet jemand jedes Hauptziel und erreicht die Hauptaktion einhändig? Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
 
 export const repairPromptOf = (lines, { shots = [], files }) => {
   const findings = lines.length
@@ -112,7 +114,7 @@ export const repairPromptOf = (lines, { shots = [], files }) => {
     : '';
   if (!shots.length) return `${findings}Korrigiere ${files} mit Edit und beende dann den Zug.`;
   const listed = shots
-    .map(({ device, path, width, height }) => `- ${DEVICE_NAME[device] ?? device} (${width}×${height} px): ${path}`)
+    .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
     .join('\n');
 
   return `${findings}So sieht deine Variante gerendert aus:\n${listed}\n${SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;

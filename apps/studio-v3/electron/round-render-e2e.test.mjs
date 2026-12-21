@@ -38,7 +38,7 @@ fs.appendFileSync(${JSON.stringify(join(dir, 'launches.jsonl'))}, JSON.stringify
 let variant = null;
 let repliedAt = null;
 const imagesOf = (text) =>
-  [...text.matchAll(/^- (Desktop|Mobil) \\((\\d+)×(\\d+) px\\): (.+\\.png)$/gmu)].map(([, device, width, height, file]) => {
+  [...text.matchAll(/^- (Desktop|Mobil(?:, erster Bildschirm)?) \\((\\d+)×(\\d+) px\\): (.+\\.png)$/gmu)].map(([, device, width, height, file]) => {
     const bytes = fs.readFileSync(file);
     if (${JSON.stringify(shot ?? '')}) fs.writeFileSync(path.join(${JSON.stringify(shot ?? '')}, 'review-' + path.basename(file)), bytes);
     return {
@@ -158,8 +158,8 @@ test(
       );
       assert.deepEqual(
         images.map(({ device }) => device),
-        ['Desktop', 'Mobil'],
-        `${variant}: the review turn carries a desktop and a phone shot`,
+        ['Desktop', 'Mobil', 'Mobil, erster Bildschirm'],
+        `${variant}: the review turn carries a desktop, a phone and a phone first-screen shot`,
       );
       for (const image of images) {
         assert.ok(image.png, `${variant} ${image.device}: a PNG`);
