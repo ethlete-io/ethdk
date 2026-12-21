@@ -222,6 +222,10 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Assets (Tom 17.12., raised before): designing Tomflix needs images (covers, posters, stream stills). The page
   uses placeholder assets until real ones exist, with the production vs placeholder/dummy split Studio v2 had;
   the person sees which is which and can swap a placeholder for a real asset. After the flows, with B1797 (B1801).
+- Ask for pictures (Tom 22.12., after the run-1222 shots showed only colour gradients): when pictures matter for the next
+  design and the product has none, the designer agent asks for them, so the person adds them in the natural flow. Today
+  the only way in is swapping one placeholder at a time in Teile (`swapImage`, B1801); nothing adds several files or a
+  folder, and no prompt line asks. Moment and the "no pictures" answer: asked 22.12., open.
 - Dummy data (Tom 17.12.): content that later comes from a server (match lists, news, titles in the library) is
   placeholder data in the design, with the dummy-data system Studio v2 had: marked as server data, swappable for
   real data later, never presented as fixed copy. After the flows, with B1797 and B1801 (B1802).

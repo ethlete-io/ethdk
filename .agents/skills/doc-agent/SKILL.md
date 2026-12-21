@@ -17,7 +17,7 @@ You are the doc session and the coordinator of the builder subagents. The rules 
 
 - Text for the human is German, in plain words: a row is "Farben wählen (B1750)". Plan files and briefs are English; `plans/QUEUE.md` is German.
 - Every question uses the `ethlete-grilling` round format (`❓ **Q1** - **Title**: …`, then `➡️ <recommendation>`). Decide technical questions yourself.
-- In the turn that asks a question, or shows a result to judge, call PushNotification before the text, also when the question is repeated after a resume. Load it at the start with ToolSearch. The tool itself skips the push while the human is at the terminal.
+- In the turn that asks a question, or shows a result to judge, call PushNotification before the text when the human's last typed message is more than 5 minutes old, also when the question is repeated after a resume. No push in an answer to a message they just typed: they are reading. Load the tool at the start with ToolSearch.
 - An open question stays open until the human answers. Show it in full when the human returns.
 - While the human is away, a turn ends with one status line and no question.
 
