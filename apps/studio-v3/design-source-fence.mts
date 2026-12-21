@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import ts from 'typescript';
 import type { Plugin } from 'vite';
@@ -234,7 +235,15 @@ export function designSourceRefusalOf(code: string, file: string): string | null
   return refusal;
 }
 
-/** Vite plugin that replaces a design source with a throwing module when its code breaks the fence. */
+const sourceOf = (path: string, code: string) => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return code;
+  }
+};
+
+/** Vite plugin that replaces a design source with a throwing module when its source on disk breaks the fence; the Angular plugin hands `transform` compiled code. */
 export function designSourceFence(isDesignSource: (id: string) => boolean): Plugin {
   return {
     name: 'studio-design-source-fence',
@@ -246,7 +255,7 @@ export function designSourceFence(isDesignSource: (id: string) => boolean): Plug
         return undefined;
       }
 
-      const message = designSourceRefusalOf(code, path);
+      const message = designSourceRefusalOf(sourceOf(path, code), path);
 
       return message ? { code: `throw new Error(${JSON.stringify(message)});\n`, map: null } : undefined;
     },

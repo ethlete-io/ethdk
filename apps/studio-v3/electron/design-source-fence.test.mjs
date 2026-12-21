@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { designSourceFence, designSourceRefusalOf } from '../design-source-fence.mts';
 
@@ -68,6 +71,22 @@ test('harmless uses pass', () => {
     'function g(window: number) { return window; }',
   ];
   for (const code of ok) assert.equal(refusal(code), null, code);
+});
+
+test('the plugin judges the source file on disk, not the compiled module Angular hands it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'design-source-fence-'));
+  const file = join(dir, '.ethlete/design/produkt/v/page.component.ts');
+  await mkdir(dirname(file), { recursive: true });
+  const plugin = designSourceFence((id) => id.includes('/.ethlete/design/'));
+  const run = (code) => plugin.transform.call({}, code, `${file}?t=1`);
+  try {
+    await writeFile(file, `export class A {}\n`);
+    assert.equal(run(`export class A {}\nimport.meta.hot?.accept(() => import('./x'));\n`), undefined);
+    await writeFile(file, `export const B = () => parent;\n`);
+    assert.match(run(`export const B = 1;\n`).code, /parent/u);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('the plugin throws for a refused design file and ignores the rest', () => {
