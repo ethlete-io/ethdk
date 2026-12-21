@@ -62,7 +62,13 @@ import { adoptedPairingOf, pairingRoundOf, typographyRoundNumberOf } from './typ
 
 export const readJson = (path) =>
   readFile(path, 'utf8').then(
-    (text) => JSON.parse(text),
+    (text) => {
+      try {
+        return JSON.parse(text);
+      } catch {
+        return null;
+      }
+    },
     () => null,
   );
 
