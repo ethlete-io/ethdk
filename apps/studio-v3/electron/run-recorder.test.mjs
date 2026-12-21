@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { cpSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { recordRootOf, runRecorderFromEnv, runRecorderOf } from './run-recorder.mjs';
@@ -122,4 +123,26 @@ test('a second recorder opens its own folder next to the first', () => {
 
   assert.notEqual(first.dir, second.dir);
   assert.ok(existsSync(first.dir) && existsSync(second.dir));
+});
+
+test('a snapshot is visible to a reader only once its copy is complete', () => {
+  const folder = join(home, 'half-copied');
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'notes.txt'), 'written');
+  const midCopy = [];
+  const recorder = runRecorderOf({
+    root: join(home, 'half-copied-run'),
+    copy: (from, to, options) => {
+      midCopy.push({
+        logged: existsSync(join(recorder.dir, 'snapshots.jsonl')),
+        listed: existsSync(join(recorder.dir, 'snapshots')) ? readdirSync(join(recorder.dir, 'snapshots')) : [],
+      });
+      cpSync(from, to, options);
+    },
+  });
+  recorder.snapshot('after-turn', folder);
+
+  assert.deepEqual(midCopy, [{ logged: false, listed: [] }]);
+  const [entry] = linesOf(recorder.dir, 'snapshots.jsonl');
+  assert.equal(readFileSync(join(recorder.dir, 'snapshots', entry.dir, 'half-copied', 'notes.txt'), 'utf8'), 'written');
 });

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +53,7 @@ const sha256Of = (value) => createHash('sha256').update(value).digest('hex');
 const snapshotFilter = (source) => !source.split(sep).includes('node_modules');
 
 /** Records one real Studio run into a new folder below `root`, ordered by `seq`; every write is synchronous so the order of the files matches the order of events. */
-export function runRecorderOf({ root, now = Date.now, id = () => randomUUID().slice(0, 8) }) {
+export function runRecorderOf({ root, now = Date.now, id = () => randomUUID().slice(0, 8), copy = cpSync }) {
   const stamp = new Date(now())
     .toISOString()
     .replaceAll(':', '-')
@@ -82,11 +82,11 @@ export function runRecorderOf({ root, now = Date.now, id = () => randomUUID().sl
   const snapshot = (label, folder) => {
     if (!folder || !existsSync(folder)) return;
     const name = `${String(seq + 1).padStart(4, '0')}-${label}`;
+    const staged = join(dir, 'staging', name);
+    copy(folder, join(staged, folder.split(sep).at(-1)), { recursive: true, filter: snapshotFilter });
+    mkdirSync(join(dir, 'snapshots'), { recursive: true });
+    renameSync(staged, join(dir, 'snapshots', name));
     append('snapshots.jsonl', { label, folder, dir: name });
-    cpSync(folder, join(dir, 'snapshots', name, folder.split(sep).at(-1)), {
-      recursive: true,
-      filter: snapshotFilter,
-    });
   };
 
   const recorder = {
