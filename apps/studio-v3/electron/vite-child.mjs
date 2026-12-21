@@ -1,3 +1,7 @@
+import { fileURLToPath } from 'node:url';
+
+const configFile = fileURLToPath(new URL('../vite.config.mts', import.meta.url));
+
 let server;
 let stopping = false;
 
@@ -5,7 +9,7 @@ async function start() {
   const { createServer } = await import('vite');
   if (stopping) return;
 
-  server = await createServer({ configFile: 'apps/studio-v3/vite.config.mts', server: { host: '127.0.0.1' } });
+  server = await createServer({ configFile, server: { host: '127.0.0.1' } });
   if (stopping) return;
 
   await server.listen();
