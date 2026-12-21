@@ -14,6 +14,7 @@
   "include": [
     "vite.config.mts",
     "design-components.vite.mts",
+    "design-source-fence.mts",
     "design-tailwind.mts",
     "src/app/design-css.ts",
     "src/app/design-devices.ts",

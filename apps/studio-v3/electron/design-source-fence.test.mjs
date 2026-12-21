@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { designSourceFence, designSourceRefusalOf } from '../design-source-fence.mts';
+
+const FILE = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-a/page.component.ts';
+const refusal = (code) => designSourceRefusalOf(code, FILE);
+
+test('a scaffolded component passes', () => {
+  const code = `import { Component, signal } from '@angular/core';
+@Component({ selector: 'x', templateUrl: './a.html', imports: [] })
+export class Alt { protected readonly count = signal(0); }`;
+  assert.equal(refusal(code), null);
+});
+
+test('imports inside the product pass, escaping it is refused', () => {
+  assert.equal(refusal(`import { HILFE } from '../shared';`), null);
+  assert.match(refusal(`import { x } from '../../../../../x';`), /Zeile 1.*nicht erlaubt/);
+  assert.match(refusal(`import { x } from './a?raw';`), /nicht erlaubt/);
+});
+
+test('foreign import specifiers are refused', () => {
+  for (const spec of ['node:fs', 'electron', 'lodash', '/@fs/etc/passwd', 'https://x.y/z.js']) {
+    assert.match(refusal(`import x from '${spec}';`), /Import ".*" ist nicht erlaubt/, spec);
+  }
+  assert.match(refusal(`export * from 'fs';`), /nicht erlaubt/);
+});
+
+test('allowed packages pass', () => {
+  assert.equal(
+    refusal(
+      `import { DOCUMENT } from '@angular/common';\nimport { inject } from '@angular/core';\nconst d = inject(DOCUMENT);`,
+    ),
+    null,
+  );
+  assert.equal(
+    refusal(`import { map } from 'rxjs/operators';\nimport { toSignal } from '@angular/core/rxjs-interop';`),
+    null,
+  );
+});
+
+test('forbidden globals and escapes are refused', () => {
+  const bad = [
+    'parent.foo',
+    'top.location',
+    'window.opener',
+    'globalThis.x',
+    'document.defaultView.parent',
+    'localStorage.getItem("a")',
+    "fetch('/x')",
+    "import('./x')",
+    "eval('1')",
+    "require('fs')",
+    'import.meta.url',
+    'x.contentWindow',
+    "x['ownerDocument']",
+  ];
+  for (const code of bad) assert.ok(refusal(`const a = 1;\n${code};`), code);
+  assert.match(refusal(`const a = 1;\nconst b = 2;\nparent.foo;`), /Zeile 3.*"parent"/);
+});
+
+test('harmless uses pass', () => {
+  const ok = [
+    'class A { parent = 1; m() { return this.parent; } }',
+    'const o = { parent: 1 };',
+    'const top = 1; top + 1;',
+    'let x: Window | undefined;',
+    'function f(node: { parent: number }) { return node.parent; }',
+    'function g(window: number) { return window; }',
+  ];
+  for (const code of ok) assert.equal(refusal(code), null, code);
+});
+
+test('the plugin throws for a refused design file and ignores the rest', () => {
+  const plugin = designSourceFence((id) => id.includes('/.ethlete/design/'));
+  const run = (code, id) => plugin.transform.call({}, code, id);
+  const refused = run(`fetch('/x');`, `${FILE}?t=1`);
+  assert.match(refused.code, /^throw new Error\(/);
+  assert.equal(run(`const a = 1;`, FILE), undefined);
+  assert.equal(run(`fetch('/x');`, '/p/src/app.ts'), undefined);
+  assert.equal(plugin.enforce, 'pre');
+});

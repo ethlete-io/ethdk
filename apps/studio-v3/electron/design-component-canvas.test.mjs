@@ -317,14 +317,15 @@ test(
     await editVariant(
       'variante-b',
       (ts) =>
-        ts.replace("'Etikett 0'", "'Etikett 4'").replace(
+        `import { DOCUMENT } from '@angular/common';\n${ts}`.replace("'Etikett 0'", "'Etikett 4'").replace(
           'protected readonly count = signal(0);',
           `protected readonly count = signal(0);
   public constructor() {
     inject(DestroyRef).onDestroy(() => {
       throw new Error('onDestroy wirft');
     });
-    inject(DestroyRef).onDestroy(() => ((window as any).destroyedClean = true));
+    const page = inject(DOCUMENT);
+    inject(DestroyRef).onDestroy(() => (page.body.dataset['destroyedClean'] = 'ja'));
   }
   public ngOnDestroy() {
     throw new Error('ngOnDestroy wirft');
@@ -333,7 +334,7 @@ test(
       async () => (await text('r1:variante-b:desktop', '.etikett')).trim() === 'Etikett 4',
       'a variant with a throwing ngOnDestroy mounts',
     );
-    await root.evaluate(() => (window.destroyedClean = false));
+    await root.evaluate(() => delete document.body.dataset.destroyedClean);
     await editVariant(
       'variante-b',
       (ts) => ts.replace("'Etikett 4'", "'Etikett 5'"),
@@ -341,8 +342,8 @@ test(
       'the variant re-creates after its ts edit',
     );
     assert.equal(
-      await root.evaluate(() => window.destroyedClean),
-      true,
+      await root.evaluate(() => document.body.dataset.destroyedClean),
+      'ja',
       'a throwing ngOnDestroy does not skip the rest of the frame cleanup',
     );
     assert.equal(
@@ -393,6 +394,25 @@ test(
       (ts) => ts.replace("'Etikett 1'", "'Etikett 8'"),
       async () => (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 8',
       'a ts edit lands again',
+    );
+    const fenceFile = join(roundDir, 'variante-a', 'page.component.ts');
+    const unfenced = await readFile(fenceFile, 'utf8');
+    await writeFile(
+      fenceFile,
+      `${unfenced}\nexport const SHELL = () => parent;\n(globalThis as any).fenceRan = true;\n`,
+    );
+    const refusal = await waitFor(
+      () => root.locator('[data-design-error="r1:variante-a:desktop"]').textContent(),
+      'a design file using a banned global is refused on its variant',
+      30_000,
+    );
+    assert.match(refusal, /"parent" ist im Design-Code nicht erlaubt/u);
+    assert.equal(await root.evaluate(() => globalThis.fenceRan), undefined, 'the refused file never runs');
+    await writeFile(fenceFile, unfenced);
+    await waitFor(
+      async () => (await root.locator('[data-design-error="r1:variante-a:desktop"]').count()) === 0,
+      'the variant mounts again once the banned global is gone',
+      30_000,
     );
     await cp(roundDir, join(dirname(roundDir), 'layouts-round-2'), { recursive: true });
     await waitFor(

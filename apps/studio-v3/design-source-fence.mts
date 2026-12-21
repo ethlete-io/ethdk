@@ -1,0 +1,254 @@
+import { posix } from 'node:path';
+import ts from 'typescript';
+import type { Plugin } from 'vite';
+
+const DESIGN_DIR = '/.ethlete/design/';
+
+const ALLOWED_PACKAGES = new Set([
+  '@angular/core',
+  '@angular/common',
+  '@angular/forms',
+  '@angular/core/rxjs-interop',
+  '@ethlete/components',
+  '@ethlete/core',
+  '@ethlete/types',
+  'rxjs',
+  'rxjs/operators',
+]);
+
+const BANNED_GLOBALS = new Set([
+  'window',
+  'self',
+  'globalThis',
+  'parent',
+  'top',
+  'opener',
+  'frames',
+  'frameElement',
+  'document',
+  'localStorage',
+  'sessionStorage',
+  'indexedDB',
+  'caches',
+  'cookieStore',
+  'fetch',
+  'XMLHttpRequest',
+  'WebSocket',
+  'EventSource',
+  'BroadcastChannel',
+  'postMessage',
+  'importScripts',
+  'eval',
+  'Function',
+  'require',
+  'process',
+  'navigator',
+  'location',
+  'open',
+  'close',
+  'Worker',
+  'SharedWorker',
+]);
+
+const BANNED_PROPERTIES = new Set([
+  'defaultView',
+  'opener',
+  'frameElement',
+  'contentWindow',
+  'contentDocument',
+  'ownerDocument',
+]);
+
+const WINDOW_PROPERTIES = new Set(['parent', 'top']);
+
+const productFolderOf = (file: string) => {
+  const index = file.indexOf(DESIGN_DIR);
+
+  if (index < 0) {
+    return null;
+  }
+
+  const rest = file.slice(index + DESIGN_DIR.length);
+  const product = rest.split('/')[0];
+
+  return product ? file.slice(0, index + DESIGN_DIR.length) + product + '/' : null;
+};
+
+const importRefusalOf = (specifier: string, file: string) => {
+  if (ALLOWED_PACKAGES.has(specifier)) {
+    return null;
+  }
+
+  if ((specifier.startsWith('./') || specifier.startsWith('../')) && !/[?#]/.test(specifier)) {
+    const product = productFolderOf(file);
+
+    if (product && posix.resolve(posix.dirname(file), specifier).startsWith(product)) {
+      return null;
+    }
+  }
+
+  return `Import "${specifier}" ist nicht erlaubt (erlaubt: @angular/*, @ethlete/*, rxjs und Dateien im Produktordner).`;
+};
+
+const isDeclarationName = (node: ts.Identifier) => {
+  const parent = node.parent;
+
+  return (
+    (ts.isVariableDeclaration(parent) ||
+      ts.isParameter(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isFunctionExpression(parent) ||
+      ts.isClassDeclaration(parent) ||
+      ts.isClassExpression(parent) ||
+      ts.isBindingElement(parent) ||
+      ts.isImportSpecifier(parent) ||
+      ts.isImportClause(parent) ||
+      ts.isNamespaceImport(parent) ||
+      ts.isImportEqualsDeclaration(parent)) &&
+    parent.name === node
+  );
+};
+
+const declaredNamesOf = (source: ts.SourceFile) => {
+  const names = new Set<string>();
+
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && isDeclarationName(node)) {
+      names.add(node.text);
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(source);
+
+  return names;
+};
+
+const isNameOnly = (node: ts.Identifier) => {
+  const parent = node.parent as ts.Node & { name?: ts.Node; propertyName?: ts.Node };
+
+  if (ts.isShorthandPropertyAssignment(parent)) {
+    return false;
+  }
+
+  return parent.name === node || parent.propertyName === node || ts.isLabeledStatement(parent);
+};
+
+const propertyNameOf = (node: ts.Node): string | null => {
+  if (ts.isPropertyAccessExpression(node)) {
+    return node.name.text;
+  }
+
+  if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+    return node.argumentExpression.text;
+  }
+
+  return null;
+};
+
+/** Returns a German refusal message for design code that imports or touches something outside the Canvas fence, otherwise null. */
+export function designSourceRefusalOf(code: string, file: string): string | null {
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const declared = declaredNamesOf(source);
+  let refusal: string | null = null;
+
+  const refuse = (node: ts.Node, text: string) => {
+    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+
+    refusal = `Studio lehnt diesen Design-Code ab (Zeile ${line}): ${text}`;
+  };
+
+  const isBannedGlobal = (node: ts.Node) =>
+    ts.isIdentifier(node) && BANNED_GLOBALS.has(node.text) && !declared.has(node.text);
+
+  const isWindowLike = (node: ts.Node) => isBannedGlobal(node) || propertyNameOf(node) === 'defaultView';
+
+  const visit = (node: ts.Node) => {
+    if (refusal) {
+      return;
+    }
+
+    if (ts.isExpressionWithTypeArguments(node)) {
+      visit(node.expression);
+
+      return;
+    }
+
+    if (ts.isTypeNode(node)) {
+      return;
+    }
+
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      const specifier = (node.moduleSpecifier as ts.StringLiteral).text;
+      const text = importRefusalOf(specifier, file);
+
+      if (text) {
+        refuse(node, text);
+      }
+
+      return;
+    }
+
+    if (ts.isImportEqualsDeclaration(node)) {
+      refuse(node, 'import = require ist im Design-Code nicht erlaubt.');
+
+      return;
+    }
+
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      refuse(node, 'Dynamisches import() ist im Design-Code nicht erlaubt.');
+
+      return;
+    }
+
+    if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) {
+      refuse(node, '"import.meta" ist im Design-Code nicht erlaubt.');
+
+      return;
+    }
+
+    const property = propertyNameOf(node);
+
+    if (property !== null) {
+      const object = (node as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression;
+
+      if (BANNED_PROPERTIES.has(property) || (WINDOW_PROPERTIES.has(property) && isWindowLike(object))) {
+        refuse(node, `"${property}" ist im Design-Code nicht erlaubt.`);
+
+        return;
+      }
+    }
+
+    if (ts.isIdentifier(node) && isBannedGlobal(node) && !isNameOnly(node)) {
+      refuse(node, `"${node.text}" ist im Design-Code nicht erlaubt.`);
+
+      return;
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(source);
+
+  return refusal;
+}
+
+/** Vite plugin that replaces a design source with a throwing module when its code breaks the fence. */
+export function designSourceFence(isDesignSource: (id: string) => boolean): Plugin {
+  return {
+    name: 'studio-design-source-fence',
+    enforce: 'pre',
+    transform(code, id) {
+      const path = id.split('?')[0] ?? id;
+
+      if (!isDesignSource(path)) {
+        return undefined;
+      }
+
+      const message = designSourceRefusalOf(code, path);
+
+      return message ? { code: `throw new Error(${JSON.stringify(message)});\n`, map: null } : undefined;
+    },
+  };
+}
