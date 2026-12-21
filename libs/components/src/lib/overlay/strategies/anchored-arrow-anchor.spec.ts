@@ -47,4 +47,30 @@ describe('arrowAnchor', () => {
     origin.remove();
     containerEl.remove();
   });
+
+  it('sets the transform origin in local px inside a scaled container', () => {
+    const origin = document.body.appendChild(document.createElement('button'));
+    const containerEl = document.body.appendChild(document.createElement('div'));
+    const leave = vi.fn();
+
+    vi.spyOn(origin, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 20, 10));
+    // drawn at half size: 200x100 local px occupy 100x50 screen px
+    vi.spyOn(containerEl, 'getBoundingClientRect').mockReturnValue(new DOMRect(90, 60, 100, 50));
+    Object.defineProperty(containerEl, 'offsetWidth', { configurable: true, value: 200 });
+    Object.defineProperty(containerEl, 'offsetHeight', { configurable: true, value: 100 });
+
+    const [breakpoint] = TestBed.runInInjectionContext(() => anchoredDialogOverlayStrategy()());
+
+    breakpoint?.strategy.onBeforeLeave?.({
+      origin,
+      containerEl,
+      lifecycle: { leave },
+    } as unknown as OverlayStrategyContext);
+
+    // origin centre (110, 55) is 20px right and 5px above the pane in screen px: 40px and -10px locally
+    expect(containerEl.style.transformOrigin).toBe('40px -10px');
+
+    origin.remove();
+    containerEl.remove();
+  });
 });

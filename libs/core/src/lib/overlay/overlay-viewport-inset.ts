@@ -110,8 +110,19 @@ export const overlayViewportInsets = (layer = DEFAULT_OVERLAY_LAYER): OverlayVie
   return insets;
 };
 
-/** {@link overlayViewportInsets} for the stacking level `element` is rendered on. */
-export const overlayViewportInsetsFor = (element: Element) => overlayViewportInsets(resolveOverlayLayer(element));
+/** Whether `element` is rendered inside an overlay root mounted in a `container` element instead of on the body. */
+export const isInsideOverlayContainer = (element: Element) => {
+  const root = element.closest('.et-overlay-runtime-root');
+
+  return !!root && root.parentElement !== root.ownerDocument.body;
+};
+
+/**
+ * {@link overlayViewportInsets} for the stacking level `element` is rendered on. Reservations are
+ * window space, so an overlay inside a `container` keeps out of none of them.
+ */
+export const overlayViewportInsetsFor = (element: Element) =>
+  isInsideOverlayContainer(element) ? NO_INSET : overlayViewportInsets(resolveOverlayLayer(element));
 
 /**
  * Runs `listener` whenever a reservation is made or released, so an already positioned overlay can be

@@ -65,9 +65,11 @@ const ANCHORED_DIALOG_STRATEGY_DEF = /* @__PURE__ */ defineRootProvider(
       const applyOriginTransformOrigin = (context: OverlayStrategyContext, origin: { x: number; y: number }) => {
         const { containerEl } = context;
         const overlayRect = containerEl.getBoundingClientRect();
+        const scaleX = containerEl.offsetWidth ? overlayRect.width / containerEl.offsetWidth : 1;
+        const scaleY = containerEl.offsetHeight ? overlayRect.height / containerEl.offsetHeight : 1;
 
         renderer.setStyle(containerEl, {
-          transformOrigin: `${origin.x - overlayRect.left}px ${origin.y - overlayRect.top}px`,
+          transformOrigin: `${(origin.x - overlayRect.left) / scaleX}px ${(origin.y - overlayRect.top) / scaleY}px`,
         });
       };
 

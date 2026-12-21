@@ -1,5 +1,5 @@
 import { DEFAULT_OVERLAY_LAYER } from './overlay-layer';
-import { overlayViewportInsets, reserveOverlayViewportSpace } from './overlay-viewport-inset';
+import { overlayViewportInsets, overlayViewportInsetsFor, reserveOverlayViewportSpace } from './overlay-viewport-inset';
 
 describe('overlay viewport inset', () => {
   it('reserves an edge until the reservation is released', () => {
@@ -33,5 +33,23 @@ describe('overlay viewport inset', () => {
     expect(overlayViewportInsets(DEFAULT_OVERLAY_LAYER + 20).bottom).toBe(0);
 
     release();
+  });
+
+  it('keeps an overlay inside a container element out of window reservations', () => {
+    const release = reserveOverlayViewportSpace({ bottom: 360 });
+    const bodyRoot = document.body.appendChild(document.createElement('div'));
+    const frame = document.body.appendChild(document.createElement('div'));
+    const frameRoot = frame.appendChild(document.createElement('div'));
+    bodyRoot.className = 'et-overlay-runtime-root';
+    frameRoot.className = 'et-overlay-runtime-root';
+    const onBody = bodyRoot.appendChild(document.createElement('div'));
+    const inFrame = frameRoot.appendChild(document.createElement('div'));
+
+    expect(overlayViewportInsetsFor(onBody).bottom).toBe(360);
+    expect(overlayViewportInsetsFor(inFrame)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+
+    release();
+    bodyRoot.remove();
+    frame.remove();
   });
 });

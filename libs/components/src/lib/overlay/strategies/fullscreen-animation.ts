@@ -4,6 +4,7 @@ import {
   RuntimeError,
   animationDebugLog,
   forceReflow,
+  isInsideOverlayContainer,
   matchesReducedMotion,
   nextFrame,
 } from '@ethlete/core';
@@ -158,10 +159,12 @@ const shouldUseReducedAnimation = (options: {
   document: Document;
   originElement: HTMLElement | null;
   applyTransformOrigin: boolean;
+  containerEl: HTMLElement;
 }) => {
   const viewportWidth = options.document.documentElement.clientWidth;
 
   if (matchesReducedMotion(options.document.documentElement)) return true;
+  if (isInsideOverlayContainer(options.containerEl)) return true;
   if (viewportWidth >= REDUCED_ANIMATION_THRESHOLD_WIDTH) return true;
   if (!options.originElement || !hasLayoutBox(options.originElement)) return true;
   if (!options.applyTransformOrigin) return true;
@@ -459,7 +462,12 @@ export const startFullscreenEnterAnimation = (options: {
 
   const state = createInitialState(context.origin);
 
-  const useReduced = shouldUseReducedAnimation({ document, originElement: state.originElement, applyTransformOrigin });
+  const useReduced = shouldUseReducedAnimation({
+    document,
+    originElement: state.originElement,
+    applyTransformOrigin,
+    containerEl,
+  });
 
   animationDebugLog('fullscreen', `enter start (reduced ${useReduced}, skipAnimation ${skipAnimation})`);
 
@@ -540,7 +548,12 @@ export const startFullscreenLeaveAnimation = (options: {
 
   unsubscribeAll(state);
 
-  const useReduced = shouldUseReducedAnimation({ document, originElement: state.originElement, applyTransformOrigin });
+  const useReduced = shouldUseReducedAnimation({
+    document,
+    originElement: state.originElement,
+    applyTransformOrigin,
+    containerEl,
+  });
 
   animationDebugLog('fullscreen', `leave start (reduced ${useReduced}, lifecycle state "${lifecycle.state()}")`);
 

@@ -122,6 +122,21 @@ describe('fullscreen leave animation', () => {
       expect(origin.style.opacity).toBe('');
     });
 
+    it('uses the reduced animation inside a container element, whose size is not the window', () => {
+      vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(400);
+      const frame = document.body.appendChild(document.createElement('div'));
+      const root = frame.appendChild(document.createElement('div'));
+      root.className = 'et-overlay-runtime-root';
+      root.appendChild(containerEl);
+
+      const state = enter(createContext(), true);
+
+      expect(state.cloneComponentRef).toBeNull();
+      expect(containerEl.classList).toContain('et-overlay--full-screen-dialog--reduced-animation');
+
+      frame.remove();
+    });
+
     it('sizes the clone from the layout viewport, not the visual viewport', () => {
       vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(400);
       vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
