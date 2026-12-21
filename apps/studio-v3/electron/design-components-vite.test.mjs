@@ -227,9 +227,9 @@ test('Studio own Tailwind scan does not read the electron test sources', async (
   assert.doesNotMatch(result.css, /lg\\:mt-\\\[21px\\\]/u);
 });
 
-test('a created or edited design template refreshes the Tailwind entry as a js module update', () => {
+test('an edited design module refreshes the Tailwind entry as a js module update', () => {
   const root = '/studio';
-  const module = { url: '/src/canvas/design-tailwind.css' };
+  const module = { url: '/src/canvas/design-tailwind.css', type: 'js' };
   const invalidated = [];
   const sent = [];
   const environment = {
@@ -242,7 +242,13 @@ test('a created or edited design template refreshes the Tailwind entry as a js m
     hot: { send: (message) => sent.push(message) },
   };
   const handler = designComponents().hotUpdate.handler;
-  handler.call({ environment }, { file: '/p/.ethlete/design/x/new.html', modules: [], timestamp: 1, type: 'create' });
+  const created = handler.call(
+    { environment },
+    { file: '/p/.ethlete/design/x/new.html', modules: [], timestamp: 1, type: 'create' },
+  );
+  assert.deepEqual(created, [module], 'a created template leaves the single Tailwind update to Vite');
+  assert.deepEqual(sent, [], 'and sends none itself');
+  handler.call({ environment }, { file: '/p/.ethlete/design/x/b.ts', modules: [], timestamp: 1, type: 'update' });
   assert.deepEqual(invalidated, [module]);
   assert.equal(sent[0].updates[0].type, 'js-update');
   assert.equal(sent[0].updates[0].path, module.url);

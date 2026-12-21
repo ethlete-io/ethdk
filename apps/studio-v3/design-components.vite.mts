@@ -275,7 +275,7 @@ export function designComponents(): Plugin {
         if (this.environment.name !== 'client') return;
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template) designSourceRevision += 1;
-        if (template && (type !== 'update' || isDesignModule(file))) refreshDesignTailwind(this.environment, timestamp);
+        if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
           if (type === 'create') {
             Promise.resolve(
