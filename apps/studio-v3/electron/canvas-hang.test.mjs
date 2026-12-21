@@ -44,7 +44,7 @@ const productOf = async (dir) => {
 };
 
 test(
-  'a design variant that hangs the canvas leaves the shell usable: the canvas is re-added without it, and its frame says it blocked the canvas',
+  'a design variant that hangs the canvas leaves the shell usable: the canvas is re-added without it, its frame says it blocked the canvas, and an edit that fixes it loads it once more',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-hang-'));
@@ -147,7 +147,43 @@ test(
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     assert.equal(fresh.isDetached(), false, 'the re-added canvas is not re-added again');
     assert.equal(await fresh.evaluate(() => 2 + 2), 4, 'the re-added canvas answers');
-    if (shot) await page.screenshot({ path: shot });
     console.log(`recovered in ${recoveredMs} ms`);
+    const frameShot = async (frameId, path) => {
+      if (!path) return;
+      await page.setViewportSize({ width: 2400, height: 1800 });
+      const frame = fresh.locator(`[data-frame-id="${frameId}"]`);
+      const percent = page.locator('et-canvas span').filter({ hasText: /^\d+%$/u });
+      await page.keyboard.down('Control');
+      for (let step = 0; step < 40 && Number.parseInt(await percent.textContent(), 10) < 100; step++) {
+        const box = await frame.boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, Number.parseInt(await percent.textContent(), 10) > 85 ? -20 : -100);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      await page.keyboard.up('Control');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await frame.screenshot({ path });
+      console.log(`${frameId} shot at ${await percent.textContent()}`);
+    };
+    await frameShot('r1:variante-b:desktop', shot);
+
+    await writeFile(
+      ts,
+      (await readFile(ts, 'utf8'))
+        .replace(/\n {2}constructor\(\) \{\n {4}for \(;;\) \{\n {6}Math\.random\(\);\n {4}\}\n {2}\}\n/u, '\n')
+        .replace("'Etikett 1'", "'Etikett 2'"),
+    );
+    await waitFor(
+      async () =>
+        (await fresh.locator(blocked).count()) === 0 &&
+        (await fresh.locator(painted('r1:variante-b:desktop')).count()) > 0 &&
+        (await fresh.locator('[data-design-host="r1:variante-b:desktop"] .etikett').textContent()).trim() ===
+          'Etikett 2',
+      'an edit that fixes the blocked variant loads it once more, in the same canvas',
+      60_000,
+    );
+    assert.equal(fresh.isDetached(), false, 'the re-admit keeps the canvas');
+    assert.ok((await fresh.locator(painted('r1:variante-b:phone')).count()) > 0, 'the phone frame paints again too');
+    await frameShot('r1:variante-b:desktop', shot?.replace(/\.png$/u, '-readmitted.png'));
   },
 );

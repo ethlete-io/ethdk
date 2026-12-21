@@ -728,6 +728,7 @@ export class CanvasComponent {
         listeners: {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
+          designChanged: (paths) => this.readmitChangedFrames(paths),
           measure: ({ heights, sectionTops, pinned }) => {
             this.sectionTops.set(sectionTops);
             this.pinnedSections.set(pinned);
@@ -1010,6 +1011,22 @@ export class CanvasComponent {
     this.hungFrames.update((hung) => new Set([...hung, ...suspects]));
     this.bridge.set(null);
     this.canvasLoad.update((load) => load + 1);
+  }
+
+  private readmitChangedFrames(paths: string[]) {
+    const hung = this.hungFrames();
+    if (!hung.size) return;
+    const touches = (file: string) => {
+      const folder = file.slice(0, file.lastIndexOf('/') + 1);
+
+      return paths.some((path) => path === file || path.startsWith(folder));
+    };
+    const readmitted = new Set(
+      this.layout()
+        .frames.filter((frame) => hung.has(frame.id) && frame.page?.component && touches(frame.page.component.file))
+        .map((frame) => frame.id),
+    );
+    if (readmitted.size) this.hungFrames.set(new Set([...hung].filter((id) => !readmitted.has(id))));
   }
 
   private pickFrame(frame: CanvasFrame, { section, changeMode }: { section: string | null; changeMode: boolean }) {

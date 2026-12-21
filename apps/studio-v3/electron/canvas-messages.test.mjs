@@ -162,11 +162,17 @@ const shellOf = (t, beat) => {
   const remotes = [];
   const inputs = [];
   const hangs = [];
+  const designChanges = [];
   const subscription = canvasRemotes$({
     shell,
     frameOf: () => frame,
     origin: CANVAS_ORIGIN,
-    listeners: { input: (input) => inputs.push(input), measure: () => undefined, hung: (ids) => hangs.push(ids) },
+    listeners: {
+      input: (input) => inputs.push(input),
+      measure: () => undefined,
+      hung: (ids) => hangs.push(ids),
+      designChanged: (paths) => designChanges.push(paths),
+    },
     beat,
   }).subscribe((remote) => remotes.push(remote));
   t.after(() => {
@@ -178,7 +184,7 @@ const shellOf = (t, beat) => {
       messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN, ports }),
     );
 
-  return { offers, remotes, inputs, hangs, hello };
+  return { offers, remotes, inputs, hangs, designChanges, hello };
 };
 
 test('the shell publishes no remote for a hello until the canvas acknowledges the port with its document', async (t) => {
@@ -231,12 +237,18 @@ const canvasOf = (t) => {
   };
   const calls = [];
   const unsettled = { ids: [], changed: () => undefined };
+  const designChange = { changed: () => undefined };
   const bridge = {
     unsettled: () => unsettled.ids,
     onUnsettled: (callback) => {
       unsettled.changed = callback;
 
       return () => (unsettled.changed = () => undefined);
+    },
+    onDesignChange: (callback) => {
+      designChange.changed = callback;
+
+      return () => (designChange.changed = () => undefined);
     },
     setView: (view) => calls.push({ view }),
     setContent: (content) => calls.push({ content }),
@@ -260,7 +272,7 @@ const canvasOf = (t) => {
     return channel.port1;
   };
 
-  return { hellos, registered, calls, unsettled, connect, connectWith };
+  return { hellos, registered, calls, unsettled, designChange, connect, connectWith };
 };
 
 test('the canvas serves only a connect that names its own document, and acknowledges it', async (t) => {
@@ -730,4 +742,31 @@ test('the shell gives up a canvas that stops answering beats and names the frame
   assert.deepEqual(hangs, [['f1']]);
   assert.equal(remotes.at(-1), null, 'the hung canvas loses its remote');
   assert.equal(await portClosed, true, 'the hung canvas port is closed');
+});
+
+test('the canvas forwards a design edit to the shell, which hands its paths to its listener', async (t) => {
+  assert.deepEqual(canvasMessageOf({ kind: 'design-changed', revision: 1, paths: ['/a/b.ts'] }), {
+    kind: 'design-changed',
+    revision: 1,
+    paths: ['/a/b.ts'],
+  });
+  assert.equal(canvasMessageOf({ kind: 'design-changed', revision: 1, paths: [2] }), null);
+
+  const { hellos, designChange, connect } = canvasOf(t);
+  const canvasPort = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
+  await nextMessage(canvasPort);
+  const forwarded = nextMessage(canvasPort);
+  designChange.changed(['/design/variante-b/page.component.ts']);
+  assert.deepEqual(await forwarded, {
+    kind: 'design-changed',
+    revision: 0,
+    paths: ['/design/variante-b/page.component.ts'],
+  });
+
+  const { offers, designChanges, hello } = shellOf(t);
+  hello();
+  offers[0].port.postMessage({ kind: 'ready', document: DOCUMENT });
+  offers[0].port.postMessage({ kind: 'design-changed', revision: 0, paths: ['/design/variante-b/page.component.ts'] });
+  await settle();
+  assert.deepEqual(designChanges, [['/design/variante-b/page.component.ts']]);
 });

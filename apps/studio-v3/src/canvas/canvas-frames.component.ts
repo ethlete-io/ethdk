@@ -256,6 +256,7 @@ export class CanvasFramesComponent {
       ),
     unsettled: () => this.designFrames.unsettled(),
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
+    onDesignChange: (callback) => this.designFrames.watchChanges(callback),
   };
 
   public constructor() {

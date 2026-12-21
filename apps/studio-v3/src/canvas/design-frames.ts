@@ -24,6 +24,7 @@ class DesignFrames {
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
   private unsettledFrames = new Set<string>();
   private unsettledListeners = new Set<() => void>();
+  private changeListeners = new Set<(paths: string[]) => void>();
 
   public constructor() {
     import.meta.hot?.on(
@@ -34,6 +35,7 @@ class DesignFrames {
         for (const frame of this.frames) {
           if (changed.some((path) => path === frame.file() || path.startsWith(frame.folder()))) frame.remount(at);
         }
+        for (const listener of this.changeListeners) listener(changed);
       },
     );
     const document = inject(DOCUMENT);
@@ -90,6 +92,12 @@ class DesignFrames {
     this.unsettledListeners.add(listener);
 
     return () => this.unsettledListeners.delete(listener);
+  }
+
+  public watchChanges(listener: (paths: string[]) => void) {
+    this.changeListeners.add(listener);
+
+    return () => this.changeListeners.delete(listener);
   }
 
   public register(frame: DesignFrame) {

@@ -70,6 +70,7 @@ export type CanvasMessage =
   | { kind: 'measure'; revision: number; measure: CanvasMeasure }
   | { kind: 'answer'; revision: number; id: number; answer: unknown }
   | { kind: 'beat'; revision: number; unsettled: string[] }
+  | { kind: 'design-changed'; revision: number; paths: string[] }
   | { kind: 'ready'; document: string };
 
 export const CANVAS_HELLO = 'hello';
@@ -244,6 +245,11 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
     const unsettled = listOf(message['unsettled'], textOf);
 
     return unsettled && revision !== null ? { kind: 'beat', revision, unsettled } : null;
+  }
+  if (message['kind'] === 'design-changed') {
+    const paths = listOf(message['paths'], textOf);
+
+    return paths && revision !== null ? { kind: 'design-changed', revision, paths } : null;
   }
   if (message['kind'] === 'ready') {
     const document = documentIdOf(message['document']);

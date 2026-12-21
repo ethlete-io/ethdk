@@ -70,6 +70,8 @@ export type CanvasBridge = {
   unsettled(): string[];
   /** Calls `callback` synchronously each time `unsettled()` changes, before the changed frame runs any design code. */
   onUnsettled(callback: () => void): () => void;
+  /** Calls `callback` with the design files an edit changed, after the canvas recorded the change. */
+  onDesignChange(callback: (paths: string[]) => void): () => void;
 };
 
 /**
@@ -129,6 +131,7 @@ type CanvasListeners = {
   input: (input: CanvasInput) => void;
   measure: (measure: CanvasMeasure) => void;
   hung: (unsettled: string[]) => void;
+  designChanged: (paths: string[]) => void;
 };
 
 /** How often the shell asks the canvas for a beat, and after how many unanswered ticks it gives the canvas up. */
@@ -180,6 +183,7 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
       if (message?.kind === 'input') listeners.input(message.input);
       if (message?.kind === 'measure') listeners.measure(message.measure);
       if (message?.kind === 'answer') answers$.next(message);
+      if (message?.kind === 'design-changed') listeners.designChanged(message.paths);
       if (message?.kind === 'beat') {
         unsettled = message.unsettled;
         awaitingBeat = false;
@@ -253,6 +257,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   const stopMeasure = bridge.onMeasure((measure) => send({ kind: 'measure', revision, measure }));
   const sendBeat = () => send({ kind: 'beat', revision, unsettled: bridge.unsettled() });
   const stopUnsettled = bridge.onUnsettled(sendBeat);
+  const stopDesignChange = bridge.onDesignChange((paths) => send({ kind: 'design-changed', revision, paths }));
   port.onmessage = (event: MessageEvent) => {
     const data = carriesPorts(event, 0) ? shellMessageOf(event.data) : null;
     if (!data) return;
@@ -274,6 +279,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     stopInput();
     stopMeasure();
     stopUnsettled();
+    stopDesignChange();
     port.onmessage = null;
   };
 };
