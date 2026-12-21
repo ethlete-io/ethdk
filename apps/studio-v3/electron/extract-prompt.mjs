@@ -21,7 +21,7 @@ For each component write two files with Write:
 - \`${dir}/components/<id>/<id>.json\`: \`{ "name": "<German name the person reads>", "props": { "<prop>": "text" | "asset" | "flag" } }\`.
 Ids of lowercase letters, digits and dashes, different from the element ids. Places that differ only in content or in pieces only some have are one component, never two.
 Then replace every place in the element files with Edit by \`<studio-use part="<id>" <prop>="<value>" <flag>></studio-use>\`, one attribute per prop the place needs; a flag is present or left out. A structure that holds another one keeps \`<studio-slot></studio-slot>\` where its inner places sit; each place puts their uses between its \`<studio-use>\` tags.
-A section made of clearly separate areas with their own job becomes one component per area, used once with its content as it is, also when each area occurs once; uses of other components stay inside it. Single texts, links, buttons and images stay in the element.
+A section made of clearly separate areas with their own job becomes one component per area, used once with its content as it is, also when each area occurs once; uses of other components stay inside it. A navigation group of several links is one area, kept with its links and current state. An isolated text, link, button or image stays in the element.
 Keep everything else byte for byte: Studio composes the page back, renders it and refuses the split if a single pixel changes. Write no css; Studio assigns the css itself. End the turn with one short sentence.`;
 
 /** The repair message of the component turn: what Studio found wrong, to fix with Edit in the same files. */

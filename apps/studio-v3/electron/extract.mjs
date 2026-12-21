@@ -217,16 +217,60 @@ const markOf = (element) => {
   return at.getAttribute(USE_MARK);
 };
 
+const ITEM_OF = new Map([
+  ['UL', 'LI'],
+  ['OL', 'LI'],
+  ['MENU', 'LI'],
+]);
+
+const isItemOf = (collection, item) => {
+  const tag = ITEM_OF.get(collection.tagName);
+  if (tag) return item.tagName === tag;
+  if (collection.getAttribute('role') === 'list') return item.getAttribute('role') === 'listitem';
+
+  return null;
+};
+
 const listMateOf = (root, section) => {
   let item = root;
   while (item.parentElement !== section && item.parentElement.children.length === 1) item = item.parentElement;
-  const mates = [...item.parentElement.children].filter((sibling) => sibling !== item).map(markOf);
+  const collection = item.parentElement;
+  const peers = [...collection.children].filter((sibling) => sibling !== item && markOf(sibling));
+  const structured = isItemOf(collection, item);
+  const entries = peers.filter((peer) =>
+    structured === null ? sameBuild(item, peer) : structured && isItemOf(collection, peer),
+  );
+  const mates = entries.map(markOf);
 
-  return mates.find((mate, index) => mate && mates.indexOf(mate) !== index) ?? null;
+  return mates.find((mate, index) => mates.indexOf(mate) !== index) ?? null;
+};
+
+const navAreasMissingOf = (original, sectionOf) => {
+  const source = new JSDOM(original).window.document;
+  const lines = [];
+  for (const nav of source.querySelectorAll('nav, [role="navigation"]')) {
+    const section = nav.closest('[data-section]');
+    if (!section || section.parentElement?.closest('[data-section]')) continue;
+    if (nav.querySelectorAll('a[href]').length < 2) continue;
+    const rest = section.cloneNode(true);
+    const path = [];
+    for (let at = nav; at !== section; at = at.parentElement) path.unshift([...at.parentElement.children].indexOf(at));
+    path.reduce((at, index) => at.children[index], rest).remove();
+    if (!rest.textContent.trim() && !rest.querySelector('img, svg, button, input')) continue;
+    const id = section.getAttribute('data-section').trim();
+    const placed = path.reduce((at, index) => at?.children[index] ?? null, sectionOf(id));
+    if (!placed?.hasAttribute(USE_MARK)) {
+      lines.push(
+        `in ${id} steht eine Navigation mit mehreren Links neben anderem Inhalt: sie ist ein eigener Bereich und wird ein Baustein mit ihren Links und dem aktuellen Zustand`,
+      );
+    }
+  }
+
+  return lines;
 };
 
 /** What keeps the staged components of a split page from standing in for its repeated structures `groups`: unknown or badly declared props, a use of an unknown component or prop, a repeated place that is no component use, a use where Studio found no repetition that is no single area of a section, is too small or is one entry of a list of another component, a component the page never uses, two components of the same build. Empty when they fit. */
-export function componentFindingsOf({ groups, shell, elements, components }) {
+export function componentFindingsOf({ groups, shell, elements, components, original = null }) {
   const lines = [];
   const elementIds = new Set(elements.map(({ id }) => id));
   const byId = new Map(components.map((component) => [component.id, component]));
@@ -328,6 +372,7 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
       }
     }
   }
+  if (original) lines.push(...navAreasMissingOf(original, sectionOf));
   for (const { agentText } of navTwinFindingsOf(document.body.innerHTML)) lines.push(agentText);
 
   return lines;
@@ -426,7 +471,7 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
       }
       if (turns) await dropUnusedComponents(staging);
       parts = await stagedPartsOf(staging, css);
-      let lines = turns ? componentFindingsOf({ groups, ...parts }) : [];
+      let lines = turns ? componentFindingsOf({ groups, original: html, ...parts }) : [];
       if (!lines.length) {
         let frames;
         try {

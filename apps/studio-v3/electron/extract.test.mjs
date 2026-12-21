@@ -179,6 +179,60 @@ test('a split refuses a component used once that is one entry of a list of anoth
   );
 });
 
+const rowComponent = {
+  id: 'zeile',
+  props: { titel: 'text' },
+  css: '',
+  html: '<div class="c-row"><h4><studio-prop name="titel"></studio-prop></h4><p>Zeile</p></div>',
+};
+const areaComponent = {
+  id: 'buehne',
+  props: {},
+  css: '',
+  html: '<div class="c-area"><h2>Titel</h2><p>Text</p><img src="a.webp" alt=""></div>',
+};
+const rowGroups = [
+  {
+    id: 'w2',
+    places: [
+      { section: 'first', path: [1] },
+      { section: 'first', path: [2] },
+    ],
+    html: '',
+  },
+];
+const rowsUsed =
+  '<studio-use part="buehne"></studio-use><studio-use part="zeile" titel="A"></studio-use><studio-use part="zeile" titel="B"></studio-use>';
+
+test('a split lets a distinct area stand beside repeated rows', () => {
+  const parts = partsOf(`<section data-section="first">${rowsUsed}</section>`, [areaComponent, rowComponent]);
+
+  assert.deepEqual(componentFindingsOf({ groups: rowGroups, ...parts }), []);
+});
+
+const headerHtml = (inner) =>
+  `<section data-section="first"><div class="c-bar"><a class="c-logo" href="#">Logo</a>${inner}<button type="button">Los</button></div></section>`;
+const navHtml = '<nav class="c-nav"><a href="#">Eins</a><a href="#">Zwei</a><a href="#">Drei</a></nav>';
+const navComponent = { id: 'navi', props: {}, css: '', html: navHtml };
+
+test('a split makes a navigation of several links beside other content its own area', () => {
+  const original = headerHtml(navHtml);
+  const inline = partsOf(original, []);
+  const inlineFindings = componentFindingsOf({ groups: [], original, ...inline });
+  assert.match(inlineFindings.join('\n'), /Navigation mit mehreren Links/u);
+
+  const own = partsOf(original.replace(navHtml, '<studio-use part="navi"></studio-use>'), [navComponent]);
+  assert.deepEqual(componentFindingsOf({ groups: [], original, ...own }), []);
+});
+
+test('a split keeps a single-link navigation wrapper inline', () => {
+  const single = '<nav class="c-nav"><a href="#">Eins</a></nav>';
+  const original = headerHtml(single);
+  const parts = partsOf(original, []);
+
+  assert.deepEqual(componentFindingsOf({ groups: [], original, ...parts }), []);
+});
+
 test('a split element keeps the device its section is declared for in its json', async (t) => {
   const dir = await freeProductOf(t);
   const pageFiles = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint/', import.meta.url));

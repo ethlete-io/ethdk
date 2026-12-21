@@ -145,7 +145,7 @@ test(
       const folders = async (dir) =>
         (await readdir(join(product, dir), { withFileTypes: true })).filter((entry) => entry.isDirectory()).length;
       assert.equal(await folders('elements'), 10);
-      assert.equal(await folders('components'), 7);
+      assert.equal(await folders('components'), 8);
       assert.equal(await readFile(join(product, 'pages/start/free.html'), 'utf8'), roundHtml);
       await assert.rejects(readdir(join(product, 'pages/start/extract')));
       assert.match(await readFile(join(product, 'elements/titelbild/titelbild.html'), 'utf8'), /<studio-use /u);
@@ -154,10 +154,10 @@ test(
         const all = await rowsOf(explorer);
         const at = all.findIndex(({ name }) => name === 'Bausteine');
 
-        return at >= 0 && all.length >= at + 18 ? all.slice(at, at + 18) : null;
+        return at >= 0 && all.length >= at + 19 ? all.slice(at, at + 19) : null;
       }, 'Bausteine rows');
       const components = listed.filter(({ note }) => note && /^\d+×$/u.test(note));
-      assert.equal(components.length, 7, JSON.stringify(listed));
+      assert.equal(components.length, 8, JSON.stringify(listed));
       assert.ok(
         components.some(({ name, note }) => name === 'Poster' && note === '15×'),
         JSON.stringify(components),
@@ -262,7 +262,7 @@ test(
       const folders = async (dir) =>
         (await readdir(join(product, dir), { withFileTypes: true })).filter((entry) => entry.isDirectory()).length;
       assert.equal(await folders('elements'), 10);
-      assert.equal(await folders('components'), 7);
+      assert.equal(await folders('components'), 8);
       const statuses = await page.evaluate(() =>
         window.extractEvents.filter((event) => event.type === 'status').map((event) => event.text),
       );
