@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { freeAssetPathsOf } from '../src/app/free-page.ts';
 import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { freePageTreeOf } from './page.mjs';
 
 export const IMAGES_FILE = 'assets/images.json';
 
@@ -45,10 +46,13 @@ export function imageRecordOf(text) {
 export function imagesOf(pages, record = {}, data = {}) {
   const images = new Map();
   for (const { id: pageId, name: pageName, page } of pages) {
-    for (const section of page?.free ? [] : (page?.sections ?? [])) {
+    const bodies = page?.free
+      ? [{ id: pageId, name: pageName, tree: () => freePageTreeOf(page.free.html) }]
+      : (page?.sections ?? []).map((section) => ({ ...section, tree: () => freeTreeOf(section.html) }));
+    for (const section of bodies) {
       let found;
       try {
-        found = freeImagesOf(withDataRowsOf(freeTreeOf(section.html), data));
+        found = freeImagesOf(withDataRowsOf(section.tree(), data));
       } catch {
         continue;
       }

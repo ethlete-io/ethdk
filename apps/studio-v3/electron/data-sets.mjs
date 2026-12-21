@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { freeDataUsesOf, freeTreeOf, isAssetId } from '../src/app/free-section.ts';
+import { freePageTreeOf } from './page.mjs';
 
 export const DATA_DIR = 'data';
 
@@ -93,10 +94,13 @@ export async function readDataSets(folder, errors = []) {
 export function dataSetsOf(pages, sets, errors = []) {
   const uses = Object.fromEntries(Object.keys(sets).map((id) => [id, []]));
   for (const { id: pageId, name: pageName, page } of pages) {
-    for (const section of page?.free ? [] : (page?.sections ?? [])) {
+    const bodies = page?.free
+      ? [{ id: pageId, name: pageName, tree: () => freePageTreeOf(page.free.html) }]
+      : (page?.sections ?? []).map((section) => ({ ...section, tree: () => freeTreeOf(section.html) }));
+    for (const section of bodies) {
       let found;
       try {
-        found = freeDataUsesOf(freeTreeOf(section.html));
+        found = freeDataUsesOf(section.tree());
       } catch {
         continue;
       }
