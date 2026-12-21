@@ -22,8 +22,11 @@ const attrsOf = (attrs = {}) =>
 
 const staticAttrsOf = (row) => attrsOf(row.attrs);
 
+const ONLY_BINDING = '[attr.data-only]="node.only ?? null"';
+
 const bindingsOf = (row) => [
   '[attr.data-part-id]="part.id"',
+  ONLY_BINDING,
   ...Object.keys(row.inputs).map((name) => `[${name}]="part.inputs.${name}"`),
   '[style]="part.style"',
   ...(row.disables ? ['[disabled]="disabled()"'] : []),
@@ -55,6 +58,7 @@ const headlessHostOf = (kind, row) => {
   const cases = inline.map(([name, role]) => `@case ('${kind}.${name}') {${inlineRoleOf(role)}}`).join('');
   const bindings = [
     '[attr.data-part-id]="part.id"',
+    ONLY_BINDING,
     '[style]="part.style"',
     '[class]="node.className"',
     'data-part-tier="headless"',

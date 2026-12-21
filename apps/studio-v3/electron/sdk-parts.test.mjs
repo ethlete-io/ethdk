@@ -194,7 +194,7 @@ test('a new family is one registry row: one more branch, one more import, nothin
   assert.equal(after, `${before.slice(0, -1)}${branch}}`);
   assert.match(
     branch,
-    /^@case \('pill'\) \{<et-badge \[attr\.data-part-id\]="part\.id" \[variant\]="part\.inputs\.variant"/u,
+    /^@case \('pill'\) \{<et-badge \[attr\.data-part-id\]="part\.id" \[attr\.data-only\]="node\.only \?\? null" \[variant\]="part\.inputs\.variant"/u,
   );
   assert.match(
     branch,
