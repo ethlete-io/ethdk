@@ -189,3 +189,53 @@ test('a free layout variant whose phone bar drifts from its desktop nav gets a n
     /^pages\/start\/layouts-round-1\/b\.html, Variante „Var b“: .*nur Desktop „Themen“; nur Mobil „Ideen“/u,
   );
 });
+
+test('a layout variant whose design template Studio refuses gets one design-refusal finding per line, named by its file', () => {
+  const refusals = ['<et-buton> ist kein SDK-Element: nimm einen Selektor aus @ethlete/components oder normales HTML'];
+  const page = (component) => ({
+    free: { html: '<main data-section="kopf"></main>', css: '' },
+    sections: [{ id: 'kopf', name: 'kopf' }],
+    component,
+  });
+  const state = {
+    base: 'sdk',
+    pageId: 'start',
+    page: null,
+    layoutRounds: [
+      {
+        number: 2,
+        files: 2,
+        variants: [
+          {
+            id: 'a',
+            name: 'Var a',
+            recommended: true,
+            page: page({ file: '/p/pages/start/layouts-round-2/variante-a.component.ts', refusals }),
+          },
+          {
+            id: 'b',
+            name: 'Var b',
+            page: page({ file: '/p/pages/start/layouts-round-2/b/page.component.ts', refusals }),
+          },
+        ],
+      },
+    ],
+    sectionRounds: [],
+  };
+  const findings = roundFindingsOf({ state, knownEtVars: null });
+  assert.deepEqual(
+    findings.map(({ rule, round, text }) => ({ rule, round, text })),
+    [
+      {
+        rule: 'design-refusal',
+        round: 'layout:2',
+        text: `pages/start/layouts-round-2/a.html, Variante „Var a“: ${refusals[0]}`,
+      },
+      {
+        rule: 'design-refusal',
+        round: 'layout:2',
+        text: `pages/start/layouts-round-2/b/page.component.html, Variante „Var b“: ${refusals[0]}`,
+      },
+    ],
+  );
+});

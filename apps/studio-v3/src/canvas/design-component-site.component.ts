@@ -137,7 +137,7 @@ export class DesignComponentSiteComponent {
   protected sectionError = computed(() => {
     this.layoutCount();
 
-    return this.ready() ? (this.sectionDom.read()?.error ?? null) : null;
+    return this.ready() && !this.error() ? (this.sectionDom.read()?.error ?? null) : null;
   });
   protected markedRect = computed(() => {
     this.layoutCount();

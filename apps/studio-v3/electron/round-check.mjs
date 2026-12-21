@@ -67,6 +67,7 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
   const checked = [];
   const iconChecked = [];
   const twinChecked = [];
+  const refused = [];
   const roundFindings = [];
   if (!state.page) {
     for (const round of state.layoutRounds ?? []) {
@@ -88,6 +89,13 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
       for (const variant of round.variants) {
         iconChecked.push({ tag, file: `${dir}/${variant.id}.${variant.page.free ? 'html' : 'json'}`, variant });
         if (variant.page.free) twinChecked.push({ tag, file: `${dir}/${variant.id}.html`, variant });
+        const component = variant.page.component;
+        if (component?.refusals?.length) {
+          const file = component.file.endsWith('/page.component.ts')
+            ? `${dir}/${variant.id}/page.component.html`
+            : `${dir}/${variant.id}.html`;
+          refused.push({ tag, file, variant, lines: component.refusals });
+        }
       }
       if (pageId === START_PAGE_ID) continue;
       for (const variant of round.variants) {
@@ -159,6 +167,15 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
           text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
         }),
       ),
+    ),
+    ...refused.flatMap(({ tag, file, variant, lines }) =>
+      lines.map((line) => ({
+        rule: 'design-refusal',
+        key: `round:${file}:${variant.id}:${line}`,
+        round: tag,
+        variant: variant.name,
+        text: `${file}, Variante „${variant.name}“: ${line}`,
+      })),
     ),
     ...twinChecked.flatMap(({ tag, file, variant }) =>
       navTwinFindingsOf(variant.page.free.html).map((finding) => ({

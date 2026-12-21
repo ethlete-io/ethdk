@@ -243,7 +243,8 @@ const STUDIO_ELEMENT = /<studio-/iu;
 
 const freeDesignComponentOf = async (dir, id, html, names, root) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
-  const { partKindsOf } = await import('./studio-part-markup.mjs');
+  const { expandStudioParts, partKindsOf } = await import('./studio-part-markup.mjs');
+  const { designRefusalsOf } = await import('./design-refusals.mjs');
   const kindOf = partKindsOf(root);
   const parsed = templateImportsOf(html, `${id}.html`, { kindOf });
   const files = freeDesignFilesOf(id);
@@ -252,24 +253,34 @@ const freeDesignComponentOf = async (dir, id, html, names, root) => {
       ? null
       : { file: join(dir, files.source), unknownElements: [], error: parsed.error };
   }
-  if (parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
+  const expanded = expandStudioParts(html, `${id}.html`, kindOf).html;
+  const refusals = designRefusalsOf(html, `${id}.html`, { kindOf, expanded, free: true });
+  if (!refusals.length && parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
   const read = scaffoldDesignComponent(dir, names, { root, files, kindOf });
   if (read.error) return null;
 
-  return { file: join(dir, files.source), unknownElements: read.unknownElements };
+  return {
+    file: join(dir, files.source),
+    unknownElements: read.unknownElements,
+    ...(refusals.length ? { error: refusals.join('\n'), refusals } : {}),
+  };
 };
 
 const designComponentOf = async (dir, names, root) => {
   const { scaffoldDesignComponent } = await import('./design-component.mjs');
+  const { designRefusalsOf } = await import('./design-refusals.mjs');
   const read = scaffoldDesignComponent(dir, names, { root });
   if (read.error) return { error: read.error };
+  const html = await readText(join(dir, 'page.component.html'));
+  const refusals = html === null ? [] : designRefusalsOf(html, 'page.component.html');
 
   return {
-    files: {
-      html: await readText(join(dir, 'page.component.html')),
-      css: (await readText(join(dir, 'page.component.css'))) ?? '',
+    files: { html, css: (await readText(join(dir, 'page.component.css'))) ?? '' },
+    page: {
+      file: join(dir, 'page.component.ts'),
+      unknownElements: read.unknownElements,
+      ...(refusals.length ? { error: refusals.join('\n'), refusals } : {}),
     },
-    page: { file: join(dir, 'page.component.ts'), unknownElements: read.unknownElements },
   };
 };
 

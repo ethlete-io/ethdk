@@ -82,3 +82,15 @@ test('a variant that lost its component template is an error, not the stale lega
     state.errors.join('\n'),
   );
 });
+
+test('a folder variant with an element no SDK selector matches carries the refusal on its component and round check', async (t) => {
+  const { folder, start } = productWithRound(t);
+  const round = join(start, 'layouts-round-1');
+  cpSync(FIXTURE, round, { recursive: true });
+  const template = join(round, 'variante-a', 'page.component.html');
+  writeFileSync(template, `${readFileSync(template, 'utf8')}<et-buton>Los</et-buton>`);
+
+  const variant = (await startStateOf(folder)).layoutRounds[0].variants.find(({ id }) => id === 'variante-a');
+  assert.match(variant.page.component.error, /^<et-buton> ist kein SDK-Element/u);
+  assert.equal(variant.page.component.refusals.length, 1);
+});

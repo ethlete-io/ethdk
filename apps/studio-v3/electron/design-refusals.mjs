@@ -1,7 +1,14 @@
-import { parseTemplate, TmplAstElement, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
+import {
+  BindingType,
+  parseTemplate,
+  TmplAstElement,
+  TmplAstRecursiveVisitor,
+  tmplAstVisitAll,
+} from '@angular/compiler';
 import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { isSdkHost } from './sdk-hosts.mjs';
+import { STUDIO_ELEMENT_HELPERS } from './studio-part-markup.mjs';
 
 const PART_TAG = 'studio-part';
 const ANGULAR_TAGS = new Set(['ng-template', 'ng-container', 'ng-content']);
@@ -9,7 +16,9 @@ const ANGULAR_TAGS = new Set(['ng-template', 'ng-container', 'ng-content']);
 /** The `studio-*` elements Studio renders on some path today (the free page site, the composed page); any other `studio-*` tag is unknown. */
 export const HANDLED_STUDIO_TAGS = [...Object.keys(ALLOWED_ATTRIBUTES), 'studio-use', 'studio-prop'];
 
-const PENDING_STUDIO_TAGS = HANDLED_STUDIO_TAGS.filter((tag) => tag !== PART_TAG);
+const PENDING_STUDIO_TAGS = HANDLED_STUDIO_TAGS.filter(
+  (tag) => tag !== PART_TAG && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, tag),
+);
 
 /** @param {TmplAstElement} element @param {string} name */
 const staticAttributeOf = (element, name) => element.attributes.find((attribute) => attribute.name === name);
@@ -59,7 +68,10 @@ const walk = (nodes, visit, inSection = false) => {
     new (class extends TmplAstRecursiveVisitor {
       /** @override @param {TmplAstElement} element */
       visitElement(element) {
-        const here = inSection || Boolean(staticAttributeOf(element, 'data-section'));
+        const here =
+          inSection ||
+          Boolean(staticAttributeOf(element, 'data-section')) ||
+          element.inputs.some((input) => input.name === 'data-section' && input.type === BindingType.Attribute);
         visit(element, here);
         walk(element.children, visit, here);
       }
@@ -89,7 +101,7 @@ export function designRefusalsOf(html, file, { kindOf = null, expanded = html, f
   for (const name of [...unknown].sort()) {
     refusals.push(
       name.startsWith('studio-')
-        ? `<${name}> ist kein Studio-Element (bekannt: ${HANDLED_STUDIO_TAGS.join(', ')})`
+        ? `<${name}> ist kein Studio-Element: nimm eines von ${HANDLED_STUDIO_TAGS.join(', ')}`
         : `<${name}> ist kein SDK-Element: nimm einen Selektor aus @ethlete/components oder normales HTML`,
     );
   }
@@ -100,7 +112,9 @@ export function designRefusalsOf(html, file, { kindOf = null, expanded = html, f
       const ref = staticAttributeOf(element, 'ref')?.value.trim();
       if (ref && !kindOf(ref)) refs.add(`parts.json braucht einen Eintrag für das Teil "${ref}"`);
       if (free && !inSection)
-        refs.add(`<studio-part ref="${ref ?? ''}"> steht außerhalb jedes data-section-Abschnitts der Seite`);
+        refs.add(
+          `<studio-part ref="${ref ?? ''}"> steht außerhalb jedes data-section-Abschnitts der Seite: setz es in einen Abschnitt mit data-section`,
+        );
     });
     walk(rendered, (element) => {
       if (element.name !== PART_TAG) return;

@@ -134,6 +134,11 @@ const PRIVATE_PREFIX = 'ɵ';
 
 const privateRefusalOf = (name: string) => `"${name}" ist Angular-intern und im Design-Code nicht erlaubt.`;
 
+const SCHEMA_NAMES = new Set(['CUSTOM_ELEMENTS_SCHEMA', 'NO_ERRORS_SCHEMA']);
+
+const schemaRefusalOf = (name: string) =>
+  `"${name}" ist im Design-Code nicht erlaubt: ein unbekanntes Element muss als Fehler im Frame stehen.`;
+
 const angularPrivateRefusalOf = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
   const clause = ts.isImportDeclaration(node) ? node.importClause : node.exportClause;
   const named = clause && ts.isImportClause(clause) ? clause.namedBindings : clause;
@@ -143,6 +148,10 @@ const angularPrivateRefusalOf = (node: ts.ImportDeclaration | ts.ExportDeclarati
       for (const name of [element.propertyName, element.name]) {
         if (name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) && name.text.startsWith(PRIVATE_PREFIX)) {
           return privateRefusalOf(name.text);
+        }
+
+        if (name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) && SCHEMA_NAMES.has(name.text)) {
+          return schemaRefusalOf(name.text);
         }
       }
     }
@@ -489,6 +498,13 @@ const componentRefusalOf = (call: ts.CallExpression, file: string, product: stri
       return { node: property as ts.Node, text: 'In @Component sind nur Eigenschaften mit festem Namen erlaubt.' };
     }
 
+    if (key === 'schemas') {
+      return {
+        node: property as ts.Node,
+        text: 'schemas ist in @Component nicht erlaubt: ein unbekanntes Element muss als Fehler im Frame stehen.',
+      };
+    }
+
     if (!RESOURCE_KEYS.has(key)) {
       continue;
     }
@@ -639,6 +655,12 @@ export function designSourceRefusalOf(
     }
 
     const property = propertyNameOf(node);
+
+    if (property !== null && SCHEMA_NAMES.has(property)) {
+      refuse(node, schemaRefusalOf(property));
+
+      return;
+    }
 
     if (property?.startsWith(PRIVATE_PREFIX)) {
       refuse(node, privateRefusalOf(property));

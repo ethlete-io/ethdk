@@ -236,6 +236,23 @@ test('Angular private exports are refused across named, namespace, default and r
   assert.equal(refusal(`import { inject, signal } from '@angular/core';\nexport * from '../shared';`), null);
 });
 
+test('an element schema that would hide an unknown element is refused, by import, by property and by the schemas key', () => {
+  for (const code of [
+    `import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';`,
+    `import { NO_ERRORS_SCHEMA as none } from '@angular/core';`,
+    `import * as core from '../shared';\nconst s = core.CUSTOM_ELEMENTS_SCHEMA;`,
+    `import { Component } from '@angular/core';\nimport { S } from '../shared';\n@Component({ selector: 'x', template: '', schemas: S })\nexport class A {}`,
+  ]) {
+    assert.match(refusal(code) ?? '', /Zeile \d+\): .*(SCHEMA|schemas).*nicht erlaubt/u, code);
+  }
+  assert.equal(
+    refusal(
+      `import { Component } from '@angular/core';\n@Component({ selector: 'x', template: '' })\nexport class A {}`,
+    ),
+    null,
+  );
+});
+
 test('a design template drops static handlers and script urls, resolves product assets, and a free page marks its own elements', () => {
   const free = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html';
   const out = designTemplateTransform(
