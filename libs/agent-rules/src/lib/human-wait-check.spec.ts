@@ -101,6 +101,9 @@ const variantOf = (fixture: string, edit: (lines: TranscriptLine[]) => Transcrip
   return path;
 };
 
+const typedAt = (timestamp: string) =>
+  variantOf('grill-question', (lines) => lines.map((line) => (line['origin'] ? { ...line, timestamp } : line)));
+
 const stopFeedback = (text: string) => ({
   type: 'user',
   isMeta: true,
@@ -225,6 +228,33 @@ describe('human-wait-check', () => {
       ]);
 
       expect(runHook({ transcript, stopHookActive: true })?.decision).toBe('block');
+    });
+
+    it('passes a question asked 1 minute after the human typed', () => {
+      expect(runHook({ transcript: typedAt('2026-12-21T23:13:40.088Z') })).toBeNull();
+    });
+
+    it('passes a question asked 1 minute after the human sent a queued message into the turn', () => {
+      const queued = {
+        type: 'attachment',
+        attachment: { type: 'queued_command', origin: { kind: 'human' } },
+        timestamp: '2026-12-21T23:13:40.088Z',
+      };
+      const transcript = variantOf('grill-question', (lines) => [
+        ...lines.slice(0, -1),
+        queued,
+        lines[lines.length - 1]!,
+      ]);
+
+      expect(runHook({ transcript })).toBeNull();
+    });
+
+    it('blocks a question asked 10 minutes after the human typed', () => {
+      expect(runHook({ transcript: typedAt('2026-12-21T23:04:40.088Z') })?.decision).toBe('block');
+    });
+
+    it('does not count a task notification as the human writing', () => {
+      expect(runHook({ transcript: 'grill-question-notified' })?.decision).toBe('block');
     });
 
     it('passes a headless run', () => {

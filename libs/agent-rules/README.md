@@ -355,7 +355,8 @@ Available hooks:
   emits `builder-idle-check.py`, which it imports, without registering that hook.
   In every interactive session, it also blocks once when the last message holds a grilling question
   (`❓ **Q`) and the turn made no `PushNotification` call. Headless runs, subagents and sessions
-  whose transcript shows no `PushNotification` tool pass.
+  whose transcript shows no `PushNotification` tool pass. So does a stop at most 5 minutes after the
+  human's last typed or queued message; peer messages, task notifications and timers do not count.
 
 - **`away-mode`** (Claude Code only) - switches an interactive session into "user is away" mode
   on its own. Opt in with `"awayMode": { "skills": ["my-skill"], "thresholdMinutes": 15 }` in the

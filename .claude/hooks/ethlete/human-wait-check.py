@@ -18,7 +18,9 @@ Independent of role and free work: when the turn's last message holds a grilling
 (`❓ **Q`) and the turn - everything since the last human or automated prompt - made no
 PushNotification call, the stop is blocked once to send the push. It passes headless runs
 (transcript `entrypoint` `sdk-*`), subagents, and sessions whose transcript shows no
-PushNotification tool (neither announced as a deferred tool nor ever called).
+PushNotification tool (neither announced as a deferred tool nor ever called). It also passes when the human's last typed
+or queued message (not a peer, task notification or timer prompt) is at most 5 minutes older than the newest line of the
+transcript.
 
 Session roles, the slot limit, wait patterns and running work are read exactly as the
 `builder-idle-check` hook reads them; this script imports that file from its own directory.
@@ -33,6 +35,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timedelta
 
 HOOK_NAME = "human-wait-check"
 HANDOFF_DIR = os.path.join(".claude", "handoffs")
@@ -47,6 +50,7 @@ GRILL_QUESTION = "❓ **Q"
 PUSH_TOOL = "PushNotification"
 PUSH_MARK = f"without a {PUSH_TOOL}"
 STOP_FEEDBACK = "Stop hook feedback:"
+HUMAN_PRESENT = timedelta(minutes=5)
 
 
 def load_idle_check():
@@ -124,8 +128,18 @@ def stop_feedback(line, content):
     return None
 
 
+def time_of(line):
+    value = line.get("timestamp")
+    return datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else None
+
+
+def is_human(line):
+    source = line.get("attachment") if line.get("type") == "attachment" else line
+    return ((source or {}).get("origin") or {}).get("kind") == "human"
+
+
 def read_turn(path):
-    turn = {"text": None, "pushed": False, "feedback": [], "headless": False, "has_push": False, "deferred": False}
+    turn = {"text": None, "pushed": False, "feedback": [], "headless": False, "has_push": False, "deferred": False, "typed_at": None, "now": None}
     with open(path, encoding="utf-8") as f:
         for raw in f:
             try:
@@ -134,6 +148,9 @@ def read_turn(path):
                 continue
             if not isinstance(line, dict) or line.get("isSidechain"):
                 continue
+            stamp = time_of(line)
+            if stamp and (not turn["now"] or stamp > turn["now"]):
+                turn["now"] = stamp
             entrypoint = line.get("entrypoint")
             if isinstance(entrypoint, str):
                 turn["headless"] = entrypoint.startswith("sdk")
@@ -149,6 +166,8 @@ def read_turn(path):
                 turn["feedback"].append(feedback)
             elif is_prompt(line, content):
                 turn.update(text=None, pushed=False, feedback=[])
+                if is_human(line):
+                    turn["typed_at"] = stamp
             elif line.get("type") == "assistant" and isinstance(content, list):
                 uses = [item.get("name") for item in content if isinstance(item, dict) and item.get("type") == "tool_use"]
                 texts = [item.get("text", "") for item in content if isinstance(item, dict) and item.get("type") == "text"]
@@ -174,6 +193,8 @@ def asks_grill_question(text):
 def push_reason(data, transcript_path):
     turn = read_turn(transcript_path)
     if turn["headless"] or not turn["has_push"] or turn["pushed"]:
+        return None
+    if turn["typed_at"] and turn["now"] - turn["typed_at"] <= HUMAN_PRESENT:
         return None
     last = data.get("last_assistant_message")
     text = last if isinstance(last, str) else turn["text"]
