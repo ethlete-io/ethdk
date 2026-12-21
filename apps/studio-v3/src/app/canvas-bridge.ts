@@ -83,7 +83,7 @@ export type CanvasRemote = {
   setView(view: CanvasView): void;
   setContent(content: CanvasContent): void;
   setInputMode(mode: CanvasInputMode): void;
-  pointInfoAt$(frameId: string, point: CanvasPoint): Observable<CanvasPointInfo>;
+  pointInfoAt$(frameId: string, point: CanvasPoint & { retryStale?: () => boolean }): Observable<CanvasPointInfo>;
   sectionRectsOf$(sectionId: string): Observable<CanvasRect[]>;
 };
 
@@ -98,28 +98,34 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   let lastId = 0;
   let revision = 0;
   const send = (message: ShellMessage) => port.postMessage(message);
-  const ask$ = <T>(query: CanvasQuery, valid: (answer: unknown) => T | null) =>
-    defer(() => {
+  const ask$ = <T>(
+    query: CanvasQuery,
+    { decode, retryStale }: { decode: (answer: unknown) => T | null; retryStale?: () => boolean },
+  ) => {
+    const attempt$: Observable<T> = defer(() => {
       const id = ++lastId;
       const answer$ = answers$.pipe(
         filter((answer) => answer.id === id),
-        map((answer) => (answer.revision < revision ? STALE : valid(answer.answer))),
+        map((answer) => (answer.revision < revision ? STALE : decode(answer.answer))),
         filter((answer): answer is T | typeof STALE => answer !== null),
         take(1),
-        timeout({ first: ANSWER_TIMEOUT_MS }),
-        filter((answer): answer is T => answer !== STALE),
+        switchMap((answer) => (answer === STALE ? (retryStale?.() ? attempt$ : EMPTY) : of(answer))),
       );
       send({ kind: 'ask', revision, id, query });
 
       return answer$;
     });
 
+    return attempt$.pipe(timeout({ first: ANSWER_TIMEOUT_MS }));
+  };
+
   const remote: CanvasRemote = {
     setView: (view) => send({ kind: 'view', revision: ++revision, view }),
     setContent: (content) => send({ kind: 'content', revision: ++revision, content }),
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
-    pointInfoAt$: (frameId, point) => ask$({ kind: 'point', frameId, point }, pointInfoOf),
-    sectionRectsOf$: (sectionId) => ask$({ kind: 'section-rects', sectionId }, sectionRectsOf),
+    pointInfoAt$: (frameId, { retryStale, ...point }) =>
+      ask$({ kind: 'point', frameId, point }, { decode: pointInfoOf, retryStale }),
+    sectionRectsOf$: (sectionId) => ask$({ kind: 'section-rects', sectionId }, { decode: sectionRectsOf }),
   };
 
   return { remote, beat: () => send({ kind: 'beat', revision }) };

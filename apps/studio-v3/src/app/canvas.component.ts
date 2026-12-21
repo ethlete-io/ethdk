@@ -1211,11 +1211,21 @@ export class CanvasComponent {
     const hit = this.canvasHitOf(event);
     if (!hit || hit.frame.inWork) return;
 
+    const bridge = this.bridge();
+    const fitKey = this.fitKey();
     const point = this.canvasPointOf(event);
-    const scale = this.scale();
-    (this.bridge()?.pointInfoAt$(hit.frame.id, point) ?? of(NO_POINT_INFO))
+    const currentHit = () => {
+      if (this.bridge() !== bridge || this.fitKey() !== fitKey || this.tool() !== 'comment') return null;
+      const current = this.canvasHitOf(event);
+
+      return current?.frame.id === hit.frame.id && !current.frame.inWork ? current : null;
+    };
+    (bridge?.pointInfoAt$(hit.frame.id, { ...point, retryStale: () => !!currentHit() }) ?? of(NO_POINT_INFO))
       .pipe(
-        tap((info) => this.draftCommentAt(hit, { point, scale, info })),
+        tap((info) => {
+          const current = currentHit();
+          if (current) this.draftCommentAt(current, { point, scale: this.scale(), info });
+        }),
         catchError(() => EMPTY),
         takeUntilDestroyed(this.destroyRef),
       )

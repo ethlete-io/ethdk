@@ -160,16 +160,37 @@ test(
     assert.match(await text('r1:variante-a:desktop', '.zaehler'), /2/u, 'the edit kept the component state');
 
     const commentField = page.getByRole('textbox', { name: 'Kommentar', exact: true });
-    const openDraftOn = async (frameId) => {
+    const openDraftOn = async (frameId, afterClick) => {
       const target = await root.locator(`${host(frameId)} .marke`).boundingBox();
       await page.getByRole('button', { name: 'Kommentar (C)' }).click();
       await page.mouse.click(target.x + 4, target.y + target.height / 2);
+      await afterClick?.();
       await commentField.waitFor({ state: 'visible', timeout: 10_000 });
       assert.match(await page.locator('et-canvas .w-80 .truncate').first().textContent(), /Variante A/u);
       await page.getByRole('button', { name: 'Abbrechen', exact: true }).click();
       await commentField.waitFor({ state: 'hidden', timeout: 10_000 });
     };
-    await openDraftOn('r1:variante-a:desktop');
+    const desktop = 'r1:variante-a:desktop';
+    const box = root.locator(`[data-frame-box="${desktop}"]`);
+    const initialHeight = await box.evaluate((element) => element.offsetHeight);
+    await root.locator(`${host(desktop)} .hoehe`).evaluate((spacer) => {
+      const postMessage = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (message, ...rest) {
+        if (message.kind !== 'answer') return postMessage.call(this, message, ...rest);
+
+        MessagePort.prototype.postMessage = postMessage;
+        window.releaseCommentAnswer = () => postMessage.call(this, message, ...rest);
+        spacer.style.height = '2400px';
+      };
+    });
+    await openDraftOn(desktop, async () => {
+      await waitFor(
+        () => box.evaluate((element, height) => element.offsetHeight > height, initialHeight),
+        'the shell applies the new height before the comment answer arrives',
+        5_000,
+      );
+      await root.evaluate(() => window.releaseCommentAnswer());
+    });
 
     const forged = await root.evaluate(
       () =>
