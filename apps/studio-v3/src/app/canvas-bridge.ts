@@ -1,5 +1,4 @@
 import {
-  defaultIfEmpty,
   defer,
   EMPTY,
   filter,
@@ -19,10 +18,6 @@ import {
   timeout,
   timer,
 } from 'rxjs';
-// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { CanvasFrame } from './canvas-layout';
-// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { PartRecord, ProductDataSet } from './studio-bridge';
 import {
   CANVAS_CONNECT,
   CANVAS_HANDSHAKE_KEY,
@@ -31,40 +26,33 @@ import {
   canvasMessageOf,
   pointInfoOf,
   sectionRectsOf,
+  shellMessageOf,
 } from './canvas-messages.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
+  CanvasContent,
   CanvasInput,
+  CanvasInputMode,
   CanvasMeasure,
   CanvasPoint,
   CanvasPointInfo,
   CanvasQuery,
   CanvasRect,
+  CanvasView,
+  ShellMessage,
 } from './canvas-messages.ts';
 
 export type {
+  CanvasContent,
+  CanvasInputMode,
   CanvasInput,
   CanvasMeasure,
   CanvasPoint,
   CanvasPointerInput,
   CanvasPointInfo,
   CanvasRect,
+  CanvasView,
 } from './canvas-messages.ts';
-
-export type CanvasView = { tx: number; ty: number; scale: number };
-
-export type CanvasContent = {
-  frames: readonly CanvasFrame[];
-  selectedId: string | null;
-  scrolls: Readonly<Record<string, number>>;
-  parts: readonly PartRecord[];
-  images: Readonly<Record<string, string>>;
-  /** A free page's asset paths with their `data:` URLs. */
-  assetUrls: Readonly<Record<string, string>>;
-  dataSets: readonly ProductDataSet[];
-};
-
-export type CanvasInputMode = { operating: string | null; cursor: 'grabbing' | 'crosshair' | 'default' };
 
 /** The calls the canvas document serves; every point and rect is in the canvas document's client coordinates. */
 export type CanvasBridge = {
@@ -77,7 +65,10 @@ export type CanvasBridge = {
   sectionRectsOf(sectionId: string): CanvasRect[];
 };
 
-/** Studio's side of a connected canvas document: its answers arrive later and fall back on a timeout. */
+/**
+ * Studio's side of a connected canvas document. An answer emits once; it completes without a value when the canvas
+ * disconnects first, and errors with rxjs `TimeoutError` when the canvas sends no valid answer in time.
+ */
 export type CanvasRemote = {
   setView(view: CanvasView): void;
   setContent(content: CanvasContent): void;
@@ -86,35 +77,20 @@ export type CanvasRemote = {
   sectionRectsOf$(sectionId: string): Observable<CanvasRect[]>;
 };
 
-type ShellMessage =
-  | { kind: 'view'; view: CanvasView }
-  | { kind: 'content'; content: CanvasContent }
-  | { kind: 'input-mode'; mode: CanvasInputMode }
-  | { kind: 'ask'; id: number; query: CanvasQuery };
-
 const ANSWER_TIMEOUT_MS = 1000;
 export const NO_POINT_INFO: CanvasPointInfo = { sectionId: null, sectionName: null, partId: null, sectionTop: null };
 
 const remoteOf = (port: MessagePort, answers$: Observable<{ id: number; answer: unknown }>): CanvasRemote => {
   let lastId = 0;
   const send = (message: ShellMessage) => port.postMessage(message);
-  const ask$ = <T>({
-    query,
-    valid,
-    fallback,
-  }: {
-    query: CanvasQuery;
-    valid: (answer: unknown) => T | null;
-    fallback: T;
-  }) =>
+  const ask$ = <T>(query: CanvasQuery, valid: (answer: unknown) => T | null) =>
     defer(() => {
       const id = ++lastId;
       const answer$ = answers$.pipe(
-        filter((answer) => answer.id === id),
+        map((answer) => (answer.id === id ? valid(answer.answer) : null)),
+        filter((answer): answer is T => answer !== null),
         take(1),
-        map(({ answer }) => valid(answer) ?? fallback),
-        defaultIfEmpty(fallback),
-        timeout({ first: ANSWER_TIMEOUT_MS, with: () => of(fallback) }),
+        timeout({ first: ANSWER_TIMEOUT_MS }),
       );
       send({ kind: 'ask', id, query });
 
@@ -125,10 +101,8 @@ const remoteOf = (port: MessagePort, answers$: Observable<{ id: number; answer: 
     setView: (view) => send({ kind: 'view', view }),
     setContent: (content) => send({ kind: 'content', content }),
     setInputMode: (mode) => send({ kind: 'input-mode', mode }),
-    pointInfoAt$: (frameId, point) =>
-      ask$({ query: { kind: 'point', frameId, point }, valid: pointInfoOf, fallback: NO_POINT_INFO }),
-    sectionRectsOf$: (sectionId) =>
-      ask$({ query: { kind: 'section-rects', sectionId }, valid: sectionRectsOf, fallback: [] }),
+    pointInfoAt$: (frameId, point) => ask$({ kind: 'point', frameId, point }, pointInfoOf),
+    sectionRectsOf$: (sectionId) => ask$({ kind: 'section-rects', sectionId }, sectionRectsOf),
   };
 };
 
@@ -223,10 +197,10 @@ export const canvasRemotes$ = ({
 const serve = (port: MessagePort, bridge: CanvasBridge) => {
   const stopInput = bridge.onInput((input) => port.postMessage({ kind: 'input', input }));
   const stopMeasure = bridge.onMeasure((measure) => port.postMessage({ kind: 'measure', measure }));
-  port.onmessage = (event: MessageEvent<ShellMessage>) => {
-    if (!carriesPorts(event, 0)) return;
+  port.onmessage = (event: MessageEvent) => {
+    const data = carriesPorts(event, 0) ? shellMessageOf(event.data) : null;
+    if (!data) return;
 
-    const { data } = event;
     if (data.kind === 'view') bridge.setView(data.view);
     if (data.kind === 'content') bridge.setContent(data.content);
     if (data.kind === 'input-mode') bridge.setInputMode(data.mode);

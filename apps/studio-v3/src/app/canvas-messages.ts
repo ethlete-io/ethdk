@@ -1,3 +1,8 @@
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+import type { CanvasFrame } from './canvas-layout';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+import type { PartRecord, ProductDataSet } from './studio-bridge';
+
 export type CanvasPoint = { x: number; y: number };
 
 export type CanvasRect = { left: number; right: number; top: number; bottom: number };
@@ -35,6 +40,27 @@ export type CanvasPointInfo = {
 export type CanvasQuery =
   { kind: 'point'; frameId: string; point: CanvasPoint } | { kind: 'section-rects'; sectionId: string };
 
+export type CanvasView = { tx: number; ty: number; scale: number };
+
+export type CanvasContent = {
+  frames: readonly CanvasFrame[];
+  selectedId: string | null;
+  scrolls: Readonly<Record<string, number>>;
+  parts: readonly PartRecord[];
+  images: Readonly<Record<string, string>>;
+  /** A free page's asset paths with their `data:` URLs. */
+  assetUrls: Readonly<Record<string, string>>;
+  dataSets: readonly ProductDataSet[];
+};
+
+export type CanvasInputMode = { operating: string | null; cursor: 'grabbing' | 'crosshair' | 'default' };
+
+export type ShellMessage =
+  | { kind: 'view'; view: CanvasView }
+  | { kind: 'content'; content: CanvasContent }
+  | { kind: 'input-mode'; mode: CanvasInputMode }
+  | { kind: 'ask'; id: number; query: CanvasQuery };
+
 export type CanvasMessage =
   | { kind: 'input'; input: CanvasInput }
   | { kind: 'measure'; measure: CanvasMeasure }
@@ -49,6 +75,11 @@ const SHELL_ORIGIN_META = 'studio-shell-origin';
 const MAX_KEYS = 2000;
 const MAX_TEXT = 500;
 const MAX_LIST = 2000;
+const MAX_CONTENT_ITEMS = 100_000;
+const MAX_DATA_DEPTH = 32;
+const CURSORS: readonly string[] = ['grabbing', 'crosshair', 'default'];
+const ROUND_KINDS: readonly string[] = ['section', 'part', 'new'];
+const DEVICES: readonly string[] = ['desktop', 'phone'];
 const POINTER_TYPES: readonly string[] = [
   'pointerdown',
   'pointermove',
@@ -79,32 +110,41 @@ const documentIdOf = (value: unknown) => (typeof value === 'string' && /^[\w-]{8
 
 const booleanOf = (value: unknown) => (typeof value === 'boolean' ? value : null);
 
-const listOf = <T>(value: unknown, itemOf: (item: unknown) => T | null): T[] | null => {
-  if (!Array.isArray(value) || value.length > MAX_LIST) return null;
-  const items: T[] = [];
-  for (const item of value) {
-    const valid = itemOf(item);
-    if (valid === null) return null;
-    items.push(valid);
-  }
+const listWithin =
+  (max: number) =>
+  <T>(value: unknown, itemOf: (item: unknown) => T | null): T[] | null => {
+    if (!Array.isArray(value) || value.length > max) return null;
+    const items: T[] = [];
+    for (const item of value) {
+      const valid = itemOf(item);
+      if (valid === null) return null;
+      items.push(valid);
+    }
 
-  return items;
-};
+    return items;
+  };
 
-const recordOf = <T>(value: unknown, itemOf: (item: unknown) => T | null): Record<string, T> | null => {
-  const plain = plainOf(value);
-  if (!plain) return null;
-  const keys = Object.keys(plain);
-  if (keys.length > MAX_KEYS) return null;
-  const entries: [string, T][] = [];
-  for (const key of keys) {
-    const valid = itemOf(plain[key]);
-    if (key === '__proto__' || key.length > MAX_TEXT || valid === null) return null;
-    entries.push([key, valid]);
-  }
+const recordWithin =
+  (max: number) =>
+  <T>(value: unknown, itemOf: (item: unknown) => T | null): Record<string, T> | null => {
+    const plain = plainOf(value);
+    if (!plain) return null;
+    const keys = Object.keys(plain);
+    if (keys.length > max) return null;
+    const entries: [string, T][] = [];
+    for (const key of keys) {
+      const valid = itemOf(plain[key]);
+      if (key === '__proto__' || key.length > MAX_TEXT || valid === null) return null;
+      entries.push([key, valid]);
+    }
 
-  return Object.fromEntries(entries);
-};
+    return Object.fromEntries(entries);
+  };
+
+const listOf = listWithin(MAX_LIST);
+const recordOf = recordWithin(MAX_KEYS);
+const contentListOf = listWithin(MAX_CONTENT_ITEMS);
+const contentRecordOf = recordWithin(MAX_CONTENT_ITEMS);
 
 const nullableOf = <T>(value: unknown, itemOf: (item: unknown) => T | null): T | null | undefined =>
   value === null ? null : (itemOf(value) ?? undefined);
@@ -177,6 +217,219 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
     const document = documentIdOf(message['document']);
 
     return document ? { kind: 'ready', document } : null;
+  }
+
+  return null;
+};
+
+const stringOf = (value: unknown) => (typeof value === 'string' ? value : null);
+
+const oneOf = <T extends string>(value: unknown, values: readonly string[]) =>
+  typeof value === 'string' && values.includes(value) ? (value as T) : null;
+
+const isData = (value: unknown, depth: number): boolean => {
+  if (value === null || value === undefined || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (depth >= MAX_DATA_DEPTH) return false;
+  if (Array.isArray(value)) return value.every((item) => isData(item, depth + 1));
+  const plain = plainOf(value);
+
+  return !!plain && Object.values(plain).every((item) => isData(item, depth + 1));
+};
+
+const dataOf = <T>(value: unknown): T | null => (plainOf(value) && isData(value, 0) ? (value as T) : null);
+
+const pointOf = (value: unknown): CanvasPoint | null => {
+  const point = plainOf(value);
+  const x = finiteOf(point?.['x']);
+  const y = finiteOf(point?.['y']);
+
+  return x !== null && y !== null ? { x, y } : null;
+};
+
+const viewOf = (value: unknown): CanvasView | null => {
+  const view = plainOf(value);
+  const tx = finiteOf(view?.['tx']);
+  const ty = finiteOf(view?.['ty']);
+  const scale = finiteOf(view?.['scale']);
+
+  return tx !== null && ty !== null && scale !== null ? { tx, ty, scale } : null;
+};
+
+const inputModeOf = (value: unknown): CanvasInputMode | null => {
+  const mode = plainOf(value);
+  const operating = nullableOf(mode?.['operating'], stringOf);
+  const cursor = oneOf<CanvasInputMode['cursor']>(mode?.['cursor'], CURSORS);
+
+  return operating !== undefined && cursor ? { operating, cursor } : null;
+};
+
+const queryOf = (value: unknown): CanvasQuery | null => {
+  const query = plainOf(value);
+  if (query?.['kind'] === 'point') {
+    const frameId = stringOf(query['frameId']);
+    const point = pointOf(query['point']);
+
+    return frameId !== null && point ? { kind: 'point', frameId, point } : null;
+  }
+  if (query?.['kind'] === 'section-rects') {
+    const sectionId = stringOf(query['sectionId']);
+
+    return sectionId !== null ? { kind: 'section-rects', sectionId } : null;
+  }
+
+  return null;
+};
+
+const optionalOf = <T>(value: unknown, itemOf: (item: unknown) => T | null): T | null | undefined =>
+  value === undefined ? undefined : itemOf(value);
+
+const hasNull = (fields: Record<string, unknown>) => Object.values(fields).some((field) => field === null);
+
+const sectionUseOf = (value: unknown) => {
+  const use = plainOf(value);
+  const sectionId = stringOf(use?.['sectionId']);
+
+  return sectionId !== null ? { sectionId } : null;
+};
+
+const pageUseOf = (value: unknown) => {
+  const use = plainOf(value);
+  const pageId = stringOf(use?.['pageId']);
+  const sectionId = stringOf(use?.['sectionId']);
+
+  return pageId !== null && sectionId !== null ? { pageId, sectionId } : null;
+};
+
+const partRecordOf = (value: unknown): PartRecord | null => {
+  const part = plainOf(value);
+  if (!part) return null;
+  const record: { [K in keyof Required<PartRecord>]: PartRecord[K] | null } = {
+    id: stringOf(part['id']),
+    name: optionalOf(part['name'], stringOf),
+    kind: stringOf(part['kind']) as PartRecord['kind'] | null,
+    tier: optionalOf(part['tier'], stringOf) as PartRecord['tier'] | null,
+    appearance: contentRecordOf(part['appearance'], stringOf),
+    inherited: booleanOf(part['inherited']),
+    reason: optionalOf(part['reason'], stringOf),
+    planned: contentListOf(part['planned'], stringOf),
+    usedBy: contentListOf(part['usedBy'], sectionUseOf),
+    usedOn: optionalOf(part['usedOn'], (item) => contentListOf(item, pageUseOf)),
+  };
+  if (hasNull(record)) return null;
+
+  return Object.fromEntries(Object.entries(record).filter(([, field]) => field !== undefined)) as PartRecord;
+};
+
+const dataUseOf = (value: unknown): ProductDataSet['uses'][number] | null => {
+  const use = plainOf(value);
+  const fields = {
+    pageId: stringOf(use?.['pageId']),
+    pageName: stringOf(use?.['pageName']),
+    sectionId: stringOf(use?.['sectionId']),
+    section: stringOf(use?.['section']),
+  };
+
+  return hasNull(fields) ? null : (fields as ProductDataSet['uses'][number]);
+};
+
+const dataSetOf = (value: unknown): ProductDataSet | null => {
+  const set = plainOf(value);
+  const fields = {
+    id: stringOf(set?.['id']),
+    name: stringOf(set?.['name']),
+    source: stringOf(set?.['source']),
+    fields: contentRecordOf(set?.['fields'], stringOf),
+    rows: contentListOf(set?.['rows'], (row) => contentRecordOf(row, stringOf)),
+    uses: contentListOf(set?.['uses'], dataUseOf),
+  };
+
+  return hasNull(fields) ? null : (fields as ProductDataSet);
+};
+
+const frameOf = (value: unknown): CanvasFrame | null => {
+  const frame = plainOf(value);
+  if (!frame) return null;
+  const text = (key: string) => stringOf(frame[key]) ?? undefined;
+  const flag = (key: string) => booleanOf(frame[key]) ?? undefined;
+  const number = (key: string) => finiteOf(frame[key]) ?? undefined;
+  const nullable = <T>(key: string, itemOf: (item: unknown) => T | null) => nullableOf(frame[key], itemOf);
+  const fields: { [K in keyof CanvasFrame]: CanvasFrame[K] | undefined } = {
+    id: text('id'),
+    selectId: text('selectId'),
+    selectLabel: text('selectLabel'),
+    label: text('label'),
+    recommended: flag('recommended'),
+    optionId: text('optionId'),
+    direction: dataOf<CanvasFrame['direction']>(frame['direction']) ?? undefined,
+    palette: nullable('palette', dataOf<NonNullable<CanvasFrame['palette']>>),
+    typography: nullable('typography', dataOf<NonNullable<CanvasFrame['typography']>>),
+    spacing: nullable('spacing', dataOf<NonNullable<CanvasFrame['spacing']>>),
+    icons: nullable('icons', dataOf<NonNullable<CanvasFrame['icons']>>),
+    logo: nullable('logo', stringOf),
+    page: nullable('page', dataOf<NonNullable<CanvasFrame['page']>>),
+    parts: nullable('parts', (item) => contentListOf(item, partRecordOf)),
+    kind: nullable('kind', (item) => oneOf<NonNullable<CanvasFrame['kind']>>(item, ROUND_KINDS)),
+    targetId: nullable('targetId', stringOf),
+    marked: nullable('marked', stringOf),
+    variant: flag('variant'),
+    inWork: flag('inWork'),
+    drawing: nullable('drawing', stringOf),
+    drawingStep: nullable('drawingStep', stringOf),
+    round: nullable('round', finiteOf),
+    adoptedRound: nullable('adoptedRound', finiteOf),
+    device: nullable('device', (item) => oneOf<NonNullable<CanvasFrame['device']>>(item, DEVICES)),
+    x: number('x'),
+    y: number('y'),
+    w: number('w'),
+    h: number('h'),
+    minH: number('minH'),
+    contentH: number('contentH'),
+    fit: flag('fit'),
+  };
+
+  return Object.values(fields).includes(undefined) ? null : (fields as CanvasFrame);
+};
+
+const contentOf = (value: unknown): CanvasContent | null => {
+  const content = plainOf(value);
+  const fields = {
+    frames: contentListOf(content?.['frames'], frameOf),
+    scrolls: contentRecordOf(content?.['scrolls'], finiteOf),
+    parts: contentListOf(content?.['parts'], partRecordOf),
+    images: contentRecordOf(content?.['images'], stringOf),
+    assetUrls: contentRecordOf(content?.['assetUrls'], stringOf),
+    dataSets: contentListOf(content?.['dataSets'], dataSetOf),
+  };
+  const selectedId = nullableOf(content?.['selectedId'], stringOf);
+  if (hasNull(fields) || selectedId === undefined) return null;
+
+  return { ...(fields as Omit<CanvasContent, 'selectedId'>), selectedId };
+};
+
+/** A command the shell sent over its port, rebuilt from checked fields; null for any other kind, query kind or shape. */
+export const shellMessageOf = (data: unknown): ShellMessage | null => {
+  const message = plainOf(data);
+  if (message?.['kind'] === 'view') {
+    const view = viewOf(message['view']);
+
+    return view ? { kind: 'view', view } : null;
+  }
+  if (message?.['kind'] === 'content') {
+    const content = contentOf(message['content']);
+
+    return content ? { kind: 'content', content } : null;
+  }
+  if (message?.['kind'] === 'input-mode') {
+    const mode = inputModeOf(message['mode']);
+
+    return mode ? { kind: 'input-mode', mode } : null;
+  }
+  if (message?.['kind'] === 'ask') {
+    const id = integerOf(message['id']);
+    const query = queryOf(message['query']);
+
+    return id !== null && id >= 0 && query ? { kind: 'ask', id, query } : null;
   }
 
   return null;

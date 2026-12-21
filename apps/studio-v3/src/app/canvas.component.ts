@@ -29,7 +29,7 @@ import {
 } from '@ethlete/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
-import { debounceTime, of, Subject, tap } from 'rxjs';
+import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { framePickOf, partNameOf } from './explorer-tree';
 import {
@@ -908,6 +908,7 @@ export class CanvasComponent {
       .pointInfoAt$(frame.id, this.canvasPointOf(event))
       .pipe(
         tap(({ sectionId }) => this.pickFrame(frame, { section: sectionId, changeMode })),
+        catchError(() => EMPTY),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -1142,6 +1143,7 @@ export class CanvasComponent {
       ?.sectionRectsOf$(section)
       .pipe(
         tap((rects) => this.revealRects(rects, onlyIfHidden)),
+        catchError(() => EMPTY),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -1173,6 +1175,7 @@ export class CanvasComponent {
     (this.bridge()?.pointInfoAt$(hit.frame.id, point) ?? of(NO_POINT_INFO))
       .pipe(
         tap((info) => this.draftCommentAt(hit, { point, scale, info })),
+        catchError(() => EMPTY),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();

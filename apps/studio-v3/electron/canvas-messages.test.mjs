@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canvasRemotes$, serveCanvasBridge$ } from '../src/app/canvas-bridge.ts';
-import { canvasHandshakeOf, canvasMessageOf, pointInfoOf, sectionRectsOf } from '../src/app/canvas-messages.ts';
+import { TimeoutError } from 'rxjs';
+import {
+  canvasHandshakeOf,
+  canvasMessageOf,
+  pointInfoOf,
+  sectionRectsOf,
+  shellMessageOf,
+} from '../src/app/canvas-messages.ts';
 
 const pointer = {
   type: 'pointerdown',
@@ -199,10 +206,11 @@ const canvasOf = (t) => {
 
     return () => registered[kind].delete(callback);
   };
+  const calls = [];
   const bridge = {
-    setView: () => undefined,
-    setContent: () => undefined,
-    setInputMode: () => undefined,
+    setView: (view) => calls.push({ view }),
+    setContent: (content) => calls.push({ content }),
+    setInputMode: (mode) => calls.push({ mode }),
     onInput: register('input'),
     onMeasure: register('measure'),
     pointInfoAt: () => INFO,
@@ -222,7 +230,7 @@ const canvasOf = (t) => {
     return channel.port1;
   };
 
-  return { hellos, registered, connect, connectWith };
+  return { hellos, registered, calls, connect, connectWith };
 };
 
 test('the canvas serves only a connect that names its own document, and acknowledges it', async (t) => {
@@ -351,4 +359,175 @@ test('the canvas keeps one forwarding callback per kind and unregisters both whe
   await settle();
   assert.equal(registered.input.size, 0, 'the input callback is unregistered');
   assert.equal(registered.measure.size, 0, 'the measure callback is unregistered');
+});
+
+const FRAME = {
+  id: 'f',
+  selectId: 'f',
+  selectLabel: 'F',
+  label: 'Frame',
+  recommended: false,
+  optionId: 'a',
+  direction: { id: 'd', name: 'D', colors: { primary: '#000' } },
+  palette: null,
+  typography: null,
+  spacing: null,
+  icons: null,
+  logo: null,
+  page: { sections: [{ id: 's', name: 'S' }], replies: [] },
+  parts: null,
+  kind: 'section',
+  targetId: 's',
+  marked: null,
+  variant: true,
+  inWork: false,
+  drawing: null,
+  drawingStep: null,
+  round: 1,
+  adoptedRound: null,
+  device: 'phone',
+  x: 0,
+  y: 0,
+  w: 960,
+  h: 600,
+  minH: 600,
+  contentH: 800,
+  fit: false,
+};
+const PART = { id: 'p', kind: 'button', appearance: { tone: 'a' }, inherited: false, planned: [], usedBy: [] };
+const DATA_SET = {
+  id: 'd',
+  name: 'D',
+  source: 'd.json',
+  fields: { a: 'text' },
+  rows: [{ a: 'x' }],
+  uses: [{ pageId: 'p', pageName: 'P', sectionId: 's', section: 'S' }],
+};
+const CONTENT = {
+  frames: [FRAME],
+  selectedId: null,
+  scrolls: { f: 10 },
+  parts: [PART],
+  images: { 'a.png': `data:image/png;base64,${'A'.repeat(2000)}` },
+  assetUrls: {},
+  dataSets: [DATA_SET],
+};
+
+test('a shell command is rebuilt from its checked fields, nested content included', () => {
+  assert.deepEqual(shellMessageOf({ kind: 'view', view: { tx: 1, ty: 2, scale: 0.5, extra: 1 } }), {
+    kind: 'view',
+    view: { tx: 1, ty: 2, scale: 0.5 },
+  });
+  assert.deepEqual(shellMessageOf({ kind: 'input-mode', mode: { operating: null, cursor: 'crosshair' } }), {
+    kind: 'input-mode',
+    mode: { operating: null, cursor: 'crosshair' },
+  });
+  assert.deepEqual(shellMessageOf({ kind: 'ask', id: 2, query: { kind: 'section-rects', sectionId: 's' } }), {
+    kind: 'ask',
+    id: 2,
+    query: { kind: 'section-rects', sectionId: 's' },
+  });
+  assert.deepEqual(shellMessageOf({ kind: 'content', content: CONTENT }), { kind: 'content', content: CONTENT });
+  const extra = shellMessageOf({
+    kind: 'content',
+    content: { ...CONTENT, frames: [{ ...FRAME, extra: 1 }], parts: [{ ...PART, name: 'P', tier: 'headless' }] },
+  });
+  assert.deepEqual(extra.content.frames, [FRAME]);
+  assert.deepEqual(extra.content.parts, [{ ...PART, name: 'P', tier: 'headless' }]);
+});
+
+test('a shell command of another kind, query kind or payload shape is dropped', () => {
+  for (const bad of [
+    { kind: 'eval', code: '1' },
+    { kind: 'view', view: { tx: 1, ty: Number.NaN, scale: 1 } },
+    { kind: 'input-mode', mode: { operating: null, cursor: 'pointer' } },
+    { kind: 'ask', id: 1, query: { kind: 'rects', sectionId: 's' } },
+    { kind: 'ask', id: 1, query: { kind: 'point', frameId: 'f' } },
+    { kind: 'ask', id: -1, query: { kind: 'section-rects', sectionId: 's' } },
+    { kind: 'content', content: { ...CONTENT, frames: 'f' } },
+    { kind: 'content', content: { ...CONTENT, frames: [{ ...FRAME, x: '0' }] } },
+    { kind: 'content', content: { ...CONTENT, frames: [{ ...FRAME, kind: 'other' }] } },
+    { kind: 'content', content: { ...CONTENT, frames: [{ ...FRAME, direction: null }] } },
+    { kind: 'content', content: { ...CONTENT, frames: [{ ...FRAME, page: { sections: [() => 1] } }] } },
+    { kind: 'content', content: { ...CONTENT, parts: [{ ...PART, usedBy: [{ sectionId: 1 }] }] } },
+    { kind: 'content', content: { ...CONTENT, dataSets: [{ ...DATA_SET, rows: [{ a: 1 }] }] } },
+    { kind: 'content', content: { ...CONTENT, scrolls: { f: '1' } } },
+    { kind: 'content', content: { ...CONTENT, images: undefined } },
+    null,
+    'view',
+  ]) {
+    assert.equal(shellMessageOf(bad), null, JSON.stringify(bad)?.slice(0, 120));
+  }
+});
+
+test('the canvas dispatches no malformed command and answers no unknown query kind', async (t) => {
+  const { hellos, calls, connect } = canvasOf(t);
+  const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
+  await nextMessage(port);
+
+  const unknown = nextMessage(port, 200);
+  port.postMessage({ kind: 'ask', id: 1, query: { kind: 'rects-of-everything', sectionId: 's' } });
+  await assert.rejects(unknown, /no message/u, 'an unknown query kind is not answered as a rects query');
+  port.postMessage({ kind: 'content', content: { frames: 'f' } });
+  port.postMessage({ kind: 'view', view: { tx: 1 } });
+  port.postMessage({ kind: 'input-mode', mode: null });
+  await settle();
+  assert.deepEqual(calls, [], 'no malformed command reaches the canvas');
+
+  port.postMessage({ kind: 'view', view: { tx: 1, ty: 2, scale: 1 } });
+  await settle();
+  assert.deepEqual(calls, [{ view: { tx: 1, ty: 2, scale: 1 } }]);
+});
+
+const connectedShellOf = async (t) => {
+  const shell = shellOf(t);
+  shell.hello();
+  const canvasPort = shell.offers[0].port;
+  canvasPort.postMessage({ kind: 'ready', document: DOCUMENT });
+  await settle();
+  const asks = [];
+  canvasPort.addEventListener('message', ({ data }) => asks.push(data));
+
+  return { remote: shell.remotes.at(-1), canvasPort, asks };
+};
+
+const outcomeOf = (answer$) =>
+  new Promise((resolve) => {
+    const values = [];
+    answer$.subscribe({
+      next: (value) => values.push(value),
+      error: (error) => resolve({ values, error }),
+      complete: () => resolve({ values, complete: true }),
+    });
+  });
+
+test('a malformed reply does not take the request; the valid reply with its id does', async (t) => {
+  const { remote, canvasPort, asks } = await connectedShellOf(t);
+  const outcome = outcomeOf(remote.sectionRectsOf$('s'));
+  await settle();
+  const { id } = asks[0];
+  canvasPort.postMessage({ kind: 'answer', id, answer: [{ left: 'x' }] });
+  await settle();
+  canvasPort.postMessage({ kind: 'answer', id, answer: [{ left: 1, right: 2, top: 3, bottom: 4 }] });
+  assert.deepEqual(await outcome, { values: [[{ left: 1, right: 2, top: 3, bottom: 4 }]], complete: true });
+});
+
+test('a valid empty answer is a result, and a timeout is an error, not an empty result', async (t) => {
+  const { remote, canvasPort, asks } = await connectedShellOf(t);
+  const empty = outcomeOf(remote.sectionRectsOf$('s'));
+  await settle();
+  canvasPort.postMessage({ kind: 'answer', id: asks[0].id, answer: [] });
+  assert.deepEqual(await empty, { values: [[]], complete: true });
+
+  const { values, error } = await outcomeOf(remote.pointInfoAt$('f', { x: 1, y: 2 }));
+  assert.deepEqual(values, [], 'a timeout yields no point info');
+  assert.ok(error instanceof TimeoutError, 'a timeout is reported as one');
+});
+
+test('a request pending when the canvas disconnects completes silently', async (t) => {
+  const { remote, canvasPort } = await connectedShellOf(t);
+  const outcome = outcomeOf(remote.pointInfoAt$('f', { x: 1, y: 2 }));
+  await settle();
+  canvasPort.close();
+  assert.deepEqual(await outcome, { values: [], complete: true });
 });
