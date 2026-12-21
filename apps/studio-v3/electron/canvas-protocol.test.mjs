@@ -552,6 +552,20 @@ test('the canvas HMR socket takes only its own token or the bare ping, and hands
   );
 });
 
+test('the HMR validator refuses targets outside the two request forms', () => {
+  const allowed = (url, protocol) =>
+    canvasHmrUpgradeAllowed({ url, headers: { 'sec-websocket-protocol': protocol } }, 'canvas-token');
+
+  for (const target of ['/?', '//', '///', '/#fragment', '/nested/..', 'http://example.test/']) {
+    for (const protocol of ['vite-ping', 'vite-hmr']) {
+      assert.equal(allowed(target, protocol), false, target);
+    }
+  }
+  assert.equal(allowed('/?token=canvas-token#fragment', 'vite-hmr'), false);
+  assert.equal(allowed('/', 'vite-ping'), true);
+  assert.equal(allowed('/?token=canvas-token', 'vite-hmr'), true);
+});
+
 test('the canvas gets a Vite client that connects to its own HMR socket with its own token', async (t) => {
   const { sources } = await foldersOf(t);
   const viteClient =

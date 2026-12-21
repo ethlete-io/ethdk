@@ -356,21 +356,16 @@ const UPGRADE_HEADERS = new Set([
   'sec-websocket-extensions',
 ]);
 
-const tokenMatches = (given, token) =>
-  !!given && given.length === token.length && timingSafeEqual(Buffer.from(given), Buffer.from(token));
-
 /** Whether the canvas HMR socket takes an upgrade: the Vite HMR socket with the canvas token, or the bare Vite ping. */
 export function canvasHmrUpgradeAllowed({ url, headers }, token) {
-  const target = new URL(url, 'http://canvas-hmr');
-  if (target.pathname !== '/') return false;
   const protocol = headers['sec-websocket-protocol'];
-  if (protocol === 'vite-ping') return target.search === '';
+  if (protocol === 'vite-ping') return url === '/';
+  if (protocol !== 'vite-hmr' || !url?.startsWith('/?token=')) return false;
 
-  return (
-    protocol === 'vite-hmr' &&
-    target.search === `?token=${target.searchParams.get('token')}` &&
-    tokenMatches(target.searchParams.get('token'), token)
-  );
+  const given = Buffer.from(url.slice('/?token='.length));
+  const expected = Buffer.from(token);
+
+  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 const upstreamUpgradeOf = ({ rawHeaders }, vitePort) => {
