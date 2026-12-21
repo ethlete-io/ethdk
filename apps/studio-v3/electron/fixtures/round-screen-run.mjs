@@ -25,6 +25,24 @@ const pixelOf = (image, x, y) => {
   return [bgra[2], bgra[1], bgra[0]];
 };
 
+const differenceOf = (before, after) => {
+  const { width, height } = after.getSize();
+  const [a, b] = [before.toBitmap(), after.toBitmap()];
+  const half = Math.floor(height / 2);
+  const counts = [0, 0];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4;
+      if (Math.abs(a[at] - b[at]) + Math.abs(a[at + 1] - b[at + 1]) + Math.abs(a[at + 2] - b[at + 2]) > 24) {
+        counts[y < half ? 0 : 1]++;
+      }
+    }
+  }
+  const area = width * half;
+
+  return { changed: (counts[0] + counts[1]) / (width * height), upperChanged: counts[0] / area, lowerChanged: counts[1] / area };
+};
+
 app.whenReady().then(async () => {
   const vite = spawn('node', [viteChild], { cwd: workspaceRoot, stdio: ['pipe', 'pipe', 'inherit'] });
   const url = await new Promise((resolve) => {
@@ -73,17 +91,21 @@ app.whenReady().then(async () => {
           text,
           numbers,
         })),
-        shots: shots.map(({ device, screen, width, height, path }) => {
+        shots: shots.map(({ device, screen, open, width, height, path }) => {
           const image = nativeImage.createFromPath(path);
           const { width: w, height: h } = image.getSize();
+          const closed = open ? shots.find((shot) => shot.screen && !shot.open) : null;
+          const difference = closed ? differenceOf(nativeImage.createFromPath(closed.path), image) : null;
 
           return {
             device,
             screen: !!screen,
+            open: !!open,
             width,
             height,
             path,
             bottom: pixelOf(image, Math.floor(w / 2), h - 12),
+            ...difference,
           };
         }),
       });

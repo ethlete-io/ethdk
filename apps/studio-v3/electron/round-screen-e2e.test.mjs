@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { startXvfb } from './xvfb-display.mjs';
 const electronBin = fileURLToPath(new URL('../../../node_modules/.bin/electron', import.meta.url));
 const script = fileURLToPath(new URL('./fixtures/round-screen-run.mjs', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixtures/b1979-ref-startseite/', import.meta.url));
+const perBreakpoint = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint/', import.meta.url));
 const keepShots = process.env['STUDIO_V3_ROUND_SCREEN_SHOTS'];
 
 const BAR = [255, 0, 128];
@@ -51,9 +52,10 @@ const VARIANTS = [
 
 const near = (color, expected) => color.every((channel, index) => Math.abs(channel - expected[index]) <= 8);
 
-const runOf = async (t, variants) => {
+const runOf = async (t, variants, parts = null) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-round-screen-'));
   await cp(fixture, dir, { recursive: true });
+  if (parts) await writeFile(join(dir, '.ethlete', 'design', 'tomflix', 'parts.json'), JSON.stringify({ parts }));
   const shotDir = keepShots ?? join(dir, 'shots');
   const specFile = join(dir, 'spec.json');
   await writeFile(specFile, JSON.stringify({ variants }));
@@ -112,5 +114,77 @@ test(
     assert.ok(end.numbers.space >= 64, `the finding names the space the end needs: ${JSON.stringify(end.numbers)}`);
     assert.deepEqual(kindsOf(results['leiste-dahinter']), [], 'a bar painted behind the text hides nothing');
     assert.deepEqual(kindsOf(results['kopf-darueber']), ['covered'], 'a fixed header over the first text hides it');
+  },
+);
+
+const exactly = (color, expected) => color.every((channel, index) => Math.abs(channel - expected[index]) <= 2);
+
+test(
+  'a page whose phone structure differs from desktop renders both devices with no finding and its bar on the first screen',
+  { timeout: 240_000 },
+  async (t) => {
+    const [html, css] = await Promise.all(
+      ['page.html', 'page.css'].map((name) => readFile(join(perBreakpoint, name), 'utf8')),
+    );
+    const { 'pro-geraet': page } = await runOf(t, [{ id: 'pro-geraet', html, css }]);
+
+    assert.deepEqual(kindsOf(page), [], JSON.stringify(page.findings));
+    assert.deepEqual(
+      page.shots.map(({ device, screen, open }) => [device, screen, open]),
+      [
+        ['desktop', false, false],
+        ['phone', false, false],
+        ['phone', true, false],
+      ],
+      'a page without a menu or sheet gets no open shot',
+    );
+    const screen = page.shots.find(({ screen }) => screen);
+    assert.deepEqual([screen.width, screen.height], [390, 844]);
+    assert.ok(exactly(screen.bottom, [24, 24, 24]), `the phone-only bar ends the first screen: ${screen.bottom}`);
+    const desktop = page.shots.find(({ device }) => device === 'desktop');
+    assert.ok(exactly(desktop.bottom, [17, 17, 17]), `the phone-only bar stays off the desktop: ${desktop.bottom}`);
+  },
+);
+
+const sheetPage = (trigger) => ({
+  html: `<header class="kopf" data-section="kopf"><strong>Marke</strong>
+<nav class="haupt" data-only="desktop"><a href="/start">Start</a><a href="/kader">Kader</a><a href="/tickets">Tickets</a></nav>
+<div class="mobil" data-only="phone"><studio-part ref="${trigger}">Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part></div>
+</header><main data-section="inhalt">${paragraphs}</main>`,
+  css: barCss(`.kopf { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
+  @media (max-width: 720px) { .haupt { display: none; } }
+  @media (min-width: 721px) { [data-only="phone"] { display: none; } }`),
+});
+
+test(
+  'a phone menu or navigation sheet is shot a second time on the first screen, opened',
+  { timeout: 240_000 },
+  async (t) => {
+    const results = await runOf(
+      t,
+      [
+        { id: 'blatt', ...sheetPage('navi') },
+        { id: 'menue', ...sheetPage('mehr') },
+      ],
+      {
+        mehr: { name: 'Mehr', kind: 'menu', appearance: {} },
+        navi: { name: 'Navigation', kind: 'navigation-sheet', appearance: {} },
+      },
+    );
+    for (const id of ['blatt', 'menue']) {
+      const { shots } = results[id];
+      assert.deepEqual(kindsOf(results[id]), [], `${id}: ${JSON.stringify(results[id].findings)}`);
+      const closed = shots.find(({ screen, open }) => screen && !open);
+      const opened = shots.find(({ open }) => open);
+      assert.ok(opened, `${id}: an open shot beside the closed one: ${JSON.stringify(shots)}`);
+      assert.deepEqual(
+        [opened.device, opened.screen, opened.width, opened.height],
+        ['phone', true, closed.width, closed.height],
+      );
+      assert.match(opened.path, /-phone-screen-open\.png$/u);
+      assert.ok(opened.changed > 0.01, `${id}: the open shot shows more than the closed one (${opened.changed})`);
+    }
+    const sheet = results['blatt'].shots.find(({ open }) => open);
+    assert.ok(sheet.lowerChanged > sheet.upperChanged, `the sheet rises from the bottom: ${JSON.stringify(sheet)}`);
   },
 );

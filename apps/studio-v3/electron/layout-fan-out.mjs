@@ -103,11 +103,19 @@ Write the page as described in „Start page“ into exactly two files with Writ
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
-const shotNameOf = ({ device, screen }) =>
-  screen ? `${DEVICE_NAME[device] ?? device}, erster Bildschirm` : (DEVICE_NAME[device] ?? device);
+const OPEN_SCREEN_NAME = 'erster Bildschirm, Menü offen';
+const shotNameOf = ({ device, screen, open }) =>
+  screen
+    ? `${DEVICE_NAME[device] ?? device}, ${open ? OPEN_SCREEN_NAME : 'erster Bildschirm'}`
+    : (DEVICE_NAME[device] ?? device);
 
 const SHOT_JUDGEMENT =
   'Lies alle Bilder (die ganze Seite auf Desktop und Mobil, dazu den ersten Mobil-Bildschirm) und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Auf dem Handy, am Bild „erster Bildschirm“, wo eine feste Leiste am unteren Rand steht: Findet jemand jedes Hauptziel und erreicht die Hauptaktion einhändig? Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
+
+const openJudgementOf = (shots) =>
+  shots.some(({ open }) => open)
+    ? ` Prüfe am Bild „${OPEN_SCREEN_NAME}“: Liest sich das geöffnete Menü als Teil der Seite, und ist jedes Ziel darin erreichbar?`
+    : '';
 
 const onlyLineOf = (only) =>
   only
@@ -123,7 +131,7 @@ export const repairPromptOf = (lines, { shots = [], files, only = null }) => {
     .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
     .join('\n');
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${SHOT_JUDGEMENT}${openJudgementOf(shots)}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 const announcementOf = (names, recommended) => {

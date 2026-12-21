@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { repairPromptOf } from './layout-fan-out.mjs';
 
 const BRIEF = {
   variants: [
@@ -733,3 +734,20 @@ test(
     }
   },
 );
+
+test('the review turn names the phone first screen with its menu open as its own shot, beside the closed one', () => {
+  const shots = [
+    { device: 'desktop', width: 1280, height: 2400, path: '/s/a-desktop.png' },
+    { device: 'phone', width: 390, height: 3100, path: '/s/a-phone.png' },
+    { device: 'phone', screen: true, width: 390, height: 844, path: '/s/a-phone-screen.png' },
+    { device: 'phone', screen: true, open: true, width: 390, height: 844, path: '/s/a-phone-screen-open.png' },
+  ];
+  const review = repairPromptOf([], { shots, files: 'a.html und a.css' });
+
+  assert.ok(review.includes('- Mobil, erster Bildschirm (390×844 px): /s/a-phone-screen.png'), review);
+  assert.ok(review.includes('- Mobil, erster Bildschirm, Menü offen (390×844 px): /s/a-phone-screen-open.png'), review);
+  assert.match(review, /am Bild „erster Bildschirm, Menü offen“/u, 'the judgement asks about the open menu');
+
+  const closedOnly = repairPromptOf([], { shots: shots.slice(0, 3), files: 'a.html und a.css' });
+  assert.doesNotMatch(closedOnly, /Menü offen/u, 'no open shot, no open line');
+});

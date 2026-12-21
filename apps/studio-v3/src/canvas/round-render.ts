@@ -28,6 +28,7 @@ export type RenderedFrame = {
   contentHeight: number;
   box: { x: number; y: number; width: number; height: number } | null;
   screen?: boolean;
+  open?: boolean;
 };
 
 export type RenderedVariant = { frames: RenderedFrame[]; findings: RenderedFinding[] };
@@ -440,24 +441,50 @@ const settled = (win: Window) =>
     .then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)));
 
 const SCREEN_SUFFIX = ':screen';
+const OPEN_SUFFIX = ':open';
 const SCREEN_GAP = 160;
+const OPEN_WAIT_MS = 2000;
+const SHEET_TRIGGER = '[aria-haspopup="menu"], [aria-haspopup="dialog"]';
 
-/** The phone frame again at device height beside it: the first screen, with fixed and sticky bars where a phone shows them. */
-const screenFrameOf = (phone: CanvasFrame): CanvasFrame => ({
+const isScreenFrame = (id: string) => id.endsWith(SCREEN_SUFFIX) || id.endsWith(OPEN_SUFFIX);
+
+/** The phone frame again at device height beside it: the first screen, with fixed and sticky bars where a phone shows them; `open` is a second copy, further right, in which the page's menu or navigation sheet is opened. */
+const screenFrameOf = (phone: CanvasFrame, open = false): CanvasFrame => ({
   ...phone,
-  id: `${phone.id}${SCREEN_SUFFIX}`,
-  x: phone.x + phone.w + SCREEN_GAP,
+  id: `${phone.id}${open ? OPEN_SUFFIX : SCREEN_SUFFIX}`,
+  x: phone.x + (phone.w + SCREEN_GAP) * (open ? 2 : 1),
   h: FREE_PAGE_VIEWPORT_H.phone,
 });
 
-const framesOf = (input: RoundRenderInput, heights: Readonly<Record<string, number>>): CanvasFrame[] => {
+const framesOf = (
+  input: RoundRenderInput,
+  { heights, open = false }: { heights: Readonly<Record<string, number>>; open?: boolean },
+): CanvasFrame[] => {
   const rounds = layoutCanvasOf(input.state, input.state.adopted).rounds.filter(({ number }) => number === input.round);
   const frames = pageVariantsLayoutOf({ rounds, heights, capPhone: false }).frames.filter(
     ({ optionId }) => optionId === input.variantId,
   );
+  const phones = frames.filter(({ device }) => device === 'phone');
+  if (!input.screen) return frames;
 
-  return input.screen ? [...frames, ...frames.filter(({ device }) => device === 'phone').map(screenFrameOf)] : frames;
+  return [
+    ...frames,
+    ...phones.map((phone) => screenFrameOf(phone)),
+    ...(open ? phones.map((phone) => screenFrameOf(phone, true)) : []),
+  ];
 };
+
+const sheetTriggerOf = (box: Element | null) =>
+  [...(box?.querySelectorAll<HTMLElement>(SHEET_TRIGGER) ?? [])].find((trigger) => isShown(trigger, box as Element)) ??
+  null;
+
+const animationsDone = (win: Window) =>
+  Promise.race([
+    new Promise<void>((resolve) => win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve()))).then(
+      () => Promise.all(win.document.getAnimations().map((animation) => animation.finished.catch(() => undefined))),
+    ),
+    new Promise<void>((resolve) => win.setTimeout(resolve, OPEN_WAIT_MS)),
+  ]).then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)));
 
 /** Publishes the round render on the canvas window: renders one layout variant in its desktop and phone frame, exactly as the canvas shows it, and measures both. */
 export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
@@ -470,8 +497,9 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     assetUrls: input.state.assetUrls ?? {},
     dataSets: input.state.dataSets,
   });
+  const boxOf = (id: string) => win.document.querySelector<HTMLElement>(`[data-frame-box="${CSS.escape(id)}"]`);
   const render = (input: RoundRenderInput) => {
-    bridge.setContent(contentOf(input, framesOf(input, {})));
+    bridge.setContent(contentOf(input, framesOf(input, { heights: {} })));
 
     return settled(win)
       .then(() => {
@@ -481,18 +509,35 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
             site.offsetHeight,
           ]),
         );
-        bridge.setContent(contentOf(input, framesOf(input, heights)));
+        bridge.setContent(contentOf(input, framesOf(input, { heights })));
 
         return settled(win).then(() => heights);
       })
       .then((heights) => {
-        const frames = framesOf(input, heights);
-        const boxOf = (id: string) => win.document.querySelector<HTMLElement>(`[data-frame-box="${CSS.escape(id)}"]`);
+        const screens = framesOf(input, { heights }).filter(({ id }) => id.endsWith(SCREEN_SUFFIX));
+        if (!screens.some(({ id }) => sheetTriggerOf(boxOf(id)))) return { heights, open: false };
+        bridge.setContent(contentOf(input, framesOf(input, { heights, open: true })));
+
+        return settled(win)
+          .then(() => {
+            for (const { id } of screens) {
+              const openId = `${id.slice(0, -SCREEN_SUFFIX.length)}${OPEN_SUFFIX}`;
+              bridge.setInputMode({ operating: openId, cursor: 'default' });
+              sheetTriggerOf(boxOf(openId))?.click();
+            }
+            bridge.setInputMode({ operating: null, cursor: 'default' });
+
+            return animationsDone(win);
+          })
+          .then(() => ({ heights, open: true }));
+      })
+      .then(({ heights, open }) => {
+        const frames = framesOf(input, { heights, open });
 
         return {
           frames: frames.map(({ id, device, w, h }) => {
             const rect = boxOf(id)?.getBoundingClientRect();
-            const screen = id.endsWith(SCREEN_SUFFIX);
+            const screen = isScreenFrame(id);
 
             return {
               id,
@@ -502,18 +547,19 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
               contentHeight: heights[id] ?? 0,
               box: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
               ...(screen ? { screen } : {}),
+              ...(id.endsWith(OPEN_SUFFIX) ? { open: true } : {}),
             };
           }),
           findings: [
             ...frames.flatMap(({ id, device }) => {
               const box = boxOf(id);
 
-              return box && device === 'phone' && !id.endsWith(SCREEN_SUFFIX) ? findingsOfFrame(box, device) : [];
+              return box && device === 'phone' && !isScreenFrame(id) ? findingsOfFrame(box, device) : [];
             }),
             ...presenceFindingsOf(
               frames.flatMap(({ id, device }) => {
                 const box = boxOf(id);
-                const presence = box && !id.endsWith(SCREEN_SUFFIX) ? presenceOfFrame(box, device ?? 'desktop') : null;
+                const presence = box && !isScreenFrame(id) ? presenceOfFrame(box, device ?? 'desktop') : null;
 
                 return presence ? [presence] : [];
               }),

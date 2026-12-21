@@ -22,10 +22,12 @@ export class SheetSurfaceComponent {
   public template = input.required<TemplateRef<unknown>>();
 }
 
-/** The frame device a canvas element sits in: the phone frame's id ends in `:phone`. */
+const PHONE_FRAME_ID = /:phone(?::|$)/u;
+
+/** The frame device a canvas element sits in: a phone frame's id ends in `:phone`, a phone screen copy's id continues after it. */
 export const frameDeviceOf = (element: Element): 'phone' | 'desktop' =>
   // eslint-disable-next-line ethlete/no-dom-query -- the canvas frame is the et-free-page-site host, which provides no device to its sections
-  element.closest('[data-frame-id]')?.getAttribute('data-frame-id')?.endsWith(':phone') ? 'phone' : 'desktop';
+  PHONE_FRAME_ID.test(element.closest('[data-frame-id]')?.getAttribute('data-frame-id') ?? '') ? 'phone' : 'desktop';
 
 export const frameBoxOf = (element: Element) =>
   // eslint-disable-next-line ethlete/no-dom-query -- the frame box is drawn by the canvas, outside the free page's own tree
