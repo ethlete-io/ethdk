@@ -182,7 +182,7 @@ const COMMENT_BOX_W = 320;
             [style.width.px]="chip.width"
             [style.transform]="labelTransform()"
             [attr.data-chip]="chip.frame.id"
-            class="absolute flex h-7 origin-top-left items-center gap-1.5"
+            class="absolute flex h-7 origin-top-left flex-wrap items-center gap-x-1.5 overflow-hidden"
           >
             <span
               [title]="chip.frame.label"
@@ -195,7 +195,7 @@ const COMMENT_BOX_W = 320;
               [attr.tabindex]="chip.frame.inWork ? -1 : 0"
               (click)="chooseFrame(chip.frame)"
               (keydown.enter)="chooseFrame(chip.frame)"
-              class="pointer-events-auto min-w-0 truncate rounded-sm px-1.5 text-base leading-7"
+              class="pointer-events-auto max-w-full min-w-0 shrink-0 truncate rounded-sm px-1.5 text-base leading-7"
               role="button"
             >
               {{ chip.frame.label }}
