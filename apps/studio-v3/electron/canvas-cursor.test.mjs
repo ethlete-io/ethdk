@@ -66,7 +66,9 @@ test(
 
       return frame &&
         (await frame.locator('[data-frame-box]').count()) === 6 &&
-        (await frame.locator('[data-frame-box] et-free-page-site[data-ready]').count()) === 6
+        (await frame
+          .locator('[data-frame-box] :is(et-free-page-site, et-design-component-site)[data-ready]')
+          .count()) === 6
         ? frame
         : null;
     }, 'the six frames of the round');

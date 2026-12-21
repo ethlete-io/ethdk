@@ -4,6 +4,7 @@ import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-la
 import { layoutCanvasOf } from '../app/logo-canvas';
 import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
+import { designRefOf } from './design-frame-urls';
 import { freeSectionIdOf } from './free-page-frame';
 import { FREE_PAGE_VIEWPORT_H } from './free-page-site.component';
 
@@ -302,7 +303,7 @@ export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): Rendered
           sectionId: sectionOf(element),
           element: elementNameOf(element),
           selector: '',
-          text: snippetOf(ref),
+          text: snippetOf(designRefOf(ref)),
           numbers: {},
         },
         element,

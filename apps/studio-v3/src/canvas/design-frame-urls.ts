@@ -19,3 +19,14 @@ export const isDesignFrameFile = (file: string, changed: string) => {
 
   return [`${component}.html`, `${component}.css`, `${variant}.html`, `${variant}.css`].includes(changed);
 };
+
+const DESIGN_FS_URL = /\/@fs\/(?:[^?#]*\/)?\.ethlete\/design\/[^/?#]+\/([^?#]+)[^#]*(#.*)?$/u;
+
+/** The product-relative path of a design file's `/@fs` URL (also as an absolute URL), as the design source wrote it; any other ref unchanged. */
+export const designRefOf = (ref: string) => {
+  const match = DESIGN_FS_URL.exec(ref);
+  if (!match) return ref;
+  const path = (match[1] ?? '').split('/').map(decodeURIComponent).join('/');
+
+  return `${path}${match[2] ?? ''}`;
+};

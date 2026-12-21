@@ -222,8 +222,12 @@ test(
     const rendered = await renderPage.evaluate(async (state) => {
       const result = await window.studioRoundRender.render({ state, round: 1, variantId: 'kinosaal' });
       const pageOf = (device) => {
-        const site = document.querySelector(`[data-frame-box$=":${device}"] et-free-page-site`);
-        const body = site?.querySelector('[data-free-page] [data-free-body]');
+        const site = document.querySelector(
+          `[data-frame-box$=":${device}"] :is(et-free-page-site, et-design-component-site)`,
+        );
+        const body = site?.querySelector(
+          '[data-free-page] [data-free-body], [data-design-host][data-free-root] > [data-free-body]',
+        );
         return {
           frameHeight: site?.offsetHeight ?? 0,
           contentHeight: site?.querySelector('[data-free-root]')?.scrollHeight ?? 0,
@@ -255,14 +259,20 @@ test(
     }
     assert.ok(rendered.phone.frameHeight > 844, `phone: taller than one screen (${rendered.phone.frameHeight} px)`);
 
-    const clean = structuredClone(state);
-    const noPoster = clean.layoutRounds[0].variants.find(({ id }) => id === 'zwei-spalten');
-    noPoster.page.free.html = noPoster.page.free.html.replace(/<img class="poster"[^>]*>/u, '');
-    const cleanResult = await renderPage.evaluate(
-      (state) => window.studioRoundRender.render({ state, round: 1, variantId: 'zwei-spalten' }),
-      clean,
+    const posterFile = join(folder, 'pages', 'start', 'layouts-round-1', 'zwei-spalten.html');
+    await writeFile(posterFile, (await readFile(posterFile, 'utf8')).replace(/<img class="poster"[^>]*>/u, ''));
+    const cleanResult = await waitFor(
+      async () => {
+        const clean = await startStateOf(folder, { pageId: 'start' });
+        const result = await renderPage.evaluate(
+          (state) => window.studioRoundRender.render({ state, round: 1, variantId: 'zwei-spalten' }),
+          clean,
+        );
+        return renderedFindingLinesOf(result.findings).length ? null : result;
+      },
+      'a clean variant has no rendered finding',
+      30_000,
     );
-    assert.deepEqual(renderedFindingLinesOf(cleanResult.findings), [], 'a clean variant has no rendered finding');
     assert.equal(cleanResult.frames.length, 2);
 
     if (shot) {
@@ -280,7 +290,11 @@ test(
         });
         await view.evaluate((findings) => {
           for (const { selector, device } of findings) {
-            const body = document.querySelector(`[data-frame-box$=":${device}"] [data-free-page] [data-free-body]`);
+            const body = document
+              .querySelector(`[data-frame-box$=":${device}"]`)
+              ?.querySelector(
+                '[data-free-page] [data-free-body], [data-design-host][data-free-root] > [data-free-body]',
+              );
             for (const element of body?.querySelectorAll(selector) ?? []) {
               element.style.outline = '3px solid #ff2d55';
               element.style.outlineOffset = '-2px';
