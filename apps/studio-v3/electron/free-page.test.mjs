@@ -179,6 +179,79 @@ test('the pick stores a free variant byte-exact as page.html and page.css and th
   assert.deepEqual(state.refusals, []);
 });
 
+const NEXT_HTML = '<main data-section="neu" data-name="Neu"><p>Zweite Runde</p></main>\n';
+
+const withSecondRound = async (start) => {
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const dir = join(start, 'layouts-round-2');
+  await mkdir(dir);
+  await writeFile(join(dir, 'neu.html'), NEXT_HTML);
+  await writeFile(join(dir, 'neu.css'), '.neu { color: inherit; }');
+  await writeFile(join(dir, 'neu.json'), JSON.stringify({ name: 'Neu', why: 'Ein Satz.', recommended: true }));
+};
+const pickNext = (folder) => adoptOption(folder, { step: 'startseite', round: 2, id: 'neu' });
+
+test('the pick of a newer round replaces the free start page and keeps the last one in previous', async (t) => {
+  const { readFile, readdir, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { dir, folder, start, round } = await adoptedFreeProductOf();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await startStateOf(folder);
+  const oldSource = await readFile(join(start, 'page.component.ts'), 'utf8').catch(() => null);
+  await withSecondRound(start);
+  await pickNext(folder);
+
+  assert.equal(await readFile(join(start, 'page.html'), 'utf8'), NEXT_HTML);
+  assert.equal(await readFile(join(start, 'previous', 'page.html'), 'utf8'), await round('kopfleiste.html'));
+  assert.equal(await readFile(join(start, 'previous', 'page.css'), 'utf8'), await round('kopfleiste.css'));
+  assert.equal(await readFile(join(start, 'previous', 'page.component.ts'), 'utf8').catch(() => null), oldSource);
+  assert.ok(!(await readdir(start)).includes('replacing.json'));
+  const state = await startStateOf(folder);
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(state.refusals, []);
+  assert.deepEqual(
+    state.pages.map(({ id }) => id),
+    ['start'],
+  );
+  assert.deepEqual(
+    state.layoutRounds.map(({ number }) => number),
+    [1, 2],
+  );
+  assert.equal(state.adoptedUpTo.startseite, 2);
+  await assert.rejects(pickNext(folder), /steht schon/u);
+});
+
+test('a replacement that fails half way leaves one whole page: the old one before the journal, the new one after recovery', async (t) => {
+  const { readFile, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { useTextWriter } = await import('./atomic-write.mjs');
+  const { restoreUnfinishedSwap } = await import('./extract.mjs');
+  const { writeFile } = await import('node:fs/promises');
+  const { dir, folder, start, round } = await adoptedFreeProductOf();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await withSecondRound(start);
+  const failingAt = async (pattern) => {
+    const restore = useTextWriter((path, text) => {
+      if (pattern.test(path)) throw new Error('Platte voll');
+
+      return writeFile(path, text);
+    });
+    await assert.rejects(pickNext(folder), /Platte voll/u);
+    restore();
+  };
+
+  await failingAt(/replacing\.json/u);
+  await restoreUnfinishedSwap(folder);
+  assert.equal(await readFile(join(start, 'page.html'), 'utf8'), await round('kopfleiste.html'));
+
+  await failingAt(/previous/u);
+  await restoreUnfinishedSwap(folder);
+  assert.equal(await readFile(join(start, 'page.html'), 'utf8'), NEXT_HTML);
+  assert.equal(await readFile(join(start, 'previous', 'page.html'), 'utf8'), await round('kopfleiste.html'));
+  assert.equal((await startStateOf(folder)).adoptedUpTo.startseite, 2);
+});
+
 test('the pick keeps a free variant component class, so the adopted page renders its control flow the same', async (t) => {
   const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');

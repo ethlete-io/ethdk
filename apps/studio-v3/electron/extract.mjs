@@ -24,6 +24,7 @@ import { extractPromptOf, extractRepairPromptOf } from './extract-prompt.mjs';
 import { navTwinFindingsOf } from './markup-rules.mjs';
 import { repeatGroupsOf, sameBuild, tooSmall } from './repeats.mjs';
 import { freePageOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { finishStartPageReplace } from './start-page-replace.mjs';
 
 /** The chat line when Studio keeps the picked page free; `reason` says why. */
 export const EXTRACT_DONE_TEXT = 'Die Seite ist jetzt in Bausteine zerlegt.';
@@ -181,8 +182,9 @@ const isUnsplitFreeJson = (text) => {
 
 const FREE_PAGE_JSON = `${JSON.stringify({ free: true }, null, 2)}\n`;
 
-/** Puts a start page back to its free files when Studio stopped in the middle of a split's swap; call it under `serialized(folder)`. */
+/** Finishes a start page replacement Studio stopped in the middle of, and puts a start page back to its free files when it stopped in the middle of a split's swap; call it under `serialized(folder)`. */
 export async function restoreUnfinishedSwap(folder, files = pageFilesOf(START_PAGE_ID)) {
+  await finishStartPageReplace(folder);
   const pagePath = join(folder, files.page);
   const text = await read(pagePath);
   let data;

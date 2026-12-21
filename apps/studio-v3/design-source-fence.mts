@@ -39,7 +39,10 @@ const scriptKindOf = (file: string) => SCRIPT_KINDS[posix.extname(file)];
 const isScriptFile = (file: string) => scriptKindOf(file) !== undefined;
 
 /** True for a JS, TS, JSX, TSX or extensionless module in a design folder: the modules the fence judges and Studio reloads by frame. */
-export const isDesignModule = (file: string) => file.includes(DESIGN_DIR) && isScriptFile(file);
+const PREVIOUS_PAGE = /\/pages\/start\/previous\//u;
+
+export const isDesignModule = (file: string) =>
+  file.includes(DESIGN_DIR) && !PREVIOUS_PAGE.test(file) && isScriptFile(file);
 
 const ALLOWED_PACKAGES = new Set([
   '@angular/core',

@@ -201,7 +201,7 @@ const frameOf = (
 export const drawingDetailOf = (drawing: string) => drawing.split('\n').slice(1).join('\n');
 
 /** Rounds the canvas shows: after Übernehmen only those written later than the adopt. */
-export const shownRoundsOf = (rounds: CanvasRound[], adoptedUpTo: number | null) =>
+export const shownRoundsOf = <T extends { number: number }>(rounds: T[], adoptedUpTo: number | null) =>
   adoptedUpTo === null ? rounds : rounds.filter((round) => round.number > adoptedUpTo);
 
 /** Lays out the current result as "Aktuell" and the step's rounds newest first, one frame per option; rounds up to `adoptedUpTo` are left out. */

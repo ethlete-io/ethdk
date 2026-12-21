@@ -520,7 +520,7 @@ export const shownColorRoundsOf = (rounds, adopted = 0, minDeltaE = SURFACE_LEVE
   });
 
 const STYLE_FILE = /\.(?:css|ts|html|tsx|jsx)$/u;
-const SKIPPED_FOLDERS = /(?:^|[\\/])(?:node_modules|assets)(?:[\\/]|$)/u;
+const SKIPPED_FOLDERS = /(?:^|[\\/])(?:node_modules|assets|pages[\\/]start[\\/]previous)(?:[\\/]|$)/u;
 
 /** The product's `surfaceLevelMinDeltaE` from `config.json`, or the SDK default. */
 export async function minDeltaEOf(root, productId) {

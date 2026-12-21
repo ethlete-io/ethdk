@@ -30,6 +30,7 @@ import {
 import { PARTS_FILE, partsWithAlternativeOf, partsWithReasonOf } from './parts.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
+import { finishStartPageReplace, replaceStartPage } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { queueOf } from './queue.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
@@ -163,13 +164,22 @@ async function adoptSectionAlternative(
   });
 }
 
+const isReplacedBy = async (folder, round, adoptedPath) => {
+  const page = await readPageOf(folder, START_PAGE_ID).catch(() => null);
+
+  return Boolean(page?.free) && round > ((await readJson(adoptedPath))?.startseite ?? 0);
+};
+
 async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }) {
   if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
     throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
   }
   await serialized(folder, async () => {
     const files = pageFilesOf(pageId);
-    if (existsSync(join(folder, files.page))) {
+    const adoptedPath = join(folder, 'start', 'adopted.json');
+    if (pageId === START_PAGE_ID) await finishStartPageReplace(folder);
+    const stands = existsSync(join(folder, files.page));
+    if (stands && !(pageId === START_PAGE_ID && (await isReplacedBy(folder, round, adoptedPath)))) {
       throw new Error(pageId === START_PAGE_ID ? 'Die Startseite steht schon' : `Die Seite ${pageId} steht schon`);
     }
     const roundDir = join(folder, files.dir, `layouts-round-${round}`);
@@ -179,7 +189,6 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
       const html = await readText(join(roundDir, `${id}.html`));
       const css = (await readText(join(roundDir, `${id}.css`))) ?? '';
       layoutVariantOf(text, id, { html: html ?? undefined, css });
-      const adoptedPath = join(folder, 'start', 'adopted.json');
       const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
       const variantSource = await readText(join(roundDir, freeDesignFilesOf(id).source));
       const relocated =
@@ -200,14 +209,15 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
               source: relocated.source,
             });
       for (const [path] of relocated?.copies ?? []) await mkdir(dirname(path), { recursive: true });
-      await writeAllAtomic([
+      const entries = [
         [join(folder, files.html), html],
         [join(folder, files.css), css],
         ...(pageSource === null ? [] : [[join(folder, files.dir, freeDesignFilesOf('page').source), pageSource]]),
         ...(pageSource === null ? [] : relocated.copies),
         [join(folder, files.page), FREE_PAGE_JSON],
         [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
-      ]);
+      ];
+      await (stands ? replaceStartPage(folder, entries) : writeAllAtomic(entries));
 
       return;
     }

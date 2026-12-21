@@ -164,33 +164,39 @@ const canvasOf = (
       }
 
       return {
-        rounds: section
-          ? [
-              ...sectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
-                ...round,
-                kind: 'section' as const,
-              })),
-              ...newSectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
-                ...round,
-                kind: 'new' as const,
-              })),
-            ]
-              .sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
-              .map(({ alternatives, ...round }) => ({
-                ...round,
-                targetId: section.id,
-                options: alternatives.map(({ alternative, section: shown }) => ({
-                  id: alternative.id,
-                  name: alternative.name,
-                  recommended: alternative.recommended,
-                  inWork: alternative.inWork,
-                  drawing: alternative.drawing,
-                  ...site,
-                  logo: chat.logoSvgs['adopted'] ?? null,
-                  page: { sections: [shown], replies: [] },
+        rounds:
+          section && !page.free
+            ? [
+                ...sectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
+                  ...round,
+                  kind: 'section' as const,
                 })),
-              }))
-          : [],
+                ...newSectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
+                  ...round,
+                  kind: 'new' as const,
+                })),
+              ]
+                .sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
+                .map(({ alternatives, ...round }) => ({
+                  ...round,
+                  targetId: section.id,
+                  options: alternatives.map(({ alternative, section: shown }) => ({
+                    id: alternative.id,
+                    name: alternative.name,
+                    recommended: alternative.recommended,
+                    inWork: alternative.inWork,
+                    drawing: alternative.drawing,
+                    ...site,
+                    logo: chat.logoSvgs['adopted'] ?? null,
+                    page: { sections: [shown], replies: [] },
+                  })),
+                }))
+            : page.free
+              ? layoutCanvasOf(
+                  { ...chat, layoutRounds: shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) },
+                  adopted,
+                ).rounds
+              : [],
         current: startPage,
         adoptedRound: null,
       };
@@ -1020,7 +1026,7 @@ export class StudioShellComponent {
       const heights = this.heights();
 
       const marked = this.markedSection();
-      const rounds = this.markedPart() || marked ? this.canvasState().rounds : [];
+      const rounds = this.markedPart() || marked || page.free ? this.canvasState().rounds : [];
       const options = {
         option: { ...current, page },
         heights,

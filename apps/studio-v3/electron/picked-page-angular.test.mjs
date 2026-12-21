@@ -27,6 +27,9 @@ const LIST_HTML = `<header data-section="kopf" class="kopf"><h1>Start</h1></head
 const LIST_CSS = `.kopf { padding: 24px; } .chips { display: flex; flex-wrap: wrap; gap: 12px; padding: 24px; } .chip { border: 1px solid currentColor; }
 @media (max-width: 600px) { .kopf { padding: 8px; } }`;
 
+const NEXT_HTML = `<main data-section="neu" data-name="Neu" class="neu"><h1 class="text-4xl">Zweite Runde</h1><p>Die Seite nach dem zweiten Übernehmen.</p></main>
+`;
+
 const bitmapOf = async (png) => {
   const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
@@ -34,7 +37,7 @@ const bitmapOf = async (png) => {
 };
 
 test(
-  'a picked Angular variant looks the same as the page after the pick and stays an Angular page',
+  'a picked Angular variant looks the same as the page after the pick and stays an Angular page; a newer round replaces it',
   { timeout: 300_000 },
   async (t) => {
     const work = await mkdtemp(join(tmpdir(), 'studio-v3-pick-work-'));
@@ -133,7 +136,7 @@ test(
     for (const device of DEVICES)
       before[device] = await shotOf(`r${roundNumber}:${variant}:${device}`, `before-${variant}-${device}`);
 
-    const request = { key: 'pick-e2e', productId: 'tomflix' };
+    const request = { key: 'tomflix', productId: 'tomflix' };
     await page.evaluate(
       async ({ request, round, id }) => {
         window.pickEvents = [];
@@ -169,5 +172,36 @@ test(
       [],
     );
     for (const device of DEVICES) assert.ok(diffs[device].same, `${device}: ${JSON.stringify(diffs[device])}`);
+
+    const picked = await readFile(join(start, 'page.html'), 'utf8');
+    const next = Number(roundNumber) + 1;
+    const nextRound = join(start, `layouts-round-${next}`);
+    await mkdir(nextRound);
+    await writeFile(join(nextRound, 'neu.html'), NEXT_HTML);
+    await writeFile(join(nextRound, 'neu.css'), '.neu { padding: 48px; }');
+    await writeFile(
+      join(nextRound, 'neu.json'),
+      JSON.stringify({ name: 'Neu', why: 'Eine neue Seite.', recommended: true }),
+    );
+    for (const device of DEVICES)
+      await waitFor(
+        () => canvas().locator(`[data-frame-id="r${next}:neu:${device}"][data-ready]`).count(),
+        `the second round beside the page (${device})`,
+      );
+    await page.evaluate(
+      ({ request, round }) =>
+        window.studioV3.adopt({ ...request, step: 'startseite', round, id: 'neu', text: 'Startseite übernommen.' }),
+      { request, round: next },
+    );
+    for (const device of DEVICES) {
+      await waitFor(
+        () => canvas().locator(`[data-frame-id="page:${device}"][data-ready]`, { hasText: 'Zweite Runde' }).count(),
+        `the replaced page (${device})`,
+      );
+      await shotOf(`page:${device}`, `second-pick-${device}`);
+    }
+    assert.equal(await canvas().locator('[data-design-host^="page:"]').count(), 2);
+    assert.equal(await readFile(join(start, 'page.html'), 'utf8'), NEXT_HTML);
+    assert.equal(await readFile(join(start, 'previous/page.html'), 'utf8'), picked);
   },
 );

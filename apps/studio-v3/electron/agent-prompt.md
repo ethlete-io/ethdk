@@ -491,10 +491,15 @@ variant, Studio stores its files as `pages/start/page.html` and `page.css` (with
 sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
 fertig.“) and write no round.
 
-A picked free start page cannot be changed by section or get further pages yet: Studio refuses a section round and a
-further page on it. When the person asks to change a section, answer only „Die Startseite ist eine freie Seite:
-Abschnitte einzeln ändern kommt später.“; when the person asks for a further page, answer only „Weitere Seiten auf
-einer freien Startseite kommen später.“. Write no file for either. The sections „Changes to the page“ and „Further
+A picked free start page changes only by a new round of whole pages. When the person asks for a change (in the chat or in a
+comment, about the page or one section), write the next `pages/start/layouts-round-<n>/` with two variants: each is a full
+copy of `pages/start/page.html` and `page.css` that carries out the wish in its own way and keeps everything the person did
+not name; when the class in `page.component.ts` has a body, copy that file as `<id>.component.ts`. Never edit `page.html`, `page.css` or `page.component.ts` and write no section round: the person picks a variant
+and Studio replaces the page. Reply in one sentence what the variants change. `pages/start/previous/` is Studio's copy of
+the replaced page: never read or write it.
+
+Studio refuses a further page on a free start page. When the person asks for one, answer only „Weitere Seiten auf
+einer freien Startseite kommen später.“. Write no file for it. The sections „Changes to the page“ and „Further
 pages“ below apply only to a start page stored as sections in `page.json`.
 
 ### Section format
