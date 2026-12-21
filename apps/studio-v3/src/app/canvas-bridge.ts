@@ -98,6 +98,7 @@ const STALE = Symbol('stale');
 const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   let lastId = 0;
   let revision = 0;
+  let contentRevision = 0;
   const pending = new Map<CanvasQuery['kind'], ReplaySubject<void>>();
   const send = (message: ShellMessage) => port.postMessage(message);
   const ask$ = <T>(
@@ -137,14 +138,21 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
 
   const remote: CanvasRemote = {
     setView: (view) => send({ kind: 'view', revision: ++revision, view }),
-    setContent: (content) => send({ kind: 'content', revision: ++revision, content }),
+    setContent: (content) => {
+      contentRevision = ++revision;
+      send({ kind: 'content', revision, content });
+    },
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
     pointInfoAt$: (frameId, { retryStale, ...point }) =>
       ask$({ kind: 'point', frameId, point }, { decode: pointInfoOf, retryStale }),
     sectionRectsOf$: (sectionId) => ask$({ kind: 'section-rects', sectionId }, { decode: sectionRectsOf }),
   };
 
-  return { remote, beat: () => send({ kind: 'beat', revision }) };
+  return {
+    remote,
+    beat: () => send({ kind: 'beat', revision }),
+    isCurrentContent: (eventRevision: number) => eventRevision >= contentRevision && eventRevision <= revision,
+  };
 };
 
 const HANDSHAKE_TIMEOUT_MS = 2000;
@@ -200,10 +208,13 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
     let unsettled: string[] = [];
     let awaitingBeat = false;
     let missed = 0;
+    const { remote, beat: askBeat, isCurrentContent } = remoteOf(port, answers$);
     port.onmessage = (event: MessageEvent) => {
       const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
-      if (message?.kind === 'input') listeners.input(message.input);
-      if (message?.kind === 'measure') listeners.measure(message.measure);
+      if (message?.kind === 'input' && (message.input.type !== 'frame-scroll' || isCurrentContent(message.revision))) {
+        listeners.input(message.input);
+      }
+      if (message?.kind === 'measure' && isCurrentContent(message.revision)) listeners.measure(message.measure);
       if (message?.kind === 'answer') answers$.next(message);
       if (message?.kind === 'design-changed') listeners.designChanged(message.paths);
       if (message?.kind === 'beat') {
@@ -211,7 +222,6 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
         awaitingBeat = false;
       }
     };
-    const { remote, beat: askBeat } = remoteOf(port, answers$);
     const disconnected$ = portClosed$(port).pipe(
       tap(() => answers$.complete()),
       map(() => null),

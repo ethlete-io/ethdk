@@ -161,6 +161,7 @@ const shellOf = (t, beat) => {
   const frame = { postMessage: (data, origin, [port]) => offers.push({ data, origin, port }) };
   const remotes = [];
   const inputs = [];
+  const measures = [];
   const hangs = [];
   const designChanges = [];
   const subscription = canvasRemotes$({
@@ -169,7 +170,7 @@ const shellOf = (t, beat) => {
     origin: CANVAS_ORIGIN,
     listeners: {
       input: (input) => inputs.push(input),
-      measure: () => undefined,
+      measure: (measure) => measures.push(measure),
       hung: (ids) => hangs.push(ids),
       designChanged: (paths) => designChanges.push(paths),
     },
@@ -184,7 +185,7 @@ const shellOf = (t, beat) => {
       messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN, ports }),
     );
 
-  return { offers, remotes, inputs, hangs, designChanges, hello };
+  return { offers, remotes, inputs, measures, hangs, designChanges, hello };
 };
 
 test('the shell publishes no remote for a hello until the canvas acknowledges the port with its document', async (t) => {
@@ -588,7 +589,7 @@ const connectedShellOf = async (t) => {
   const asks = [];
   canvasPort.addEventListener('message', ({ data }) => asks.push(data));
 
-  return { remote: shell.remotes.at(-1), canvasPort, asks };
+  return { remote: shell.remotes.at(-1), canvasPort, asks, inputs: shell.inputs, measures: shell.measures };
 };
 
 const outcomeOf = (answer$) =>
@@ -756,6 +757,21 @@ test('an answer from a revision older than the latest view or content sent compl
   const next = asks.filter(({ kind }) => kind === 'ask').at(-1);
   canvasPort.postMessage({ kind: 'answer', revision: next.revision, id: next.id, answer: INFO });
   assert.deepEqual(await fresh, { values: [INFO], complete: true });
+});
+
+test('the shell drops measures and frame scrolls from the previous content after another view update', async (t) => {
+  const { remote, canvasPort, inputs, measures } = await connectedShellOf(t);
+  remote.setView({ tx: 0, ty: 0, scale: 1 });
+  remote.setContent(CONTENT);
+  remote.setView({ tx: 5, ty: 0, scale: 1 });
+  const measure = (height) => ({ heights: { f: height }, sectionTops: {}, pinned: {} });
+  const input = (top) => ({ type: 'frame-scroll', frameId: 'f', top });
+  canvasPort.postMessage({ kind: 'measure', revision: 1, measure: measure(90) });
+  canvasPort.postMessage({ kind: 'input', revision: 1, input: input(20) });
+  canvasPort.postMessage({ kind: 'measure', revision: 2, measure: measure(100) });
+  canvasPort.postMessage({ kind: 'input', revision: 2, input: input(30) });
+  await settle();
+  assert.deepEqual({ measures, inputs }, { measures: [measure(100)], inputs: [input(30)] });
 });
 
 test('a beat carries the revision, and the canvas answer names its unsettled frames', () => {

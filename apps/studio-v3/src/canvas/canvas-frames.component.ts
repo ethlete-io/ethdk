@@ -316,18 +316,7 @@ export class CanvasFramesComponent {
         site instanceof PageSiteComponent ? site.sectionElements() : [],
       );
       onCleanup(
-        observeBorderBoxes([...elements, ...sections], () =>
-          this.measured?.(
-            this.measureOf(
-              Object.fromEntries(
-                elements.map((element) => [
-                  element.dataset['frameId'] ?? '',
-                  Math.max(element.offsetHeight, element.scrollHeight),
-                ]),
-              ),
-            ),
-          ),
-        ),
+        observeBorderBoxes([...elements, ...sections], () => this.measured?.(this.measureOf({ includeHeights: true }))),
       );
     });
   }
@@ -351,14 +340,14 @@ export class CanvasFramesComponent {
     if (this.frameTops() !== previousTops) this.appRef.tick();
     this.scrollOffsets = scrolls;
     const scrolled = this.applyScrolls();
-    if (rescaled || scrolled) this.measured?.(this.measureOf(null));
+    if (rescaled || scrolled) this.measured?.(this.measureOf());
   }
 
   private setContent(content: CanvasContent) {
     this.content.set(content);
     this.appRef.tick();
     this.applyScrolls();
-    this.measured?.(this.measureOf(null));
+    this.measured?.(this.measureOf({ includeHeights: true }));
   }
 
   private applyScrolls() {
@@ -429,9 +418,16 @@ export class CanvasFramesComponent {
     return site instanceof PageSiteComponent || site instanceof FreePageSiteComponent ? site : null;
   }
 
-  private measureOf(heights: CanvasMeasure['heights']): CanvasMeasure {
+  private measureOf({ includeHeights = false } = {}): CanvasMeasure {
     return {
-      heights,
+      heights: includeHeights
+        ? Object.fromEntries(
+            this.siteElements().map(({ nativeElement: element }) => [
+              element.dataset['frameId'] ?? '',
+              Math.max(element.offsetHeight, element.scrollHeight),
+            ]),
+          )
+        : null,
       sectionTops: this.sectionTops(),
       pinned: Object.fromEntries(
         this.pageSites().flatMap(({ site, element }) =>
