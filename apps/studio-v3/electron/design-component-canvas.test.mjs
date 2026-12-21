@@ -295,8 +295,11 @@ test(
         const flex = element.parentElement.querySelector('span.flex');
 
         return {
-          hidden: getComputedStyle(element).display,
+          hidden: [getComputedStyle(element).display, getComputedStyle(element).opacity],
           flex: getComputedStyle(flex).display,
+          utility: [...document.styleSheets].some((sheet) =>
+            [...sheet.cssRules].some((rule) => /\[data-design-host\] \.hidden/u.test(rule.cssText)),
+          ),
           onclick: element.getAttribute('onclick'),
           href: element.parentElement.querySelector('.verweis').getAttribute('href'),
           ran: document.body.dataset.freeRan ?? null,
@@ -304,7 +307,7 @@ test(
       });
       assert.deepEqual(
         own,
-        { hidden: 'block', flex: 'inline', onclick: null, href: null, ran: null },
+        { hidden: ['block', '0.5'], flex: 'inline', utility: true, onclick: null, href: null, ran: null },
         `the page's own classes keep their meaning only, handlers and script urls are dropped (${id})`,
       );
       const away = await root.locator(`${host(id)} a.weg`).evaluate((element) => {

@@ -3,3 +3,7 @@
   color: rgb(230, 230, 230);
   font: 20px sans-serif;
 }
+
+.hidden {
+  opacity: 0.5;
+}
