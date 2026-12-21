@@ -1,0 +1,11 @@
+<section class="hero" data-section="hero" data-name="Hero">
+  <h1>Was schauen wir heute?</h1>
+  <button (click)="ziel.value = 'Knopf'" class="knopf">Knopf ohne type</button>
+  <div class="folie folie-a"><h2>Erster Titel</h2></div>
+  <div class="folie folie-b"><h2>Zweiter Titel</h2></div>
+  <form class="wahl">
+    <label><input id="hk-a" type="radio" name="hk" checked /><span>Erster Titel</span></label>
+    <label><input id="hk-b" type="radio" name="hk" /><span>Zweiter Titel</span></label>
+  </form>
+  <input #ziel class="suche" aria-label="Suche" />
+</section>

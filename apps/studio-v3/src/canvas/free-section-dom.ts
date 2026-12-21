@@ -81,7 +81,7 @@ export const partIdAtIn = (host: HTMLElement, point: { x: number; y: number }) =
 export const holdFreePageNavigation = (host: HTMLElement, renderer: AngularRenderer) => [
   renderer.listen(host, 'click', (event) => {
     const target = event.target as Partial<Element> | null;
-    if (target?.closest?.('a[href], form')) event.preventDefault();
+    if (target?.closest?.('a[href]')) event.preventDefault();
   }),
   renderer.listen(host, 'submit', (event) => event.preventDefault()),
 ];

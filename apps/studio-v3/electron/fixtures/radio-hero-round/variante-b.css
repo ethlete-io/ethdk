@@ -1,0 +1,31 @@
+.hero {
+  display: grid;
+  gap: 24px;
+  padding: 40px;
+  font-size: 32px;
+}
+.folie {
+  display: none;
+  height: 160px;
+  background: #345;
+}
+.hero:has(#hk-a:checked) .folie-a,
+.hero:has(#hk-b:checked) .folie-b {
+  display: block;
+}
+.weiter,
+.wahl label,
+.mehr,
+.knopf {
+  display: block;
+  padding: 16px;
+}
+.wahl input {
+  width: 40px;
+  height: 40px;
+}
+.suche {
+  height: 60px;
+  background: #fff;
+  color: #000;
+}

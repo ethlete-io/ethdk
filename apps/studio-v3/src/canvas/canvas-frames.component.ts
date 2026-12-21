@@ -34,6 +34,7 @@ import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
+import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { FreeSectionsRead } from './free-page-frame';
 import { FreePageSiteComponent } from './free-page-site.component';
@@ -96,15 +97,19 @@ const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [s
           class="@container absolute box-content overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
         >
-          <div
+          <form
             #frameScroll
             [attr.data-frame-scroll]="frame.id"
             [class.overflow-hidden]="frame.id !== inputMode().operating"
             [class.overflow-x-hidden]="frame.id === inputMode().operating"
             [class.overflow-y-auto]="frame.id === inputMode().operating"
             (scroll)="frameScrolled(frame.id, $event)"
+            (submit)="$event.preventDefault()"
             class="h-full"
+            etFrameScope
           >
+            <!-- Stays the first button: disabled, it stops Enter in a field from clicking the page's own first button. -->
+            <button type="submit" disabled hidden></button>
             @if (frame.drawing) {
               <div
                 [attr.data-drawing]="frame.id"
@@ -186,7 +191,7 @@ const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [s
                 [attr.data-frame-id]="frame.id"
               />
             }
-          </div>
+          </form>
         </div>
       }
     </div>
@@ -202,6 +207,7 @@ const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [s
   imports: [
     DesignComponentSiteComponent,
     DirectionSiteComponent,
+    FrameScopeDirective,
     FrameViewportDirective,
     FreePageSiteComponent,
     PageSiteComponent,
