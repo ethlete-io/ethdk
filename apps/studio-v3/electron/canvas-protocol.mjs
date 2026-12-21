@@ -37,7 +37,12 @@ export function handleCanvasProtocol({ protocol, net, port }) {
     const target = canvasTargetOf(request.url, port);
     if (!target) return new Response(null, { status: 404 });
 
-    return net.fetch(target, { method: request.method, headers: request.headers, bypassCustomProtocolHandlers: true });
+    const headers = new Headers(request.headers);
+    // net.fetch runs a CORS check on a forwarded canvas Origin, which Vite does not answer: every module script
+    // of the canvas then fails with net::ERR_UNEXPECTED.
+    headers.delete('origin');
+
+    return net.fetch(target, { method: request.method, headers, bypassCustomProtocolHandlers: true });
   });
 
   return () => protocol.unhandle(CANVAS_SCHEME);

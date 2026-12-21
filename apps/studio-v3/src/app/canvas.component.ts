@@ -43,7 +43,7 @@ import {
   NO_POINT_INFO,
   studioRectOf,
 } from './canvas-bridge';
-import { GuideStep, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
+import { GuideStep, injectStudioBridge, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
 import { zoomKeyOf } from './view-key';
 import {
   CHIP_H,
@@ -129,7 +129,6 @@ const FIT_ICON: IconDefinition = {
   data: `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`,
 };
 
-const CANVAS_URL = 'canvas.html';
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 const FIT_PADDING = 72;
@@ -481,7 +480,8 @@ export class CanvasComponent {
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private commentBox = viewChild<ElementRef<HTMLElement>>('commentBox');
-  protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(CANVAS_URL);
+  private readonly canvasSource = injectStudioBridge().canvasUrl;
+  protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(this.canvasSource);
   private bridge = signal<CanvasRemote | null>(null);
   private sectionTops = signal<Record<string, Record<string, number>>>(
     {},
@@ -713,7 +713,7 @@ export class CanvasComponent {
       canvasRemotes$({
         shell,
         frameOf: () => this.canvasFrame().nativeElement.contentWindow,
-        origin: new URL(CANVAS_URL, this.document.baseURI).origin,
+        origin: new URL(this.canvasSource, this.document.baseURI).origin,
         listeners: {
           input: (input) => this.canvasInput(input),
           measure: ({ heights, sectionTops, pinned }) => {

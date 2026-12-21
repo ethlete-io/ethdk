@@ -475,6 +475,7 @@ export type AgentSettingsView = {
 type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
 
 type StudioApi = {
+  canvasUrl: string;
   project: () => Promise<ProjectInfo | null>;
   openProject: () => Promise<ProjectInfo | null>;
   startChat: (request: { key: string; base: 'sdk' | null }) => Promise<void>;
@@ -710,6 +711,7 @@ export class StudioBridge {
   private view: ViewState | null = null;
 
   public readonly available = this.api !== null;
+  public readonly canvasUrl = this.api?.canvasUrl ?? 'canvas.html';
 
   private events$: Observable<StudioEvent> = this.api
     ? new Observable<StudioEvent>((subscriber) => this.api?.onEvent((event) => subscriber.next(event))).pipe(share())
