@@ -1,3 +1,7 @@
+import { aspectRatioOf, isAssetId } from './studio-image.ts';
+
+export { aspectRatioOf, isAssetId } from './studio-image.ts';
+
 export type FreeTag = (typeof FREE_TAGS)[number];
 
 export type FreeNode =
@@ -179,14 +183,10 @@ const required = (open: Open, name: string) => {
   return value;
 };
 
-const ASSET_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-
-const ASPECT = /^([1-9]\d?):([1-9]\d?)$/u;
-
 const imageSourceOf = (open: Open): { asset: string } | { field: string } => {
   if (!open.attributes.has('field')) {
     const asset = required(open, 'asset');
-    if (!ASSET_ID.test(asset)) throw new Error(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
+    if (!isAssetId(asset)) throw new Error(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
 
     return { asset };
   }
@@ -201,7 +201,7 @@ const imageAssetOf = (open: Open) => {
   const source = imageSourceOf(open);
   const purpose = required(open, 'purpose');
   const aspect = required(open, 'aspect');
-  if (!ASPECT.test(aspect)) throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 2:3`);
+  if (!aspectRatioOf(aspect)) throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 2:3`);
   const fit = open.attributes.get('fit')?.trim();
   if (fit === undefined || fit === 'cover') return { ...source, purpose, aspect };
   if (fit !== 'contain')
@@ -210,16 +210,6 @@ const imageAssetOf = (open: Open) => {
     );
 
   return { ...source, purpose, aspect, fit: 'contain' as const };
-};
-
-/** Whether `value` can be the asset id of an image (a-z, 0-9, -). */
-export const isAssetId = (value: string) => ASSET_ID.test(value);
-
-/** The CSS `aspect-ratio` of an `aspect` such as `2:3`, null for none. */
-export const aspectRatioOf = (aspect: string | undefined) => {
-  const match = ASPECT.exec(aspect ?? '');
-
-  return match ? `${match[1]} / ${match[2]}` : null;
 };
 
 /** The hue (0-359) Studio paints the placeholder of `id` in: the same id always gets the same hue. */
@@ -316,7 +306,7 @@ const nodeOf = (open: Open): FreeNode => {
   if (open.name === 'studio-icon') return { kind: 'icon', name: required(open, 'name'), className, ...onlyOf(open) };
   if (open.name === 'studio-repeat') {
     const set = required(open, 'set');
-    if (!ASSET_ID.test(set)) throw new Error(`<studio-repeat>: set "${set}" ist keine id (a-z, 0-9, -)`);
+    if (!isAssetId(set)) throw new Error(`<studio-repeat>: set "${set}" ist keine id (a-z, 0-9, -)`);
     if (!fieldsIn(open.children).length)
       throw new Error(`<studio-repeat set="${set}"> braucht mindestens ein <studio-field>`);
 
@@ -347,7 +337,7 @@ const nodeOf = (open: Open): FreeNode => {
 
       const aspect = open.attributes.get('aspect')?.trim();
       if (aspect === undefined) return { kind: 'media', media, label, className, ...only };
-      if (!ASPECT.test(aspect))
+      if (!aspectRatioOf(aspect))
         throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 16:9`);
 
       return { kind: 'media', media, label, className, ...only, aspect };
@@ -503,7 +493,7 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
         const { field, ...media } = node;
         const asset = row[field]?.trim() ?? '';
 
-        return ASSET_ID.test(asset) ? { ...media, asset } : media;
+        return isAssetId(asset) ? { ...media, asset } : media;
       }
       if (node.kind === 'part' || node.kind === 'element' || node.kind === 'raw')
         return { ...node, children: filled(node.children, row) };

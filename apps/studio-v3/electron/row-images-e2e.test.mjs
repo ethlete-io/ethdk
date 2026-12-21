@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { adoptOption } from './adopt.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { slugOf } from './seed-images.mjs';
@@ -115,22 +116,7 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-test('a repeat with a row image renders each row with its own picture', { timeout: 240_000 }, async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-row-images-'));
-  const project = join(dir, 'project');
-  await cp(source, project, { recursive: true });
-  const folder = join(project, '.ethlete/design', PRODUCT);
-  await mkdir(join(folder, 'pages/start'), { recursive: true });
-  await mkdir(join(folder, 'data'), { recursive: true });
-  await writeFile(join(folder, 'pages/start/page.json'), pageFixture);
-  if (seeded) {
-    for (const set of ['highlights', 'neu-hinzugefuegt'])
-      await cp(join(seeded, 'data', `${set}.json`), join(folder, 'data', `${set}.json`));
-    await cp(join(seeded, 'assets', 'images'), join(folder, 'assets', 'images'), { recursive: true });
-    await cp(join(seeded, 'assets', 'images.json'), join(folder, 'assets', 'images.json'));
-  } else {
-    await placeImages(folder);
-  }
+const openStudio = async (t, dir, project) => {
   const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
       ...process.env,
@@ -165,6 +151,27 @@ test('a repeat with a row image renders each row with its own picture', { timeou
     .first()
     .click();
   await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+
+  return page;
+};
+
+test('a repeat with a row image renders each row with its own picture', { timeout: 240_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-row-images-'));
+  const project = join(dir, 'project');
+  await cp(source, project, { recursive: true });
+  const folder = join(project, '.ethlete/design', PRODUCT);
+  await mkdir(join(folder, 'pages/start'), { recursive: true });
+  await mkdir(join(folder, 'data'), { recursive: true });
+  await writeFile(join(folder, 'pages/start/page.json'), pageFixture);
+  if (seeded) {
+    for (const set of ['highlights', 'neu-hinzugefuegt'])
+      await cp(join(seeded, 'data', `${set}.json`), join(folder, 'data', `${set}.json`));
+    await cp(join(seeded, 'assets', 'images'), join(folder, 'assets', 'images'), { recursive: true });
+    await cp(join(seeded, 'assets', 'images.json'), join(folder, 'assets', 'images.json'));
+  } else {
+    await placeImages(folder);
+  }
+  const page = await openStudio(t, dir, project);
   const root = await waitFor(async () => {
     const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
@@ -242,3 +249,164 @@ test('a repeat with a row image renders each row with its own picture', { timeou
     }
   }
 });
+
+test(
+  'an Angular free variant resolves each row image and repaints a swapped file in place',
+  { timeout: 150_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-free-assets-'));
+    const project = join(dir, 'project');
+    await cp(source, project, { recursive: true });
+    const folder = join(project, '.ethlete/design', PRODUCT);
+    const start = join(folder, 'pages/start');
+    const round = join(start, 'layouts-round-2');
+    await mkdir(round, { recursive: true });
+    await mkdir(join(folder, 'data'), { recursive: true });
+    await mkdir(join(folder, 'assets/images'), { recursive: true });
+    const fixture = `<section class="bilder" data-section="bilder" data-section-name="Bilder">
+    <h1>Bildauswahl</h1>
+    <studio-repeat set="bilder" by="titel" class="karten">
+      <article><studio-media kind="image" field="bild" purpose="Vorschau" aspect="2:3" label="Vorschau" class="poster"></studio-media>
+        <h2><studio-field name="titel"></studio-field></h2></article>
+    </studio-repeat>
+    <studio-media kind="image" asset="direkt" purpose="Detail" aspect="3:2" label="Detail" class="direkt"></studio-media>
+    <img class="gebunden" [src]="'assets/images/detail.png' | assetUrl" alt="Detail" />
+    <div class="hintergrund" [style.background-image]="'url(' + ('assets/images/detail.png' | assetUrl) + ')'">Detail</div>
+  </section>`;
+    const css = `.bilder { padding: 24px; font: 16px system-ui; color: var(--et-surface-text, CanvasText); background: var(--et-surface-background, Canvas); }
+    .karten { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .poster { width: 100%; } .direkt, .gebunden, .hintergrund { width: 72px; height: 48px; display: inline-block; }`;
+    await writeFile(
+      join(round, 'variante-a.json'),
+      JSON.stringify({ name: 'Bilder', why: 'Drei Vorschauen im Raster.' }),
+    );
+    await writeFile(join(round, 'variante-a.html'), fixture);
+    await writeFile(join(round, 'variante-a.css'), css);
+    await writeFile(
+      join(folder, 'data/bilder.json'),
+      JSON.stringify({
+        name: 'Bilder',
+        fields: { titel: 'Titel', bild: 'Bild' },
+        images: ['bild'],
+        rows: [
+          { titel: 'Koralle', bild: 'koralle' },
+          { titel: 'Moos', bild: 'moos' },
+          { titel: 'Offen', bild: 'offen' },
+        ],
+      }),
+    );
+    const coral = [208, 73, 54];
+    const moss = [62, 153, 71];
+    const swapped = [39, 93, 179];
+    const detail = [176, 112, 43];
+    await writeFile(join(folder, 'assets/images/koralle.png'), solidPngOf(20, 30, coral));
+    await writeFile(join(folder, 'assets/images/moos.png'), solidPngOf(20, 30, moss));
+    await writeFile(join(folder, 'assets/images/detail.png'), solidPngOf(20, 30, detail));
+    await writeFile(
+      join(folder, 'assets/images.json'),
+      JSON.stringify({
+        images: {
+          koralle: { file: 'images/koralle.png' },
+          moos: { file: 'images/moos.png' },
+          offen: { file: 'images/offen.png' },
+          direkt: { file: 'images/detail.png' },
+        },
+      }),
+    );
+    const page = await openStudio(t, dir, project);
+    const root = await waitFor(
+      async () => page.frames().find((frame) => frame.url().includes('canvas.html')),
+      'canvas',
+    );
+    const variants = ['desktop', 'phone'].map((device) => root.locator(`[data-frame-id="r2:variante-a:${device}"]`));
+    await waitFor(
+      async () => (await variants[0].locator('h1').textContent({ timeout: 500 })) === 'Bildauswahl',
+      'variant painted',
+      25_000,
+    );
+    assert.equal(await variants[0].locator('[data-design-host]').count(), 1, 'row images mount on the Angular path');
+    const picturesOf = (variant, selector) =>
+      variant.locator(selector).evaluateAll((pictures) =>
+        pictures.map((img) => {
+          if (!img.complete || !img.naturalWidth) return null;
+          const canvas = img.ownerDocument.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d');
+          context.drawImage(img, 0, 0, 1, 1);
+
+          return {
+            state: img.dataset.imageState ?? null,
+            src: img.currentSrc,
+            pixel: [...context.getImageData(0, 0, 1, 1).data].slice(0, 3),
+          };
+        }),
+      );
+    const before = await Promise.all(
+      variants.map((variant) =>
+        waitFor(async () => {
+          const pictures = await picturesOf(variant, 'img.poster');
+
+          return pictures.length === 3 && pictures.every(Boolean) ? pictures : null;
+        }, 'three rendered row pictures'),
+      ),
+    );
+    for (const [index, variant] of variants.entries()) {
+      const [first, second, missing] = before[index];
+      assert.deepEqual([first.pixel, second.pixel], [coral, moss]);
+      assert.match(first.src, /\/@fs\/.*\/assets\/images\/koralle\.png\?v=/u);
+      assert.deepEqual([first.state, second.state, missing.state], ['real', 'real', 'placeholder']);
+      assert.match(missing.src, /^data:image\/svg\+xml/u);
+      assert.equal(await variant.locator('img.poster').last().getAttribute('alt'), 'Vorschau');
+      assert.deepEqual(await variant.locator('[data-row] h2').allTextContents(), ['Koralle', 'Moos', 'Offen']);
+      const bound = await waitFor(async () => (await picturesOf(variant, 'img.gebunden'))[0], 'bound asset');
+      assert.deepEqual(bound.pixel, detail);
+      const direct = await waitFor(async () => (await picturesOf(variant, 'img.direkt'))[0], 'image by asset ID');
+      assert.deepEqual(direct.pixel, detail);
+      assert.match(
+        await variant.locator('.hintergrund').evaluate((element) => getComputedStyle(element).backgroundImage),
+        /\/@fs\/.*\/assets\/images\/detail\.png/u,
+      );
+    }
+    await adoptOption(folder, { step: 'startseite', round: 2, id: 'variante-a' });
+    const adopted = ['desktop', 'phone'].map((device) => root.locator(`[data-frame-id="page:${device}"]`));
+    const hosts = await Promise.all(
+      adopted.map((variant) => variant.locator('[data-design-host] > *').elementHandle()),
+    );
+    await page.evaluate(
+      (bytes) => {
+        const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+        assertImageIsListed(shell.chat().images);
+
+        function assertImageIsListed(images) {
+          if (!images.some(({ id, file }) => id === 'koralle' && file === 'images/koralle.png')) {
+            throw new Error('Das Bild der freien Seite fehlt unter Bilder');
+          }
+        }
+
+        return window.studioV3.swapImage({
+          key: shell.chat().key,
+          productId: 'product-a',
+          id: 'koralle',
+          name: 'neu.png',
+          bytes: new Uint8Array(bytes),
+        });
+      },
+      [...solidPngOf(20, 30, swapped)],
+    );
+    for (const [index, variant] of adopted.entries()) {
+      const after = await waitFor(async () => {
+        const [first, second] = await picturesOf(variant, 'img.poster');
+
+        return first?.pixel.join() === swapped.join() ? [first, second] : null;
+      }, 'same-file swap reaches the open frame');
+      assert.notEqual(after[0].src, before[index][0].src);
+      assert.deepEqual(after[1], before[index][1]);
+      assert.equal(
+        await variant.locator('[data-design-host] > *').evaluate((element, before) => element === before, hosts[index]),
+        true,
+      );
+    }
+    const assetShot = process.env['STUDIO_V3_FREE_ASSETS_SHOT'];
+    if (assetShot) await adopted[0].locator('.bilder').screenshot({ path: assetShot });
+  },
+);

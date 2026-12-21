@@ -1,8 +1,10 @@
-import { mkdir, readFile, rm } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { mkdir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { extname, join, sep } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { freeAssetPathsOf } from '../src/app/free-page.ts';
 import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { isAssetId } from '../src/app/studio-image.ts';
+import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { freePageTreeOf } from './page.mjs';
 
 export const IMAGES_FILE = 'assets/images.json';
@@ -21,8 +23,6 @@ const TYPES = {
 
 const FREE_TYPES = { ...TYPES, '.svg': 'image/svg+xml', '.avif': 'image/avif' };
 
-const ASSET_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-
 const IMAGE_FILE = /^images\/[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|jpe?g|webp|gif)$/u;
 
 /** Parses `assets/images.json`: per image id the real file under `assets/` that replaced its placeholder. */
@@ -32,7 +32,7 @@ export function imageRecordOf(text) {
   if (!images || typeof images !== 'object' || Array.isArray(images)) throw new Error('"images" braucht ein Objekt');
   const record = {};
   for (const [id, entry] of Object.entries(images)) {
-    if (!ASSET_ID.test(id)) throw new Error(`"${id}" ist keine Bild-id`);
+    if (!isAssetId(id)) throw new Error(`"${id}" ist keine Bild-id`);
     if (typeof entry?.file !== 'string' || !IMAGE_FILE.test(entry.file)) {
       throw new Error(`Bild "${id}" braucht "file" unter images/ (png, jpg, webp, gif)`);
     }
@@ -100,31 +100,48 @@ export function roundImagesOf({ layoutRounds = [], sectionRounds = [] }, record 
   return imagesOf(variantPages, record, data).filter((image) => !knownIds.has(image.id));
 }
 
-/** The `data:` URL of each real image in `images`, read from the product's `assets/` folder; a missing file is reported in `errors` and the image stays a placeholder. */
-export async function imageUrlsOf(folder, images, errors = []) {
-  const urls = {};
-  for (const image of images) {
-    if (!image.file) continue;
-    const bytes = await readFile(join(folder, 'assets', image.file)).catch(() => null);
-    if (!bytes) {
-      errors.push(`assets/${image.file} fehlt`);
-      continue;
-    }
-    urls[image.id] = `data:${TYPES[extname(image.file)]};base64,${bytes.toString('base64')}`;
+const localAssetOf = async (path, folder) => {
+  const file = await realpath(path).catch(() => null);
+
+  return file?.startsWith(`${folder}${sep}assets${sep}`) ? file : null;
+};
+
+/** Image IDs map to versioned canvas URLs. Images used by the legacy site and the board also have data URLs. */
+export async function imageAssetsOf(folder, record, images, errors = []) {
+  const realFolder = await realpath(folder);
+  const used = new Set(images.map(({ id }) => id));
+  const sources = Object.create(null);
+  const previews = Object.create(null);
+  await Promise.all(
+    Object.entries(record).map(async ([id, { file }]) => {
+      const path = join(folder, 'assets', file);
+      const local = await localAssetOf(path, realFolder);
+      const info = local && (await stat(local, { bigint: true }).catch(() => null));
+      const bytes = info && info.isFile() && used.has(id) ? await readFile(local).catch(() => null) : null;
+      if (info && info.isFile() && (!used.has(id) || bytes)) {
+        sources[id] = `${fsUrlOf(path.split(sep).join('/'))}?v=${info.mtimeNs}-${info.ino}`;
+        if (bytes) previews[id] = `data:${TYPES[extname(file)]};base64,${bytes.toString('base64')}`;
+      }
+    }),
+  );
+  for (const { id, file } of images) {
+    if (file && !Object.hasOwn(previews, id)) errors.push(`assets/${file} fehlt`);
   }
 
-  return urls;
+  return { sources, previews: { ...previews } };
 }
 
 /** The `data:` URL of every product asset the free pages among `pages` refer to, keyed by its path under the product folder (`assets/...`); a missing, unknown or oversized file is left out, so the page shows it broken. */
 export async function freeAssetUrlsOf(folder, pages) {
   const urls = {};
+  const realFolder = await realpath(folder);
   for (const page of pages) {
     if (!page?.free) continue;
     for (const path of freeAssetPathsOf(page.free)) {
       const type = FREE_TYPES[extname(path).toLowerCase()];
       if (!type || path in urls) continue;
-      const bytes = await readFile(join(folder, path)).catch(() => null);
+      const local = await localAssetOf(join(folder, path), realFolder);
+      const bytes = local && (await readFile(local).catch(() => null));
       if (bytes && bytes.length <= MAX_BYTES) urls[path] = `data:${type};base64,${bytes.toString('base64')}`;
     }
   }

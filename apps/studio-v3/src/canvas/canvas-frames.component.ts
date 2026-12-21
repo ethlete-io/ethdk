@@ -45,6 +45,7 @@ const EMPTY: CanvasContent = {
   parts: [],
   images: {},
   assetUrls: {},
+  designImageUrls: {},
   dataSets: [],
 };
 const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
@@ -125,6 +126,7 @@ const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [s
                 [marked]="frame.marked"
                 [parts]="frame.parts ?? content().parts"
                 [dataSets]="content().dataSets"
+                [imageUrls]="content().designImageUrls"
                 [device]="frame.device ?? 'desktop'"
                 [width]="frame.w"
                 [style.min-height.px]="frame.minH"

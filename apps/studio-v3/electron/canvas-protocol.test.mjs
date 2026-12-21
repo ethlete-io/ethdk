@@ -155,6 +155,19 @@ test('the canvas modules are its entry and every app module it imports, without 
   ]);
 });
 
+test('a canvas asset stays in its product’s asset folder when resolved', async (t) => {
+  const { design, sources } = await foldersOf(t);
+  const assets = ['produkt-a', 'produkt-b'].map((product) => join(design, product, 'assets'));
+  for (const folder of assets) await mkdir(folder, { recursive: true });
+  await writeFile(join(assets[0], 'eigen.png'), '');
+  await writeFile(join(assets[1], 'bild.png'), '');
+  await symlink(join(assets[1], 'bild.png'), join(assets[0], 'fremd.png'));
+  const allowed = (file) => canvasRequestAllowed({ url: `${CANVAS_ORIGIN}/@fs${file}?v=1`, method: 'GET' }, sources);
+
+  assert.equal(await allowed(join(assets[0], 'eigen.png')), true);
+  assert.equal(await allowed(join(assets[0], 'fremd.png')), false);
+});
+
 test('the canvas may load its page, its modules, the Vite client, packages, SDK sources and the design folder', async (t) => {
   const { workspace, app, design, sources } = await foldersOf(t);
   const allowed = (path, method = 'GET') => canvasRequestAllowed({ url: `${CANVAS_ORIGIN}${path}`, method }, sources);

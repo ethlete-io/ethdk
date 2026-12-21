@@ -249,6 +249,11 @@ const fileAllowed = async (file, roots, fs) => {
   const real = await realPathOf(file, fs);
   if (!real) return false;
   const inside = isInsideOf(fs.paths);
+  const assetProduct = /^(.*?\/\.ethlete\/design\/[^/]+)\/assets\//u.exec(file.split(fs.paths.sep).join('/'))?.[1];
+  if (assetProduct) {
+    const realProduct = await realPathOf(fs.paths.normalize(assetProduct), fs);
+    if (!realProduct || !inside(real, fs.paths.join(realProduct, 'assets'))) return false;
+  }
   const realRoots = await Promise.all(roots.filter(Boolean).map((root) => realPathOf(root, fs)));
   if (realRoots.some((root) => root && inside(real, root))) return true;
   for (const modules of roots.filter((root) => root && fs.paths.basename(root) === MODULES_FOLDER)) {

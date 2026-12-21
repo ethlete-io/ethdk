@@ -512,6 +512,7 @@ const CONTENT = {
   parts: [PART],
   images: { 'a.png': `data:image/png;base64,${'A'.repeat(2000)}` },
   assetUrls: {},
+  designImageUrls: { poster: '/@fs/project/.ethlete/design/product/assets/images/poster.png?v=1' },
   dataSets: [DATA_SET],
 };
 

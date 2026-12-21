@@ -17,7 +17,7 @@ import {
   startPageFilesIn,
   USE_MARK,
 } from './composed-page.mjs';
-import { freeAssetUrlsOf, IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, roundImagesOf } from './images.mjs';
+import { freeAssetUrlsOf, IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
 import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
@@ -605,7 +605,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     dataRowsOf(dataSets),
     images,
   );
-  const imageUrls = await imageUrlsOf(folder, [...images, ...roundImages], errors);
+  const { sources, previews: imageUrls } = await imageAssetsOf(
+    folder,
+    imageRecord ?? {},
+    [...images, ...roundImages],
+    errors,
+  );
   const assetUrls = await freeAssetUrlsOf(folder, [
     ...pages.map((candidate) => candidate.page),
     ...(pendingShown ? pendingShown.rounds : startRounds).flatMap((round) =>
@@ -654,6 +659,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
     imageUrls,
     assetUrls,
+    designImageUrls: sources,
     dataSets: dataSetsOf(pages, dataSets, errors),
     dataRows: dataRowsOf(dataSets),
     settled,

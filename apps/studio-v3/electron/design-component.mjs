@@ -1,8 +1,16 @@
-import { createCssSelectorFromNode, parseTemplate, tmplAstVisitAll, TmplAstRecursiveVisitor } from '@angular/compiler';
+import {
+  createCssSelectorFromNode,
+  parseTemplate,
+  R3TargetBinder,
+  SelectorMatcher,
+  tmplAstVisitAll,
+  TmplAstRecursiveVisitor,
+} from '@angular/compiler';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { sdkMatcher } from './sdk-hosts.mjs';
+import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts, STUDIO_HELPER_NAMES } from './studio-part-markup.mjs';
 
 const CORE_NAMES = [
@@ -61,7 +69,8 @@ export function designClassOf(parts) {
 /** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioImports` names the `studio:design` helpers the expansion uses. */
 export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {}) {
   const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, studioImports: [] };
-  const { nodes, errors } = parseTemplate(expansion.html, file, { preserveWhitespaces: false });
+  const media = expandStudioMedia(expansion.html, file);
+  const { nodes, errors } = parseTemplate(media.html, file, { preserveWhitespaces: false });
   if (errors?.length) return { error: errors.map(String).join('\n'), imports: [], unknownElements: [] };
   const matcher = sdkMatcher();
   const groups = new Set();
@@ -90,7 +99,17 @@ export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {})
     nodes,
   );
 
-  return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioImports: expansion.studioImports };
+  const pipes = /\|\s*assetUrl\b/u.test(html)
+    ? new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes }).getUsedPipes()
+    : [];
+  const studioImports = [
+    ...expansion.studioImports,
+    ...(pipes.includes('assetUrl') ? ['AssetUrlPipe'] : []),
+    ...(media.media ? ['StudioMediaPipe'] : []),
+    ...(media.rows ? ['StudioRowsPipe'] : []),
+  ];
+
+  return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioImports };
 }
 
 const CLASS_DECLARATION =
@@ -111,16 +130,16 @@ const componentClassOf = (source, declarations, className) => {
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
 const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
-const STUDIO_HELPERS = new Set(STUDIO_HELPER_NAMES);
+const STUDIO_HELPERS = new Set([...STUDIO_HELPER_NAMES, 'AssetUrlPipe', 'StudioMediaPipe', 'StudioRowsPipe']);
 
-/** True for a named `studio:design` import of only the helpers the scaffold writes itself. */
-const isGeneratedStudioImport = (statement, module) => {
-  const names = module === DESIGN_MODULE ? /^import\s+\{([^}]*)\}/u.exec(statement)?.[1] : undefined;
-  if (names === undefined) return false;
-  const list = names
+const studioNamesOf = (statement) =>
+  (/^import\s+\{([^}]*)\}\s+from\s+['"]studio:design['"]/u.exec(statement)?.[1] ?? '')
     .split(',')
     .map((name) => name.trim())
     .filter(Boolean);
+
+const isGeneratedStudioImport = (statement) => {
+  const list = studioNamesOf(statement);
 
   return list.length > 0 && list.every((name) => STUDIO_HELPERS.has(name));
 };
@@ -132,8 +151,9 @@ export const keptImportsOf = (source, className) => {
   const head = declared ? source.slice(0, declared.index) : source;
 
   return [...head.matchAll(IMPORT_STATEMENT)]
-    .filter((match) => !GENERATED_SOURCES.has(match[2]) && !isGeneratedStudioImport(match[0].trim(), match[2]))
-    .map((match) => match[0].trim());
+    .filter((match) => !GENERATED_SOURCES.has(match[2]))
+    .map((match) => match[0].trim())
+    .filter((statement) => !isGeneratedStudioImport(statement));
 };
 
 const classTailOf = (source, className) => {
@@ -160,12 +180,15 @@ export function designSourceOf({
   if (tail === null) return null;
   const body = tail.slice(tail.indexOf('{'));
   const core = CORE_NAMES.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(body));
+  const kept = keptImportsOf(source, className);
+  const authored = new Set(kept.flatMap(studioNamesOf));
+  const generated = studioImports.filter((name) => !authored.has(name));
 
   return [
     `import { ${['Component', ...core].join(', ')} } from '@angular/core';`,
     ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
-    ...(studioImports.length ? [`import { ${studioImports.join(', ')} } from '${DESIGN_MODULE}';`] : []),
-    ...keptImportsOf(source, className),
+    ...(generated.length ? [`import { ${generated.join(', ')} } from '${DESIGN_MODULE}';`] : []),
+    ...kept,
     '',
     '@Component({',
     `  selector: '${selector}',`,
@@ -183,7 +206,13 @@ export function adoptedFreePageSourceOf({ names, html, source }) {
   const read = templateImportsOf(html, 'page.html');
   if (read.error) return null;
 
-  return designSourceOf({ ...designClassOf(names), imports: read.imports, source, files: freeDesignFilesOf('page') });
+  return designSourceOf({
+    ...designClassOf(names),
+    imports: read.imports,
+    studioImports: read.studioImports,
+    source,
+    files: freeDesignFilesOf('page'),
+  });
 }
 
 const insideOf = (root, path) => path === root || path.startsWith(root + sep);

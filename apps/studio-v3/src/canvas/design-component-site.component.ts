@@ -33,6 +33,7 @@ import {
   SpacingScale,
   StartPage,
 } from '../app/studio-bridge';
+import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { injectDesignFrames } from './design-frames';
 import { freeSectionDomOf, holdFreePageNavigation, partIdAtIn, renderedSectionAt } from './free-section-dom';
@@ -108,6 +109,7 @@ export class DesignComponentSiteComponent {
   public marked = input<string | null>(null);
   public parts = input<readonly PartRecord[]>([]);
   public dataSets = input<readonly ProductDataSet[]>([]);
+  public imageUrls = input<Readonly<Record<string, string>>>({});
   public device = input.required<FrameDevice>();
   public width = input.required<number>();
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
@@ -270,6 +272,7 @@ export class DesignComponentSiteComponent {
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_PARTS, useValue: this.parts },
         { provide: STUDIO_DATA, useValue: this.data },
+        { provide: STUDIO_ASSETS, useValue: studioAssetsOf(this.file, this.imageUrls) },
         { provide: STUDIO_FRAME, useValue: { device: this.device, width: this.width } },
       ],
       parent: this.injector,

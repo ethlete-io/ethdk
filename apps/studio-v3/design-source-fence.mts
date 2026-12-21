@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
 import { isSdkHost } from './electron/sdk-hosts.mjs';
+import { expandStudioMedia } from './electron/studio-media-markup.mjs';
 import { expandStudioParts, partKindsOf } from './electron/studio-part-markup.mjs';
 import { DESIGN_MODULE } from './src/canvas/design-provided.ts';
 import { freeAssetPathOf, withFrameLengthsOf } from './src/app/free-page.ts';
@@ -922,5 +923,7 @@ export function designTemplateTransform(content: string, file: string) {
     throw new Error(`Studio lehnt dieses Design-Template ab: ${LINK_REFUSAL}`);
   }
 
-  return designTemplateMarkupOf(expandStudioParts(content, file, partKindsOf(product)).html, file, product);
+  const parts = expandStudioParts(content, file, partKindsOf(product));
+
+  return designTemplateMarkupOf(expandStudioMedia(parts.html, file).html, file, product);
 }

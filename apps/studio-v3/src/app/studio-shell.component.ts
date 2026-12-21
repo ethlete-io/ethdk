@@ -602,6 +602,7 @@ const canvasOf = (
             [parts]="current.parts"
             [images]="current.imageUrls"
             [assetUrls]="current.assetUrls"
+            [designImageUrls]="current.designImageUrls"
             [dataSets]="current.dataSets"
             [busy]="current.busy"
             [changeMode]="changeMode()"

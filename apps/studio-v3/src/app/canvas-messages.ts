@@ -59,6 +59,7 @@ export type CanvasContent = {
   images: Readonly<Record<string, string>>;
   /** A free page's asset paths with their `data:` URLs. */
   assetUrls: Readonly<Record<string, string>>;
+  designImageUrls: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
 };
 
@@ -472,6 +473,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     parts: contentListOf(content?.['parts'], partRecordOf),
     images: contentRecordOf(content?.['images'], stringOf),
     assetUrls: contentRecordOf(content?.['assetUrls'], stringOf),
+    designImageUrls: contentRecordOf(content?.['designImageUrls'], stringOf),
     dataSets: contentListOf(content?.['dataSets'], dataSetOf),
   };
   const selectedId = nullableOf(content?.['selectedId'], stringOf);

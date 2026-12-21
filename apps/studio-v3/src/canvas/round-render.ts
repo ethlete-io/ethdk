@@ -50,6 +50,7 @@ export type RoundRenderInput = {
     | 'parts'
     | 'imageUrls'
     | 'assetUrls'
+    | 'designImageUrls'
   > & { adopted: AdoptedDirection; dataSets: CanvasContent['dataSets'] };
   round: number;
   variantId: string;
@@ -522,6 +523,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     parts: input.state.parts,
     images: input.state.imageUrls,
     assetUrls: input.state.assetUrls ?? {},
+    designImageUrls: input.state.designImageUrls ?? {},
     dataSets: input.state.dataSets,
   });
   const boxOf = (id: string) => win.document.querySelector<HTMLElement>(`[data-frame-box="${CSS.escape(id)}"]`);
