@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { designSourceFence, designSourceRefusalOf } from '../design-source-fence.mts';
+import { designSourceFence, designSourceRefusalOf, designTemplateTransform } from '../design-source-fence.mts';
 
 const FILE = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-a/page.component.ts';
 const refusal = (code) => designSourceRefusalOf(code, FILE);
@@ -234,4 +234,18 @@ test('Angular private exports are refused across named, namespace, default and r
     assert.match(refusal(code) ?? '', /Zeile \d+\): .*nicht erlaubt/u, code);
   }
   assert.equal(refusal(`import { inject, signal } from '@angular/core';\nexport * from '../shared';`), null);
+});
+
+test('a design template drops static handlers and script urls, resolves product assets, and a free page marks its own elements', () => {
+  const free = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html';
+  const out = designTemplateTransform(
+    '<p onclick="x()" (click)="y()"><a href=" javascript:z()">a</a><img src="assets/a.webp" srcset="/assets/b.webp 2x"></p>',
+    free,
+  );
+  assert.equal(
+    out,
+    '<p data-free-el  (click)="y()"><a data-free-el >a</a><img data-free-el src="/@fs/p/.ethlete/design/app/assets/a.webp" srcset="/@fs/p/.ethlete/design/app/assets/b.webp 2x"></p>',
+  );
+  const component = FILE.replace('.ts', '.html');
+  assert.equal(designTemplateTransform('<p onclick="x()">a</p>', component), '<p >a</p>');
 });

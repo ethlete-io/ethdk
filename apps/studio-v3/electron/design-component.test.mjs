@@ -12,7 +12,14 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { designClassOf, scaffoldDesignComponent, templateImportsOf, writeIfUnchanged } from './design-component.mjs';
+import {
+  designClassOf,
+  freeDesignFilesOf,
+  scaffoldDesignComponent,
+  templateImportsOf,
+  writeIfUnchanged,
+} from './design-component.mjs';
+import { roundFileIdOf } from './page.mjs';
 
 const NAMES = ['produkt-a', 'start', 'layouts-round-1', 'variante-a'];
 
@@ -224,4 +231,18 @@ test('the scaffold retries on the newer body when the file changes under it', (t
   assert.equal(read.error, undefined);
   const next = readFileSync(file, 'utf8');
   assert.ok(next.includes('b = 2;') && !next.includes('a = 1;'), next);
+});
+
+test('a free round variant scaffolds <id>.component.ts on its own html and css, which the round never reads as a variant', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'design-component-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'variante-c.html'), '<section data-section="kopf"><button et-button>A</button></section>');
+  writeFileSync(join(dir, 'variante-c.css'), '.kopf { padding: 24px; }\n');
+  const read = scaffoldDesignComponent(dir, NAMES, { files: freeDesignFilesOf('variante-c') });
+  assert.equal(read.written, true, JSON.stringify(read));
+  const source = readFileSync(join(dir, 'variante-c.component.ts'), 'utf8');
+  assert.match(source, /templateUrl: '\.\/variante-c\.html',\n {2}styleUrl: '\.\/variante-c\.css',/u);
+  assert.match(source, /host: \{ 'data-free-body': '' \},\n {2}imports: \[BUTTON_IMPORTS\],/u);
+  assert.equal(readdirSync(dir).filter((file) => roundFileIdOf(file) !== null).length, 0);
+  assert.equal(roundFileIdOf('variante-c.json'), 'variante-c');
 });
