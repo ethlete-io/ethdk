@@ -17,13 +17,16 @@ Bausteine change compare against them and against the reference list below.
    tier-3 default look is never enforced. Never rebuilt: a hand-built button, badge or scroll code is a defect. A
    product composition the SDK has no counterpart for is a product component, built from SDK pieces inside.
 5. **Sensible size:** no component that only wraps one image or one text; no giant component that is really a
-   section. Nesting is allowed.
+   section. Nesting is allowed. A section made of clearly separate areas with their own job is split into those
+   areas, also when each occurs once (Tom 21.12., Q4 ok); single texts, links and buttons stay unsplit.
 6. **Names:** German, by role in the product, unique, no technical terms.
 7. **No visible change:** before and after are pixel-equal (already checked by the split).
 8. **Usable alone:** every Baustein looks complete and clean alone on the canvas.
 
-Automatic checks (general, for every product, no tomflix rule): 2, 3, 5, 7, and 4 as "scroll container or
-`cursor: pointer` outside an SDK host". 1, 6, 8 and the judgement part of 4 are Tom's.
+Automatic checks (general, for every product, no tomflix rule): 2, 3, 5, 7 in the split (81a6cd0e92). 4 ("scroll
+container or `cursor: pointer` outside an SDK host") belongs to the layout worker's check when the page is drawn:
+the split must stay pixel-equal and writes no CSS, so it cannot fix a hand-built row (doc 21.12.). 1, 6, 8 and the
+judgement part of 4 are Tom's.
 
 ## Principles that bind this
 
@@ -42,14 +45,22 @@ Names are suggestions; a different fitting German name passes criterion 6.
 
 | Element | Section |
 | --- | --- |
-| Kopfzeile | logo, nav Start/Filme/Serien, profile button |
-| Bühne | hero (Leinwand) with title art, meta, text, actions, plus the pick of 3 highlights |
+| Kopfzeile | logo (foundation, used), Navigation, profile button (et-button, stays in the Kopfzeile) |
+| Bühne | Leinwand, Highlight-Auswahl |
 | Weiterschauen | heading + row of 4 scenes with progress |
 | Neu hinzugefügt | heading + row of 4 scenes with a date badge |
 | Merkliste | heading + row of 5 posters |
 | Genres | heading with subline, 3 genre cards + "Weitere Genres", rows Krimi and Familie |
 | Empfehlungen | "Als Nächstes im Saal": one large pick + list of 4 |
 | Fußzeile | logo + line |
+
+### Areas inside sections (expected, once each; Q4)
+
+| Area | In | Contents | SDK |
+| --- | --- | --- | --- |
+| Navigation | Kopfzeile | links Start/Filme/Serien with active state | – (links) |
+| Leinwand | Bühne | background image, title art, kicker, meta, text, actions | et-picture, et-button |
+| Highlight-Auswahl | Bühne | the 3 Highlight-Einträge, navigation of the Bühne carousel | carousel custom navigation |
 
 ### Components (expected)
 
@@ -75,6 +86,9 @@ One Szene, not two: Weiterschauen and Neu share the build; progress and badge ar
 - Every image: et-picture.
 
 ### Not expected
+
+- No area for the single profile button (Tom 21.12., Q5 ok: criterion 5 wins; an area only once it opens a menu,
+  then with the SDK menu).
 
 - No component for single texts, single links or the 3 nav links; no component for "Weitere Genres" (once).
 - No Fortschritt component (only a piece inside Szene; the SDK has no progress bar).
