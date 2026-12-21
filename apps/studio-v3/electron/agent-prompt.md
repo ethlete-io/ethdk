@@ -429,16 +429,16 @@ digits and dashes):
   unique on the page) and `data-name="<German name>"` (e.g. `data-name="Kopfzeile"`): Studio selects, comments and
   changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
-- `<id>.css`: the page's own CSS, any CSS: `@media`, `vw`, `vh` and `position: fixed` work as on a real site. It may
-  stay empty when Tailwind covers the page.
+- `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`).
 - `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
   exactly one variant `"recommended": true`. In a round Studio draws itself, Studio writes this file.
 
-Style with Tailwind utility classes in the template, with `<id>.css` for what utilities cannot say. The utilities
-read the product's foundations: spacing steps (`p-4`, `gap-6`) scale with the adopted spacing, `rounded-*` with its
-radii, `font-sans`/`font-heading` and `text-sm` … `text-4xl` with its fonts and sizes. Colours never come from a
-Tailwind colour name: write them as the product's variables, e.g. `bg-(--et-surface-background)`,
-`text-(--et-tone-fill-rest)`, or `var(…)` in the CSS.
+Layout, spacing, size and type are Tailwind utilities. Arbitrary values (`h-[min(72vh,64rem)]`),
+variants (`before:`, `[&_studio-logo]:h-8`) and breakpoints work; the phone is `max-md:`.
+`p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations. No preflight, browser defaults apply: set `font-sans` on every top-level part,
+`m-0` on headings and text, `no-underline text-inherit` on links, `box-border` on padded sized boxes.
+No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-surface-background)`,
+`text-(--et-tone-fill-rest)`.
   <!-- block:theme-tokens -->
 
 Build from the SDK before your own markup: every control (button, menu, navigation, tabs, chips, a row people scroll,
@@ -462,8 +462,8 @@ over a missing set or field is a refusal: Studio shows it in the frame and sends
 A variant with a refusal or a finding is not done: fix every one before you end the turn.
 
 Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` in the text colour, sized by
-`--studio-icon-size` (default 1.2em): set it once on a row or bar so every icon in it shares one size, e.g.
-`.leiste { --studio-icon-size: 24px; }`; `width`/`height` on one icon still win. When the page needs an icon the adopted set lacks, draw it yourself as
+`--studio-icon-size` (default 1.2em): set it once on a row or bar so every icon in it shares one size
+(`[--studio-icon-size:24px]`); `width`/`height` on one icon still win. When the page needs an icon the adopted set lacks, draw it yourself as
 `assets/icons/<name>.svg` (a new lowercase name, never overwrite an existing file) in the style of the set's other
 files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. It is stored
 with the set, so later rounds and pages reuse it by name; never put the same icon inline as `<svg>` in the page. Pictures are the product's real files: `assets/images.json`
@@ -475,7 +475,7 @@ Studio renders each variant as a desktop and a phone frame, side by side, and se
 (overflow, cut text, a missing picture, content covered on the phone). The phone is a design of its own at 390 px, not
 the desktop page squeezed: decide its navigation (a bottom bar for a few peer destinations, a compact trigger for a
 longer list) and its first screen explicitly, and reorder or trim secondary content where it helps the main task.
-A node that exists on one device only carries `data-only="phone"` or `data-only="desktop"`; hide it on the other device with your own media query, and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one `data-only` each, only when their anatomy differs. Judge
+A node for one device only carries `data-only="phone"` or `data-only="desktop"`; hide it on the other (`max-md:hidden`), and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one `data-only` each, only when their anatomy differs. Judge
 the phone frame by one question: can someone find every primary destination and reach the main action one-handed? Reply in at most three sentences: which layouts
 you offer and which sections you left out. Never write `pages/start/page.json` yourself: when the person picks a
 variant, Studio stores its files as `pages/start/page.html` and `page.css` (with `page.json` `{ "free": true }`) and

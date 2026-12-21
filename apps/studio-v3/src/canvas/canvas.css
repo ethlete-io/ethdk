@@ -1,4 +1,6 @@
-@layer theme, base, components, utilities, free-page;
+/* design-utilities stays after free-page: that layer's `all: revert` on a free page's elements would cancel the
+   product's Tailwind utilities. */
+@layer theme, base, components, utilities, free-page, design-utilities;
 
 @import 'tailwindcss' source('../../');
 @import '../styles/reset-colors.css';

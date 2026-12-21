@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { designTailwindCssOf } from '../design-tailwind.mts';
 
@@ -30,7 +31,8 @@ test('designTailwindCssOf scopes theme and utilities to the design host and drop
   const css = designTailwindCssOf(GENERATED);
 
   assert.match(css, /\[data-design-host\] \{\s*--color-et-tone-fill: var\(--et-tone-fill-rest\)/u);
-  assert.match(css, /\[data-design-host\] \.flex \{/u);
+  assert.match(css, /@layer design-utilities \{\s*\[data-design-host\] \.flex \{/u);
+  assert.doesNotMatch(css, /@layer utilities/u);
   assert.match(css, /\[data-design-host\] \.a, \[data-design-host\] \.b \{/u);
   assert.match(css, /\[data-design-host\] \.group-hover\\:x \{\s*&:is\(:where\(\.group\):hover \*\)/u);
   assert.doesNotMatch(css, /:root|:host|et-color--brand/u);
@@ -77,4 +79,10 @@ test('designTailwindCssOf defines the frame width variable where the design host
 
   assert.match(css, /width: calc\(100 \* var\(--studio-vw\)\)/u);
   assert.match(css, /style\(--studio-device: phone\) \{\s*:host, \[data-design-host\] \{ --studio-vw: 3\.9px/u);
+});
+
+test('the canvas orders the design utilities after the free page revert, which would cancel them', async () => {
+  const canvas = await readFile(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
+
+  assert.match(canvas, /@layer theme, base, components, utilities, free-page, design-utilities;/u);
 });

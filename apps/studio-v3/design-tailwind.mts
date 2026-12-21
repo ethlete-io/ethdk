@@ -56,7 +56,7 @@ const scopeTheme = (layer: AtRule) => {
 /**
  * The stylesheet Tailwind generated from a product's design templates, as the canvas frames need it: its theme and
  * utilities apply inside `[data-design-host]` only (Studio's own Tailwind sheet keeps its theme), its preflight and
- * theme-class rules are dropped, and it goes through `designCssOf` for frame breakpoints and viewport units.
+ * theme-class rules are dropped, its utilities move to `@layer design-utilities`, and it goes through `designCssOf` for frame breakpoints and viewport units.
  */
 export const designTailwindCssOf = (css: string) => {
   const root: Root = parse(css);
@@ -67,6 +67,7 @@ export const designTailwindCssOf = (css: string) => {
     else if (layer.params === 'utilities') {
       sortedByMinWidth(layer);
       scopeUtilities(layer);
+      layer.params = 'design-utilities';
     }
   });
 
