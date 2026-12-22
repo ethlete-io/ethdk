@@ -58,3 +58,30 @@ test('stylesheets of several places keep the order of each', () => {
     'a { x: 1 }\nb { x: 2 }\nc { x: 3 }',
   );
 });
+
+test('an input never has the name of an HTML attribute: its host would take the value as its own', () => {
+  const bar = (width, word) =>
+    `<li class="cell"><b class="cell-title">${word}</b><i title="${word}!"><span style="width: ${width}%"></span></i><u class="cell-label">${word}?</u></li>`;
+  const split = splitComponentsOf({ html: pageOf(bar(60, 'One') + bar(35, 'Two')), css: '' });
+  assert.deepEqual(summaryOf(split), [['cell', 2, ['titel', 'hinweis', 'stil', 'beschriftung']]]);
+  assert.match(split.components[0].html, /<span \[attr\.style\]="stil\(\)">/u);
+  assert.doesNotMatch(split.elements[0].html, / (?:style|title|label)=/u);
+});
+
+test('rows of two kinds are never merged into one', () => {
+  const link = (word) => `<a class="link" href="#${word}">${word}<img src="assets/${word}.png"><i>x</i></a>`;
+  const box = (title, rows) =>
+    `<div class="box"><h2>${title}</h2><p>${title} text</p><em>new</em><i>a</i><u>b</u><b>c</b><s>d</s>${rows}</div>`;
+  const plain = (word) => `<button class="go">${word}</button>`;
+  const split = splitComponentsOf({
+    html: pageOf(
+      box('A', link('one') + link('two')) +
+        box('B', plain('three') + plain('four') + plain('five')) +
+        box('C', link('six')),
+    ),
+    css: '',
+  });
+  const own = split.components.find(({ id }) => id === 'box');
+  assert.match(own.html, /<a studio-component-link/u);
+  assert.match(own.html, /<button class="go">/u);
+});

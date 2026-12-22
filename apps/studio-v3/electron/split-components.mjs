@@ -22,6 +22,21 @@ const RESERVED = new Set(
     ' ',
   ),
 );
+// Angular writes a static input on its host too, so one named like an HTML attribute would style or change the host.
+const HTML_ATTRIBUTES = new Set(
+  'abbr accept accesskey action align allow alt as async autocapitalize autocomplete autofocus autoplay background bgcolor border capture char charset checked cite class clear color cols colspan content contenteditable controls coords data datetime decoding default defer dir dirname disabled download draggable enctype face fetchpriority for form frame headers height hidden high href hreflang hspace icon id inert inputmode is itemid itemprop itemref itemscope itemtype kind label lang link list loading loop low max maxlength media method min minlength multiple muted name nonce novalidate nowrap open optimum part pattern ping placeholder playsinline popover poster preload readonly rel required reversed role rows rowspan rules sandbox scope scrolling selected shape size sizes slot span spellcheck src srcdoc srclang srcset start step style summary tabindex target title translate type usemap valign value vspace width wrap'.split(
+    ' ',
+  ),
+);
+const FREE_NAMES = {
+  id: 'kennung',
+  label: 'beschriftung',
+  name: 'bezeichnung',
+  size: 'groesse',
+  style: 'stil',
+  title: 'titel',
+  type: 'sorte',
+};
 const TAG_NAMES = {
   h1: 'titel',
   h2: 'titel',
@@ -32,7 +47,7 @@ const TAG_NAMES = {
   strong: 'titel',
   img: 'bild',
 };
-const ATTRIBUTE_NAMES = { src: 'bild', href: 'ziel', alt: 'alternativtext', class: 'art' };
+const ATTRIBUTE_NAMES = { src: 'bild', href: 'ziel', alt: 'alternativtext', class: 'art', title: 'hinweis' };
 
 /** A difference no input can carry: the places stay as they are. */
 class Refused extends Error {}
@@ -202,7 +217,7 @@ const leavesOf = (node) => {
 };
 
 const scoreOf = (a, b) => {
-  if (a.kind !== b.kind) return 0;
+  if (a.kind !== b.kind || a.of !== b.of) return 0;
   if (a.kind !== 'element') return a.kind === 'block' && a.source !== b.source ? 0 : 2;
   if (a.component || b.component) return a.component?.id === b.component?.id ? 4 : 0;
   if (a.tag !== b.tag) return 0;
@@ -283,7 +298,7 @@ const mergerOf = (count, prefix, isRow = false) => {
     if (known) return known;
     if (isRow && values.some((value) => value?.event)) throw new Refused('an event in a row');
     let name = inputNameOf(hint);
-    const base = RESERVED.has(name) ? `${name}wert` : name;
+    const base = FREE_NAMES[name] ?? (RESERVED.has(name) || HTML_ATTRIBUTES.has(name) ? `${name}wert` : name);
     name = base;
     for (let number = 2; slots.some((slot) => slot.name === name); number++) name = `${base}${number}`;
     const slot = { key, name, values, type, read: isRow ? `eintrag.${name}` : `${name}()` };
