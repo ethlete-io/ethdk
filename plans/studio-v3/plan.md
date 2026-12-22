@@ -643,6 +643,12 @@ and one session that draws all variants and sees every round as a picture. The d
 - F25: state and values passed between sections are signals; no Baustein is `Eager`.
 - F23: utilities cover the whole range, CSS only for the rest; a deterministic conversion runs at the pick.
 - F26: SDK surface and colour themes only for a product with the SDK base.
+- One kind of change round, for a component (Tom 22.12., Q1 ok): a change to a component holds wherever it stands; an SDK
+  tag that belongs to no component changes with its section. Part rounds, `parts.json` and `studio-part` go.
+- A product without the SDK base uses native HTML controls, and the SDK only headless for hard behaviour (menu, dialog,
+  carousel) (Tom 22.12., Q2 ok); no priority now, so the prompt block for it waits.
+- Creativity (Tom 22.12., Q3 ok, without waiting for the weekly limit): neither trial is built in; the next trial runs the
+  same task with strongly shortened rules on two unlike products. The look at its own shots stays as a fault finder.
 - F19, F20: a clear small wish is done directly with undo; a round only for a real choice or on request; a wish for one
   screen size leaves the other as it is.
 
