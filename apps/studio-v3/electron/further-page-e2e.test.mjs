@@ -153,7 +153,7 @@ const SAME_LOOK =
 /** The section `id` as painted on `device` at scale 1 on whole pixels, the link mark painted like any other link. */
 const paintedOf = async ({ page, canvas, frameOf }, { device, id }) => {
   const style = await canvas().addStyleTag({ content: SAME_LOOK });
-  const section = frameOf(device).locator(`[studio-element-${id}]`);
+  const section = frameOf(device).locator(`[studio-element-${id}], [data-section="${id}"]`);
   const moveBy = (by) =>
     page.evaluate(({ x, y }) => {
       const view = window.ng.getComponent(document.querySelector('et-canvas'));
@@ -362,12 +362,14 @@ const TWO_SECTIONS = [
     name: 'shop',
     files: {
       ...SHOP,
+      'pages/start/page.html': SHOP['pages/start/page.html'].replace('studio-element-regal', 'class="karte" $&'),
+      'pages/start/page.css': `${SHOP['pages/start/page.css']} .karte { border-top: 14px dashed rgb(200, 60, 30); padding: 12px 60px; letter-spacing: 1px; }`,
       ...element('anfahrt', {
         tag: 'section',
         html: '<h2>So findest du uns</h2><p>Hafenstraße 12</p>',
         css: ':host { display: block; padding: 40px 32px; background: rgb(236, 222, 200); } h2 { font-size: 36px; margin: 0 0 12px; } p { font-size: 22px; margin: 0; }',
       }),
-      'pages/team/content.html': `${SHOP['pages/team/content.html']}\n<section studio-element-anfahrt data-section="anfahrt" data-name="Anfahrt"></section>\n`,
+      'pages/team/content.html': `${SHOP['pages/team/content.html'].replace('class="leute"', 'class="leute karte"')}\n<section class="karte" studio-element-anfahrt data-section="anfahrt" data-name="Anfahrt"></section>\n`,
     },
     texts: { start: 'Frisch geröstet', team: 'So findest du uns' },
     onStart: ['kopf', 'regal', 'fuss'],
@@ -379,7 +381,9 @@ const TWO_SECTIONS = [
     name: 'club',
     files: {
       ...CLUB,
-      'pages/team/content.html': `${CLUB['pages/team/content.html']}\n<section class="trainer" data-section="trainer" data-name="Trainer"><h2>Das Trainerteam</h2><p>Kim und Alex</p></section>\n`,
+      'pages/start/page.html': CLUB['pages/start/page.html'].replace('studio-element-spieltag', 'class="kasten" $&'),
+      'pages/start/page.css': `${CLUB['pages/start/page.css']} .kasten { border-top: 10px double rgb(20, 40, 90); text-align: center; } @media (max-width: 600px) { .kasten { padding-top: 70px; } }`,
+      'pages/team/content.html': `${CLUB['pages/team/content.html'].replace('class="kader"', 'class="kader kasten"')}\n<section class="trainer kasten" data-section="trainer" data-name="Trainer"><h2>Das Trainerteam</h2><p>Kim und Alex</p></section>\n`,
       'pages/team/content.css': `${CLUB['pages/team/content.css']} .trainer { padding: 32px; background: rgb(214, 236, 255); } .trainer h2 { font-size: 36px; margin: 0 0 12px; } .trainer p { font-size: 22px; margin: 0; }`,
     },
     texts: { start: 'Gegen Nord', team: 'Das Trainerteam' },
@@ -552,8 +556,23 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
           const shown = await view
             .frameOf(device)
             .locator(`[studio-element-${id}]`)
-            .evaluate((section) => getComputedStyle(section).backgroundColor);
-          assert.equal(shown, background, `${id} on ${device} has the look it was drawn with`);
+            .evaluate((section) => {
+              const { backgroundColor, borderTopWidth, paddingLeft, letterSpacing, textAlign } =
+                getComputedStyle(section);
+
+              return { backgroundColor, borderTopWidth, paddingLeft, letterSpacing, textAlign };
+            });
+          assert.deepEqual(
+            shown,
+            {
+              backgroundColor: background,
+              borderTopWidth: '0px',
+              paddingLeft: '32px',
+              letterSpacing: 'normal',
+              textAlign: 'start',
+            },
+            `${id} on ${device} has the look it was drawn with`,
+          );
         }
       };
       const pickRound = async (state, id, { alternatives, background }) => {
@@ -582,6 +601,7 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
       const startBefore = await paint(startSections);
       await app.open('Team', texts.team);
       const frameBefore = await paint(frame);
+      const neighbourBefore = await paint({ [last]: BOTH });
 
       const css =
         ':host { display: block; padding: 48px 32px; background: rgb(190, 225, 200); } h2 { font-size: 40px; margin: 0; } p { font-size: 22px; margin: 0; }';
@@ -595,6 +615,7 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
       );
       await pickRound('replace', first, { alternatives: 3, background: 'rgb(190, 225, 200)' });
       assertSame(frameBefore, await paint(frame), 'the frame after the replace');
+      assertSame(neighbourBefore, await paint({ [last]: BOTH }), 'the section beside the replaced one');
       assert.match(await read('pages/team/content.html'), new RegExp(` studio-element-${first} `, 'u'));
 
       const section = { id: 'dazu', name: 'Dazu' };

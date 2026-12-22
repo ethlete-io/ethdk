@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { declaredClassesOf } from '../design-own-classes.mts';
-import { renderedOf } from './further-page.mjs';
 import { ownFilesOf, START_PAGE_ID } from './page.mjs';
+import { renderedOf } from './rendered-markup.mjs';
 import { splitCssOf } from './split-css.mjs';
 
 const CLASS_BINDINGS = ['[class]', '[classname]', '[ngclass]'];

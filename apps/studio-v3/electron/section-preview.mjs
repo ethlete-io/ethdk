@@ -13,7 +13,7 @@ import {
 import { designRefusalsOf } from './design-refusals.mjs';
 import { placeInContentOf } from './further-page.mjs';
 import { ownFilesOf, START_PAGE_ID } from './page.mjs';
-import { replacedPageCssOf } from './replaced-css.mjs';
+import { replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
 import { sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
@@ -236,7 +236,9 @@ export function scaffoldSectionPreview({
     const mark = `studio-element-${created.id}`;
     const { css, next } = replacedPageCssOf(folder, { pageId, html: pageHtml, section: round.section, mark });
     const own = css.trim();
-    writeGenerated(join(dir, `${id}.page.css`), own ? pageCss.replace(own, () => next.trim()) : pageCss);
+    const shared = pageCss.trimEnd().slice(0, own ? -own.length : undefined);
+    const start = shared.trim() && replacedCssOf({ css: shared, html: pageHtml, section: round.section, mark });
+    writeGenerated(join(dir, `${id}.page.css`), [start, next].filter(Boolean).join(''));
   }
   const stand = { className, from: `./${id}.component` };
   const importOf = (baustein) => ({

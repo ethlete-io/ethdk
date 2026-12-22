@@ -4,7 +4,7 @@ import { bausteineIn } from './bausteine.mjs';
 import { ELEMENTS_DIR } from './composed-page.mjs';
 import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
-import { ownFilesOf, pageFilesOf, sectionRoundDirOf } from './page.mjs';
+import { ownFilesOf, pageFilesOf, sectionRoundDirOf, START_PAGE_ID } from './page.mjs';
 import { replacedPageCssOf } from './replaced-css.mjs';
 import { sectionElementOf } from './section-contract.mjs';
 import { framePlaceOf, newElementOf, withEmptySectionOf, withNewSectionOf } from './section-preview.mjs';
@@ -39,6 +39,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
   const placed = element?.attributes.map((attribute) => attribute.name) ?? [];
   const current = bausteine.find(({ attribute }) => placed.includes(attribute));
   const target = current ?? elementOf(folder, after ? own : newElementOf(element, { section, pageId, bausteine }));
+  const isReplaced = !after && !current && pageId !== START_PAGE_ID;
   const nextHtml = () =>
     after
       ? withNewSectionOf(pageHtml, section, own, framePlaceOf(folder, { pageId, section }))
@@ -64,7 +65,12 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
       ...copies,
       ...(current
         ? []
-        : [[pathOf('json'), `${JSON.stringify({ name: own.name, page: pageId, tag: target.tag }, null, 2)}\n`]]),
+        : [
+            [
+              pathOf('json'),
+              `${JSON.stringify({ name: own.name, page: pageId, tag: target.tag, ...(isReplaced ? { replaced: true } : {}) }, null, 2)}\n`,
+            ],
+          ]),
       [pathOf('css'), textOf('css')],
       [
         pathOf('component.ts'),

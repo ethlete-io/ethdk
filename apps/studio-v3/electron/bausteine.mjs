@@ -17,24 +17,27 @@ const DEVICES = ['desktop', 'phone'];
 /** The ids a Baustein folder may have. */
 export const BAUSTEIN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-const tagOf = (file) => {
+const storedOf = (file) => {
   try {
-    const { tag } = JSON.parse(readFileSync(file, 'utf8'));
+    const { tag, replaced } = JSON.parse(readFileSync(file, 'utf8'));
 
-    return typeof tag === 'string' && /^[a-z][a-z0-9]*$/u.test(tag) ? tag : null;
+    return {
+      tag: typeof tag === 'string' && /^[a-z][a-z0-9]*$/u.test(tag) ? tag : null,
+      isReplaced: replaced === true,
+    };
   } catch {
-    return null;
+    return { tag: null, isReplaced: false };
   }
 };
 
-/** The Bausteine of a split page's product: each folder `elements/<id>/` or `components/<id>/` with an `<id>.html`, with the attribute that places it on a native tag (`tag` from its `<id>.json`, null for any). */
+/** The Bausteine of a split page's product: each folder `elements/<id>/` or `components/<id>/` with an `<id>.html`, with the attribute that places it on a native tag (`tag` from its `<id>.json`, null for any). `isReplaced` marks one a pick put in the place of a further page's plain section. */
 export const bausteineIn = (folder, product) =>
   KINDS.flatMap(({ dir, kind }) =>
     (existsSync(join(folder, dir)) ? readdirSync(join(folder, dir)).sort() : [])
       .filter((id) => BAUSTEIN_ID.test(id) && existsSync(join(folder, dir, id, `${id}.html`)))
       .map((id) => {
         const attribute = `studio-${kind}-${id}`;
-        const tag = tagOf(join(folder, dir, id, `${id}.json`));
+        const { tag, isReplaced } = storedOf(join(folder, dir, id, `${id}.json`));
 
         return {
           id,
@@ -43,6 +46,7 @@ export const bausteineIn = (folder, product) =>
           path: `${dir}/${id}/${id}`,
           attribute,
           tag,
+          isReplaced,
           names: [product, kind, id],
           className: designClassOf([product, kind, id]).className,
           selector: `${tag ?? ''}[${attribute}]`,

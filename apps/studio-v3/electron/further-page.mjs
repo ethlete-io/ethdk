@@ -8,9 +8,10 @@ import {
   TmplAstLetDeclaration,
   TmplAstRecursiveVisitor,
 } from '@angular/compiler';
-import { JSDOM } from 'jsdom';
 import postcss from 'postcss';
 import { furtherClassOf, missingMembersOf } from './further-class.mjs';
+import { renderedOf } from './rendered-markup.mjs';
+import { replacedCssOf } from './replaced-css.mjs';
 
 const FRAME_TAGS = new Set(['header', 'footer', 'nav', 'aside']);
 const BLOCK_PARTS = ['children', 'branches', 'groups', 'cases', 'empty', 'placeholder', 'loading', 'error'];
@@ -153,7 +154,6 @@ const withoutNames = (html, gone) => {
 };
 
 const SELECTOR_TOKEN = /\\[\da-f]{1,6}\s?|\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|::?[\w-]+|\s*[>+~]\s*|\s+|./gisu;
-const CLOSED_ELEMENT = /<([a-z][\w.]*-[\w.-]*)((?:"[^"]*"|'[^']*'|[^<>"'])*?)\s*\/>/giu;
 const ROOT = /^(?::root|:host|html|body)\b/u;
 
 /** `selector` without its pseudo parts, with `*` where that or the selector itself leaves a compound empty. */
@@ -174,18 +174,6 @@ const matchableOf = (selector) => {
   }
 
   return parts.map((part) => part || '*').join('');
-};
-
-/** The body of `html` as it renders: a closed component element holds nothing, a container is no element, a bound class counts as set. */
-export const renderedOf = (html) => {
-  const { document } = new JSDOM(html.replace(CLOSED_ELEMENT, '<$1$2></$1>')).window;
-  for (let box; (box = document.body.querySelector('ng-container, ng-template'));)
-    box.replaceWith(...(box.content ?? box).childNodes);
-  for (const element of document.body.querySelectorAll('*'))
-    for (const name of element.getAttributeNames())
-      if (name.startsWith('[class.')) element.classList.add(name.slice(7, -1));
-
-  return document;
 };
 
 /** The rules of `css` that an element of `html` can match, at-rules included. */
@@ -212,6 +200,22 @@ const cssOn = (css, html) => {
   root.walkAtRules((rule) => void (rule.nodes?.length === 0 && rule.remove()));
 
   return root.toString().trim();
+};
+
+/** `css` of the start page for `html`, where each Baustein of `bausteine` a pick put in the place of a plain section keeps only its own look. */
+const startCssOf = (css, html, bausteine) => {
+  const document = renderedOf(html);
+
+  return bausteine
+    .filter(({ isReplaced }) => isReplaced)
+    .flatMap(({ attribute }) =>
+      [...document.querySelectorAll(`[${attribute}][data-section]`)].map(({ dataset }) => ({
+        section: dataset.section,
+        mark: attribute,
+      })),
+    )
+    .reduce((left, placed) => replacedCssOf({ css: left, html, ...placed }), cssOn(css, html))
+    .trim();
 };
 
 /**
@@ -257,7 +261,7 @@ export function furtherPageFilesOf({ start, content, without = [], bausteine = [
   return {
     html,
     contentAt: frame.html.indexOf(MARK),
-    css: [cssOn(start.css, html), content.css.trim()].filter(Boolean).join('\n'),
+    css: [startCssOf(start.css, html, bausteine), content.css.trim()].filter(Boolean).join('\n'),
     source: furtherClassOf({ frame: start.source, content: content.source, needed: frame.reads, missing }),
   };
 }

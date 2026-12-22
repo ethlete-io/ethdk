@@ -117,6 +117,7 @@ for (const { name, files, plain, created, placed, tag, css } of PAGES) {
       name: state.page.sections.find(({ id }) => id === plain).name,
       page: 'team',
       tag: /^<(\w+)/u.exec(tag)[1],
+      replaced: true,
     });
     if (css) {
       assert.equal((await read('pages/team/content.css')).replace(/\s+/gu, ' ').trim(), css.replace(/\s+/gu, ' '));
@@ -302,3 +303,56 @@ test('an alternative without a name the rest of the page reads from the plain se
   assert.equal(await read('pages/team/content.html'), content);
   assert.equal(existsSync(join(folder, 'elements/leute')), false);
 });
+
+const squashed = (css) => css.replace(/\s+/gu, ' ').trim();
+
+for (const { name, start, team, startCss, plain, kept, lateCss, late } of [
+  {
+    name: 'shop',
+    start: '<section class="karte" data-section="regal" data-name="Regal"><h1>Regal</h1></section>',
+    team: '<section class="karte" data-section="leute" data-name="Leute"><h1>Leute</h1></section>\n<section class="karte" data-section="anfahrt" data-name="Anfahrt"><p>Hafen</p></section>',
+    startCss: '.karte { margin-top: 8px; background: gold; } .karte h1 { color: navy; }',
+    plain: 'leute',
+    kept: '.karte { margin-top: 8px; } .karte:not(:where([studio-element-leute])) { background: gold; }',
+    lateCss: '.karte { padding: 9px; }',
+    late: '.karte:not(:where([studio-element-leute])) { padding: 9px; }',
+  },
+  {
+    name: 'club',
+    start: '<article class="feld" data-section="spieltag" data-name="Spieltag"><h2>Spieltag</h2></article>',
+    team: '<article class="feld" data-section="kader" data-name="Kader"><h2>Kader</h2></article>\n<section data-section="trainer" data-name="Trainer"><h2>Trainer</h2></section>',
+    startCss: 'article { padding: 20px; } @media (max-width: 600px) { .feld { border: 1px solid; order: 2; } }',
+    plain: 'kader',
+    kept: '@media (max-width: 600px) { .feld { order: 2; } }',
+    lateCss: 'article, h2 { color: teal; }',
+    late: 'h2 { color: teal; }',
+  },
+])
+  test(`${name}: a start page rule on a replaced plain section of a further page keeps only its place, also when page.css is written anew`, async (t) => {
+    const dir = `pages/team/${plain}-round-1`;
+    const files = {
+      'pages/start/page.html': `<header data-section="kopf" data-name="Kopf"><b>Kopf</b></header>\n${start}`,
+      'pages/start/page.css': startCss,
+      'pages/start/page.component.ts': 'export class Seite {}',
+      'pages/team/page.json': TEAM,
+      'pages/team/content.html': team,
+    };
+    const { folder, read } = await openWith(t, files, [plain]);
+    const before = await read('pages/team/page.css');
+    await writeFiles(folder, {
+      ...alternative(dir, 'a', '<h2>Eins</h2>', { replace: true }),
+      ...alternative(dir, 'b', '<h2>Zwei</h2>', { replace: true }),
+    });
+    await teamOf(folder);
+    assert.equal(squashed(await read(`${dir}/b.page.css`)), kept);
+    assert.equal(await read('pages/team/page.css'), before);
+
+    await adoptOption(folder, { step: 'startseite', section: plain, round: 1, id: 'b', pageId: 'team' });
+    await teamOf(folder);
+    assert.equal(squashed(await read('pages/team/page.css')), kept);
+    assert.equal(await read('pages/start/page.css'), startCss);
+
+    await writeFiles(folder, { 'pages/start/page.css': `${startCss} ${lateCss}` });
+    await teamOf(folder);
+    assert.equal(squashed(await read('pages/team/page.css')), `${kept} ${late}`);
+  });
