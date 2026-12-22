@@ -178,6 +178,8 @@ for (const one of PICKS) {
         throw new Error(`${error.message}: ${said.slice(0, 1500)} ${app.errors.join('\n').slice(0, 1500)}`);
       });
       await allNew(`component:${piece}:r1:zweite:desktop`);
+      await allNew(`component:${piece}:r1:nested:phone`);
+      await allNew(`component:${piece}:r1:zweite:phone`);
       const readThrough = await canvas()
         .locator(`[data-frame-box="${shown}"] [data-gelesen]`)
         .evaluate((element) => element.textContent.trim());
@@ -212,6 +214,10 @@ for (const one of PICKS) {
         async () =>
           /studio-component-marke/u.test(await readFile(join(product, `components/${piece}/${piece}.html`), 'utf8')),
         'the pick is written',
+      );
+      await waitFor(
+        async () => (await canvas().locator(`[data-frame-box^="component:${piece}:"]`).count()) === 0,
+        'the round closes after the pick',
       );
       await row('Startseite').first().click();
       await allNew('page:desktop').catch(async (error) => {
