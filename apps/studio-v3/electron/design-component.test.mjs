@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   designClassOf,
+  designSourceOf,
   freeDesignFilesOf,
   scaffoldDesignComponent,
   templateImportsOf,
@@ -277,4 +278,29 @@ test('only a Baustein whose page holds state that is no signal is checked with t
   const source = sourceOf({ selector, isCheckedWithPage: true });
   assert.match(source, /^import \{ ChangeDetectionStrategy, Component \} from '@angular\/core';/u);
   assert.match(source, /changeDetection: ChangeDetectionStrategy\.Eager,/u);
+});
+
+test('an import the class body reads stays, one nothing reads goes', () => {
+  const options = { className: 'DesignPStart', selector: 'studio-design-p-start', files: freeDesignFilesOf('page') };
+  const hand = [
+    "import { Component, viewChild, numberAttribute, booleanAttribute } from '@angular/core';",
+    "import type { Signal } from '@angular/core';",
+    "import { CAROUSEL_IMPORTS, CarouselComponent as Stage, CardComponent } from '@ethlete/components';",
+    '',
+    'export class DesignPStart {',
+    '  stage: Signal<Stage | undefined> = viewChild(Stage);',
+    "  count = numberAttribute('3');",
+    '}',
+    '',
+  ].join('\n');
+  const next = designSourceOf({ ...options, imports: ['CAROUSEL_IMPORTS'], source: hand });
+
+  assert.match(next, /^import \{ Component, viewChild, numberAttribute, type Signal \} from '@angular\/core';$/mu);
+  assert.match(next, /^import \{ CAROUSEL_IMPORTS, CarouselComponent as Stage \} from '@ethlete\/components';$/mu);
+  assert.match(next, /imports: \[CAROUSEL_IMPORTS\]/u);
+  assert.equal(designSourceOf({ ...options, imports: ['CAROUSEL_IMPORTS'], source: next }), next);
+  assert.match(
+    designSourceOf({ ...options, imports: [], source: next }),
+    /^import \{ CarouselComponent as Stage \} from '@ethlete\/components';$/mu,
+  );
 });

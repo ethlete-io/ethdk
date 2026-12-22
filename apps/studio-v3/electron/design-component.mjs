@@ -156,6 +156,9 @@ const STUDIO_HELPERS = new Set([
   ROWS_HELPER,
 ]);
 
+/** @param {string} name */
+const localNameOf = (name) => name.split(/\s+/u).at(-1);
+
 const BAUSTEIN_IMPORT =
   /^import\s+\{\s*Design\w+\s*\}\s+from\s+['"]\.\.?\/(?:[^'"]*\/)?([a-z0-9-]+)\/\1\.component['"]/u;
 
@@ -169,6 +172,32 @@ const isGeneratedStudioImport = (statement) => {
   const list = studioNamesOf(statement);
 
   return list.length > 0 && list.every((name) => STUDIO_HELPERS.has(name));
+};
+
+/** The names `source` imports by hand from `from` above its class and `tail`, the class from its name on, reads; each as written (`type A`, `A as B`). */
+const usedNamesOf = (source, className, from, tail) => {
+  if (source === null) return [];
+  const declared = componentClassOf(source, [...source.matchAll(CLASS_DECLARATION)], className);
+
+  return [...source.slice(0, declared?.index).matchAll(IMPORT_STATEMENT)]
+    .filter((match) => match[2] === from)
+    .flatMap(([statement]) => {
+      const [, type, list] = /^import\s+(type\s+)?\{([^}]*)\}/u.exec(statement.trim()) ?? [];
+
+      return (list ?? '')
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .map((name) => (type ? `type ${name}` : name));
+    })
+    .filter((name) => tail.split(/[^\w$]+/u).includes(localNameOf(name)));
+};
+
+/** `names` and each of `written` whose local name is not among them. */
+const withNamesOf = (names, written) => {
+  const known = new Set(names);
+
+  return [...names, ...written.filter((name) => !known.has(localNameOf(name)))];
 };
 
 /** The import statements of `source` above its class that the scaffold does not write itself, in order. */
@@ -214,13 +243,18 @@ export function designSourceOf({
   const tail = written.slice(0, at) + body;
   const core = CORE_NAMES.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(body));
   const kept = keptImportsOf(source, className);
+  const coreNames = withNamesOf(
+    [...(isCheckedWithPage ? ['ChangeDetectionStrategy'] : []), 'Component', ...core],
+    usedNamesOf(source, className, '@angular/core', tail),
+  );
+  const sdkNames = withNamesOf(imports, usedNamesOf(source, className, '@ethlete/components', tail));
   const authored = new Set(kept.flatMap(studioNamesOf));
   const helpers = new RegExp(`\\b${ROWS_HELPER}\\(`, 'u').test(body) ? [ROWS_HELPER] : [];
   const generated = [...studioImports, ...helpers].filter((name) => !authored.has(name));
 
   return [
-    `import { ${[...(isCheckedWithPage ? ['ChangeDetectionStrategy'] : []), 'Component', ...core].join(', ')} } from '@angular/core';`,
-    ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
+    `import { ${coreNames.join(', ')} } from '@angular/core';`,
+    ...(sdkNames.length ? [`import { ${sdkNames.join(', ')} } from '@ethlete/components';`] : []),
     ...(generated.length ? [`import { ${generated.join(', ')} } from '${DESIGN_MODULE}';`] : []),
     ...bausteine.map(({ className: name, from }) => `import { ${name} } from '${from}';`),
     ...kept,
@@ -320,7 +354,7 @@ export function scaffoldDesignComponent(
       const missing = root ? loopMemberMissingIn(reads.foreign, body ?? source) : null;
       if (missing)
         return {
-          error: `@for liest "${missing}()": dafür fehlt der Datensatz data/${missing.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)}.json, und die Klasse hat kein "${missing}"`,
+          error: `Eine Schleife liest "${missing}()": dafür fehlt der Datensatz data/${missing.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)}.json, und die Klasse hat kein "${missing}"`,
           written: false,
         };
       const next = designSourceOf({
