@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
@@ -205,18 +205,17 @@ async function adoptSectionAlternative(
       after,
       component,
     });
+    const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
+    const changed = [...entries.filter((_, index) => !isWritten[index]), ...otherPage];
     const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
-    for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
-    // The record describes the replaced markup: a later split would put the new look in its place.
-    if (component) await rm(join(folder, files.dir, `${section}.split.json`), { force: true });
-    await writeAllAtomic([
-      ...entries,
-      ...otherPage,
-      [
-        changesPath,
-        `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
-      ],
-    ]);
+    await replaceFiles(folder, {
+      next: {
+        ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
+        [files.changes]: `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
+      },
+      // The record describes the replaced markup: a later split would put the new look in its place.
+      remove: component ? [join(files.dir, `${section}.split.json`)] : [],
+    });
 
     return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }) };
   });

@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -247,6 +247,11 @@ for (const one of CASES) {
         assert.equal(await drawn('b', device).locator('[data-alone-missing]').count(), 0);
       }
       await shot('8-section-round');
+      const classFile = () => stat(join(product, `${file}.component.ts`)).then(({ ino }) => ino);
+      const classBefore = await classFile();
+      const mounted = { desktop: null, phone: null };
+      for (const device of ['desktop', 'phone'])
+        mounted[device] = await frame(`page:${device}`).locator('[data-design-host] > *').first().elementHandle();
       const lookBefore = await lookOf(frame('page:desktop').locator(`[data-section="${section.id}"]`));
       await page.locator(`[data-chip="section:${section.id}:r1:b:desktop"] [role="button"]`).click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
@@ -255,6 +260,8 @@ for (const one of CASES) {
       await shot('9-section-picked');
       const lookAfter = await lookOf(frame('page:desktop').locator(`[data-section="${section.id}"]`));
       assert.deepEqual(lookAfter.slice(0, -1), lookBefore, 'the section keeps its look, the new line comes last');
+
+      assert.equal(await classFile(), classBefore, 'the pick leaves the unchanged class file alone');
 
       const order = async () =>
         [...(await read('pages/start/page.html')).matchAll(/data-section="([^"]*)"/gu)].map((one) => one[1]);
@@ -274,6 +281,11 @@ for (const one of CASES) {
       const at = before.indexOf(section.id);
       await row(section.next).first().click();
       const height = await heightOf();
+      for (const device of ['desktop', 'phone'])
+        assert.ok(
+          await mounted[device].evaluate((element) => element.isConnected),
+          `the pick changes the page in place, it is not mounted again (${device})`,
+        );
       await page.getByRole('button', { name: 'Nach oben' }).click();
       await waitFor(async () => (await order()).indexOf(section.id) === at - 1, 'the section moved up');
       await paintsItsOrder('the move');
