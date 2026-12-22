@@ -353,3 +353,88 @@ for (const [name, files, sections] of CHECKED) {
     },
   );
 }
+
+const withNote = ({ files: { html, css, 'component.ts': source } }) => ({
+  html: `${html}<p class="hinweis">{{ hinweis }}</p>`,
+  css: `${css} .hinweis { margin: 0; line-height: 40px; }`,
+  'component.ts': source.replace(/ \}$/u, " protected readonly hinweis = 'Zuerst'; }"),
+});
+
+for (const [name, files, id] of [
+  ['shop', SHOP, 'regal'],
+  ['club', CLUB, 'spieltag'],
+]) {
+  test(
+    `an edit of an open alternative arrives in its frame, a new section stands after the section it follows (${name})`,
+    { timeout: 300_000 },
+    async (t) => {
+      const app = await openProduct(t, files);
+      const first = withNote(copyOf(files, id));
+      const folder = await writeRound(app.product, `${id}-round-1`, { a: { files: first }, b: copyOf(files, id) });
+      await app.pick(id[0].toUpperCase() + id.slice(1));
+      await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
+      await app.page.evaluate(() => {
+        window.studioSession = 'before the edits';
+      });
+      const note = (device) => app.canvas().locator(`[data-frame-box="section:${id}:r1:a:${device}"] .hinweis`);
+      const arrives = async (read, wanted, what) => {
+        for (const device of BOTH) {
+          await waitFor(async () => (await read(note(device))) === wanted, `${what} on ${device}`, 30_000);
+        }
+      };
+      const textOf = (locator) => locator.textContent({ timeout: 500 });
+      const colorOf = (locator) =>
+        locator.evaluate((element) => getComputedStyle(element).backgroundColor, null, { timeout: 500 });
+      const frameHeight = async () =>
+        (await app.framesOf()).find((frame) => frame.id === `section:${id}:r1:a:desktop`).box.height;
+      await arrives(textOf, 'Zuerst', 'the note paints');
+
+      await writeFile(join(folder, 'a.component.ts'), first['component.ts'].replace('Zuerst', 'Danach'));
+      await arrives(textOf, 'Danach', 'the edit of a.component.ts arrives');
+      await writeFile(join(folder, 'a.html'), first.html.replace('{{ hinweis }}', '{{ hinweis }} neu'));
+      await arrives(textOf, 'Danach neu', 'the edit of a.html arrives');
+      const before = await frameHeight();
+      await writeFile(
+        join(folder, 'a.css'),
+        first.css.replace('line-height: 40px;', 'line-height: 240px; background: rgb(1, 2, 3);'),
+      );
+      await arrives(colorOf, 'rgb(1, 2, 3)', 'the edit of a.css arrives');
+      await waitFor(async () => (await frameHeight()) > before * 1.2, 'the frame grows with its section', 30_000);
+      await app.shot(`edit-${name}-${id}`);
+
+      await writeRound(app.product, `new-after-${id}-round-1`, {
+        a: {
+          section: { id: 'dazu', name: 'Dazu' },
+          files: { html: '<h2>Dazu</h2>', css: ':host { display: block; padding: 24px; } h2 { margin: 0; }' },
+        },
+      });
+      const placed = await waitFor(async () => {
+        const read = await app
+          .canvas()
+          .locator('body')
+          .evaluate((body) =>
+            [...body.querySelectorAll('[data-frame-box] [studio-element-dazu]')].map((section) => {
+              const frame = section.closest('[data-frame-box]');
+
+              return {
+                frame: frame.dataset.frameBox,
+                after: section.previousElementSibling?.dataset.section,
+                section: section.getBoundingClientRect().height,
+                height: frame.getBoundingClientRect().height,
+              };
+            }),
+          );
+        const settled =
+          read.length === 2 && read.every(({ section, height }) => section && Math.abs(section - height) <= 1);
+
+        return settled ? read : null;
+      }, 'the new section is drawn on desktop and phone, its frames as tall as it');
+      await app.shot(`new-${name}-${id}`);
+      assert.deepEqual(
+        placed.map(({ after }) => after),
+        [id, id],
+      );
+      assert.equal(await app.page.evaluate(() => window.studioSession), 'before the edits', 'Studio never reloaded');
+    },
+  );
+}
