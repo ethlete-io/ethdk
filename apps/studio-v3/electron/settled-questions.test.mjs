@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { readChatLog } from './chat-log.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { askAbout } from './fixtures/ask.mjs';
-import { copySectionRound } from './fixtures/section-round.mjs';
+import { writeHeaderRound, writeSplitHeaderPage } from './fixtures/split-header.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
@@ -49,10 +49,9 @@ test('an adopt right after the turn ends leaves no question card, live or in cha
   const folder = join(project, '.ethlete', 'design', 'frischling');
   await mkdir(bin);
   await mkdir(join(folder, 'start'), { recursive: true });
-  await mkdir(join(folder, 'pages', 'start'), { recursive: true });
   await writeFile(join(folder, 'product.json'), '{ "name": "Frischling" }');
-  await copyFile(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
-  copySectionRound('header-round-1', join(folder, 'pages', 'start', 'header-round-1'));
+  await writeSplitHeaderPage(folder);
+  await writeHeaderRound(folder, 1);
   askAbout(folder, ['header']);
   await writeFile(
     join(bin, 'claude'),

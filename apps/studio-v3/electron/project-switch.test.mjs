@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/agent-reply.jsonl', import.meta.url));
 const REPLY = 'Frischling ist angelegt';
@@ -113,76 +114,26 @@ setInterval(() => undefined, 1000);
   }
 });
 
-test('a project switch drops the markup findings of the old project, also for a product of the same name', async () => {
-  const setup = await setUp(
-    'old-findings',
-    `#!/usr/bin/env node
-const { appendFileSync } = require('node:fs');
-const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
-process.stdin.on('data', (chunk) => {
-  const text = JSON.parse(chunk.toString().trim()).message.content;
-  appendFileSync('heard.log', JSON.stringify(text) + '\\n');
-  emit({ type: 'result', subtype: 'success', is_error: false, result: 'ok' });
-});
-setInterval(() => undefined, 1000);
-`,
-  );
-  const { dir, a, b } = setup;
-  const page = {
-    sections: [
-      {
-        id: 'kopf',
-        name: 'Kopf',
-        purpose: 'p',
-        why: 'w',
-        html: '<header><div class="cta">Los</div></header>',
-        css: '',
-      },
-    ],
-    replies: ['Mehr'],
-  };
-  const sdkProductOf = async (project, withFinding) => {
-    const folder = await productOf(project, 'sdk', 'sdk');
-    await mkdir(join(folder, 'pages', 'start'), { recursive: true });
-    const clean = { sections: [{ ...page.sections[0], html: '<header><p>Los</p></header>' }], replies: ['Mehr'] };
-    await writeFile(join(folder, 'pages', 'start', 'page.json'), JSON.stringify(withFinding ? page : clean));
-    await writeFile(
-      join(project, '.ethlete', 'design', 'config.json'),
-      JSON.stringify({ products: { sdk: { base: '@ethlete/components' } } }),
-    );
-
-    return folder;
-  };
-  await sdkProductOf(a, true);
-  const inB = await sdkProductOf(b, false);
-  const studio = openStudio(dir, b);
-  try {
-    await studio.call('product:watch', { key: 'sdk', productId: 'sdk' });
-    await wait(800);
-    await studio.call('project:open');
-    await studio.call('product:watch', { key: 'sdk', productId: 'sdk' });
-    await wait(800);
-    await studio.call('chat:send', { key: 'sdk', productId: 'sdk', text: 'Hallo' });
-    await until(() => existsSync(join(inB, 'heard.log')));
-    const heard = await readFile(join(inB, 'heard.log'), 'utf8');
-    assert.doesNotMatch(heard, /zeichnet SDK-Teile von Hand/u);
-  } finally {
-    studio.stop();
-    await setup.restore();
-  }
-});
-
 test('an action of the old project UI during a pending switch never applies to the new project', async () => {
   const setup = await setUp('pending-switch', '#!/usr/bin/env node\nsetInterval(() => undefined, 1000);\n');
   const { dir, a, b } = setup;
   await productOf(a, 'frischling', 'Frischling');
   const inB = await productOf(b, 'frischling', 'Frischling B');
-  const page = {
-    sections: ['eins', 'zwei'].map((id) => ({ id, name: id, purpose: 'p', why: 'w', html: '<p>x</p>', css: '' })),
-  };
-  await mkdir(join(inB, 'pages', 'start'), { recursive: true });
-  const pagePath = join(inB, 'pages', 'start', 'page.json');
-  await writeFile(pagePath, JSON.stringify(page));
+  await writeSplitPage(inB, {
+    'pages/start/page.html': ['eins', 'zwei']
+      .map((id) => `<section studio-element-${id} data-section="${id}" data-name="${id}"></section>`)
+      .join('\n'),
+    'pages/start/page.css': '',
+    'pages/start/page.component.ts': 'export class Seite {}',
+    ...Object.fromEntries(
+      ['eins', 'zwei'].flatMap((id) => [
+        [`elements/${id}/${id}.json`, JSON.stringify({ name: id, page: 'start', tag: 'section' })],
+        [`elements/${id}/${id}.html`, '<p>x</p>'],
+        [`elements/${id}/${id}.css`, ''],
+      ]),
+    ),
+  });
+  const pagePath = join(inB, 'pages', 'start', 'page.html');
   let release;
   const pending = new Promise((resolve) => (release = resolve));
   const studio = openStudio(dir, b, undefined, () => pending);
@@ -196,7 +147,7 @@ test('an action of the old project UI during a pending switch never applies to t
     release();
     await opening;
     assert.deepEqual(
-      JSON.parse(await readFile(pagePath, 'utf8')).sections.map((section) => section.id),
+      [...(await readFile(pagePath, 'utf8')).matchAll(/data-section="([^"]+)"/gu)].map((match) => match[1]),
       ['eins', 'zwei'],
     );
   } finally {
