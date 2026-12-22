@@ -24,7 +24,7 @@ const contentCutOf = (pageId, whole, { kindOf, taken, known, sets }) => {
     ...(content.source ? { [own.source]: content.source } : {}),
   };
 
-  return { files, cutHtml: content.html, taken: split.taken };
+  return { files, reasons: split.reasons, cutHtml: content.html, taken: split.taken };
 };
 
 /**
@@ -35,15 +35,15 @@ const contentCutOf = (pageId, whole, { kindOf, taken, known, sets }) => {
 export const contentSplitOf = (folder, pageId, whole, { kindOf, taken, removed = [] }) =>
   contentCutOf(pageId, whole, { kindOf, taken, known: knownFor(folder, removed), sets: dataSetIdsIn(folder) }).files;
 
-/** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. */
+/** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `reasons` says why a section stays. */
 export const drawnContentSplitOf = async (folder, pageId, drawn, { kindOf, taken, removed = [] }) => {
   const known = knownFor(folder, removed);
   const sets = dataSetIdsIn(folder);
-  const { files } = await cutWithKnownOf(drawn, {
+  const { files, reasons } = await cutWithKnownOf(drawn, {
     known,
     convert: (page) => tailwindPageOf(folder, page),
     cut: (page) => contentCutOf(pageId, page, { kindOf, taken, known, sets }),
   });
 
-  return files;
+  return { files, reasons };
 };

@@ -247,17 +247,11 @@ const refusingPick = async (task) => {
 };
 
 /** Throws unless every section of the drawn `html` is an element of its own in `files`. */
-const checkWhole = (html, files, pageHtml) => {
-  const { sections } = freePageOf({ html });
+const checkWhole = (html, { files, reasons }) => {
   const elements = Object.keys(files).filter((path) => path.startsWith(`${ELEMENTS_DIR}/`) && path.endsWith('.json'));
-  if (elements.length >= sections.length) return;
-  const left = pageHtml
-    .split('<')
-    .filter((tag) => !tag.includes('studio-element-'))
-    .flatMap((tag) => /\sdata-section="([^"]+)"/u.exec(tag)?.[1] ?? []);
-  throw new Error(
-    `Diese Bereiche lassen sich nicht herauslösen: ${left.join(', ')}. Ihr Markup liest Werte, die es in der Klasse der Seite nicht gibt, oder hängt an Markup außerhalb des Bereichs.`,
-  );
+  if (elements.length < freePageOf({ html }).sections.length) {
+    throw new Error(`Diese Bereiche lassen sich nicht herauslösen: ${reasons.join('; ')}`);
+  }
 };
 
 const splitOfPick = async (folder, page, removed) => {
@@ -270,7 +264,7 @@ const splitOfPick = async (folder, page, removed) => {
     sets: dataSetIdsIn(folder),
     taken: await takenIdsOf(folder, removed),
   });
-  checkWhole(page.html, split.files, split.files[pageFilesOf(START_PAGE_ID).html]);
+  checkWhole(page.html, { files: split.files, reasons: split.plain.reasons });
 
   return split;
 };
@@ -278,14 +272,14 @@ const splitOfPick = async (folder, page, removed) => {
 const furtherSplitOf = async (folder, pageId, content, removed) => {
   const { drawnContentSplitOf } = await import('./split-content.mjs');
   const { partKindsOf } = await import('./studio-part-markup.mjs');
-  const files = await drawnContentSplitOf(folder, pageId, content, {
+  const split = await drawnContentSplitOf(folder, pageId, content, {
     kindOf: partKindsOf(folder),
     taken: await takenIdsOf(folder, removed),
     removed,
   });
-  checkWhole(content.html, files, files[ownFilesOf(pageId).html]);
+  checkWhole(content.html, split);
 
-  return files;
+  return split.files;
 };
 
 /** Writes the picked variant of a round for a further page of a split product: its content alone, split; the frame stays with the start page. */
@@ -332,15 +326,24 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
   return null;
 };
 
-/** The reason a pick of variant `id` would be refused now, or null; writes no page. */
-export const pickErrorOf = async (folder, { round, id, pageId = START_PAGE_ID }) => {
+const dryPickOf = async (folder, { round, id, pageId = START_PAGE_ID }) => {
   try {
     await adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true });
 
     return null;
   } catch (error) {
-    return error.message;
+    return error;
   }
+};
+
+/** The reason a pick of variant `id` would be refused now, or null; writes no page. */
+export const pickErrorOf = async (folder, pick) => (await dryPickOf(folder, pick))?.message ?? null;
+
+/** `pickErrorOf`, only for a variant Studio cannot split: the reason the agent can act on. */
+export const pickRefusalOf = async (folder, pick) => {
+  const error = await dryPickOf(folder, pick);
+
+  return error instanceof PickRefusal ? error.message : null;
 };
 
 async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }, { dry = false } = {}) {

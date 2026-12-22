@@ -44,6 +44,21 @@ const layoutRoundTagOf = (number) => `layout:${number}`;
 /** The tag that names a section round in the `round` of its findings. */
 export const sectionRoundTagOf = (round) => `${roundKindOf(round)}:${round.section}:${round.number}`;
 
+/** The finding of a start or further page variant a pick would refuse, `reason` as `pickRefusalOf` gives it. */
+export const splitFindingOf = ({ pageId, round, variant, reason }) => {
+  const file = `${pageFilesOf(pageId).dir}/layouts-round-${round}/${variant.id}.html`;
+
+  return {
+    blocksPick: true,
+    rule: 'not-split',
+    reason: 'Studio kann sie nicht in Bausteine zerlegen',
+    key: `round:${file}:${variant.id}:split:${reason}`,
+    round: layoutRoundTagOf(round),
+    variant: variant.name,
+    text: `${file}, Variante „${variant.name}“: Studio kann sie nicht in Bausteine zerlegen:\n${reason}`,
+  };
+};
+
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. */
 export const roundFindingsOf = ({ state }) => {
   const pageId = state.pageId ?? START_PAGE_ID;

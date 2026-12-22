@@ -33,6 +33,7 @@ test('a questions file the next open turn is still writing is not sent back to t
       emitStart: async () => undefined,
       shownPageIdFor: () => null,
       checkSizes: async () => undefined,
+      checkSplits: async () => false,
       openRoundFindingsOf: () => [],
     },
     chat: { liveSession: () => session, record: () => undefined, send: async (_key, _id, text) => sent.push(text) },

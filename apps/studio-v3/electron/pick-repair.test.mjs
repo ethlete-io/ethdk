@@ -170,7 +170,8 @@ for (const one of CASES)
       await until(() => studio.said().length > 1, 'the end of the repair');
       assert.equal(studio.said()[1], isFixed ? REPAIRED_TEXT : REPAIR_FAILED_TEXT);
       await delay(500);
-      assert.equal((await studio.sent()).filter(isRepair).length, 1);
+      // The turn check asks again for a variant that is still refused, as often as for any round finding.
+      assert.equal((await studio.sent()).filter(isRepair).length, isFixed ? 1 : 3);
 
       await studio.pick(1, isFixed ? {} : { id: 'zweite' });
       assert.ok((await studio.ids()).elements.length);

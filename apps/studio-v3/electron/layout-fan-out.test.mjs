@@ -950,6 +950,19 @@ test(
   },
 );
 
+test(
+  'a page Studio cannot split goes back to its worker with the reason, before the person can pick it',
+  { timeout: 60_000 },
+  async () => {
+    const stuck = '<form #f="ngForm" data-section="regal"><h1>Pille</h1></form>\n';
+    const drawn = draftOf('<p>Film</p>');
+    const { turns, final } = await lookedRoundOf([stuck, drawn]);
+
+    assert.match(turns[1], /pille\.html: Diese Bereiche lassen sich nicht herauslösen: regal: its tag has to stay/u);
+    assert.equal(final, drawn);
+  },
+);
+
 for (const [what, broken, findingsOf] of [
   ['has more findings', '<p>kaputt</p>', (html) => (html.includes('kaputt') ? [FINDING] : [])],
   [

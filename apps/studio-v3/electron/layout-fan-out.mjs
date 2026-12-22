@@ -16,6 +16,7 @@ import { renderedFindingLinesOf } from './round-render.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
+import { pickRefusalOf } from './adopt.mjs';
 import { roundFindingsOf } from './round-check.mjs';
 
 const MAX_WORKERS = 3;
@@ -492,6 +493,9 @@ export function layoutFanOutOf({
     if (!active(round, worker)) return;
     const refusals = refusalsOf(round, worker, state);
     if (refusals.length) return refuse(round, worker, refusals, 'settled');
+    const uncut = await pickRefusalOf(round.folder, { round: round.number, id: worker.id });
+    if (!active(round, worker)) return;
+    if (uncut) return refuse(round, worker, [`${round.dir}/${worker.id}.html: ${uncut}`], 'settled');
     const key = contentKeyOf({ files, sets }, state);
     if (key === worker.renderedKey) return finishWorker(round, worker, 'settled');
     const rendered = await renderedOf(round, worker, state);

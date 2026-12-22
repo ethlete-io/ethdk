@@ -39,7 +39,7 @@ for (const isConverted of [false, true]) {
   test(`a further page takes a component with ${kind}, the rest of the page gets utilities`, async (t) => {
     const folder = await productOf(t, isConverted);
     const next = pageOf('auswahl', ['Regal', 'Hocker'], { rest: '<p class="hinweis">Nur <b>heute</b></p>' });
-    const files = await drawnContentSplitOf(folder, 'auswahl', next, { taken: ['karte'] });
+    const { files } = await drawnContentSplitOf(folder, 'auswahl', next, { taken: ['karte'] });
     const html = files['elements/auswahl/auswahl.html'];
 
     assert.deepEqual(componentsIn(files), []);
@@ -52,7 +52,7 @@ for (const isConverted of [false, true]) {
 test('a further page with another look leaves a component with plain css alone', async (t) => {
   const folder = await productOf(t, false);
   const next = pageOf('auswahl', ['Regal', 'Hocker'], { weight: 300 });
-  const files = await drawnContentSplitOf(folder, 'auswahl', next, { taken: ['karte'] });
+  const { files } = await drawnContentSplitOf(folder, 'auswahl', next, { taken: ['karte'] });
 
   assert.ok(componentsIn(files).length);
   assert.ok(componentsIn(files).every((path) => path.startsWith('components/karte-2/')));
@@ -70,7 +70,7 @@ for (const [product, set, member] of [
       join(folder, `data/${set}.json`),
       JSON.stringify({ name: 'Liste', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }, { titel: 'Zwei' }] }),
     );
-    const files = await drawnContentSplitOf(
+    const { files } = await drawnContentSplitOf(
       folder,
       'auswahl',
       {

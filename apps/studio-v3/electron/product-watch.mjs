@@ -7,7 +7,8 @@ import { designRootOf, readJson, readText, startStateOf } from './product-state.
 import { questionSetOf } from './questions.mjs';
 import { queueOf } from './queue.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
-import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
+import { pickRefusalOf } from './adopt.mjs';
+import { roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
 import { minDeltaEOf, shownColorRoundsOf } from './sdk-rules.mjs';
 
@@ -194,13 +195,41 @@ export const productWatchOf = ({
       for (const [file, findings] of found) sizeFindings.set(file, findings);
     }
   };
+  const splitFindings = new Map();
+  const splitKeyOf = (folder, { pageId }) => `${folder}|${pageId ?? START_PAGE_ID}`;
+  const heldSplitFindingsOf = (folder, state) =>
+    state.page ? [] : (splitFindings.get(splitKeyOf(folder, state)) ?? []);
+  /** Splits every variant in `states` a person can still pick, without writing it; a refused one counts as open until the next check. Resolves with whether one is. */
+  const checkSplits = async (productId, states) => {
+    const at = run.generation;
+    const folder = productFolderOf(productId);
+    let refused = false;
+    for (const state of states.filter(({ page }) => !page)) {
+      const pageId = state.pageId ?? START_PAGE_ID;
+      const findings = [];
+      for (const round of state.layoutRounds ?? []) {
+        if (fanOutOf()?.owns(folder, `layout:${round.number}`)) continue;
+        for (const variant of round.variants.filter(({ page }) => page.free)) {
+          const reason = await pickRefusalOf(folder, { pageId, round: round.number, id: variant.id });
+          if (reason) findings.push(splitFindingOf({ pageId, round: round.number, variant, reason }));
+        }
+      }
+      if (at !== run.generation) return false;
+      splitFindings.set(splitKeyOf(folder, state), findings);
+      refused ||= findings.length > 0;
+    }
+
+    return refused;
+  };
   /** The round findings in `state` somebody still has to handle: neither released nor of a round the fan-out draws. */
   const openRoundFindingsOf = (productId, state) => {
     const folder = productFolderOf(productId);
     const released = releasedFindings.get(folder);
     const fanOut = fanOutOf();
 
-    return [...roundFindingsOf({ state }), ...heldSizeFindingsOf(state)].filter(
+    const held = [...heldSizeFindingsOf(state), ...heldSplitFindingsOf(folder, state)];
+
+    return [...roundFindingsOf({ state }), ...held].filter(
       ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
     );
   };
@@ -334,6 +363,7 @@ export const productWatchOf = ({
     tracked,
     checkSizes,
     openRoundFindingsOf,
+    checkSplits,
     releaseRoundFindings,
     workEnded,
     renamed,

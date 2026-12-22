@@ -156,7 +156,15 @@ export function turnCheckOf({
 }
 
 export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut = null }) => {
-  const { emitStart, checkSizes, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPageIdFor } = watch;
+  const {
+    emitStart,
+    checkSizes,
+    checkSplits,
+    openRoundFindingsOf,
+    releaseRoundFindings,
+    watchProduct,
+    shownPageIdFor,
+  } = watch;
   const { send, record } = chat;
   const afterTurn = async (key, session, bound) => {
     const active = () => chat.liveSession(key) === session;
@@ -225,6 +233,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       folder,
     }).catch(() => []);
     await checkSizes(session.productId, [state, ...hidden]);
+    const isUncut = await checkSplits(session.productId, [state, ...hidden]);
     if (chat.liveSession(key) !== session) return;
     const { message, giveUp, released } = turnCheckOf({
       tracker: session.check,
@@ -256,6 +265,8 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       only: session,
       at: session.generation,
     });
+    // The state Studio shows was read before the split check: it marks the refused variant once the repair turn is open.
+    if (isUncut) await emitStart(key, session.productId);
   };
   return { afterTurn };
 };
