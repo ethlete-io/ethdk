@@ -37,7 +37,7 @@ const NAMES = {
       {
         text: 'Höchstpreis',
         valuewert: 'Höchstpreis in Cent',
-        beiinput: 'Höchstpreis ändern',
+        hoechstpreis: 'Höchstpreis merken',
         beichange: 'ganze Bohne wählen',
         beichange2: 'gemahlen wählen',
       },
