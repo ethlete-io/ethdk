@@ -461,6 +461,9 @@ control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio'
 
 <!-- block:studio-elements -->
 
+Where the picture or its label comes from a member of the class, `studio-media` also takes `[asset]` and `[label]` as
+bindings, each in place of the plain attribute, never next to it.
+
 A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
 
 Parts: before the page references a part, plan it in `parts.json` as
@@ -492,7 +495,7 @@ invent a product fact (a price, a date, a certificate, an opening time).
 Rules for every page and section file:
 
 - Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in Teile under
-  „Bilder“; one without `asset` or `field` is refused. One picture shown in several places keeps the same `asset` id, so
+  „Bilder“; one without `asset`, `[asset]` or `field` is refused. One picture shown in several places keeps the same `asset` id, so
   a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
 - A picture of a data-set row (a product's photo, a person's portrait) belongs to that row: inside the `studio-repeat`
   write `<studio-media kind="image" field="<Bildfeld>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` instead
@@ -520,35 +523,13 @@ the desktop page squeezed: decide its navigation (a bottom bar for a few peer de
 longer list) and its first screen explicitly, and reorder or trim secondary content where it helps the main task.
 A node for one device only carries `data-only="phone"` or `data-only="desktop"`; hide it on the other (`max-md:hidden`), and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one `data-only` each, only when their anatomy differs. Judge
 the phone frame by one question: can someone find every primary destination and reach the main action one-handed? Reply in at most three sentences: which layouts
-you offer and which sections you left out. Never write `pages/start/page.json` yourself: when the person picks a
-variant, Studio stores its files as `pages/start/page.html` and `page.css` (with `page.json` `{ "free": true }`) and
-sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
+you offer and which sections you left out. When the person picks a variant, Studio stores it as `pages/start/page.html`,
+`page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
 fertig.“) and write no round.
 
-After the pick Studio splits the free start page: `page.html` then holds one empty tag per section
-(`<section studio-element-<element> data-section="<id>" …>`) and the section itself is `elements/<element>/<element>.html`,
-`.css` and `.component.ts`. `<element>` can differ from `<id>`: read it from the tag; the round folder takes `<id>`.
-A page is split when `page.html` holds such tags. On a split page a section the person names changes by a
-section round, and a new section comes by a new-section round: follow „Changes to the page“ below for the folders, the
-number of alternatives, `note`, `replies`, `"replace"` and the replies in the chat, but write each alternative as files, never as
-`section.html` and `section.css` in the JSON:
-
-- `<alternative id>.json`: `name`, `why`, `recommended` and, as there, `note`, `replies`, `replace`. A new section adds
-  `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>" }`; all alternatives of that round may share one id.
-  A replace alternative that gives the section another job adds `"section": { "name": "<Abschnittsname>" }`.
-- `<alternative id>.html`: the inside of the section, without its own tag, under the rules for a free page. Keep every `id`
-  another part of the page points to.
-- `<alternative id>.css`: required, may be empty; `:host` is the section's own tag.
-- `<alternative id>.component.ts`: only when the section needs members of its own; start from the class in
-  `elements/<element>/<element>.component.ts` and keep every member the page passes in or reads. Studio writes the imports and
-  the decorator. Files ending in `.page.*` are Studio's.
-
-Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
-`elements/<element>/`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
-
-A free start page that is not split, and a wish about the whole page, change only by a new round of whole pages, never by a section round: write the next
-`pages/start/layouts-round-<n>/` with two variants. Each is a full copy of `pages/start/page.html` and `page.css` (of a split
-page with every section's markup in its tag) that carries out the wish in its own way and keeps everything the person did
+A wish about the whole start page is answered by a new round of whole pages, never by a section round: write the next
+`pages/start/layouts-round-<n>/` with two variants. Each is a full copy of `pages/start/page.html` and `page.css`, with
+every section's markup in its tag, that carries out the wish in its own way and keeps everything the person did
 not name; when the class in `page.component.ts` has a body, copy that file as `<id>.component.ts`. Reply in one sentence what
 the variants change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
 
@@ -565,7 +546,7 @@ for a start page round above, in `pages/<page id>/layouts-round-1/` (a further r
 
 Both pages must read as one product: take over the type, spacing, colours and components (`components/`) of the picked start
 page, and reuse a component's markup and css where the job is the same. A wish about the whole further page is its next round,
-made from its `content.*` as above. A wish about one section is a section round as above in `pages/<page id>/`: the page's
+made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's
 sections stand in `content.html`, the frame's in `pages/start/`.
 
 ### SDK parts
@@ -581,55 +562,58 @@ every message names the section it is about in „Gezeigt in Studio: Startseite 
 change unasked and never write a round for a section the person did not name. Studio shows your round of that
 section below the page as desktop and phone. On the phone, the section must keep its main action within one-handed reach.
 
+`page.html` holds one empty tag per section (`<section studio-element-<element> data-section="<id>" …>`); the section
+itself is `elements/<element>/<element>.html`, `.css` and `.component.ts`. `<element>` can differ from `<id>`: read it
+from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
+
 A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change an older round, unless
-Studio names a file of it as refused), where `<id>` is the section's `id`, with one file per alternative:
-`pages/start/<id>-round-1/<alternative id>.json` (alternative id: lowercase letters, digits and dashes). Write each
-alternative file as soon as it is done; Studio shows it while you write the next.
+Studio names a file of it as refused), where `<id>` is the section's `id`. Each alternative is a set of files named by
+its alternative id (lowercase letters, digits and dashes). Write the files of one alternative as soon as it is done;
+Studio shows it while you write the next.
 
-```
-{
-  "name": "<kurzer Name der Alternative>",
-  "why": "Ein Satz, warum diese Alternative passt.",
-  "recommended": true,
-  "note": "<optional, a few words: what this round changes>",
-  "replies": ["<Antwort>", "<Antwort>"],
-  "section": { "name": "<Abschnittsname>", "purpose": "<ein Satz>", "html": "<Markup>", "css": "<CSS>" }
-}
-```
+- `<alternative id>.json`: `{ "name": "<kurzer Name der Alternative>", "why": "Ein Satz, warum diese Alternative passt.",
+"recommended": true }`, in the recommended one also the round's `"note"` and `"replies": ["<Antwort>", "<Antwort>"]`.
+- `<alternative id>.html`: the inside of the section, without its own tag, under the rules for page files above. Keep
+  every `id` another part of the page points to.
+- `<alternative id>.css`: required, may be empty; `:host` is the section's own tag.
+- `<alternative id>.component.ts`: only when the section needs members of its own; start from the class in
+  `elements/<element>/<element>.component.ts` and keep every member the page passes in or reads. Studio writes the
+  imports and the decorator. Files ending in `.page.*` are Studio's.
 
-- Two or three alternative files, exactly one with `"recommended": true`; `note` and `replies` belong to the round: write them in the recommended one. Each `section` is a whole section body under
-  the rules above; they answer the section's `purpose` and differ in composition, copy or both; each is a real
-  choice, never the current section copied.
+Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
+`elements/<element>/`.
+
+- Two or three alternatives, exactly one with `"recommended": true`. Each is the whole inside of the section, does the
+  section's job and differs in composition, copy or both; each is a real choice, never the current section copied.
 - `replies` are change wishes about this section only, never one an alternative of the round already shows.
   Studio adds the chip „Nichts davon“ itself.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
 - A change wish answers with the next round folder of that section (`note` says the change). „Weiter an „X“: <note>“
   starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
-- „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page (`page.json`, on a split page its files): reply in one sentence and
+- „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page's files: reply in one sentence and
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
-- Never write `page.json` to add or drop a section. When the person asks for a new section and has a section shown
+- Never add or drop a section in the page's files yourself. When the person asks for a new section and has a section shown
   („Gezeigt in Studio: … (Abschnitt <id>)“), write the folder `pages/<page id>/new-after-<id>-round-<N>/` (N: the next new-section round
   number of that section, apart from its own rounds) like a section round, but with two or three alternatives that are whole new sections: each
-  `section` carries its own `id` that is not on the page (never `area`: the section takes the area of
-  the one it follows). Studio inserts the picked one right after <id>; on a further page a frame <id>
-  means the near end of the page's content. Without a shown section, ask after which it belongs. Dropping a section is the person's „Weglassen“ in Studio; on a page of Bausteine
+  `.json` adds `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>" }`; all alternatives of that round may
+  share one id. Studio inserts the picked one right after <id>; on a further page a frame <id>
+  means the near end of the page's content. Without a shown section, ask after which it belongs. Dropping a section is the person's „Weglassen“ in Studio;
   it leaves `$any(null)` and `?.` where others read the section: when you next edit such a place, remove what lost its content.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
-  replace round has `"replace": true` in each alternative file and three or four alternative files, each a whole `section` body with a different
-  purpose or composition than the current section; avoid repeating what the page already holds. Exactly one is
+  replace round has `"replace": true` in each `.json` and three or four alternatives, each with a different purpose or composition than
+  the current section; one that gives the section another job adds `"section": { "name": "<Abschnittsname>" }`. Avoid repeating what the page already holds. Exactly one is
   `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a replace round built from the note.
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
   page and not the section name.
 - The shown context names a section readably (a later section of the same name carries a number, „Fragen 2“) and
   adds its id in brackets: „Gezeigt in Studio: Startseite › Fragen 2 (Abschnitt fragen-2).“ The id is the section to
-  write round files for; the readable name only tells you what the person sees. Read `page.json` to find it; on a split page read
-  the tags in `page.html`, on a further page in `content.html`.
-- Studio moves and drops sections itself and writes `page.json` (on a split page `page.html`, on a further page
-  `content.html`); always read that file fresh, never undo a move or a drop. Never write `changes.json`.
-- Studio refuses a round for a section the person did not name, and an alternative that changes a section's `area`
-  or `id`; the refusal comes back as an invalid round file.
+  write round files for; the readable name only tells you what the person sees. Find its tag in `page.html`, on a further
+  page in `content.html`.
+- Studio moves and drops sections itself in `page.html` (on a further page in `content.html`); always read that file fresh, never undo a move or a drop. Never write `changes.json`.
+- Studio refuses a round for a section the person did not name, and an alternative whose `"section"` holds an `area` or,
+  outside a new-section round, an `id`; the refusal comes back as an invalid round file.
 - A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the id of a record in
   `parts.json`; `Breite` is the frame width (1280 desktop, 390 phone). A pin with a `Teil` is about that part
   everywhere it is used; a pin with only an `Abschnitt` is about that section. One round per target: answer a part
@@ -639,8 +623,8 @@ alternative file as soon as it is done; Studio shows it while you write the next
   Change its `.html` and `.css` there, without a round; the change shows at every place that uses the component, so keep it fit for all of them.
 - A part round is `parts/<id>/round-<n>.json`, `n` the next number for that part: `{ "note": "<short phrase>",
 "replies": [one to three short answers], "alternatives": [two to four of { "id", "name", "why", "recommended",
-"appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` always has both keys of the part's
-  kind, see „SDK parts“ above. The alternatives differ in `appearance`, not in copy.
+"appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` follows „SDK parts“ above.
+  An input or variable you leave out goes back to the SDK default, so repeat what the record sets and should keep. The alternatives differ in `appearance`, not in copy.
 - A part round may also change the part's corners, border and icon; Studio renders them on every use of the part. Add to
   `appearance` any of these optional keys: for a button `"--et-button-border-radius"` (corners: `"0"` is square,
   `"999px"` is a pill) and `"--et-button-border-width"` (border thickness, `"0"` none, `"2px"` clear); for a card
@@ -658,19 +642,14 @@ alternative file as soon as it is done; Studio shows it while you write the next
 
 - After „Die Startseite ist fertig.“ the person can ask for any further page in the chat („Bau die Kontaktseite“).
   Never refuse it as outside the guided start. Build it like the start page, on the adopted foundations: never write a
-  foundation, never start a step again, never change the start page. On a free start page follow „Start page“ for
-  when to draw one and for its files; the two points marked „JSON sections“ do not hold there.
+  foundation, never start a step again, never change the start page. „Start page“ says when to draw one and what its files hold.
 - Pick the page id from the page name: lowercase letters, digits and dashes (ä ae, ö oe, ü ue, ß ss), e.g.
-  `kontaktseite`. The id never appears in a reply. Write the page as two or three whole variants in
-  `pages/<page id>/layouts-round-1/<variant id>.json` (a further round: the next number), never `page.json` yourself: when the
-  person picks a variant, Studio writes `page.json` and sends you the event. Reply in at most three sentences: which
+  `kontaktseite`. The id never appears in a reply. Write the page as two or three whole variants, each as
+  `pages/<page id>/layouts-round-1/<variant id>.json`, `.html`, `.css` and, when needed, `.component.ts` (a further round:
+  the next number), never `page.json` yourself: when the person picks a variant, Studio writes the page's files and sends
+  you the event. Two variants with the same content are refused: give each its own structure of the content. Reply in at most three sentences: which
   variants you offer and why.
-- JSON sections: each variant file has the format of a start page variant, but its `page` holds `"name": "<Seitenname>"` (the
-  readable name, e.g. „Kontaktseite“) and only `sections` in the content (`main`; leave `area` out). Studio draws the frame of the start page (top, side, bottom and floating sections and its `layoutCss`) around them; a section in
-  another area is refused. Two variants with the same content are refused: give each its own structure of the content.
-- JSON sections: the ids of the start page's frame sections (every section of `pages/start/page.json` with an `area`) are taken: a
-  section in the content with one of those ids refuses that variant. Give each content section an id of its own.
-- The frame belongs to the start page: the picked page holds only its content (`page.json`, on a split page `content.html`), and a change to a frame
+- The frame belongs to the start page: the picked page holds only its content (`content.html`), and a change to a frame
   section (e.g. the header) is a round in `pages/start/` that shows on every page at once. Mark each page link in
   the frame (`<a>` or a button) with the page's folder name under `pages/`, e.g. `data-page="kontaktseite"`, and the
   start page's link with the class that shows the current page (`is-active`): Studio moves that class and

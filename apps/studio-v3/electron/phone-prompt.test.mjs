@@ -122,3 +122,21 @@ test('a variant session knows the record of an SDK part and may write it, and no
   assert.doesNotMatch(prompt, /plain markup is fine too|may build its own anatomy/u);
   assert.match(prompt, /own anatomy in plain markup only where none does/u);
 });
+
+test('the prompt names one page format, files: no section markup in JSON and no page.json to read sections from', () => {
+  const prompt = instructionsOf(false).replace(/\s+/gu, ' ');
+
+  assert.doesNotMatch(prompt, /JSON sections|"sections":|"html":|"css":|`section\.html`/u);
+  assert.doesNotMatch(prompt, /Read `page\.json`|writes `page\.json`|layoutCss|on a split page/iu);
+  const changes = prompt.slice(prompt.indexOf('### Changes to the page'), prompt.indexOf('## Further pages'));
+  for (const file of ['json', 'html', 'css', 'component.ts'])
+    assert.equal(changes.split(`- \`<alternative id>.${file}\`:`).length, 2, file);
+});
+
+test('the prompt says what the checks take: a part round may leave inputs out, a picture may be bound', () => {
+  const prompt = instructionsOf(false).replace(/\s+/gu, ' ');
+
+  assert.doesNotMatch(prompt, /always has both keys/u);
+  assert.match(prompt, /An input or variable you leave out goes back to the SDK default/u);
+  assert.match(prompt, /`studio-media` also takes `\[asset\]` and `\[label\]`/u);
+});

@@ -115,8 +115,8 @@ test('the tag and the section paths of the agent prompt hold on a page with its 
   const { folder, named, read } = await productOf(t);
   await named();
   const prompt = await readFile(new URL('./agent-prompt.md', import.meta.url), 'utf8');
-  const [, about] = prompt.split('After the pick Studio splits the free start page');
-  const [split] = about.split('A free start page that is not split');
+  const [, changes] = prompt.split('### Changes to the page');
+  const [split] = changes.split('- Two or three alternatives');
   const [, element, section] = /<section studio-element-<(\w+)> data-section="<(\w+)>"/u.exec(split);
   const paths = [...new Set(split.match(/elements\/<[^`]*/gu))];
   assert.ok(paths.includes(`elements/<${element}>/<${element}>.html`), paths.join(', '));
