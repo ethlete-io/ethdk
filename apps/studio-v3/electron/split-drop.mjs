@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { Binary, CombinedRecursiveAstVisitor, ParsedEventType } from '@angular/compiler';
 import ts from 'typescript';
-import { bausteineIn } from './bausteine.mjs';
+import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import { loneColumnCssOf } from './lone-column.mjs';
 import {
   askedOf,
@@ -212,11 +212,6 @@ const filesIn = (folder, dir) =>
         .filter((entry) => entry.isFile())
         .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
     : [];
-
-const isGeneratedPage = (folder, path) =>
-  /^pages\/[^/]+\/page\.html$/u.test(path) &&
-  dirname(path) !== `pages/${START_PAGE_ID}` &&
-  existsSync(join(folder, dirname(path), 'content.html'));
 
 const isNeededElsewhere = (folder, baustein, { next, roundDirs }) => {
   const own = relative(folder, baustein.dir);

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './composed-page.mjs';
@@ -49,6 +49,11 @@ export const bausteineIn = (folder, product) =>
         };
       }),
   );
+
+/** True for an html file (`path` in the product `folder`) Studio writes from others, which places nothing itself: the page of a `content.html`, and the page around a round's alternative. */
+export const isGeneratedPage = (folder, path) =>
+  /^pages\/[^/]+\/[^/]+-round-\d+\/[^/]+\.page\.html$/u.test(path) ||
+  (/^pages\/[^/]+\/page\.html$/u.test(path) && existsSync(join(folder, dirname(path), 'content.html')));
 
 /** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */
 export function scaffoldBausteine(html, bausteine, { root, kindOf, sets }) {

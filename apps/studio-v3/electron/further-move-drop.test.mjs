@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -179,12 +179,15 @@ for (const { name, files, first, last } of PAGES) {
   });
 }
 
-test('an element dropped from the start page loses its folder although the generated page still places it', async (t) => {
+test('an element dropped from the start page loses its folder although generated pages still place it', async (t) => {
   const [{ files }] = PAGES;
   const { folder, read } = await openWith(t, files);
+  await mkdir(join(folder, 'pages/team/leute-round-1'));
+  await writeFile(join(folder, 'pages/team/leute-round-1/a.page.html'), files['pages/start/page.html']);
   assert.match(await read('pages/team/page.html'), /studio-element-kopf/u);
   await dropSection(folder, 'kopf');
   assert.equal(existsSync(join(folder, 'elements/kopf')), false);
+  await rm(join(folder, 'pages/team/leute-round-1'), { recursive: true });
   const { page, errors } = await startStateOf(folder, { pageId: 'team' });
   assert.deepEqual([errors, page.component.error], [[], undefined]);
 });

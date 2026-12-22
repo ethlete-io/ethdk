@@ -91,6 +91,18 @@ for (const product of CASES) {
     assert.deepEqual([await made.ids('elements'), await made.ids('components')], [[], [component]]);
   });
 
+  test(`${name}: a page Studio generates from the start page keeps no Baustein of the old one`, async (t) => {
+    const place = `<section studio-element-${element} data-section="${element}" data-name="Alt"></section>`;
+    const { pick, ids } = await productOf(t, product, {
+      'pages/team/page.json': '{ "free": true, "split": true, "name": "Team" }',
+      'pages/team/content.html': '<section data-section="leute" data-name="Leute"><p>Leute</p></section>',
+      'pages/team/page.html': place,
+      'pages/team/leute-round-1/a.page.html': place,
+    });
+    await pick();
+    assert.equal((await ids('elements')).includes(element), false);
+  });
+
   test(`${name}: a pick that stops half way is the whole old page before the journal and the whole new one after recovery`, async (t) => {
     const made = await productOf(t, product);
     const failingAt = async (pattern) => {

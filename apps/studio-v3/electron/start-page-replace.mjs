@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
-import { bausteineIn } from './bausteine.mjs';
+import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import {
   newSectionRoundDirOf,
   pageFilesOf,
@@ -103,7 +103,11 @@ const startOnlyBausteineOf = async (folder) => {
   const pages = (await readdir(join(folder, dirname(START_DIR)))).filter((id) => id !== START_PAGE_ID);
   const others = (await Promise.all(pages.map((id) => filesUnder(folder, join(dirname(START_DIR), id))))).flat();
   const markupsOf = (paths) => Promise.all(paths.map(async (path) => (await readText(join(folder, path))) ?? ''));
-  const kept = await reachedFrom(folder, await markupsOf(others.filter((path) => path.endsWith('.html'))), bausteine);
+  const kept = await reachedFrom(
+    folder,
+    await markupsOf(others.filter((path) => path.endsWith('.html') && !isGeneratedPage(folder, path))),
+    bausteine,
+  );
   const reached = await reachedFrom(folder, await markupsOf([html]), bausteine);
 
   return [...reached].filter((baustein) => !kept.has(baustein)).map(({ dir }) => relative(folder, dir));
