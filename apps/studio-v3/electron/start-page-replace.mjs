@@ -49,11 +49,20 @@ const filesUnder = async (folder, path) => {
   return (await Promise.all(names.map((name) => filesUnder(folder, join(path, name))))).flat();
 };
 
-const keptFilesOf = async (folder, { next, removed, previous }) => {
+/** The files and folders that go when `path` is deleted but the files `next` in it stay. */
+const removedFrom = async (folder, path, next) => {
+  if (path in next) return [];
+  if (!Object.keys(next).some((file) => file.startsWith(`${path}/`))) return [path];
+  const names = await readdir(join(folder, path)).catch(() => []);
+
+  return (await Promise.all(names.map((name) => removedFrom(folder, join(path, name), next)))).flat();
+};
+
+const keptFilesOf = async (folder, { next, remove, previous }) => {
   const owner = dirname(previous);
   const isOwn = (path) => !relative(owner, path).startsWith('..');
   const old = [
-    ...(await Promise.all(removed.map((path) => filesUnder(folder, path)))).flat(),
+    ...(await Promise.all(remove.map((path) => filesUnder(folder, path)))).flat(),
     ...(
       await Promise.all(
         Object.keys(next)
@@ -70,13 +79,13 @@ const keptFilesOf = async (folder, { next, removed, previous }) => {
 };
 
 /**
- * Writes the files `next` (`{ path: text }`) and deletes the files and folders `remove`, all or nothing. The folder
+ * Writes the files `next` (`{ path: text }`) and deletes the files and folders `remove`, all or nothing; the files of `next` in such a folder stay. The folder
  * `previous` then holds what was deleted and what was overwritten beside it, and nothing older; without it nothing is
  * kept. Every path is relative to the product `folder`; call it under `serialized(folder)`.
  */
 export async function replaceFiles(folder, { next, remove, previous = null }) {
-  const removed = remove.filter((path) => !(path in next));
-  const kept = previous ? await keptFilesOf(folder, { next, removed, previous }) : {};
+  const removed = (await Promise.all(remove.map((path) => removedFrom(folder, path, next)))).flat();
+  const kept = previous ? await keptFilesOf(folder, { next, remove, previous }) : {};
   await mkdir(join(folder, dirname(JOURNAL)), { recursive: true });
   // The journal is the commit point: before it the old files stand whole, after it `finishReplaceFiles` completes the new ones.
   await writeAtomic(join(folder, JOURNAL), JSON.stringify({ next, remove: removed, previous, kept }));
@@ -98,7 +107,8 @@ const reachedFrom = async (folder, markups, bausteine) => {
   return reached;
 };
 
-const startOnlyBausteineOf = async (folder) => {
+/** The folders of the Bausteine that only the start page reaches: they go when it is replaced. */
+export const startOnlyBausteineOf = async (folder) => {
   const bausteine = bausteineIn(folder, basename(folder));
   const pages = (await readdir(join(folder, dirname(START_DIR)))).filter((id) => id !== START_PAGE_ID);
   const others = (await Promise.all(pages.map((id) => filesUnder(folder, join(dirname(START_DIR), id))))).flat();

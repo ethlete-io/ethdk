@@ -9,6 +9,7 @@ import { restoreUnfinishedSwap } from './extract.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { PRODUCTS } from './fixtures/split-page.mjs';
 import { settledAtOf } from './page.mjs';
+import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 
 const CASES = [
   { ...PRODUCTS[0], element: 'regal', component: 'angebot' },
@@ -125,3 +126,58 @@ for (const product of CASES) {
     await assertNew(made, product);
   });
 }
+
+for (const { name, split, element, component } of CASES)
+  test(`${name}: a replaced folder that gets new files loses only its old ones, also when Studio stops at any write`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-replace-same-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const [own, gone] = [`elements/${element}`, `components/${component}`];
+    const next = {
+      [`${own}/${element}.html`]: '<p>Neu</p>',
+      [`${own}/teil/neu.css`]: 'p { color: red; }',
+      'pages/start/page.html': '<main>Neu</main>',
+    };
+    const previous = 'pages/start/previous';
+    const treeOf = async (folder) => {
+      const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+      const paths = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+
+      return Object.fromEntries(
+        await Promise.all(
+          paths.sort().map(async (path) => [path.slice(folder.length + 1), await readFile(path, 'utf8')]),
+        ),
+      );
+    };
+    const replacedWith = async (id, failAt) => {
+      const folder = join(root, id);
+      const old = { ...split, [`${own}/foto.txt`]: 'alt', [`${own}/teil/alt.css`]: 'alt' };
+      for (const [path, text] of Object.entries(old)) {
+        await mkdir(dirname(join(folder, path)), { recursive: true });
+        await writeFile(join(folder, path), text);
+      }
+      let writes = 0;
+      const restore = useTextWriter((path, text) => {
+        if (++writes === failAt) throw new Error('Strom weg');
+
+        return writeFile(path, text);
+      });
+      await replaceFiles(folder, { next, remove: [own, gone], previous }).catch(() => undefined);
+      restore();
+      if (failAt === 1) assert.deepEqual(await treeOf(folder), old);
+      else await finishReplaceFiles(folder);
+
+      return { writes, tree: await treeOf(folder) };
+    };
+
+    const { writes, tree } = await replacedWith('whole', 0);
+    for (const [path, text] of Object.entries(next)) assert.equal(tree[path], text, path);
+    for (const path of [`${own}/foto.txt`, `${own}/teil/alt.css`, `${gone}/${component}.html`]) {
+      assert.equal(tree[path], undefined, path);
+      assert.ok(tree[`${previous}/${path}`], `${path} is kept`);
+    }
+    assert.equal(tree[`${previous}/${own}/${element}.html`], split[`${own}/${element}.html`]);
+    assert.ok(writes > 3);
+    for (let failAt = 2; failAt <= writes; failAt++)
+      assert.deepEqual((await replacedWith(`stopped-${failAt}`, failAt)).tree, tree, `stopped at write ${failAt}`);
+    await replacedWith('before', 1);
+  });
