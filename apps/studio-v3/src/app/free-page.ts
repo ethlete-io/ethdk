@@ -48,7 +48,7 @@ export type FreePageViewport = { width: number; height: number };
 const SKIPPED = String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*(?:\\[\s\S]|[^)'"\s\\])*\s*\)`;
 const NUMBER = String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?`;
 const MEDIA_PRELUDE = String.raw`@media[^{;]*`;
-const SELECTOR_PRELUDE = String.raw`(?!\s*@)(?:${SKIPPED}|(?!url\()[^{};"'])*\{`;
+const SELECTOR_PRELUDE = String.raw`(?!\s*@)(?:${SKIPPED}|\\[\s\S]|(?!url\()[^{};"'\\])*\{`;
 
 const ESCAPED_IDENT = String.raw`(?:[\w-]|\\(?:[0-9a-f]{1,6}[ \t\n\r\f]?|[^0-9a-f\n\r\f]))+`;
 
@@ -105,7 +105,10 @@ type FreePageCssOptions = {
 
 type CssContext = FreePageCssOptions & { mediaFontPx: number };
 
-const stringEndOf = (text: string, open: number) => {
+const LITERAL_START = /["'\\]/u;
+
+const literalEndOf = (text: string, open: number) => {
+  if (text[open] === '\\') return open + 1;
   const quote = text[open];
   let at = open + 1;
   while (at < text.length && text[at] !== quote) at += text[at] === '\\' ? 2 : 1;
@@ -117,8 +120,8 @@ const withoutCommentsOf = (css: string) => {
   let out = '';
   let from = 0;
   for (let at = 0; at < css.length; at++) {
-    const char = css[at];
-    if (char === '"' || char === "'") at = stringEndOf(css, at);
+    const char = css[at] as string;
+    if (LITERAL_START.test(char)) at = literalEndOf(css, at);
     else if (char === '/' && css[at + 1] === '*') {
       const end = css.indexOf('*/', at + 2);
       out += css.slice(from, at);
@@ -135,7 +138,7 @@ const topLevelIndexes = (text: string, at: (char: string, index: number) => bool
   let depth = 0;
   for (let index = 0; index < text.length; index++) {
     const char = text[index] as string;
-    if (char === '"' || char === "'") index = stringEndOf(text, index);
+    if (LITERAL_START.test(char)) index = literalEndOf(text, index);
     else if (char === '(' || char === '[') depth++;
     else if (char === ')' || char === ']') depth--;
     else if (depth === 0 && at(char, index)) found.push(index);
@@ -166,7 +169,7 @@ const compoundEndOf = (selector: string, from: number) => {
   let depth = 0;
   for (let at = from; at < selector.length; at++) {
     const char = selector[at] as string;
-    if (char === '"' || char === "'") at = stringEndOf(selector, at);
+    if (LITERAL_START.test(char)) at = literalEndOf(selector, at);
     else if (char === '(' || char === '[') depth++;
     else if (char === ')' || char === ']') {
       if (!depth) return at;
@@ -290,8 +293,8 @@ const ungroupedOf = (query: string): string => {
   if (!text.startsWith('(') || !CONDITION_GROUP.test(text)) return text;
   let depth = 0;
   for (let at = 0; at < text.length; at++) {
-    const char = text[at];
-    if (char === '"' || char === "'") at = stringEndOf(text, at);
+    const char = text[at] as string;
+    if (LITERAL_START.test(char)) at = literalEndOf(text, at);
     else if (char === '(') depth++;
     else if (char === ')' && !--depth) return at === text.length - 1 ? ungroupedOf(text.slice(1, -1)) : text;
   }
@@ -413,8 +416,8 @@ const devicesHoldingOf = (params: string, options: CssContext): string[] | null 
 const closingBraceOf = (source: string, open: number) => {
   let depth = 0;
   for (let at = open; at < source.length; at++) {
-    const char = source[at];
-    if (char === '"' || char === "'") at = stringEndOf(source, at);
+    const char = source[at] as string;
+    if (LITERAL_START.test(char)) at = literalEndOf(source, at);
     else if (char === '{') depth++;
     else if (char === '}' && !--depth) return at;
   }
@@ -432,7 +435,7 @@ const nestedMediaOf = (body: string, options: CssContext): string => {
   let from = 0;
   for (let at = 0; at < body.length; at++) {
     const char = body[at] as string;
-    if (char === '"' || char === "'") at = stringEndOf(body, at);
+    if (LITERAL_START.test(char)) at = literalEndOf(body, at);
     else if (char === '{') {
       const found = NESTED_MEDIA.exec(body.slice(from, at));
       const media = found ? mediaRuleOf((found[2] ?? '').trim(), options) : null;
@@ -459,7 +462,7 @@ const scopedRulesOf = (source: string, options: CssContext): string => {
   const kinds: ('rules' | 'block')[] = [];
   for (let at = 0; at < source.length; at++) {
     const char = source[at] as string;
-    if (char === '"' || char === "'") at = stringEndOf(source, at);
+    if (LITERAL_START.test(char)) at = literalEndOf(source, at);
     else if (char === ';' && !kinds.includes('block')) {
       const statement = source.slice(from, at).trim();
       if (statement && (REMOTE_IMPORT.test(statement) || !/^@(?:import|charset|namespace)\b/iu.test(statement))) {

@@ -74,6 +74,29 @@ test('designTailwindCssOf keeps an arbitrary viewport utility selector as author
   assert.doesNotMatch(css, /\.h-\\\[calc/u);
 });
 
+test('designTailwindCssOf reads an escaped quote in a class name as a part of the name, not as the start of a string', () => {
+  const css = designTailwindCssOf(`@layer utilities {
+  .before\\:content-\\[\\'\\'\\] {
+    &::before {
+      --tw-content: '';
+      content: var(--tw-content);
+    }
+  }
+  .after\\:content-\\[\\'x\\] {
+    height: 50vh;
+  }
+  .flex {
+    display: flex;
+  }
+}`);
+
+  assert.match(css, /\[data-design-host\] \.before\\:content-\\\[\\'\\'\\\] \{/u);
+  assert.match(css, /content: var\(--tw-content\)/u);
+  assert.match(css, /height: calc\(50 \* var\(--studio-vh\)\)/u);
+  assert.match(css, /\[data-design-host\] \.flex \{\s*display: flex/u);
+  assert.equal(css.split('{').length, css.split('}').length);
+});
+
 test('designTailwindCssOf defines the frame width variable where the design host can read it', () => {
   const css = designTailwindCssOf('@layer utilities { .w-screen { width: 100vw; } }');
 
