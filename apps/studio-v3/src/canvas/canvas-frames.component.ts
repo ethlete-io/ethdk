@@ -35,6 +35,7 @@ import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
+import { FramePartStateDirective } from './frame-part-state';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { FrameSectionsRead } from './free-page-frame';
@@ -106,6 +107,7 @@ const freeSectionsEntryOf = (
           [style.--studio-vh.px]="designVhOf(frame.device)"
           [style.--studio-vw.px]="designVwOf(frame.device)"
           [attr.data-operating]="frame.id === inputMode().operating || null"
+          [etFramePartState]="frame.state ?? null"
           class="@container absolute box-content overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
         >
@@ -222,6 +224,7 @@ const freeSectionsEntryOf = (
   imports: [
     DesignComponentSiteComponent,
     DirectionSiteComponent,
+    FramePartStateDirective,
     FrameScopeDirective,
     FrameViewportDirective,
     FreePageSiteComponent,

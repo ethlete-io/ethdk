@@ -7,6 +7,7 @@ test('hover cells get :hover and focus cells :focus, the other cells nothing', a
   const forced = [];
   const nodes = { '[data-cell$=":hover"] [et-button]': [11, 12], '[data-cell$=":focus"] [et-button]': [21] };
   const debuggerOf = {
+    on: () => undefined,
     isAttached: () => false,
     attach: () => undefined,
     sendCommand: async (method, params) => {
@@ -29,6 +30,7 @@ const chromiumLikeDebugger = () => {
   const state = { attached: false, document: 0, forced: new Map(), disabled: 0 };
   const cells = { '[data-cell$=":hover"] [et-button]': 2, '[data-cell$=":focus"] [et-button]': 1 };
   const debuggerOf = {
+    on: () => undefined,
     state,
     isAttached: () => state.attached,
     attach: () => void (state.attached = true),
@@ -143,3 +145,51 @@ test('a reload onto an error page detaches the debugger, a failed subframe load 
   assert.equal(debuggerOf.state.attached, false);
   assert.equal(debuggerOf.state.forced.size, 0);
 });
+
+test(
+  'a canvas that never answers blocks neither the shell nor a newer pass nor the release',
+  { timeout: 5_000 },
+  async () => {
+    const forced = [];
+    const state = { attached: false, hung: true };
+    const debuggerOf = Object.assign(new EventEmitter(), {
+      isAttached: () => state.attached,
+      attach: () => void (state.attached = true),
+      detach: () => {
+        state.attached = false;
+        debuggerOf.emit('detach', {}, 'target closed');
+      },
+      sendCommand: async (method, params, sessionId = 'shell') => {
+        if (method === 'Target.setAutoAttach' && !debuggerOf.known) {
+          debuggerOf.known = true;
+          debuggerOf.emit('message', {}, 'Target.attachedToTarget', { sessionId: 'canvas' });
+        }
+        if (sessionId === 'canvas' && state.hung) return new Promise(() => undefined);
+        if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
+        if (method === 'DOM.querySelectorAll') return { nodeIds: params.selector.includes('hover') ? [7] : [] };
+        if (method === 'CSS.forcePseudoState') forced.push(sessionId);
+
+        return {};
+      },
+    });
+    const hung = forceBoardStates(debuggerOf);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(forced, ['shell']);
+    const newer = forceBoardStates(debuggerOf);
+    await hung;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    debuggerOf.emit('message', {}, 'Target.detachedFromTarget', { sessionId: 'canvas' });
+    await newer;
+    state.hung = false;
+    debuggerOf.emit('message', {}, 'Target.attachedToTarget', { sessionId: 'reloaded' });
+    await forceBoardStates(debuggerOf);
+    assert.deepEqual(forced, ['shell', 'shell', 'shell', 'reloaded']);
+    state.hung = true;
+    debuggerOf.emit('message', {}, 'Target.attachedToTarget', { sessionId: 'canvas' });
+    const last = forceBoardStates(debuggerOf);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await releaseBoardStates(debuggerOf);
+    await last;
+    assert.equal(state.attached, false);
+  },
+);

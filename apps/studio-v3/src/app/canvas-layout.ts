@@ -43,6 +43,9 @@ export type CanvasRound = {
 /** The component a frame shows alone, without the page around it. */
 export type FrameComponent = { id: string; name: string };
 
+/** The state a frame shows its part in; a frame without one shows it at rest. */
+export type PartState = 'hover' | 'focus' | 'disabled';
+
 export type CanvasFrame = {
   id: string;
   selectId: string;
@@ -69,6 +72,7 @@ export type CanvasFrame = {
   round: number | null;
   adoptedRound: number | null;
   device: FrameDevice | null;
+  state?: PartState;
   x: number;
   y: number;
   w: number;
