@@ -135,7 +135,6 @@ const productOf = async (dir, { id, pages }) => {
 
 const studioOf = async (t, one) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-further-flow-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const { project, product } = await productOf(dir, one);
   const script = join(dir, 'script.json');
   const bin = join(dir, 'bin');
@@ -151,6 +150,7 @@ const studioOf = async (t, one) => {
   });
   t.after(() => (process.env = previous));
   const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page
