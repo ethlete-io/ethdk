@@ -139,7 +139,7 @@ test('a split-page data usage opens its page from the data board', { timeout: 24
     {
       id: 'list',
       name: 'list',
-      html: '<main><h1>Titelliste</h1><studio-repeat set="titles"><p><studio-field name="title"></studio-field></p></studio-repeat></main>',
+      html: '<main><h1>Titelliste</h1>@for (one of titles(); track one.title) {<p>{{ one.title }}</p>}</main>',
       css: '',
     },
   ]);

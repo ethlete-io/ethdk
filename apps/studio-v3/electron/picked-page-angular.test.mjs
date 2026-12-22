@@ -24,7 +24,7 @@ const SPLIT_PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.
 const DEVICES = ['desktop', 'phone'];
 
 const LIST_HTML = `<header data-section="kopf" class="kopf"><h1>Start</h1></header>
-<section data-section="reihe" class="reihe"><studio-repeat set="genres" class="chips"><p class="chip px-4"><studio-field name="genre"></studio-field></p></studio-repeat></section>
+<section data-section="reihe" class="reihe"><div class="chips">@for (one of genres(); track one.genre) {<p class="chip px-4" [attr.data-row]="one.genre">{{ one.genre }}</p>}</div></section>
 `;
 const LIST_CSS = `.kopf { padding: 24px; } .chips { display: flex; flex-wrap: wrap; gap: 12px; padding: 24px; } .chip { border: 1px solid currentColor; }
 @media (max-width: 600px) { .kopf { padding: 8px; } }`;

@@ -834,7 +834,7 @@ test(
       );
     }
     const repeat = (set) =>
-      `<studio-repeat set="${set}" by="titel" class="titel-liste"><p class="titel-zeile"><studio-field name="titel" /></p></studio-repeat></section>`;
+      `<div class="titel-liste">@for (one of ${set}(); track one.titel) {<p class="titel-zeile" [attr.data-row]="one.titel">{{ one.titel }}</p>}</div></section>`;
     const threeTitles = ['Erster Titel', 'Zweiter Titel', 'Dritter Titel'];
     await page.evaluate((titles) => {
       const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
@@ -851,7 +851,7 @@ test(
       const frameId = `r2:variante-c:${device}`;
       await waitFor(
         async () => (await root.locator(`${host(frameId)} [data-row]`).count()) === 3,
-        `a studio-repeat renders its three rows on the Angular path in the ${device} frame`,
+        `a loop renders its three rows on the Angular path in the ${device} frame`,
         30_000,
       );
       assert.equal(
@@ -900,7 +900,13 @@ test(
     const menuShot = process.env['STUDIO_V3_MENU_REPEAT_SHOT'];
     if (menuShot) await shotOf(menuShot, c2, 'r2:variante-c:phone');
     await writeFile(partsFile, partsBefore);
-    await writeFile(html2, parseable.replace('</section>', repeat('gibts-nicht')));
+    await writeFile(
+      html2,
+      parseable.replace(
+        '</section>',
+        '<studio-repeat set="gibts-nicht"><p><studio-field name="titel" /></p></studio-repeat></section>',
+      ),
+    );
     await waitFor(
       async () => /Datensatz "gibts-nicht"/u.test(await root.locator(`[data-design-error="${c2}"]`).textContent()),
       'a repeat over a missing set is refused in its frame',

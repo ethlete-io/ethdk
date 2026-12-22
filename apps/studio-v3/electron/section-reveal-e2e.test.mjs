@@ -9,7 +9,7 @@ const furtherPage = (name, section, set) => ({
   'pages/team/page.json': JSON.stringify({ free: true, split: true, name }),
   'pages/team/content.html': `<section class="leute" data-section="leute" data-name="Leute"><h1>${name}</h1></section>
 <section class="mitte" data-section="mitte" data-name="Mitte"><h2>Dazwischen</h2></section>
-<section class="ziel" data-section="ziel" data-name="${section}"><h2>${section}</h2><studio-repeat set="${set}"><p><studio-field name="titel"></studio-field></p></studio-repeat></section>
+<section class="ziel" data-section="ziel" data-name="${section}"><h2>${section}</h2>@for (one of ${set}(); track one.titel) {<p>{{ one.titel }}</p>}</section>
 <section class="ende" data-section="ende" data-name="Ende"><h2>Bis bald</h2></section>`,
   'pages/team/content.css':
     '.leute, .mitte, .ziel, .ende { box-sizing: border-box; padding: 32px; } .leute, .mitte { height: 900px; } .ziel { min-height: 400px; background: rgb(214, 236, 255); } .ende { height: 900px; }',
