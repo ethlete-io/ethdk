@@ -119,13 +119,21 @@ const extract = (staging) => {
   writeFileSync(path, html.slice(0, last) + html.slice(end));
 };
 
+/** With `FAKE_AGENT_NAMES_GATE` the names wait until that file exists. */
+const replyNames = () => {
+  const gate = process.env.FAKE_AGENT_NAMES_GATE;
+  if (gate && !existsSync(gate)) return setTimeout(replyNames, 50);
+
+  return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
+};
+
 const turn = (text) => {
   if (text.includes(EXTRACT_MARKER)) {
     extract(process.cwd());
 
     return reply('Bausteine angelegt.');
   }
-  if (text.includes(NAMES_MARKER)) return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
+  if (text.includes(NAMES_MARKER)) return replyNames();
   if (text.includes(EXTRACT_REPAIR)) return reply('Nichts zu korrigieren.');
   const root = join(process.env.FAKE_AGENT_PROJECT, '.ethlete', 'design');
   if (text.includes(KICKOFF)) return reply('Was möchtest du gestalten?');
