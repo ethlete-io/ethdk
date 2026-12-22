@@ -102,7 +102,6 @@ test('a trigger part without a link or with studio markup inside stays as writte
   for (const markup of [
     '<studio-part ref="m">Mehr</studio-part>',
     '<studio-part ref="n"><studio-media kind="video" label="V"></studio-media>Menü<a href="/a">A</a></studio-part>',
-    '<studio-part ref="n">Menü<studio-repeat count="2"><a href="/a">A</a></studio-repeat></studio-part>',
     '<studio-part ref="m">Mehr<a href="/a" studio-role="track">A</a></studio-part>',
     '<studio-part ref="m">Mehr<a href="/a">{{ x }}</a></studio-part>',
   ]) {

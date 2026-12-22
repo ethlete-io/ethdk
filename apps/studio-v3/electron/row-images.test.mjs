@@ -30,7 +30,7 @@ const TITLES = {
   ],
 };
 const ROW =
-  '<ul class="row"><studio-repeat set="neu" class="cards"><li class="card"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3" label="Poster des Titels" class="poster"></studio-media><h3><studio-field name="titel"></studio-field></h3></li></studio-repeat></ul>';
+  '<ul class="row">@for (one of neu(); track one.titel) {<li class="card"><studio-media kind="image" [asset]="one.poster" purpose="Poster" aspect="2:3" label="Poster des Titels" class="poster"></studio-media><h3>{{ one.titel }}</h3></li>}</ul>';
 
 const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 
@@ -43,7 +43,7 @@ const splitProduct = (name, data = TITLES) => {
   return folder;
 };
 
-test('an image inside a repeat takes its asset id from the row, so every row shows its own picture', () => {
+test('an image inside a loop takes its asset id from the row, so every row shows its own picture', () => {
   const tree = withDataRowsOf(freePageTreeOf(ROW), { neu: TITLES.rows });
 
   assert.deepEqual(
@@ -61,7 +61,6 @@ test('an image inside a repeat takes its asset id from the row, so every row sho
     media.map((node) => node.asset ?? null),
     ['poster-kleine-riesen', 'poster-sturmflut-1962', null],
   );
-  assert.ok(media.every((node) => !('field' in node)));
 });
 
 test('a row image is refused outside a repeat, next to an asset, on a video or with a bad field name', () => {
@@ -161,7 +160,7 @@ test('the agent prompt asks for a row image by field for titles, posters and cov
 
 test('title art keeps its whole picture with fit="contain", other fits are refused', () => {
   const art =
-    '<studio-repeat set="neu"><studio-media kind="image" field="titelart" fit="contain" purpose="Titel-Art" aspect="3:1" label="Titel-Art"></studio-media><studio-field name="titel"></studio-field></studio-repeat>';
+    '@for (one of neu(); track $index) {<studio-media kind="image" [asset]="one.titelart" fit="contain" purpose="Titel-Art" aspect="3:1" label="Titel-Art"></studio-media>{{ one.titel }}}';
   const tree = withDataRowsOf(freePageTreeOf(art), { neu: [{ titelart: 'titelart-kleine-riesen' }] });
 
   assert.deepEqual(freeImagesOf(tree), [

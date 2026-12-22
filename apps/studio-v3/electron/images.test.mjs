@@ -179,7 +179,7 @@ test('replacing a png with a jpeg keeps the png until the new record stands, and
 test('layout rounds and section alternatives of rows bring their real images, an image a page already lists stays there', async () => {
   const { roundImagesOf } = await import('./images.mjs');
   const repeat = (media) =>
-    `<studio-repeat set="neu"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3" label="Poster" class="${media}"></studio-media><h3><studio-field name="titel"></studio-field></h3></studio-repeat>`;
+    `@for (one of neu(); track one.titel) {<studio-media kind="image" [asset]="one.poster" purpose="Poster" aspect="2:3" label="Poster" class="${media}"></studio-media><h3>{{ one.titel }}</h3>}`;
   const record = { 'poster-a': { file: 'images/poster-a.webp' }, 'poster-b': { file: 'images/poster-b.webp' } };
   const data = {
     neu: [
