@@ -72,6 +72,9 @@ import {
   anchorYOf,
   zoomToFitHeight,
   draftAtOf,
+  boardScrollOf,
+  boardViewOf,
+  PartSize,
   draftHeldBy,
   layoutGeometryKey,
   revealShiftOf,
@@ -163,7 +166,7 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
     <div
       #viewport
       [class.cursor-grabbing]="dragging()"
-      [class.cursor-crosshair]="tool() === 'comment'"
+      [class.cursor-crosshair]="activeTool() === 'comment'"
       (pointerdown)="startPan($event)"
       (pointermove)="pan($event)"
       (pointerup)="endPan($event)"
@@ -182,6 +185,14 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
           tabindex="-1"
         ></iframe>
       }
+      <div
+        [style.transform]="chromeTransform()"
+        (pointerdown)="$event.stopPropagation()"
+        class="pointer-events-none absolute top-0 left-0 w-full origin-top-left"
+        data-canvas-chrome
+      >
+        <ng-content />
+      </div>
       <div class="pointer-events-none absolute inset-0">
         @for (row of rowsOnScreen(); track row.id) {
           <div
@@ -356,18 +367,20 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
       >
         <i etIcon="studio-cursor"></i>
       </button>
-      <button
-        [pressed]="tool() === 'comment'"
-        (click)="tool.set('comment')"
-        et-button
-        type="button"
-        size="sm"
-        variant="transparent"
-        color="surface"
-        aria-label="Kommentar (C)"
-      >
-        <i etIcon="studio-comment"></i>
-      </button>
+      @if (!onBoard()) {
+        <button
+          [pressed]="tool() === 'comment'"
+          (click)="tool.set('comment')"
+          et-button
+          type="button"
+          size="sm"
+          variant="transparent"
+          color="surface"
+          aria-label="Kommentar (C)"
+        >
+          <i etIcon="studio-comment"></i>
+        </button>
+      }
       @if (selection()?.variant) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
         <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
@@ -501,6 +514,8 @@ export class CanvasComponent {
   public sectionDrop = output();
   public sectionReplace = output();
   public heights = output<PageHeights>();
+  public partSizes = output<{ scope: string; sizes: Record<string, PartSize | null> }>();
+  public filesChange = output();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
@@ -547,6 +562,10 @@ export class CanvasComponent {
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
   public layout = computed(() => this.layoutAt()(this.scale()));
+
+  protected onBoard = computed(() => !!this.layout().board);
+  protected activeTool = computed(() => (this.onBoard() ? 'move' : this.tool()));
+  protected chromeTransform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
 
   private operated = computed(() => {
     const id = this.operating();
@@ -749,11 +768,15 @@ export class CanvasComponent {
         listeners: {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
-          designChanged: (paths) => this.readmitChangedFrames(paths),
+          designChanged: (paths) => {
+            this.readmitChangedFrames(paths);
+            this.filesChange.emit();
+          },
           measure: (measure, scope) => {
             this.lastMeasure.update((current) => pageMeasureWith(current, { scope, measure }));
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, measure.sections);
             if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
+            if (Object.keys(measure.partSizes).length) this.partSizes.emit({ scope, sizes: measure.partSizes });
             if (measure.heights) this.heights.emit({ scope, heights: measure.heights });
           },
         },
@@ -767,7 +790,7 @@ export class CanvasComponent {
 
     effect(() => {
       const operating = this.operated();
-      const cursor = this.dragging() ? 'grabbing' : this.tool() === 'comment' ? 'crosshair' : 'default';
+      const cursor = this.dragging() ? 'grabbing' : this.activeTool() === 'comment' ? 'crosshair' : 'default';
       this.bridge()?.setInputMode({ operating, cursor });
       const frame = this.canvasFrame()?.nativeElement;
       if (!operating && frame && frame.ownerDocument.activeElement === frame) frame.blur();
@@ -813,6 +836,14 @@ export class CanvasComponent {
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     const width = layoutAt(1).bounds.width;
+    if (layoutAt(1).board) {
+      const view = boardViewOf(layoutAt(1), { width: element.clientWidth, min: MIN_SCALE });
+      this.scale.set(view.scale);
+      this.tx.set(view.tx);
+      this.ty.set(view.ty);
+
+      return;
+    }
     if (!layoutAt(1).frames.length || !element.clientWidth) {
       this.scale.set(1);
       this.tx.set(element.clientWidth / 2);
@@ -857,7 +888,7 @@ export class CanvasComponent {
   }
 
   protected operateAt(event: MouseEvent) {
-    if (this.tool() !== 'move') return;
+    if (this.activeTool() !== 'move') return;
 
     const hit = this.canvasHitOf(event);
     if (hit && !hit.frame.inWork) this.operating.set(hit.frame.id);
@@ -949,7 +980,7 @@ export class CanvasComponent {
   }
 
   protected chooseFrame(frame: CanvasFrame, event?: MouseEvent) {
-    if (this.tool() === 'comment' || frame.inWork) return;
+    if (this.activeTool() === 'comment' || frame.inWork) return;
 
     const changeMode = this.changeMode();
     const bridge = this.bridge();
@@ -971,6 +1002,15 @@ export class CanvasComponent {
   protected zoomWheel(event: WheelEvent) {
     event.preventDefault();
     const rect = this.viewport().nativeElement.getBoundingClientRect();
+    if (this.onBoard() && !event.ctrlKey) {
+      const { width, height } = this.layout().bounds;
+      const scale = this.scale();
+      this.viewMoved = true;
+      this.tx.update((tx) => boardScrollOf(tx, { delta: event.deltaX, length: width * scale, room: rect.width }));
+      this.ty.update((ty) => boardScrollOf(ty, { delta: event.deltaY, length: height * scale, room: rect.height }));
+
+      return;
+    }
     const outcome = wheelOutcomeOf(this.layout(), {
       point: {
         x: (event.clientX - rect.left - this.tx()) / this.scale(),
@@ -1032,7 +1072,7 @@ export class CanvasComponent {
     if (!wasClick || event.type === 'pointercancel') return;
 
     this.operating.set(null);
-    if (this.tool() === 'comment') {
+    if (this.activeTool() === 'comment') {
       this.openComment(event);
     } else if (event.target === this.viewport().nativeElement) {
       const hit = this.canvasHitOf(event);

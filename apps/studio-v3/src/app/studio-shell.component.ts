@@ -1,4 +1,13 @@
-import { Component, computed, effect, signal, untracked, viewChild, ViewEncapsulation } from '@angular/core';
+import {
+  linkedSignal,
+  Component,
+  computed,
+  effect,
+  signal,
+  untracked,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
 import {
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
@@ -28,6 +37,12 @@ import {
 } from './new-product-form';
 import {
   adoptTargetOf,
+  askedAgainOf,
+  BoardCell,
+  boardFramesOf,
+  boardLayoutOf,
+  NO_PLACES,
+  PartSize,
   roundRowIdOf,
   CanvasOption,
   CanvasRound,
@@ -111,6 +126,8 @@ const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>
   logo: { adopted: 'Logo', option: 'Logo' },
   startseite: { adopted: 'Startseite', option: 'Startseite' },
 };
+
+const BOARD_SCOPE = 'board:';
 
 const sectionNameOf = (chat: Chat | null, id: string | null) => {
   const page = chat?.page;
@@ -577,7 +594,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
           }
         </div>
         <div class="relative flex min-h-0 flex-1">
-          @if (board(); as shown) {
+          @if (!onCanvasBoard() && board(); as shown) {
             <et-part-board
               [entries]="boardEntries()"
               [view]="shown.view"
@@ -603,23 +620,23 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [(tool)]="tool"
             [(expanded)]="expanded"
             [layoutAt]="layoutAt()"
-            [step]="step()"
+            [step]="boardScope() ?? step()"
             [fitKey]="fitKey()"
             [focusRow]="focusRow()"
             [newRound]="newRound()"
             [reveal]="reveal()"
-            [viewTarget]="viewTarget()"
+            [viewTarget]="onCanvasBoard() ? null : viewTarget()"
             [savedView]="savedView()"
             [selection]="selection()"
-            [pins]="openComments()"
+            [pins]="onCanvasBoard() ? [] : openComments()"
             [parts]="current.parts"
             [images]="current.imageUrls"
             [assetUrls]="current.assetUrls"
             [designImageUrls]="current.designImageUrls"
             [dataSets]="current.dataSets"
             [busy]="current.busy"
-            [changeMode]="changeMode()"
-            [sectionTools]="sectionTools()"
+            [changeMode]="changeMode() && !onCanvasBoard()"
+            [sectionTools]="onCanvasBoard() ? null : sectionTools()"
             (viewChange)="rememberZoom($event)"
             (choose)="choose($event)"
             (pickSection)="pickSection($event)"
@@ -631,8 +648,26 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             (commentDelete)="bridge.deleteComment(current, $event)"
             (adopt)="adopt(current)"
             (heights)="measured($event)"
+            (partSizes)="partsMeasured($event)"
+            (filesChange)="askPartsAgain()"
             (renderedSections)="rendered($event)"
-          />
+          >
+            @if (onCanvasBoard()) {
+              <et-part-board
+                [entries]="boardEntries()"
+                [selected]="board()?.id ?? null"
+                [liveSizes]="liveSizes()"
+                [parts]="current.parts"
+                [icons]="boardIcons()"
+                [brand]="current.adopted?.sample?.brand ?? ''"
+                [themeStyle]="boardStyle()"
+                [headingFont]="boardHeading().fontFamily"
+                [headingWeight]="boardHeading().fontWeight"
+                (places)="boardPlaces.set($event)"
+                (jump)="jumpToUse($event)"
+              />
+            }
+          </et-canvas>
         </div>
       }
     </section>
@@ -1034,7 +1069,63 @@ export class StudioShellComponent {
   private heights = computed(() =>
     heightsOfPage(this.measuredHeights(), canvasScopeOf(this.viewTarget(), this.step())),
   );
-  protected layoutAt = computed(() => {
+  private boardCells = computed((): BoardCell[] => {
+    const chat = this.chat();
+    const adopted = chat?.adopted;
+    if (!chat || !adopted || this.board()?.view !== 'teile') return [];
+    const shownId = chat.pageId ?? START_PAGE_ID;
+    const pages = [
+      ...(chat.page ? [{ id: shownId, page: chat.page }] : []),
+      ...chat.pages.flatMap(({ id, page }) => (page && id !== shownId ? [{ id, page }] : [])),
+    ].filter(({ page }) => page.split);
+    const site = { ...adoptedSiteOf(chat, adopted), logo: chat.logoSvgs['adopted'] ?? null };
+
+    return this.boardEntries().flatMap((entry) => {
+      const used = new Set(entry.pages.flatMap(({ sections }) => sections.map(({ pageId }) => pageId)));
+      const usedOn = pages.filter(({ id }) => used.has(id));
+      const newest = chat.partRounds.filter((round) => round.partId === entry.id).at(-1);
+
+      return entry.appearances.map(({ id, label, appearance, proposed }) => {
+        const alternative = proposed ? newest?.alternatives.find((candidate) => candidate.id === id) : null;
+        const parts = chat.parts.map((part) => (part.id === entry.id ? { ...part, appearance } : part));
+
+        return {
+          key: `${entry.id}:${id}`,
+          partId: entry.id,
+          round: proposed ? (newest?.number ?? null) : null,
+          options: usedOn.map(({ page }) => ({
+            id,
+            name: label,
+            recommended: false,
+            inWork: alternative?.inWork,
+            drawing: alternative?.drawing,
+            ...site,
+            page,
+            parts,
+          })),
+        };
+      });
+    });
+  });
+  protected onCanvasBoard = computed(() => this.boardCells().some(({ options }) => options.length > 0));
+  protected boardScope = computed(() => (this.onCanvasBoard() ? `${BOARD_SCOPE}${this.chat()?.key}` : null));
+  private partSizes = linkedSignal<string | null, Record<string, PartSize | null>>({
+    source: this.boardScope,
+    computation: () => ({}),
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  protected boardPlaces = signal(NO_PLACES, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  private boardFrames = computed(() =>
+    boardFramesOf(this.boardCells(), { places: this.boardPlaces(), partSizes: this.partSizes() }),
+  );
+  protected liveSizes = computed(
+    () =>
+      Object.fromEntries(
+        Object.entries(this.boardFrames()).map(([key, { w, h }]) => [key, { width: w, height: h }]),
+      ) as Record<string, PartSize>,
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  private pageLayoutAt = computed(() => {
     const current = this.canvasState().current;
     const page = current?.page;
     const alone = this.aloneComponent();
@@ -1096,8 +1187,16 @@ export class StudioShellComponent {
 
     return (zoom: number) => roundsLayoutOf({ ...input, zoom });
   });
+  protected layoutAt = computed(() => {
+    if (!this.onCanvasBoard()) return this.pageLayoutAt();
+    const frames = this.boardFrames();
+    const places = this.boardPlaces();
+
+    return (zoom: number) => boardLayoutOf(frames, { places, zoom });
+  });
   protected fitKey = computed(
     () =>
+      (this.onCanvasBoard() ? `${this.boardScope()}:${this.board()?.id ?? ''}` : null) ??
       `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? ''}`,
   );
   protected savedView = computed(() => {
@@ -1201,7 +1300,7 @@ export class StudioShellComponent {
   );
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
   protected draftsOffCanvas = computed(() =>
-    pinsOffCanvasOf(this.layoutAt()(1), { pins: this.drafts(), parts: this.chat()?.parts ?? [] }),
+    pinsOffCanvasOf(this.pageLayoutAt()(1), { pins: this.drafts(), parts: this.chat()?.parts ?? [] }),
   );
   private restoredProject: string | null = null;
 
@@ -1522,6 +1621,7 @@ export class StudioShellComponent {
       this.sectionPick.set({ key, section: target.section });
       this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
       this.selection.set(null);
+      this.requestReveal({ section: target.section, onlyIfHidden: true }, target.pageId);
 
       return;
     }
@@ -1553,7 +1653,8 @@ export class StudioShellComponent {
     const variant = selection?.variant;
     if (!variant || selection.step !== this.step()) return;
 
-    const step = this.step();
+    const onBoard = this.onCanvasBoard();
+    const step = onBoard ? 'startseite' : this.step();
     const words = STEP_WORDS[step];
     if (!words) return;
 
@@ -1569,7 +1670,7 @@ export class StudioShellComponent {
         text: `${partNameInOf(chat, part)} „${variant.label}“ übernommen.`,
       });
       const usedIn = chat.parts?.find((record) => record.id === part)?.usedBy[0]?.sectionId;
-      if (usedIn) {
+      if (usedIn && !onBoard) {
         this.adoptReveal = { key: chat.key, kind: 'part', targetId: part, number: variant.round, section: usedIn };
       }
       this.selection.set(null);
@@ -1635,7 +1736,7 @@ export class StudioShellComponent {
   protected choose(selection: CanvasSelection | null) {
     this.pendingReveal.set(null);
     this.selection.set(selection && { ...selection, step: this.step() });
-    if (!selection && this.changeMode()) this.sectionPick.set(null);
+    if (!selection && this.changeMode() && !this.onCanvasBoard()) this.sectionPick.set(null);
   }
 
   protected pickSection(section: string) {
@@ -1646,6 +1747,7 @@ export class StudioShellComponent {
     this.replacing.set(null);
     this.sectionPick.set({ key, section });
     this.selection.set(null);
+    this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
   }
 
   protected moveSection(chat: Chat, delta: -1 | 1) {
@@ -1675,7 +1777,16 @@ export class StudioShellComponent {
     if (section && chat.page) this.replacing.set({ key: chat.key, section: section.id });
   }
 
+  protected partsMeasured({ scope, sizes }: { scope: string; sizes: Record<string, PartSize | null> }) {
+    if (scope === this.boardScope()) this.partSizes.update((current) => ({ ...current, ...sizes }));
+  }
+
+  protected askPartsAgain() {
+    this.partSizes.update(askedAgainOf);
+  }
+
   protected measured(heights: PageHeights) {
+    if (heights.scope.startsWith(BOARD_SCOPE)) return;
     this.measuredHeights.update((current) => pageHeightsWith(current, heights));
   }
 

@@ -96,6 +96,8 @@ export type CanvasLayout = {
   frames: CanvasFrame[];
   bounds: { width: number; height: number };
   zoom: number;
+  /** Set on the board: its view starts at the left edge, with `top` at the top, and is not remembered. */
+  board?: { top: number } | null;
 };
 
 export const ROW_LABEL_H = 32;
@@ -422,6 +424,76 @@ export const partFrameOf = ({
 
   return { ...frame, w: width, minH: 0, device };
 };
+
+/** One default cell of the board: the pages that use the part, in the order to try them, and the proposal it shows. */
+export type BoardCell = {
+  key: string;
+  partId: string;
+  round: number | null;
+  options: (CanvasOption & { page: StartPage })[];
+};
+
+/** Where the board's own document has its cells, in its unscaled pixels. */
+export type BoardPlaces = {
+  cells: Readonly<Record<string, { x: number; y: number }>>;
+  width: number;
+  height: number;
+  top: number;
+};
+
+export const NO_PLACES: BoardPlaces = { cells: {}, width: 0, height: 0, top: 0 };
+
+/** The frame of each board cell by its key, from the first page that shows the part; a part no page shows has none. */
+export const boardFramesOf = (
+  cells: readonly BoardCell[],
+  { places, partSizes }: { places: BoardPlaces; partSizes: Readonly<Record<string, PartSize | null>> },
+): Record<string, CanvasFrame> =>
+  Object.fromEntries(
+    cells.flatMap(({ key, partId, round, options }) => {
+      for (const option of options) {
+        const frame = partFrameOf({
+          option,
+          partId,
+          id: `board:${key}:${round ?? 0}:${option.page.component?.file ?? ''}`,
+          selectId: `board:${key}`,
+          round,
+          ...(places.cells[key] ?? { x: 0, y: 0 }),
+          partSizes,
+        });
+        if (frame) return [[key, { ...frame, label: '' }]];
+      }
+
+      return [];
+    }),
+  );
+
+export const boardLayoutOf = (
+  frames: Readonly<Record<string, CanvasFrame>>,
+  { places, zoom }: { places: BoardPlaces; zoom: number },
+): CanvasLayout => ({
+  rows: [],
+  frames: Object.entries(frames).flatMap(([key, frame]) => (places.cells[key] ? [frame] : [])),
+  bounds: { width: places.width, height: places.height },
+  zoom,
+  board: { top: places.top },
+});
+
+/** `current` without the parts found on no device, so an edit of a page asks for them again. */
+export const askedAgainOf = (current: Readonly<Record<string, PartSize | null>>) =>
+  Object.fromEntries(Object.entries(current).filter(([, size]) => size !== null));
+
+/** The view of a board: fitted to its width but never enlarged, its left edge at the left. */
+export const boardViewOf = (layout: CanvasLayout, view: { width: number; min: number }) => {
+  const scale = layout.bounds.width ? Math.max(view.min, Math.min(1, view.width / layout.bounds.width)) : 1;
+
+  return { scale, tx: 0, ty: -(layout.board?.top ?? 0) * scale };
+};
+
+/** `offset` moved by the wheel's `delta`, held so the board's `length` stays in the `room` of the view. */
+export const boardScrollOf = (
+  offset: number,
+  { delta, length, room }: { delta: number; length: number; room: number },
+) => Math.min(0, Math.max(Math.min(0, room - length), offset - delta));
 
 /** `current` with the `measured` frame heights; a height of 0 is a page not drawn yet, so that frame keeps its last height. */
 export const measuredHeightsOf = (
@@ -1160,7 +1232,10 @@ export const draftHeldBy = (
 
 /** A key that changes only when a frame of `layout` appears, goes or moves or resizes. */
 export const layoutGeometryKey = (layout: CanvasLayout) =>
-  layout.frames.map((frame) => `${frame.id}:${frame.x},${frame.y},${frame.w},${frame.h}`).join('|');
+  [
+    ...layout.frames.map((frame) => `${frame.id}:${frame.x},${frame.y},${frame.w},${frame.h}`),
+    ...(layout.board ? [`${layout.board.top},${layout.bounds.width}`] : []),
+  ].join('|');
 
 /** The vertical translation that puts the heading row `rowId` of `layout` at `padding` from the top of the viewport at `scale`, or null when the layout has no such row. */
 export const rowPanOf = (
@@ -1200,7 +1275,7 @@ export const layoutChangeNeedsFit = (
   layout: CanvasLayout,
   { moved = true, ...view }: { moved?: boolean; scale: number; tx: number; ty: number; width: number; height: number },
 ) =>
-  resizeNeedsFit(layout, { moved: true, ...view }) ||
+  (layout.board ? !moved : resizeNeedsFit(layout, { moved: true, ...view })) ||
   (!moved && view.width > 0 && view.height > 0 && layout.bounds.width * view.scale > view.width);
 
 /** Where a comment box sits next to the pin tip at `anchor`, in viewport pixels: right of the pin and below its tip, or left of it and above it where the viewport has no room, and never outside the viewport. */

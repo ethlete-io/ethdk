@@ -8,11 +8,13 @@ import {
   input,
   output,
   signal,
+  viewChild,
   viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
-import { injectRenderer } from '@ethlete/core';
+import { injectRenderer, signalElementDimensions } from '@ethlete/core';
+import { BoardPlaces, PartSize } from './canvas-layout';
 import { cellColumnsOf, naturalCellWidthOf } from './board-cells';
 import {
   aspectRatioOf,
@@ -55,7 +57,7 @@ const STATE_LABELS: Record<BoardState, string> = {
 @Component({
   selector: 'et-part-board',
   template: `
-    <div class="flex flex-col gap-6 overflow-auto p-6" data-part-board>
+    <div #root [style.width]="liveWidth()" class="flex flex-col gap-6 p-6" data-part-board>
       @if (view() === 'teile') {
         <h2 class="m-0 text-xl font-semibold">Teile</h2>
         @for (entry of entries(); track entry.id) {
@@ -86,6 +88,7 @@ const STATE_LABELS: Record<BoardState, string> = {
                         use.pageId === START_PAGE_ID ? SECTION_NODE_VALUE_OF(use.pageId, use.sectionId) : use.sectionId
                       )
                     "
+                    class="pointer-events-auto"
                     et-button
                     type="button"
                     size="xs"
@@ -103,48 +106,57 @@ const STATE_LABELS: Record<BoardState, string> = {
                   @for (state of states(entry); track state) {
                     <div class="flex min-w-0 flex-col gap-2">
                       <span class="text-xs text-et-surface-text-muted">{{ label(state) }}</span>
-                      <div
-                        #cell
-                        [attr.data-cell-part]="entry.id"
-                        [attr.data-cell]="appearance.id + ':' + state"
-                        [style]="themeStyle()"
-                        class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
-                      >
-                        @if (previews().get(entry.id + ':' + appearance.id); as preview) {
-                          <et-free-section
-                            [nodes]="preview.nodes"
-                            [css]="preview.css"
-                            [sectionScope]="preview.scope"
-                            [parts]="preview.parts"
-                            [icons]="icons()"
-                            [brand]="brand()"
-                            [headingFont]="headingFont()"
-                            [headingWeight]="headingWeight()"
-                            [disabled]="state === 'disabled'"
-                            class="w-full"
-                          />
-                        } @else if (entry.kind === 'button') {
-                          <button
-                            [variant]="value(appearance, 'variant')"
-                            [size]="value(appearance, 'size')"
-                            [disabled]="state === 'disabled'"
-                            et-button
-                            type="button"
-                          >
-                            Beispiel
-                          </button>
-                        } @else {
-                          <et-card [variant]="value(appearance, 'variant')" class="w-full">
-                            <span
-                              [style.font-family]="headingFont()"
-                              [style.font-weight]="headingWeight()"
-                              class="text-lg font-semibold"
-                              >Titel</span
+                      @if (state === 'default' && liveSizes()?.[entry.id + ':' + appearance.id]; as size) {
+                        <div
+                          #live
+                          [attr.data-live-cell]="entry.id + ':' + appearance.id"
+                          [style.width.px]="size.width"
+                          [style.height.px]="size.height"
+                        ></div>
+                      } @else {
+                        <div
+                          #cell
+                          [attr.data-cell-part]="entry.id"
+                          [attr.data-cell]="appearance.id + ':' + state"
+                          [style]="themeStyle()"
+                          class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
+                        >
+                          @if (previews().get(entry.id + ':' + appearance.id); as preview) {
+                            <et-free-section
+                              [nodes]="preview.nodes"
+                              [css]="preview.css"
+                              [sectionScope]="preview.scope"
+                              [parts]="preview.parts"
+                              [icons]="icons()"
+                              [brand]="brand()"
+                              [headingFont]="headingFont()"
+                              [headingWeight]="headingWeight()"
+                              [disabled]="state === 'disabled'"
+                              class="w-full"
+                            />
+                          } @else if (entry.kind === 'button') {
+                            <button
+                              [variant]="value(appearance, 'variant')"
+                              [size]="value(appearance, 'size')"
+                              [disabled]="state === 'disabled'"
+                              et-button
+                              type="button"
                             >
-                            <span class="text-sm text-et-surface-text-muted">Beispieltext</span>
-                          </et-card>
-                        }
-                      </div>
+                              Beispiel
+                            </button>
+                          } @else {
+                            <et-card [variant]="value(appearance, 'variant')" class="w-full">
+                              <span
+                                [style.font-family]="headingFont()"
+                                [style.font-weight]="headingWeight()"
+                                class="text-lg font-semibold"
+                                >Titel</span
+                              >
+                              <span class="text-sm text-et-surface-text-muted">Beispieltext</span>
+                            </et-card>
+                          }
+                        </div>
+                      }
                     </div>
                   }
                 </div>
@@ -332,7 +344,9 @@ const STATE_LABELS: Record<BoardState, string> = {
   encapsulation: ViewEncapsulation.None,
   imports: [BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, FreeSectionComponent, INPUT_IMPORTS],
   host: {
-    class: 'block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text',
+    class: 'block min-h-0 flex-1 text-et-surface-text',
+    '[class.overflow-auto]': '!liveSizes()',
+    '[class.bg-et-surface-background]': '!liveSizes()',
   },
 })
 export class PartBoardComponent {
@@ -353,12 +367,18 @@ export class PartBoardComponent {
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
   public principles = input<readonly string[]>([]);
+  /** Set while the board lies over the canvas: the size of each default cell the canvas draws, by `<part>:<appearance>`. */
+  public liveSizes = input<Readonly<Record<string, PartSize>> | null>(null);
+  public places = output<BoardPlaces>();
   public jump = output<string>();
   public principleRemove = output<string>();
   public swap = output<ImageSwap>();
   public rows = output<DataRowsEdit>();
   private cells = viewChildren('cell', { read: ElementRef<HTMLElement> });
+  private liveCells = viewChildren('live', { read: ElementRef<HTMLElement> });
+  private root = viewChild.required<ElementRef<HTMLElement>>('root');
   private items = viewChildren('item', { read: ElementRef<HTMLElement> });
+  private rootSize = signalElementDimensions(this.root);
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
@@ -398,6 +418,14 @@ export class PartBoardComponent {
 
   private cellWidths = signal<Readonly<Record<string, number>>>({});
 
+  protected liveWidth = computed(() => {
+    const sizes = this.liveSizes();
+
+    return sizes
+      ? `max(100%, calc(${Math.max(0, ...Object.values(sizes).map(({ width }) => width))}px + 14.4rem))`
+      : null;
+  });
+
   private draft: { rowIndex: number; key: string; value: string } | null = null;
 
   constructor() {
@@ -405,7 +433,7 @@ export class PartBoardComponent {
       const id = this.selected();
       this.view();
       const items = this.items();
-      if (id)
+      if (id && !this.liveSizes())
         items
           .find(({ nativeElement }) => nativeElement.ariaCurrent === 'true')
           ?.nativeElement.scrollIntoView({ block: 'start' });
@@ -419,6 +447,15 @@ export class PartBoardComponent {
       this.themeStyle();
       this.icons();
       this.cellWidths.set(this.measuredCellWidths(this.cells()));
+    });
+    afterRenderEffect({
+      read: () => {
+        if (!this.liveSizes()) return;
+        this.entries();
+        this.cellWidths();
+        this.rootSize();
+        this.places.emit(this.placesOf(this.selected()));
+      },
     });
     inject(DestroyRef).onDestroy(() => this.bridge.releaseBoardStates());
   }
@@ -467,11 +504,34 @@ export class PartBoardComponent {
   }
 
   protected cellColumns(entry: BoardEntry) {
-    return cellColumnsOf(this.cellWidths()[entry.id] ?? 0);
+    const live = entry.appearances.map(({ id }) => this.liveSizes()?.[`${entry.id}:${id}`]?.width ?? 0);
+
+    return cellColumnsOf(Math.max(this.cellWidths()[entry.id] ?? 0, ...live));
   }
 
   protected value(appearance: BoardAppearance, key: string) {
     return appearance.appearance[key] as never;
+  }
+
+  private placesOf(selected: string | null): BoardPlaces {
+    const root = this.root().nativeElement;
+    const box = root.getBoundingClientRect();
+    const scale = box.width / root.offsetWidth || 1;
+    const placeOf = (element: HTMLElement) => {
+      const { left, top } = element.getBoundingClientRect();
+
+      return { x: Math.round((left - box.left) / scale), y: Math.round((top - box.top) / scale) };
+    };
+    const item = this.items().find(({ nativeElement }) => nativeElement.dataset['boardPart'] === selected);
+
+    return {
+      cells: Object.fromEntries(
+        this.liveCells().map(({ nativeElement }) => [nativeElement.dataset['liveCell'] ?? '', placeOf(nativeElement)]),
+      ),
+      width: root.offsetWidth,
+      height: root.offsetHeight,
+      top: item && selected ? placeOf(item.nativeElement).y : 0,
+    };
   }
 
   private measuredCellWidths(cells: readonly ElementRef<HTMLElement>[]) {
