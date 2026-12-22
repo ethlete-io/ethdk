@@ -3,7 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agentOf } from './agent-process.mjs';
-import { liftSessionOf } from './extract.mjs';
 import { finishedSplitOf } from './split-start-page.mjs';
 
 export const NAMES_TURN_TIMEOUT_MS = 60_000;
@@ -20,6 +19,41 @@ const isAnswer = (value) =>
   Boolean(value) &&
   !Array.isArray(value) &&
   ((value.names && typeof value.names === 'object') || Array.isArray(value.same));
+
+/** A turn-by-turn session over one spawned agent: `spawn(onEvent)` starts it and returns `{ send(text), stop() }`; `send` resolves at the turn's end and rejects on a failed turn, the agent's exit or after `timeoutMs`. */
+export function liftSessionOf(spawn, { timeoutMs }) {
+  let waiting = null;
+  let gone = null;
+  const settle = (error) => {
+    const current = waiting;
+    waiting = null;
+    if (!current) return;
+    clearTimeout(current.timer);
+    if (error) current.reject(new Error(error));
+    else current.resolve();
+  };
+  const agent = spawn((event) => {
+    if (event.type === 'turn-end') settle(event.error ?? null);
+    if (event.type === 'exit') {
+      gone = event.error ?? 'Der Agent wurde beendet.';
+      settle(gone);
+    }
+  });
+
+  return {
+    send: (text) =>
+      new Promise((resolve, reject) => {
+        if (gone) return reject(new Error(gone));
+        const timer = setTimeout(() => settle('keine Antwort in der Zeit'), timeoutMs);
+        waiting = { resolve, reject, timer };
+        agent.send(text);
+      }),
+    stop: () => {
+      settle('abgebrochen');
+      agent.stop();
+    },
+  };
+}
 
 /** The end of the JSON object that opens at `from`, or -1 when it never closes. */
 const objectEndOf = (text, from) => {

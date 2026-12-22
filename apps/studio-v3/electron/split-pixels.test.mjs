@@ -5,7 +5,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { bitmapDiffOf } from './fixtures/bitmap-diff.mjs';
 import { splitPixelsOf } from './fixtures/split-pixels.mjs';
+
+const bitmapOf = (width, height, value = 0) => ({ width, height, bitmap: Buffer.alloc(width * height * 4, value) });
+
+test('bitmapDiffOf tolerates a few off pixels and refuses more or a size change', () => {
+  const before = bitmapOf(100, 100);
+  const few = bitmapOf(100, 100);
+  few.bitmap[0] = 255;
+  const many = bitmapOf(100, 100);
+  many.bitmap.fill(255, 0, 4 * 10);
+
+  assert.deepEqual(bitmapDiffOf(before, bitmapOf(100, 100, 5)), { same: true, pixels: 0, box: null });
+  assert.deepEqual(bitmapDiffOf(before, few), { same: true, pixels: 1, box: { left: 0, top: 0, right: 0, bottom: 0 } });
+  assert.deepEqual(bitmapDiffOf(before, many), {
+    same: false,
+    pixels: 10,
+    box: { left: 0, top: 0, right: 9, bottom: 0 },
+  });
+  assert.equal(bitmapDiffOf(before, bitmapOf(100, 120)).same, false);
+});
 
 const HTML = `<header data-section="top" class="top"><h1>Shop</h1></header>
 <main class="main"><section data-section="list" data-name="List" class="list"><p class="cell" [attr.aria-current]="'page'">One</p><p class="cell">Two</p></section></main>`;

@@ -251,7 +251,7 @@ test('a replacement that fails half way leaves one whole page: the old one befor
   const { readFile, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { useTextWriter } = await import('./atomic-write.mjs');
-  const { restoreUnfinishedSwap } = await import('./extract.mjs');
+  const { finishReplaceFiles } = await import('./start-page-replace.mjs');
   const { writeFile } = await import('node:fs/promises');
   const { dir, folder, start, round } = await adoptedFreeProductOf();
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -267,11 +267,11 @@ test('a replacement that fails half way leaves one whole page: the old one befor
   };
 
   await failingAt(/replacing\.json/u);
-  await restoreUnfinishedSwap(folder);
+  await finishReplaceFiles(folder);
   assert.equal(await wholeStartHtmlOf(folder), await round('kopfleiste.html'));
 
   await failingAt(/previous/u);
-  await restoreUnfinishedSwap(folder);
+  await finishReplaceFiles(folder);
   assert.equal(await wholeStartHtmlOf(folder), NEXT_HTML);
   assert.match(await readFile(join(start, 'previous', 'elements', 'regal', 'regal.html'), 'utf8'), /Weiterschauen/u);
   assert.equal((await startStateOf(folder)).adoptedUpTo.startseite, 2);

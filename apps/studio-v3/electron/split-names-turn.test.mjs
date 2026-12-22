@@ -4,7 +4,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { namesAgentOf, namesAnswerIn, namesTurnOf } from './split-names-turn.mjs';
+import { liftSessionOf, namesAgentOf, namesAnswerIn, namesTurnOf } from './split-names-turn.mjs';
 import { splitOf } from './split-start-page.mjs';
 
 const card = (name, text) => `<li class="${name}"><h3>${text}</h3><p>${text} it</p></li>`;
@@ -130,4 +130,27 @@ process.stdin.once('data', () => {
   assert.match(cwd, /studio-names-(?!bin)/u);
   assert.equal(args[args.indexOf('--tools') + 1], '');
   assert.ok(args.includes('--session-id') && !args.includes('--resume') && !args.includes('--add-dir'));
+});
+
+test('the lift session resolves a turn at its end and rejects it on a failed turn, an exit or the timeout', async () => {
+  let onEvent;
+  const sent = [];
+  const lift = liftSessionOf(
+    (listener) => {
+      onEvent = listener;
+
+      return { send: (text) => sent.push(text), stop: () => undefined };
+    },
+    { timeoutMs: 50 },
+  );
+  const first = lift.send('eins');
+  onEvent({ type: 'turn-end', error: null });
+  await first;
+  const failed = lift.send('zwei');
+  onEvent({ type: 'turn-end', error: 'kaputt' });
+  await assert.rejects(failed, /kaputt/u);
+  await assert.rejects(lift.send('drei'), /keine Antwort/u);
+  onEvent({ type: 'exit', error: 'Der Agent wurde beendet (Code 1).' });
+  await assert.rejects(lift.send('vier'), /beendet/u);
+  assert.deepEqual(sent, ['eins', 'zwei', 'drei']);
 });

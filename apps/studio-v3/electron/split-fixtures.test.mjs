@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { designClassOf, freePageNamesOf } from './design-component.mjs';
-import { bitmapDiffOf } from './extract.mjs';
+import { bitmapDiffOf } from './fixtures/bitmap-diff.mjs';
 import { splitFilesOf } from './split-page.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 

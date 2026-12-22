@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
-import { restoreUnfinishedSwap } from './extract.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { PRODUCTS } from './fixtures/split-page.mjs';
 import { settledAtOf } from './page.mjs';
@@ -119,12 +118,12 @@ for (const product of CASES) {
     };
 
     await failingAt(/replacing\.json/u);
-    await restoreUnfinishedSwap(made.folder);
+    await finishReplaceFiles(made.folder);
     assert.equal(await made.read('pages/start/page.html'), product.split['pages/start/page.html']);
     assert.deepEqual([await made.ids('elements'), await made.ids('components')], [[element], [component]]);
 
     await failingAt(/start\/page\.html/u);
-    await restoreUnfinishedSwap(made.folder);
+    await finishReplaceFiles(made.folder);
     await assertNew(made, product);
   });
 }

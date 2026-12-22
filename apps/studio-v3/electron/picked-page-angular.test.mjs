@@ -7,7 +7,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { bitmapDiffOf } from './extract.mjs';
+import { bitmapDiffOf } from './fixtures/bitmap-diff.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';

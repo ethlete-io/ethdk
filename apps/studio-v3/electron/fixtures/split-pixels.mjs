@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { designClassOf, freePageNamesOf } from '../design-component.mjs';
-import { bitmapDiffOf } from '../extract.mjs';
+import { bitmapDiffOf } from './bitmap-diff.mjs';
 import { splitFilesOf } from '../split-page.mjs';
 import { partKindsOf } from '../studio-part-markup.mjs';
 import { launchCanvasApp, waitFor } from './canvas-app.mjs';

@@ -11,10 +11,10 @@ import { holdDesignWrites } from '../design-write-hold.mts';
 import { JSDOM } from 'jsdom';
 import { adoptOption, dropSection, markAsked, moveSection, serialized } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
-import { restoreUnfinishedSwap } from './extract.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { startStateOf } from './product-state.mjs';
+import { finishReplaceFiles } from './start-page-replace.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const CARD = (title, text) => `<article class="karte"><h3>${title}</h3><p>${text}</p><a href="#">Mehr</a></article>`;
@@ -246,7 +246,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
         return { copy, writes, journal };
       };
       const restored = async ({ folder, tree }) => {
-        await serialized(folder, () => restoreUnfinishedSwap(folder));
+        await serialized(folder, () => finishReplaceFiles(folder));
 
         return tree();
       };
