@@ -1315,7 +1315,7 @@ export const commentBoxPlacementOf = ({
 
 type ViewRect = { left: number; right: number; top: number; bottom: number };
 
-/** How far to pan so the section box that shows most in `viewport` has its top `padding` below the viewport's top and lies inside it horizontally; `boxes` are the section's boxes on every frame (desktop and mobile copies). With `onlyIfHidden`, a box whose top already shows (and that overlaps the viewport horizontally) needs no pan: null. */
+/** How far to pan so the section box that shows most in `viewport` has its top `padding` below the viewport's top and lies inside it horizontally (a box wider than the viewport: its left edge `padding` inside); `boxes` are the section's boxes on every frame (desktop and mobile copies). With `onlyIfHidden`, a box whose top already shows (and that overlaps the viewport horizontally) needs no pan: null. */
 export const revealShiftOf = ({
   viewport,
   boxes,
@@ -1346,7 +1346,7 @@ export const revealShiftOf = ({
   }
 
   const dx =
-    best.left < viewport.left
+    best.left < viewport.left || best.right - best.left > viewport.right - viewport.left
       ? viewport.left - best.left + padding
       : best.right > viewport.right
         ? viewport.right - best.right - padding

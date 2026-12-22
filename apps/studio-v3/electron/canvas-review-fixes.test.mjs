@@ -159,6 +159,15 @@ test('a usage jump pans to the box that shows in the view, also horizontally, no
   );
   assert.equal(revealShiftOf({ viewport, boxes: [], padding: 72 }), null);
 });
+test('a box wider or higher than the view is aligned at its left or top edge', () => {
+  const viewport = { left: 320, right: 1120, top: 50, bottom: 650 };
+  const pan = (box) => revealShiftOf({ viewport, boxes: [box], padding: 72 });
+
+  assert.deepEqual(pan({ left: 500, right: 2000, top: 400, bottom: 500 }), { dx: -108, dy: -278 });
+  assert.deepEqual(pan({ left: -296, right: 1204, top: 400, bottom: 500 }), { dx: 688, dy: -278 });
+  assert.deepEqual(pan({ left: 500, right: 700, top: -300, bottom: 900 }), { dx: 0, dy: 422 });
+  assert.deepEqual(pan({ left: 900, right: 1300, top: 400, bottom: 500 }), { dx: -252, dy: -278 });
+});
 test('after an adopt the view pans only when the adopted section is out of view above or below', () => {
   const viewport = { left: 0, right: 800, top: 0, bottom: 796 };
   const hidden = { left: 72, right: 530, top: -292, bottom: -207 };
