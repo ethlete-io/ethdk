@@ -34,11 +34,16 @@ const writeBoth = async (design, page, key, change) => {
   const css = (await readOr(page.html.replace(/html$/u, 'css'))) ?? '';
   const source = await readOr(page.html.replace(/html$/u, 'component.ts'));
   const { files, crossing } = splitFilesOf({ html, css }, { kindOf: partKindsOf(page.product) });
-  const whole = { 'pages/start/page.json': '{ "free": true }', 'pages/start/page.html': html, 'pages/start/page.css': css };
+  const whole = {
+    'pages/start/page.json': '{ "free": true }',
+    'pages/start/page.html': html,
+    'pages/start/page.css': css,
+  };
   for (const [side, own] of Object.entries({ whole, split: change ? change(files, page) : files })) {
     const product = join(design, `${key}-${side}`);
     await cp(page.product, product, { recursive: true });
-    for (const dir of ['pages', 'elements', 'components']) await rm(join(product, dir), { recursive: true, force: true });
+    for (const dir of ['pages', 'elements', 'components'])
+      await rm(join(product, dir), { recursive: true, force: true });
     // An older product can hold an icon round that today's icon names refuse; no page reads it.
     const start = join(product, 'start');
     for (const file of await readdir(start).catch(() => []))
@@ -50,7 +55,7 @@ const writeBoth = async (design, page, key, change) => {
   return crossing;
 };
 
-async function* chunkPixelsOf(t, pages, { shotDir, change }) {
+async function* chunkPixelsOf(t, pages, { shotDir, change, act }) {
   const dir = await mkdtemp(join(tmpdir(), 'studio-split-pixels-'));
   const design = join(dir, 'project', '.ethlete', 'design');
   await mkdir(design, { recursive: true });
@@ -73,7 +78,7 @@ async function* chunkPixelsOf(t, pages, { shotDir, change }) {
   const canvasOf = () => studio.frames().find((frame) => frame.url().includes('canvas.html'));
 
   let drawn = false;
-  const shotsOf = async (product, name) => {
+  const shotsOf = async (product, name, page) => {
     await studio.setViewportSize({ width: 1600, height: 1000 });
     // Elements of two products with the same tag, id and shape get the same Angular style scope: in one document the
     // sheet of the first would stand in for a rule the second lost.
@@ -93,10 +98,27 @@ async function* chunkPixelsOf(t, pages, { shotDir, change }) {
     for (const device of DEVICES) {
       const site = () => canvasOf().locator(`[data-frame-id="page:${device}"][data-ready] ${selector}`);
       await waitFor(() => site().count(), `${product} ${device}`, 60_000).catch(async (error) => {
-        const said = await canvasOf()?.locator('body').innerText().catch(() => '');
+        const said = await canvasOf()
+          ?.locator('body')
+          .innerText()
+          .catch(() => '');
         if (shotDir) await studio.screenshot({ path: join(shotDir, `${name}-error.png`) });
         throw new Error(`${error.message}: ${said?.slice(0, 300)}`);
       });
+    }
+    if (act) {
+      const frame = canvasOf().locator('[data-frame-box="page:desktop"]');
+      const operated = canvasOf().locator(
+        '[data-operating] [data-frame-id="page:desktop"], [data-frame-id="page:desktop"][data-operating], [data-frame-box="page:desktop"][data-operating]',
+      );
+      await waitFor(async () => {
+        const { x, y, width } = await frame.boundingBox();
+        await studio.mouse.dblclick(x + width / 2, y + 40);
+
+        return operated.count();
+      }, `${product} in use`);
+
+      return act(page, frame);
     }
     await studio.locator('iframe[src*="canvas.html"]').evaluate((iframe) => {
       iframe.popover = 'manual';
@@ -107,7 +129,10 @@ async function* chunkPixelsOf(t, pages, { shotDir, change }) {
     for (const device of DEVICES) {
       const box = canvasOf().locator(`[data-frame-box="page:${device}"]`);
       const height = await box.evaluate((element) =>
-        Math.max(element.offsetHeight, ...[...element.querySelectorAll('[data-frame-scroll]')].map((scroll) => scroll.scrollHeight)),
+        Math.max(
+          element.offsetHeight,
+          ...[...element.querySelectorAll('[data-frame-scroll]')].map((scroll) => scroll.scrollHeight),
+        ),
       );
       await studio.setViewportSize({ width: 1400, height: height + MARGIN });
       // Both frames are drawn at scale 1 in the same place: another zoom or offset changes the anti-aliasing.
@@ -115,7 +140,8 @@ async function* chunkPixelsOf(t, pages, { shotDir, change }) {
         await document.fonts.ready;
         // Chromium draws a file that stands on the page twice from one scaled copy, so equal pages differ in a few pixels.
         [...element.querySelectorAll('img')].forEach((image, index) => {
-          if (!/^(?:data|blob):/u.test(image.src)) image.src = `${image.src}${image.src.includes('?') ? '&' : '?'}image=${index}`;
+          if (!/^(?:data|blob):/u.test(image.src))
+            image.src = `${image.src}${image.src.includes('?') ? '&' : '?'}image=${index}`;
         });
         await Promise.all([...element.querySelectorAll('img')].map((image) => image.decode().catch(() => undefined)));
         element.parentElement.setAttribute('data-shot-stage', '');
@@ -128,7 +154,10 @@ async function* chunkPixelsOf(t, pages, { shotDir, change }) {
 [data-shot] { left: 0 !important; top: 0 !important; transform: none !important; height: ${full}px !important; }`;
         const images = [...element.querySelectorAll('img')];
 
-        return { images: images.length, shown: images.filter((image) => image.naturalWidth && image.offsetWidth).length };
+        return {
+          images: images.length,
+          shown: images.filter((image) => image.naturalWidth && image.offsetWidth).length,
+        };
       }, height);
       await new Promise((resolve) => setTimeout(resolve, 700));
       const png = await box.screenshot({ animations: 'disabled' });
@@ -151,8 +180,12 @@ async function* chunkPixelsOf(t, pages, { shotDir, change }) {
       continue;
     }
     try {
-      const whole = await shotsOf(`${key}-whole`, `${page.id}-whole`);
-      const split = await shotsOf(`${key}-split`, `${page.id}-split`);
+      const whole = await shotsOf(`${key}-whole`, `${page.id}-whole`, page);
+      const split = await shotsOf(`${key}-split`, `${page.id}-split`, page);
+      if (act) {
+        yield { id: page.id, crossing, acted: { whole, split } };
+        continue;
+      }
       const devices = Object.fromEntries(
         DEVICES.map((device) => [
           device,
@@ -175,14 +208,16 @@ async function* chunkPixelsOf(t, pages, { shotDir, change }) {
  * Draws each of `pages` whole and split in the same Studio, both as Angular components, and yields per page
  * `{ id, crossing, devices: { desktop, phone } }`: the `bitmapDiffOf` of the full page height, the number of pictures
  * that show in both and the page height, or `error` when a side does not paint. `change` edits the split files before they are drawn.
+ * With `act(page, frame)` nothing is measured: it runs on the desktop frame of each side while that is in use, and a row holds `acted: { whole, split }`.
  */
-export async function* splitPixelsOf(pages, { shotDir = null, change = null } = {}) {
+export async function* splitPixelsOf(pages, { shotDir = null, change = null, act = null } = {}) {
   for (let from = 0; from < pages.length; from += PAGES_PER_STUDIO) {
     const after = [];
     try {
       yield* chunkPixelsOf({ after: (done) => void after.push(done) }, pages.slice(from, from + PAGES_PER_STUDIO), {
         shotDir,
         change,
+        act,
       });
     } finally {
       for (const done of after.reverse()) await done();
