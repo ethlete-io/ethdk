@@ -107,6 +107,15 @@ const studioPageOf = async () => {
   return { browser, page, canvas: () => page.frames().find((candidate) => candidate.url().includes('canvas.html')) };
 };
 
+const recordPillHeights = (frame) =>
+  frame.evaluate(() => {
+    globalThis.pillHeights = [];
+    new MutationObserver(() => {
+      const height = document.querySelector('[data-frame-box="r1:pille:desktop"]')?.style.height;
+      if (height && height !== globalThis.pillHeights.at(-1)) globalThis.pillHeights.push(height);
+    }).observe(document, { attributeFilter: ['style'], childList: true, subtree: true });
+  });
+
 const adoptedSectionOf = (root, id) =>
   root.locator(
     `et-design-component-site[data-frame-id="page:desktop"][data-ready] [data-free-body] [data-section="${id}"]`,
@@ -141,6 +150,7 @@ test(
       completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => '')).map((line) => line.text);
     const chatLine = (text) => page.locator('et-chat-panel').getByText(text, { exact: false });
 
+    await recordPillHeights(await waitFor(async () => canvas(), 'the canvas'));
     await say(page, 'Zeichne die Startseite.');
     const root = await waitFor(async () => {
       const frame = canvas();
@@ -167,6 +177,11 @@ test(
     const pill = root.locator('[data-frame-box="r1:pille:desktop"]');
     const pillBox = await pill.boundingBox();
     await page.mouse.click(pillBox.x + pillBox.width / 2, pillBox.y + pillBox.height / 2);
+    await page.getByRole('button', { name: 'Übernehmen' }).waitFor({ timeout: 15_000 });
+    await waitFor(() => pill.locator('[data-ready]').count(), 'the picked variant is drawn');
+    const pillHeights = await root.evaluate(() => globalThis.pillHeights);
+    assert.ok(pillHeights.length, 'the frame heights were recorded');
+    assert.ok(!pillHeights.includes('0px'), `the frame collapsed before its page was drawn: ${pillHeights.join(', ')}`);
     await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
     await waitFor(() => adoptedSectionOf(root, 'regale').count(), 'picked free page in the canvas');
     await waitFor(

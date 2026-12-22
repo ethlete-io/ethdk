@@ -32,6 +32,7 @@ import {
   CanvasOption,
   CanvasRound,
   CanvasSelection,
+  measuredHeightsOf,
   openPinsOf,
   pinLabelOf,
   pageLayoutOf,
@@ -1646,7 +1647,7 @@ export class StudioShellComponent {
   }
 
   protected measured(heights: Record<string, number>) {
-    this.heights.update((current) => ({ ...current, ...heights }));
+    this.heights.update((current) => measuredHeightsOf(current, heights));
   }
 
   protected rendered(sections: Record<string, FreeSectionMeta[]>) {

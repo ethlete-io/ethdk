@@ -5,10 +5,12 @@ import {
   collapsedRoundLabelOf,
   FRAME_MIN_H,
   labelBoxesOf,
+  measuredHeightsOf,
   newRoundPanOf,
   PAGE_DESKTOP_W,
   PAGE_PHONE_W,
   pageLayoutOf,
+  pageVariantsLayoutOf,
   pinsOnCanvasOf,
   roundsLayoutOf,
   rowPanOf,
@@ -202,6 +204,25 @@ test('a comment on the phone frame of the start page pins on the phone frame', (
   });
 
   assert.deepEqual([pin.x, pin.y], [phone.x + 10, phone.y + 20]);
+});
+
+test('an alternative keeps its frame while its page measures 0 before it is drawn', () => {
+  const rounds = [
+    {
+      number: 1,
+      note: '',
+      title: 'Startseite',
+      plural: 'Varianten',
+      replies: [],
+      options: [{ ...directionOf('a'), page }],
+    },
+  ];
+  const heightAfter = (...measures) =>
+    pageVariantsLayoutOf({ rounds, heights: measures.reduce(measuredHeightsOf, {}) }).frames[0].h;
+
+  assert.equal(heightAfter({ 'r1:a:desktop': 0 }), FRAME_MIN_H);
+  assert.equal(heightAfter({ 'r1:a:desktop': 0 }, { 'r1:a:desktop': 120 }), 120);
+  assert.equal(heightAfter({ 'r1:a:desktop': 120 }, { 'r1:a:desktop': 0 }), 120);
 });
 
 test('a section round lays out below the marked page as one desktop and phone pair per alternative', () => {

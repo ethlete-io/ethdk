@@ -372,6 +372,15 @@ const pairOf = ({
   });
 };
 
+/** `current` with the `measured` frame heights; a height of 0 is a page not drawn yet, so that frame keeps its last height. */
+export const measuredHeightsOf = (
+  current: Readonly<Record<string, number>>,
+  measured: Readonly<Record<string, number>>,
+): Record<string, number> => ({
+  ...current,
+  ...Object.fromEntries(Object.entries(measured).filter(([, height]) => height > 0)),
+});
+
 const SCROLL_PADDING = 16;
 
 /** How far a frame's content can scroll: the part of its measured content below the frame's bottom edge. */
