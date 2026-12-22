@@ -150,7 +150,7 @@ for (const one of CASES) {
       () => studio.events.some((event) => event.type === 'start' && JSON.stringify(event).includes('neuer-bereich')),
       'names in a start event',
     );
-    assert.ok(!(await studio.ids()).components.includes(one.component));
+    await until(async () => !(await studio.ids()).components.includes(one.component), 'the old name is gone');
     assert.equal((await studio.asked()).length, 1);
     assert.deepEqual(
       studio.events.filter(({ type }) => type === 'error'),
