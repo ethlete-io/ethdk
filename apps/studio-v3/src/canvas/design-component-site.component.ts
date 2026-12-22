@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   ApplicationRef,
   Component,
   computed,
@@ -16,6 +17,7 @@ import {
   Type,
   untracked,
   viewChild,
+  ViewContainerRef,
   ViewEncapsulation,
   ɵINTERNAL_APPLICATION_ERROR_HANDLER as INTERNAL_APPLICATION_ERROR_HANDLER,
 } from '@angular/core';
@@ -38,8 +40,9 @@ import {
   timer,
 } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
-import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
+import { FrameDevice, isPartAlone, observeBorderBoxes, PART_RIM, PartSize } from '../app/canvas-layout';
 import { markCurrentPage, pageIdOfPath } from '../app/current-page';
+import { DESIGN_DEVICES } from '../app/design-devices';
 import { designHostStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
 import {
@@ -60,6 +63,8 @@ import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
 import { freeSectionDomOf, holdFreePageNavigation, partIdAtIn, renderedSectionAt } from './free-section-dom';
+import { FrameViewportDirective } from './frame-viewport';
+import { PartCut, partAloneIn } from './part-alone';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
 import { STUDIO_PARTS } from './studio-design';
 
@@ -122,17 +127,28 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
       }}</pre>
     }
     <div
-      [class.contents]="!crop()"
-      [class.overflow-clip]="crop()"
-      [style.height.px]="crop() ? (cropBox()?.height ?? 0) : null"
+      [class.contents]="!crop() && !isPart()"
+      [class.overflow-clip]="crop() || isPart()"
+      [style.width.px]="isPart() ? (partSize()?.width ?? 0) : null"
+      [style.height.px]="isPart() ? (partSize()?.height ?? 0) : crop() ? (cropBox()?.height ?? 0) : null"
+      [style.background-image]="partGround()"
     >
       <div
-        #host
-        [attr.data-design-host]="frameId()"
-        [attr.data-free-root]="freePage() ? '' : null"
-        [style]="hostStyle()"
-        [style.transform]="cropShift()"
-      ></div>
+        #viewport
+        [class.contents]="!isPart()"
+        [attr.data-part-viewport]="isPart() ? '' : null"
+        [style.width.px]="isPart() ? pageWidth() : null"
+        [style.transform]="partShift()"
+        etFrameViewport
+      >
+        <div
+          #host
+          [attr.data-design-host]="frameId()"
+          [attr.data-free-root]="freePage() ? '' : null"
+          [style]="hostStyle()"
+          [style.transform]="cropShift()"
+        ></div>
+      </div>
     </div>
     @if (aloneMissing() || cropMissing()) {
       <p [attr.data-alone-missing]="frameId()" class="m-0 p-4 text-sm text-et-surface-text-muted">
@@ -156,6 +172,7 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
     }
   `,
   encapsulation: ViewEncapsulation.None,
+  imports: [FrameViewportDirective],
   host: { class: 'relative block', '[attr.data-ready]': 'ready() || null' },
 })
 export class DesignComponentSiteComponent {
@@ -189,6 +206,10 @@ export class DesignComponentSiteComponent {
   public device = input.required<FrameDevice>();
   public width = input.required<number>();
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
+  private viewport = viewChild.required('viewport', { read: ViewContainerRef });
+  protected isPart = computed(() => isPartAlone(this.alone()));
+  /** The width the page is laid out at: a part's frame is only as wide as the part. */
+  protected pageWidth = computed(() => (this.isPart() ? DESIGN_DEVICES[this.device()].width : this.width()));
   private data = computed<StudioData>(() =>
     Object.assign(Object.create(null), Object.fromEntries(this.dataSets().map(({ id, rows }) => [id, rows]))),
   );
@@ -212,6 +233,31 @@ export class DesignComponentSiteComponent {
   protected cropMissing = computed(() => !!this.crop() && this.ready() && !this.error() && !this.cropped());
   protected cropBox = computed(() => (this.crop() && !this.error() ? this.cropped() : null));
   protected cropShift = computed(() => (this.crop() ? `translateY(${-(this.cropBox()?.top ?? 0)}px)` : null));
+  private partCut = signal<PartCut | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  /** The size of the part shown alone with its rim; null when the page does not show it on this device, undefined before the page is drawn and on a frame that shows no part alone. */
+  public partSize = computed<PartSize | null | undefined>(() => {
+    if (!this.isPart() || !this.ready()) return undefined;
+    const cut = this.error() ? null : this.partCut();
+
+    return cut && { width: cut.width + 2 * PART_RIM, height: cut.height + 2 * PART_RIM };
+  });
+  protected partShift = computed(() => {
+    if (!this.isPart()) return null;
+    const { left, top } = this.partCut() ?? { left: 0, top: 0 };
+
+    return `translate(${PART_RIM - left}px, ${PART_RIM - top}px)`;
+  });
+  /** The rim of a part at the edge of the page reaches past it: there the colours the part stands on go on. */
+  protected partGround = computed(
+    () =>
+      (this.isPart() &&
+        this.partCut()
+          ?.grounds.map((color) => `linear-gradient(${color}, ${color})`)
+          .join(', ')) ||
+      null,
+  );
+  private partAlone: ReturnType<typeof partAloneIn> | null = null;
+  private stopPartWatch: (() => void) | null = null;
   private stopCropWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
   private lateAlone$ = new Subject<void>();
@@ -251,6 +297,10 @@ export class DesignComponentSiteComponent {
         this.showAlone();
         this.showCrop();
       });
+    });
+    effect(() => {
+      this.hostStyle();
+      if (this.isPart()) afterNextRender(() => this.measurePart(), { injector: this.injector });
     });
     const linkStates = signalElementMutations(this.elementRef.nativeElement, {
       subtree: true,
@@ -307,6 +357,16 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    merge(
+      fromEvent(this.elementRef.nativeElement, 'transitionend'),
+      fromEvent(this.elementRef.nativeElement, 'animationend'),
+    )
+      .pipe(
+        filter(() => this.isPart()),
+        tap(() => this.showAlone()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
       this.layoutCount.update((count) => count + 1),
     );
@@ -315,6 +375,7 @@ export class DesignComponentSiteComponent {
       stopObserving();
       for (const stop of unlisten) stop();
       this.stopCropWatch?.();
+      this.stopPartWatch?.();
       this.frames.settle(this.frameId(), true);
       unregister();
       this.unmount();
@@ -361,6 +422,11 @@ export class DesignComponentSiteComponent {
   private showAlone({ isLate }: { isLate: boolean } = { isLate: false }) {
     const alone = this.alone();
     if (!alone || !this.ref || !this.type) return;
+    if (this.isPart()) {
+      this.showPart(alone);
+
+      return;
+    }
     const isRenamed = !!this.shownAlone && this.shownAlone !== alone;
     if (isRenamed && !isLate && !isPlacedIn(alone, { file: this.file(), type: this.type })) {
       this.lateAlone$.next();
@@ -370,6 +436,21 @@ export class DesignComponentSiteComponent {
     const isShown = showBausteinAlone(this.host().nativeElement, { attribute: alone, renderer: this.renderer });
     this.shownAlone = isShown ? alone : null;
     this.aloneMissing.set(!isShown);
+  }
+
+  private showPart(alone: string) {
+    const host = this.host().nativeElement;
+    this.partAlone ??= partAloneIn(host, this.renderer);
+    const target = this.partAlone.show(alone);
+    this.measurePart();
+    this.stopPartWatch?.();
+    this.stopPartWatch = observeBorderBoxes(target ? [host, target] : [host], () =>
+      target ? this.measurePart() : this.showAlone(),
+    );
+  }
+
+  private measurePart() {
+    this.partCut.set(this.partAlone?.cut() ?? null);
   }
 
   private showCrop() {
@@ -391,6 +472,10 @@ export class DesignComponentSiteComponent {
   private unmount() {
     this.aloneMissing.set(false);
     this.shownAlone = null;
+    this.stopPartWatch?.();
+    this.stopPartWatch = null;
+    this.partAlone?.clear();
+    this.partCut.set(null);
     this.stopCropWatch?.();
     this.stopCropWatch = null;
     this.cropped.set(null);
@@ -466,9 +551,9 @@ export class DesignComponentSiteComponent {
             logo: this.logo,
           }),
         },
-        { provide: STUDIO_FRAME, useValue: { device: this.device, width: this.width } },
+        { provide: STUDIO_FRAME, useValue: { device: this.device, width: this.pageWidth } },
       ],
-      parent: this.injector,
+      parent: this.isPart() ? this.viewport().injector : this.injector,
     });
     const ref = this.withGuardedDestroyCallbacks(() =>
       createComponent(type, { environmentInjector: this.environment, elementInjector }),

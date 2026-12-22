@@ -379,6 +379,50 @@ const pairOf = ({
   });
 };
 
+/** The room in px around a part shown alone, on every side: a focus ring and a small shadow stay visible. */
+export const PART_RIM = 16;
+
+/** The size of a part shown alone, its rim included. */
+export type PartSize = { width: number; height: number };
+
+const PART_ALONE = 'data-part-id=';
+
+/** The `alone` of a page whose frame shows only the part `partId`. */
+export const partAloneOf = (partId: string) => `${PART_ALONE}"${partId}"`;
+
+export const isPartAlone = (alone: string | null | undefined) => !!alone?.startsWith(PART_ALONE);
+
+/** The frame that shows the part `partId` of `option`'s page alone at `x`, `y`: on the desktop, or on the phone once `partSizes` (measured, by frame id) says the desktop page does not show it; 0 by 0 until it is measured, null when no device shows it. */
+export const partFrameOf = ({
+  option,
+  partId,
+  id,
+  selectId = id,
+  round = null,
+  x,
+  y,
+  partSizes,
+}: {
+  option: CanvasOption & { page: StartPage };
+  partId: string;
+  id: string;
+  selectId?: string;
+  round?: number | null;
+  x: number;
+  y: number;
+  partSizes: Readonly<Record<string, PartSize | null>>;
+}): CanvasFrame | null => {
+  const device = (['desktop', 'phone'] as const).find((name) => partSizes[`${id}:${name}`] !== null);
+  if (!device) return null;
+  const { width, height } = partSizes[`${id}:${device}`] ?? { width: 0, height: 0 };
+  const frame = frameOf(
+    { ...option, page: { ...option.page, alone: partAloneOf(partId) } },
+    { idBase: `${id}:${device}`, selectId, round, adoptedRound: null, kind: 'part', targetId: partId, x, y, h: height },
+  );
+
+  return { ...frame, w: width, minH: 0, device };
+};
+
 /** `current` with the `measured` frame heights; a height of 0 is a page not drawn yet, so that frame keeps its last height. */
 export const measuredHeightsOf = (
   current: Readonly<Record<string, number>>,

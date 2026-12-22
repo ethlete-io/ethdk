@@ -9,6 +9,7 @@ import {
   ElementRef,
   inject,
   signal,
+  untracked,
   viewChild,
   viewChildren,
   ViewEncapsulation,
@@ -354,6 +355,11 @@ export class CanvasFramesComponent {
         .subscribe();
     }
 
+    // A part no device shows has no box, so no resize reports it.
+    effect(() => {
+      if (!Object.keys(this.partSizes()).length) return;
+      untracked(() => this.measured?.(this.measureOf({ includeHeights: true })));
+    });
     effect((onCleanup) => {
       const elements = this.siteElements().map((ref) => ref.nativeElement);
       const sections = this.pageSites().flatMap(({ site }) =>
@@ -381,6 +387,16 @@ export class CanvasFramesComponent {
     if (frameId !== this.inputMode().operating || !(event.target instanceof HTMLElement)) return;
 
     this.input?.({ type: 'frame-scroll', frameId, top: event.target.scrollTop });
+  }
+
+  private partSizes() {
+    return Object.fromEntries(
+      this.pageSites().flatMap(({ site, element }) => {
+        const size = site instanceof DesignComponentSiteComponent ? site.partSize() : undefined;
+
+        return size === undefined ? [] : [[element.dataset['frameId'] ?? '', size]];
+      }),
+    );
   }
 
   private setView({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
@@ -480,6 +496,7 @@ export class CanvasFramesComponent {
             ]),
           )
         : null,
+      partSizes: this.partSizes(),
       sectionTops: this.sectionTops(),
       reach: includeHeights || includeReach ? this.sectionReach() : null,
       pinned: Object.fromEntries(

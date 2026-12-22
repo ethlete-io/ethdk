@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { CanvasFrame, SectionReach } from './canvas-layout';
+import type { CanvasFrame, PartSize, SectionReach } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type { PartRecord, ProductDataSet } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -18,6 +18,8 @@ export type CanvasMeasure = {
   pinned: Record<string, string[]>;
   /** Per free page frame, its sections as rendered. */
   sections: Record<string, FrameSectionsRead>;
+  /** Per drawn frame that shows a part alone, the size the frame needs; null when the page does not show the part on the frame's device. */
+  partSizes: Record<string, PartSize | null>;
 };
 
 export type CanvasPointerInput = {
@@ -255,6 +257,18 @@ const reachOf = (value: unknown): SectionReach | null => {
   return { top, height, coverTop, coverBottom };
 };
 
+const partSizesOf = (value: unknown): Record<string, PartSize | null> | null => {
+  const boxes = recordOf(value, (item) => {
+    if (item === null) return { size: null };
+    const width = sizeOf(plainOf(item)?.['width']);
+    const height = sizeOf(plainOf(item)?.['height']);
+
+    return width === null || height === null ? null : { size: { width, height } };
+  });
+
+  return boxes && Object.fromEntries(Object.entries(boxes).map(([id, { size }]) => [id, size]));
+};
+
 const measureOf = (value: unknown): CanvasMeasure | null => {
   const measure = plainOf(value);
   if (!measure) return null;
@@ -263,9 +277,11 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   const reach = nullableOf(measure['reach'], (item) => recordOf(item, (frame) => recordOf(frame, reachOf)));
   const pinned = recordOf(measure['pinned'], (item) => listOf(item, textOf));
   const sections = recordOf(measure['sections'], sectionsReadOf);
-  if (heights === undefined || reach === undefined || !sectionTops || !pinned || !sections) return null;
+  const partSizes = partSizesOf(measure['partSizes']);
+  if (heights === undefined || reach === undefined) return null;
+  if (!sectionTops || !pinned || !sections || !partSizes) return null;
 
-  return { heights, sectionTops, reach, pinned, sections };
+  return { heights, sectionTops, reach, pinned, sections, partSizes };
 };
 
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */

@@ -75,6 +75,7 @@ test('a measure message keeps finite numbers and string lists, and drops any oth
         error: null,
       },
     },
+    partSizes: { a: { width: 120, height: 72 }, b: null },
   };
 
   assert.deepEqual(canvasMessageOf({ kind: 'measure', revision: 0, measure }), {
@@ -94,6 +95,9 @@ test('a measure message keeps finite numbers and string lists, and drops any oth
     { ...measure, reach: { a: { s: { top: 3, height: 90, coverTop: 72 } } } },
     { ...measure, reach: { a: { s: { top: 3, height: -1, coverTop: 0, coverBottom: 0 } } } },
     { ...measure, pinned: { a: [1] } },
+    { ...measure, partSizes: undefined },
+    { ...measure, partSizes: { a: { width: 120 } } },
+    { ...measure, partSizes: { a: { width: -1, height: 4 } } },
     { ...measure, pinned: { a: 's' } },
     { ...measure, sections: { a: { sections: [{ id: 's', name: 'S', only: 'tablet' }], error: null } } },
     { ...measure, sections: { a: { sections: [{ id: 's' }], error: null } } },
@@ -349,7 +353,7 @@ test('after ready the canvas waits for both the first view and first content bef
   const forward = () => {
     for (const callback of registered.input) callback({ type: 'escape' });
     for (const callback of registered.measure)
-      callback({ heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {} });
+      callback({ heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {}, partSizes: {} });
     unsettled.changed();
     designChange.changed(['/a.ts']);
   };
@@ -689,7 +693,15 @@ test('the shell refuses canvas geometry out of range: negative sizes and huge of
     canvasMessageOf({
       kind: 'measure',
       revision: 0,
-      measure: { heights: { f: 100 }, sectionTops: { f: { s: 4 } }, reach: null, pinned: {}, sections: {}, ...fields },
+      measure: {
+        heights: { f: 100 },
+        sectionTops: { f: { s: 4 } },
+        reach: null,
+        pinned: {},
+        sections: {},
+        partSizes: {},
+        ...fields,
+      },
     });
 
   assert.ok(input({ x: -40, y: -8 }), 'a captured pointer left of or above the canvas is a pointer');
@@ -724,7 +736,7 @@ test('every bridge message needs a whole, non-negative revision', () => {
     canvasMessageOf({
       kind: 'measure',
       revision: 0.5,
-      measure: { heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {} },
+      measure: { heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {}, partSizes: {} },
     }),
     null,
   );
@@ -769,7 +781,7 @@ test('the canvas tags its answers, inputs and measures with the latest view or c
   assert.deepEqual(await input, { kind: 'input', revision: 3, input: { type: 'escape' } });
   const measure = nextMessage(port);
   for (const callback of registered.measure)
-    callback({ heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {} });
+    callback({ heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {}, partSizes: {} });
   assert.equal((await measure).revision, 3);
 });
 
@@ -797,7 +809,14 @@ test('a content refresh keeps queued scrolls for a surviving frame and drops sta
   remote.setContent({ ...CONTENT, selectedId: 'f' });
   remote.setInputMode({ operating: null, cursor: 'default' });
   remote.setView({ tx: 10, ty: 0, scale: 1 });
-  const measure = (height) => ({ heights: { f: height }, sectionTops: {}, reach: null, pinned: {}, sections: {} });
+  const measure = (height) => ({
+    heights: { f: height },
+    sectionTops: {},
+    reach: null,
+    pinned: {},
+    sections: {},
+    partSizes: {},
+  });
   const input = (top) => ({ type: 'frame-scroll', frameId: 'f', top });
   canvasPort.postMessage({ kind: 'measure', revision: 1, measure: measure(90) });
   canvasPort.postMessage({ kind: 'input', revision: 1, input: input(20) });

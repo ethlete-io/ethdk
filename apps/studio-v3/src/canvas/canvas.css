@@ -57,7 +57,8 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
 
 /* The frame box is the containing block of a free page's position: fixed elements, so they pin to the frame's
    screen: no element between it and the page may take a container type, contain or transform. */
-[data-frame-box] {
+[data-frame-box],
+[data-part-viewport] {
   container: studio-free-page / inline-size;
 }
 
@@ -112,6 +113,25 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
 /* Content that grows later must not run out of the component. */
 [data-studio-page-height='stretched'] {
   min-height: min-content !important;
+}
+
+/* A part shown alone on its ground: the rest of the page keeps its room, so the part keeps its box. */
+[data-studio-part-beside] {
+  visibility: hidden !important;
+}
+
+[data-studio-part-ground] {
+  visibility: visible !important;
+}
+
+[data-studio-part-ground]::marker {
+  color: transparent !important;
+}
+
+::highlight(studio-part-ground-text) {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
 }
 
 [data-studio-crop-hidden],
