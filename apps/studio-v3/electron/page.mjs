@@ -321,6 +321,10 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target })
     }
   }
 
+  if (alternative.only !== undefined && !['phone', 'desktop'].includes(alternative.only)) {
+    throw new Error('"only" ist "phone" oder "desktop": die eine Größe, die die Alternative ändert');
+  }
+
   const ownName = isText(alternative.section?.name) ? alternative.section.name.trim() : null;
   if (isNew && !ownName) throw new Error('Die Alternative braucht einen eigenen Abschnitts-"name"');
   const isReplace = alternative.replace === true;
@@ -331,6 +335,7 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target })
       name: alternative.name.trim(),
       why: alternative.why.trim(),
       recommended: alternative.recommended === true,
+      ...(alternative.only ? { only: alternative.only } : {}),
       section: {
         ...(isNew ? { id: alternative.section.id.trim() } : {}),
         name: ((isNew || isReplace) && ownName) || target.name,

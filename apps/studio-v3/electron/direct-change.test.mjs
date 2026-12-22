@@ -106,3 +106,13 @@ test('a direct change shows as a placeholder, never as an alternative to pick', 
     [{ inWork: true, drawing: 'Wird gezeichnet', page: null }],
   );
 });
+
+test('an alternative names the one screen size it changes, any other word is refused', async (t) => {
+  const roundWith = async (only) =>
+    (await startStateOf(await folderOf(t, productOf('stoerungen', { a: { recommended: true, only } }))))
+      .sectionRounds[0];
+  for (const only of ['phone', 'desktop', undefined]) assert.equal((await roundWith(only)).alternatives[0].only, only);
+  const [refused] = (await roundWith('tablet')).alternatives;
+  assert.equal(refused.unreadable, true);
+  assert.match(refused.component.error, /"only" ist "phone" oder "desktop"/u);
+});
