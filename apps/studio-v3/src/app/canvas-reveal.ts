@@ -6,7 +6,7 @@ import type { CanvasMeasure } from './canvas-messages.ts';
 
 export type PageHeights = { scope: string; heights: Readonly<Record<string, number>> };
 
-export type PageMeasure = PageHeights &
+type PageMeasure = PageHeights &
   Pick<CanvasMeasure, 'sectionTops' | 'pinned'> & {
     reach: NonNullable<CanvasMeasure['reach']>;
   };

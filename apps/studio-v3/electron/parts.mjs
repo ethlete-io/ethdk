@@ -25,7 +25,7 @@ const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const usesOf = (sectionId, count) => Array.from({ length: count }, () => ({ sectionId }));
 
 /** The nodes of a free page cut at its sections: per outermost `data-section` element its id and its nodes, inside the repeats that stand around it, and as `rest` what stands in no section. */
-export const freeSectionBodiesOf = (nodes) => {
+const freeSectionBodiesOf = (nodes) => {
   const sections = [];
   const cut = (list, wrap) =>
     list.flatMap((node) => {
@@ -73,7 +73,7 @@ export const usedByOf = (page, partId, data) =>
     : [];
 
 /** Where each part is used across `pages` (each `{ id, page }`), one `{ pageId, sectionId }` per occurrence: a part reused on two pages counts on both. */
-export const usedOnOf = (pages, partId, data) =>
+const usedOnOf = (pages, partId, data) =>
   pages.flatMap(({ id, page }) => usedByOf(page, partId, data).map((use) => ({ pageId: id, ...use })));
 
 const valuesOf = (input) =>

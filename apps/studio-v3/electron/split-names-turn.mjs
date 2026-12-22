@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { agentOf } from './agent-process.mjs';
 import { finishedSplitOf } from './split-start-page.mjs';
 
-export const NAMES_TURN_TIMEOUT_MS = 60_000;
+const NAMES_TURN_TIMEOUT_MS = 60_000;
 
 const parsed = (text) => {
   try {

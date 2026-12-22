@@ -5,7 +5,7 @@ import { fromEvent, merge, tap } from 'rxjs';
 import { decodedUrlsOf, isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
-export type DesignFrame = {
+type DesignFrame = {
   file: () => string;
   folders: () => string[];
   contains: (node: Node) => boolean;

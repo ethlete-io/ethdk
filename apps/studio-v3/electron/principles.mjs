@@ -1,4 +1,4 @@
-export const MAX_PRINCIPLES = 7;
+const MAX_PRINCIPLES = 7;
 
 const MAX_CHARS = 200;
 

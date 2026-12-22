@@ -35,7 +35,7 @@ const isPicture = (image: Element) =>
   !/\.svg(?:[?#]|$)/iu.test(image.getAttribute('src') ?? '') && !image.closest('[aria-hidden="true"]');
 
 /** Whether `element` wraps a single link or button with one label, or a link of plain texts only. */
-export const isBareControl = (element: Element) => {
+const isBareControl = (element: Element) => {
   const inner = innermostOf(element);
   if (!CONTROL_TAGS.has(inner.tagName)) return false;
   const { texts, images } = contentOf(inner);

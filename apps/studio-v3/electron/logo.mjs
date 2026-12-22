@@ -153,7 +153,7 @@ function viewBoxOf(svg) {
 const fonts = new Map();
 
 /** The shaping font of one bundled family, loaded once per process. */
-export function shapingFontOf(family) {
+function shapingFontOf(family) {
   const font = fontNamed(family);
   if (!font) return Promise.reject(new Error(`Schrift ${family} ist nicht in Studio`));
   if (!fonts.has(family)) {

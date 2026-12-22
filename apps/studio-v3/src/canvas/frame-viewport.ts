@@ -23,7 +23,7 @@ const matchesWidth = (bounds: readonly WidthBound[], width: number) =>
   bounds.every((bound) => ('min' in bound ? width >= bound.min : width <= bound.max));
 
 /** A `matchMedia` that answers min/max-width queries from one element's inner width and passes every other query to the window. */
-export const frameMatchMediaOf = (element: HTMLElement, win: Window) => {
+const frameMatchMediaOf = (element: HTMLElement, win: Window) => {
   const lists = new Set<{ bounds: WidthBound[]; list: MediaQueryList; matches: boolean }>();
   const disconnect = observeBorderBoxes([element], () => {
     for (const entry of lists) {

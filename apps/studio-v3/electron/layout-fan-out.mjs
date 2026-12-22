@@ -28,7 +28,7 @@ const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with distinct directions instead of the variant files. */
-export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant; each session gets the whole brief and invents its own page. In this turn write no file and describe no page. Name two or three clearly different directions and answer with only this JSON, no other text:
+const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant; each session gets the whole brief and invents its own page. In this turn write no file and describe no page. Name two or three clearly different directions and answer with only this JSON, no other text:
 {"variants": [{"id": "<variant id>", "name": "<Name der Richtung>", "recommended": true, "direction": "<who the page is for, what it feels like, what matters most>"}]}
 A direction is not a layout: no words about sections, rows, a hero, an order or the first screen. Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
 
@@ -64,7 +64,7 @@ const jsonOfReply = (text) => {
 };
 
 /** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a direction and exactly one recommended. Throws when the reply is no such brief. */
-export const layoutBriefOf = (text) => {
+const layoutBriefOf = (text) => {
   const variants = jsonOfReply(text)?.variants;
   if (!Array.isArray(variants) || variants.length < 2 || variants.length > MAX_WORKERS) {
     throw new Error('Der Brief braucht zwei oder drei Varianten');
@@ -89,7 +89,7 @@ export const layoutBriefOf = (text) => {
 };
 
 /** The `<id>.json` text Studio writes for a worker's free page: the name and direction of the brief and its recommendation. */
-export const variantMetaTextOf = ({ name, direction }, recommended) =>
+const variantMetaTextOf = ({ name, direction }, recommended) =>
   `${JSON.stringify({ name, why: direction, recommended }, null, 2)}\n`;
 
 const plannedPartsOf = (text) => {

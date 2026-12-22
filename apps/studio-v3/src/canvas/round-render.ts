@@ -8,7 +8,7 @@ import { AdoptedDirection, Chat } from '../app/studio-bridge';
 import { designRefOf } from './design-frame-urls';
 import { freeSectionIdOf, freeSectionsOf } from './free-page-frame';
 
-export type RenderedFindingKind =
+type RenderedFindingKind =
   | 'overflow'
   | 'cut'
   | 'covered'
@@ -18,7 +18,7 @@ export type RenderedFindingKind =
   | 'only-mismatch'
   | 'only-undeclared';
 
-export type RenderedFinding = {
+type RenderedFinding = {
   device: FrameDevice;
   kind: RenderedFindingKind;
   sectionId: string | null;
@@ -28,7 +28,7 @@ export type RenderedFinding = {
   numbers: Record<string, number>;
 };
 
-export type RenderedFrame = {
+type RenderedFrame = {
   id: string;
   device: FrameDevice;
   width: number;
@@ -40,11 +40,11 @@ export type RenderedFrame = {
 };
 
 /** The rendered nodes a free page declares for one device, by `data-name`, else tag and first class; absent when no frame is a free page. */
-export type RenderedOnly = Record<FrameDevice, string[]>;
+type RenderedOnly = Record<FrameDevice, string[]>;
 
-export type RenderedVariant = { frames: RenderedFrame[]; findings: RenderedFinding[]; only?: RenderedOnly };
+type RenderedVariant = { frames: RenderedFrame[]; findings: RenderedFinding[]; only?: RenderedOnly };
 
-export type RoundRenderInput = {
+type RoundRenderInput = {
   state: Pick<
     Chat,
     | 'layoutRounds'
@@ -62,9 +62,9 @@ export type RoundRenderInput = {
   screen?: boolean;
 };
 
-export type RoundRender = { render(input: RoundRenderInput): Promise<RenderedVariant> };
+type RoundRender = { render(input: RoundRenderInput): Promise<RenderedVariant> };
 
-export const ROUND_RENDER_KEY = 'studioRoundRender';
+const ROUND_RENDER_KEY = 'studioRoundRender';
 
 const SLACK = 1;
 const STUDIO_CLASS = /^(et-|ng-|@|-?[a-z]+:|[a-z-]+-\(|.*[[\]/()])/u;
@@ -239,7 +239,7 @@ const hiddenTextsOf = (doc: Document, { fixedAreas, texts }: { fixedAreas: Eleme
 };
 
 /** Measures one rendered frame: page overflow, cut text, fixed areas over content, broken pictures (a CSS background when it is in `brokenBackgrounds`) and a section error. */
-export const findingsOfFrame = (
+const findingsOfFrame = (
   box: HTMLElement,
   { device, brokenBackgrounds }: { device: FrameDevice; brokenBackgrounds: ReadonlySet<string> },
 ): RenderedFinding[] => {

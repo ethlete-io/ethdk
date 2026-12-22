@@ -1,6 +1,6 @@
 import { ColorTheme } from '@ethlete/core';
 
-export const BRAND_THEME: ColorTheme = {
+const BRAND_THEME: ColorTheme = {
   name: 'brand',
   isDefault: true,
   primary: {
@@ -25,7 +25,7 @@ export const BRAND_THEME: ColorTheme = {
   },
 };
 
-export const DANGER_THEME: ColorTheme = {
+const DANGER_THEME: ColorTheme = {
   name: 'danger',
   type: 'error',
   primary: {
@@ -50,7 +50,7 @@ export const DANGER_THEME: ColorTheme = {
   },
 };
 
-export const SUCCESS_THEME: ColorTheme = {
+const SUCCESS_THEME: ColorTheme = {
   name: 'success',
   type: 'success',
   primary: {
@@ -75,7 +75,7 @@ export const SUCCESS_THEME: ColorTheme = {
   },
 };
 
-export const WARNING_THEME: ColorTheme = {
+const WARNING_THEME: ColorTheme = {
   name: 'warning',
   type: 'warning',
   primary: {

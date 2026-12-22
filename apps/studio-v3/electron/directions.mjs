@@ -1,6 +1,6 @@
 import { repliesOf } from './replies.mjs';
 
-export const DIRECTION_FONTS = ['Inter', 'Jost', 'Serif'];
+const DIRECTION_FONTS = ['Inter', 'Jost', 'Serif'];
 
 const ROUND_FILE = /^round-(\d+)\.json$/;
 const HEX = /^#[0-9a-f]{6}$/i;

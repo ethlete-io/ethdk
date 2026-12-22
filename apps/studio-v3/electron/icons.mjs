@@ -73,7 +73,7 @@ export const ICONS_DIR = new URL('../src/icons/', import.meta.url);
 
 export const iconFileOf = (setId, name) => `${setId}/${name}.svg`;
 
-export const iconLicenseOf = (setId) => `${setId}-LICENSE.txt`;
+const iconLicenseOf = (setId) => `${setId}-LICENSE.txt`;
 
 const ROUND_FILE = /^icons-round-(\d+)\.json$/;
 const CARD_COUNT = 3;
@@ -139,7 +139,7 @@ const choiceOf = (number) => (choice, index) => {
 };
 
 /** The `iconSvgs` key of a drawn set of a round. */
-export const drawnSvgKeyOf = (number, id) => `${DRAWN_SET}:${number}:${id}`;
+const drawnSvgKeyOf = (number, id) => `${DRAWN_SET}:${number}:${id}`;
 
 /** The product-relative folder of the SVGs of a drawn set of a round. */
 export const drawnFolderOf = (number, id) => `start/icons-round-${number}/${id}`;

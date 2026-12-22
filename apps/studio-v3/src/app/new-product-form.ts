@@ -1,4 +1,4 @@
-export type NewProductBase = 'sdk' | null;
+type NewProductBase = 'sdk' | null;
 
 export type NewProductForm = { choosing: boolean; base: NewProductBase };
 
@@ -15,7 +15,7 @@ export const newProductFormAfterSwitch = (): NewProductForm => closedNewProductF
 
 export const NEW_PRODUCT_LABEL = 'Neues Produkt';
 
-export type ProductEntry = { key: string; name: string };
+type ProductEntry = { key: string; name: string };
 
 export const productEntriesOf = (
   products: readonly { id: string; name: string }[],

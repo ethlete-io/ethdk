@@ -30,7 +30,7 @@ const staticOf = (element, name) => element.attributes?.find((attribute) => attr
 const isSection = (node) => node instanceof TmplAstElement && Boolean(staticOf(node, 'data-section'));
 
 /** Whether a section stands in the frame every page shares: its `data-area` is not `main`, or without one its tag is a header, footer, nav or aside. */
-export const isFrameSection = (element) => {
+const isFrameSection = (element) => {
   const area = staticOf(element, 'data-area');
 
   return area ? area !== 'main' : FRAME_TAGS.has(element.name);

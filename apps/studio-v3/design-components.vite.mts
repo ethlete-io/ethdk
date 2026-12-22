@@ -269,7 +269,7 @@ let angularHotUpdate: ((context: HmrContext) => unknown) | null = null;
 let angularReadAgain: ((file: string, server: ViteDevServer) => Promise<unknown>) | null = null;
 
 /** The design component file of an `angular:invalidate` id (`<file>@<class>`, URI-encoded), or `null` for any other component. */
-export const designFileOfInvalidation = (id: unknown) => {
+const designFileOfInvalidation = (id: unknown) => {
   if (typeof id !== 'string') return null;
   let decoded: string;
   try {

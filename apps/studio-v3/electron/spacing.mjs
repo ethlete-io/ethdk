@@ -1,7 +1,7 @@
 import { repliesOf } from './replies.mjs';
 
-export const STEP_COUNT = 7;
-export const RADIUS_KEYS = ['sm', 'md', 'lg'];
+const STEP_COUNT = 7;
+const RADIUS_KEYS = ['sm', 'md', 'lg'];
 
 const ROUND_FILE = /^spacing-round-(\d+)\.json$/;
 

@@ -7,7 +7,7 @@ import { baseOf } from './sdk-base.mjs';
 
 export const SDK_RULES = ['sdk-theming', 'SURFACE-LEVELS', 'SURFACE-NAMES', 'CONTRAST'];
 
-export const SURFACE_LEVEL_MIN_DELTA_E = 5;
+const SURFACE_LEVEL_MIN_DELTA_E = 5;
 const TEXT_RATIO = 4.5;
 const MARK_RATIO = 3;
 
@@ -101,7 +101,7 @@ const hueOf = (b, a) => {
 };
 
 /** The CIEDE2000 distance of two sRGB colours (`[r, g, b]`). */
-export const deltaE2000 = (first, second) => {
+const deltaE2000 = (first, second) => {
   const [l1, a1, b1] = labOf(first);
   const [l2, a2, b2] = labOf(second);
   const chromaMean = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2;
@@ -150,7 +150,7 @@ const surfaceThemeNameOf = ({ type, elevation }) => {
 };
 
 /** The surface themes of a product: `surfaceThemes` of `colors.json` when the agent wrote them, else the page background (elevation 0) and the card surface (elevation 1) of the adopted palette. */
-export function surfaceThemesOf(colors) {
+function surfaceThemesOf(colors) {
   if (Array.isArray(colors?.surfaceThemes)) return colors.surfaceThemes;
   const palette = colors?.colors;
   if (!palette) return [];

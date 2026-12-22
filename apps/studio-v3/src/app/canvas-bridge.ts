@@ -184,7 +184,7 @@ type CanvasListeners = {
 };
 
 /** How often the shell asks the canvas for a beat, and after how many unanswered ticks it gives the canvas up. */
-export type CanvasBeat = { everyMs: number; missedTicks: number };
+type CanvasBeat = { everyMs: number; missedTicks: number };
 
 const CANVAS_BEAT: CanvasBeat = { everyMs: 500, missedTicks: 10 };
 

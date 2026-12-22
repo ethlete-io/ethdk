@@ -11,7 +11,7 @@ const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const DEVICES = ['desktop', 'phone'];
 const WIDTHS = [1280, 390];
 
-export const commentsFolderOf = (folder) => join(folder, 'comments');
+const commentsFolderOf = (folder) => join(folder, 'comments');
 
 /**
  * A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option; on "Aktuell"

@@ -2,7 +2,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 
-export const SDK_BASE = '@ethlete/components';
+const SDK_BASE = '@ethlete/components';
 
 const writes = new Map();
 

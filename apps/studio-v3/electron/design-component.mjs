@@ -173,7 +173,7 @@ const isGeneratedStudioImport = (statement) => {
 };
 
 /** The import statements of `source` above its class that the scaffold does not write itself, in order. */
-export const keptImportsOf = (source, className) => {
+const keptImportsOf = (source, className) => {
   if (source === null) return [];
   const declared = componentClassOf(source, [...source.matchAll(CLASS_DECLARATION)], className);
   const head = declared ? source.slice(0, declared.index) : source;

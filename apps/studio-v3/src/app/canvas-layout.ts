@@ -27,7 +27,7 @@ export type CanvasOption = {
 };
 
 /** `new` is a round that adds a section after `targetId`; its rounds and frame ids are apart from the rounds of that section itself. */
-export type RoundKind = 'section' | 'part' | 'new';
+type RoundKind = 'section' | 'part' | 'new';
 
 export type CanvasRound = {
   kind?: RoundKind;
@@ -41,7 +41,7 @@ export type CanvasRound = {
 };
 
 /** The component a frame shows alone, without the page around it. */
-export type FrameComponent = { id: string; name: string };
+type FrameComponent = { id: string; name: string };
 
 /** The state a frame shows its part in; a frame without one shows it at rest. */
 export type PartState = 'hover' | 'focus' | 'disabled';
@@ -86,7 +86,7 @@ export type CanvasFrame = {
 
 export type FrameDevice = 'desktop' | 'phone';
 
-export type CanvasRow = {
+type CanvasRow = {
   id: string;
   label: string;
   kind: RoundKind | null;
@@ -104,7 +104,7 @@ export type CanvasLayout = {
   board?: { top: number } | null;
 };
 
-export const ROW_LABEL_H = 32;
+const ROW_LABEL_H = 32;
 export const CHIP_H = 28;
 /** The height of a comment pin on screen in pixels: `size-7`. */
 export const PIN_H = 28;
@@ -120,9 +120,6 @@ export const FRAME_MIN_H = 600;
 const VARIANT_GAP = 120;
 const ROW_GAP = 320;
 
-/** Whether a page content value is a nonblank string; usage derivation and the page template share this. */
-export const isFilledText = (value: unknown) => typeof value === 'string' && value.trim() !== '';
-
 /** The frame id and select id of option `optionId` in round `number`; the fields are URI-encoded and joined by ":", so two targets' round 1 option "a" never share an id and no field values can merge into another's. */
 export const roundIdsOf = (
   round: { kind?: RoundKind; targetId?: string; number: number },
@@ -135,7 +132,7 @@ export const roundIdsOf = (
 };
 
 /** The number that toggles a round open: a new-section round's is negative, so it never shares a toggle with a round of the same number. */
-export const roundKeyOf = (round: { kind?: RoundKind; number: number }) =>
+const roundKeyOf = (round: { kind?: RoundKind; number: number }) =>
   round.kind === 'new' ? -round.number : round.number;
 
 /** The id of the heading row of a round; a new-section round's is its own. */
@@ -394,7 +391,7 @@ export type PartSize = { width: number; height: number };
 const PART_ALONE = 'data-part-id=';
 
 /** The `alone` of a page whose frame shows only the part `partId`. */
-export const partAloneOf = (partId: string) => `${PART_ALONE}"${partId}"`;
+const partAloneOf = (partId: string) => `${PART_ALONE}"${partId}"`;
 
 export const isPartAlone = (alone: string | null | undefined) => !!alone?.startsWith(PART_ALONE);
 
@@ -720,7 +717,7 @@ export const pageVariantsLayoutOf = ({
   return { rows, frames, bounds: { width, height: y }, zoom };
 };
 
-export type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };
+type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };
 
 export const labelBoxesOf = (layout: CanvasLayout): LabelBox[] => {
   const unit = labelUnitOf(layout.zoom);
@@ -745,7 +742,7 @@ export const labelBoxesOf = (layout: CanvasLayout): LabelBox[] => {
   ];
 };
 
-export type ZoomAnchor = { frameId: string; offset: number; inFrame: boolean } | null;
+type ZoomAnchor = { frameId: string; offset: number; inFrame: boolean } | null;
 
 export const zoomAnchorOf = (layout: CanvasLayout, y: number): ZoomAnchor => {
   const frame = layout.frames.find((candidate) => candidate.y + candidate.h >= y) ?? layout.frames.at(-1);
@@ -1040,7 +1037,7 @@ export const scrollStoreWith = (
   [update.scope]: { ...store[update.scope], ...update.offsets },
 });
 
-export type WheelOutcome = { scroll: { frameId: string; offset: number } | null; pan: number; zoom: number };
+type WheelOutcome = { scroll: { frameId: string; offset: number } | null; pan: number; zoom: number };
 
 /** What one wheel event does on the canvas: scrolls the phone frame under `point` (canvas units) when it can, otherwise zooms by `deltaY`; `deltaX` pans. */
 export const wheelOutcomeOf = (
@@ -1113,8 +1110,6 @@ export const viewShowsFrame = (
       view.ty + (frame.y + frame.h) * view.scale > 0 &&
       view.ty + frame.y * view.scale < view.height,
   );
-
-export const EMPTY_LAYOUT: CanvasLayout = { rows: [], frames: [], bounds: { width: 0, height: 0 }, zoom: 1 };
 
 /** Whether a point lies in a rectangle; the top and left edges belong to it, the bottom and right ones to the next. */
 export const rectHolds = (

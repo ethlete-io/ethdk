@@ -71,7 +71,7 @@ const optionOf = (call, name) => {
 };
 
 /** The signal function an initialiser calls (`input(…)`, `input.required(…)`, `viewChild(…)` and so on) as `{ kind, required, call }`, else null. */
-export const signalOf = (initializer) => {
+const signalOf = (initializer) => {
   if (!initializer || !ts.isCallExpression(initializer)) return null;
   const { expression } = initializer;
   const required = ts.isPropertyAccessExpression(expression) && expression.name.text === 'required';

@@ -2,7 +2,7 @@ import { parse, type AtRule, type Container, type Document, type Root, type Rule
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 
-export const DESIGN_HOST = '[data-design-host]';
+const DESIGN_HOST = '[data-design-host]';
 
 const insideKeyframes = (rule: Rule) => {
   for (let parent: Container | Document | undefined = rule.parent; parent; parent = parent.parent) {

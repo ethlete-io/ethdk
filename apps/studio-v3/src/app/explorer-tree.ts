@@ -15,7 +15,7 @@ import type {
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 
-export type ExplorerNodeState = 'open' | 'running' | 'done';
+type ExplorerNodeState = 'open' | 'running' | 'done';
 
 export type ExplorerSection = {
   id: string;
@@ -43,12 +43,9 @@ export type ExplorerNode = {
   components?: ExplorerSection[];
 };
 
-export type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
+type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
 
-export type ExplorerResults = Pick<
-  StartState,
-  'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'
-> &
+type ExplorerResults = Pick<StartState, 'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'> &
   Partial<Pick<StartState, 'parts' | 'partRounds' | 'pageId' | 'pages'>>;
 
 export const START_PAGE_ID = 'start';
@@ -57,7 +54,7 @@ const START_PAGE_NAME = 'Startseite';
 
 const PAGE_VALUE_PREFIX = 'seite:';
 
-export const SECTION_VALUE_PREFIX = 'startseite/';
+const SECTION_VALUE_PREFIX = 'startseite/';
 
 /** The tree value of a page node: `startseite` for the start page, `seite:<id>` for every further page. */
 export const pageNodeValueOf = (pageId: string | null | undefined) =>
@@ -96,7 +93,7 @@ export const componentTargetOf = (value: string) => {
 export const sectionNodeValueOf = (pageId: string | null | undefined, id: string) =>
   !pageId || pageId === START_PAGE_ID ? `${SECTION_VALUE_PREFIX}${id}` : `${PAGE_VALUE_PREFIX}${pageId}/${id}`;
 
-export type NodeTarget = { step: GuideStep | null; pageId: string | null; section: string | null; part: string | null };
+type NodeTarget = { step: GuideStep | null; pageId: string | null; section: string | null; part: string | null };
 
 /** What a tree value or board jump value points at: a page (start or further), a section or part on it, or another step. */
 export const nodeTargetOf = (value: string): NodeTarget => {
@@ -154,7 +151,7 @@ const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name:
 
 export type BoardView = 'teile' | 'bilder' | 'daten' | 'grundsaetze';
 
-export type BoardGroup = { id: BoardView; name: string; items: { id: string; name: string }[] };
+type BoardGroup = { id: BoardView; name: string; items: { id: string; name: string }[] };
 
 export type BoardSelection = { view: BoardView; id: string | null };
 
@@ -341,7 +338,7 @@ export const pageRepliesOf = ({ key, page }: { key: string; page: StartPage }): 
   notes: [],
 });
 
-export type NoteKind = 'further' | 'none' | 'instead';
+type NoteKind = 'further' | 'none' | 'instead';
 
 export type NoteChip = {
   id: NoteKind;
@@ -369,7 +366,7 @@ export const withPageChipsOf = (
   };
 };
 
-export type PickedVariant = { round: number; id: string; label: string };
+type PickedVariant = { round: number; id: string; label: string };
 
 const shownOf = (section: PageSection, alternative: SectionAlternative): PageSection => ({
   id: section.id,
@@ -687,13 +684,13 @@ export const noteMessageOf = (chip: NoteChip, note: string) => {
   return chip.id === 'further' ? `Weiter an „${chip.alternative}“: ${text}` : `Stattdessen: ${text}`;
 };
 
-export type PartBase = 'sdk' | null;
+type PartBase = 'sdk' | null;
 
-export type PartTag = 'geerbt' | 'überschrieben';
+type PartTag = 'geerbt' | 'überschrieben';
 
 export type BoardAppearance = { id: string; label: string; appearance: Record<string, string>; proposed: boolean };
 
-export type BoardUse = { pageId: string; sectionId: string; section: string; count: number; countLabel: string };
+type BoardUse = { pageId: string; sectionId: string; section: string; count: number; countLabel: string };
 
 export type BoardEntry = {
   id: string;
@@ -705,7 +702,7 @@ export type BoardEntry = {
   reason: string | null;
 };
 
-export const BOARD_STATES = ['default', 'hover', 'focus', 'disabled'] as const;
+const BOARD_STATES = ['default', 'hover', 'focus', 'disabled'] as const;
 
 export type BoardState = (typeof BOARD_STATES)[number];
 

@@ -11,7 +11,7 @@ const CLAUDE_MODELS = ['sonnet', 'opus', 'haiku'];
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const CODEX_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
 
-export const DEFAULT_AGENT_SETTINGS = { cli: 'claude' };
+const DEFAULT_AGENT_SETTINGS = { cli: 'claude' };
 
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 

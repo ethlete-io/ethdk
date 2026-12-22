@@ -3,7 +3,7 @@ import { cssAssetPathsOf, cssWithAssetUrlsOf, freePageCssOf } from './free-page.
 import type { FreePageViewport } from './free-page.ts';
 
 /** The product asset path a design stylesheet's `url()` points to, resolved to the url it is served at. Null keeps the url as written. */
-export type DesignAssetUrlOf = (assetPath: string) => string | null;
+type DesignAssetUrlOf = (assetPath: string) => string | null;
 
 /**
  * A design stylesheet as the canvas frame needs it, whoever wrote it (a component's css file or a stylesheet generated
@@ -11,7 +11,7 @@ export type DesignAssetUrlOf = (assetPath: string) => string | null;
  * height (`--studio-vh`), `vw` against the frame width (`--studio-vw`), height, ratio and orientation features as `--studio-device` style queries,
  * `:root`/`html`/`body` as `:host`, product `assets/` urls through `assetUrlOf`. Scoping stays with Angular.
  */
-export type DesignCssOptions = {
+type DesignCssOptions = {
   devices: Readonly<Record<string, FreePageViewport>>;
   assetUrlOf?: DesignAssetUrlOf;
   /** A free page's stylesheet: its `*` and bare-tag subjects reach only the page's own elements, never the SDK parts in it. */

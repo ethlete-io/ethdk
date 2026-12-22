@@ -21,7 +21,7 @@ const classKeyOf = (element) => {
 const headOf = (element) => `${element.localName}.${classKeyOf(element)}`;
 
 /** Whether `element` is a list: two or more entries of the same tag and classes inside its innermost wrapper, each too small for a Baustein of its own. */
-export const isPureList = (element) => {
+const isPureList = (element) => {
   const items = [...innermostOf(element).children];
 
   return items.length >= 2 && items.every((item) => headOf(item) === headOf(items[0]) && tooSmall(item));

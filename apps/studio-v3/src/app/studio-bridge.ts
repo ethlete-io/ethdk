@@ -32,15 +32,15 @@ export type Product = { id: string; name: string; step: GuideStep | null };
 
 export type ViewZoom = { scale: number; tx: number; ty: number };
 
-export type ViewState = {
+type ViewState = {
   productId: string | null;
   steps: Record<string, GuideStep>;
   zooms: Record<string, ViewZoom>;
 };
 
-export type ViewChange = { productId: string | null; step?: GuideStep; pageId?: string | null; zoom?: ViewZoom };
+type ViewChange = { productId: string | null; step?: GuideStep; pageId?: string | null; zoom?: ViewZoom };
 
-export type ProjectInfo = { path: string; name: string; products: Product[]; view: ViewState };
+type ProjectInfo = { path: string; name: string; products: Product[]; view: ViewState };
 
 export type Question = {
   id: string;
@@ -52,7 +52,7 @@ export type Question = {
   freeText: boolean;
 };
 
-export type QuestionSet = { step: GuideStep; questions: Question[] };
+type QuestionSet = { step: GuideStep; questions: Question[] };
 
 export type Answers = Record<string, string[]>;
 
@@ -76,7 +76,7 @@ export type Direction = {
   };
 };
 
-export type DirectionRound = { number: number; note: string; replies: string[]; directions: Direction[] };
+type DirectionRound = { number: number; note: string; replies: string[]; directions: Direction[] };
 
 export type AdoptedDirection = Direction & { round: number };
 
@@ -95,13 +95,13 @@ export type PaletteColors = {
 };
 
 /** How surfaces over pictures look: `alpha` of the surface colour (1 = opaque), backdrop `blur` in px, `edge` alpha of the light edge. */
-export type PaletteMaterial = { alpha: number; blur: number; edge: number };
+type PaletteMaterial = { alpha: number; blur: number; edge: number };
 
 export type Palette = { id: string; name: string; why: string; recommended: boolean; colors: PaletteColors };
 
-export type PaletteRound = { number: number; note: string; replies: string[]; palettes: Palette[] };
+type PaletteRound = { number: number; note: string; replies: string[]; palettes: Palette[] };
 
-export type AdoptedPalette = Palette & { round: number };
+type AdoptedPalette = Palette & { round: number };
 
 export type TypeFace = { font: string; fallback: string; weight: number };
 
@@ -114,11 +114,11 @@ export type Pairing = {
   body: TypeFace;
 };
 
-export type PairingRound = { number: number; note: string; replies: string[]; pairings: Pairing[] };
+type PairingRound = { number: number; note: string; replies: string[]; pairings: Pairing[] };
 
-export type AdoptedPairing = Pairing & { round: number };
+type AdoptedPairing = Pairing & { round: number };
 
-export type SpacingRadius = { sm: number; md: number; lg: number };
+type SpacingRadius = { sm: number; md: number; lg: number };
 
 export type SpacingScale = {
   id: string;
@@ -130,11 +130,11 @@ export type SpacingScale = {
   radius: SpacingRadius;
 };
 
-export type ScaleRound = { number: number; note: string; replies: string[]; scales: SpacingScale[] };
+type ScaleRound = { number: number; note: string; replies: string[]; scales: SpacingScale[] };
 
-export type AdoptedScale = SpacingScale & { round: number };
+type AdoptedScale = SpacingScale & { round: number };
 
-export type IconChoice = {
+type IconChoice = {
   id: string;
   set: string;
   svgKey: string;
@@ -145,9 +145,9 @@ export type IconChoice = {
   recommended: boolean;
 };
 
-export type IconRound = { number: number; note: string; replies: string[]; cardIcons: string[]; sets: IconChoice[] };
+type IconRound = { number: number; note: string; replies: string[]; cardIcons: string[]; sets: IconChoice[] };
 
-export type AdoptedIcons = {
+type AdoptedIcons = {
   round: number;
   id: string;
   set: string;
@@ -159,17 +159,17 @@ export type AdoptedIcons = {
   icons: string[];
 };
 
-export type IconSvgs = Record<string, Record<string, string>>;
+type IconSvgs = Record<string, Record<string, string>>;
 
 export type SiteIcons = { svgs: Record<string, string>; cardIcons: string[] };
 
-export type LogoChoice = { id: string; name: string; why: string; recommended: boolean };
+type LogoChoice = { id: string; name: string; why: string; recommended: boolean };
 
-export type LogoRound = { number: number; note: string; replies: string[]; logos: LogoChoice[] };
+type LogoRound = { number: number; note: string; replies: string[]; logos: LogoChoice[] };
 
-export type AdoptedLogo = LogoChoice & { round: number; file: string };
+type AdoptedLogo = LogoChoice & { round: number; file: string };
 
-export type FreeSectionBody = { name: string; purpose: string; html: string; css: string };
+type FreeSectionBody = { name: string; purpose: string; html: string; css: string };
 
 export type PageSection = FreeSectionBody & {
   id: string;
@@ -208,7 +208,7 @@ export type StartPage = {
   }[];
 };
 
-export type LayoutVariant = {
+type LayoutVariant = {
   id: string;
   name: string;
   why: string;
@@ -221,9 +221,9 @@ export type LayoutVariant = {
   drawing?: string;
 };
 
-export type LayoutRound = { number: number; note: string; replies: string[]; name?: string; variants: LayoutVariant[] };
+type LayoutRound = { number: number; note: string; replies: string[]; name?: string; variants: LayoutVariant[] };
 
-export type PartKind = 'button' | 'card' | 'scrollable' | 'carousel';
+type PartKind = 'button' | 'card' | 'scrollable' | 'carousel';
 
 export type PartRecord = {
   id: string;
@@ -238,7 +238,7 @@ export type PartRecord = {
   usedOn?: { pageId: string; sectionId: string }[];
 };
 
-export type PartAlternative = {
+type PartAlternative = {
   id: string;
   name: string;
   why: string;
@@ -285,7 +285,7 @@ export type SectionRound = {
   alternatives: SectionAlternative[];
 };
 
-export type ImageUse = { pageId: string; pageName: string; sectionId: string; section: string; count: number };
+type ImageUse = { pageId: string; pageName: string; sectionId: string; section: string; count: number };
 
 export type ProductImage = {
   id: string;
@@ -297,7 +297,7 @@ export type ProductImage = {
   uses: ImageUse[];
 };
 
-export type DataUse = { pageId: string; pageName: string; sectionId: string; section: string };
+type DataUse = { pageId: string; pageName: string; sectionId: string; section: string };
 
 export type DataRow = Record<string, string>;
 
@@ -313,7 +313,7 @@ export type ProductDataSet = {
 export type PageEntry = { id: string; name: string; page: StartPage | null };
 
 /** The new ids of the parts one naming of a split page renamed, by the part's old key (`components/<id>`). */
-export type Renames = Record<string, string>;
+type Renames = Record<string, string>;
 
 export type StartState = {
   step: GuideStep | null;
@@ -353,7 +353,7 @@ export type StartState = {
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
 
-export type CommentDraft = {
+type CommentDraft = {
   step: GuideStep;
   round: number | null;
   adoptedRound: number | null;
@@ -381,7 +381,7 @@ export type StudioComment = CommentDraft & {
   afterPageRound?: number;
 };
 
-export type AdoptRequest = {
+type AdoptRequest = {
   step: GuideStep;
   round: number;
   id: string;
@@ -397,7 +397,7 @@ export type ChatItem =
   | { kind: 'agent' | 'event' | 'error' | 'thinking'; id: string; text: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
 
-export type RoundVariantStatus = {
+type RoundVariantStatus = {
   id: string;
   name: string;
   direction: string;
@@ -407,7 +407,7 @@ export type RoundVariantStatus = {
   error: string | null;
 };
 
-export type RoundStatus = { variants: RoundVariantStatus[] };
+type RoundStatus = { variants: RoundVariantStatus[] };
 
 export type Chat = {
   key: string;
@@ -716,7 +716,7 @@ const reduce = (state: State, action: Action): State => {
   return { ...state, chats: { ...state.chats, [action.key]: chatReduce(current, action) } };
 };
 
-export class StudioBridge {
+class StudioBridge {
   private document = inject(DOCUMENT);
   private api = (() => {
     const exposed = (this.document.defaultView as (Window & { studioV3?: StudioApi }) | null)?.studioV3;

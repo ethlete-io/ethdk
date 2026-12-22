@@ -21,7 +21,7 @@ const isDirectory = (path) => {
 const WATCH_DEBOUNCE = 150;
 
 /** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first, with one recursive watch on the product folder that reports every changed file; a folder that appears or moves re-opens the watch once per burst, so a replaced subfolder stays watched, and a re-open that fails calls `onFail`. Returns a closer. */
-export async function watchRoundFolders(folder, onChange, onFail = () => undefined) {
+async function watchRoundFolders(folder, onChange, onFail = () => undefined) {
   for (const path of [join(folder, 'start'), join(folder, PAGE_DIR), join(folder, 'parts')]) {
     await mkdir(path, { recursive: true });
   }

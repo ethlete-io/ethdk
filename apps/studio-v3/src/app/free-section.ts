@@ -1,6 +1,6 @@
 import { aspectRatioOf, isAssetId } from './studio-image.ts';
 
-export type FreeNode =
+type FreeNode =
   | { kind: 'text'; text: string }
   | {
       kind: 'element';
@@ -272,7 +272,7 @@ const nodeOf = (open: Open): FreeNode => {
   };
 };
 
-export type FreeDataUse = { set: string; fields: string[]; imageFields: string[] };
+type FreeDataUse = { set: string; fields: string[]; imageFields: string[] };
 
 const imageFieldsIn = (nodes: readonly FreeNode[]): string[] =>
   nodes.flatMap((node) => (node.kind === 'media' && node.field ? [node.field] : imageFieldsIn(childrenOf(node))));
@@ -292,7 +292,7 @@ export const freeDataUsesOf = (nodes: readonly FreeNode[]): FreeDataUse[] =>
     ];
   });
 
-export type FreeDataRows = Readonly<Record<string, readonly Readonly<Record<string, string>>[]>>;
+type FreeDataRows = Readonly<Record<string, readonly Readonly<Record<string, string>>[]>>;
 
 /** `nodes` with each `studio-repeat` holding its children once per row of its data set, every `studio-field` replaced by the row's text and every `studio-media field` given the row's image id as `asset`; a set without rows repeats nothing. A repeat with `by` wraps each row in a `row` node carrying that field's text. */
 export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): FreeNode[] => {
@@ -345,7 +345,7 @@ export const freeRefsOf = (nodes: readonly FreeNode[], data?: FreeDataRows) => {
   return { parts: Object.fromEntries(parts), icons };
 };
 
-export type FreeImage = { asset: string; purpose: string; aspect: string; label: string; fit?: 'contain' };
+type FreeImage = { asset: string; purpose: string; aspect: string; label: string; fit?: 'contain' };
 
 /** The images with an `asset` id a tree uses, in document order, one entry per use; a `studio-media field` has its id only once `withDataRowsOf` filled in its rows. */
 export const freeImagesOf = (nodes: readonly FreeNode[]): FreeImage[] =>

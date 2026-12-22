@@ -914,7 +914,7 @@ export const isFreePageFile = (file: string) => {
 };
 
 /** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (a layout round's `<id>.html` or a page folder's `page.html`) marks each of its own elements `data-free-el`, SDK hosts excluded, so Studio's preflight and utilities never reach them. An element lists its classes that the stylesheet beside the template declares, so the product's utility of that name stays off it. */
-export function designTemplateMarkupOf(content: string, file: string, product: string) {
+function designTemplateMarkupOf(content: string, file: string, product: string) {
   const { nodes, errors } = parseTemplate(content, file, { preserveWhitespaces: true });
 
   if (errors?.length) {

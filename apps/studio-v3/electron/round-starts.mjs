@@ -113,7 +113,7 @@ const sameRound = (entry, round) =>
   !!entry.after === !!round.after;
 
 /** The state text inside a placeholder frame while the agent plans its round, before it writes a variant. */
-export const PLANNING = 'Wird geplant';
+const PLANNING = 'Wird geplant';
 
 /** Tracks the rounds a chat agent has started but not yet written, per product, so Studio shows each at once: a round opened at turn start shows one planning placeholder, and a write into a round file shows that round (a layout round one placeholder per variant) until its files land or the turn ends. */
 export function roundStartsOf({ refresh, now = () => performance.now() }) {

@@ -1,4 +1,4 @@
-export type Replacing = { key: string; section: string } | null;
+type Replacing = { key: string; section: string } | null;
 
 export const replacingKeptOf = (
   replacing: Replacing,

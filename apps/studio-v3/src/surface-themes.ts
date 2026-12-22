@@ -11,7 +11,7 @@ const DARK_INTERACTION = {
   },
 } satisfies Pick<SurfaceTheme, 'tint' | 'controlText'>;
 
-export const DARK_SURFACE: SurfaceTheme = {
+const DARK_SURFACE: SurfaceTheme = {
   name: 'dark',
   type: 'dark',
   elevation: 0,
@@ -24,7 +24,7 @@ export const DARK_SURFACE: SurfaceTheme = {
   border: '56 56 56',
 };
 
-export const DARK_ELEVATED_SURFACE: SurfaceTheme = {
+const DARK_ELEVATED_SURFACE: SurfaceTheme = {
   name: 'dark-elevated',
   type: 'dark',
   elevation: 1,
@@ -36,7 +36,7 @@ export const DARK_ELEVATED_SURFACE: SurfaceTheme = {
   border: '56 56 56',
 };
 
-export const DARK_ELEVATED_2_SURFACE: SurfaceTheme = {
+const DARK_ELEVATED_2_SURFACE: SurfaceTheme = {
   name: 'dark-elevated-2',
   type: 'dark',
   elevation: 2,
