@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { filledTemplateOf } from './baustein-inputs.mjs';
 import { joinedCssOf, splitComponentFilesOf, splitComponentsOf } from './split-components.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 
@@ -261,5 +262,79 @@ test('a state on a tag around one block leaves the block the component', () => {
   assert.deepEqual(
     splitComponentsOf({ html, css: '' }).components.map(({ id, uses }) => [id, uses]),
     [['tile', 3]],
+  );
+});
+
+test('an @if inside a component keeps its branches, its condition is one input for all that read it', () => {
+  const row =
+    '<li class="cell"><b>{{ one.name }}</b>@if (one.isNew && one.kind === "a") {<i>New</i>} @else {<i>Since {{ one.year }}</i>}' +
+    '<p>Text</p>@if (one.isNew && one.kind === "a") {<u>!</u>}<studio-part ref="go" (click)="add(one)">Go</studio-part></li>';
+  const { components, elements, refused } = splitComponentsOf({
+    html: pageOf(`@for (one of all; track one) {${row}}`),
+    css: '',
+  });
+  assert.deepEqual(refused, []);
+  assert.deepEqual(summaryOf({ components }), [['cell', 1, ['bezeichnung', 'bedingung', 'year', 'beiclick']]]);
+  assert.equal(
+    components[0].html,
+    '<b>{{ bezeichnung() }}</b>@if (bedingung()) {<i>New</i>} @else {<i>Since {{ year() }}</i>}<p>Text</p>' +
+      '@if (bedingung()) {<u>!</u>}<studio-part ref="go" (click)="beiclick.emit($event)">Go</studio-part>',
+  );
+  assert.match(elements[0].html, /\[bedingung\]="one\.isNew && one\.kind === &quot;a&quot;"/u);
+});
+
+test('a loop inside a component keeps its item and track, its list is an input', () => {
+  const box = (title, list, extra = '') =>
+    `<div class="box"><h2 class="one">${title}</h2>@for (one of ${list}; track one.id; let at = $index) {<p>{{ at }} {{ one.name }}</p>} @empty {<p>None</p>}${extra}</div>`;
+  const split = splitComponentsOf({ html: pageOf(box('A', 'news()') + box('B', 'olds()', '<i>x</i>')), css: '' });
+  assert.deepEqual(summaryOf(split), [['box', 2, ['one2', 'news', 'mitzusatz']]]);
+  assert.equal(
+    split.components[0].html,
+    '<h2 class="one">{{ one2() }}</h2>@for (one of news(); track one.id; let at = $index) {<p>{{ at }} {{ one.name }}</p>} @empty {<p>None</p>}@if (mitzusatz()) {<i>x</i>}',
+  );
+  assert.match(split.elements[0].html, /\[news\]="olds\(\)"/u);
+});
+
+test('what reads an inner and an outer name at once is refused, also in a component inside', () => {
+  const reasonsOf = (inner, head = 'one of all(); track one.id') => {
+    const box = (title) => `<div class="box"><h2>${title}</h2>@for (${head}) {${inner}}</div>`;
+    const { components, refused } = splitComponentsOf({ html: pageOf(box('A') + box('B')), css: '' });
+
+    return [components.map(({ id }) => id), refused.map(({ key }) => key)];
+  };
+  const refusedBox = [[], ['div.box']];
+  assert.deepEqual(reasonsOf('<p>{{ price(one) }}</p>'), refusedBox);
+  assert.deepEqual(reasonsOf('@if (one.id === chosen()) {<p>x</p>}'), refusedBox);
+  assert.deepEqual(reasonsOf('<p [title]="one.name + chosen()">x</p>'), refusedBox);
+  assert.deepEqual(reasonsOf('<p (click)="choose(one)">x</p>'), refusedBox);
+  assert.deepEqual(reasonsOf('<p>x</p>', 'one of all(); track keyOf(one)'), refusedBox);
+  const row = (text) => `<div class="row"><b>${text}</b><i>x</i></div>`;
+  assert.deepEqual(reasonsOf(row('{{ price(one) }}')), [['row'], ['div.box']]);
+  assert.deepEqual(reasonsOf(row('{{ one.name }}')), [['row', 'box'], []]);
+});
+
+test('a component in a loop of a component reads the item of that loop', () => {
+  const box = (title, list) =>
+    `<div class="box"><h2>${title}</h2>@for (one of ${list}; track one.id) {<div class="row"><b>{{ one.name }}</b><i>x</i></div>}</div>`;
+  const { components } = splitComponentsOf({ html: pageOf(box('A', 'news()') + box('B', 'olds()')), css: '' });
+  assert.match(
+    components.find(({ id }) => id === 'box').html,
+    /@for \(one of news\(\); track one\.id\) \{<div studio-component-row class="row" \[\w+\]="one\.name"><\/div>\}$/u,
+  );
+});
+
+test('the state readers follow the branches and loops of a component', () => {
+  const html =
+    '@for (one of list(); track one) {<b>{{ one }}</b>} @empty {<i>None</i>}@if (word(); as own) {<u>{{ own }}</u>}@for (one of all; track one) {<s>{{ word() }}{{ one }}</s>}';
+  assert.equal(
+    filledTemplateOf(html, [
+      ['[list]', '[]'],
+      ['word', 'Hi'],
+    ]).replaceAll(' ', ''),
+    '<i>None</i><u>Hi</u>@for(oneofall;trackone){<s>{{word()}}{{one}}</s>}',
+  );
+  assert.match(
+    filledTemplateOf('@for (one of all; track one) {<img [src]="word()">}', [['word', 'Hi']]),
+    /\{<img src="Hi">\}/u,
   );
 });

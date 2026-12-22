@@ -57,6 +57,11 @@ const filled = (html, nodes, scope, from, to) => {
     out += html.slice(at, start) + text;
     at = end;
   };
+  const without = (...names) => new Map([...scope].filter(([name]) => !names.includes(name)));
+  /** A block that nothing decides keeps its head; what is known in `list` is written in. */
+  const fill = (list, inner) => {
+    if (list.length) put(list[0].sourceSpan.start.offset, list.at(-1).sourceSpan.end.offset, inside(list, inner));
+  };
   const inside = (list, inner = scope) =>
     list.length ? filled(html, list, inner, list[0].sourceSpan.start.offset, list.at(-1).sourceSpan.end.offset) : '';
   for (const node of nodes) {
@@ -91,12 +96,25 @@ const filled = (html, nodes, scope, from, to) => {
         put(
           start.offset,
           end.offset,
-          rows.map((value) => inside(node.children, new Map([...scope, [node.item.name, { value }]]))).join(''),
+          rows.length
+            ? rows.map((value) => inside(node.children, new Map([...scope, [node.item.name, { value }]]))).join('')
+            : inside(node.empty?.children ?? []),
         );
+      else {
+        fill(node.children, without(node.item.name, ...node.contextVariables.map(({ name }) => name)));
+        fill(node.empty?.children ?? [], scope);
+      }
     } else if (node instanceof TmplAstIfBlock) {
       const tests = node.branches.map(({ expression }) => (expression ? valueOf(expression, scope) : { value: true }));
-      if (tests.every(Boolean))
-        put(start.offset, end.offset, inside(node.branches[tests.findIndex(({ value }) => value)]?.children ?? []));
+      if (tests.every(Boolean)) {
+        const index = tests.findIndex(({ value }) => value);
+        const { children = [], expressionAlias } = node.branches[index] ?? {};
+        put(
+          start.offset,
+          end.offset,
+          inside(children, expressionAlias ? new Map([...scope, [expressionAlias.name, tests[index]]]) : scope),
+        );
+      } else for (const { children, expressionAlias } of node.branches) fill(children, without(expressionAlias?.name));
     }
   }
 

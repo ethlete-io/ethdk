@@ -93,9 +93,9 @@ const sourceOf = (value) => {
 const attributeOf = (name, value) => {
   if (value === undefined) return '';
   if (isStatic(value)) return ` ${name}="${escaped(value)}"`;
-  if (value?.event) return ` (${name})="${value.expression}"`;
+  if (value?.event) return ` (${name})="${value.expression.replaceAll('"', '&quot;')}"`;
 
-  return ` [${name}]="${value.expression ?? sourceOf(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
+  return ` [${name}]="${value.expression?.replaceAll('"', '&quot;') ?? sourceOf(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
 };
 
 const namesOf = (ast) => {
@@ -181,11 +181,33 @@ const treeOf = (html) => {
       return element;
     }
     const block = { ...base, kind: 'block', source: textAt(node.sourceSpan) };
-    if (node instanceof TmplAstForLoopBlock) block.children = childrenOf(node.children, block, true);
-    else if (node instanceof TmplAstIfBlock)
-      block.children = node.branches.flatMap((branch) => childrenOf(branch.children, block, repeated));
-    else if (node.children) block.children = childrenOf(node.children, block, repeated);
-    else block.children = [];
+    if (node instanceof TmplAstForLoopBlock) {
+      const { item, contextVariables, trackBy, expression, empty } = node;
+      block.loop = {
+        item: item.name,
+        list: expressionOf(expression),
+        track: expressionOf(trackBy),
+        lets: contextVariables
+          .filter(({ name, value }) => name !== value)
+          .map(({ name, value }) => `${name} = ${value}`),
+        names: [item, ...contextVariables].map(({ name }) => name),
+      };
+      block.branches = [
+        { names: block.loop.names, children: childrenOf(node.children, block, true) },
+        ...(empty ? [{ names: [], children: childrenOf(empty.children, block, repeated) }] : []),
+      ];
+    } else if (node instanceof TmplAstIfBlock)
+      block.branches = node.branches.map(({ expression, expressionAlias, children }) => ({
+        test: expression && expressionOf(expression),
+        alias: expressionAlias?.name,
+        names: expressionAlias ? [expressionAlias.name] : [],
+        children: childrenOf(children, block, repeated),
+      }));
+    block.shape = block.branches
+      ? `${block.loop ? 'for' : 'if'} ${block.branches.map(({ test }) => Boolean(test))}`
+      : block.source;
+    block.children =
+      block.branches?.flatMap(({ children }) => children) ?? childrenOf(node.children ?? [], block, repeated);
 
     return block.source.startsWith('<!--') ? null : block;
   };
@@ -201,6 +223,11 @@ const walk = (nodes, visit) => {
 };
 const isInside = (node, outer) => {
   for (let up = node.parent; up; up = up.parent) if (up === outer) return true;
+
+  return false;
+};
+const isInLoopOf = (node, outer) => {
+  for (let up = node.parent; up && up !== outer; up = up.parent) if (up.loop) return true;
 
   return false;
 };
@@ -230,7 +257,7 @@ const leavesOf = (node) => {
 
 const scoreOf = (a, b) => {
   if (a.kind !== b.kind || a.of !== b.of) return 0;
-  if (a.kind !== 'element') return a.kind === 'block' && a.source !== b.source ? 0 : 2;
+  if (a.kind !== 'element') return a.kind === 'block' && a.shape !== b.shape ? 0 : 2;
   if (a.component || b.component) return a.component?.id === b.component?.id ? 4 : 0;
   if (a.tag !== b.tag) return 0;
   const shared = a.classes.filter((name) => b.classes.includes(name)).length;
@@ -327,10 +354,20 @@ const withRuns = (lists) => {
   );
 };
 
+/** The names that a value reads, those of its rows included. */
+const namesIn = (value) =>
+  value?.rows ? value.rows.flatMap((row) => Object.values(row).flatMap(namesIn)) : [...(value?.names ?? [])];
+const lastNameOf = (expression) => /([\w$]+)(?:\(\))?$/u.exec(expression)?.[1];
+
 /** Writes the one template of `places` into `out`; what differs between them, or reads a name from outside, becomes a slot. */
 const mergerOf = (count, prefix, isRow = false) => {
   const slots = [];
-  const slotOf = (values, hint, type = 'text') => {
+  const inner = new Set();
+  const declare = (all) =>
+    walk(all, ({ branches = [] }) => branches.forEach(({ names }) => names.forEach((name) => inner.add(name))));
+  const slotOf = (values, hint, scope, type = 'text') => {
+    if (values.some((value) => namesIn(value).some((name) => name !== '$event' && scope.has(name))))
+      throw new Refused('an expression that reads inner and outer names');
     const key = JSON.stringify([type, values]);
     const known = slots.find((slot) => slot.key === key);
     if (known) return known;
@@ -338,7 +375,8 @@ const mergerOf = (count, prefix, isRow = false) => {
     let name = inputNameOf(hint);
     const base = FREE_NAMES[name] ?? (RESERVED.has(name) || HTML_ATTRIBUTES.has(name) ? `${name}wert` : name);
     name = base;
-    for (let number = 2; slots.some((slot) => slot.name === name); number++) name = `${base}${number}`;
+    for (let number = 2; inner.has(name) || slots.some((slot) => slot.name === name); number++)
+      name = `${base}${number}`;
     const slot = { key, name, values, type, read: isRow ? `eintrag.${name}` : `${name}()` };
     slots.push(slot);
 
@@ -355,7 +393,7 @@ const mergerOf = (count, prefix, isRow = false) => {
     isStatic(value) ||
     value === undefined ||
     typeof value === 'boolean' ||
-    (value.names && [...value.names].every((name) => scope.has(name)));
+    ((value.names || namesIn(value).length > 0) && namesIn(value).every((name) => scope.has(name)));
   const hintOf = (element, fallback) => {
     const [first] = element?.classes ?? [];
     if (first) {
@@ -368,7 +406,60 @@ const mergerOf = (count, prefix, isRow = false) => {
 
     return TAG_NAMES[element?.tag] ?? fallback;
   };
-  const plain = ({ expression, event }) => ({ expression, ...(event ? { event } : {}) });
+  const plain = ({ expression, names, event }) => ({ expression, names, ...(event ? { event } : {}) });
+  /** The head of a block: as written where all of it is known inside, else an input. */
+  const headOf = (values, at, scope, fallback) => {
+    if (same(values) && isOwn(values[0], scope)) return values[0].expression;
+
+    return slotOf(spread(at, values), lastNameOf(values[0].expression) ?? fallback, scope, 'value').read;
+  };
+  const blockOf = (all, at, scope, owner) => {
+    const [{ loop, branches }] = all;
+    const bodies = branches.map(({ names }, index) => {
+      const own = new Set([...scope, ...names]);
+
+      return () =>
+        `{${lists(
+          all.map((block) => block.branches[index].children),
+          at,
+          own,
+          owner,
+        )}}`;
+    });
+    if (!same(all.map((block) => block.branches.map(({ names }) => names))))
+      throw new Refused('blocks with other names of their own');
+    if (loop) {
+      if (isRow && loop.names.includes('eintrag')) throw new Refused('a loop in a row with the name of the row');
+      if (
+        !same(all.map((block) => [block.loop.track, block.loop.lets])) ||
+        !isOwn(loop.track, new Set([...scope, ...loop.names]))
+      )
+        throw new Refused('a track that reads outer names or differs');
+      const list = headOf(
+        all.map((block) => block.loop.list),
+        at,
+        scope,
+        'liste',
+      );
+      const lets = loop.lets.length ? `; let ${loop.lets.join(', ')}` : '';
+
+      return `@for (${loop.item} of ${list}; track ${loop.track.expression}${lets}) ${bodies[0]()}${bodies[1] ? ` @empty ${bodies[1]()}` : ''}`;
+    }
+
+    return branches
+      .map(({ test, alias }, index) => {
+        if (!test) return `@else ${bodies[index]()}`;
+        const head = headOf(
+          all.map((block) => block.branches[index].test),
+          at,
+          scope,
+          'bedingung',
+        );
+
+        return `${index ? '@else if' : '@if'} (${head}${alias ? `; as ${alias}` : ''}) ${bodies[index]()}`;
+      })
+      .join(' ');
+  };
   const lists = (all, at, scope, owner) =>
     columnsOf(all.length > 1 ? withRuns(all) : all)
       .map((column) => {
@@ -388,7 +479,7 @@ const mergerOf = (count, prefix, isRow = false) => {
               (slot) =>
                 slot.type === 'text' &&
                 present.every((index) => isStatic(slot.values[at[index]]) && slot.values[at[index]]),
-            ) ?? slotOf(spread(at, column.map(Boolean)), `mit${hintOf(column.find(Boolean), 'zusatz')}`, 'flag');
+            ) ?? slotOf(spread(at, column.map(Boolean)), `mit${hintOf(column.find(Boolean), 'zusatz')}`, scope, 'flag');
 
         return `@if (${flag.read}) {${text}}`;
       })
@@ -404,22 +495,16 @@ const mergerOf = (count, prefix, isRow = false) => {
       const slot = slotOf(
         spread(at, values).map((value) => value ?? { rows: [] }),
         'eintraege',
+        scope,
         'rows',
       );
 
       return `@for (eintrag of ${slot.read}; track $index) {${text}}`;
     }
     if (first.kind === 'block') {
-      if (!same(all.map(({ source }) => source))) throw new Refused('blocks that differ');
-      const text = first.source;
-      const foreign = new Set();
-      walk(first.children, (node) => {
-        for (const value of [...(node.parts ?? []), ...(node.attributes ?? []).map((one) => one.value)])
-          for (const name of value?.names ?? []) foreign.add(name);
-      });
-      if (foreign.size || /@(?:let|switch|defer)\b|\(/u.test(text)) throw new Refused('a block that reads names');
+      if (!first.branches) throw new Refused(`a block ${/^@?\w+/u.exec(first.source)?.[0] ?? ''} inside a component`);
 
-      return text;
+      return blockOf(all, at, scope, owner);
     }
     if (first.kind === 'text') {
       if (
@@ -435,7 +520,7 @@ const mergerOf = (count, prefix, isRow = false) => {
             const values = all.map(({ parts }) => parts[index]);
             if (same(values.map(plain)) && isOwn(part, scope)) return `{{ ${part.expression} }}`;
 
-            return `{{ ${slotOf(spread(at, values.map(plain)), /([\w$]+)$/u.exec(part.expression)?.[1] ?? hintOf(owner, 'text')).read} }}`;
+            return `{{ ${slotOf(spread(at, values.map(plain)), /([\w$]+)$/u.exec(part.expression)?.[1] ?? hintOf(owner, 'text'), scope).read} }}`;
           })
           .join('');
       if (all.some(({ parts }) => parts.length > 1)) throw new Refused('texts of another build');
@@ -444,7 +529,7 @@ const mergerOf = (count, prefix, isRow = false) => {
       const end = texts.every((text) => text.endsWith(' ')) ? ' ' : '';
       const values = texts.map((text) => text.slice(start.length, text.length - end.length));
 
-      return `${start}{{ ${slotOf(spread(at, values), hintOf(owner, 'text')).read} }}${end}`;
+      return `${start}{{ ${slotOf(spread(at, values), hintOf(owner, 'text'), scope).read} }}${end}`;
     }
     const isStudio = first.tag.startsWith('studio-');
     if (first.tag === 'studio-repeat') throw new Refused('a repeat inside a component');
@@ -460,9 +545,10 @@ const mergerOf = (count, prefix, isRow = false) => {
         return ` ${given[0].source}`;
       const studioInput = STUDIO_INPUTS[first.tag]?.[name];
       if (studioInput && values.every((value) => value && isStatic(value))) {
-        return ` [${name}]="${slotOf(spread(at, values), studioInput, 'studio').read}"`;
+        return ` [${name}]="${slotOf(spread(at, values), studioInput, scope, 'studio').read}"`;
       }
-      if (isStudio || name.startsWith('#') || first.isHost) throw new Refused(`${first.tag} ${name}`);
+      const isEvent = given.every((one) => one?.event);
+      if (!isEvent && (isStudio || name.startsWith('#') || first.isHost)) throw new Refused(`${first.tag} ${name}`);
       const bound = values.some((value) => value && !isStatic(value));
       if (bound && values.some((value) => isStatic(value) || !value))
         throw new Refused(`${name} bound in one place only`);
@@ -472,13 +558,13 @@ const mergerOf = (count, prefix, isRow = false) => {
         const isAsset = values.every((value) => pipe.test(value.expression));
         const own = values.map((value) => ({
           expression: isAsset ? value.expression.replace(pipe, '').trim() : value.expression,
+          names: value.names,
           ...(event ? { event } : {}),
         }));
-        if (event && values.some(({ names: read }) => [...read].some((one) => one !== '$event' && scope.has(one))))
-          throw new Refused('an event that reads an inner name');
         const slot = slotOf(
           spread(at, own),
           event ? `bei${name}` : (/([\w$]+)$/u.exec(own[0].expression)?.[1] ?? name),
+          scope,
           event ? 'event' : 'value',
         );
 
@@ -491,13 +577,14 @@ const mergerOf = (count, prefix, isRow = false) => {
         const shared = lists[0].filter((one) => lists.every((list) => list.includes(one)));
         const rest = lists.map((list) => list.filter((one) => !shared.includes(one)).join(' '));
 
-        return ` class="${[...shared, `{{ ${slotOf(spread(at, rest), 'art', 'class').read} }}`].join(' ')}"`;
+        return ` class="${[...shared, `{{ ${slotOf(spread(at, rest), 'art', scope, 'class').read} }}`].join(' ')}"`;
       }
       const isFile = name === 'src' && values.every((value) => value?.startsWith('assets/'));
       const property = PROPERTIES.has(name) && values.every(isStatic) ? name : `attr.${name}`;
       const slot = slotOf(
         spread(at, values),
         ATTRIBUTE_NAMES[name] ?? name,
+        scope,
         property.startsWith('attr.') ? 'attribute' : 'text',
       );
 
@@ -506,9 +593,9 @@ const mergerOf = (count, prefix, isRow = false) => {
     if (first.component) {
       const inputs = [...new Set(all.flatMap(({ component }) => Object.keys(component.inputs)))].map((name) => {
         const values = all.map(({ component }) => component.inputs[name]);
-        if (same(values) && isOwn(values[0], new Set())) return attributeOf(name, values[0]);
+        if (same(values) && isOwn(values[0], scope)) return attributeOf(name, values[0]);
         const { type } = first.component.slots.find((slot) => slot.name === name);
-        const slot = slotOf(spread(at, values), name, type);
+        const slot = slotOf(spread(at, values), name, scope, type);
 
         return type === 'event' ? ` (${name})="${slot.name}.emit($event)"` : ` [${name}]="${slot.read}"`;
       });
@@ -530,14 +617,21 @@ const mergerOf = (count, prefix, isRow = false) => {
 
   return {
     slots,
-    merge: (all) => nodes(all, range(all), new Set(['$event']), null),
-    mergeInside: (all) =>
-      lists(
+    merge: (all) => {
+      declare(all);
+
+      return nodes(all, range(all), new Set(['$event']), null);
+    },
+    mergeInside: (all) => {
+      declare(all);
+
+      return lists(
         all.map(({ children }) => children),
         range(all),
         new Set(['$event']),
         all[0],
-      ),
+      );
+    },
     recordOf: (index) => Object.fromEntries(slots.map((slot) => [slot.name, slot.values[index]])),
   };
 };
@@ -639,7 +733,9 @@ const groupsOf = (tree, same, refused) => {
   const isPiece = (group) =>
     groups.some((other) => {
       if (other === group) return false;
-      const outers = group.places.map((node) => other.places.find((outer) => isInside(node, outer)));
+      const outers = group.places.map((node) =>
+        other.places.find((outer) => isInside(node, outer) && !isInLoopOf(node, outer)),
+      );
 
       return outers.every(Boolean) && new Set(outers).size === outers.length;
     });
@@ -654,7 +750,8 @@ const groupsOf = (tree, same, refused) => {
             (child) =>
               other.places.includes(child) ||
               other.places.includes(coreOf(child)) ||
-              (child.kind === 'block' && child.children.every((row) => other.places.includes(row))),
+              (child.kind === 'block' &&
+                (child.branches?.[0] ?? child).children.every((row) => other.places.includes(row))),
           ),
         ),
     );
