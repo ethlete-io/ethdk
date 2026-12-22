@@ -14,7 +14,7 @@ const card = (title, text) => `<article class="karte"><h3>${title}</h3><p>${text
 const cards = (entries) => `<div class="reihe">${entries.map(([title, text]) => card(title, text)).join('')}</div>`;
 const CARD_CSS =
   '.reihe { display: flex; flex-wrap: wrap; gap: 16px; } .karte { flex: 1 1 200px; padding: 20px; border: 1px solid currentColor; border-radius: 8px; } .karte h3 { margin: 0 0 8px; font-size: 22px; } .karte p { margin: 0; font-size: 18px; }';
-export const SECTION_CSS = `section { padding: 32px 24px; } h1 { margin: 0 0 16px; font-size: 40px; } h2 { margin: 0 0 16px; font-size: 28px; } ${CARD_CSS}`;
+const SECTION_CSS = `section { padding: 32px 24px; } h1 { margin: 0 0 16px; font-size: 40px; } h2 { margin: 0 0 16px; font-size: 28px; } ${CARD_CSS}`;
 
 export const CASES = [
   {

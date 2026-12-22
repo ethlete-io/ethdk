@@ -1,6 +1,3 @@
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { layoutRoundFixtureData } from './layout-round.mjs';
 
 /** A section round fixture folder as one object: `note`, `replies` and `replace` of the round and its `alternatives`, each with its file name as `id`. */
@@ -34,13 +31,3 @@ export const sectionRoundFilesOf = ({ note, replies, replace, alternatives }) =>
     }),
   }));
 };
-
-/** Writes a round object as the files of the section round folder `to`. */
-export const writeSectionRound = (to, round) => {
-  mkdirSync(to, { recursive: true });
-  for (const { id, text } of sectionRoundFilesOf(round)) writeFileSync(join(to, `${id}.json`), text);
-};
-
-/** Copies a section round fixture folder to the round folder `to` of a product. */
-export const copySectionRound = (name, to) =>
-  cpSync(fileURLToPath(new URL(`./${name}/`, import.meta.url)), to, { recursive: true });

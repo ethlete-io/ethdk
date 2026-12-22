@@ -22,7 +22,7 @@ export const writeSplitHeaderPage = async (product) => {
 };
 
 /** The files of round `number` of the section `header`: the alternatives `a` (recommended) and `b`. */
-export const headerRoundFiles = (number) =>
+const headerRoundFiles = (number) =>
   Object.fromEntries(
     ['a', 'b'].flatMap((id) => {
       const path = `pages/start/header-round-${number}/${id}`;

@@ -231,7 +231,7 @@ const cellOf = ({ pixels, size, box, height }) =>
     : `${pixels}/${height}${pixels ? ` (${[box.left, box.top, box.right, box.bottom].join(',')})` : ''}`;
 
 /** One table row for a result of `splitPixelsOf`. */
-export const pixelRowOf = ({ id, error, crossing = [], devices }) =>
+const pixelRowOf = ({ id, error, crossing = [], devices }) =>
   error
     ? `| ${id} | ERROR ${error.replaceAll(/\s+/gu, ' ').slice(0, 400)} |`
     : `| ${id} | ${cellOf(devices.desktop)} | ${cellOf(devices.phone)} | img ${devices.desktop.pictures.map(({ images, shown }) => `${shown}/${images}`).join(' = ')} | parts ${devices.desktop.parts.join(' = ')} | ${crossing.length ? 'crossing' : ''} |`;
