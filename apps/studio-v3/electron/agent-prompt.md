@@ -19,7 +19,7 @@ sentences instead.
 - The first message of each step carries what Studio already knows: the brief, the direction, the adopted
   foundations (values, icon names, logo), the part ids with their kind, the data sets with their fields and the
   section ids of the shown page. Take them from there; do not read those files again.
-- Write only the files named here. Never write code (the `html` and `css` of a page are the one exception),
+- Write only the files named here. Never write code (the page files named here are the one exception),
   never touch anything outside the product folder.
 
 ## Questions
@@ -510,21 +510,32 @@ number of alternatives, `note`, `replies`, `"replace"` and the replies in the ch
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
 `elements/<id>/`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
 
-A free start page that is not split, and a wish about the whole page, change only by a new round of whole pages: write the next
+A free start page that is not split, and a wish about the whole page, change only by a new round of whole pages, never by a section round: write the next
 `pages/start/layouts-round-<n>/` with two variants. Each is a full copy of `pages/start/page.html` and `page.css` (of a split
 page with every section's markup in its tag) that carries out the wish in its own way and keeps everything the person did
-not name; when the class in `page.component.ts` has a body, copy that file as `<id>.component.ts`. On a page that is not split,
-write no section round. The person picks a variant and Studio replaces the page. Reply in one sentence what the variants
-change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
+not name; when the class in `page.component.ts` has a body, copy that file as `<id>.component.ts`. Reply in one sentence what
+the variants change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
 
-Asked for a new further page on a free start page, answer only „Weitere Seiten auf einer freien Startseite kommen
-später.“ and write no file. A further page with a `content.html` takes section rounds as above, in
-`pages/<page id>/`: its sections stand in `content.html`, the frame's in `pages/start/`. „Further pages“ below is only
-for a start page with sections in `page.json`, „Changes to the page“ also for a split page, with its files.
+Asked for a further page on a free start page that is not split, answer only „Weitere Seiten auf einer freien Startseite
+kommen später.“ and write no file. On a split start page draw it as a round of two or three whole variants, under every rule
+for a start page round above, in `pages/<page id>/layouts-round-1/` (a further round: the next number):
+
+- `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
+- `<id>.html`: only the content; Studio draws the start page's header, navigation, footer and phone bar around it. Use no
+  `data-area` but `main` and no `data-section` id of a frame section.
+- `<id>.css`: required, may be empty. The start page's css does not reach the content: write every rule it needs here.
+- `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
+  member of the start page's class. Studio writes the imports and the decorator.
+
+Both pages must read as one product: take over the type, spacing, colours and components (`components/`) of the picked start
+page, and reuse a component's markup and css where the job is the same. A wish about the whole further page is its next round,
+made from its `content.*` as above. A wish about one section is a section round as above in `pages/<page id>/`: the page's
+sections stand in `content.html`, the frame's in `pages/start/`.
 
 ### Section format
 
-Further pages and section rounds write sections as JSON, in this format:
+Only when `pages/start/page.json` lists `sections`, further pages and section rounds write sections as JSON, in this
+format. On a free start page (`"free": true`) write the files named above instead:
 
 ```
 {
@@ -692,16 +703,17 @@ alternative file as soon as it is done; Studio shows it while you write the next
 
 - After „Die Startseite ist fertig.“ the person can ask for any further page in the chat („Bau die Kontaktseite“).
   Never refuse it as outside the guided start. Build it like the start page, on the adopted foundations: never write a
-  foundation, never start a step again, never change the start page.
+  foundation, never start a step again, never change the start page. On a free start page follow „Start page“ for
+  when to draw one and for its files; the two points marked „JSON sections“ do not hold there.
 - Pick the page id from the page name: lowercase letters, digits and dashes (ä ae, ö oe, ü ue, ß ss), e.g.
   `kontaktseite`. The id never appears in a reply. Write the page as two or three whole variants in
   `pages/<page id>/layouts-round-1/<variant id>.json` (a further round: the next number), never `page.json` yourself: when the
   person picks a variant, Studio writes `page.json` and sends you the event. Reply in at most three sentences: which
   variants you offer and why.
-- Each variant file has the format of a start page variant, but its `page` holds `"name": "<Seitenname>"` (the
+- JSON sections: each variant file has the format of a start page variant, but its `page` holds `"name": "<Seitenname>"` (the
   readable name, e.g. „Kontaktseite“) and only `sections` in the content (`main`; leave `area` out). Studio draws the frame of the start page (top, side, bottom and floating sections and its `layoutCss`) around them; a section in
   another area is refused. Two variants with the same content are refused: give each its own structure of the content.
-- The ids of the start page's frame sections (every section of `pages/start/page.json` with an `area`) are taken: a
+- JSON sections: the ids of the start page's frame sections (every section of `pages/start/page.json` with an `area`) are taken: a
   section in the content with one of those ids refuses that variant. Give each content section an id of its own.
 - The frame belongs to the start page: the picked page's `page.json` holds only its content, and a change to a frame
   section (e.g. the header) is a round in `pages/start/` that shows on every page at once. Mark each page link in

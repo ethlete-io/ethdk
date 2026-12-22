@@ -7,6 +7,7 @@ import {
   askedOf,
   frameOf,
   freePageOf,
+  FREE_PAGES_REFUSAL,
   furtherPageFileOf,
   layoutRoundOf,
   newSectionRoundDirOf,
@@ -202,6 +203,23 @@ test('the prompt lets the person ask for a further page after the start page', (
   assert.match(prompt, /pages\/<page id>\/layouts-round-1\/<variant id>\.json/);
   assert.match(prompt, /never `page\.json` yourself/);
   assert.match(prompt, /never write a\s+foundation/i);
+});
+
+test('the prompt draws a further page of a split start page as free files and keeps JSON sections to page.json', () => {
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8').replace(/\s+/gu, ' ');
+  const [free, rest] = prompt.split('### Section format');
+  const further = free.slice(free.indexOf('Asked for a further page'));
+  const refusal = prompt.split(FREE_PAGES_REFUSAL);
+
+  assert.equal(refusal.length, 2, 'the refusal stands once');
+  assert.match(refusal[0], /on a free start page that is not split, answer only „$/u);
+  assert.match(further, /On a split start page draw it as a round of two or three whole variants/u);
+  for (const file of ['json', 'html', 'css', 'component.ts']) assert.ok(further.includes(`- \`<id>.${file}\`:`), file);
+  assert.match(further, /start page's css does not reach the content/u);
+  assert.match(further, /A wish about the whole further page is its next round/u);
+  assert.match(further, /A wish about one section is a section round/u);
+  assert.match(rest, /^ Only when `pages\/start\/page\.json` lists `sections`/u);
+  assert.equal(rest.match(/- JSON sections: /gu)?.length, 2);
 });
 
 const askedRound = (extra = {}) =>
