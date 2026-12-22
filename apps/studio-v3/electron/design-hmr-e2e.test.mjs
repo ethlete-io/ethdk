@@ -45,18 +45,17 @@ const expectNoReload = async (counter) => {
 };
 
 test(
-  'an html save updates the canvas and a delete + create of page.component.html shows the new template, both without a reload',
+  'an html save updates the canvas and a delete + create of variante-a.html shows the new template, both without a reload',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-design-hmr-'));
     const { project, roundDir } = await canvasProductOf(dir);
-    const variant = join(roundDir, 'variante-a');
     const { page } = await launchCanvasApp(t, { dir, project });
     t.after(() => rm(dir, { recursive: true, force: true }));
     const canvas = await openCanvas(page);
     assert.equal(await brandOf(canvas), 'a0');
     const counter = await reloadCounterOf(page);
-    const htmlFile = join(variant, 'page.component.html');
+    const htmlFile = join(roundDir, 'variante-a.html');
     const html = await readFile(htmlFile, 'utf8');
 
     await writeFile(htmlFile, html.replace('>a0<', '>a1<'));
@@ -79,7 +78,7 @@ test(
         const frame = await paintedCanvasOf(page);
         return frame && (await brandOf(frame)) === 'a2';
       },
-      'the re-created page.component.html shows in the canvas',
+      'the re-created variante-a.html shows in the canvas',
       60_000,
     );
     await wait(SETTLE_MS);

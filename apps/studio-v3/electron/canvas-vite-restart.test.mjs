@@ -38,7 +38,7 @@ test(
     assert.notEqual(respawned, vitePid);
     await waitFor(async () => (await fetch(`${shellUrl.origin}/canvas.html`)).ok, 'Vite answers on the same port');
 
-    const htmlFile = join(roundDir, 'variante-a', 'page.component.html');
+    const htmlFile = join(roundDir, 'variante-a.html');
     await writeFile(htmlFile, (await readFile(htmlFile, 'utf8')).replace('>a0<', '>a1<'));
     await waitFor(
       async () => {

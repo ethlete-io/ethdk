@@ -126,7 +126,7 @@ test(
       await readFile(join(roundDir, 'variante-c.component.ts'), 'utf8'),
       /templateUrl: '\.\/variante-c\.html',\n {2}styleUrl: '\.\/variante-c\.css',/u,
     );
-    const scaffolded = await readFile(join(roundDir, 'variante-a', 'page.component.ts'), 'utf8');
+    const scaffolded = await readFile(join(roundDir, 'variante-a.component.ts'), 'utf8');
     assert.match(scaffolded, /export class DesignProduktAStartLayoutsRound1VarianteA \{/u);
     assert.match(scaffolded, /selector: 'studio-design-produkt-a-start-layouts-round-1-variante-a'/u);
 
@@ -174,7 +174,7 @@ test(
     await bump('r1:variante-a:desktop');
     await waitFor(async () => (await count('r1:variante-a:desktop')).includes('2'), 'the counter counts');
 
-    const variantFile = (name) => join(roundDir, 'variante-a', name);
+    const variantFile = (ending) => join(roundDir, `variante-a.${ending}`);
     const edit = async (name, change, landed, what) => {
       const file = variantFile(name);
       const started = Date.now();
@@ -189,14 +189,14 @@ test(
         .evaluate((element) => getComputedStyle(element).getPropertyValue('--marke').trim());
 
     const htmlMs = await edit(
-      'page.component.html',
+      'html',
       (html) => html.replace('>a0<', '>a1<'),
       async () => (await text('r1:variante-a:phone', '.marke')).trim() === 'a1',
       'an html edit lands',
     );
     assert.match(await count('r1:variante-a:desktop'), /2/u, 'an html edit keeps the component state');
     const cssMs = await edit(
-      'page.component.css',
+      'css',
       (css) => css.replace('--marke: 0;', '--marke: 7;'),
       async () => (await markeVar('r1:variante-a:desktop')) === '7',
       'a css edit lands',
@@ -205,7 +205,7 @@ test(
     await bump('r1:variante-b:desktop');
     await waitFor(async () => (await count('r1:variante-b:desktop')).includes('1'), 'the other counter counts');
     const tsMs = await edit(
-      'page.component.ts',
+      'component.ts',
       (ts) => ts.replace("'Etikett 0'", "'Etikett 1'"),
       async () => (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 1',
       'a ts edit lands',
@@ -215,7 +215,7 @@ test(
     assert.equal((await text('r1:variante-b:desktop', '.etikett')).trim(), 'Etikett 0');
 
     const afterFault = await edit(
-      'page.component.html',
+      'html',
       (html) => html.replace('>a1<', '>a2<'),
       async () => (await text('r1:variante-a:desktop', '.marke')).trim() === 'a2',
       'an html edit lands while the throwing variant is open',
@@ -251,8 +251,8 @@ test(
 
     const dataFrames = ['r1:variante-a:desktop', 'r1:variante-a:phone'];
     await writeFile(
-      variantFile('page.component.ts'),
-      (await readFile(variantFile('page.component.ts'), 'utf8'))
+      variantFile('component.ts'),
+      (await readFile(variantFile('component.ts'), 'utf8'))
         .replace(
           '\n\n@Component',
           "\nimport { injectStudioData, injectStudioFrame } from 'studio:design';\n\n@Component",
@@ -275,8 +275,8 @@ test(
     }, 'the variant imports the data and frame helpers');
     assert.deepEqual(dataImport.failures, []);
     await writeFile(
-      variantFile('page.component.html'),
-      (await readFile(variantFile('page.component.html'), 'utf8')).replace(
+      variantFile('html'),
+      (await readFile(variantFile('html'), 'utf8')).replace(
         '<div class="hoehe"></div>',
         `<p class="geraet">{{ frame.device() }} · {{ frame.width() }} px</p>
         <ul>
@@ -330,8 +330,7 @@ test(
       await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).fit('all'));
     }
 
-    await rm(join(roundDir, 'variante-fehler.json'));
-    await rm(join(roundDir, 'variante-fehler'), { recursive: true });
+    for (const ending of ['json', 'html', 'css', 'component.ts']) await rm(join(roundDir, `variante-fehler.${ending}`));
     await waitFor(
       async () => (await root.locator('[data-frame-box^="r1:variante-fehler"]').count()) === 0,
       'a round of three variants has no open finding, so its frames can be operated',
@@ -536,7 +535,7 @@ test(
       .locator(`[data-frame-box="${tailwindFrames[0]}"]`)
       .evaluate((element) => getComputedStyle(element).borderRadius);
     assert.notEqual(chrome, '10px', "a design's theme does not reach Studio's own utilities");
-    const htmlFile = join(roundDir, 'variante-b', 'page.component.html');
+    const htmlFile = join(roundDir, 'variante-b.html');
     const tailwindEditStarted = Date.now();
     await writeFile(
       htmlFile,
@@ -571,20 +570,20 @@ test(
           }),
         fragment,
       );
-    await writeFile(join(roundDir, 'variante-b', 'neu.html'), '<div class="mt-[37px]"></div>');
+    await writeFile(join(roundDir, 'neu.html'), '<div class="mt-[37px]"></div>');
     await waitFor(
       () => sheetHas('mt-\\[37px\\]'),
       'a class in a template file created after start is generated',
       30_000,
     );
-    const tsFile = join(roundDir, 'variante-a', 'page.component.ts');
+    const tsFile = join(roundDir, 'variante-a.component.ts');
     await writeFile(tsFile, `${await readFile(tsFile, 'utf8')}\nexport const INLINE_KLASSE = 'pb-[53px]';\n`);
     await waitFor(() => sheetHas('pb-\\[53px\\]'), 'a class added to a .ts template is generated', 30_000);
     const tailwindShot = process.env['STUDIO_V3_DESIGN_TAILWIND_SHOT'];
     if (tailwindShot) await shotOf(tailwindShot, tailwindFrames[0], tailwindFrames[1]);
 
     const editVariant = async (id, change, landed, what) => {
-      const file = join(roundDir, id, 'page.component.ts');
+      const file = join(roundDir, `${id}.component.ts`);
       await writeFile(file, change(await readFile(file, 'utf8')));
       await waitFor(landed, what, 30_000);
     };
@@ -628,10 +627,10 @@ test(
 
     await root.locator(host('r1:variante-a:desktop')).dispatchEvent('pointerdown');
     await root.evaluate(
-      (folder) => {
-        void Promise.reject(new Error(`Fehler in ${folder}/page.component.ts`));
+      (file) => {
+        void Promise.reject(new Error(`Fehler in ${file}`));
       },
-      join(roundDir, 'variante-a'),
+      join(roundDir, 'variante-a.component.ts'),
     );
     await waitFor(
       async () => (await root.locator('[data-design-error="r1:variante-a:desktop"]').count()) === 1,
@@ -640,21 +639,21 @@ test(
     assert.equal(
       await root.locator('[data-design-error="r1:variante-a:phone"]').count(),
       0,
-      'the other device frame of the same folder stays clean',
+      'the other device frame of the same variant stays clean',
     );
 
     const helperFile = join(roundDir, 'shared.ts');
     await writeFile(helperFile, "export const HILFE = 'Hilfe 0';\n");
     await editVariant(
       'variante-b',
-      (ts) => `import { HILFE } from '../shared';\n${ts.replace(/'Etikett \d'/u, 'HILFE')}`,
+      (ts) => `import { HILFE } from './shared';\n${ts.replace(/'Etikett \d'/u, 'HILFE')}`,
       async () => (await text('r1:variante-b:desktop', '.etikett')).trim() === 'Hilfe 0',
-      'a variant importing a helper outside its folder mounts',
+      'a variant importing a helper next to it mounts',
     );
     await writeFile(helperFile, "export const HILFE = 'Hilfe 1';\n");
     await waitFor(
       async () => (await text('r1:variante-b:desktop', '.etikett')).trim() === 'Hilfe 1',
-      'a helper outside the variant folder reaches the frames that import it',
+      'a shared helper edit reaches the frames that import it',
       30_000,
     );
     assert.equal(
@@ -669,7 +668,7 @@ test(
       async () => (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 8',
       'a ts edit lands again',
     );
-    const fenceFile = join(roundDir, 'variante-a', 'page.component.ts');
+    const fenceFile = join(roundDir, 'variante-a.component.ts');
     const unfenced = await readFile(fenceFile, 'utf8');
     await writeFile(
       fenceFile,
@@ -696,7 +695,7 @@ test(
     await editVariant(
       'variante-a',
       (ts) => ts.replace("'Etikett 8'", "'Etikett 9'"),
-      async () => (await readFile(join(roundDir, 'variante-a', 'page.component.ts'), 'utf8')).includes('Etikett 9'),
+      async () => (await readFile(join(roundDir, 'variante-a.component.ts'), 'utf8')).includes('Etikett 9'),
       'the collapsed round source changes',
     );
     await page

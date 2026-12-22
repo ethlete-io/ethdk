@@ -32,8 +32,8 @@ export const canvasProductOf = async (dir) => {
   const start = join(design, 'produkt-a', 'pages', 'start');
   await rm(start, { recursive: true, force: true });
   await cp(round, join(start, 'layouts-round-1'), { recursive: true });
-  await rm(join(start, 'layouts-round-1', 'variante-fehler'), { recursive: true });
-  await rm(join(start, 'layouts-round-1', 'variante-fehler.json'));
+  for (const ext of ['json', 'html', 'css', 'component.ts'])
+    await rm(join(start, 'layouts-round-1', `variante-fehler.${ext}`));
 
   return { project, roundDir: join(start, 'layouts-round-1') };
 };

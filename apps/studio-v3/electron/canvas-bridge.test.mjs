@@ -39,8 +39,8 @@ const productOf = async (dir) => {
   const start = join(design, 'produkt-a', 'pages', 'start');
   await rm(start, { recursive: true, force: true });
   await cp(round, join(start, 'layouts-round-1'), { recursive: true });
-  await rm(join(start, 'layouts-round-1', 'variante-fehler'), { recursive: true });
-  await rm(join(start, 'layouts-round-1', 'variante-fehler.json'));
+  for (const ext of ['json', 'html', 'css', 'component.ts'])
+    await rm(join(start, 'layouts-round-1', `variante-fehler.${ext}`));
 
   return { project, roundDir: join(start, 'layouts-round-1') };
 };
@@ -152,7 +152,7 @@ test(
       window.ng.getComponent(element).count.update((value) => value + 2);
     });
     await waitFor(async () => (await text('r1:variante-a:desktop', '.zaehler')).includes('2'), 'the counter counts');
-    const htmlFile = join(roundDir, 'variante-a', 'page.component.html');
+    const htmlFile = join(roundDir, 'variante-a.html');
     await writeFile(htmlFile, (await readFile(htmlFile, 'utf8')).replace('>a0<', '>a1<'));
     await waitFor(
       async () => (await text('r1:variante-a:desktop', '.marke')).trim() === 'a1',
@@ -288,8 +288,6 @@ test(
       ['variante-a', '<input aria-label="Notiz">'],
       ['variante-b', '<p class="etikett">{{ label }}</p>'],
     ]) {
-      const folder = join(roundDir, id);
-      await rm(folder, { recursive: true });
       await writeFile(
         join(roundDir, `${id}.html`),
         `<section class="kopf" data-section="kopf"><p class="marke">${id}</p>${markup}</section>`,
@@ -334,8 +332,8 @@ test(
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-queued-scroll-'));
     const { project, roundDir } = await canvasProductOf(dir);
-    const css = join(roundDir, 'variante-a', 'page.component.css');
-    const html = join(roundDir, 'variante-a', 'page.component.html');
+    const css = join(roundDir, 'variante-a.css');
+    const html = join(roundDir, 'variante-a.html');
     await writeFile(
       css,
       `${await readFile(css, 'utf8')}\n.hoehe { height: 2400px; background: #dbeafe; color: #172554; font: 68px sans-serif; padding-top: 300px; }\n`,

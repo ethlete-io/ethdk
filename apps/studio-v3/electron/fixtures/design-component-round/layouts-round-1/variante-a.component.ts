@@ -2,8 +2,8 @@ import { Component, signal } from '@angular/core';
 
 @Component({
   selector: 'studio-design-alt',
-  templateUrl: './page.component.html',
-  styleUrl: './page.component.css',
+  templateUrl: './variante-a.html',
+  styleUrl: './variante-a.css',
   imports: [],
 })
 export class Alt {

@@ -37,8 +37,8 @@ const productOf = async (dir) => {
   const start = join(design, 'produkt-a', 'pages', 'start');
   await rm(start, { recursive: true, force: true });
   await cp(round, join(start, 'layouts-round-1'), { recursive: true });
-  await rm(join(start, 'layouts-round-1', 'variante-fehler'), { recursive: true });
-  await rm(join(start, 'layouts-round-1', 'variante-fehler.json'));
+  for (const ext of ['json', 'html', 'css', 'component.ts'])
+    await rm(join(start, 'layouts-round-1', `variante-fehler.${ext}`));
 
   return { project, roundDir: join(start, 'layouts-round-1') };
 };
@@ -102,7 +102,7 @@ test(
       );
     const first = await canvasWith([painted('r1:variante-a:desktop'), painted('r1:variante-b:desktop')]);
 
-    const ts = join(roundDir, 'variante-b', 'page.component.ts');
+    const ts = join(roundDir, 'variante-b.component.ts');
     await writeFile(ts, (await readFile(ts, 'utf8')).replace("'Etikett 0'", "'Etikett 1'"));
     await waitFor(
       async () =>

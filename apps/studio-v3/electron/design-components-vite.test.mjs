@@ -783,6 +783,12 @@ test('a design template whose real path leaves its product or that links a style
 
 const fixtureRound = fileURLToPath(new URL('./fixtures/design-component-round/layouts-round-1', import.meta.url));
 
+const copyVariantB = async (folder) => {
+  const { cp } = await import('node:fs/promises');
+  for (const ending of ['html', 'css', 'component.ts'])
+    await cp(join(fixtureRound, `variante-b.${ending}`), join(folder, `variante-b.${ending}`));
+};
+
 const designCssPipelineOf = async (dir, file) => {
   const config = await resolveConfig(
     {
@@ -801,16 +807,15 @@ const designCssPipelineOf = async (dir, file) => {
 
 test('a design stylesheet that imports tailwindcss leaves its utilities and theme to the frame-aware design Tailwind', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-css-tailwind-'));
-  const folder = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1/variante-b');
+  const folder = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1');
   await mkdir(folder, { recursive: true });
-  const { cp } = await import('node:fs/promises');
-  await cp(join(fixtureRound, 'variante-b'), folder, { recursive: true });
+  await copyVariantB(folder);
   await writeFile(
     join(folder, 'schichten.css'),
     "@import 'tailwindcss/theme.css' layer(theme);\n@import 'tailwindcss/preflight' layer(base);\n@import \"tailwindcss/utilities\" layer(utilities);\n.eigen { color: blue; }",
   );
   try {
-    const page = await designCssPipelineOf(dir, join(folder, 'page.component.css'));
+    const page = await designCssPipelineOf(dir, join(folder, 'variante-b.css'));
     assert.match(page, /padding: ?24px/u);
     assert.doesNotMatch(page, /--spacing|--color-red-500|p-10|@media|100vh|@layer/u);
     assert.match(page, /\.tw-angewandt/u);
@@ -824,16 +829,15 @@ test('a design stylesheet that imports tailwindcss leaves its utilities and them
 
 test('a design stylesheet that imports tailwindcss resolves @apply and theme() against the frame-aware design Tailwind', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-css-apply-'));
-  const folder = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1/variante-b');
+  const folder = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1');
   await mkdir(folder, { recursive: true });
-  const { cp } = await import('node:fs/promises');
-  await cp(join(fixtureRound, 'variante-b'), folder, { recursive: true });
+  await copyVariantB(folder);
   await writeFile(
     join(folder, 'karte.css'),
     '@import "tailwindcss";\n.karte { @apply p-4 md:p-10; min-width: theme(--breakpoint-sm); }',
   );
   try {
-    const page = await designCssPipelineOf(dir, join(folder, 'page.component.css'));
+    const page = await designCssPipelineOf(dir, join(folder, 'variante-b.css'));
     assert.match(page, /\.tw-angewandt \{[^}]*height: calc\(100 \* var\(--studio-vh\)\)/u);
     assert.match(page, /padding: calc\(var\(--et-spacing, 0\.4rem\) \* 3\)/u);
     assert.match(
