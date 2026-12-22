@@ -2,10 +2,12 @@ import { splitComponentFilesOf } from './split-components.mjs';
 import { knownFilesOf } from './split-known.mjs';
 
 const PAGE = 'pages/start/page';
-const HOST = '[data-studio-host]';
+export const HOST_ATTRIBUTE = 'data-studio-host';
+const HOST = `[${HOST_ATTRIBUTE}]`;
 
-const asPageCss = (css) => css.replace(/:host\(([^()]*)\)/gu, `${HOST}:is($1)`).replace(/:host(?![\w(-])/gu, HOST);
-const asOwnCss = (css) =>
+export const asPageCss = (css) =>
+  css.replace(/:host\(([^()]*)\)/gu, `${HOST}:is($1)`).replace(/:host(?![\w(-])/gu, HOST);
+export const asOwnCss = (css) =>
   css
     .replace(/\[data-studio-host\]((?::is\([^()]*\))?):not\(:where\([^()]*\)\)/gu, `${HOST}$1`)
     .replace(/\[data-studio-host\]:is\(([^()]*)\)/gu, ':host($1)')
@@ -17,12 +19,12 @@ const asOwnCss = (css) =>
  * new ones. `files` are those of the components, relative to the product; the class of the section stays as it is. Null when
  * there is no component in it. Throws when the section cannot be split alone. `options` are those of `splitComponentFilesOf`.
  */
-export function splitSectionOf({ id, tag, attributes = '', html, css, source }, options) {
+export function splitSectionOf({ id, tag, attributes = '', html, css, source, names }, options) {
   if (/:host-context|::ng-deep/u.test(css)) throw new Error('its css reaches outside the section');
   // The reference keeps the tag as markup, so only the components are cut and the class stays in one piece.
   const start = `<${tag} data-section="${id}" data-studio-host${attributes} #studioHost>`;
   const end = `</${tag}>`;
-  const split = splitComponentFilesOf({ html: `${start}${html}${end}`, css: asPageCss(css), source }, options);
+  const split = splitComponentFilesOf({ html: `${start}${html}${end}`, css: asPageCss(css), source, names }, options);
   const { components, widened, reused } = split;
   if (Object.keys(split.files).some((path) => path.startsWith('elements/')))
     throw new Error('it holds a section of its own');

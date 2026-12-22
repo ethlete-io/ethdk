@@ -12,6 +12,7 @@ import {
 import postcss from 'postcss';
 import { isSdkHost } from './sdk-hosts.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
+import { elementsOf } from './tailwind-css.mjs';
 
 const FILE = 'page.html';
 const ALIKE = 0.5;
@@ -1588,8 +1589,14 @@ const plannedOf = (tree, groups, plan) => {
  * One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason, and `others`
  * the places that look unlike the known component they were given, as `[<offset> <id>, reason]`, with a `+` where they cannot widen it.
  */
-function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], plan, ...options }, banned, unlike) {
+function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [], plan, ...options }, banned, unlike) {
   const tree = treeOf(html);
+  if (names) {
+    const namesAt = new Map(elementsOf(html).map(({ at }, index) => [at, names[index]]));
+    walk(tree, (node) => {
+      if (node.kind === 'element') node.own = node.classes = namesAt.get(node.at) ?? node.classes;
+    });
+  }
   nameByOwnClasses(tree);
   const keys = new Set();
   walk(tree, (node) => node.kind === 'element' && keys.add(keyOf(node)));

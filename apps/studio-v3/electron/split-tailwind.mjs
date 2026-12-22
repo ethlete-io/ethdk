@@ -1,0 +1,106 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postcss from 'postcss';
+import { asOwnCss, asPageCss, HOST_ATTRIBUTE } from './split-section.mjs';
+import { elementsOf, tailwindCssOf, unescaped } from './tailwind-css.mjs';
+
+const CANVAS = fileURLToPath(new URL('../src/canvas', import.meta.url));
+
+let loading = null;
+const designOf = () =>
+  (loading ??= import('@tailwindcss/node').then(({ __unstable__loadDesignSystem: load }) =>
+    load(readFileSync(join(CANVAS, 'design-tailwind.css'), 'utf8'), { base: CANVAS }),
+  ));
+
+const tokensOf = (folder) => {
+  const dir = join(folder, 'foundations');
+
+  return (existsSync(dir) ? readdirSync(dir, { recursive: true }) : [])
+    .filter((path) => path.endsWith('.css'))
+    .sort()
+    .map((path) => readFileSync(join(dir, path), 'utf8'))
+    .join('\n');
+};
+
+const classNamesOf = (css) => {
+  const names = new Set();
+  postcss.parse(css).walkRules(({ selector }) => {
+    for (const [, name] of selector.matchAll(/\.((?:\\[\da-f]{1,6}\s?|\\[^\n]|[\w-]|[^\p{ASCII}])+)/giu))
+      names.add(unescaped(name));
+  });
+
+  return names;
+};
+
+/** `html` without the class names that no css, script, binding or utility reads. */
+const withoutDeadNames = ({ html, css, source }, { design, tokens }) => {
+  const elements = elementsOf(html);
+  const code = [source ?? '', ...elements.flatMap(({ bindings }) => bindings)].join('\n');
+  const words = new Set(code.match(/[^\s'"`.,:;(){}[\]<>=]+/gu));
+  const starts = [...words].filter((word) => word.length > 1 && word.endsWith('-'));
+  const variants = elements.flatMap(({ classes }) => [...classes].filter((name) => /[[:]/u.test(name)));
+  const styled = classNamesOf(`${tokens}\n${css}`);
+  const isRead = (name) =>
+    styled.has(name) ||
+    words.has(name) ||
+    /^(?:et-|(?:group|peer)(?:\/|$))/u.test(name) ||
+    starts.some((start) => name.startsWith(start)) ||
+    variants.some((variant) => variant.includes(`.${name}`)) ||
+    design.candidatesToCss([name])[0] !== null;
+  let out = html;
+  for (const { classes, classSpan } of elements.toReversed()) {
+    const kept = [...classes].filter(isRead);
+    if (!classSpan || kept.length === classes.size) continue;
+    const from = classSpan.start.offset;
+    out = kept.length
+      ? `${out.slice(0, from)}class="${kept.join(' ')}"${out.slice(classSpan.end.offset)}`
+      : `${out.slice(0, from).trimEnd()}${out.slice(classSpan.end.offset)}`;
+  }
+
+  return out;
+};
+
+const convertedOf = async (folder, page) => {
+  const design = await designOf();
+  const tokens = tokensOf(folder);
+  const { html, ...own } = tailwindCssOf({ ...page, source: page.source ?? '' }, { design, tokens });
+  const css = html === page.html ? page.css : own.css;
+
+  return {
+    ...page,
+    html: withoutDeadNames({ html, css, source: page.source }, { design, tokens }),
+    css,
+    names: elementsOf(page.html).map(({ classes }) => [...classes]),
+  };
+};
+
+const orAsItWas = async (folder, page, convert) => {
+  try {
+    return await convert();
+  } catch (error) {
+    console.error(`Studio v3: the css of a page of ${folder} stays as it is: ${error.message}`);
+
+    return page;
+  }
+};
+
+/**
+ * A page (`{ html, css, source }`) of the product `folder` with its simple css as Tailwind utilities, and without the class
+ * names nothing reads any more. `names` holds the class names each element had, in document order: a split groups and names by them.
+ */
+export const tailwindPageOf = (folder, page) => orAsItWas(folder, page, () => convertedOf(folder, page));
+
+/** `tailwindPageOf` for a section alone (`{ tag, attributes, html, css, source }`, as `splitSectionOf` takes it): the rules for its own tag stay. */
+export const tailwindSectionOf = (folder, section) =>
+  orAsItWas(folder, section, async () => {
+    const { tag, attributes = '', html, css, source } = section;
+    if (/:host-context|::ng-deep/u.test(css)) return section;
+    // A bound class keeps utilities off the tag, which stands in the page and not in the files of the section.
+    const start = `<${tag} ${HOST_ATTRIBUTE}${attributes} [class]="studioHost">`;
+    const end = `</${tag}>`;
+    const page = await convertedOf(folder, { html: `${start}${html}${end}`, css: asPageCss(css), source });
+    const from = page.html.indexOf('[class]="studioHost">') + '[class]="studioHost">'.length;
+
+    return { ...section, html: page.html.slice(from, -end.length), css: asOwnCss(page.css), names: page.names };
+  });

@@ -1,5 +1,5 @@
 import { splitComponentFilesOf } from './split-components.mjs';
-import { knownFilesOf } from './split-known.mjs';
+import { filledOf, knownFilesOf } from './split-known.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
 import { bausteineOf, givenOn, renamedSplitOf, spanTextOf } from './split-rename.mjs';
 import { signalStateOf } from './split-state.mjs';
@@ -139,7 +139,7 @@ const joinedSplitOf = ({ source, options, plain }, same) => {
 export function splitOf(page, options = {}) {
   const source = signalStateOf(page);
   const plain = splitWithClassOf(source, options);
-  const files = { ...plain.files, ...knownFilesOf(recordsOf(plain)) };
+  const files = filledOf({ ...plain.files, ...knownFilesOf(recordsOf(plain)) });
 
   return { source, options, plain, files, ...listsOf(files), prompt: namesPromptOf(plain) };
 }
@@ -175,7 +175,7 @@ export function finishedSplitOf(split, answer) {
     id: renamed[`components/${one.id}`] ?? one.id,
     slots: one.slots.map((slot) => ({ ...slot, name: renamed[`components/${one.id}.${slot.name}`] ?? slot.name })),
   }));
-  const files = { ...named.files, ...knownFilesOf(records) };
+  const files = filledOf({ ...named.files, ...knownFilesOf(records) });
   const changes = bausteineOf(split.plain.files).flatMap(({ key, id, inputs: own }) => {
     const head = headOf(key);
     const next = renamed[head] ?? head.split('/')[1];

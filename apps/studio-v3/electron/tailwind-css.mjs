@@ -26,12 +26,13 @@ const CHANGING_ATTRIBUTES = new Set(['open', 'checked', 'disabled', 'hidden', 'a
 const GENERATED_TAGS = new Set(['img', 'video', 'svg', 'span', 'div', 'path', 'picture']);
 const PASSED_PROPS = /^(?:--|mask|animation|will-change$|-)/u;
 
-const unescaped = (name) =>
+export const unescaped = (name) =>
   name.replaceAll(/\\(?:([\da-f]{1,6})\s?|(.))/giu, (_match, hex, char) =>
     hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : char,
   );
 
-const elementsOf = (html) => {
+/** The elements of `html` in document order, with what their classes and bindings say. */
+export const elementsOf = (html) => {
   const { nodes, errors } = parseTemplate(html, 'page.html', { preserveWhitespaces: true });
   if (errors?.length) throw new Error(errors.map(String).join('\n'));
   const elements = [];
@@ -48,6 +49,8 @@ const elementsOf = (html) => {
           boundClasses: new Set(node.inputs.filter(({ type }) => type === BindingType.Class).map(({ name }) => name)),
           classes: new Set(classes?.value.split(/\s+/u).filter(Boolean)),
           valueSpan: classes?.valueSpan,
+          classSpan: classes?.sourceSpan,
+          at: node.startSourceSpan.start.offset + 1 + node.name.replace(/^:\w+:/u, '').length,
           tagEnd: node.startSourceSpan.start.offset + 1 + node.name.length,
           bindings: [...node.inputs, ...node.outputs].map(({ sourceSpan }) => sourceSpan.toString()),
         };

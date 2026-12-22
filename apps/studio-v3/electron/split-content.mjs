@@ -1,6 +1,6 @@
 import { ownFilesOf, pageFilesOf } from './page.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
-import { knownFilesOf, knownIn } from './split-known.mjs';
+import { filledOf, knownFilesOf, knownIn } from './split-known.mjs';
 import { signalStateOf } from './split-state.mjs';
 
 /**
@@ -19,7 +19,7 @@ export const contentSplitOf = (folder, pageId, whole, { kindOf, taken, removed =
   if (!Object.keys(bausteine).some((path) => path.startsWith('elements/'))) throw new Error('no section to split');
 
   return {
-    ...bausteine,
+    ...filledOf(bausteine),
     ...knownFilesOf([...split.components, ...split.widened]),
     [own.html]: contentHtml,
     [own.css]: contentCss,

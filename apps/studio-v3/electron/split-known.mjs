@@ -14,6 +14,12 @@ export const knownFilesOf = (components) =>
     ]),
   );
 
+/** `files` without the empty stylesheets of Bausteine: a component without one names none. */
+export const filledOf = (files) =>
+  Object.fromEntries(
+    Object.entries(files).filter(([path, text]) => !/^(?:components|elements)\/.*\.css$/u.test(path) || text?.trim()),
+  );
+
 const recordOf = (text) => {
   try {
     const { key, slots, classes } = JSON.parse(text);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { existsSync } from 'node:fs';
 import { cssAssetPathsOf, cssWithAssetUrlsOf, freeAssetPathOf } from '../src/app/free-page.ts';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
@@ -131,20 +132,18 @@ const wholeStartHtmlOf = async (folder) => {
   );
 };
 
-test('the pick splits a free variant into elements that hold its html and css byte-exact, and the start page shows them', async (t) => {
+test('the pick splits a free variant into elements that hold its markup, its simple css as utilities, and the start page shows them', async (t) => {
   const { readFile, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { dir, folder, start, round } = await adoptedFreeProductOf();
   t.after(() => rm(dir, { recursive: true, force: true }));
 
   assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true, split: true });
-  assert.equal(await wholeStartHtmlOf(folder), await round('kopfleiste.html'));
-  const ids = ['kopf', 'buehne', 'regal', 'fuss'];
-  const sheets = await Promise.all(ids.map((id) => readFile(join(folder, 'elements', id, `${id}.css`), 'utf8')));
-  assert.deepEqual(
-    sheets.map((css) => css.replace(/:host\(([^)]*)\)/gu, '$1').trim()),
-    (await round('kopfleiste.css')).trim().split('\n'),
-  );
+  const unclassed = (html) => html.replace(/ class="[^"]*"/gu, '');
+  const whole = await wholeStartHtmlOf(folder);
+  assert.equal(unclassed(whole), unclassed(await round('kopfleiste.html')));
+  assert.match(whole, /<header class="flex items-center [^"]*" data-section="kopf">/u);
+  assert.equal(existsSync(join(folder, 'elements', 'kopf', 'kopf.css')), false);
   const state = await startStateOf(folder);
   assert.deepEqual(state.errors, []);
   assert.deepEqual(
@@ -206,7 +205,8 @@ test('a replacement that fails half way leaves one whole page: the old one befor
   const { useTextWriter } = await import('./atomic-write.mjs');
   const { finishReplaceFiles } = await import('./start-page-replace.mjs');
   const { writeFile } = await import('node:fs/promises');
-  const { dir, folder, start, round } = await adoptedFreeProductOf();
+  const { dir, folder, start } = await adoptedFreeProductOf();
+  const first = await wholeStartHtmlOf(folder);
   t.after(() => rm(dir, { recursive: true, force: true }));
   await withSecondRound(start);
   const failingAt = async (pattern) => {
@@ -221,7 +221,7 @@ test('a replacement that fails half way leaves one whole page: the old one befor
 
   await failingAt(/replacing\.json/u);
   await finishReplaceFiles(folder);
-  assert.equal(await wholeStartHtmlOf(folder), await round('kopfleiste.html'));
+  assert.equal(await wholeStartHtmlOf(folder), first);
 
   await failingAt(/previous/u);
   await finishReplaceFiles(folder);

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bausteineIn, newComponentOf } from './bausteine.mjs';
 import { ELEMENTS_DIR } from './page-files.mjs';
@@ -14,9 +14,10 @@ import {
   withNewSectionOf,
   withSectionNameOf,
 } from './section-preview.mjs';
-import { knownIn } from './split-known.mjs';
+import { filledOf, knownIn } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
+import { tailwindSectionOf } from './split-tailwind.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 
 const elementOf = (folder, { id, tag = 'section' }) => {
@@ -91,25 +92,25 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
     toDir: target.dir,
     roundDir: fromDir,
   });
-  const cut = componentsCutOf(folder, {
-    target,
-    element,
-    bausteine,
-    kindOf,
+  const drawn = await tailwindSectionOf(folder, {
+    tag: target.tag,
+    attributes: placedAttributesOf(element),
     html: textOf('html'),
     css: textOf('css'),
     source,
   });
+  const cut = componentsCutOf(folder, { ...drawn, target, element, bausteine, kindOf });
   const read = templateImportsOf(cut.html, `${target.id}.html`, {
     kindOf,
     bausteine: [...bausteine, ...cut.components.map((one) => newComponentOf(folder, one))],
   });
   const pathOf = (ending) => join(target.dir, `${target.id}.${ending}`);
+  const isStyled = Boolean(cut.css.trim()) || existsSync(pathOf('css'));
 
   return {
     entries: [
       ...copies,
-      ...Object.entries(cut.files).map(([path, text]) => [join(folder, path), text]),
+      ...Object.entries(filledOf(cut.files)).map(([path, text]) => [join(folder, path), text]),
       ...(current
         ? []
         : [
@@ -118,7 +119,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
               `${JSON.stringify({ name: own.name, page: pageId, tag: target.tag, ...(isReplaced ? { replaced: true } : {}) }, null, 2)}\n`,
             ],
           ]),
-      [pathOf('css'), cut.css],
+      ...(isStyled ? [[pathOf('css'), cut.css]] : []),
       [
         pathOf('component.ts'),
         designSourceOf({
@@ -132,6 +133,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
             from: importPathOf(target.dir, join(baustein.dir, `${baustein.id}.component`)),
           })),
           isBaustein: true,
+          styled: isStyled,
           files: { template: `${target.id}.html`, style: `${target.id}.css` },
         }),
       ],

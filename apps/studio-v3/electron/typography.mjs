@@ -110,12 +110,14 @@ body {
   font-family: var(--et-font-family);
 }
 
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--et-font-family-heading);
-  font-weight: var(--et-font-weight-heading);
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--et-font-family-heading);
+    font-weight: var(--et-font-weight-heading);
+  }
 }
 `;
 }
