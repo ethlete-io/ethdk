@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -151,6 +151,7 @@ const studioWith = async ({
   fixture = null,
   steps = false,
   workerTimeoutMs,
+  recordRoot = '',
 } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-'));
   const project = fixture
@@ -173,7 +174,7 @@ const studioWith = async ({
   Object.assign(process.env, {
     PATH: [bin, process.env.PATH].join(delimiter),
     STUDIO_V3_PROJECT: project,
-    STUDIO_V3_RECORD: '',
+    STUDIO_V3_RECORD: recordRoot,
     STUDIO_V3_AGENT_LOG: '',
     CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
     CODEX_HOME: join(dir, 'codex-config'),
@@ -988,31 +989,48 @@ test(
   },
 );
 
-test('a variant whose only version is not drawn is dropped', { timeout: 60_000 }, async () => {
-  const studio = await studioWith({
-    renderCheck: async (_state, _round, variantId) => ({
-      frames: [],
-      findings: variantId === 'pille' ? [NOT_DRAWN] : [],
-    }),
-  });
-  try {
-    await studio.call('product:watch', studio.request);
-    await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
-    const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`, `${id}-3`]);
-    await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
-    await until(() => announcements(studio.events).length === 1, 'the announcement');
+test(
+  'a variant whose only version is not drawn is dropped, and the run record holds both refusals',
+  { timeout: 60_000 },
+  async () => {
+    const recordRoot = await mkdtemp(join(homedir(), '.cache', 'studio-fan-out-record-'));
+    const studio = await studioWith({
+      recordRoot,
+      renderCheck: async (_state, _round, variantId) => ({
+        frames: [],
+        findings: variantId === 'pille' ? [NOT_DRAWN] : [],
+      }),
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`, `${id}-3`]);
+      await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
 
-    const pille = (await studio.turns()).filter(({ variant }) => variant === 'pille');
-    assert.equal(pille.length, 2, 'drawn and repaired once');
-    assert.deepEqual(
-      lastStart(studio.events).layoutRounds[0].variants.map(({ id }) => id),
-      ['kopfleiste', 'seitenleiste'],
-    );
-    assert.equal(studio.published('pille'), false);
-  } finally {
-    await studio.close();
-  }
-});
+      const pille = (await studio.turns()).filter(({ variant }) => variant === 'pille');
+      assert.equal(pille.length, 2, 'drawn and repaired once');
+      assert.deepEqual(
+        lastStart(studio.events).layoutRounds[0].variants.map(({ id }) => id),
+        ['kopfleiste', 'seitenleiste'],
+      );
+      assert.equal(studio.published('pille'), false);
+      const [run] = await readdir(recordRoot);
+      const recorded = async (name) =>
+        completeJsonlLines(await readFile(join(recordRoot, run, name), 'utf8')).filter(({ key, event }) =>
+          (key ?? event.key)?.endsWith('/pille'),
+        );
+      assert.match((await recorded('sent.jsonl'))[1].message, /nur diesen Fehler: boom/u, 'the refusal it repairs');
+      const refused = (await recorded('verdicts.jsonl')).filter(({ event }) => event.type === 'round-refused');
+      assert.equal(refused.length, 1);
+      assert.match(refused[0].event.lines[0], /nur diesen Fehler: boom/u, 'the refusal that drops it');
+      await until(async () => existsSync(join(recordRoot, run, 'meta.json')), 'the end of the record');
+    } finally {
+      await studio.close();
+      await rm(recordRoot, { recursive: true, force: true });
+    }
+  },
+);
 
 test('a variant whose time ends during a look keeps its rendered version', { timeout: 60_000 }, async () => {
   const first = draftOf('<p>Film</p>');

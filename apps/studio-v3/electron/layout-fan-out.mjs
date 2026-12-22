@@ -522,6 +522,8 @@ export function layoutFanOutOf({
   const refuse = async (round, worker, lines, end = 'dropped') => {
     if (!active(round, worker)) return;
     if (worker.refusalRepairs >= MAX_REFUSAL_REPAIRS) {
+      recorder?.verdict({ key: worker.key, type: 'round-refused', variant: worker.id, lines });
+
       return finishWorker(round, worker, worker.best ? 'settled' : end);
     }
     worker.refusalRepairs++;
@@ -533,9 +535,9 @@ export function layoutFanOutOf({
     chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
     if (!active(round, worker)) return;
-    worker.agent.send(repairPromptOf(lines, { shots, files: filesNamedOf(round, worker), only, again }), {
-      images: shots.map(({ path }) => path),
-    });
+    const message = repairPromptOf(lines, { shots, files: filesNamedOf(round, worker), only, again });
+    recorder?.sent({ key: worker.key, sessionId: worker.sessionId, variant: worker.id, message, sent: message });
+    worker.agent.send(message, { images: shots.map(({ path }) => path) });
   };
 
   const restoreBestOf = async (round, worker) => {
