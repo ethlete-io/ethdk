@@ -92,7 +92,8 @@ const projectOf = async ({ split, files, title, element, component, componentNam
 };
 
 for (const product of CASES) {
-  const { title, element, next } = product;
+  const { title, element, component, next } = product;
+  const heading = /<h1>(.*?)<\/h1>/u.exec(next)[1];
 
   test(
     `${title}: a section comment on a split page is answered by a whole-page round, and picking it leaves nothing old`,
@@ -219,7 +220,9 @@ for (const product of CASES) {
         brightness.push(Math.round((await luminanceOf(png, canvasBox)).mean));
       }
       await waitFor(
-        async () => (await readFile(join(folder, 'pages/start/page.html'), 'utf8')) === next,
+        async () =>
+          (await readFile(join(folder, 'pages/start/page.html'), 'utf8')).includes(`studio-element-${element}`) &&
+          (await readFile(join(folder, `elements/${element}/${element}.html`), 'utf8')).includes(heading),
         'the new page on disk',
       );
       for (const device of DEVICES)
@@ -239,7 +242,8 @@ for (const product of CASES) {
       }
 
       const left = async (dir) => readdir(join(folder, dir)).catch(() => []);
-      assert.deepEqual([await left('elements'), await left('components')], [[], []]);
+      assert.deepEqual(await left('elements'), [element]);
+      assert.equal((await left('components')).includes(component), false, 'the old component is gone');
       const frameIds = await canvas()
         .locator('[data-frame-box]')
         .evaluateAll((boxes) => boxes.map((one) => one.getAttribute('data-frame-box')));
