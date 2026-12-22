@@ -16,9 +16,9 @@ const replaceRound = (number) => sectionRoundFixture(`free-turnier-replace-round
 
 after(() => rmSync(project, { recursive: true, force: true }));
 
-const splitFreePage = (name) => {
+const splitFreePage = (name, page = 'free-page.json') => {
   const folder = join(project, name);
-  writeSplitSections(folder, JSON.parse(readFileSync(fixture('free-page.json'), 'utf8')).sections);
+  writeSplitSections(folder, JSON.parse(readFileSync(fixture(page), 'utf8')).sections);
   cpSync(fixture('free-data'), join(folder, 'data'), { recursive: true });
   copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
 
@@ -94,6 +94,15 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
   assert.deepEqual(after.errors, []);
   assert.deepEqual(after.sectionRounds, []);
   assert.equal(after.page.sections[2].name, 'Spielplan der Woche');
+});
+
+test('the part records follow the adopted section', async () => {
+  const folder = splitFreePage('adopt-records', 'free-page-studio-parts.json');
+  addSplitRound(folder, 1);
+  addSplitRound(folder, 2);
+  await adoptOption(folder, { step: 'startseite', section: 'turnier', round: 2, id: 'a' });
+  const after = await startStateOf(folder);
+
   assert.deepEqual(usesOf(after, 'match-card'), [
     ['Spiele heute', 4],
     ['Spielplan der Woche', 3],
@@ -120,7 +129,7 @@ test('moving a free section reorders the page, the first and last cannot go furt
 });
 
 test('dropping a free section takes its part uses with it', async () => {
-  const folder = splitFreePage('drop');
+  const folder = splitFreePage('drop', 'free-page-studio-parts.json');
   await dropSection(folder, 'pokale');
   const dropped = await startStateOf(folder);
 

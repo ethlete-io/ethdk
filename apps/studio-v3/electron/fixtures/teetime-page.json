@@ -4,7 +4,7 @@
       "id": "header",
       "name": "Kopf",
       "purpose": "Kopf als left",
-      "html": "<header class=\"left\"><studio-logo></studio-logo><nav><a href=\"#\">Sortiment</a><a href=\"#\">Beratung</a><a href=\"#\">Teewissen</a><a href=\"#\">Laden</a></nav><studio-part ref=\"header-button\">Zum Shop</studio-part></header>",
+      "html": "<header class=\"left\"><studio-logo></studio-logo><nav><a href=\"#\">Sortiment</a><a href=\"#\">Beratung</a><a href=\"#\">Teewissen</a><a href=\"#\">Laden</a></nav><button et-button type=\"button\" variant=\"filled\" size=\"sm\">Zum Shop</button></header>",
       "css": ".left { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Der Knopf führt Kaufende direkt in den Shop."
     },
@@ -12,7 +12,7 @@
       "id": "hero",
       "name": "Bühne",
       "purpose": "Bühne als split",
-      "html": "<section class=\"split\"><small>Beratung im Laden und online</small><h1>Wir finden den passenden Tee mit dir</h1><p>Ob für dich oder zum Verschenken: Wir helfen dir bei der Wahl.</p><studio-part ref=\"primary-button\">Beratung anfragen</studio-part><studio-part ref=\"secondary-button\">Sortiment ansehen</studio-part></section>",
+      "html": "<section class=\"split\"><small>Beratung im Laden und online</small><h1>Wir finden den passenden Tee mit dir</h1><p>Ob für dich oder zum Verschenken: Wir helfen dir bei der Wahl.</p><button et-button type=\"button\" variant=\"filled\" size=\"md\">Beratung anfragen</button><button et-button type=\"button\" variant=\"outline\" size=\"md\">Sortiment ansehen</button></section>",
       "css": ".split { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Einsteiger und Schenkende finden über die Beratung schneller ihren Tee."
     },
@@ -20,7 +20,7 @@
       "id": "schwerpunkte",
       "name": "Vorteile",
       "purpose": "Vorteile als cards",
-      "html": "<section class=\"cards\"><h2>Was dich bei TeeTime erwartet</h2><ul><li><studio-part ref=\"card\"><studio-icon name=\"leaf\"></studio-icon><strong>Sortiment</strong><span>Finde deinen Tee in unserer Auswahl.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"user\"></studio-icon><strong>Beratung</strong><span>Wir helfen dir bei der Wahl.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"info\"></studio-icon><strong>Teewissen</strong><span>Alles rund um Sorten und Zubereitung.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"heart\"></studio-icon><strong>Zum Verschenken</strong><span>Finde einen Tee für Menschen, die dir wichtig sind.</span></studio-part></li></ul></section>",
+      "html": "<section class=\"cards\"><h2>Was dich bei TeeTime erwartet</h2><ul><li><et-card variant=\"outlined\"><studio-icon name=\"leaf\"></studio-icon><strong>Sortiment</strong><span>Finde deinen Tee in unserer Auswahl.</span></et-card></li><li><et-card variant=\"outlined\"><studio-icon name=\"user\"></studio-icon><strong>Beratung</strong><span>Wir helfen dir bei der Wahl.</span></et-card></li><li><et-card variant=\"outlined\"><studio-icon name=\"info\"></studio-icon><strong>Teewissen</strong><span>Alles rund um Sorten und Zubereitung.</span></et-card></li><li><et-card variant=\"outlined\"><studio-icon name=\"heart\"></studio-icon><strong>Zum Verschenken</strong><span>Finde einen Tee für Menschen, die dir wichtig sind.</span></et-card></li></ul></section>",
       "css": ".cards { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Eine vierte Karte holt das Verschenken zu den Schwerpunkten."
     },
