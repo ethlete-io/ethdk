@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { markAsked } from './adopt.mjs';
@@ -481,6 +481,128 @@ for (const { name, files, texts, onStart, frame, own, element: placed } of TWO_S
       await app.open('Startseite', texts.start);
       await assertSame(startBefore, startSections, 'the start page');
       await shoot('start');
+    },
+  );
+}
+
+const roundOf = (dir, css, alternatives) =>
+  Object.fromEntries(
+    Object.entries(alternatives).flatMap(([id, { html, ...more }]) => [
+      [`${dir}/${id}.html`, html],
+      [`${dir}/${id}.css`, css],
+      [
+        `${dir}/${id}.json`,
+        JSON.stringify({ name: `Alternative ${id}`, why: 'Weil.', recommended: id === 'a', ...more }),
+      ],
+    ]),
+  );
+
+for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
+  test(
+    `a further page takes a replaced and a new section of its own, the frame and the start page stay (${name})`,
+    { timeout: 420_000 },
+    async (t) => {
+      const app = await openProduct(t, files);
+      const [first, last] = own;
+      const paint = async (sections, view = app) => {
+        const painted = {};
+        for (const [id, devices] of Object.entries(sections))
+          for (const device of devices) painted[`${id} ${device}`] = await paintedOf(view, { device, id });
+
+        return painted;
+      };
+      const assertSame = (before, after, what) => {
+        for (const key of Object.keys(before))
+          assert.equal(differentPixels(before[key], after[key]), 0, `${what}: ${key}`);
+      };
+      const overview = async (state) => {
+        await app.page.evaluate(() => {
+          const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+          canvas.scale.set(0.35);
+          canvas.tx.set(60);
+          canvas.ty.set(80);
+        });
+        await app.page.waitForTimeout(500);
+        await app.shot(`round-${name}-${state}`);
+      };
+      const read = (path) => readFile(join(app.product, path), 'utf8');
+      const pickUnderTeam = (id) =>
+        app.page
+          .locator('.et-tree-node-label')
+          .filter({ has: app.page.locator(`[title="${id[0].toUpperCase()}${id.slice(1)}"]`) })
+          .last()
+          .click();
+      const roundBoxes = () =>
+        app
+          .canvas()
+          .locator('[data-frame-box*=":r1:"]')
+          .evaluateAll((boxes) =>
+            boxes.filter((box) => box.querySelector('[data-ready]')).map((box) => box.dataset.frameBox),
+          );
+      const writeAsked = async (section, round) => {
+        await markAsked(app.product, 'team', [section]);
+        for (const [path, text] of Object.entries(round)) {
+          await mkdir(dirname(join(app.product, path)), { recursive: true });
+          await writeFile(join(app.product, path), text);
+        }
+        await pickUnderTeam(section);
+      };
+      const pickRound = async (state, id, alternatives) => {
+        const boxes = await waitFor(async () => {
+          const drawn = await roundBoxes();
+
+          return drawn.length === alternatives * 2 ? drawn : null;
+        }, `the round ${state} paints`);
+        const prefix = boxes.find((box) => box.endsWith(':b:desktop')).replace(/:desktop$/u, '');
+        const frameOf = (device) => app.canvas().locator(`[data-frame-box="${prefix}:${device}"]`);
+        const drawn = await paint({ [id]: BOTH }, { ...app, frameOf });
+        await overview(`${state}-shown`);
+        await app.page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
+        await app.page.getByRole('button', { name: 'Übernehmen' }).click();
+        await waitFor(async () => !(await roundBoxes()).length, `the round ${state} is closed`, 60_000);
+        for (const device of BOTH) await app.frameOf(device).locator(`[studio-element-${id}]`).waitFor();
+        await overview(`${state}-picked`);
+        assertSame(drawn, await paint({ [id]: BOTH }), `the picked ${state} looks like its alternative`);
+      };
+      const startSections = Object.fromEntries(onStart.map((id) => [id, BOTH]));
+
+      await app.shows(texts.start);
+      const startHtml = await read('pages/start/page.html');
+      const startBefore = await paint(startSections);
+      await app.open('Team', texts.team);
+      const frameBefore = await paint(frame);
+
+      const css =
+        ':host { display: block; padding: 48px 32px; background: rgb(190, 225, 200); } h2 { font-size: 40px; margin: 0; } p { font-size: 22px; margin: 0; }';
+      await writeAsked(
+        first,
+        roundOf(`pages/team/${first}-round-1`, css, {
+          a: { html: '<h2>Wer hier arbeitet</h2>', replace: true },
+          b: { html: '<h2>Lern uns kennen</h2><p>Jeden Samstag um zehn</p>', replace: true },
+          c: { html: '<h2>Komm vorbei</h2><p>Wir zeigen dir alles</p>', replace: true },
+        }),
+      );
+      await pickRound('replace', first, 3);
+      assertSame(frameBefore, await paint(frame), 'the frame after the replace');
+      assert.match(await read('pages/team/content.html'), new RegExp(` studio-element-${first} `, 'u'));
+
+      const section = { id: 'dazu', name: 'Dazu' };
+      await writeAsked(
+        last,
+        roundOf(`pages/team/new-after-${last}-round-1`, css.replace('190, 225, 200', '250, 215, 120'), {
+          a: { html: '<h2>Dazu schmal</h2>', section },
+          b: { html: '<h2>Schreib uns</h2><p>Wir antworten am selben Tag</p>', section },
+        }),
+      );
+      await pickRound('new', 'dazu', 2);
+      assertSame(frameBefore, await paint(frame), 'the frame after the new section');
+      const ids = [...(await read('pages/team/content.html')).matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
+      assert.deepEqual(ids, [first, last, 'dazu']);
+
+      assert.equal(await read('pages/start/page.html'), startHtml);
+      await app.open('Startseite', texts.start);
+      assertSame(startBefore, await paint(startSections), 'the start page');
+      await overview('start');
     },
   );
 }
