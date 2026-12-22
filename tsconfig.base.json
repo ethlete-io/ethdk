@@ -38,6 +38,7 @@
       "@ethlete/cli-core/*": ["libs/cli-core/src/lib/*"],
       "@ethlete/contentful": ["libs/contentful/src/index.ts"],
       "@ethlete/core": ["libs/core/src/index.ts"],
+      "@ethlete/core/design/theme-css": ["libs/core/design/theme-css.ts"],
       "@ethlete/studio": ["libs/studio/src/index.ts"],
       "@ethlete/query": ["libs/query/src/index.ts"],
       "@ethlete/query-devtools": ["libs/query-devtools/src/index.ts"],

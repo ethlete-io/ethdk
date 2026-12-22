@@ -137,6 +137,7 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
 
 [data-free-root] {
   all: initial;
+  color-scheme: inherit;
   display: flex;
   flex-direction: column;
   font-size: 10px;
@@ -153,6 +154,7 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
 
 div:where([data-free-body]) {
   all: initial;
+  color-scheme: inherit;
   display: block;
   flex: 1 0 auto;
 }
@@ -160,6 +162,7 @@ div:where([data-free-body]) {
 /* A free page mounted as a design component: the component's host stands for the body and fills the frame. */
 :where([data-free-root] > [data-free-body]:not(div)) {
   all: initial;
+  color-scheme: inherit;
   display: block;
   flex: 1 0 auto;
   min-height: calc(100 * var(--studio-vh));

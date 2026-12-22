@@ -640,6 +640,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [parts]="current.parts"
             [designImageUrls]="current.designImageUrls"
             [dataSets]="current.dataSets"
+            [sdkBase]="current.base === 'sdk'"
             [busy]="current.busy"
             [changeMode]="changeMode() && !onCanvasBoard()"
             [sectionTools]="onCanvasBoard() ? null : sectionTools()"

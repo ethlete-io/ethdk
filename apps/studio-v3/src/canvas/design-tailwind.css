@@ -5,7 +5,14 @@
 @import '../styles/themes.css';
 @import '../styles/surface-themes.css';
 
+/* Studio's own named themes are no colours of a product. */
 @theme {
+  --color-et-tone-brand-*: initial;
+  --color-et-tone-danger-*: initial;
+  --color-et-tone-success-*: initial;
+  --color-et-tone-warning-*: initial;
+  --color-et-surface-dark-*: initial;
+
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;

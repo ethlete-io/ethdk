@@ -532,6 +532,7 @@ const CONTENT = {
   parts: [PART],
   designImageUrls: { poster: '/@fs/project/.ethlete/design/product/assets/images/poster.png?v=1' },
   dataSets: [DATA_SET],
+  sdkBase: true,
 };
 
 test('a shell command is rebuilt from its checked fields, nested content included', () => {

@@ -498,6 +498,7 @@ export class CanvasComponent {
   public parts = input<readonly PartRecord[]>([]);
   public designImageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
+  public sdkBase = input(false);
   public busy = input(false);
   public changeMode = input(false);
   public sectionTools = input<SectionTools | null>(null);
@@ -833,6 +834,7 @@ export class CanvasComponent {
           parts: this.parts(),
           designImageUrls: this.designImageUrls(),
           dataSets: this.dataSets(),
+          sdkBase: this.sdkBase(),
         },
         this.scrollScope(),
       );

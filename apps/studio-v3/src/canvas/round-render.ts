@@ -57,6 +57,7 @@ type RoundRenderInput = {
     | 'iconSvgs'
     | 'parts'
     | 'designImageUrls'
+    | 'base'
   > & { adopted: AdoptedDirection; dataSets: CanvasContent['dataSets'] };
   round: number;
   variantId: string;
@@ -550,6 +551,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     parts: input.state.parts,
     designImageUrls: input.state.designImageUrls ?? {},
     dataSets: input.state.dataSets,
+    sdkBase: input.state.base === 'sdk',
   });
   const boxOf = (id: string) => win.document.querySelector<HTMLElement>(`[data-frame-box="${CSS.escape(id)}"]`);
   const notDrawnIn = (frames: CanvasFrame[]) =>

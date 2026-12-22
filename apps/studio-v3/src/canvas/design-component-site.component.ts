@@ -41,7 +41,7 @@ import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, isPartAlone, observeBorderBoxes, PART_RIM, PartSize } from '../app/canvas-layout';
 import { markCurrentPage, pageIdOfPath } from '../app/current-page';
 import { DESIGN_DEVICES } from '../app/design-devices';
-import { designHostStyleOf } from '../app/direction-theme';
+import { designHostStyleOf, productThemesOf, withoutThemeVars } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
 import {
   Direction,
@@ -68,6 +68,7 @@ import {
   sdkNameAtIn,
 } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
+import { FRAME_THEME_DIRECTIVES, frameThemeCssOf, provideFrameThemes } from './frame-themes';
 import { FrameViewportDirective } from './frame-viewport';
 import { PartCut, partAloneIn } from './part-alone';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
@@ -212,6 +213,8 @@ export class DesignComponentSiteComponent {
   public typography = input<Pairing | null>(null);
   public spacing = input<SpacingScale | null>(null);
   public page = input<StartPage | null>(null);
+  /** Whether the product builds on the SDK: its palette is then registered as SDK themes. */
+  public sdkBase = input(false);
   public marked = input<string | null>(null);
   /** The attribute of the Baustein to show alone, out of the page it is placed on. */
   public alone = input<string | null>(null);
@@ -232,13 +235,20 @@ export class DesignComponentSiteComponent {
   private data = computed<StudioData>(() =>
     Object.assign(Object.create(null), Object.fromEntries(this.dataSets().map(({ id, rows }) => [id, rows]))),
   );
-  protected hostStyle = computed(() =>
-    designHostStyleOf(this.direction(), {
-      palette: this.palette(),
+  private themes = computed(() => (this.sdkBase() ? productThemesOf(this.direction(), this.palette()) : null), {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  protected hostStyle = computed(() => {
+    const palette = this.palette();
+    const style = designHostStyleOf(this.direction(), {
+      palette,
       typography: this.typography(),
       spacing: this.spacing(),
-    }),
-  );
+    });
+    if (!this.sdkBase()) return style;
+
+    return { ...withoutThemeVars(style), ...(palette && { '--accent': palette.accent }) };
+  });
   private ref: ComponentRef<unknown> | null = null;
   private type: Type<unknown> | null = null;
   /** The file of the component mounted now; it trails `file` while the next one loads. */
@@ -309,7 +319,19 @@ export class DesignComponentSiteComponent {
     effect(() => {
       const file = this.file();
       const refusal = this.templateError();
+      this.themes();
       untracked(() => this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal }));
+    });
+    const document = inject(DOCUMENT);
+    effect((onCleanup) => {
+      const themes = this.themes();
+      if (!themes) return;
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(frameThemeCssOf(this.frameId(), themes));
+      document.adoptedStyleSheets.push(sheet);
+      onCleanup(() => {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== sheet);
+      });
     });
     const mutations = signalElementMutations(this.elementRef.nativeElement, {
       subtree: true,
@@ -380,7 +402,6 @@ export class DesignComponentSiteComponent {
         this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal: this.templateError() });
       },
     });
-    const document = inject(DOCUMENT);
     merge(fromEvent(document.fonts, 'loadingdone'), fromEvent(this.elementRef.nativeElement, 'load', { capture: true }))
       .pipe(
         tap(() => this.showAlone()),
@@ -570,8 +591,10 @@ export class DesignComponentSiteComponent {
     this.type = type;
     this.guardDestroy(type);
     this.error.set(null);
+    const themes = this.themes();
     const elementInjector = Injector.create({
       providers: [
+        ...(themes ? provideFrameThemes(themes) : []),
         provideFrameOverlays(this.elementRef.nativeElement),
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_PARTS, useValue: this.parts },
@@ -591,7 +614,11 @@ export class DesignComponentSiteComponent {
       parent: this.isPart() ? this.viewport().injector : this.injector,
     });
     const ref = this.withGuardedDestroyCallbacks(() =>
-      createComponent(type, { environmentInjector: this.environment, elementInjector }),
+      createComponent(type, {
+        environmentInjector: this.environment,
+        elementInjector,
+        directives: themes ? FRAME_THEME_DIRECTIVES : [],
+      }),
     );
     this.ref = ref;
     this.mountedFile = file;

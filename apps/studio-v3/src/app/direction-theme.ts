@@ -44,56 +44,132 @@ const readableOn = (background: Rgb, { wanted, toward }: { wanted: Rgb; toward: 
   return toward;
 };
 
+const triplet = (rgb: Rgb) => rgb.join(' ') as `${number} ${number} ${number}`;
+
+const liftOf = (background: Rgb) => (luminance(background) < 0.2 ? WHITE : BLACK);
+
+const swatchOf = (fill: Rgb, { background, text }: { background: Rgb; text: Rgb }) => {
+  const lift = liftOf(background);
+  const onFill = contrast(WHITE, fill) >= contrast(BLACK, fill) ? WHITE : BLACK;
+  const away = onFill === WHITE ? BLACK : WHITE;
+  const towardLift = mix(fill, [lift, 0.14]);
+  const ink = readableOn(background, { wanted: fill, toward: text });
+
+  return {
+    color: {
+      default: triplet(fill),
+      hover: triplet(mix(fill, [away, 0.12])),
+      focus: triplet(contrast(towardLift, onFill) >= 4.5 ? towardLift : mix(fill, [away, 0.14])),
+      active: triplet(mix(fill, [away, 0.15])),
+      disabled: triplet(mix(fill, [background, 0.55])),
+    },
+    onColor: {
+      default: triplet(onFill),
+      hover: triplet(onFill),
+      focus: triplet(onFill),
+      active: triplet(onFill),
+      disabled: triplet(mix(onFill, [background, 0.4])),
+    },
+    inkColor: {
+      default: triplet(ink),
+      hover: triplet(ink),
+      focus: triplet(ink),
+      active: triplet(ink),
+      disabled: triplet(mix(ink, [background, 0.5])),
+    },
+  };
+};
+
+const toneVarsOf = (word: string, states: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(states).map(([state, value]) => [
+      `--et-tone-${word}-${state === 'default' ? 'rest' : state}`,
+      `rgb(${value})`,
+    ]),
+  );
+
 /** The SDK colour and surface theme variables of one direction, for a `[style]` binding on its frame. */
 export const directionStyleOf = (direction: Direction): Record<string, string> => {
-  const primary = rgbOf(direction.colors.primary);
   const background = rgbOf(direction.colors.background);
   const text = rgbOf(direction.colors.text);
-  const dark = luminance(background) < 0.2;
-  const lift = dark ? WHITE : BLACK;
-  const onFill = contrast(WHITE, primary) >= contrast(BLACK, primary) ? WHITE : BLACK;
-  const away = onFill === WHITE ? BLACK : WHITE;
-  const tintOf = (amount: number) => {
-    const towardLift = mix(primary, [lift, amount]);
-
-    return contrast(towardLift, onFill) >= 4.5 ? towardLift : mix(primary, [away, amount]);
-  };
-  const ink = readableOn(background, { wanted: primary, toward: text });
+  const { color, onColor, inkColor } = swatchOf(rgbOf(direction.colors.primary), { background, text });
   const radius = `${direction.radius}px`;
   const font = FONT_STACKS[direction.fonts.body];
 
   return {
     '--et-surface-background': css(background),
-    '--et-surface-next-background': css(mix(background, [lift, 0.05])),
+    '--et-surface-next-background': css(mix(background, [liftOf(background), 0.05])),
     '--et-surface-text': css(text),
     '--et-surface-text-muted': css(mix(text, [background, 0.3])),
     '--et-surface-text-subtle': css(mix(text, [background, 0.45])),
     '--et-surface-border': css(mix(text, [background, 0.82])),
     '--et-surface-tint': css(mix(text, [background, 0.3])),
-    '--et-tone-fill-rest': css(primary),
-    '--et-tone-fill-hover': css(mix(primary, [away, 0.12])),
-    '--et-tone-fill-focus': css(tintOf(0.14)),
-    '--et-tone-fill-active': css(mix(primary, [away, 0.15])),
-    '--et-tone-fill-disabled': css(mix(primary, [background, 0.55])),
-    '--et-tone-on-fill-rest': css(onFill),
-    '--et-tone-on-fill-hover': css(onFill),
-    '--et-tone-on-fill-focus': css(onFill),
-    '--et-tone-on-fill-active': css(onFill),
-    '--et-tone-on-fill-disabled': css(mix(onFill, [background, 0.4])),
-    '--et-tone-text-rest': css(ink),
-    '--et-tone-text-hover': css(ink),
-    '--et-tone-text-focus': css(ink),
-    '--et-tone-text-active': css(ink),
-    '--et-tone-text-disabled': css(mix(ink, [background, 0.5])),
+    ...toneVarsOf('fill', color),
+    ...toneVarsOf('on-fill', onColor),
+    ...toneVarsOf('text', inkColor),
     '--et-radius-xs': radius,
     '--et-radius-sm': radius,
     '--et-radius-md': radius,
     '--et-radius-lg': radius,
     '--et-font-family': font,
     'font-family': font,
-    'color-scheme': dark ? 'dark' : 'light',
+    'color-scheme': liftOf(background) === WHITE ? 'dark' : 'light',
   };
 };
+
+const FALLBACK_SEMANTICS = { success: '#2e7d32', warning: '#b26a00', danger: '#c62828' };
+
+/** The product's palette as SDK themes: the surfaces `page`, `card` and `raised`, the colours `primary` and `accent` and one per semantic type. */
+export const productThemesOf = (direction: Direction, palette: PaletteColors | null) => {
+  const colors = palette ?? { ...FALLBACK_SEMANTICS, ...direction.colors, accent: direction.colors.primary };
+  const background = rgbOf(colors.background);
+  const text = rgbOf(colors.text);
+  const lift = liftOf(background);
+  const card = palette ? rgbOf(palette.surface) : mix(background, [lift, 0.05]);
+  const muted = palette ? rgbOf(palette.textMuted) : mix(text, [background, 0.3]);
+  const tint = mix(text, [background, 0.3]);
+  const surfaceOf = (name: string, { elevation, fill }: { elevation: number; fill: Rgb }) => ({
+    name,
+    type: lift === WHITE ? ('dark' as const) : ('light' as const),
+    elevation,
+    isDefault: elevation === 0,
+    background: triplet(fill),
+    color: triplet(text),
+    colorMuted: triplet(muted),
+    colorSubtle: triplet(mix(text, [background, 0.45])),
+    border: triplet(palette ? rgbOf(palette.border) : mix(text, [background, 0.82])),
+    tint: triplet(tint),
+    controlText: {
+      default: triplet(muted),
+      hover: triplet(text),
+      focus: triplet(text),
+      active: triplet(text),
+      disabled: triplet(mix(text, [background, 0.6])),
+    },
+  });
+  const primaryOf = (hex: string) => ({ primary: swatchOf(rgbOf(hex), { background, text }) });
+
+  return {
+    surfaceThemes: [
+      surfaceOf('page', { elevation: 0, fill: background }),
+      surfaceOf('card', { elevation: 1, fill: card }),
+      surfaceOf('raised', { elevation: 2, fill: mix(card, [lift, 0.05]) }),
+    ],
+    colorThemes: [
+      { name: 'primary', isDefault: true, ...primaryOf(colors.primary) },
+      { name: 'accent', ...primaryOf(colors.accent) },
+      { name: 'success', type: 'success' as const, ...primaryOf(colors.success) },
+      { name: 'warning', type: 'warning' as const, ...primaryOf(colors.warning) },
+      { name: 'danger', type: 'error' as const, ...primaryOf(colors.danger) },
+    ],
+  };
+};
+
+const isThemeVar = (name: string) => /^--et-(?:surface|tone)-|^color-scheme$/u.test(name);
+
+/** The frame's style without the variables the registered SDK themes of `productThemesOf` set. */
+export const withoutThemeVars = (style: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(style).filter(([name]) => !isThemeVar(name)));
 
 export const fontStackOf = (face: TypeFace) => `'${face.font}', ${face.fallback}`;
 

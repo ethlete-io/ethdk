@@ -47,6 +47,7 @@ const EMPTY: CanvasContent = {
   parts: [],
   designImageUrls: {},
   dataSets: [],
+  sdkBase: false,
 };
 const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
   'pointerdown',
@@ -132,6 +133,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [crop]="frame.page.crop ?? null"
                 [parts]="frame.parts ?? content().parts"
                 [dataSets]="content().dataSets"
+                [sdkBase]="content().sdkBase"
                 [imageUrls]="content().designImageUrls"
                 [icons]="frame.icons"
                 [logo]="frame.logo"

@@ -63,6 +63,8 @@ export type CanvasContent = {
   /** A free page's asset paths with their `data:` URLs. */
   designImageUrls: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
+  /** Whether the product builds on the SDK. */
+  sdkBase: boolean;
 };
 
 export type CanvasInputMode = { operating: string | null; cursor: 'grabbing' | 'crosshair' | 'default' };
@@ -508,6 +510,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     parts: contentListOf(content?.['parts'], partRecordOf),
     designImageUrls: contentRecordOf(content?.['designImageUrls'], stringOf),
     dataSets: contentListOf(content?.['dataSets'], dataSetOf),
+    sdkBase: content?.['sdkBase'] === true,
   };
   const selectedId = nullableOf(content?.['selectedId'], stringOf);
   if (hasNull(fields) || selectedId === undefined) return null;
