@@ -136,3 +136,27 @@ test('the class of a connected element is one of the files, and a section that s
   assert.match(files['elements/search/search.component.ts'], /^export class Element \{/u);
   assert.deepEqual(uncut, ['stays']);
 });
+
+test('with the class of the page, a section with a component takes the members that the component reads', () => {
+  const row = '<li class="cell"><b>{{ price(one) }}</b><i>x</i><button (click)="add(one)">Add</button></li>';
+  const html = `<section data-section="list"><ul>@for (one of all; track one) {${row}}</ul></section>`;
+  const source = 'export class Seite { all = [1]; price(one) { return one; } add(one) {} }';
+  const { files, uncut, reasons, crossing } = splitComponentFilesOf({ html, css: '', source });
+  assert.deepEqual([uncut, reasons, crossing], [[], [], []]);
+  assert.match(files['elements/list/list.component.ts'], /get price\(\)[^]*get add\(\)/u);
+  assert.match(files['pages/start/page.html'], /\[priceIn\]=/u);
+});
+
+test('a place that no component can stand in stays as it is, and the reason is named', () => {
+  const card = (name) => `<div class="card"><h3>${name}</h3><input ${name}><p>Text</p></div>`;
+  const html = pageOf(
+    `${card('#one')}${card('#two')}<button (click)="one.focus()">Go</button>`.replaceAll('<h3>#', '<h3>'),
+  );
+  const split = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(split.components, []);
+  assert.match(split.refused[0].reason, /^input #/u);
+  const same = pageOf(`${cell('One', '<input #field>')}${cell('Two', '<input #field>')}{{ field.value }}`);
+  const { components, refused, elements } = splitComponentsOf({ html: same, css: '' });
+  assert.deepEqual([components, refused.length], [[], 1]);
+  assert.doesNotMatch(elements[0].html, /split-place|studio-component/u);
+});

@@ -634,9 +634,19 @@ const sourceTextOf = (slots) =>
  * Cuts a free page into its sections (`splitSectionsOf`) and makes every structure that stands on it at least twice one
  * component: `components` hold `{ id, key, name, tag, uses, html, css, source }`, what differs between the places is an
  * input. `agent` is `{ names: { <key>: name }, same: [[key, key]] }`; what does not fit in it is ignored. `refused` names
- * the structures that stay copied, with the reason.
+ * the structures that stay copied, with the reason. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  */
-export function splitComponentsOf({ html, css }, { agent = {}, taken = [], ...options } = {}) {
+export function splitComponentsOf(page, options = {}) {
+  const banned = new Map();
+  for (;;) {
+    const { split, unplaced } = cutOf(page, options, banned);
+    if (!unplaced.size) return split;
+    for (const [at, reason] of unplaced) banned.set(at, reason);
+  }
+}
+
+/** One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason. */
+function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, banned) {
   const tree = treeOf(html);
   const keys = new Set();
   walk(tree, (node) => node.kind === 'element' && keys.add(keyOf(node)));
@@ -653,6 +663,11 @@ export function splitComponentsOf({ html, css }, { agent = {}, taken = [], ...op
   const depth = ({ places }) => Math.max(...places.map(depthOf));
   for (const group of groupsOf(tree, same, refused).sort((a, b) => depth(b) - depth(a))) {
     const { key, places } = group;
+    const barred = places.find(({ at }) => banned.has(at));
+    if (barred) {
+      refused.push({ key, reason: banned.get(barred.at) });
+      continue;
+    }
     const [first] = /[\w-]+(?=>[^>]*$)|[\w-]+$/u.exec(key.replace(/^.*\./u, '')) ?? ['teil'];
     const own = places[0].classes[0] ?? first;
     const given = agent?.names?.[key];
@@ -691,7 +706,19 @@ export function splitComponentsOf({ html, css }, { agent = {}, taken = [], ...op
     (text, node, index) => `${text.slice(0, node.at)} data-section="${PLACE}${index}"${text.slice(node.at)}`,
     html,
   );
-  const split = splitSectionsOf({ html: marked, css }, { ...options, taken });
+  const split = splitSectionsOf({ html: marked, css, source }, { ...options, taken });
+  const reasonOf = (id) => split.reasons.find((line) => line.startsWith(`${id}: `))?.slice(id.length + 2);
+  const unplaced = new Map(
+    marks.flatMap(({ at }, index) => {
+      const id = `${PLACE}${index}`;
+      const place = split.elements.find((element) => element.id === id);
+      if (place && !place.source) return [];
+
+      return [[at, place ? 'a name inside it is read outside' : reasonOf(id)]];
+    }),
+  );
+  if (unplaced.size) return { unplaced };
+
   const sheets = new Map(split.elements.map((element) => [element.id, element.css]));
   const hosts = ['[data-section]', ...kept.map(({ id }) => `[studio-component-${id}]`)].join(', ');
   const styled = (text) => text.replaceAll(':where([data-section])', `:where(${hosts})`);
@@ -708,7 +735,7 @@ export function splitComponentsOf({ html, css }, { agent = {}, taken = [], ...op
       );
     }, text);
 
-  return {
+  const result = {
     html: placed(split.html),
     css: styled(split.css),
     elements: split.elements
@@ -720,8 +747,11 @@ export function splitComponentsOf({ html, css }, { agent = {}, taken = [], ...op
       css: joinedCssOf(places.map((node) => styled(sheets.get(`${PLACE}${marks.indexOf(node)}`)))),
     })),
     refused,
-    uncut: split.uncut.filter((id) => !id.startsWith(PLACE)),
+    uncut: split.uncut,
+    reasons: split.reasons,
   };
+
+  return { split: result, unplaced };
 }
 
 /** The files of `splitFilesOf` with the components of the page beside its elements. */
@@ -750,6 +780,7 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     components: split.components,
     refused: split.refused,
     uncut: split.uncut,
+    reasons: split.reasons,
     crossing: split.elements.filter(({ crossing }) => crossing.length).map(({ id }) => id),
   };
 }
