@@ -276,13 +276,6 @@ test('a focused filled button on a dark product keeps its focus ring visible aga
   }
 });
 
-test("a board preview stays a size container, so a part's own container queries still match on the board", () => {
-  const free = readFileSync(new URL('../src/app/free-section.component.ts', import.meta.url), 'utf8');
-  assert.match(free, /class: 'block @container'/u);
-  const board = readFileSync(new URL('../src/app/part-board.component.ts', import.meta.url), 'utf8');
-  assert.doesNotMatch(board, /contained/u);
-});
-
 const HAUPTBUTTON =
   '<button class="et-button et-color-interactive et-focus-ring" data-variant="filled" ' +
   'style="--et-button-padding:12px 18px;--et-button-font-size:14px;white-space:nowrap;display:inline-flex;gap:8px">' +

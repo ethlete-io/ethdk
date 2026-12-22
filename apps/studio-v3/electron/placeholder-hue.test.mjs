@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { placeholderHueOf, placeholderStyleOf } from '../src/app/free-section.ts';
+import { placeholderHueOf, placeholderStyleOf } from '../src/app/picture-placeholder.ts';
 
 test('a placeholder hue is stable per asset id and differs between the Tomflix assets', () => {
   const ids = ['highlight-cover', 'highlight-titel-art', 'neu-cover', 'serie-szenenbild', 'serie-titel-art'];

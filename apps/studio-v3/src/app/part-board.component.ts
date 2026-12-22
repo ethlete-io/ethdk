@@ -12,21 +12,15 @@ import {
   viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
 import { BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementDimensions } from '@ethlete/core';
 import { BoardPlaces, PartSize } from './canvas-layout';
 import { cellColumnsOf, liveColumnsOf, naturalCellWidthOf } from './board-cells';
-import {
-  aspectRatioOf,
-  placeholderStyleOf,
-  FreeNode,
-  firstPartOf,
-  freeTreeOf,
-  rowCountLabelOf,
-  scopedCssOf,
-  withDataRowsOf,
-} from './free-section';
-import { FreeSectionComponent } from './free-section.component';
+import { boardSectionPreviewsOf } from './board-section-preview';
+import { placeholderStyleOf } from './picture-placeholder';
+import { rowCountLabelOf } from './row-count-label';
+import { aspectRatioOf } from './studio-image';
 import { DataRow, injectStudioBridge, PartRecord, ProductDataSet, ProductImage, SiteIcons } from './studio-bridge';
 import {
   BoardAppearance,
@@ -44,8 +38,6 @@ import {
 export type ImageSwap = { id: string; file: File };
 
 export type DataRowsEdit = { id: string; rows: DataRow[] };
-
-type CellPreview = { nodes: FreeNode[]; css: string; scope: string; parts: PartRecord[] };
 
 const STATE_LABELS: Record<BoardState, string> = {
   default: 'Standard',
@@ -123,21 +115,10 @@ const STATE_LABELS: Record<BoardState, string> = {
                           [attr.data-cell-part]="entry.id"
                           [attr.data-cell]="appearance.id + ':' + state"
                           [style]="themeStyle()"
-                          class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
+                          class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text [&>et-free-section]:w-full"
                         >
-                          @if (previews().get(entry.id + ':' + appearance.id); as preview) {
-                            <et-free-section
-                              [nodes]="preview.nodes"
-                              [css]="preview.css"
-                              [sectionScope]="preview.scope"
-                              [parts]="preview.parts"
-                              [icons]="icons()"
-                              [brand]="brand()"
-                              [headingFont]="headingFont()"
-                              [headingWeight]="headingWeight()"
-                              [disabled]="state === 'disabled'"
-                              class="w-full"
-                            />
+                          @if (previews().get(liveKeyOf(entry, { appearance, state })); as preview) {
+                            <ng-container *ngComponentOutlet="preview.site; inputs: preview.inputs" />
                           } @else if (entry.kind === 'button') {
                             <button
                               [variant]="value(appearance, 'variant')"
@@ -346,7 +327,7 @@ const STATE_LABELS: Record<BoardState, string> = {
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, FreeSectionComponent, INPUT_IMPORTS],
+  imports: [BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS, NgComponentOutlet],
   host: {
     class: 'block min-h-0 flex-1 text-et-surface-text',
     '[class.overflow-auto]': '!liveSizes()',
@@ -393,32 +374,16 @@ export class PartBoardComponent {
   protected readonly START_PAGE_ID = START_PAGE_ID;
   protected readonly PRINCIPLE_ID_OF = principleIdOf;
   private dataRows = computed(() => Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows])));
-  protected previews = computed(() => {
-    const previews = new Map<string, CellPreview>();
-    for (const entry of this.entries()) {
-      const preview = entry.preview;
-      if (!preview) continue;
-      try {
-        const node = firstPartOf(withDataRowsOf(freeTreeOf(preview.html), this.dataRows()), entry.id);
-        if (!node) continue;
-        const scope = `board-${entry.id}`;
-        const css = scopedCssOf(preview.css, {
-          scope: `[data-studio-section=${JSON.stringify(scope)}]`,
-          heading: { font: this.headingFont(), weight: this.headingWeight() },
-        });
-        for (const appearance of entry.appearances) {
-          const parts = this.parts().map((part) =>
-            part.id === entry.id ? { ...part, appearance: appearance.appearance } : part,
-          );
-          previews.set(`${entry.id}:${appearance.id}`, { nodes: [node], css, scope, parts });
-        }
-      } catch {
-        continue;
-      }
-    }
-
-    return previews;
-  });
+  protected previews = computed(() =>
+    boardSectionPreviewsOf(this.entries(), {
+      parts: this.parts(),
+      dataRows: this.dataRows(),
+      icons: this.icons(),
+      brand: this.brand(),
+      headingFont: this.headingFont(),
+      headingWeight: this.headingWeight(),
+    }),
+  );
 
   private cellWidths = signal<Readonly<Record<string, number>>>({});
 

@@ -15,16 +15,16 @@ import {
 import { injectRenderer } from '@ethlete/core';
 import { maskOf } from './direction-site.component';
 import {
-  aspectRatioOf,
   FreeNode,
   FreeTag,
   linkHrefOf,
   partStyleOf,
-  placeholderStyleOf,
   triggerChildrenOf,
   withDataRowsOf,
   withPartIconsOf,
 } from './free-section';
+import { placeholderStyleOf } from './picture-placeholder';
+import { aspectRatioOf } from './studio-image';
 import { FreeElementDirective } from './free-element.directive';
 import { PartHostDirective } from './part-host.directive';
 import { PlaceholderLabelDirective } from './placeholder-label.directive';

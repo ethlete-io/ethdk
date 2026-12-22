@@ -1,7 +1,5 @@
 import { aspectRatioOf, isAssetId } from './studio-image.ts';
 
-export { aspectRatioOf, isAssetId } from './studio-image.ts';
-
 export type FreeTag = (typeof FREE_TAGS)[number];
 
 export type FreeNode =
@@ -210,23 +208,6 @@ const imageAssetOf = (open: Open) => {
     );
 
   return { ...source, purpose, aspect, fit: 'contain' as const };
-};
-
-/** The hue (0-359) Studio paints the placeholder of `id` in: the same id always gets the same hue. */
-export const placeholderHueOf = (id: string) => {
-  let hash = 0x811c9dc5;
-  for (const char of id) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193);
-
-  return Math.floor((((hash >>> 0) * 0.618033988749895) % 1) * 360);
-};
-
-/** The inline style of a placeholder for `id`: a gradient in its own hue, so colour and material can be judged without the real file. */
-export const placeholderStyleOf = (id: string): Record<string, string> => {
-  const hue = placeholderHueOf(id);
-
-  return {
-    'background-image': `linear-gradient(145deg, oklch(0.74 0.15 ${hue}), oklch(0.46 0.16 ${(hue + 40) % 360}))`,
-  };
 };
 
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
@@ -458,9 +439,6 @@ const checkedRepeats = (nodes: readonly FreeNode[], inRepeat: boolean) => {
     checkedRepeats(childrenOf(node), inRepeat || node.kind === 'repeat');
   }
 };
-
-/** The row count of a data set as text: `1 Zeile`, `4 Zeilen`. */
-export const rowCountLabelOf = (count: number) => `${count} ${count === 1 ? 'Zeile' : 'Zeilen'}`;
 
 export type FreeDataUse = { set: string; fields: string[]; imageFields: string[] };
 

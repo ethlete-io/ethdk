@@ -1,7 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
-import { freeDataUsesOf, freeTreeOf, isAssetId } from '../src/app/free-section.ts';
+import { freeDataUsesOf, freeTreeOf } from '../src/app/free-section.ts';
+import { isAssetId } from '../src/app/studio-image.ts';
 import { freePageTreeOf } from './page.mjs';
 import { splitBodiesOf } from './parts.mjs';
 

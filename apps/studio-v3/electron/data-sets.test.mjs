@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { freeRefsOf, freeTreeOf, rowCountLabelOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { freeRefsOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { rowCountLabelOf } from '../src/app/row-count-label.ts';
 import { pagesWithBausteine } from './bausteine.mjs';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
