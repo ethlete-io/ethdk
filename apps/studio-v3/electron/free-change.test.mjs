@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -7,7 +7,7 @@ import { boardOf, sectionRoundsOf, sectionToolsOf } from '../src/app/explorer-tr
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
-import { copySectionRound, sectionRoundFixture } from './fixtures/section-round.mjs';
+import { sectionRoundFixture } from './fixtures/section-round.mjs';
 import { writeSplitSectionRound, writeSplitSections } from './fixtures/split-parts-page.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-free-change-'));
@@ -15,21 +15,6 @@ const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
 const replaceRound = (number) => sectionRoundFixture(`free-turnier-replace-round-${number}`);
 
 after(() => rmSync(project, { recursive: true, force: true }));
-
-const finishedFreePage = (name) => {
-  const folder = join(project, name);
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
-  copyFileSync(fixture('free-page.json'), join(folder, 'pages', 'start', 'page.json'));
-  cpSync(fixture('free-data'), join(folder, 'data'), { recursive: true });
-  copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
-
-  return folder;
-};
-
-const addRound = (folder, number) => {
-  copySectionRound(`free-turnier-replace-round-${number}`, join(folder, 'pages', 'start', `turnier-round-${number}`));
-  askAbout(folder, ['turnier']);
-};
 
 const splitFreePage = (name) => {
   const folder = join(project, name);
@@ -51,8 +36,8 @@ const usesOf = (state, partId) =>
     ?.pages[0].sections.map((use) => [use.section, use.count]) ?? [];
 
 test('a replace round on a free page carries three whole free section bodies', async () => {
-  const folder = finishedFreePage('round');
-  addRound(folder, 1);
+  const folder = splitFreePage('round');
+  addSplitRound(folder, 1);
   const state = await startStateOf(folder);
 
   assert.deepEqual(state.errors, []);
@@ -69,8 +54,10 @@ test('a replace round on a free page carries three whole free section bodies', a
   const turnier = state.page.sections.find((section) => section.id === 'turnier');
   const [shown] = sectionRoundsOf(state.sectionRounds, { section: turnier, page: state.page });
   assert.deepEqual(
-    shown.alternatives.map((alternative) => alternative.section.html),
-    replaceRound(1).alternatives.map((alternative) => alternative.section.html),
+    shown.alternatives.map((entry) => entry.alternative.free.html),
+    replaceRound(1).alternatives.map((alternative) =>
+      alternative.section.html.replace(/^<section[^>]*>|<\/section>$/gu, ''),
+    ),
   );
 });
 
