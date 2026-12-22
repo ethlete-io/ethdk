@@ -181,6 +181,22 @@ test('scratchArgsOf takes no flag for a dir, keeps scratch copies out of the tem
   assert.equal(scratchArgsOf(['--commit', 'HEAD', '/tmp/copy'], where).code, 2);
 });
 
+test('scratchArgsOf takes --commit after the dir with the same result, and refuses any other extra argument', () => {
+  const where = { home: '/home/u', temp: '/tmp', now: 7 };
+  assert.deepEqual(scratchArgsOf(['/home/u/s', '--commit', 'next'], where), { dir: '/home/u/s', commit: 'next' });
+  assert.deepEqual(
+    scratchArgsOf(['/home/u/s', '--commit', 'next'], where),
+    scratchArgsOf(['--commit', 'next', '/home/u/s'], where),
+  );
+  assert.equal(scratchArgsOf(['/home/u/s', '/home/u/t'], where).code, 2);
+  assert.equal(scratchArgsOf(['/home/u/s', 'extra'], where).code, 2);
+  assert.equal(scratchArgsOf(['/home/u/s', '--commit', 'HEAD', 'extra'], where).code, 2);
+  assert.equal(scratchArgsOf(['/home/u/s', '--verbose'], where).code, 2);
+  assert.equal(scratchArgsOf(['/home/u/s', '--commit', 'a', '--commit', 'b'], where).code, 2);
+  assert.equal(scratchArgsOf(['--remove', '/home/u/s', 'extra'], where).code, 2);
+  assert.equal(scratchArgsOf(['--remove', '/home/u/s', '--commit', 'HEAD'], where).code, 2);
+});
+
 test('removeScratch removes a scratch copy and refuses any other dir', (t) => {
   const repo = makeRepo(t);
   const other = tempFor(t, 'scratch-other-');

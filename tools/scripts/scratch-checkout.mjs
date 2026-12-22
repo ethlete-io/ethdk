@@ -56,25 +56,38 @@ const inside = (parent, path) => {
 
 /** Reads the command line: `{ dir, commit? }`, `{ remove }`, or `{ error, code }`. */
 export const scratchArgsOf = (args, { home = homedir(), temp = tmpdir(), now = Date.now() } = {}) => {
-  if (args[0] === '--commit') {
-    if (!args[1] || args[1].startsWith('-')) return { error: USAGE, code: 2 };
-    const rest = scratchArgsOf(args.slice(2), { home, temp, now });
-    return rest.dir ? { ...rest, commit: args[1] } : rest;
-  }
+  const usage = { error: USAGE, code: 2 };
   if (args[0] === '--remove') {
-    if (!args[1] || args[1].startsWith('-')) return { error: USAGE, code: 2 };
+    if (args.length !== 2 || args[1].startsWith('-')) return usage;
     return { remove: resolve(args[1]) };
   }
-  if (args[0] === '--help' || args[0] === '-h') return { error: USAGE, code: 0 };
-  if (args[0]?.startsWith('-')) return { error: `unknown flag ${args[0]}\n${USAGE}`, code: 2 };
-  if (!args[0]) return { dir: defaultScratchDir(home, now) };
-  const dir = resolve(args[0]);
+  const positional = [];
+  let commit;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--commit') {
+      const rev = args[i + 1];
+      if (commit !== undefined || !rev || rev.startsWith('-')) return usage;
+      commit = rev;
+      i++;
+    } else if (arg === '--help' || arg === '-h') {
+      return { error: USAGE, code: 0 };
+    } else if (arg.startsWith('-')) {
+      return { error: `unknown flag ${arg}\n${USAGE}`, code: 2 };
+    } else {
+      positional.push(arg);
+    }
+  }
+  if (positional.length > 1) return usage;
+  const commitArg = commit === undefined ? {} : { commit };
+  if (!positional[0]) return { dir: defaultScratchDir(home, now), ...commitArg };
+  const dir = resolve(positional[0]);
   if (inside(resolve(temp), dir))
     return {
       error: `${dir} lies in the temp dir ${temp}; a scratch copy fills its inodes. Use a dir on the home disk, or no dir for ${join(home, '.cache/ethlete-scratch')}`,
       code: 2,
     };
-  return { dir };
+  return { dir, ...commitArg };
 };
 
 /** Removes a directory that `scratchCheckout` made; refuses any other directory. */
