@@ -30,7 +30,7 @@ import {
 import { PARTS_FILE, partsWithAlternativeOf, partsWithReasonOf } from './parts.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
-import { finishReplaceFiles, replaceStartPage } from './start-page-replace.mjs';
+import { finishReplaceFiles, replaceFiles, replaceStartPage } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { queueOf } from './queue.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
@@ -371,12 +371,22 @@ export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>
     await writeAtomic(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta, file));
   });
 
-/** Removes a section from the `page.json` of page `pageId` (the start page by default), or from the start page's when it is one of its frame; its leftover round files are ignored from then on. */
+/** Removes a section from the `page.json` of page `pageId` (the start page by default), or from the start page's when it is one of its frame; its leftover round files are ignored from then on. On a split page the tag leaves `page.html`, and the element's folder goes when nothing else uses it. Resolves one sentence on what no longer works without it, or ''. */
 export const dropSection = (folder, section, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
+    if (await isSplitPage(folder, pageId)) {
+      const { sections } = await readPageOf(folder, pageId);
+      const { droppedSectionOf } = await import('./split-drop.mjs');
+      const { next, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
+      await replaceFiles(folder, { next, remove });
+
+      return broken;
+    }
     const file = pageFilesOf(await ownerPageOfSection(folder, section, pageId)).page;
     const path = join(folder, file);
     await writeAtomic(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section, file));
+
+    return '';
   });
 
 async function writeAdopted(folder, state, { step, round, id }) {

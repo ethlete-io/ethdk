@@ -28,13 +28,15 @@ export async function finishReplaceFiles(folder) {
   if (!journal) return;
   await writeAll(Object.entries(journal.next).map(([path, text]) => [join(folder, path), text]));
   for (const path of journal.remove) await rm(join(folder, path), { recursive: true, force: true });
-  await rm(join(folder, journal.previous), { recursive: true, force: true });
-  await writeAll(
-    Object.entries(journal.kept).map(([path, base64]) => [
-      join(folder, journal.previous, path),
-      Buffer.from(base64, 'base64'),
-    ]),
-  );
+  if (journal.previous) {
+    await rm(join(folder, journal.previous), { recursive: true, force: true });
+    await writeAll(
+      Object.entries(journal.kept).map(([path, base64]) => [
+        join(folder, journal.previous, path),
+        Buffer.from(base64, 'base64'),
+      ]),
+    );
+  }
   await rm(join(folder, JOURNAL), { force: true });
 }
 
@@ -47,15 +49,9 @@ const filesUnder = async (folder, path) => {
   return (await Promise.all(names.map((name) => filesUnder(folder, join(path, name))))).flat();
 };
 
-/**
- * Writes the files `next` (`{ path: text }`) and deletes the files and folders `remove`, all or nothing. The folder
- * `previous` then holds what was deleted and what was overwritten beside it, and nothing older. Every path is relative
- * to the product `folder`; call it under `serialized(folder)`.
- */
-export async function replaceFiles(folder, { next, remove, previous }) {
+const keptFilesOf = async (folder, { next, removed, previous }) => {
   const owner = dirname(previous);
   const isOwn = (path) => !relative(owner, path).startsWith('..');
-  const removed = remove.filter((path) => !(path in next));
   const old = [
     ...(await Promise.all(removed.map((path) => filesUnder(folder, path)))).flat(),
     ...(
@@ -69,6 +65,18 @@ export async function replaceFiles(folder, { next, remove, previous }) {
   const kept = {};
   for (const path of old)
     kept[isOwn(path) ? relative(owner, path) : path] = await readFile(join(folder, path), 'base64');
+
+  return kept;
+};
+
+/**
+ * Writes the files `next` (`{ path: text }`) and deletes the files and folders `remove`, all or nothing. The folder
+ * `previous` then holds what was deleted and what was overwritten beside it, and nothing older; without it nothing is
+ * kept. Every path is relative to the product `folder`; call it under `serialized(folder)`.
+ */
+export async function replaceFiles(folder, { next, remove, previous = null }) {
+  const removed = remove.filter((path) => !(path in next));
+  const kept = previous ? await keptFilesOf(folder, { next, removed, previous }) : {};
   await mkdir(join(folder, dirname(JOURNAL)), { recursive: true });
   // The journal is the commit point: before it the old files stand whole, after it `finishReplaceFiles` completes the new ones.
   await writeAtomic(join(folder, JOURNAL), JSON.stringify({ next, remove: removed, previous, kept }));

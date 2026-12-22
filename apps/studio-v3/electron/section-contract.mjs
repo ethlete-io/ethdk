@@ -16,7 +16,8 @@ import ts from 'typescript';
 const TEMPLATE_GLOBALS = new Set(['$event', '$any']);
 const INPUT_KINDS = new Set(['input', 'model']);
 const QUERY_KINDS = new Set(['viewChild', 'contentChild']);
-const ID_ATTRIBUTES = new Set([
+/** The attributes that name the id of another element. */
+export const ID_ATTRIBUTES = new Set([
   'for',
   'form',
   'list',
@@ -50,7 +51,8 @@ export const visitElements = (nodes, visit) =>
     nodes,
   );
 
-const classOf = (source, className) => {
+/** The class `className` of `source`, else its first class, else null. */
+export const classOf = (source, className) => {
   const classes = ts
     .createSourceFile('section.ts', source, ts.ScriptTarget.Latest, true)
     .statements.filter(ts.isClassDeclaration);
@@ -68,8 +70,8 @@ const optionOf = (call, name) => {
   return property && ts.isPropertyAssignment(property) ? property.initializer : null;
 };
 
-/** The `kind` of a signal member initialiser: `input(…)`, `input.required(…)`, `viewChild(…)` and so on. */
-const signalOf = (initializer) => {
+/** The signal function an initialiser calls (`input(…)`, `input.required(…)`, `viewChild(…)` and so on) as `{ kind, required, call }`, else null. */
+export const signalOf = (initializer) => {
   if (!initializer || !ts.isCallExpression(initializer)) return null;
   const { expression } = initializer;
   const required = ts.isPropertyAccessExpression(expression) && expression.name.text === 'required';
@@ -78,7 +80,8 @@ const signalOf = (initializer) => {
   return ts.isIdentifier(callee) ? { kind: callee.text, required, call: initializer } : null;
 };
 
-const membersOf = (declaration) => {
+/** The members of a class by name, a signal member with its `kind`, `binding` and `call`. */
+export const membersOf = (declaration) => {
   const members = new Map();
   for (const member of declaration?.members ?? []) {
     if (ts.isConstructorDeclaration(member)) {
@@ -105,7 +108,8 @@ const membersOf = (declaration) => {
 const bindingsOf = (members, isKind) =>
   new Map([...members].flatMap(([name, member]) => (isKind(member) ? [[member.binding, { ...member, name }]] : [])));
 
-const inputsOf = (members) => bindingsOf(members, ({ kind }) => INPUT_KINDS.has(kind));
+/** The inputs of a class (`membersOf`) by the name a template binds. */
+export const inputsOf = (members) => bindingsOf(members, ({ kind }) => INPUT_KINDS.has(kind));
 
 const outputsOf = (members) => bindingsOf(members, ({ kind }) => kind === 'output');
 
@@ -198,7 +202,8 @@ export const visitReads = (nodes, visit) => {
   tmplAstVisitAll(reader, nodes);
 };
 
-const boundOf = (nodes) => new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
+/** The template `nodes` with the declaration each name in them stands for. */
+export const boundOf = (nodes) => new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
 
 const templateReadsOf = (nodes, element, queries) => {
   const bound = boundOf(nodes);
