@@ -319,7 +319,7 @@ export class DesignComponentSiteComponent {
     effect(() => {
       const file = this.file();
       const refusal = this.templateError();
-      this.themes();
+      this.sdkBase();
       untracked(() => this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal }));
     });
     const document = inject(DOCUMENT);
@@ -591,11 +591,11 @@ export class DesignComponentSiteComponent {
     this.type = type;
     this.guardDestroy(type);
     this.error.set(null);
-    const themes = this.themes();
+    const hasThemes = this.sdkBase();
     const elementInjector = Injector.create({
       providers: [
-        ...(themes ? provideFrameThemes(themes) : []),
-        provideFrameOverlays(this.elementRef.nativeElement),
+        ...(hasThemes ? provideFrameThemes(this.themes) : []),
+        provideFrameOverlays(this.elementRef.nativeElement, () => this.ref?.injector),
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_PARTS, useValue: this.parts },
         { provide: STUDIO_DATA, useValue: this.data },
@@ -617,7 +617,7 @@ export class DesignComponentSiteComponent {
       createComponent(type, {
         environmentInjector: this.environment,
         elementInjector,
-        directives: themes ? FRAME_THEME_DIRECTIVES : [],
+        directives: hasThemes ? FRAME_THEME_DIRECTIVES : [],
       }),
     );
     this.ref = ref;

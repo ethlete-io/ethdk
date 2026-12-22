@@ -1,4 +1,4 @@
-import { EnvironmentProviders, inputBinding, StaticProvider } from '@angular/core';
+import { EnvironmentProviders, inputBinding, Signal, StaticProvider } from '@angular/core';
 import {
   ColorTheme,
   ProvideColorDirective,
@@ -16,12 +16,25 @@ type ProductThemes = ReturnType<typeof productThemesOf>;
 export const frameThemeCssOf = (frameId: string, themes: ProductThemes) =>
   `[data-frame-box="${CSS.escape(frameId)}"] {\n${themeCss(themes).replaceAll(':root', '> *')}\n}`;
 
-/** Registers a product's SDK themes for one page. */
-export const provideFrameThemes = ({ surfaceThemes, colorThemes }: ProductThemes): StaticProvider[] =>
+const liveThemesOf = <T extends object>(themes: () => T[] | undefined): T[] =>
+  (themes() ?? []).map((theme, index) =>
+    Object.defineProperties(
+      {} as T,
+      Object.fromEntries(
+        Object.keys(theme).map((key) => [
+          key,
+          { enumerable: true, get: () => (themes()?.[index] ?? theme)[key as keyof T] },
+        ]),
+      ),
+    ),
+  );
+
+/** Registers a product's SDK themes for one page; a palette change reaches the page without a new mount. */
+export const provideFrameThemes = (themes: Signal<ProductThemes | null>): StaticProvider[] =>
   [
     // Studio registers its own theme names as the only valid ones, so a product's names need the cast.
-    ...provideColorThemesWithTailwind4(colorThemes as ColorTheme[]),
-    ...provideSurfaceThemesWithTailwind4(surfaceThemes as unknown as SurfaceTheme[]),
+    ...provideColorThemesWithTailwind4(liveThemesOf(() => themes()?.colorThemes) as ColorTheme[]),
+    ...provideSurfaceThemesWithTailwind4(liveThemesOf(() => themes()?.surfaceThemes) as unknown as SurfaceTheme[]),
   ].filter(
     (provider): provider is StaticProvider & Exclude<typeof provider, EnvironmentProviders> =>
       !('ɵproviders' in provider),
