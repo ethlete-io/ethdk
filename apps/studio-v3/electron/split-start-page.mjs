@@ -1,0 +1,191 @@
+import { splitComponentFilesOf } from './split-components.mjs';
+import { knownFilesOf } from './split-known.mjs';
+import { namesPromptOf } from './split-names-prompt.mjs';
+import { bausteineOf, givenOn, renamedSplitOf, spanTextOf } from './split-rename.mjs';
+
+const listsOf = (files) => {
+  const bausteine = bausteineOf(files);
+  const ofKind = (kind) => bausteine.filter((one) => one.kind === kind);
+
+  return {
+    elements: ofKind('element').map(({ id, name }) => ({ id, name })),
+    components: ofKind('component').map(({ id, name, inputs, places }) => ({ id, name, uses: places.length, inputs })),
+  };
+};
+
+const takenOf = ({ taken = [], known = [] }) => [...taken, ...known.map(({ id }) => id)];
+const recordsOf = ({ components, widened }) => [...components, ...widened];
+
+/** The key of the component that each key joined by `joined` (see `splitComponentsOf`) belongs to now. */
+const headsOf = (joined) => {
+  const heads = new Map();
+  const headOf = (key) => (heads.has(key) ? headOf(heads.get(key)) : key);
+  for (const { id, of } of joined)
+    for (const key of of) {
+      const own = headOf(key);
+      if (own !== `components/${id}`) heads.set(own, `components/${id}`);
+    }
+
+  return headOf;
+};
+
+const valuesOn = (element) =>
+  new Map(
+    givenOn(element).map((given) => [
+      spanTextOf(given),
+      given.handler
+        ? `(${given.handler.source})`
+        : typeof given.value === 'string'
+          ? JSON.stringify(given.value)
+          : `[${given.value.source}]`,
+    ]),
+  );
+
+/**
+ * What each input of the components in `before` is called in `after`, the same split with components joined: a join names the
+ * inputs anew, so an input is the one that gets its values at the same places. Null where not just one does.
+ */
+const inputsAfter = (before, after, headOf) => {
+  const old = bausteineOf(before);
+  const now = new Map(bausteineOf(after).map((one) => [one.key, one]));
+  const isKept = ({ key, base }) =>
+    headOf(key) === key &&
+    now.has(key) &&
+    ['.html', '.component.ts'].every((ending) => before[base + ending] === after[base + ending]);
+  const changed = new Set(old.filter((one) => one.kind === 'component' && !isKept(one)).map(({ base }) => base));
+  const placesIn = (bausteine) => {
+    const byPath = new Map();
+    for (const { key, kind, places } of bausteine)
+      if (kind === 'component')
+        for (const { path, element } of places)
+          byPath.set(path, [...(byPath.get(path) ?? []), { key, element, at: element.sourceSpan.start.offset }]);
+    for (const places of byPath.values()) places.sort((a, b) => a.at - b.at);
+
+    return byPath;
+  };
+  const nowPlaces = placesIn([...now.values()]);
+  const pairs = new Map(old.map(({ key }) => [key, []]));
+  for (const [path, places] of placesIn(old)) {
+    const others = nowPlaces.get(path) ?? [];
+    // Inside a changed component the values are read from inputs that have other names now.
+    if (changed.has(path.replace(/\.html$/u, ''))) continue;
+    if (String(places.map(({ key }) => headOf(key))) !== String(others.map(({ key }) => key))) continue;
+    for (const [index, { key, element }] of places.entries())
+      pairs.get(key).push([valuesOn(element), valuesOn(others[index].element)]);
+  }
+
+  return new Map(
+    old.flatMap((one) =>
+      one.inputs.map((input) => {
+        if (!changed.has(one.base)) return [`${one.key}.${input}`, input];
+        const given = pairs.get(one.key).filter(([values]) => values.has(input));
+        const fits = (now.get(headOf(one.key))?.inputs ?? []).filter((next) =>
+          given.every(([values, others]) => values.get(input) === others.get(next)),
+        );
+
+        return [`${one.key}.${input}`, given.length && fits.length === 1 ? fits[0] : null];
+      }),
+    ),
+  );
+};
+
+/** `names` with the keys of the joined split; of two names for one thing the first good one counts, that of the thing itself before others. */
+const namesAfter = (names, targetOf) => {
+  const next = {};
+  const askedBy = new Map();
+  const skipped = [];
+  const entries = Object.entries(names).map(([key, name]) => ({ key, name, target: targetOf(key) }));
+  const isText = (name) => typeof name === 'string' && name.trim() !== '';
+  const rankOf = ({ key, name, target }) => (isText(name) ? 0 : 2) + (key === target ? 0 : 1);
+  for (const { key, name, target } of entries.sort((a, b) => rankOf(a) - rankOf(b))) {
+    if (target === null) skipped.push({ key, reason: 'the joined component has no such input' });
+    else if (askedBy.has(target)) skipped.push({ key, reason: 'what it was joined with has a name' });
+    else {
+      next[target] = name;
+      askedBy.set(target, key);
+    }
+  }
+
+  return { names: next, askedBy, skipped };
+};
+
+const joinedSplitOf = ({ source, options, plain }, same) => {
+  const none = { split: plain, joined: [], unjoined: [] };
+  if (!Array.isArray(same) || !same.length) return none;
+  try {
+    const split = splitComponentFilesOf(source, { ...options, same });
+
+    return split.joined.length ? { ...split, split } : { ...none, unjoined: split.unjoined };
+  } catch (error) {
+    return { ...none, unjoined: same.map((entry) => ({ entry, reason: error.message })) };
+  }
+};
+
+/**
+ * A whole page (`{ html, css, source }`) split into sections and components: `files` are complete and draw the page as it was,
+ * `elements` and `components` list what is in them, `prompt` asks an agent for `{ names, same }` (null when there is nothing
+ * to name). The answer goes to `finishedSplitOf`, with this result. `options` are those of `splitComponentFilesOf`.
+ */
+export function splitOf(source, options = {}) {
+  const plain = splitComponentFilesOf(source, options);
+  const files = { ...plain.files, ...knownFilesOf(recordsOf(plain)) };
+
+  return { source, options, plain, files, ...listsOf(files), prompt: namesPromptOf(plain) };
+}
+
+/**
+ * The `split` of `splitOf` with the `answer` of an agent, `{ names, same }`: first the components it calls one thing become one,
+ * then the names count. What is wrong in it is left out alone (`skipped`, `unjoined`), without a good answer `files` are those of `split`.
+ * `renamed` maps each key of `split` that changed: a Baustein to its id now, `components/<id>.<input>` to the input now, or
+ * to null when no single input of a joined component stands for it.
+ */
+export function finishedSplitOf(split, answer) {
+  const { split: base, joined, unjoined } = joinedSplitOf(split, answer?.same);
+  const headOf = headsOf(joined);
+  const inputs = joined.length ? inputsAfter(split.plain.files, base.files, headOf) : null;
+  const targetOf = (key) => {
+    if (!inputs) return key;
+    if (!key.includes('.')) return headOf(key);
+    const input = inputs.get(key) ?? null;
+
+    return input === null ? null : `${headOf(key.split('.')[0])}.${input}`;
+  };
+  const given = answer?.names && typeof answer.names === 'object' && !Array.isArray(answer.names) ? answer.names : {};
+  const { names, askedBy, skipped } = namesAfter(given, targetOf);
+  let named = { files: base.files, renamed: {}, skipped: [] };
+  try {
+    named = renamedSplitOf(base.files, { names }, { taken: takenOf(split.options) });
+  } catch (error) {
+    skipped.push({ key: 'names', reason: error.message });
+  }
+  const { renamed } = named;
+  const records = recordsOf(base).map((one) => ({
+    ...one,
+    id: renamed[`components/${one.id}`] ?? one.id,
+    slots: one.slots.map((slot) => ({ ...slot, name: renamed[`components/${one.id}.${slot.name}`] ?? slot.name })),
+  }));
+  const files = { ...named.files, ...knownFilesOf(records) };
+  const changes = bausteineOf(split.plain.files).flatMap(({ key, id, inputs: own }) => {
+    const head = headOf(key);
+    const next = renamed[head] ?? head.split('/')[1];
+
+    return [
+      ...(next === id ? [] : [[key, next]]),
+      ...own.flatMap((input) => {
+        const target = targetOf(`${key}.${input}`);
+        const name = target && (renamed[target] ?? target.slice(target.indexOf('.') + 1));
+
+        return name === input ? [] : [[`${key}.${input}`, name]];
+      }),
+    ];
+  });
+
+  return {
+    files,
+    ...listsOf(files),
+    renamed: Object.fromEntries(changes),
+    joined,
+    unjoined,
+    skipped: [...skipped, ...named.skipped.map(({ key, reason }) => ({ key: askedBy.get(key) ?? key, reason }))],
+  };
+}
