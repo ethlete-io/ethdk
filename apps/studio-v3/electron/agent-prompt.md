@@ -505,10 +505,10 @@ number of alternatives, `note`, `replies`, `"replace"` and the replies in the ch
 - `<alternative id>.css`: required, may be empty; `:host` is the section's own tag.
 - `<alternative id>.component.ts`: only when the section needs members of its own; start from the class in
   `elements/<id>/<id>.component.ts` and keep every member the page passes in or reads. Studio writes the imports and
-  the decorator. Files with a longer ending (`.page.html`, `.page.component.ts`) are Studio's.
+  the decorator. Files ending in `.page.*` are Studio's.
 
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
-`elements/<id>/`. Never edit `page.html`, `page.css`, `page.component.ts` or a file in `elements/` yourself.
+`elements/<id>/`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
 
 A free start page that is not split, and a wish about the whole page, change only by a new round of whole pages: write the next
 `pages/start/layouts-round-<n>/` with two variants. Each is a full copy of `pages/start/page.html` and `page.css` (of a split
@@ -517,10 +517,10 @@ not name; when the class in `page.component.ts` has a body, copy that file as `<
 write no section round. The person picks a variant and Studio replaces the page. Reply in one sentence what the variants
 change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
 
-Studio refuses a further page on a free start page. When the person asks for one, answer only „Weitere Seiten auf
-einer freien Startseite kommen später.“. Write no file for it. „Further pages“ below applies only to a start page
-stored as sections in `page.json`, „Changes to the page“ also to a split page, with the files above in place of the JSON markup
-and `page.html` in place of `page.json`.
+Asked for a new further page on a free start page, answer only „Weitere Seiten auf einer freien Startseite kommen
+später.“ and write no file. A further page with a `content.html` takes section rounds as above, in
+`pages/<page id>/`: its sections stand in `content.html`, the frame's in `pages/start/`. „Further pages“ below is only
+for a start page with sections in `page.json`, „Changes to the page“ also for a split page, with its files.
 
 ### Section format
 
