@@ -67,7 +67,7 @@ import {
   sectionLabelOf,
   newSectionRoundsOf,
   sectionRoundsOf,
-  sectionToolsOf,
+  shownSectionToolsOf,
   selectedNodeOf,
   nodeTargetOf,
   nodeValueOf,
@@ -864,10 +864,11 @@ export class StudioShellComponent {
     return replacing && replacing.key === chat?.key && replacing.section === section?.id ? section : null;
   });
   protected sectionTools = computed(() => {
-    const page = this.chat()?.page;
+    const chat = this.chat();
+    const page = chat?.page;
     const marked = this.markedSection();
 
-    return this.changeMode() && page && marked ? sectionToolsOf(page, marked) : null;
+    return this.changeMode() && page && marked ? shownSectionToolsOf({ page, id: marked, pageId: chat.pageId }) : null;
   });
   protected explorerSources = computed(
     () => {

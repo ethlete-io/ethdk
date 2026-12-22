@@ -650,7 +650,8 @@ alternative file as soon as it is done; Studio shows it while you write the next
   number of that section; its numbers count apart from the section's own rounds) like a section round, with one file per alternative, but with two or three alternatives that are whole new sections: each
   `section` carries its own `id` that is not on the page (never `area`: the section takes the area of
   the one it follows). Studio inserts the picked one right after <id>. Without a shown section, ask in one sentence
-  after which section it belongs. Dropping a section is the person's „Weglassen“ in Studio.
+  after which section it belongs. Dropping a section is the person's „Weglassen“ in Studio; on a page of Bausteine
+  it leaves `$any(null)` and `?.` where others read the section: when you next edit such a place, remove what lost its content.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
   replace round has `"replace": true` in each alternative file and three or four alternative files, each a whole `section` body with a different

@@ -32,7 +32,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
-import { framePickOf, partNameOf, renderedSectionsByFileOf } from './explorer-tree';
+import { framePickOf, partNameOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
   CanvasInput,
   CanvasPoint,
@@ -368,39 +368,41 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
         class="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
         etAutoSurface
       >
-        <button
-          [disabled]="busy() || !tools.up"
-          (click)="sectionMove.emit(-1)"
-          et-button
-          type="button"
-          size="xs"
-          variant="transparent"
-          color="surface"
-        >
-          Nach oben
-        </button>
-        <button
-          [disabled]="busy() || !tools.down"
-          (click)="sectionMove.emit(1)"
-          et-button
-          type="button"
-          size="xs"
-          variant="transparent"
-          color="surface"
-        >
-          Nach unten
-        </button>
-        <button
-          [disabled]="busy() || !tools.drop"
-          (click)="sectionDrop.emit()"
-          et-button
-          type="button"
-          size="xs"
-          variant="transparent"
-          color="surface"
-        >
-          Weglassen
-        </button>
+        @if (!tools.isFixed) {
+          <button
+            [disabled]="busy() || !tools.up"
+            (click)="sectionMove.emit(-1)"
+            et-button
+            type="button"
+            size="xs"
+            variant="transparent"
+            color="surface"
+          >
+            Nach oben
+          </button>
+          <button
+            [disabled]="busy() || !tools.down"
+            (click)="sectionMove.emit(1)"
+            et-button
+            type="button"
+            size="xs"
+            variant="transparent"
+            color="surface"
+          >
+            Nach unten
+          </button>
+          <button
+            [disabled]="busy() || !tools.drop"
+            (click)="sectionDrop.emit()"
+            et-button
+            type="button"
+            size="xs"
+            variant="transparent"
+            color="surface"
+          >
+            Weglassen
+          </button>
+        }
         <button [disabled]="busy()" (click)="sectionReplace.emit()" et-button type="button" size="xs">
           Durch etwas anderes ersetzen
         </button>
@@ -474,7 +476,7 @@ export class CanvasComponent {
   public dataSets = input<readonly ProductDataSet[]>([]);
   public busy = input(false);
   public changeMode = input(false);
-  public sectionTools = input<{ up: boolean; down: boolean; drop: boolean } | null>(null);
+  public sectionTools = input<SectionTools | null>(null);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<CanvasSelection | null>();
   public commentAdd = output<CommentEvent>();
@@ -735,6 +737,19 @@ export class CanvasComponent {
             this.sectionTops.set(sectionTops);
             this.pinnedSections.set(pinned);
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, sections);
+            console.log(
+              'N13 ' +
+                JSON.stringify(
+                  untracked(this.layout)
+                    .frames.filter((f) => f.id.startsWith('page:'))
+                    .map((f) => [
+                      f.id,
+                      f.page?.component?.file.split('/pages/')[1],
+                      sections[f.id]?.sections.map((x) => x.id),
+                      sections[f.id]?.error,
+                    ]),
+                ),
+            );
             if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
             if (heights) this.heights.emit(heights);
           },
