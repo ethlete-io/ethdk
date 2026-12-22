@@ -29,6 +29,7 @@ if (!args.brief || !args.out || !['fake', 'claude', 'codex'].includes(args.agent
 if (args.agent === 'fake') await import('../electron/fixtures/agent-free-path.mjs');
 const { chromium } = await import('playwright');
 const { stopApp } = await import('../electron/fixtures/stop-app.mjs');
+const { dragIntoView } = await import('../electron/fixtures/drag-into-view.mjs');
 
 const headless = fileURLToPath(new URL('../electron/headless.mjs', import.meta.url));
 const fakeAgent = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
@@ -198,10 +199,9 @@ const adoptByClick = async (page, { round, id }) => {
     [round, id],
   );
   if (!chipId) throw new UiError(`[data-chip] for round ${round} option ${id}`);
-  await clickOrFail(
-    page.locator(`[data-chip="${chipId}"] [role="button"]`).first(),
-    `[data-chip="${chipId}"] [role=button]`,
-  );
+  const chip = page.locator(`[data-chip="${chipId}"] [role="button"]`).first();
+  await dragIntoView(page, () => chip.boundingBox());
+  await clickOrFail(chip, `[data-chip="${chipId}"] [role=button]`);
   await clickOrFail(
     page.getByRole('button', { name: 'Übernehmen', exact: true }),
     'button "Übernehmen" on the canvas toolbar',
@@ -420,9 +420,14 @@ try {
         stop('fertig');
         break;
       }
-      const chip = page.getByRole('button', { name: `${missing[0]} bauen`, exact: true });
+      const asked = run.questions?.questions.find((question) => question.id === 'next-page');
+      if (!asked) throw new UiError(`no question for the next page, "${missing[0]}" is missing`);
+      answered.add(JSON.stringify(run.questions));
       ended = run.ended;
-      await clickOrFail(chip, `chip "${missing[0]} bauen"`);
+      await answerByClick(page, {
+        questions: run.questions,
+        answers: { [asked.id]: [`page:${missing[0]}`] },
+      });
       pagesBuilt++;
       const started = await waitFor(
         async () => {
@@ -433,7 +438,7 @@ try {
         'turn start',
         15_000,
       ).catch(() => false);
-      if (!started) throw new UiError(`chip "${missing[0]} bauen" clicked, no turn started`);
+      if (!started) throw new UiError(`next page "${missing[0]}" answered, no turn started`);
       ms = await turnEnd(ended, `Seite ${missing[0]}`);
       await finishStep(`Seite ${missing[0]} bauen`, ms);
       continue;

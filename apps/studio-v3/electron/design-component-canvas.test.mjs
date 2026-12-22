@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { dragIntoView } from './fixtures/drag-into-view.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf } from './round-check.mjs';
 
@@ -371,7 +372,9 @@ test(
         `outside the mode the canvas holds a click before the page sees it (${id})`,
       );
       assert.equal(await root.locator(`${host(id)} .offen`).count(), 0, `@if starts closed (${id})`);
-      const box = await root.locator(`[data-frame-box="${id}"] .marke`).boundingBox();
+      const mark = root.locator(`[data-frame-box="${id}"] .marke`);
+      await dragIntoView(page, () => mark.boundingBox());
+      const box = await mark.boundingBox();
       await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
       await waitFor(
         async () => (await root.locator(`[data-frame-box="${id}"]`).getAttribute('data-operating')) !== null,
