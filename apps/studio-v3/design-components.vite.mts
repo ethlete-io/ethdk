@@ -2,6 +2,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
+import { isClassBehind } from './electron/data-loops.mjs';
 import { componentUpdatesForEveryWindow, withCompileTime } from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
 import { whenFolderAppears } from './design-root-wait.mts';
@@ -371,7 +372,15 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
     );
     angularHotUpdate = hotUpdate;
     angularReadAgain = readAgain;
-    plugin.handleHotUpdate = (context) => (isDesignModule(context.file) ? [] : (hotUpdate(context) as never));
+    plugin.handleHotUpdate = (context) => {
+      if (isDesignModule(context.file)) return [];
+      // Ordering: the old class cannot draw this template. The class write that follows re-creates the frames.
+      if (context.file.includes(DESIGN_DIR) && isClassBehind(context.file)) {
+        return readAgain(context.file, context.server).then(() => []) as never;
+      }
+
+      return hotUpdate(context) as never;
+    };
     withCompileTimes(plugin);
     withDesignInvalidations(plugin, middlewareOf);
   }

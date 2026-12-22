@@ -110,11 +110,14 @@ class DesignFrames {
   public route(error: unknown, inChangeDetection: boolean) {
     const text = errorTextOf(error);
     const matching = [...this.frames].filter((frame) => frame.folders().some((folder) => text.includes(folder)));
+    // The variants of a round share their folder; only the file in the stack tells them apart.
+    const named = matching.filter((frame) => text.includes(frame.file()));
+    const candidates = named.length ? named : matching;
     const recent = this.lastInteraction;
     const owners =
-      matching.length > 1 && recent && Date.now() - recent.at < INTERACTION_MS && matching.includes(recent.frame)
+      candidates.length > 1 && recent && Date.now() - recent.at < INTERACTION_MS && candidates.includes(recent.frame)
         ? [recent.frame]
-        : matching;
+        : candidates;
     for (const owner of owners) owner.fail(error, inChangeDetection);
 
     return owners.length > 0;

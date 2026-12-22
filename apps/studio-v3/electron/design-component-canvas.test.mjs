@@ -768,6 +768,32 @@ test(
       30_000,
     );
 
+    await writeFile(freeHtml, sectioned.replace('</section>', '<p>{{ nichtDa() }}</p></section>'));
+    await waitFor(
+      async () => /nichtDa/u.test(await root.locator('[data-design-error="r1:variante-c:desktop"]').textContent()),
+      'the throwing template names its error in its own frame',
+      30_000,
+    );
+    assert.deepEqual(
+      (
+        await root
+          .locator('[data-design-error*=":variante-"]')
+          .evaluateAll((list) =>
+            list.filter((node) => node.textContent.includes('nichtDa')).map((node) => node.dataset['designError']),
+          )
+      ).filter((id) => !id.includes(':variante-c:')),
+      [],
+      'a template that throws does not mark the other variants of its round',
+    );
+    await writeFile(freeHtml, sectioned);
+    const freeTs = join(roundDir, 'variante-c.component.ts');
+    await writeFile(freeTs, `${await readFile(freeTs, 'utf8')}\n`);
+    await waitFor(
+      async () => (await root.locator('[data-design-error="r1:variante-c:desktop"]').count()) === 0,
+      'the repaired free variant draws again',
+      30_000,
+    );
+
     const round2 = join(dirname(roundDir), 'layouts-round-2');
     const html2 = join(round2, 'variante-c.html');
     const c2 = 'r2:variante-c:desktop';
@@ -846,6 +872,12 @@ test(
         rows: titles.map((titel) => ({ titel })),
       });
     }, threeTitles);
+    await root.evaluate(() => {
+      window.everShown = new Set();
+      new MutationObserver(() => {
+        for (const node of document.querySelectorAll('[data-design-error]')) window.everShown.add(node.textContent);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
     await writeFile(html2, parseable.replace('</section>', repeat('titel')));
     for (const device of ['desktop', 'phone']) {
       const frameId = `r2:variante-c:${device}`;
@@ -883,6 +915,11 @@ test(
       errors.filter(([, text]) => !/Datensatz "gibts-nicht"/u.test(text)),
       errorsBefore,
       `no frame shows an error of the missing set's page under another name: ${JSON.stringify(errors)}`,
+    );
+    assert.deepEqual(
+      await root.evaluate(() => [...window.everShown].filter((text) => text.includes('is not a function'))),
+      [],
+      'no frame ever draws a new loop with the class that has no member for it yet',
     );
     const missingShot = process.env['STUDIO_V3_MISSING_SET_SHOT'];
     if (missingShot) await shotOf(missingShot, c2, 'r2:variante-c:phone');

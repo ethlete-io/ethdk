@@ -6,7 +6,7 @@ import {
   PropertyRead,
   TmplAstElement,
 } from '@angular/compiler';
-import { readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { sdkRowsOf } from './sdk-hosts.mjs';
@@ -257,4 +257,30 @@ export function withDataMembersOf(body, sets, ids) {
   if (!members.length) return own === '{\n}\n' ? '{}\n' : own;
 
   return own.replace(/^\{[ \t]*\n?/u, () => `{\n${members.join('')}`);
+}
+
+/**
+ * Whether the template `file` reads a data set its class has no member for yet, so Studio is about to write the class.
+ * @param {string} file
+ */
+export function isClassBehind(file) {
+  const source = file.replace(/(?:\.component)?\.html$/u, '.component.ts');
+  const product = /^.*\/\.ethlete\/design\/[^/]+(?=\/)/u.exec(file)?.[0];
+  if (!product || !existsSync(file) || !existsSync(source)) return false;
+  const { sets, foreign } = dataReadsOf(readFileSync(file, 'utf8'), dataSetIdsIn(product));
+  const text = readFileSync(source, 'utf8');
+  const declares = (/** @type {string} */ member) =>
+    new RegExp(`^ {2}(?:[a-z]+ +)*${member}\\b *[=:(!]`, 'mu').test(text);
+  // The same members `missingSetsIn` and `withDataMembersOf` make Studio write.
+  const named = withoutDataMembers(text).split(/[^\w$]+/u);
+  const stubbed = /\bextends\b/u.test(text)
+    ? []
+    : [...foreign].filter(
+        (member) =>
+          /^[a-z][a-zA-Z0-9]*$/u.test(member) &&
+          dataMemberOf(member.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)) === member &&
+          !named.includes(member),
+      );
+
+  return [...[...sets].map(dataMemberOf), ...stubbed].some((member) => !declares(member));
 }
