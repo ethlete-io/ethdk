@@ -257,3 +257,45 @@ test(
       assert.equal(await canvas().locator(`[data-frame-box="page:${device}"]`).getByText('1 gesehen').count(), 1);
   },
 );
+
+const CAROUSEL_PAGE = `<section data-section="regal" data-name="Regal"><h2>Neu im Laden</h2><et-carousel itemSize="full"><ng-template [etCarouselSlide]="ware" let-one><div class="karte"><h3>{{ one }}</h3><button et-button type="button" size="sm">Ansehen</button></div></ng-template></et-carousel></section>`;
+const CAROUSEL_SOURCE = "export class Seite { protected readonly ware = ['Teekanne', 'Becher', 'Schale']; }";
+
+test(
+  'a comment on a card in a carousel written directly opens there and names its section and component',
+  { timeout: 300_000 },
+  async (t) => {
+    const picked = await pickedPage(t, { html: CAROUSEL_PAGE, css: CSS, source: CAROUSEL_SOURCE });
+    const { page, canvas, product, shot, turns } = picked;
+    const text = 'Die Karte bitte ruhiger.';
+    const card = canvas()
+      .locator('[data-frame-box="page:desktop"]')
+      .getByText('Teekanne', { exact: true })
+      .filter({ visible: true })
+      .first();
+    const [x, y] = await centerOf(card);
+    await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+    await page.mouse.click(x, y);
+    const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
+    await field.fill(text, { timeout: 10_000 });
+    const place = 'Regal · et-carousel';
+    await page.getByText(`Desktop · ${place}`, { exact: true }).waitFor({ timeout: 10_000 });
+    const opened = await field.boundingBox();
+    await shot('carousel-1-box');
+    assert.ok(Math.abs(opened.x - x) < 400 && Math.abs(opened.y - y) < 250, JSON.stringify({ x, y, opened }));
+    await field.press('Enter');
+    const pin = page.locator(`[data-pin][title="${text}"]`);
+    await pin.waitFor();
+    const files = await readdir(join(product, 'comments'));
+    assert.equal(files.length, 1, 'one comment is stored');
+    const stored = JSON.parse(await readFile(join(product, 'comments', files[0]), 'utf8'));
+    assert.deepEqual([stored.sectionId, stored.section], ['regal', place]);
+    await page.getByRole('button', { name: '1 Kommentar senden' }).click();
+    const line = `, Abschnitt regal, Breite 1280, Bereich ${place}, Punkt`;
+    await waitFor(async () => (await turns()).includes(line), 'the agent is told the section and the component');
+    await page.getByText(`Desktop · ${place}`).first().waitFor();
+    assert.equal(await pin.count(), 1);
+    await page.waitForTimeout(1500);
+    await shot('carousel-2-sent');
+  },
+);
