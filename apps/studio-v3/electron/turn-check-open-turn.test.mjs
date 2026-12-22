@@ -29,7 +29,12 @@ test('a questions file the next open turn is still writing is not sent back to t
     emit: (event) => events.push(event),
     projectInfo: async () => ({ path: dir, products: [] }),
     productFolderOf: () => folder,
-    watch: { emitStart: async () => undefined, shownPageIdFor: () => null, openRoundFindingsOf: () => [] },
+    watch: {
+      emitStart: async () => undefined,
+      shownPageIdFor: () => null,
+      checkSizes: async () => undefined,
+      openRoundFindingsOf: () => [],
+    },
     chat: { liveSession: () => session, record: () => undefined, send: async (_key, _id, text) => sent.push(text) },
   });
 

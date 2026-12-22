@@ -29,6 +29,8 @@ type RenderedFinding = {
   numbers: Record<string, number>;
 };
 
+type RenderedSection = { id: string; x: number; y: number; width: number; height: number };
+
 type RenderedFrame = {
   id: string;
   device: FrameDevice;
@@ -38,6 +40,7 @@ type RenderedFrame = {
   box: { x: number; y: number; width: number; height: number } | null;
   screen?: boolean;
   open?: boolean;
+  sections?: RenderedSection[];
 };
 
 /** The rendered nodes a free page declares for one device, by `data-name`, else tag and first class; absent when no frame is a free page. */
@@ -62,6 +65,8 @@ type RoundRenderInput = {
   round: number;
   variantId: string;
   screen?: boolean;
+  /** Renders the frame of this device alone, its animations stopped, with the box of each section: for a comparison pixel by pixel. */
+  device?: FrameDevice;
 };
 
 type RoundRender = { render(input: RoundRenderInput): Promise<RenderedVariant> };
@@ -557,7 +562,7 @@ const framesOf = (
 ): CanvasFrame[] => {
   const rounds = layoutCanvasOf(input.state, input.state.adopted).rounds.filter(({ number }) => number === input.round);
   const frames = pageVariantsLayoutOf({ rounds, heights, capPhone: false }).frames.filter(
-    ({ optionId }) => optionId === input.variantId,
+    ({ optionId, device }) => optionId === input.variantId && (!input.device || device === input.device),
   );
   const phones = frames.filter(({ device }) => device === 'phone');
   if (!input.screen) return frames;
@@ -580,6 +585,26 @@ const animationsDone = (win: Window) =>
     ),
     new Promise<void>((resolve) => win.setTimeout(resolve, OPEN_WAIT_MS)),
   ]).then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)));
+
+/** Stops every animation in one state: an endless one at its start, any other at its end. */
+const freezeAnimations = (win: Window) => {
+  for (const animation of win.document.getAnimations()) {
+    if (animation.effect?.getComputedTiming().endTime === Infinity) {
+      animation.pause();
+      animation.currentTime = 0;
+    } else animation.finish();
+  }
+};
+
+const sectionBoxesOf = (box: HTMLElement): RenderedSection[] => {
+  const { left, top } = box.getBoundingClientRect();
+
+  return freeSectionsOf(box).sections.flatMap(({ id }) => {
+    const rect = box.querySelector(`[data-section="${id}"]`)?.getBoundingClientRect();
+
+    return rect ? [{ id, x: rect.x - left, y: rect.y - top, width: rect.width, height: rect.height }] : [];
+  });
+};
 
 /** Publishes the round render on the canvas window: renders one layout variant in its desktop and phone frame, exactly as the canvas shows it, and measures both. */
 export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
@@ -651,6 +676,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         });
         const only = onlyOfPresences(presences);
         const notDrawn = notDrawnIn(frames);
+        if (input.device) freezeAnimations(win);
 
         return {
           frames: frames.map(({ id, device, w, h }) => {
@@ -675,6 +701,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
                   : null,
               ...(screen ? { screen } : {}),
               ...(id.endsWith(OPEN_SUFFIX) ? { open: true } : {}),
+              ...(input.device && element ? { sections: sectionBoxesOf(element) } : {}),
             };
           }),
           findings: notDrawn

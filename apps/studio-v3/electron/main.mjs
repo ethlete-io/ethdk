@@ -166,6 +166,7 @@ async function openWindow(url) {
     app,
     window: studioWindow,
     layoutFanOut: { renderCheck: roundRender.render },
+    renderBitmaps: roundRender.renderBitmaps,
     onProject: (root) => {
       project = root;
       if (!vite?.connected) return undefined;

@@ -156,7 +156,7 @@ export function turnCheckOf({
 }
 
 export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut = null }) => {
-  const { emitStart, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPageIdFor } = watch;
+  const { emitStart, checkSizes, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPageIdFor } = watch;
   const { send, record } = chat;
   const afterTurn = async (key, session, bound) => {
     const active = () => chat.liveSession(key) === session;
@@ -224,6 +224,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       productId: session.productId,
       folder,
     }).catch(() => []);
+    await checkSizes(session.productId, [state, ...hidden]);
     if (chat.liveSession(key) !== session) return;
     const { message, giveUp, released } = turnCheckOf({
       tracker: session.check,

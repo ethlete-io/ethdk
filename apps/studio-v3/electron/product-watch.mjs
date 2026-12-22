@@ -2,12 +2,13 @@ import { statSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { chatLogPathOf, readChatLog, settledQuestionsPathOf } from './chat-log.mjs';
-import { PAGE_DIR } from './page.mjs';
+import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { questionSetOf } from './questions.mjs';
 import { queueOf } from './queue.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
 import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
+import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
 import { minDeltaEOf, shownColorRoundsOf } from './sdk-rules.mjs';
 
 const isDirectory = (path) => {
@@ -67,6 +68,7 @@ export const productWatchOf = ({
   startedOf = (_productId, state) => state,
   startedPagesOf = () => [],
   isWorkedOn = () => true,
+  renderBitmaps = null,
 }) => {
   const watchers = new Map();
   const watchedFolders = new Map();
@@ -174,13 +176,33 @@ export const productWatchOf = ({
     if (isTakenBack && !before.length) return;
     renames.set(folder, [...(isTakenBack ? before.slice(0, -1) : before), ids]);
   };
+  const sizeFindings = new Map();
+  const alternativeFilesOf = ({ sectionRounds }) =>
+    (sectionRounds ?? []).flatMap(({ alternatives }) => alternatives.flatMap(({ component }) => component?.file ?? []));
+  const heldSizeFindingsOf = (state) => alternativeFilesOf(state).flatMap((file) => sizeFindings.get(file) ?? []);
+  /** Renders the alternatives in `states`, one state per page, that name the one screen size they change; what they change on the other size counts as open until the next check. */
+  const checkSizes = async (productId, states) => {
+    if (!renderBitmaps) return;
+    const at = run.generation;
+    const folder = productFolderOf(productId);
+    const isStartMissing =
+      !states.some(({ pageId }) => pageId === START_PAGE_ID) &&
+      states.some((state) => needsStartPage({ folder, state }));
+    for (const state of [...states, ...(isStartMissing ? [await stateOf(folder, { pageId: START_PAGE_ID })] : [])]) {
+      const found = await sizeFindingsOf({ folder, state, renderBitmaps });
+      if (at !== run.generation) return;
+      for (const [file, findings] of found) sizeFindings.set(file, findings);
+    }
+  };
   /** The round findings in `state` somebody still has to handle: neither released nor of a round the fan-out draws. */
   const openRoundFindingsOf = (productId, state) => {
     const folder = productFolderOf(productId);
     const released = releasedFindings.get(folder);
     const fanOut = fanOutOf();
 
-    return roundFindingsOf({ state }).filter(({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round));
+    return [...roundFindingsOf({ state }), ...heldSizeFindingsOf(state)].filter(
+      ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
+    );
   };
   const lockedProducts = new Set();
   /** Opens the rounds of `productId` still shown in work, once no agent works on the product any more. */
@@ -296,6 +318,7 @@ export const productWatchOf = ({
     announcedVariants.clear();
     announceWanted.clear();
     releasedFindings.clear();
+    sizeFindings.clear();
     lockedProducts.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
@@ -309,6 +332,7 @@ export const productWatchOf = ({
     emitStart,
     refresh,
     tracked,
+    checkSizes,
     openRoundFindingsOf,
     releaseRoundFindings,
     workEnded,
