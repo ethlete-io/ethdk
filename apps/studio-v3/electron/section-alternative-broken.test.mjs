@@ -1,28 +1,29 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
 import { askAbout } from './fixtures/ask.mjs';
-import { copySectionRound } from './fixtures/section-round.mjs';
+import { writeHeaderRound, writeSplitHeaderPage } from './fixtures/split-header.mjs';
 import { startStateOf } from './product-state.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-alternative-broken-'));
-const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
 
 after(() => rmSync(project, { recursive: true, force: true }));
 
 const brokenFile = 'pages/start/header-round-1/b.json';
 
-const productWithBrokenAlternative = (name) => {
+const alternativeFile = (folder, file) => join(folder, 'pages', 'start', 'header-round-1', file);
+
+const productWithBrokenAlternative = async (name) => {
   const folder = join(project, name);
-  const start = join(folder, 'pages', 'start');
-  mkdirSync(start, { recursive: true });
-  copyFileSync(fixture('page.json'), join(start, 'page.json'));
-  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
-  copySectionRound('header-round-1', join(start, 'header-round-1'));
+  await writeSplitHeaderPage(folder);
+  await writeHeaderRound(folder, 1);
+  writeFileSync(alternativeFile(folder, 'c.json'), JSON.stringify({ name: 'C', why: 'Weil.' }));
+  writeFileSync(alternativeFile(folder, 'c.html'), '<p>Runde 1 c</p>');
+  writeFileSync(alternativeFile(folder, 'c.css'), ':host { display: block; }');
   writeFileSync(join(folder, brokenFile), '{ "name": "Halb geschrieben", ');
   askAbout(folder, ['header']);
 
@@ -30,12 +31,12 @@ const productWithBrokenAlternative = (name) => {
 };
 
 test('a broken alternative file costs only itself: the others show and can be picked', async () => {
-  const folder = productWithBrokenAlternative('pick');
+  const folder = await productWithBrokenAlternative('pick');
   const state = await startStateOf(folder);
   const [round] = state.sectionRounds;
 
   assert.deepEqual(
-    round.alternatives.map((alternative) => alternative.id),
+    round.alternatives.filter((alternative) => !alternative.unreadable).map((alternative) => alternative.id),
     ['a', 'c'],
   );
   assert.equal(round.files, 3);
@@ -46,14 +47,12 @@ test('a broken alternative file costs only itself: the others show and can be pi
   assert.equal(state.quietErrors.length, 1);
 
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'c' });
-  const page = JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8'));
-  const picked = JSON.parse(readFileSync(fixture('header-round-1/c.json'), 'utf8'));
 
-  assert.equal(page.sections.find((section) => section.id === 'header').name, picked.section.name);
+  assert.match(readFileSync(join(folder, 'elements', 'header', 'header.html'), 'utf8'), /Runde 1 c/u);
 });
 
 test('the refusal of a broken alternative goes to the agent only while the other alternatives show', async () => {
-  const state = await startStateOf(productWithBrokenAlternative('quiet'));
+  const state = await startStateOf(await productWithBrokenAlternative('quiet'));
   const tracker = checkTrackerOf();
   const turns = Array.from({ length: 5 }, () =>
     turnCheckOf({
@@ -73,9 +72,9 @@ test('the refusal of a broken alternative goes to the agent only while the other
   );
 });
 
-test('a round with no readable alternative shows nothing and its refusal reaches the chat when the agent gives up', async () => {
-  const folder = productWithBrokenAlternative('all-broken');
-  for (const id of ['a', 'c']) writeFileSync(join(folder, 'pages', 'start', 'header-round-1', `${id}.json`), '{');
+test('a round with no readable alternative keeps its refusal loud and it reaches the chat when the agent gives up', async () => {
+  const folder = await productWithBrokenAlternative('all-broken');
+  for (const id of ['a', 'c']) writeFileSync(alternativeFile(folder, `${id}.json`), '{');
   const state = await startStateOf(folder);
   const tracker = checkTrackerOf();
   const turns = Array.from({ length: 5 }, () =>
@@ -89,7 +88,6 @@ test('a round with no readable alternative shows nothing and its refusal reaches
     }),
   );
 
-  assert.deepEqual(state.sectionRounds, []);
   assert.deepEqual(state.quietErrors, []);
   assert.equal(turns.flatMap((turn) => turn.giveUp).length, 3);
 });
