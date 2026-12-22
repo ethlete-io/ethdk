@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { designTemplateTransform } from '../design-source-fence.mts';
-import { templateImportsOf } from './design-component.mjs';
+import { designSourceOf, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { sdkClasses, sdkHostOf } from './sdk-hosts.mjs';
 
@@ -70,6 +70,24 @@ test('no SDK selector pulls in the import group of an unrelated component', () =
     ).imports,
     ['BUTTON_IMPORTS', 'FORM_FIELD_IMPORTS', 'INPUT_IMPORTS', 'MENU_IMPORTS', 'TAB_IMPORTS'],
   );
+});
+
+test('an attribute directive of the SDK core is known and imported from its own package, an invented one is refused', () => {
+  const html =
+    '<div etProvideSurface="card"><p [etProvideColor]="ton" (etClickOutside)="zu()">Neu</p><button et-button>Los</button></div>';
+  assert.deepEqual(refusalsOf(html), []);
+  assert.match(refusalsOf('<p etProvideColour="accent">Neu</p>')[0], /im SDK nicht, meinst du "etProvideColor"/u);
+  assert.match(refusalsOf('<p etGlowEffect>Neu</p>')[0], /"etGlowEffect" gibt es im SDK nicht/u);
+
+  const parts = { className: 'Seite', selector: 'app-seite', files: { html: 'page.html', css: 'page.css' } };
+  const { imports } = templateImportsOf(html);
+  const first = designSourceOf({ ...parts, imports });
+  assert.match(
+    first,
+    /import \{ ClickOutsideDirective, ProvideColorDirective, ProvideSurfaceDirective \} from '@ethlete\/core';/u,
+  );
+  assert.match(first, /import \{ BUTTON_IMPORTS \} from '@ethlete\/components';/u);
+  assert.equal(designSourceOf({ ...parts, imports, source: first }), first);
 });
 
 test('a wrong SDK tag, directive or input is refused with the name it means', () => {

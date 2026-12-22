@@ -9,7 +9,9 @@ const SDK_LIB = fileURLToPath(new URL('../../../libs/components/src/lib', import
 
 const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url));
 
-/** @typedef {{ name: string; selector: string; inputs: Record<string, { type?: string }> }} SdkClass */
+export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
+
+/** @typedef {{ name: string; from: string; selector: string; inputs: Record<string, { type?: string }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -17,10 +19,12 @@ let listed = null;
 /** The public SDK components and directives with a selector, from the generated list. @returns {SdkClass[]} */
 export const sdkClasses = () => {
   if (listed) return listed;
-  /** @type {{ parts: Record<string, { classes: Record<string, { selector?: string; inputs: SdkClass['inputs'] }> }> }} */
+  /** @type {{ parts: Record<string, { classes: Record<string, { from?: string; selector?: string; inputs: SdkClass['inputs'] }> }> }} */
   const { parts } = JSON.parse(readFileSync(SDK_LIST, 'utf8'));
   listed = Object.values(parts).flatMap(({ classes }) =>
-    Object.entries(classes).flatMap(([name, { selector, inputs }]) => (selector ? [{ name, selector, inputs }] : [])),
+    Object.entries(classes).flatMap(([name, { from = '@ethlete/components', selector, inputs }]) =>
+      selector ? [{ name, from, selector, inputs }] : [],
+    ),
   );
 
   return listed;
@@ -90,6 +94,20 @@ export const sdkImportsOf = (names) => {
   }
 
   return [...needed.keys()].sort();
+};
+
+/** The import statements of the SDK `names` (see `sdkImportsOf`) a template uses, one per package, its names passed through `writtenOf`. @param {string[]} names @param {(from: string, names: string[]) => string[]} [writtenOf] */
+export const sdkImportStatementsOf = (names, writtenOf = (_, own) => own) => {
+  const core = new Set(sdkClasses().flatMap((one) => (one.from === '@ethlete/core' ? [one.name] : [])));
+
+  return SDK_PACKAGES.flatMap((from) => {
+    const all = writtenOf(
+      from,
+      names.filter((name) => core.has(name) === (from === '@ethlete/core')),
+    );
+
+    return all.length ? [`import { ${all.join(', ')} } from '${from}';`] : [];
+  });
 };
 
 /** Whether an element or template node of a parsed template is the host of an SDK component or directive. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */

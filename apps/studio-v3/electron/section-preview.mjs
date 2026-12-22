@@ -14,6 +14,7 @@ import { designRefusalsOf } from './design-refusals.mjs';
 import { contentOffsetOf, isBottomBarOf, placeInContentOf } from './further-page.mjs';
 import { ownFilesOf, pageFilesOf, pageIdsOf, START_PAGE_ID } from './page.mjs';
 import { CONTENT_MARK, contentOnlyCssOf, replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
+import { sdkImportStatementsOf } from './sdk-hosts.mjs';
 import { placeCountOf, sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
@@ -119,7 +120,7 @@ const aroundSourceOf = ({ names, base, placeSelector = null, template, style, re
 
   return [
     `import { ${replaced.length ? 'Component, Directive' : 'Component'} } from '@angular/core';`,
-    ...(read.imports.length ? [`import { ${read.imports.join(', ')} } from '@ethlete/components';`] : []),
+    ...sdkImportStatementsOf(read.imports),
     ...(read.studioImports.length ? [`import { ${read.studioImports.join(', ')} } from '${DESIGN_MODULE}';`] : []),
     ...[base, ...bausteine, ...replaced.map(({ current }) => current)].map(
       ({ className: name, from }) => `import { ${name} } from '${from}';`,

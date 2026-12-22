@@ -14,6 +14,8 @@ export const SDK_INPUT_LIST_FILE = fileURLToPath(new URL('./sdk-input-list.json'
 
 const SOURCE = fileURLToPath(new URL('../../../libs/components/src', import.meta.url));
 const LIB = join(SOURCE, 'lib');
+const CORE_SOURCE = fileURLToPath(new URL('../../../libs/core/src', import.meta.url));
+const CORE_LIB = join(CORE_SOURCE, 'lib');
 /** A variable named by more folders than this is a shared token, listed once. */
 const SHARED_FROM = 3;
 
@@ -146,7 +148,7 @@ const inputsOf = (checker, declaration) => {
   return inputs;
 };
 
-const exportedClassesOf = (checker, entry) =>
+const exportedClassesOf = (checker, entry, lib) =>
   checker
     .getExportsOfModule(checker.getSymbolAtLocation(entry))
     .map((symbol) => (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol))
@@ -154,7 +156,7 @@ const exportedClassesOf = (checker, entry) =>
     .map((symbol) => symbol.declarations?.find(ts.isClassDeclaration))
     .filter(
       (declaration) =>
-        declaration?.getSourceFile().fileName.startsWith(`${LIB}/`) &&
+        declaration?.getSourceFile().fileName.startsWith(`${lib}/`) &&
         ts.getDecorators(declaration)?.some((decorator) => {
           const call = decorator.expression;
 
@@ -182,13 +184,18 @@ const variablesOf = async () => {
 
 /**
  * Every exported component and directive of `@ethlete/components` with its public inputs, and every public `--et-*`
- * variable, grouped by source folder: `{ sharedVariables, parts: { <folder>: { classes, variables } } }`.
+ * variable, grouped by source folder: `{ sharedVariables, parts: { <folder>: { classes, variables } } }`. The
+ * attribute directives of `@ethlete/core` stand in the groups `core/<folder>`, each with `from: '@ethlete/core'`.
  */
 export const sdkInputListOf = async () => {
   const entryFile = join(SOURCE, 'index.ts');
-  const program = ts.createProgram([entryFile], compilerOptionsOf());
+  const coreEntryFile = join(CORE_SOURCE, 'index.ts');
+  const program = ts.createProgram([entryFile, coreEntryFile], compilerOptionsOf());
   const checker = program.getTypeChecker();
-  const classes = exportedClassesOf(checker, program.getSourceFile(entryFile));
+  const classes = exportedClassesOf(checker, program.getSourceFile(entryFile), LIB);
+  const coreClasses = exportedClassesOf(checker, program.getSourceFile(coreEntryFile), CORE_LIB).filter((declaration) =>
+    propertyOf(decoratorArgOf(declaration), 'selector')?.text.startsWith('['),
+  );
   const variables = await variablesOf();
 
   const uses = new Map();
@@ -198,14 +205,19 @@ export const sdkInputListOf = async () => {
   const parts = {};
   const partOf = (group) => (parts[group] ??= { classes: {}, variables: [] });
 
-  for (const declaration of classes.toSorted((a, b) => a.name.text.localeCompare(b.name.text, 'en'))) {
-    const selector = propertyOf(decoratorArgOf(declaration), 'selector');
-    partOf(groupOf(declaration.getSourceFile().fileName)).classes[declaration.name.text] = {
-      ...(selector && ts.isStringLiteralLike(selector) ? { selector: selector.text.replace(/\s+/gu, ' ') } : {}),
-      doc: docOf(checker, checker.getSymbolAtLocation(declaration.name)),
-      inputs: inputsOf(checker, declaration),
-    };
-  }
+  const addClasses = (declarations, { group, from }) => {
+    for (const declaration of declarations.toSorted((a, b) => a.name.text.localeCompare(b.name.text, 'en'))) {
+      const selector = propertyOf(decoratorArgOf(declaration), 'selector');
+      partOf(group(declaration.getSourceFile().fileName)).classes[declaration.name.text] = {
+        ...(from ? { from } : {}),
+        ...(selector && ts.isStringLiteralLike(selector) ? { selector: selector.text.replace(/\s+/gu, ' ') } : {}),
+        doc: docOf(checker, checker.getSymbolAtLocation(declaration.name)),
+        inputs: inputsOf(checker, declaration),
+      };
+    }
+  };
+  addClasses(classes, { group: groupOf });
+  addClasses(coreClasses, { group: (file) => `core/${relative(CORE_LIB, dirname(file))}`, from: '@ethlete/core' });
   for (const [group, names] of variables) {
     const own = [...names].filter((name) => !isShared(name)).sort();
     if (own.length) partOf(group).variables = own;

@@ -11,7 +11,7 @@ import { join, relative, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { dataReadsOf, dataSetIdsIn, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
-import { sdkImportsOf, sdkMatcher } from './sdk-hosts.mjs';
+import { SDK_PACKAGES, sdkImportsOf, sdkImportStatementsOf, sdkMatcher } from './sdk-hosts.mjs';
 import {
   expandStudioParts,
   STUDIO_ELEMENT_HELPERS,
@@ -150,7 +150,7 @@ const componentClassOf = (source, declarations, className) => {
 };
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
-const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
+const GENERATED_SOURCES = new Set(['@angular/core', ...SDK_PACKAGES]);
 const ROWS_HELPER = 'injectStudioRows';
 const STUDIO_HELPERS = new Set([...STUDIO_HELPER_NAMES, 'AssetUrlPipe', 'StudioMediaComponent', ROWS_HELPER]);
 
@@ -262,14 +262,16 @@ export function designSourceOf({
     [...(isCheckedWithPage ? ['ChangeDetectionStrategy'] : []), 'Component', ...core],
     usedNamesOf(source, className, '@angular/core', read),
   );
-  const sdkNames = withNamesOf(imports, usedNamesOf(source, className, '@ethlete/components', read));
+  const sdkImports = sdkImportStatementsOf(imports, (from, names) =>
+    withNamesOf(names, usedNamesOf(source, className, from, read)),
+  );
   const authored = new Set(kept.flatMap(studioNamesOf));
   const helpers = new RegExp(`\\b${ROWS_HELPER}\\(`, 'u').test(body) ? [ROWS_HELPER] : [];
   const generated = [...studioImports, ...helpers].filter((name) => !authored.has(name));
 
   return [
     `import { ${coreNames.join(', ')} } from '@angular/core';`,
-    ...(sdkNames.length ? [`import { ${sdkNames.join(', ')} } from '@ethlete/components';`] : []),
+    ...sdkImports,
     ...(generated.length ? [`import { ${generated.join(', ')} } from '${DESIGN_MODULE}';`] : []),
     ...bausteine.map(({ className: name, from }) => `import { ${name} } from '${from}';`),
     ...kept,

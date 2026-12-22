@@ -2065,6 +2065,113 @@
       },
       "variables": []
     },
+    "core/animations": {
+      "classes": {
+        "AnimatableDirective": { "from": "@ethlete/core", "selector": "[etAnimatable]", "inputs": {} },
+        "AnimatedIfDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etAnimatedIf]",
+          "inputs": { "etAnimatedIf": { "type": "T", "default": null } }
+        },
+        "AnimatedLifecycleDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etAnimatedLifecycle]",
+          "inputs": { "skipNextEnter": { "type": "boolean", "default": false } }
+        }
+      },
+      "variables": []
+    },
+    "core/directives": {
+      "classes": {
+        "ClickOutsideDirective": { "from": "@ethlete/core", "selector": "[etClickOutside]", "inputs": {} },
+        "RepeatDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etRepeat]",
+          "inputs": { "etRepeat": { "type": "number", "default": 2 } }
+        },
+        "RestoreScrollDirective": {
+          "from": "@ethlete/core",
+          "selector": "[routerLink][etRestoreScroll]",
+          "doc": "Marks a `routerLink` as a return to a page the user has already seen - a \"back to the overview\" link - so it restores that page's last scroll offset instead of scrolling to top.",
+          "inputs": {}
+        },
+        "ScrollObserverDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etScrollObserver]",
+          "inputs": { "enabled": { "type": "MaybeSignal<boolean>", "default": true } }
+        },
+        "ScrollObserverEndDirective": { "from": "@ethlete/core", "selector": "[etScrollObserverEnd]", "inputs": {} },
+        "ScrollObserverStartDirective": { "from": "@ethlete/core", "selector": "[etScrollObserverStart]", "inputs": {} }
+      },
+      "variables": []
+    },
+    "core/drag-handle": {
+      "classes": {
+        "DragHandleDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etDragHandle]",
+          "inputs": {
+            "commitThreshold": { "type": "number", "default": 8 },
+            "touchHoldDelay": {
+              "type": "number",
+              "doc": "Ms a touch must hold still before it drags; a touch that moves first scrolls the page."
+            },
+            "disabled": { "type": "boolean", "default": false }
+          }
+        }
+      },
+      "variables": []
+    },
+    "core/theming": {
+      "classes": {
+        "AutoSurfaceDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etAutoSurface]",
+          "inputs": {
+            "surfaceProvider": {
+              "type": "ProvideSurfaceDirective",
+              "default": null,
+              "doc": "Explicit surface provider to resolve the surface relative to."
+            }
+          }
+        },
+        "ColorInteractiveContainerDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etColorInteractiveContainer]",
+          "doc": "Cascades hover/active-driven color DOWN to descendants explicitly marked with `ColorInteractiveDirective` - this element does not color itself.",
+          "inputs": {}
+        },
+        "ColorInteractiveDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etColorInteractive]",
+          "doc": "Makes an element react to ITS OWN `:hover`/`:active`/`:focus-visible`/`[disabled]` by tinting `--et-tone-fill`/`--et-tone-on-fill`/`--et-tone-text` with the current color theme.",
+          "inputs": {}
+        },
+        "ColorInteractiveExcludeDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etColorInteractiveExclude]",
+          "doc": "Marks a descendant as NOT counting toward an ancestor's `ColorInteractiveDirective` `:hover`/`:active` reaction (via the `:has()` guard in color-interactive-styles.component.css).",
+          "inputs": {}
+        },
+        "ColorInteractiveHasFocusDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etColorInteractiveHasFocus]",
+          "doc": "Tints `--et-tone-*` only when a descendant genuinely has `:focus-visible` (`:has(:focus-visible)`) - never on mouse `:hover`/`:active`.",
+          "inputs": {}
+        },
+        "ProvideColorDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etProvideColor]",
+          "inputs": { "etProvideColor": { "type": "ColorThemeInput" } }
+        },
+        "ProvideSurfaceDirective": {
+          "from": "@ethlete/core",
+          "selector": "[etProvideSurface]",
+          "inputs": { "etProvideSurface": { "type": "string" } }
+        }
+      },
+      "variables": []
+    },
     "description-list": {
       "classes": {
         "DescriptionListComponent": {
