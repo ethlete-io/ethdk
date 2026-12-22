@@ -79,6 +79,14 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   width: fit-content;
 }
 
+/* The hidden siblings of a grid or flex item leave it another track or share than on the page. */
+[data-studio-page-width] {
+  width: var(--studio-page-width) !important;
+  min-width: var(--studio-page-width) !important;
+  max-width: var(--studio-page-width) !important;
+  justify-self: start !important;
+}
+
 [data-studio-alone-path] > :not([data-studio-alone-path], [data-studio-alone]) {
   display: none !important;
 }
