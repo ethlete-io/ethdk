@@ -16,7 +16,7 @@ import { expandStudioParts } from './studio-part-markup.mjs';
 
 const FILE = 'page.html';
 // `split-components.mjs` marks the place of each component with a section of this name.
-const PLACE = 'split-place-';
+export const PLACE = 'split-place-';
 const SVG = /^:svg:(.+)$/u;
 
 const CLASS_BINDINGS = new Set(['class', 'classname', 'ngclass']);
