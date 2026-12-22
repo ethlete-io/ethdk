@@ -301,7 +301,7 @@ test('a loop inside a component keeps its item and track, its list is an input',
   assert.match(split.elements[0].html, /\[news\]="olds\(\)"/u);
 });
 
-test('what reads an inner and an outer name at once is refused, also in a component inside', () => {
+test('a method or a track that reads an inner and an outer name is refused, also in a component inside; other outer reads become inputs', () => {
   const reasonsOf = (inner, head = 'one of all(); track one.id') => {
     const box = (title) => `<div class="box"><h2>${title}</h2>@for (${head}) {${inner}}</div>`;
     const { components, refused } = splitComponentsOf({ html: pageOf(box('A') + box('B')), css: '' });
@@ -310,8 +310,8 @@ test('what reads an inner and an outer name at once is refused, also in a compon
   };
   const refusedBox = [[], ['div.box']];
   assert.deepEqual(reasonsOf('<p>{{ price(one) }}</p>'), refusedBox);
-  assert.deepEqual(reasonsOf('@if (one.id === chosen()) {<p>x</p>}'), refusedBox);
-  assert.deepEqual(reasonsOf('<p [title]="one.name + chosen()">x</p>'), refusedBox);
+  assert.deepEqual(reasonsOf('@if (one.id === chosen()) {<p>x</p>}'), [['box'], []]);
+  assert.deepEqual(reasonsOf('<p [title]="one.name + chosen()">x</p>'), [['box'], []]);
   assert.deepEqual(reasonsOf('<p (click)="choose(one)">x</p>'), refusedBox);
   assert.deepEqual(reasonsOf('<p>x</p>', 'one of all(); track keyOf(one)'), refusedBox);
   const row = (text) => `<div class="row"><b>${text}</b><i>x</i></div>`;
@@ -822,14 +822,23 @@ test('two pictures bound to bare names are two values of one input', () => {
   assert.match(html, /="first".*="second"/u);
 });
 
-test('an expression that reads a #ref of the component stays in it, one that reads an outer name too is refused', () => {
+test('an expression that reads a #ref of the component stays in it, what it reads from outside becomes an input', () => {
   const part = (test) =>
     pageOf(
       `<h2>Parts</h2><input #q />@for (one of parts(); track one.nr) {<div class="part"><p [class.off]="${test}">{{ one.nr }}</p><b #word>{{ one.name }}</b></div>}<p>End</p>`,
     );
   const own = splitComponentsOf({ html: part('!word.textContent'), css: '' });
   assert.match(own.components[0].html, /\[class\.off\]="!word\.textContent"/u);
-  const mixed = splitComponentsOf({ html: part('word.textContent !== q.value'), css: '' });
-  assert.deepEqual(mixed.components, []);
-  assert.deepEqual(ofReason(mixed), ['div.part: an expression that reads inner and outer names']);
+  const page = part('word.textContent !== q.value && !(names() | sorted).includes(word.id)');
+  const mixed = splitComponentsOf({ html: page, css: '' });
+  const [{ html }] = mixed.components;
+  assert.match(
+    html,
+    /\[class\.off\]="word\.textContent !== valuewert\(\) && !\(names\(\) \| sorted\)\.includes\(word\.id\)"/u,
+  );
+  assert.match(mixed.elements[0].html, /\[valuewert\]="q\.value" \[names\]="names\(\)"/u);
+  const known = mixed.components.map((one) => ({ ...one, key: undefined }));
+  const later = splitComponentsOf({ html: page.replaceAll('q.value', 'text()'), css: '' }, { known });
+  assert.deepEqual([later.reused, later.components], [[{ id: 'part', uses: 1 }], []]);
+  assert.match(later.elements[0].html, /\[valuewert\]="text\(\)"/u);
 });

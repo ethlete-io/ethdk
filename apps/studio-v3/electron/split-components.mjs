@@ -1,8 +1,5 @@
 import {
   parseTemplate,
-  RecursiveAstVisitor,
-  ThisReceiver,
-  ImplicitReceiver,
   TmplAstBoundText,
   TmplAstElement,
   TmplAstForLoopBlock,
@@ -14,6 +11,7 @@ import {
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { isSdkHost } from './sdk-hosts.mjs';
+import { namesOf, outerPartsOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 import { elementsOf } from './tailwind-css.mjs';
@@ -105,18 +103,6 @@ const attributeOf = (name, value) => {
   if (value?.event) return ` (${name})="${value.expression.replaceAll('"', '&quot;')}"`;
 
   return ` [${name}]="${value.expression?.replaceAll('"', '&quot;') ?? sourceOf(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
-};
-
-const namesOf = (ast) => {
-  const names = new Set();
-  new (class extends RecursiveAstVisitor {
-    visitPropertyRead(read, context) {
-      if (read.receiver instanceof ImplicitReceiver || read.receiver instanceof ThisReceiver) names.add(read.name);
-      super.visitPropertyRead(read, context);
-    }
-  })().visit(ast);
-
-  return names;
 };
 
 const treeOf = (html) => {
@@ -238,6 +224,15 @@ const walk = (nodes, visit) => {
     visit(node);
     walk(node.children ?? [], visit);
   }
+};
+/** Gives each element of `tree` the class names that `names` holds for it, in document order; without a list for each the written ones stay. */
+const nameElements = (tree, html, names) => {
+  const elements = elementsOf(html);
+  if (names?.length !== elements.length) return;
+  const namesAt = new Map(elements.map(({ at }, index) => [at, names[index]]));
+  walk(tree, (node) => {
+    if (node.kind === 'element') node.own = node.classes = namesAt.get(node.at) ?? node.classes;
+  });
 };
 /** The names of the `#ref`s that stand inside `nodes`: nothing outside can give their value. */
 const refsIn = (nodes) => {
@@ -480,7 +475,7 @@ const writtenLike = (known, others) => {
  * The template of a known component as a place of its own, for `mergerOf`: each input it reads is its `symbolOf`, a piece that an
  * input shows is there with that input as `when`, and rows are a `run` of the one row with the input as `rows`.
  */
-const knownPlaceOf = ({ key, tag, html, slots }, componentsById) => {
+const knownPlaceOf = ({ key, tag, html, slots, elementClasses }, componentsById) => {
   const types = new Map(slots.map(({ name, type }) => [name, type]));
   const names = new Set([...types.keys(), ...[...html.matchAll(/\beintrag\.([\w$]+)/gu)].map(([, name]) => name)]);
   const readIn = (isRow, expression) => {
@@ -557,7 +552,8 @@ const knownPlaceOf = ({ key, tag, html, slots }, componentsById) => {
       }
       const element = { ...node, parent, attributes: node.attributes.map((one) => attributeIn(one, isRow)) };
       const bound = element.attributes.find(({ name, value }) => name === 'class' && !isStatic(value));
-      if (bound) element.own = element.classes = classesOf(bound.value.expression.replace(/\{\{[^}]*\}\}/gu, ''));
+      if (bound && !element.classes.length)
+        element.own = element.classes = classesOf(bound.value.expression.replace(/\{\{[^}]*\}\}/gu, ''));
       element.children = convert(node.children, element, isRow);
       const id = node.attributes.map(({ name }) => /^studio-component-(.+)$/u.exec(name)?.[1]).find(Boolean);
 
@@ -570,7 +566,9 @@ const knownPlaceOf = ({ key, tag, html, slots }, componentsById) => {
 
     return { kind: 'element', tag: name || 'div', attributes: [], classes, own: classes, parent, children: [] };
   }, null);
-  root.children = convert(treeOf(html), root, false);
+  const tree = treeOf(html);
+  nameElements(tree, html, elementClasses);
+  root.children = convert(tree, root, false);
 
   return { place: root, types, names };
 };
@@ -607,7 +605,7 @@ const isBuiltAs = (known, node, placeOf) => {
  * `known`, `{ types, names }` of the slots of a known component, the first place is that component (`knownPlaceOf`): its slots keep
  * their names, and the value it has in a new slot is the default of that slot.
  */
-const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()) => {
+const mergerOf = (count, prefix, isRow = false, known = null, states = new Set(), elementClasses = []) => {
   const slots = [];
   const inner = new Set();
   const declare = (all) =>
@@ -675,11 +673,32 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
     return TAG_NAMES[element?.tag] ?? fallback;
   };
   const plain = ({ expression, names, event }) => ({ expression, names, ...(event ? { event } : {}) });
+  /** An expression that reads names of both sides with each outer read as an input; null where that is not what differs. */
+  const mixedOf = (values, at, scope) => {
+    const isInner = (name) => scope.has(name);
+    if (
+      values.some((value) => !value?.expression || value.event || holdsSymbol(value) || !namesIn(value).some(isInner))
+    )
+      return null;
+    const cuts = values.map(({ expression }) => outerPartsOf(expression, isInner));
+    if (cuts.some((cut) => !cut) || !same(cuts.map(({ texts }) => texts))) return null;
+    const [{ texts, parts }] = cuts;
+
+    return texts.reduce((text, after, index) => {
+      const own = cuts.map((cut) => cut.parts[index - 1]);
+      const hint = lastNameOf(parts[index - 1].expression) ?? 'wert';
+
+      return `${text}${slotOf(spread(at, own), hint, scope, 'value').read}${after}`;
+    });
+  };
   /** The head of a block: as written where all of it is known inside, else an input. */
   const headOf = (values, at, scope, fallback) => {
     if (same(values) && isOwn(values[0], scope)) return values[0].expression;
 
-    return slotOf(spread(at, values), lastNameOf(values[0].expression) ?? fallback, scope, 'value').read;
+    return (
+      mixedOf(values, at, scope) ??
+      slotOf(spread(at, values), lastNameOf(values[0].expression) ?? fallback, scope, 'value').read
+    );
   };
   const blockOf = (all, at, scope, owner) => {
     const [{ loop, subject, branches }] = all;
@@ -802,6 +821,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
         true,
         first.rows ? { types: new Map(), names: known.names } : null,
         states,
+        elementClasses,
       );
       const text = rows.merge(items);
       let used = 0;
@@ -837,6 +857,8 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
             if (isStatic(part)) return escaped(part);
             const values = all.map(({ parts }) => parts[index]);
             if (same(values.map(plain)) && isOwn(part, scope)) return `{{ ${part.expression} }}`;
+            const mixed = mixedOf(values, at, scope);
+            if (mixed) return `{{ ${mixed} }}`;
 
             return `{{ ${slotOf(spread(at, values.map(plain)), /([\w$]+)$/u.exec(part.expression)?.[1] ?? hintOf(owner, 'text'), scope).read} }}`;
           })
@@ -852,6 +874,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
     const isStudio = first.tag.startsWith('studio-');
     const takesBindings = Object.hasOwn(STUDIO_INPUTS, first.tag);
     if (first.tag === 'studio-repeat') throw new Refused('a repeat inside a component');
+    elementClasses.push(first.classes.filter((name) => all.every(({ classes }) => classes.includes(name))));
     const names = [...new Set(all.flatMap(({ attributes }) => attributes.map(({ name }) => name)))];
     const attributes = names.map((name) => {
       const given = all.map((node) => node.attributes.find((one) => one.name === name));
@@ -873,6 +896,8 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
       if (bound && values.some((value) => isStatic(value) || !value))
         throw new Refused(`${name} bound in one place only`);
       if (bound) {
+        const mixed = mixedOf(values, at, scope);
+        if (mixed) return ` ${name}="${mixed.replaceAll('"', '&quot;')}"`;
         const event = given[0].event;
         const pipe = /\|\s*assetUrl\s*$/u;
         const isAsset = values.every((value) => pipe.test(value.expression));
@@ -941,6 +966,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
   return {
     slots,
     states,
+    elementClasses,
     merge: (all) => {
       declare(all);
 
@@ -1259,12 +1285,26 @@ const matcherOf = (slots, slotsById, isRow = false) => {
     return { ...env, values: new Map(env.values).set(name, value) };
   };
   const plain = ({ expression, names, event }) => ({ expression, names, ...(event ? { event } : {}) });
+  /** An expression of both sides (`mixedOf`): the same around its outer reads, which the inputs take. */
+  const mixed = (known, place, scope, env) => {
+    if (known.expression === place.expression) return env;
+    const isInput = (name) => (isRow ? name === 'eintrag' : types.has(name));
+    const own = outerPartsOf(known.expression, (name) => !isInput(name));
+    const given = own && outerPartsOf(place.expression, (name) => scope.has(name));
+    if (!given || String(own.texts) !== String(given.texts)) return null;
+
+    return own.parts.reduce((now, part, index) => {
+      const slot = read(part);
+
+      return slot ? bind(now, slot, given.parts[index], scope) : null;
+    }, env);
+  };
   const head = (known, place, scope, env) => {
     if (!known || !place) return known === place ? env : null;
     const name = read(known);
     if (name) return bind(env, name, plain(place), scope);
 
-    return known.expression === place.expression ? env : null;
+    return mixed(known, place, scope, env);
   };
   const text = (known, place, scope, env) => {
     const [start, slot, end] = known;
@@ -1307,7 +1347,7 @@ const matcherOf = (slots, slotsById, isRow = false) => {
     const pipe = /\s*\|\s*assetUrl\s*$/u;
     const isAsset = pipe.test(value.expression);
     const slot = read({ expression: value.expression.replace(pipe, '') });
-    if (!slot) return place?.value?.expression === value.expression ? env : null;
+    if (!slot) return place?.value?.expression ? mixed(value, place.value, scope, env) : null;
     if (!place) return name.startsWith('[attr.') ? bind(env, slot, undefined, scope) : null;
     if (isStatic(place.value)) {
       if (/\bsrc\b/u.test(name) && place.value.startsWith('assets/') !== isAsset) return null;
@@ -1574,7 +1614,7 @@ const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === 
  * the structures that stay copied, with the reason. `known` are components that stand already, `{ id, tag, html, css, slots }` as `components`
  * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`. A known
  * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
- * `components` would (its `classes`, those its places give it, tell which rules may touch them), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
+ * `components` would (its `classes`, those its places give it, tell which rules may touch them, its `elementClasses` are the names each element had on the pages), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  * `same` is an agent's word on which components are one thing, `[["components/<id>", "components/<id>"], ...]`: `joined` holds
  * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
  */
@@ -1681,12 +1721,7 @@ const plannedOf = (tree, groups, plan) => {
  */
 function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [], plan, ...options }, banned, unlike) {
   const tree = treeOf(html);
-  if (names) {
-    const namesAt = new Map(elementsOf(html).map(({ at }, index) => [at, names[index]]));
-    walk(tree, (node) => {
-      if (node.kind === 'element') node.own = node.classes = namesAt.get(node.at) ?? node.classes;
-    });
-  }
+  if (names) nameElements(tree, html, names);
   nameByOwnClasses(tree);
   const keys = new Set();
   walk(tree, (node) => node.kind === 'element' && keys.add(keyOf(node)));
@@ -1738,6 +1773,7 @@ function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [
         source: sourceTextOf(merger.slots),
         slots: merger.slots,
         classes: [...merger.states],
+        elementClasses: merger.elementClasses,
       };
       places.forEach((node, index) => (node.component = { id, slots: merger.slots, inputs: merger.recordOf(index) }));
       kept.push({ ...component, places });
@@ -1770,7 +1806,8 @@ function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [
       const more = merger.slots.filter(({ name }) => !types.has(name));
       const slots = [...old.slots, ...more.map(slotTextOf)];
       const classes = [...new Set([...(old.classes ?? []), ...merger.states])];
-      const wide = { ...old, html: markup, slots, classes, source: sourceTextOf(slots) };
+      const { elementClasses } = merger;
+      const wide = { ...old, html: markup, slots, classes, elementClasses, source: sourceTextOf(slots) };
       current.set(id, wide);
       places.forEach((node, index) => (node.component = { id, slots, inputs: merger.recordOf(index + 1) }));
       for (const node of reused.find((one) => one.id === id)?.places ?? [])
@@ -1885,7 +1922,7 @@ function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [
       css: joinedCssOf(places.map(cssOf), { isOnce: joins.includes(places) }),
     })),
     reused: reused.map(({ id, places }) => ({ id, uses: places.length })),
-    widened: widened.map(({ id, key, name, tag, html: markup, css: look, source: code, slots, classes, places }) => ({
+    widened: widened.map(({ id, key, name, tag, html: markup, css: look, source: code, slots, places, ...more }) => ({
       id,
       key,
       name,
@@ -1896,7 +1933,8 @@ function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [
       source: code,
       inputs: slots.map((slot) => slot.name),
       slots,
-      classes,
+      classes: more.classes,
+      elementClasses: more.elementClasses,
     })),
     refused,
     uncut: split.uncut,

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { splitComponentsOf } from './split-components.mjs';
 import { knownIn, knownOf } from './split-known.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
+import { tailwindPageOf } from './split-tailwind.mjs';
 
 const card = (text, more = '') => `<li class="tile"><h3>${text}</h3><p>${text} it</p>${more}</li>`;
 const pageOf = (name, ...cards) => ({
@@ -26,7 +27,7 @@ test('what a later section needs goes through a rename to disk and back', async 
   }
   const known = knownIn(folder);
   assert.deepEqual(known, knownOf(files));
-  const [{ key, slots, classes, tag, css }] = splitComponentsOf(first).components;
+  const [{ key, slots, classes, elementClasses, tag, css }] = splitComponentsOf(first).components;
   assert.deepEqual(known, [
     {
       id: 'angebot',
@@ -37,6 +38,7 @@ test('what a later section needs goes through a rename to disk and back', async 
       css,
       slots: slots.map((slot) => ({ ...slot, name: slot.name === 'titel' ? 'ueberschrift' : slot.name })),
       classes,
+      elementClasses,
     },
   ]);
 
@@ -63,8 +65,37 @@ test('a component whose file is broken or whose class got other inputs is not kn
   const { files } = splitOf(pageOf('one', card('A'), card('B')));
   const base = 'components/tile/tile';
   assert.equal(knownOf(files).length, 1);
-  for (const text of ['', '{', 'null', '{}', '{"key":"li.tile","slots":[{}],"classes":[]}'])
+  for (const text of ['', '{', 'null', '{}', '{"key":"li.tile","slots":[{}],"classes":[],"elementClasses":[]}'])
     assert.deepEqual(knownOf({ ...files, [`${base}.split.json`]: text }), [], text);
   const source = files[`${base}.component.ts`].replace('titel', 'andere');
   assert.deepEqual(knownOf({ ...files, [`${base}.component.ts`]: source }), []);
+});
+
+test('a component whose class names became utilities is widened by the names its elements had', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-split-known-names-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const css =
+    '.offer { display: grid; } .offer-note { color: #777777; } .offer-name { font-weight: 700; } .offer-price { font-size: 20px; }';
+  const offersOf = (section, parts) => {
+    const offer = (one) =>
+      `<li class="offer">${parts.map((part) => `<p class="offer-${part}">${part} ${one}</p>`).join('')}</li>`;
+
+    return tailwindPageOf(folder, {
+      html: `<section data-section="${section}"><ul>${offer('A')}${offer('B')}</ul></section>`,
+      css,
+    });
+  };
+  const { files } = splitOf(await offersOf('one', ['name', 'price']));
+  assert.doesNotMatch(files['components/offer/offer.html'], /offer-/u);
+  const widerOf = async (section, parts) =>
+    splitOf(await offersOf(section, parts), { known: knownOf(files), taken: ['one'] });
+
+  const more = await widerOf('two', ['note', 'name', 'price']);
+  assert.match(more.files['elements/two/two.html'], /note="note A" bezeichnung="name A" price="price A"/u);
+  assert.equal(
+    more.files['components/offer/offer.html'],
+    '@if (note()) {<p class="text-[#777777]">{{ note() }}</p>}<p class="font-bold">{{ bezeichnung() }}</p><p class="text-[20px]">{{ price() }}</p>',
+  );
+  const turned = await widerOf('three', ['price', 'name']);
+  assert.match(turned.files['elements/three/three.html'], / price="price A" bezeichnung2="name A"/u);
 });

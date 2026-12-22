@@ -8,9 +8,9 @@ const ENDINGS = ['.json', '.html', '.css', '.component.ts', '.split.json'];
 /** The file beside each of `components` (as `splitComponentsOf` returns them) that holds what a later split needs and its other files do not say. */
 export const knownFilesOf = (components) =>
   Object.fromEntries(
-    components.map(({ id, key, slots, classes = [] }) => [
+    components.map(({ id, key, slots, classes = [], elementClasses = [] }) => [
       `components/${id}/${id}.split.json`,
-      JSON.stringify({ key, slots, classes }),
+      JSON.stringify({ key, slots, classes, elementClasses }),
     ]),
   );
 
@@ -22,13 +22,13 @@ export const filledOf = (files) =>
 
 const recordOf = (text) => {
   try {
-    const { key, slots, classes } = JSON.parse(text);
+    const { key, slots, classes, elementClasses } = JSON.parse(text);
     const isWhole =
       typeof key === 'string' &&
-      [slots, classes].every(Array.isArray) &&
+      [slots, classes, elementClasses].every(Array.isArray) &&
       slots.every((slot) => typeof slot?.name === 'string' && typeof slot.type === 'string');
 
-    return isWhole ? { key, slots, classes } : null;
+    return isWhole ? { key, slots, classes, elementClasses } : null;
   } catch {
     return null;
   }
@@ -52,12 +52,12 @@ export const knownOf = (files) => {
       .map((one) => [one.id, one]),
   );
 
-  return records.flatMap(([id, { key, slots, classes }]) => {
+  return records.flatMap(([id, { key, slots, classes, elementClasses }]) => {
     const { name, tag, html, base, inputs } = byId.get(id) ?? {};
     if (html === undefined || !tag) return [];
     if (String(slots.map((slot) => slot.name).sort()) !== String([...inputs].sort())) return [];
 
-    return [{ id, key, name, tag, html, css: files[`${base}.css`] ?? '', slots, classes }];
+    return [{ id, key, name, tag, html, css: files[`${base}.css`] ?? '', slots, classes, elementClasses }];
   });
 };
 
