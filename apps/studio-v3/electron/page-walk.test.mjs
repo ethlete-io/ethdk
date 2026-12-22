@@ -68,7 +68,7 @@ test('a section round is refused for an unknown section', async () => {
   );
 });
 
-test('a section round with one alternative file or no single recommendation is a round finding', async () => {
+test('a section round with no single recommendation is a round finding, one alternative is enough', async () => {
   const { page } = await startStateOf(await splitProductWithPage('findings'));
   const [a, b] = round.alternatives;
   const findingsOf = (files) => {
@@ -82,9 +82,7 @@ test('a section round with one alternative file or no single recommendation is a
     return roundFindingsOf({ state: { page, sectionRounds: [parsed] } }).map((finding) => finding.text);
   };
 
-  assert.deepEqual(findingsOf(splitRoundWith({ alternatives: [a] })), [
-    'pages/start/header-round-1/ braucht zwei oder drei Alternativen-Dateien',
-  ]);
+  assert.deepEqual(findingsOf(splitRoundWith({ alternatives: [{ ...a, recommended: true }] })), []);
   assert.deepEqual(findingsOf(splitRoundWith({ alternatives: [a, { ...b, recommended: true }] })), [
     'pages/start/header-round-1/ genau eine Alternative braucht "recommended": true',
   ]);
@@ -129,7 +127,7 @@ const replaceRound = (names) => ({
   replace: true,
   alternatives: names.map((name, index) => alternativeNamed(`r${index}`, name, index === 0)),
 });
-test('a replace round needs three or four alternatives, each with its own name', async () => {
+test('a replace round holds one to four alternatives, each with its own name', async () => {
   const { page } = await startStateOf(await splitProductWithPage('sizes'));
   const of = (data, number = 2) =>
     sectionRoundOf(splitRoundFilesOf(data), {
@@ -150,14 +148,10 @@ test('a replace round needs three or four alternatives, each with its own name',
   );
   assert.equal(of(round, 1).round.replace, false);
   assert.deepEqual(sizeFindingsOf(replaceRound(names)), []);
-  for (const count of [
-    ['Stimmen', 'Fragen'],
-    ['A', 'B', 'C', 'D', 'E'],
-  ]) {
-    assert.deepEqual(sizeFindingsOf(replaceRound(count)), [
-      'pages/start/header-round-2/ braucht drei oder vier Alternativen-Dateien',
-    ]);
-  }
+  assert.deepEqual(sizeFindingsOf(replaceRound(['Stimmen'])), []);
+  assert.deepEqual(sizeFindingsOf(replaceRound(['A', 'B', 'C', 'D', 'E'])), [
+    'pages/start/header-round-2/ braucht eine bis vier Alternativen-Dateien',
+  ]);
 });
 
 test('adopting a replace alternative writes its body and changes.json and skips the old rounds', async () => {

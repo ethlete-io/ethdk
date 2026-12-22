@@ -10,9 +10,11 @@ import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
 import { isRoundOf, START_PAGE_ID } from './page.mjs';
+import { sectionRoundTagOf } from './round-check.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
 import {
+  adoptDirect,
   adoptOption,
   PickRefusal,
   adoptPrinciple,
@@ -47,8 +49,8 @@ const confirmedIn = async (start, answers) => {
 };
 
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
-const UNDONE_PICK =
-  'Studio hat diese Änderung zurückgenommen: die Dateien stehen wieder wie davor, und die Alternativen ihrer Runde sind wieder offen. Zeichne jetzt nichts. Lies die Dateien neu, bevor du an der Seite weiterarbeitest.';
+const undoneInstructionOf = ({ direct }) =>
+  `Studio hat diese Änderung zurückgenommen: die Dateien stehen wieder wie davor${direct ? '' : ', und die Alternativen ihrer Runde sind wieder offen'}. Zeichne jetzt nichts. Lies die Dateien neu, bevor du an der Seite weiterarbeitest.`;
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
 export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {}, onProject = () => undefined }) {
@@ -110,7 +112,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     shownPageOf: watch.shownPage,
     afterTurn: async (key, session, bound) => {
       await turn.afterTurn(key, session, bound);
-      if (chat.liveSession(key) === session) await repairs.turnEnded(key);
+      if (chat.liveSession(key) !== session) return;
+      await repairs.turnEnded(key);
+      if (session.productId) await takeDirect(key, session.productId);
     },
     recorder,
     onAgentEvent: (session, event) => starts.event(session, event),
@@ -191,6 +195,30 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     await recordEvent(key, productId, text, id);
   };
 
+  /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. */
+  const takeDirect = async (key, productId) => {
+    const at = run.generation;
+    const folder = productFolderOf(productId);
+    const { directPages } = await startStateOf(folder);
+    for (const pageId of directPages) {
+      const state = await startStateOf(folder, { pageId });
+      const open = watch.openRoundFindingsOf(productId, state);
+      const targets = [...(state.page.sections ?? []), ...(state.page.components ?? [])];
+      for (const round of state.sectionRounds.filter(({ direct }) => direct)) {
+        if (!isCurrent(at) || (await isTurnOpenIn(productId))) return;
+        const { name } = round.alternatives[0];
+        const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
+        const change = { ...changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId), pick: true };
+        const isOpen = open.some((finding) => finding.round === sectionRoundTagOf(round));
+        const isTaken = await adoptDirect(folder, { pageId, round, change, isOpen });
+        if (!isCurrent(at)) return;
+        if (isTaken) await noteChange(key, productId, change);
+        else say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`);
+      }
+    }
+    if (directPages.length) await emitStart(key, productId);
+  };
+
   const handlers = {
     'project:get': projectInfo,
     'project:open': async () => {
@@ -265,13 +293,18 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     'change:undo': async (_event, { key, productId, id }) => {
       const at = run.generation;
       if (await isTurnOpenIn(productId)) throw new Error('Rückgängig geht wieder, sobald der Agent fertig ist.');
-      const { text: undone, pageId, pick } = await undoChange(productFolderOf(productId), id);
+      const { text: undone, pageId, pick, direct } = await undoChange(productFolderOf(productId), id);
       const text = `Rückgängig gemacht: ${undone}`;
       if (isCurrent(at)) emit({ key, type: 'noted', text });
       watch.showPage(key, productId, pageId);
       if (pick) {
         await emitStart(key, productId);
-        await send(key, productId, text, { event: true, quiet: true, instruction: UNDONE_PICK, at });
+        await send(key, productId, text, {
+          event: true,
+          quiet: true,
+          instruction: undoneInstructionOf({ direct }),
+          at,
+        });
 
         return;
       }

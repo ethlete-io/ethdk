@@ -301,6 +301,9 @@ export const newSectionRoundDirOf = (dir) => {
   return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
 };
 
+/** True for the files (`[{ text }]`) of a round whose one result Studio takes over by itself; read from the raw text, so a broken file counts too. */
+export const isDirectRound = (files) => files.some(({ text }) => /"direct"\s*:\s*true/u.test(text ?? ''));
+
 const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target }) => {
   const ids = page.sections.map((candidate) => candidate.id);
   const alternative = JSON.parse(text);

@@ -317,7 +317,8 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     const known = landed.length + missing.length;
     const nameOf = (id) => textOf(storedOf(entry.dir, id)?.name) ?? `${label} ${entry.ids.indexOf(id) + 1}`;
     const started = missing.map((id) => placeholderOf({ id, name: nameOf(id), drawing }));
-    const rest = labelsOf(label, { from: known, to: entry.planned ?? countOf(entry) });
+    const isDirect = entry.ids.some((id) => storedOf(entry.dir, id)?.direct === true);
+    const rest = labelsOf(label, { from: known, to: entry.planned ?? (isDirect ? 1 : countOf(entry)) });
 
     return { started, rest: rest.map((option) => placeholderOf({ ...option, drawing })) };
   };

@@ -117,7 +117,7 @@ export function turnCheckOf({
   findings,
   roundFindings = [],
 }) {
-  const { fix, giveUp } = tracker.step(
+  const { fix, giveUp: ended } = tracker.step(
     [
       ...refusals.map((error) => ({ key: error, refusal: error })),
       ...findings.map((finding) => ({ key: finding.key, finding })),
@@ -125,6 +125,8 @@ export function turnCheckOf({
     ],
     userTurn,
   );
+  // What a direct round leaves open is told once, when Studio drops that round.
+  const giveUp = ended.filter(({ roundFinding }) => !roundFinding?.direct);
   const unreadable = [...questionErrors, ...fix.flatMap(({ refusal }) => (refusal ? [refusal] : []))];
   const sdk = fix.flatMap(({ finding }) => (finding ? [finding] : []));
   const rounds = fix.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : []));
@@ -212,13 +214,15 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
         }
       }
     }
-    const state = await startStateOf(productFolderOf(session.productId), {
-      pageId: shownPageIdFor(key, session.productId),
-    });
+    const folder = productFolderOf(session.productId);
+    const state = await startStateOf(folder, { pageId: shownPageIdFor(key, session.productId) });
+    const hidden = await Promise.all(
+      state.directPages.filter((pageId) => pageId !== state.pageId).map((pageId) => startStateOf(folder, { pageId })),
+    );
     const findings = await sdkCheckOf({
       root: session.root,
       productId: session.productId,
-      folder: productFolderOf(session.productId),
+      folder,
     }).catch(() => []);
     if (chat.liveSession(key) !== session) return;
     const { message, giveUp, released } = turnCheckOf({
@@ -228,7 +232,10 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       refusals: state.errors.filter(agentOwnsFileOf),
       quietRefusals: state.quietErrors,
       findings,
-      roundFindings: openRoundFindingsOf(session.productId, state),
+      roundFindings: [
+        ...openRoundFindingsOf(session.productId, state),
+        ...hidden.flatMap((one) => openRoundFindingsOf(session.productId, one).filter(({ direct }) => direct)),
+      ],
     });
     for (const text of giveUp) emit({ key, type: 'error', text });
     if (released.length) {

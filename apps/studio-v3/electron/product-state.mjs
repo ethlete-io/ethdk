@@ -22,6 +22,7 @@ import {
   askedOf,
   componentRoundsOf,
   roundKindOf,
+  isDirectRound,
   settledAtOf,
   settleKeyOf,
   sectionRoundDirOf,
@@ -568,6 +569,7 @@ export async function startStateOf(
             lines: [`${brokenId}.json ist ungültig: ${message}`],
           }));
           round = withUnreadableOf(round, [...incomplete, ...refused], { ...target, pageId: id, folder, roundDir });
+          if (round && !after && !round.replace && isDirectRound([...roundFiles, ...incomplete])) round.direct = true;
           variantErrorsOf(roundDir, read);
         } catch (error) {
           errors.push(`${roundDir} ist ungültig: ${error.message}`);
@@ -739,6 +741,7 @@ export async function startStateOf(
     missingPages: missingPagesOf(brief, await pageFolderNamesOf(folder)),
     principles: principlesOf(brief),
     sectionRounds,
+    directPages: pages.filter((one) => one.sectionRounds.some(({ direct }) => direct)).map(({ id }) => id),
     parts,
     base: await baseOf(dirname(folder), basename(folder)),
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),

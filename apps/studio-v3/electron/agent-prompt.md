@@ -567,6 +567,12 @@ section below the page as desktop and phone. On the phone, the section must keep
 itself is `elements/<element>/<element>.html`, plus `.css` and `.component.ts` where it has them. `<element>` can differ from `<id>`: read it
 from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
 
+A wish with one clear result is a direct change: a section round with a single alternative whose `.json` also holds
+`"direct": true`, without `recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows
+its `name` as the line in the chat: name what changed („Button entfernt“), not the look. Change only what the wish names,
+from the section as it stands. Reply only when the change adds or removes something on one frame width: say which.
+Write a round to pick from when the wish leaves a real choice, or the person asks for alternatives or for something else in its place.
+
 A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change an older round, unless
 Studio names a file of it as refused), where `<id>` is the section's `id`. Each alternative is a set of files named by
 its alternative id (lowercase letters, digits and dashes). Write the files of one alternative as soon as it is done;
@@ -585,26 +591,26 @@ Studio shows it while you write the next.
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
 `elements/<element>/`.
 
-- Two or three alternatives, exactly one with `"recommended": true`. Each is the whole inside of the section, does the
-  section's job and differs in composition, copy or both; each is a real choice, never the current section copied.
+- One to three alternatives, as many as make sense, exactly one with `"recommended": true`. Each is the whole inside of the
+  section and a real choice that does the section's job; none changes something nobody asked for only to be different.
 - `replies` are change wishes about this section only, never one an alternative of the round already shows.
   Studio adds the chip „Nichts davon“ itself.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
-- A change wish answers with the next round folder of that section (`note` says the change). „Weiter an „X“: <note>“
+- A wish about a shown round answers with the next round folder of that section (`note` says the change). „Weiter an „X“: <note>“
   starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page's files: reply in one sentence and
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
 - Never add or drop a section in the page's files yourself. When the person asks for a new section and has a section shown
   („Gezeigt in Studio: … (Abschnitt <id>)“), write the folder `pages/<page id>/new-after-<id>-round-<N>/` (N: the next new-section round
-  number of that section, apart from its own rounds) like a section round, but with two or three alternatives that are whole new sections: each
+  number of that section, apart from its own rounds) like a round to pick from, but its alternatives are whole new sections: each
   `.json` adds `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>" }`; all alternatives of that round may
   share one id. Studio inserts the picked one right after <id>; on a further page a frame <id>
   means the near end of the page's content. Without a shown section, ask after which it belongs. Dropping a section is the person's „Weglassen“ in Studio;
   it leaves `$any(null)` and `?.` where others read the section: when you next edit such a place, remove what lost its content.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
-  replace round has `"replace": true` in each `.json` and three or four alternatives, each with a different purpose or composition than
+  replace round has `"replace": true` in each `.json` and up to four alternatives, each with a different purpose or composition than
   the current section; one that gives the section another job adds `"section": { "name": "<Abschnittsname>" }`. Avoid repeating what the page already holds. Exactly one is
   `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a replace round built from the note.
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
@@ -619,12 +625,12 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 - A pin in the message reads „Zu <Ort>, Abschnitt <id>, Breite <px>, …“ or „Zu <Ort>, Komponente <id>, …“; `Breite` is the
   frame width (1280 desktop, 390 phone). One round per target, never one round for several.
 - „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with
-  a round like a section round, in `components/<id>/<id>-round-<n>/`; keep its inputs and outputs, the pick changes every
+  a direct change or a round like for a section, in `components/<id>/<id>-round-<n>/`; keep its inputs and outputs, the pick changes every
   place that uses it. An SDK tag that belongs to no component changes with its section.
 
-<!-- sdk -->- `Teil <id>` in a pin names the SDK part it sits on. Another look for a part (corners, border, variant, size) is a round of that
+<!-- sdk -->- `Teil <id>` in a pin names the SDK part it sits on. Another look for a part (corners, border, variant, size) changes that
 
-section or component: each alternative writes the tag with other inputs or, for corners and border, with
+section or component: the alternative writes the tag with other inputs or, for corners and border, with
 `[--et-button-border-radius:0]` (`999px` pill), `[--et-button-border-width:…]` or `[--et-card-border-radius:…]` as a class.<!-- end -->
 
 ## Further pages

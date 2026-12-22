@@ -160,8 +160,9 @@ async function adoptSectionAlternative(
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
     throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   }
+  const roundDir = `${files.dir}/${after ? 'new-after-' : ''}${section}-round-${round}`;
 
-  return changing(folder, change, async () => {
+  return changing(folder, change && shown.direct ? { ...change, direct: roundDir } : change, async () => {
     const fresh = await startStateOf(folder, { pageId });
     const freshRounds = sectionRoundsOn(fresh, pageId);
     const shownRound = freshRounds.find(isRound);
@@ -193,7 +194,6 @@ async function adoptSectionAlternative(
     const asked = askedOf(storedChanges).filter((askedId) => otherOpen || askedId !== section);
     const otherPage = isAtFrame ? await withoutAskedOf(folder, after ? START_PAGE_ID : pageId, section) : [];
     const { pickedSectionOf } = await import('./split-edit.mjs');
-    const roundDir = `${files.dir}/${after ? 'new-after-' : ''}${section}-round-${round}`;
     const { entries, settled } = await pickedSectionOf(folder, {
       pageId: ownerId,
       section,
@@ -413,15 +413,48 @@ const changing = (folder, change, task) =>
     return keepingUndo(folder, change, task);
   });
 
-/** Takes back the newest change of the page, which has to be `id`; the files stand as before it. Resolves that `change`. */
+/** Takes back the newest change of the page, which has to be `id`; the files stand as before it, without the round of a direct change, which would be taken over again. Resolves that `change`. */
 export const undoChange = (folder, id) =>
   serialized(folder, async () => {
     await finishReplaceFiles(folder);
     const { change, next, remove } = await undoneFilesOf(folder, id);
-    await replaceFiles(folder, { next, remove });
+    const { direct } = change;
+    await replaceFiles(folder, {
+      next: direct ? Object.fromEntries(Object.entries(next).filter(([path]) => !path.startsWith(`${direct}/`))) : next,
+      remove: direct ? [...remove.filter((path) => !path.startsWith(`${direct}/`)), direct] : remove,
+    });
 
     return change;
   });
+
+/** Takes the direct round `round` of page `pageId` over; the page stays as it was and the round goes when Studio cannot. Resolves whether it is in the page. */
+export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => {
+  const { section, number, component = false } = round;
+  const [alternative] = round.alternatives;
+  try {
+    if (isOpen || round.alternatives.length > 1 || alternative.unreadable) throw new Error('its checks are open');
+    await adoptOption(folder, {
+      change,
+      step: 'startseite',
+      round: number,
+      id: alternative.id,
+      section,
+      component,
+      pageId,
+    });
+
+    return true;
+  } catch (error) {
+    console.error(`Studio v3: the direct change ${section} ${number} is dropped: ${error.message}`);
+    const owners = component ? [componentRoundsOf(section)] : [pageFilesOf(pageId), pageFilesOf(START_PAGE_ID)];
+    const dir = owners
+      .map((files) => `${files.dir}/${section}-round-${number}`)
+      .find((one) => existsSync(join(folder, one)));
+    if (dir) await serialized(folder, () => replaceFiles(folder, { next: {}, remove: [dir] }));
+
+    return false;
+  }
+};
 
 const briefPathOf = (folder) => join(folder, 'start', 'brief.json');
 

@@ -1,4 +1,5 @@
 import { JSDOM } from 'jsdom';
+import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { componentRoundsOf, pageFilesOf, roundKindOf, START_PAGE_ID } from './page.mjs';
 
 const editDistanceOf = (a, b) => {
@@ -40,7 +41,8 @@ const unknownIconFindingsOf = (page, known, file) =>
     }));
 
 const layoutRoundTagOf = (number) => `layout:${number}`;
-const sectionRoundTagOf = (round) => `${roundKindOf(round)}:${round.section}:${round.number}`;
+/** The tag that names a section round in the `round` of its findings. */
+export const sectionRoundTagOf = (round) => `${roundKindOf(round)}:${round.section}:${round.number}`;
 
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. */
 export const roundFindingsOf = ({ state }) => {
@@ -88,17 +90,19 @@ export const roundFindingsOf = ({ state }) => {
     const name = `${round.after ? `new-after-${round.section}` : round.section}-round-${round.number}`;
     const dir = `${(round.component ? componentRoundsOf(round.section) : pageFilesOf(pageId)).dir}/${name}`;
     const tag = sectionRoundTagOf(round);
-    const [least, most] = round.replace ? [3, 4] : [2, 3];
-    if (round.files < least || round.files > most) {
+    const most = round.direct ? 1 : round.replace ? 4 : 3;
+    if (round.files > most) {
       roundFindings.push({
         rule: 'round-size',
         tag,
         dir,
-        text: round.replace
-          ? 'braucht drei oder vier Alternativen-Dateien'
-          : 'braucht zwei oder drei Alternativen-Dateien',
+        direct: round.direct,
+        text: round.direct
+          ? 'braucht genau eine Alternativen-Datei: "direct": true lässt keine Wahl'
+          : `braucht ${round.replace ? 'eine bis vier' : 'eine bis drei'} Alternativen-Dateien`,
       });
     } else if (
+      !round.direct &&
       round.files === round.alternatives.filter((alternative) => !alternative.unreadable).length &&
       round.alternatives.filter((alternative) => alternative.recommended).length !== 1
     ) {
@@ -112,16 +116,24 @@ export const roundFindingsOf = ({ state }) => {
     for (const variant of round.alternatives) {
       if (variant.unreadable || !variant.free) continue;
       const file = `${dir}/${variant.id}.html`;
-      iconChecked.push({ tag, file, variant, page: { free: variant.free } });
+      iconChecked.push({ tag, file, variant, direct: round.direct, page: { free: variant.free } });
       if (variant.component?.refusals?.length) {
-        refused.push({ tag, file, variant, lines: variant.component.refusals, blocksPick: true });
+        refused.push({
+          tag,
+          file,
+          variant,
+          direct: round.direct,
+          lines: variant.component.refusals,
+          blocksPick: true,
+        });
       }
     }
   }
   const knownIcons = state.icons ? Object.keys(state.iconSvgs?.[state.icons.svgKey] ?? {}) : null;
 
   return [
-    ...roundFindings.map(({ rule, tag, dir, text }) => ({
+    ...roundFindings.map(({ rule, tag, dir, direct, text }) => ({
+      ...(direct ? { direct } : {}),
       rule,
       reason: rule === 'round-size' ? `sie ${text}` : 'nicht genau ein Entwurf ist empfohlen',
       key: `round:${dir}:${rule}`,
@@ -129,8 +141,9 @@ export const roundFindingsOf = ({ state }) => {
       variant: null,
       text: `${dir}/ ${text}`,
     })),
-    ...refused.flatMap(({ tag, file, variant, lines, blocksPick }) =>
+    ...refused.flatMap(({ tag, file, variant, direct, lines, blocksPick }) =>
       lines.map((line) => ({
+        ...(direct ? { direct } : {}),
         blocksPick,
         rule: 'design-refusal',
         reason: 'einen Teil davon kann Studio nicht zeigen',
@@ -141,8 +154,9 @@ export const roundFindingsOf = ({ state }) => {
       })),
     ),
     ...(knownIcons
-      ? iconChecked.flatMap(({ tag, file, variant, page = variant.page }) =>
+      ? iconChecked.flatMap(({ tag, file, variant, direct, page = variant.page }) =>
           unknownIconFindingsOf(page, knownIcons, file).map((finding) => ({
+            ...(direct ? { direct } : {}),
             rule: finding.rule,
             reason: finding.reason,
             key: `round:${file}:${variant.id}:${finding.key}`,
@@ -155,7 +169,7 @@ export const roundFindingsOf = ({ state }) => {
   ];
 };
 
-/** The start state with `inWork` set on each variant of a round that still has an open finding, and on each alternative Studio cannot read: Studio shows it marked and refuses every action on it. */
+/** The start state with `inWork` set on each variant of a round that still has an open finding, and on each alternative Studio cannot read: Studio shows it marked and refuses every action on it. A direct round shows as a placeholder: Studio takes it over by itself. */
 export const withRoundsInWorkOf = (state, open) => {
   const inWork = new Set(open.map((finding) => finding.round));
   const marked = (tag, options) =>
@@ -169,7 +183,9 @@ export const withRoundsInWorkOf = (state, open) => {
     })),
     sectionRounds: (state.sectionRounds ?? []).map((round) => ({
       ...round,
-      alternatives: marked(sectionRoundTagOf(round), round.alternatives),
+      alternatives: round.direct
+        ? round.alternatives.map((one) => ({ ...placeholderOf({ ...one, drawing: DRAWING }), section: null }))
+        : marked(sectionRoundTagOf(round), round.alternatives),
     })),
   };
 };
