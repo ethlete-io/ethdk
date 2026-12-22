@@ -10,7 +10,7 @@ import {
   newSectionRoundsOf,
   framePickOf,
   markedSectionOf,
-  noteMessageOf,
+  noteSendOf,
   replaceContextOf,
   replaceWishOf,
   sectionContextOf,
@@ -132,7 +132,9 @@ test('move, drop and replace send the texts of the spec', () => {
   assert.equal(sectionEventOf({ page, section: hero, action: 'down' }), 'Bühne nach unten verschoben.');
   assert.equal(sectionEventOf({ page, section: hero, action: 'drop' }), 'Bühne weggelassen.');
   assert.deepEqual(replaceWishOf({ page, section: hero, wish: 'ein Aufruf zum Shop' }), {
-    text: 'Bühne: Durch etwas anderes ersetzen. Stattdessen: ein Aufruf zum Shop',
+    text: 'ein Aufruf zum Shop',
+    lead: 'Bühne: Durch etwas anderes ersetzen. Stattdessen:',
+    about: 'Startseite › Bühne',
     context: 'Startseite › Bühne › ersetzen',
     contextSection: 'hero',
   });
@@ -199,11 +201,11 @@ test('note fields send the texts of the spec', () => {
   }).notes;
   const [instead] = changeRepliesOf({ key: 'k', page, section: hero, rounds: [replaceRound], selected: null }).notes;
 
-  assert.equal(noteMessageOf(further, ' Mehr Luft '), 'Weiter an „Mittig und ruhig“: Mehr Luft');
-  assert.equal(noteMessageOf(further, ''), null);
-  assert.equal(noteMessageOf(none, 'Zu laut'), 'Nichts davon: Zu laut');
-  assert.equal(noteMessageOf(none, ''), null);
-  assert.equal(noteMessageOf(instead, 'Ein Video'), 'Stattdessen: Ein Video');
+  assert.deepEqual(noteSendOf(further, ' Mehr Luft '), { text: 'Mehr Luft', lead: 'Weiter an „Mittig und ruhig“:' });
+  assert.equal(noteSendOf(further, ''), null);
+  assert.deepEqual(noteSendOf(none, 'Zu laut'), { text: 'Zu laut', lead: 'Nichts davon:' });
+  assert.equal(noteSendOf(none, ''), null);
+  assert.deepEqual(noteSendOf(instead, 'Ein Video'), { text: 'Ein Video', lead: 'Stattdessen:' });
 });
 
 test('two sections of one name are told apart by a number, never an id, in context, events and replace request', () => {
@@ -215,8 +217,8 @@ test('two sections of one name are told apart by a number, never an id, in conte
   assert.equal(sectionContextOf(twinPage, twin), 'Startseite › Fragen 2');
   assert.equal(sectionEventOf({ page: twinPage, section: twin, action: 'drop' }), 'Fragen 2 weggelassen.');
   assert.equal(
-    replaceWishOf({ page: twinPage, section: twin, wish: 'x' }).text,
-    'Fragen 2: Durch etwas anderes ersetzen. Stattdessen: x',
+    replaceWishOf({ page: twinPage, section: twin, wish: 'x' }).lead,
+    'Fragen 2: Durch etwas anderes ersetzen. Stattdessen:',
   );
   assert.equal(sectionContextOf(page, first), 'Startseite › Fragen');
 });

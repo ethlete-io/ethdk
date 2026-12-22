@@ -407,6 +407,8 @@ export const chatSessionsOf = ({
       changeId = null,
       settles = false,
       step = null,
+      lead = null,
+      about = null,
       context = null,
       contextSection = null,
       contextComponent = null,
@@ -431,10 +433,10 @@ export const chatSessionsOf = ({
         ? (items) => withAnswers(items, answers)
         : event
           ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text, changeId)
-          : (items) => withUserText(withoutNextPages(items), text, comments);
+          : (items) => withUserText(withoutNextPages(items), text, comments, about);
       if (!silent) record(session, recorded);
       emit({ key, type: 'busy', busy: true });
-      const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, {
+      const shown = withShownContextOf(messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments), context, {
         section: contextSection,
         component: contextComponent,
       });

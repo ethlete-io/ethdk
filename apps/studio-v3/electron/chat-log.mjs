@@ -46,10 +46,16 @@ export function writeChatLog(path, items) {
 
 export const withAgentText = (items, id, text) => upsert(items, { kind: 'agent', id, text });
 
-/** Adds the person's message; comments sent with it stay on the same item. */
-export const withUserText = (items, text, comments = []) => [
+/** Adds the person's message; comments sent with it stay on the same item, and `about` names the section or component it is about. */
+export const withUserText = (items, text, comments = [], about = null) => [
   ...items,
-  comments.length ? { kind: 'user', id: randomUUID(), text, comments } : { kind: 'user', id: randomUUID(), text },
+  {
+    kind: 'user',
+    id: randomUUID(),
+    text,
+    ...(about ? { about } : {}),
+    ...(comments.length ? { comments } : {}),
+  },
 ];
 
 /** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. `changeId` names the change of the page it reports. */

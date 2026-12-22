@@ -49,6 +49,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
               <div
                 class="ml-8 flex flex-col gap-1 self-end rounded-lg bg-et-tone-brand-fill px-3 py-2 text-sm text-et-tone-brand-on-fill"
               >
+                @if (item.about) {
+                  <span class="text-xs opacity-70">{{ item.about }}</span>
+                }
                 @if (item.text) {
                   <span class="whitespace-pre-wrap">{{ item.text }}</span>
                 }

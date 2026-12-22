@@ -433,7 +433,9 @@ export const replaceContextOf = (page: StartPage, section: PageSection) =>
   `${sectionContextOf(page, section)} › ersetzen`;
 
 export const replaceWishOf = ({ page, section, wish }: { page: StartPage; section: PageSection; wish: string }) => ({
-  text: `${sectionLabelOf(page, section)}: Durch etwas anderes ersetzen. Stattdessen: ${wish}`,
+  text: wish,
+  lead: `${sectionLabelOf(page, section)}: Durch etwas anderes ersetzen. Stattdessen:`,
+  about: sectionContextOf(page, section),
   context: replaceContextOf(page, section),
   contextSection: section.id,
 });
@@ -651,12 +653,19 @@ export const changeComponentRepliesOf = ({
     selected,
   );
 
-export const noteMessageOf = (chip: NoteChip, note: string) => {
+/** The message of a note typed for `chip`: the person's `text`, and the `lead` only the agent reads before it. */
+export const noteSendOf = (chip: NoteChip, note: string) => {
   const text = note.trim();
   if (!text) return null;
-  if (chip.id === 'none') return `Nichts davon: ${text}`;
+  if (chip.id === 'none') return { text, lead: 'Nichts davon:' };
 
-  return chip.id === 'further' ? `Weiter an „${chip.alternative}“: ${text}` : `Stattdessen: ${text}`;
+  return { text, lead: chip.id === 'further' ? `Weiter an „${chip.alternative}“:` : 'Stattdessen:' };
+};
+
+export const noteMessageOf = (chip: NoteChip, note: string) => {
+  const message = noteSendOf(chip, note);
+
+  return message && `${message.lead} ${message.text}`;
 };
 
 /** What a data-set or image use is called on a board: a free page has no sections, so its use (empty `section`) names the page. */

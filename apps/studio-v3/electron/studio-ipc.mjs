@@ -398,7 +398,18 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     },
     'chat:send': async (
       _event,
-      { key, productId, text, step, context, contextSection = null, contextComponent = null, commentIds = [] },
+      {
+        key,
+        productId,
+        text,
+        lead = null,
+        about = null,
+        step,
+        context,
+        contextSection = null,
+        contextComponent = null,
+        commentIds = [],
+      },
     ) => {
       const at = run.generation;
       const folder = productId ? productFolderOf(productId) : null;
@@ -414,6 +425,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         try {
           return await send(key, productId, text, {
             step,
+            lead,
+            about,
             context,
             contextSection,
             contextComponent,
@@ -437,6 +450,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       await emitStart(key, productId);
       await send(key, productId, text, {
         step,
+        lead,
+        about,
         context,
         contextSection,
         contextComponent,

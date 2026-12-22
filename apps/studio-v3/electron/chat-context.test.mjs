@@ -106,6 +106,35 @@ test('an adopt is logged as a Studio event, a typed message as the person’s', 
   }
 });
 
+test('the words Studio puts before a wish reach the agent only; the chat keeps the person’s words and the section', async () => {
+  const folder = await productWithRound('ersetzen');
+  const studio = openStudio();
+  try {
+    await studio.call('chat:send', {
+      key: 'ersetzen',
+      productId: 'ersetzen',
+      text: 'ein Terminkalender',
+      lead: 'Vorteile: Durch etwas anderes ersetzen. Stattdessen:',
+      about: 'Startseite › Vorteile',
+      step: 'startseite',
+      context: 'Startseite › Vorteile › ersetzen',
+    });
+    await until(async () =>
+      (await readFile(stdinLog, 'utf8').catch(() => '')).includes(
+        'Vorteile: Durch etwas anderes ersetzen. Stattdessen: ein Terminkalender',
+      ),
+    );
+
+    const [asked] = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8')).filter(
+      ({ kind }) => kind === 'user',
+    );
+    assert.equal(asked.text, 'ein Terminkalender');
+    assert.equal(asked.about, 'Startseite › Vorteile');
+  } finally {
+    studio.stop();
+  }
+});
+
 test('a send carries the state Studio shows to the agent, the chat log keeps only the text', async () => {
   const folder = await productWithRound('kontext');
   const studio = openStudio();

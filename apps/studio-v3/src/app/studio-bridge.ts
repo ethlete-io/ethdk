@@ -375,7 +375,7 @@ type AdoptRequest = {
 };
 
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; comments?: StudioComment[] }
+  | { kind: 'user'; id: string; text: string; about?: string; comments?: StudioComment[] }
   | { kind: 'agent' | 'error' | 'thinking'; id: string; text: string }
   | { kind: 'event'; id: string; text: string; changeId?: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null; next?: boolean };
@@ -483,6 +483,8 @@ type StudioApi = {
     productId: string | null;
     text: string;
     step: GuideStep | null;
+    lead: string | null;
+    about: string | null;
     context: string | null;
     contextSection: string | null;
     contextComponent: string | null;
@@ -517,7 +519,15 @@ type StudioApi = {
 type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
-  | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string; comments?: StudioComment[]; settles?: boolean }
+  | {
+      key: string;
+      type: 'sent';
+      kind: 'user' | 'event';
+      text: string;
+      about?: string | null;
+      comments?: StudioComment[];
+      settles?: boolean;
+    }
   | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string }
   | { key: string; type: 'next-page-answered'; itemId: string; answers: Answers };
 
@@ -626,8 +636,14 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
             : action.kind === 'user'
               ? withoutNextPages(chat.items)
               : chat.items),
-          action.kind === 'user' && action.comments?.length
-            ? { kind: 'user', id: nextId(), text: action.text, comments: action.comments }
+          action.kind === 'user'
+            ? {
+                kind: 'user',
+                id: nextId(),
+                text: action.text,
+                ...(action.about ? { about: action.about } : {}),
+                ...(action.comments?.length ? { comments: action.comments } : {}),
+              }
             : { kind: action.kind, id: nextId(), text: action.text },
         ],
       };
@@ -887,11 +903,13 @@ class StudioBridge {
     if (productId) this.call(chat.key, (api) => api.deleteComment({ key: chat.key, productId, id }));
   }
 
-  /** Sends the text and the drafts `comments` as one message; the drafts become sent comments. */
+  /** Sends the text and the drafts `comments` as one message; the drafts become sent comments. The chat shows `about` above the text; `lead` goes before it for the agent only. */
   public send(
     chat: Chat,
     message: {
       text: string;
+      lead?: string;
+      about?: string;
       step: GuideStep | null;
       context: string | null;
       contextSection?: string | null;
@@ -900,13 +918,16 @@ class StudioBridge {
     },
   ) {
     const { text, step, context, contextSection = null, contextComponent = null, comments = [] } = message;
+    const about = message.about ?? (contextSection || contextComponent ? context : null);
     const commentIds = comments.map((comment) => comment.id);
-    this.local$.next({ key: chat.key, type: 'sent', kind: 'user', text, comments });
+    this.local$.next({ key: chat.key, type: 'sent', kind: 'user', text, about, comments });
     this.call(chat.key, (api) =>
       api.send({
         key: chat.key,
         productId: chat.productId,
         text,
+        lead: message.lead ?? null,
+        about,
         step,
         context,
         contextSection,

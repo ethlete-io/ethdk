@@ -67,7 +67,7 @@ import {
   partNameOf,
   nodeStepOf,
   NoteChip,
-  noteMessageOf,
+  noteSendOf,
   replaceContextOf,
   replaceWishOf,
   sectionEventOf,
@@ -1560,11 +1560,12 @@ export class StudioShellComponent {
   }
 
   protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {
-    const text = noteMessageOf(chip, note);
-    if (text) {
-      if (!replaceSendOf({ replacing: !!this.replacingSection(), text, typed: false }).keeps) this.replacing.set(null);
+    const message = noteSendOf(chip, note);
+    if (message) {
+      if (!replaceSendOf({ replacing: !!this.replacingSection(), text: message.text, typed: false }).keeps)
+        this.replacing.set(null);
       this.bridge.send(chat, {
-        text,
+        ...message,
         step: this.step(),
         context: chip.context,
         contextSection: chip.contextSection,
