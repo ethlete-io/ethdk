@@ -649,6 +649,10 @@ and one session that draws all variants and sees every round as a picture. The d
   carousel) (Tom 22.12., Q2 ok); no priority now, so the prompt block for it waits.
 - Creativity (Tom 22.12., Q3 ok, without waiting for the weekly limit): neither trial is built in; the next trial runs the
   same task with strongly shortened rules on two unlike products. The look at its own shots stays as a fault finder.
+- Creativity, trial 3 (Tom 22.12., about 19:22: "die short rules versionen sind aber auf jeden fall generell besser"): the rules of
+  the page draft are shortened for good; taste, structure, phone patterns and sample copy go, "use the SDK parts" stays. Then
+  check runs: two other unlike products, plus the film product with the brief of the free Opus pages word for word, to see
+  whether the rest of the gap is the person's own words (his guess: "dass es schlicht nur noch vom prompt abhängt").
 - F19, F20: a clear small wish is done directly with undo; a round only for a real choice or on request; a wish for one
   screen size leaves the other as it is.
 

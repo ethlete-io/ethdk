@@ -100,3 +100,8 @@ Order proposed to Tom, not confirmed; nothing is built before he answers.
 2. **Bausteine and the tree:** F13, F15, F21 (split), F14, F18 (two trees "Aufbau" and "Komponenten", confirmed by Tom).
 3. **Creativity and rounds:** F5 to F9, F11, F17. First two separate trials on two unlike products (open question to the person; one agent draws all variants and sees every round as a picture), beside group 1.
 4. **Changing and talking:** F19, F20 (small wish, one screen size), F12 (next step, forgotten pages), F1, F2, F3, F4, F16 (status and placeholders).
+
+- **F6, what Tom likes in the free Opus pages (22.12., about 19:22, three shots):** the watch list as a big "5" beside fanned posters, "Neu
+  hinzugefügt" on the phone as a timeline with days, the hero as one full scene with the lettering centred. Ugly: the strip of logos that
+  switches the hero. Shared trait (doc's reading): each section has a form made for its content, not one more row of cards. That is the
+  part trial 3 did not improve (the bodies). Judge the check runs by this; never put these examples into a prompt.
