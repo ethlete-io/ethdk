@@ -1,51 +1,79 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   askedOf,
-  frameOf,
   freePageOf,
-  furtherPageFileOf,
-  layoutRoundOf,
   newSectionRoundDirOf,
   pageFilesOf,
   pageIdOf,
   pageIdsOf,
   pageOf,
-  pageInFrameOf,
-  pageOfLayoutVariantOf,
   pageRoleErrorsOf,
-  pageWithNewSectionOf,
   sectionRoundOf,
   shownPageIdOf,
   missingPagesOf,
   onlyNodesOf,
 } from './page.mjs';
+import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 
-const section = (id, html, css = '') => ({
-  id,
-  name: `Abschnitt ${id}`,
-  purpose: 'Ein Zweck.',
-  why: 'Ein Satz.',
-  html,
-  css,
+const PAGE_JSON = JSON.stringify({ free: true, split: true });
+const OLD_PAGE_JSON = JSON.stringify({
+  sections: [{ id: 'kopf', name: 'Kopf', purpose: 'p', why: 'w', html: '<p>Kopf</p>', css: '' }],
+  replies: ['Ruhiger'],
+});
+const PAGE_HTML =
+  '<header data-section="kopf" data-name="Abschnitt kopf">Kopf</header><section data-section="buehne" data-name="Abschnitt buehne"><studio-part ref="main-cta">Los</studio-part></section>';
+const splitPage = () => pageOf(PAGE_JSON, { html: PAGE_HTML });
+
+test('a page.json with sections is a named error, not a page', async () => {
+  assert.throws(() => pageOf(OLD_PAGE_JSON, { html: PAGE_HTML }), /"free" fehlt/u);
+  assert.throws(() => pageOf(OLD_PAGE_JSON, { id: 'sammlung', html: PAGE_HTML }), /"free" fehlt/u);
+  const folder = productWith(OLD_PAGE_JSON, null);
+  try {
+    const state = await startStateOf(folder);
+
+    assert.equal(state.page, null);
+    assert.deepEqual(state.pages, []);
+    assert.equal(state.errors.length, 1);
+    assert.match(state.errors[0], /^pages\/start\/page\.json ist ungültig: "free" fehlt/u);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
-const pageWith = (extra) =>
-  JSON.stringify({
-    sections: [
-      section('kopf', '<header class="bar"><studio-logo></studio-logo></header>', '.bar { display: flex; }'),
-      section('buehne', '<section><h1>Überschrift</h1><studio-part ref="main-cta">Los</studio-part></section>'),
-      ...(extra ? [extra] : []),
-    ],
-    replies: ['Ruhiger'],
-  });
+test('a round for a further page names the start page that is not split yet, and its pick writes nothing', async () => {
+  const folder = productWith(JSON.stringify({ free: true }), MAIN_CTA);
+  try {
+    const round = join(folder, 'pages', 'sammlung', 'layouts-round-1');
+    mkdirSync(round, { recursive: true });
+    writeFileSync(join(round, 'a.json'), JSON.stringify({ name: 'A', why: 'x', page: { name: 'Sammlung' } }));
+    writeFileSync(join(round, 'a.html'), '<section data-section="liste">Liste</section>');
+    writeFileSync(join(round, 'a.css'), '');
+    const { errors, pages } = await startStateOf(folder);
+
+    assert.deepEqual(errors, [
+      'pages/sammlung/layouts-round-1 ist ungültig: Die Startseite ist noch nicht in Abschnitte aufgeteilt',
+    ]);
+    assert.deepEqual(
+      pages.map(({ id }) => id),
+      ['start'],
+    );
+    await assert.rejects(
+      adoptOption(folder, { step: 'startseite', pageId: 'sammlung', round: 1, id: 'a' }),
+      /^Error: Die Startseite ist noch nicht in Abschnitte aufgeteilt$/u,
+    );
+    assert.equal(existsSync(join(folder, 'pages', 'sammlung', 'page.json')), false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
 
 test('a valid page keeps its free sections in order', () => {
-  const page = pageOf(pageWith(null));
+  const page = splitPage();
 
   assert.deepEqual(
     page.sections.map((entry) => [entry.id, entry.name]),
@@ -56,63 +84,15 @@ test('a valid page keeps its free sections in order', () => {
   );
 });
 
-test('a section without name and html is refused', () => {
-  assert.throws(() => pageOf(pageWith({ id: 'fuss', why: 'x' })), /Abschnitt 3 \("fuss"\) braucht "name"/);
-});
-
-test('the validator refuses a script tag, an unknown element, a URL and url() in CSS', () => {
-  assert.throws(() => pageOf(pageWith(section('x', '<script>alert(1)</script>'))), /<script> ist nicht erlaubt/);
-  assert.throws(() => pageOf(pageWith(section('x', '<marquee>Hi</marquee>'))), /<marquee> ist nicht erlaubt/);
-  assert.throws(
-    () => pageOf(pageWith(section('x', '<a href="https://example.com">Hi</a>'))),
-    /Adresse "href" ist nicht erlaubt/,
-  );
-  assert.throws(() => pageOf(pageWith(section('x', '<div src="x.png"></div>'))), /Adresse "src" ist nicht erlaubt/);
-  assert.throws(
-    () => pageOf(pageWith(section('x', '<div class="bg"></div>', '.bg { background: url(x.png); }'))),
-    /CSS: Adressen \(url, image-set\) sind nicht erlaubt/,
-  );
-});
-
-const filesOf = (alternatives) => alternatives.map(({ id, ...data }) => ({ id, text: JSON.stringify(data) }));
-
-test('a round alternative without a whole section body is left out and named', () => {
-  const page = pageOf(pageWith(null));
-  const { round, errors } = sectionRoundOf(
-    filesOf([
-      { id: 'a', name: 'A', why: 'x', recommended: true, section: { name: 'A', purpose: 'p', html: '<p>A</p>' } },
-      { id: 'b', name: 'B', why: 'x' },
-    ]),
-    { section: 'kopf', number: 1, page, asked: ['kopf'] },
-  );
-
-  assert.deepEqual(
-    round.alternatives.map((alternative) => alternative.id),
-    ['a'],
-  );
-  assert.equal(round.files, 2);
-  assert.deepEqual(
-    errors.map((error) => error.id),
-    ['b'],
-  );
-  assert.match(errors[0].message, /Alternative "b" braucht einen Abschnitt/);
-});
-
-test('a page without replies is refused, so the draft gets reply chips', () => {
-  const page = JSON.parse(pageWith(null));
-  delete page.replies;
-
-  assert.throws(() => pageOf(JSON.stringify(page)), /"replies" braucht ein bis drei kurze Antworten/);
-});
-
-test('a page keeps its replies for the chat chips', () => {
-  assert.deepEqual(pageOf(pageWith(null)).replies, ['Ruhiger']);
-});
+const filesOf = (alternatives) =>
+  alternatives.map(({ id, ...data }) => ({ id, text: JSON.stringify(data), html: `<p>${id}</p>`, css: '' }));
 
 const productWith = (page, parts) => {
   const folder = mkdtempSync(join(tmpdir(), 'v3-page-'));
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   writeFileSync(join(folder, 'pages', 'start', 'page.json'), page);
+  writeFileSync(join(folder, 'pages', 'start', 'page.html'), PAGE_HTML);
+  writeFileSync(join(folder, 'pages', 'start', 'page.css'), '');
   if (parts) writeFileSync(join(folder, 'parts.json'), JSON.stringify(parts));
 
   return folder;
@@ -123,11 +103,14 @@ const MAIN_CTA = {
 };
 
 test('a part ref without a record in parts.json goes back as a file error, the page still renders', async () => {
-  const folder = productWith(pageWith(null), null);
+  const folder = productWith(JSON.stringify({ free: true }), null);
   try {
     const state = await startStateOf(folder);
 
-    assert.deepEqual(state.errors, ['parts.json braucht einen Eintrag für das Teil "main-cta"']);
+    assert.deepEqual(state.errors, [
+      'pages/start/page.html ist ungültig: parts.json braucht einen Eintrag für das Teil "main-cta"',
+      'parts.json braucht einen Eintrag für das Teil "main-cta"',
+    ]);
     assert.equal(state.page.sections.length, 2);
     writeFileSync(join(folder, 'parts.json'), JSON.stringify(MAIN_CTA));
     assert.deepEqual((await startStateOf(folder)).errors, []);
@@ -137,22 +120,22 @@ test('a part ref without a record in parts.json goes back as a file error, the p
 });
 
 test('an invalid page.json keeps the last valid page of that folder while the error goes to the agent', async () => {
-  const folder = productWith(pageWith(null), MAIN_CTA);
+  const folder = productWith(JSON.stringify({ free: true }), MAIN_CTA);
   try {
     const valid = (await startStateOf(folder)).page;
-    writeFileSync(join(folder, 'pages', 'start', 'page.json'), pageWith(section('x', '<script>alert(1)</script>')));
+    writeFileSync(join(folder, 'pages', 'start', 'page.json'), OLD_PAGE_JSON);
     const state = await startStateOf(folder);
 
     assert.deepEqual(state.page, valid);
     assert.equal(state.errors.length, 1);
-    assert.match(state.errors[0], /^pages\/start\/page\.json ist ungültig: .*<script> ist nicht erlaubt/);
+    assert.match(state.errors[0], /^pages\/start\/page\.json ist ungültig: "free" fehlt/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 });
 
 test('an invalid page.json in a folder with no valid page before shows no page', async () => {
-  const folder = productWith(pageWith(section('x', '<marquee>Hi</marquee>')), MAIN_CTA);
+  const folder = productWith(OLD_PAGE_JSON, MAIN_CTA);
   try {
     const state = await startStateOf(folder);
 
@@ -164,11 +147,11 @@ test('an invalid page.json in a folder with no valid page before shows no page',
 });
 
 test('a further page names itself and the start page is the Startseite', () => {
-  const library = JSON.stringify({ name: ' Bibliotheksseite ', ...JSON.parse(pageWith(null)) });
+  const library = JSON.stringify({ ...JSON.parse(PAGE_JSON), name: ' Bibliotheksseite ' });
 
-  assert.equal(pageOf(pageWith(null)).name, 'Startseite');
-  assert.equal(pageOf(library, { id: 'bibliotheksseite' }).name, 'Bibliotheksseite');
-  assert.throws(() => pageOf(pageWith(null), { id: 'bibliotheksseite' }), /"name"/);
+  assert.equal(splitPage().name, 'Startseite');
+  assert.equal(pageOf(library, { id: 'bibliotheksseite', html: PAGE_HTML }).name, 'Bibliotheksseite');
+  assert.throws(() => pageOf(PAGE_JSON, { id: 'bibliotheksseite', html: PAGE_HTML }), /"name"/);
 });
 
 test('a page id comes from the page name and pages list the start page first', () => {
@@ -251,7 +234,7 @@ test('askedOf reads the section ids and ignores anything else', () => {
 });
 
 test('a round for a section the person did not name is refused', () => {
-  const page = pageOf(pageWith(null));
+  const page = splitPage();
   const [first, second] = page.sections;
 
   assert.throws(
@@ -269,7 +252,7 @@ test('a round for a section the person did not name is refused', () => {
 });
 
 test('an alternative that changes area or id is refused', () => {
-  const page = pageOf(pageWith(null));
+  const page = splitPage();
   const section = page.sections[0].id;
   for (const extra of [{ area: 'top' }, { id: 'neu' }]) {
     const [key] = Object.keys(extra);
@@ -301,7 +284,7 @@ test('a new-section round folder names the section it follows', () => {
 });
 
 test('a new-section round needs a free section id and a named section it follows', () => {
-  const page = pageOf(pageWith(null));
+  const page = splitPage();
   const after = page.sections[0].id;
   const of = (files, asked = [after], section = after) =>
     sectionRoundOf(files, { section, number: 1, page, asked, after: true });
@@ -328,137 +311,6 @@ test('a new-section round needs a free section id and a named section it follows
   assert.match(leftOut(newRound(['neu-a', 'neu-b'], { area: 'top' })), /ändert "area"/);
 });
 
-test('the picked new section lands right after the one it follows, every other section byte-equal', () => {
-  const text = pageWith(null);
-  const page = pageOf(text);
-  const after = page.sections[0].id;
-  const { round } = sectionRoundOf(newRound(), { section: after, number: 1, page, asked: [after], after: true });
-  const result = JSON.parse(pageWithNewSectionOf(text, after, round.alternatives[1]));
-  const before = JSON.parse(text);
-
-  assert.deepEqual(
-    result.sections.map((entry) => entry.id),
-    [after, 'neu-b', ...before.sections.slice(1).map((entry) => entry.id)],
-  );
-  assert.deepEqual(result.sections[0], before.sections[0]);
-  assert.deepEqual(result.sections.slice(2), before.sections.slice(1));
-});
-
-const startFrame = frameOf(
-  pageOf(
-    JSON.stringify({
-      sections: [
-        { ...section('kopf', '<header>Kopf</header>'), area: 'top' },
-        section('start-inhalt', '<main>Start</main>'),
-        { ...section('pille', '<nav>Pille</nav>'), area: 'floating' },
-      ],
-      replies: ['Eine Antwort.'],
-    }),
-  ),
-);
-
-const furtherRound = (variants) =>
-  variants.map(([id, sections], index) => ({
-    id,
-    text: JSON.stringify({
-      name: `Aufbau ${id}`,
-      why: 'Ein Satz.',
-      recommended: index === 0,
-      ...(index === 0 ? { replies: ['Mehr Bilder'] } : {}),
-      page: { name: 'Sammlung', sections, replies: ['Eine Antwort.'] },
-    }),
-  }));
-
-test('a further page round holds only main sections and is drawn inside the start page frame', () => {
-  const { round } = layoutRoundOf(
-    furtherRound([
-      ['raster', [section('raster', '<ul>Raster</ul>')]],
-      ['liste', [section('liste', '<ol>Liste</ol>'), section('filter', '<div>Filter</div>')]],
-    ]),
-    1,
-    { frame: startFrame },
-  );
-
-  assert.equal(round.name, 'Sammlung');
-  assert.deepEqual(
-    round.variants[1].page.sections.map((entry) => [entry.id, entry.area ?? 'main']),
-    [
-      ['kopf', 'top'],
-      ['liste', 'main'],
-      ['filter', 'main'],
-      ['pille', 'floating'],
-    ],
-  );
-});
-
-test('a further page variant with a section in a frame area is refused, the other variant still shows', () => {
-  for (const area of ['top', 'side', 'bottom', 'floating']) {
-    const { round, errors } = layoutRoundOf(
-      furtherRound([
-        ['raster', [section('raster', '<ul>Raster</ul>')]],
-        ['liste', [section('liste', '<ol>Liste</ol>'), { ...section('extra', '<div>x</div>'), area }]],
-      ]),
-      1,
-      { frame: startFrame },
-    );
-    assert.deepEqual(
-      round.variants.map((variant) => variant.id),
-      ['raster'],
-      area,
-    );
-    assert.equal(errors.length, 1, area);
-    assert.equal(errors[0].id, 'liste', area);
-    assert.match(errors[0].message, /Variante "liste": Abschnitt "extra" liegt im Bereich/u, area);
-  }
-});
-
-test('two further page variants with the same content are refused, and a round without a start page is too', () => {
-  const same = furtherRound([
-    ['a', [section('a', '<ul>Raster</ul>')]],
-    ['b', [section('b', '<ul>Raster</ul>')]],
-  ]);
-
-  const { round, errors } = layoutRoundOf(same, 1, { frame: startFrame });
-  assert.deepEqual(
-    round.variants.map((variant) => variant.id),
-    ['a'],
-  );
-  assert.equal(errors[0].id, 'b');
-  assert.match(errors[0].message, /Aufbau a“ und „Aufbau b“ zeigen denselben Inhalt/u);
-  const withoutStart = layoutRoundOf(same, 1, { frame: null });
-  assert.equal(withoutStart.round, null);
-  assert.match(withoutStart.errors[0].message, /Startseite/u);
-});
-
-test('the picked further page stores only its main sections and shows the start page frame as it is now', () => {
-  const text = furtherRound([
-    ['raster', [section('raster', '<ul>Raster</ul>')]],
-    ['liste', [section('liste', '<ol>Liste</ol>')]],
-  ]);
-  const stored = furtherPageFileOf(
-    pageOfLayoutVariantOf(text.find(({ id }) => id === 'liste').text, { further: true }),
-    {
-      id: 'sammlung',
-      file: 'pages/sammlung/page.json',
-    },
-  );
-
-  assert.equal(stored.name, 'Sammlung');
-  assert.deepEqual(
-    stored.sections.map((entry) => entry.id),
-    ['liste'],
-  );
-  assert.deepEqual(
-    pageInFrameOf(stored, startFrame).sections.map((entry) => entry.id),
-    ['kopf', 'liste', 'pille'],
-  );
-  const framed = JSON.stringify({ ...stored, sections: [{ ...startFrame.sections[0] }, ...stored.sections] });
-  assert.throws(
-    () => furtherPageFileOf(framed, { id: 'sammlung', file: 'pages/sammlung/page.json' }),
-    /pages\/sammlung\/page\.json: Abschnitt "kopf" liegt im Bereich "top"/u,
-  );
-});
-
 test('missingPagesOf lists the brief pages without a folder, without the start page or duplicates', () => {
   const brief = { pages: ['Sammlung', ' Bibliothek ', 'start', 'Sammlung', '', 7] };
   assert.deepEqual(missingPagesOf(brief, ['start', 'bibliothek']), ['Sammlung']);
@@ -481,7 +333,7 @@ test('startStateOf reports the brief pages that have no folder yet', async () =>
   }
 });
 
-test('a menu or navigation sheet without a link is refused on a free page and in a free section', () => {
+test('a menu or navigation sheet without a link is refused on a free page', () => {
   const stored = {
     parts: { mehr: { kind: 'menu' }, navi: { kind: 'navigation-sheet' }, los: { kind: 'button' } },
   };
@@ -489,13 +341,8 @@ test('a menu or navigation sheet without a link is refused on a free page and in
     html: '<section data-section="kopf"><studio-part ref="mehr">Mehr</studio-part><studio-part ref="navi">Menü<ul><li><a href="/liga">Liga</a></li></ul></studio-part><studio-part ref="los">Los</studio-part></section>',
   });
   assert.deepEqual(
-    pageRoleErrorsOf(free, [], stored).map((error) => error.split(':')[0]),
+    pageRoleErrorsOf(free, stored).map((error) => error.split(':')[0]),
     ['Teil "mehr"'],
-  );
-  const sections = pageOf(pageWith(section('navigation', '<studio-part ref="navi">Menü</studio-part>')));
-  assert.deepEqual(
-    pageRoleErrorsOf(sections, [], stored).map((error) => error.split(':')[0]),
-    ['Teil "navi"'],
   );
 });
 
@@ -541,7 +388,7 @@ test('the check reports a studio element the page cannot show, naming element, a
   const free = freePageOf({
     html: '<section data-section="kopf"><studio-part>Los</studio-part><studio-icon name="menu" color="red"></studio-icon><studio-media kind="audio"></studio-media><p>bleibt</p></section>',
   });
-  const errors = pageRoleErrorsOf(free, [], { parts: {} });
+  const errors = pageRoleErrorsOf(free, { parts: {} });
 
   assert.equal(errors.length, 3);
   assert.ok(errors.every((error) => error.startsWith('Seite "start": ')));

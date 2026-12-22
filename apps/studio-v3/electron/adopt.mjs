@@ -10,21 +10,16 @@ import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.m
 import { adoptedLogoJsonOf } from './logo.mjs';
 import {
   isPageId,
-  frameOf,
   freePageOf,
   layoutVariantOf,
   ownFilesOf,
   pageFilesOf,
   pageOf,
-  pageOfLayoutVariantOf,
-  pageWithAlternativeOf,
-  pageWithMoveOf,
-  pageWithoutSectionOf,
   askedOf,
   settledAtOf,
   settleKeyOf,
-  pageWithNewSectionOf,
   START_PAGE_ID,
+  NOT_SPLIT_REFUSAL,
 } from './page.mjs';
 import { PARTS_FILE, partsWithAlternativeOf, partsWithReasonOf } from './parts.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
@@ -96,12 +91,17 @@ const ownHtmlOf = async (folder, pageId) => {
   return html;
 };
 
-/** The own sections of page `pageId` of a split product; null in a product whose start page is not free. Throws when the start page is not split yet, when the page's own html is missing, or when `section` stands in the frame a further page takes from the start page. */
+const splitStartPageOf = async (folder) => {
+  const start = await readPageOf(folder, START_PAGE_ID);
+  if (!start?.split) throw new Error(NOT_SPLIT_REFUSAL);
+
+  return start;
+};
+
+/** The own sections of page `pageId` of a split product. Throws when the start page is not split yet, when the page's own html is missing, or when `section` stands in the frame a further page takes from the start page. */
 const ownSectionsOf = async (folder, pageId, section) => {
   checkedPageIdOf(pageId);
-  const start = await readPageOf(folder, START_PAGE_ID).catch(() => null);
-  if (!start?.free) return null;
-  if (!start.split) throw new Error('Die Startseite ist noch nicht in Abschnitte aufgeteilt');
+  const start = await splitStartPageOf(folder);
   if (pageId === START_PAGE_ID) return start.sections;
   const html = await ownHtmlOf(folder, pageId);
   const { frameIdsOf } = await import('./further-page.mjs');
@@ -144,12 +144,12 @@ async function adoptSectionAlternative(
   { section, round, id, shown: seen, after = false, pageId = START_PAGE_ID },
 ) {
   checkedPageIdOf(pageId);
-  const { free, split } = (await readPageOf(folder, START_PAGE_ID).catch(() => null)) ?? {};
+  const { free } = await splitStartPageOf(folder);
   const isAtFrame =
-    split && pageId !== START_PAGE_ID && (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
+    pageId !== START_PAGE_ID && (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
   const ownerId = isAtFrame && !after ? START_PAGE_ID : pageId;
   const files = pageFilesOf(ownerId);
-  if (split) await ownHtmlOf(folder, ownerId);
+  await ownHtmlOf(folder, ownerId);
   const isRound = (candidate) =>
     candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
   const shown = sectionRoundsOn(state, pageId).find(isRound);
@@ -166,7 +166,6 @@ async function adoptSectionAlternative(
     if (seen && JSON.stringify(withoutInWorkMark(seen)) !== JSON.stringify(alternative)) {
       throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
     }
-    const pagePath = join(folder, files.page);
     const changesPath = join(folder, files.changes);
     const ownerRounds =
       ownerId === pageId ? freshRounds : sectionRoundsOn(await startStateOf(folder, { pageId: ownerId }), ownerId);
@@ -187,19 +186,15 @@ async function adoptSectionAlternative(
     );
     const asked = askedOf(storedChanges).filter((askedId) => otherOpen || askedId !== section);
     const otherPage = isAtFrame ? await withoutAskedOf(folder, after ? START_PAGE_ID : pageId, section) : [];
-    const pageEditOf = async () => {
-      const pageText = await readFile(pagePath, 'utf8');
-      if (split) {
-        const { pickedSectionOf } = await import('./split-edit.mjs');
-        const roundDir = `${files.dir}/${after ? 'new-after-' : ''}${section}-round-${round}`;
-
-        return pickedSectionOf(folder, { pageId: ownerId, section, roundDir, alternative, after });
-      }
-      const next = after ? pageWithNewSectionOf : pageWithAlternativeOf;
-
-      return { entries: [[pagePath, next(pageText, section, alternative, files.page)]], settled: {} };
-    };
-    const { entries, settled } = await pageEditOf();
+    const { pickedSectionOf } = await import('./split-edit.mjs');
+    const roundDir = `${files.dir}/${after ? 'new-after-' : ''}${section}-round-${round}`;
+    const { entries, settled } = await pickedSectionOf(folder, {
+      pageId: ownerId,
+      section,
+      roundDir,
+      alternative,
+      after,
+    });
     const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
     for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
     await writeAllAtomic([
@@ -334,6 +329,7 @@ export const pickErrorOf = async (folder, { round, id, pageId = START_PAGE_ID })
 };
 
 async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }, { dry = false } = {}) {
+  if (pageId !== START_PAGE_ID) await splitStartPageOf(folder);
   if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
     throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
   }
@@ -341,57 +337,47 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
     const files = pageFilesOf(pageId);
     const adoptedPath = join(folder, 'start', 'adopted.json');
     await finishReplaceFiles(folder);
-    if (pageId !== START_PAGE_ID && (await readPageOf(folder, START_PAGE_ID))?.split)
-      return adoptFurtherVariant(folder, { pageId, round, id }, dry);
+    if (pageId !== START_PAGE_ID) return adoptFurtherVariant(folder, { pageId, round, id }, dry);
     const stands = existsSync(join(folder, files.page));
-    if (stands && !(pageId === START_PAGE_ID && (await isReplacedBy(folder, round, adoptedPath)))) {
-      throw new Error(pageId === START_PAGE_ID ? 'Die Startseite steht schon' : `Die Seite ${pageId} steht schon`);
-    }
+    if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw new Error('Die Startseite steht schon');
     const roundDir = join(folder, files.dir, `layouts-round-${round}`);
     const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
     const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
-    if (pageId === START_PAGE_ID) {
-      const html = await readText(join(roundDir, `${id}.html`));
-      const css = (await readText(join(roundDir, `${id}.css`))) ?? '';
-      layoutVariantOf(text, id, { html: html ?? undefined, css });
-      const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
-      const variantSource = await readText(join(roundDir, freeDesignFilesOf(id).source));
-      const removed = stands ? await ownBausteineOf(folder, pageId) : [];
-      const { split, copies } = await refusingPick(async () => {
-        const { source, copies } =
-          variantSource === null
-            ? { source: null, copies: [] }
-            : await relocatedSourceOf({
-                source: variantSource,
-                fromDir: roundDir,
-                toDir: join(folder, files.dir),
-                roundDir,
-              });
-        const pageSource =
-          source === null
-            ? null
-            : adoptedFreePageSourceOf({ names: freePageNamesOf(basename(folder), pageId), html, source });
+    const html = await readText(join(roundDir, `${id}.html`));
+    const css = (await readText(join(roundDir, `${id}.css`))) ?? '';
+    layoutVariantOf(text, id, { html: html ?? undefined, css });
+    const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
+    const variantSource = await readText(join(roundDir, freeDesignFilesOf(id).source));
+    const removed = stands ? await ownBausteineOf(folder, pageId) : [];
+    const { split, copies } = await refusingPick(async () => {
+      const { source, copies } =
+        variantSource === null
+          ? { source: null, copies: [] }
+          : await relocatedSourceOf({
+              source: variantSource,
+              fromDir: roundDir,
+              toDir: join(folder, files.dir),
+              roundDir,
+            });
+      const pageSource =
+        source === null
+          ? null
+          : adoptedFreePageSourceOf({ names: freePageNamesOf(basename(folder), pageId), html, source });
 
-        return { split: await splitOfPick(folder, { html, css, source: pageSource }, removed), copies };
-      });
-      if (dry) return null;
-      const entries = [
-        ...Object.entries(split.files)
-          .map(([path, text]) => [join(folder, path), text])
-          .reverse(),
-        ...copies,
-        [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
-      ];
-      for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
-      await (stands ? replacePage(folder, pageId, entries, removed) : writeAllAtomic(entries));
+      return { split: await splitOfPick(folder, { html, css, source: pageSource }, removed), copies };
+    });
+    if (dry) return null;
+    const entries = [
+      ...Object.entries(split.files)
+        .map(([path, text]) => [join(folder, path), text])
+        .reverse(),
+      ...copies,
+      [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
+    ];
+    for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
+    await (stands ? replacePage(folder, pageId, entries, removed) : writeAllAtomic(entries));
 
-      return { split, round: newest };
-    }
-    const startPage = await readPageOf(folder, START_PAGE_ID);
-    layoutVariantOf(text, id, { frame: frameOf(startPage) });
-    await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text));
-
-    return null;
+    return { split, round: newest };
   });
 }
 
@@ -489,56 +475,28 @@ export const markAsked = (folder, pageId, ids) =>
       : new Set();
     await markOn(pageId, ids, new Set(own.sections.map((section) => section.id)));
     if (splitFrame.size) await markOn(START_PAGE_ID, ids, splitFrame);
-    const frame = frameOf(start);
-    if (frame) await markOn(START_PAGE_ID, ids, new Set(frame.sections.map((section) => section.id)));
   });
 
 /** Resolves once every queued page write of `folder` has landed. */
 export const writesSettled = (folder) => queueFor(folder).settled();
 
-const ownerPageOfSection = async (folder, section, pageId) => {
-  checkedPageIdOf(pageId);
-  if (pageId === START_PAGE_ID) return pageId;
-  const textOf = (id) => readFile(join(folder, pageFilesOf(id).page), 'utf8').catch(() => null);
-  const text = await textOf(pageId);
-  if (text !== null && pageOf(text, { id: pageId }).sections.some((candidate) => candidate.id === section)) {
-    return pageId;
-  }
-  const startText = await textOf(START_PAGE_ID);
-  const frame = frameOf(startText === null ? null : pageOf(startText, { id: START_PAGE_ID }));
-
-  return frame?.sections.some((candidate) => candidate.id === section) ? START_PAGE_ID : pageId;
-};
-
-/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`, on a split page in the html that holds its own sections, where the frame stays; elsewhere a section the further page does not hold is one of the start page's frame and moves there. */
+/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in the html that holds its own sections; the frame stays. */
 export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
-    if (await ownSectionsOf(folder, pageId, section)) {
-      const { movedPageOf } = await import('./split-edit.mjs');
-      await writeAtomic(join(folder, ownFilesOf(pageId).html), movedPageOf(folder, { pageId, section, delta }));
-      return;
-    }
-    const file = pageFilesOf(await ownerPageOfSection(folder, section, pageId)).page;
-    const path = join(folder, file);
-    await writeAtomic(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta, file));
+    await ownSectionsOf(folder, pageId, section);
+    const { movedPageOf } = await import('./split-edit.mjs');
+    await writeAtomic(join(folder, ownFilesOf(pageId).html), movedPageOf(folder, { pageId, section, delta }));
   });
 
-/** Removes a section from the `page.json` of page `pageId` (the start page by default), or from the start page's when it is one of its frame; its leftover round files are ignored from then on. On a split page only its own sections go: the tag leaves their html, and the element's folder goes when nothing else uses it. Resolves one sentence on what no longer works without it, or ''. */
+/** Removes an own section of page `pageId` (the start page by default): the tag leaves its html, and the element's folder goes when nothing else uses it; its leftover round files are ignored from then on. Resolves one sentence on what no longer works without it, or ''. */
 export const dropSection = (folder, section, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
     const sections = await ownSectionsOf(folder, pageId, section);
-    if (sections) {
-      const { droppedSectionOf } = await import('./split-drop.mjs');
-      const { next, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
-      await replaceFiles(folder, { next, remove });
+    const { droppedSectionOf } = await import('./split-drop.mjs');
+    const { next, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
+    await replaceFiles(folder, { next, remove });
 
-      return broken;
-    }
-    const file = pageFilesOf(await ownerPageOfSection(folder, section, pageId)).page;
-    const path = join(folder, file);
-    await writeAtomic(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section, file));
-
-    return '';
+    return broken;
   });
 
 async function writeAdopted(folder, state, { step, round, id }) {

@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
 import { explorerOf } from '../src/app/explorer-tree.ts';
-import { frameOf, layoutRoundOf, pageOf } from './page.mjs';
+import { layoutRoundOf } from './page.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
-import { freeRoundFixture, layoutRoundFilesOf } from './fixtures/layout-round.mjs';
+import { freeRoundFixture } from './fixtures/layout-round.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-layout-draft-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -53,31 +53,6 @@ test('a start layout round holds free pages as written, with the outermost data-
     assert.equal(variant.page.free.html, files[index].html);
     assert.equal(variant.page.free.css, files[index].css);
   }
-});
-
-test('a further page keeps the layout CSS of the start page', () => {
-  const start = pageOf(JSON.stringify(JSON.parse(read('tomflix-layouts-same-areas/rechts.json')).page));
-  const { round: further } = layoutRoundOf(
-    layoutRoundFilesOf(
-      ['eins', 'zwei'].map((id) => ({
-        id,
-        data: {
-          name: id,
-          why: 'Ein Satz.',
-          recommended: id === 'eins',
-          page: {
-            name: 'Sammlung',
-            sections: [{ id: 'liste', name: 'Liste', purpose: 'Zweck.', why: 'Ein Satz.', html: `<div>${id}</div>` }],
-            replies: ['Ruhiger'],
-          },
-        },
-      })),
-    ),
-    1,
-    { frame: frameOf(start) },
-  );
-
-  for (const variant of further.variants) assert.equal(variant.page.layoutCss, start.layoutCss);
 });
 
 test('a broken variant costs only itself: the other variants of the round show', async () => {

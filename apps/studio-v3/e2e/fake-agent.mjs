@@ -84,12 +84,6 @@ const NEXT = [
   },
 ];
 
-const isSplitStart = (folder) => {
-  const page = join(folder, 'pages', 'start', 'page.json');
-
-  return existsSync(page) && JSON.parse(readFileSync(page, 'utf8')).split === true;
-};
-
 const drawWholeVariants = (folder, id, name) => {
   const dir = join(folder, 'pages', id, 'layouts-round-1');
   mkdirSync(dir, { recursive: true });
@@ -176,8 +170,7 @@ const turn = (text) => {
   const further = /Bau die Seite (.+)\./u.exec(text);
   if (further && folder) {
     const id = further[1].toLowerCase();
-    if (isSplitStart(folder)) drawWholeVariants(folder, id, further[1]);
-    else cpSync(fixture('tomflix-sammlung-round'), join(folder, 'pages', id, 'layouts-round-1'), { recursive: true });
+    drawWholeVariants(folder, id, further[1]);
 
     return reply('Zwei Aufbauten gezeichnet.');
   }

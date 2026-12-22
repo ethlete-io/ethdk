@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { explorerOf } from '../src/app/explorer-tree.ts';
-import { pageOf, sectionRoundDirOf, sectionRoundOf } from './page.mjs';
+import { sectionRoundDirOf, sectionRoundOf } from './page.mjs';
 import { chatLogPathOf, readChatLog, withEventText, writeChatLog } from './chat-log.mjs';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { queueOf } from './queue.mjs';
@@ -20,10 +20,7 @@ import {
 } from './fixtures/split-page-walk.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-walk-'));
-const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
-const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
 const round = sectionRoundFixture('header-round-1');
-const roundWith = (change) => sectionRoundFilesOf({ ...round, ...change });
 const splitRoundWith = (change) => splitRoundFilesOf({ ...round, ...change });
 
 after(() => rmSync(project, { recursive: true, force: true }));
@@ -68,24 +65,6 @@ test('a section round is refused for an unknown section', async () => {
   assert.throws(
     () => of(sectionRoundFilesOf(round), 'team'),
     /Abschnitt "team" gibt es in pages\/start\/page.json nicht/,
-  );
-});
-
-test('refused markup of a section round costs only its alternative', () => {
-  const of = (files, section = 'header') =>
-    sectionRoundOf(files, { section, number: 1, page, asked: page.sections.map(({ id }) => id) });
-  const [a, b] = round.alternatives;
-
-  const { round: parsed, errors } = of(
-    roundWith({ alternatives: [a, { ...b, section: { ...b.section, html: '<script>x</script>' } }] }),
-  );
-  assert.deepEqual(
-    parsed.alternatives.map((alternative) => alternative.id),
-    [a.id],
-  );
-  assert.deepEqual(
-    errors.map((error) => error.id),
-    [b.id],
   );
 });
 
@@ -179,26 +158,6 @@ test('a replace round needs three or four alternatives, each with its own name',
       'pages/start/header-round-2/ braucht drei oder vier Alternativen-Dateien',
     ]);
   }
-});
-
-test('an alternative of an old replace round needs its own name, purpose and html', () => {
-  const of = (data) =>
-    sectionRoundOf(sectionRoundFilesOf(data), {
-      section: 'header',
-      number: 2,
-      page,
-      asked: page.sections.map(({ id }) => id),
-    });
-  const names = ['Stimmen', 'Fragen', 'Fuß'];
-
-  for (const key of ['name', 'purpose', 'html']) {
-    const broken = replaceRound(names);
-    delete broken.alternatives[1].section[key];
-    assert.deepEqual(of(broken).errors, [{ id: 'r1', message: `Alternative "r1" braucht "${key}"` }]);
-  }
-  const bare = replaceRound(names);
-  delete bare.alternatives[2].section;
-  assert.match(of(bare).errors[0].message, /Alternative "r2" braucht einen Abschnitt/);
 });
 
 test('adopting a replace alternative writes its body and changes.json and skips the old rounds', async () => {

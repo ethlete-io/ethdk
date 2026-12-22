@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { pageOf, sectionRoundOf } from './page.mjs';
+import { sectionRoundOf } from './page.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { boardOf, explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
@@ -18,7 +18,7 @@ import { writeSplitPartsPage, writeSplitSectionRound, writeSplitSections } from 
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
-const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
+const page = JSON.parse(readFileSync(fixture('page.json'), 'utf8'));
 
 after(() => rmSync(project, { recursive: true, force: true }));
 

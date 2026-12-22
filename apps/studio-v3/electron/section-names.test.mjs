@@ -10,9 +10,8 @@ import {
   sectionRoundsOf,
 } from '../src/app/explorer-tree.ts';
 import { withShownContextOf } from './agent-session.mjs';
-import { pageOf } from './page.mjs';
 
-const teetime = pageOf(readFileSync(new URL('./fixtures/teetime-page.json', import.meta.url), 'utf8'));
+const teetime = JSON.parse(readFileSync(new URL('./fixtures/teetime-page.json', import.meta.url), 'utf8'));
 const [, , first, second] = teetime.sections;
 const named = (name) => ({
   ...teetime,

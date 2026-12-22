@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { freeAssetPathOf, freeAssetPathsOf, cssWithAssetUrlsOf } from '../src/app/free-page.ts';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
-import { frameOf, freePageOf, layoutVariantOf, pageIconsOf, pageOf, partRefsOf } from './page.mjs';
+import { freePageOf, layoutVariantOf, pageOf, partRefsOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { dataSetsOf } from './data-sets.mjs';
 import { imagesOf } from './images.mjs';
@@ -63,7 +63,6 @@ test('a template that binds its section ids leaves the missing-section check to 
 test('every reader of section markup skips a free page instead of crashing on it', () => {
   const page = freePageOf({ html: HTML, css: '' });
 
-  assert.deepEqual(pageIconsOf(page), []);
   assert.deepEqual(partRefsOf(page), []);
   assert.deepEqual(imagesOf([{ id: 'start', name: 'Startseite', page }]), []);
   assert.deepEqual(dataSetsOf([{ id: 'start', name: 'Startseite', page }], {}), []);
@@ -338,7 +337,6 @@ test('a free page names its sections by data-name and falls back to the id', () 
     { id: 'kopf', name: 'Kopfzeile' },
     { id: 'regale', name: 'regale' },
   ]);
-  assert.equal(frameOf(page), null);
   assert.deepEqual(pageOf('{ "free": true }', { html: page.free.html }).sections, page.sections);
   assert.throws(() => pageOf('{ "free": true }', { id: 'sammlung', html: page.free.html }), /Nur die Startseite/u);
 });

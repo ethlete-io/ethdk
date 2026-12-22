@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   firstPartOf,
@@ -12,9 +11,7 @@ import {
 } from '../src/app/free-section.ts';
 import { headlessOf } from '../src/app/sdk-parts.ts';
 import { instructionsOf } from './agent-process.mjs';
-import { pageIconsOf, pageOf } from './page.mjs';
 
-const page = pageOf(readFileSync(new URL('./fixtures/free-page.json', import.meta.url), 'utf8'));
 
 test('section markup becomes a tree of allowed elements and Studio references', () => {
   assert.deepEqual(
@@ -101,32 +98,6 @@ test('part refs count once per rendered occurrence, a nested button on its own',
     card: 2,
     'main-cta': 3,
   });
-});
-
-test('a page of free sections parses with readable names, and its icons', () => {
-  assert.deepEqual(
-    page.sections.map((section) => [section.id, section.name]),
-    [
-      ['kopf', 'Schwebender Kopf'],
-      ['spiele', 'Spiele heute'],
-      ['turnier', 'Nächstes Turnier'],
-      ['pokale', 'Wettbewerbe'],
-      ['news', 'News'],
-    ],
-  );
-  assert.deepEqual(pageIconsOf(page), ['arrow-right']);
-});
-
-test('a free section with refused markup or CSS is refused with its section named', () => {
-  const of = (change) =>
-    JSON.stringify({ sections: [{ ...JSON.parse(JSON.stringify(page.sections[0])), ...change }], replies: [] });
-
-  assert.throws(
-    () => pageOf(of({ html: '<div onclick="x">a</div>' })),
-    /Abschnitt 1 \("kopf"\): <div>: Ereignis-Attribut/,
-  );
-  assert.throws(() => pageOf(of({ css: '@import "x";' })), /Abschnitt 1 \("kopf"\): CSS: @import/);
-  assert.throws(() => pageOf(of({ name: '' })), /braucht "name"/);
 });
 
 test('href="#" on a link and a plain ISO datetime on time stay on the node, any other datetime is refused', () => {
