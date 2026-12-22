@@ -102,7 +102,8 @@ stores each as `comments/<id>.json` (do not write there; one with `"sentAt": nul
 sends them after the message text under "Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):", one
 line each: "<n>. Zu „<Name>“ aus Runde <r>, Bereich <Bereich>, Punkt x <x> / y <y>: <Text>", or "Zu aktueller Stand
 „<Name>“ (aus Runde <r>), …" for the adopted result. The area is the part of the sample site the pin sits on
-(Navigation, Überschrift, Unterzeile, Button, Karten, …). Answer all comments of one message with one new round of
+(Navigation, Überschrift, Unterzeile, Button, Karten, …). "ganze Seite" in a line means that the pin sits on no
+section: the comment is about that page as a whole. Answer all comments of one message with one new round of
 the current step: start from the commented option, change what the comments ask for and keep the rest. The round's
 `note` names the change in a few words. Reply in one sentence what the new round changes.
 

@@ -34,6 +34,7 @@ import {
   CanvasSelection,
   measuredHeightsOf,
   openPinsOf,
+  pinsOffCanvasOf,
   pinLabelOf,
   pageLayoutOf,
   pageVariantsLayoutOf,
@@ -644,7 +645,9 @@ const canvasOf = (
           [replies]="replies()"
           [context]="chatContext()"
           [drafts]="drafts().length"
+          [draftsOffCanvas]="draftsOffCanvas()"
           (send)="send(current, $event)"
+          (draftDelete)="bridge.deleteComment(current, $event)"
           (reply)="reply(current, $event)"
           (noteSend)="sendNote(current, $event)"
           (answer)="bridge.answer(current, $event)"
@@ -1186,6 +1189,9 @@ export class StudioShellComponent {
     }),
   );
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
+  protected draftsOffCanvas = computed(() =>
+    pinsOffCanvasOf(this.layoutAt()(1), { pins: this.drafts(), parts: this.chat()?.parts ?? [] }),
+  );
   private restoredProject: string | null = null;
 
   private seenRounds: {

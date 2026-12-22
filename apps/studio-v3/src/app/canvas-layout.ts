@@ -829,6 +829,12 @@ export const pinsOnCanvasOf = (
       : [];
   });
 
+/** The pins whose frame, section or part is not on `layout`: a collapsed or settled round, another view, a part that is gone. A pin only scrolled out of its frame is not among them. */
+export const pinsOffCanvasOf = <T extends FramePin>(
+  layout: CanvasLayout,
+  { pins, parts }: { pins: readonly T[]; parts?: readonly PartRecord[] },
+): T[] => pins.filter((pin) => !pinsOnCanvasOf(layout, { pins: [pin], parts, keepId: pin.id }).length);
+
 /** Where a comment draft sits on the canvas: a draft with `sectionY` stays that far below its section's top in `sectionTops`, like a placed pin, on its frame as the layout has it now. */
 export const draftAtOf = (
   layout: CanvasLayout,

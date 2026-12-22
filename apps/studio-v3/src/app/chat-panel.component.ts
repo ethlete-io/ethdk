@@ -8,9 +8,9 @@ import {
   RADIO_GROUP_IMPORTS,
   TEXTAREA_IMPORTS,
 } from '@ethlete/components';
-import { sendLabelOf } from './comment-drafts';
+import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
-import { Answers, Chat, ChatItem, GuideStep, Question, UNSURE_ID } from './studio-bridge';
+import { Answers, Chat, ChatItem, GuideStep, Question, StudioComment, UNSURE_ID } from './studio-bridge';
 
 const REJECT_REPLY = 'Nichts davon';
 
@@ -219,6 +219,24 @@ const linesOf = (questions: Question[], answers: Answers) =>
           }
         </div>
       }
+      @for (comment of draftsOffCanvas(); track comment.id) {
+        <div class="flex items-start gap-2 text-xs text-et-surface-text-muted">
+          <span class="min-w-0 flex-1 wrap-break-word whitespace-pre-wrap"
+            >Zu {{ DRAFT_PLACE_OF(comment) }}: {{ comment.text }}</span
+          >
+          <button
+            (click)="draftDelete.emit(comment.id)"
+            et-button
+            type="button"
+            size="xs"
+            variant="transparent"
+            color="danger"
+            aria-label="Kommentar löschen"
+          >
+            Löschen
+          </button>
+        </div>
+      }
       @if (context(); as shown) {
         <span class="truncate text-xs text-et-surface-text-muted">Im Kontext: {{ shown }}</span>
       }
@@ -257,7 +275,9 @@ export class ChatPanelComponent {
   public replies = input<ChatReplies | null>(null);
   public context = input<string | null>(null);
   public drafts = input(0);
+  public draftsOffCanvas = input<StudioComment[]>([]);
   public send = output<string>();
+  public draftDelete = output<string>();
   public reply = output<string>();
   public noteSend = output<{ chip: NoteChip; note: string }>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
@@ -269,6 +289,7 @@ export class ChatPanelComponent {
   private openedNote = signal<{ key: string; note: NoteChip } | null>(null);
 
   protected readonly OWN_ID = OWN_ID;
+  protected readonly DRAFT_PLACE_OF = draftPlaceOf;
 
   private visibleReplies = computed(() => {
     const replies = this.replies();

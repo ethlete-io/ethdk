@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { frameAt, openPinsOf, pageLayoutOf, pinsOnCanvasOf, roundsLayoutOf } from '../src/app/canvas-layout.ts';
+import {
+  frameAt,
+  openPinsOf,
+  pageLayoutOf,
+  pinsOffCanvasOf,
+  pinsOnCanvasOf,
+  roundsLayoutOf,
+} from '../src/app/canvas-layout.ts';
 import { readComments } from './comments.mjs';
 import { directionRoundOf } from './directions.mjs';
 import { adoptedLogoOf, logoRoundOf } from './logo.mjs';
@@ -168,4 +175,12 @@ test('a pin placed on the Mobil frame of a section alternative stays on Mobil; a
   assert.deepEqual(pinsOnCanvasOf(layout, { pins: [{ ...placed, device: undefined }] }), [
     { id: 'm1', number: 1, x: desktop.x + 40, y: desktop.y + 30, text: 'Kopf zu hoch', draft: true },
   ]);
+});
+
+test('a draft whose frame is not on the canvas is named off it, one only scrolled out of its frame is not', () => {
+  const draft = { ...pin, sentAt: null, afterRound: null };
+  assert.deepEqual(pinsOffCanvasOf(before, { pins: [draft] }), []);
+  assert.deepEqual(pinsOffCanvasOf(after, { pins: [draft] }), [draft]);
+  const phone = { ...before.frames[0], h: 300, contentH: 900 };
+  assert.deepEqual(pinsOffCanvasOf({ ...before, frames: [phone] }, { pins: [{ ...draft, y: 800 }] }), []);
 });

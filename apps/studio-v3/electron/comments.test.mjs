@@ -145,19 +145,24 @@ test('the agent message lists each comment with its frame and the point in it, a
   assert.equal(messageWithCommentsOf('Nur Text', []), 'Nur Text');
 });
 
-test('a draft on a start page round without a section or part is not read, sent comments and other drafts are', async () => {
-  const folderB = mkdtempSync(join(tmpdir(), 'studio-v3-comments-targetless-'));
+test('a draft on a start page round without a section or part is read, and sent as one on the whole page', async () => {
+  const folderB = mkdtempSync(join(tmpdir(), 'studio-v3-comments-whole-page-'));
   try {
-    const page = { ...draft, step: 'startseite', round: 1 };
-    const targetless = await addComment(folderB, page, new Date('2026-12-16T20:00:01Z'));
+    const page = { ...draft, step: 'startseite', round: 1, section: null };
+    const whole = await addComment(folderB, page, new Date('2026-12-16T20:00:01Z'));
     await addComment(folderB, { ...page, sectionId: 'hero' }, new Date('2026-12-16T20:00:02Z'));
     await addComment(folderB, { ...page, round: null }, new Date('2026-12-16T20:00:03Z'));
 
     const { comments, errors } = await readComments(folderB);
 
     assert.deepEqual(errors, []);
-    assert.equal(comments.length, 2);
-    assert.ok(!comments.some((comment) => comment.id === targetless.id));
+    assert.equal(comments.length, 3);
+    assert.equal(comments[0].id, whole.id);
+    const lines = messageWithCommentsOf('', comments).split('\n').slice(1);
+    assert.deepEqual(
+      lines.map((line) => line.includes(', ganze Seite')),
+      [true, false, true],
+    );
   } finally {
     rmSync(folderB, { recursive: true, force: true });
   }

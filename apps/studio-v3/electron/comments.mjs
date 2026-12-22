@@ -138,34 +138,29 @@ const placeOf = (comment) =>
     ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`
     : `„${comment.optionName}“${comment.device === 'phone' ? ' (Mobil)' : ''} aus Runde ${comment.round}`;
 
+const isOnWholePage = (comment) =>
+  comment.step === 'startseite' && !comment.partId && !comment.componentId && !comment.sectionId;
+
 /** The one message a send gives the agent: the typed text, then each comment with its frame and the point in it. */
 export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId ? `, Abschnitt ${comment.sectionId}` : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 
   return [text.trim(), [head, ...lines].join('\n')].filter(Boolean).join('\n\n');
 }
 
-const isTargetlessPageDraft = (comment) =>
-  comment.sentAt === null &&
-  comment.step === 'startseite' &&
-  comment.round !== null &&
-  !comment.partId &&
-  !comment.sectionId;
-
-/** Reads every comment of a product, oldest first, without drafts on a start page round that name no section or part; an unreadable file becomes an error line. */
+/** Reads every comment of a product, oldest first; an unreadable file becomes an error line. */
 export async function readComments(folder) {
   const files = (await readdir(commentsFolderOf(folder)).catch(() => [])).filter((file) => file.endsWith('.json'));
   const comments = [];
   const errors = [];
   for (const file of files) {
     try {
-      const comment = commentOf(JSON.parse(await readFile(join(commentsFolderOf(folder), file), 'utf8')));
-      if (!isTargetlessPageDraft(comment)) comments.push(comment);
+      comments.push(commentOf(JSON.parse(await readFile(join(commentsFolderOf(folder), file), 'utf8'))));
     } catch (error) {
       errors.push(`comments/${file} ist ungültig: ${error.message}`);
     }
