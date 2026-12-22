@@ -9,6 +9,7 @@ import {
   CLUB,
   copyOf,
   differentPixels,
+  element,
   openProduct,
   roundIds,
   roundShown,
@@ -481,3 +482,84 @@ for (const [name, files, { id, there, back, others }] of [
     same(before, await pixelsOf(all), 'every section is as before');
   });
 }
+
+const READ = {
+  'pages/start/page.html': `@let summe = regalElement.summe();
+<section studio-element-kopf data-section="kopf" data-name="Kopf" [summeIn]="summe" (auf)="regalElement.fenster().nativeElement.showModal()"></section>
+<section studio-element-regal data-section="regal" data-name="Regal" #regalElement></section>
+<p class="zeile" (click)="zeige()">Summe: {{ summe.text }} {{ regalElement.summe().text.length }}</p>
+<section studio-element-fuss data-section="fuss" data-name="Fuss"></section>`,
+  'pages/start/page.css':
+    'body { font-family: Arial, sans-serif; background: rgb(255, 255, 255); color: rgb(20, 40, 90); } .zeile { padding: 24px 32px; font-size: 20px; }',
+  'pages/start/page.component.ts':
+    "export class Seite { protected readonly regal = viewChild<any>('regalElement'); protected zeige() { this.regal()!.fenster().nativeElement.showModal(); } }",
+  ...element('kopf', {
+    name: 'Kopf',
+    tag: 'section',
+    html: `@let summe = summeIn();
+<h1>Laden</h1><button (click)="auf.emit(); setze(summe)">Korb {{ summe.text }}</button><b [title]="kurz()">{{ (summe.zahl + 1).toFixed(2) }}</b><ul>@for (zeile of summe.liste; track zeile) {<li studio-component-posten [posten]="summe.posten" [name]="zeile"></li>}</ul>`,
+    css: ':host { display: block; padding: 32px; background: rgb(226, 206, 170); } h1 { margin: 0 0 12px; font-size: 40px; }',
+    source: `export class Kopf {
+  public summeIn = input.required<any>();
+  public auf = output<void>();
+  protected kurz = computed(() => { const { text } = this.summeIn(); const summe = this.summeIn(); return summe.text.slice(0, 2) + text; });
+  protected setze(summe: any) { summe.offen = true; return [...summe.liste]; }
+}`,
+  }),
+  ...element('regal', {
+    name: 'Regal',
+    tag: 'section',
+    html: '<h2>Regal</h2><dialog #fensterRef>Fenster</dialog>',
+    css: ':host { display: block; padding: 32px; } h2 { font-size: 32px; }',
+    source:
+      "export class Regal { public fenster = viewChild<any>('fensterRef'); public summe = computed(() => ({ text: 'Zwei', zahl: 2, liste: ['Huila', 'Nyeri'], posten: { preis: { euro: 14 } } })); }",
+  }),
+  ...element('fuss', {
+    name: 'Fuss',
+    tag: 'section',
+    html: '<p>Versand ab 39 Euro frei</p>',
+    css: ':host { display: block; padding: 32px; background: rgb(60, 48, 38); color: rgb(250, 240, 225); } p { margin: 0; font-size: 18px; }',
+  }),
+  'components/posten/posten.json': JSON.stringify({ name: 'Posten', tag: 'li' }),
+  'components/posten/posten.html': '{{ name() }} {{ posten().preis.euro }} Euro',
+  'components/posten/posten.css': '',
+  'components/posten/posten.component.ts':
+    'export class Posten { public posten = input.required<any>(); public name = input.required<string>(); }',
+};
+const WITHOUT = /^Laden Korb(?!.*Regal).*Summe:.*Versand ab 39 Euro frei$/u;
+
+test(
+  'a page still paints without an error after a section that others read is left out',
+  { timeout: 300_000 },
+  async (t) => {
+    const app = await openProduct(t, READ);
+    const pageIn = (device) => app.canvas().locator(`[data-frame-box="page:${device}"]`);
+    const textOf = async (device) => squeezed(await pageIn(device).innerText());
+    const painted = (device, wanted) =>
+      waitFor(async () => wanted.test(await textOf(device)), `the page paints on ${device}`, 30_000).catch(
+        async (error) => {
+          await app.shot('read-failed');
+          throw new Error([error.message, await textOf(device), ...app.errors].join('\n'), { cause: error });
+        },
+      );
+    await painted('desktop', /Korb Zwei.*Huila 14 Euro.*Summe: Zwei 4/u);
+    assert.deepEqual(app.errors, [], 'no error before');
+    await app.pick('Regal');
+    await app.shot('read-before');
+    await app.page.getByRole('button', { name: 'Weglassen' }).click({ timeout: 30_000 });
+    for (const device of BOTH) await painted(device, WITHOUT);
+    await app.page.waitForTimeout(1500);
+    for (const device of BOTH) assert.doesNotMatch(await textOf(device), /NaN|undefined|null/u);
+    await app.shot('read-after');
+    for (const device of BOTH) {
+      await painted(device, WITHOUT);
+      await pageIn(device).locator('[studio-element-kopf] button').dispatchEvent('click');
+      await pageIn(device).locator('.zeile').dispatchEvent('click');
+    }
+    await app.page.waitForTimeout(500);
+    assert.deepEqual(app.errors, [], 'no error in the shell or the frame');
+    const sentence = 'Ohne „Regal“ funktioniert das nicht mehr:';
+    await waitFor(async () => (await app.page.getByText(sentence).count()) === 1, 'the chat says it once');
+    t.diagnostic(await app.page.getByText(sentence).innerText());
+  },
+);

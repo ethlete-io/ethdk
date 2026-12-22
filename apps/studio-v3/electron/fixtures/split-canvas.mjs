@@ -114,6 +114,11 @@ export const openProduct = async (t, files) => {
     ['elements/liste', 'components/karte'].map((unused) => rm(join(product, unused), { recursive: true })),
   );
   const { page } = await launchCanvasApp(t, { dir, project });
+  const errors = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(String(error)));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page
@@ -148,7 +153,7 @@ export const openProduct = async (t, files) => {
     if (shotDir) await page.screenshot({ path: join(shotDir, `${name}.png`) });
   };
 
-  return { page, product, canvas, pick, framesOf, shot };
+  return { page, product, canvas, pick, framesOf, shot, errors };
 };
 
 /** Writes files the way an agent does: the whole round at once, the alternative's json last. */

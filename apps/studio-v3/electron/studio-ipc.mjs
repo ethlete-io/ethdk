@@ -389,7 +389,11 @@ export function registerStudioIpc({
     },
     'section:drop': async (_event, { key, productId, section, text, pageId = null }) => {
       const broken = await dropSection(productFolderOf(productId), section, actedPageIdOf(key, productId, pageId));
-      await recordEvent(key, productId, broken ? `${text} ${broken}` : text);
+      await recordEvent(key, productId, text);
+      if (broken) {
+        await recordEvent(key, productId, broken);
+        emit({ key, type: 'noted', text: broken });
+      }
       await emitStart(key, productId);
     },
     'option:adopt': async (

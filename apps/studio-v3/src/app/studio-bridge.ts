@@ -464,6 +464,7 @@ type StudioEvent =
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
   | { key: string; type: 'thinking-finished'; id: string; text: string }
   | { key: string; type: 'error'; text: string }
+  | { key: string; type: 'noted'; text: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet }
   | ({ key: string; type: 'start' } & StartState);
@@ -536,7 +537,6 @@ type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
   | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string; comments?: StudioComment[]; settles?: boolean }
-  | { key: string; type: 'noted'; text: string }
   | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string };
 
 type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
