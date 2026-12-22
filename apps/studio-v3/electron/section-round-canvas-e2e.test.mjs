@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
+import { markAsked } from './adopt.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
@@ -477,6 +478,144 @@ for (const [name, files, id] of EDITED) {
         [id, id],
       );
       assert.equal(await app.page.evaluate(() => window.studioSession), 'before the edits', 'Studio never reloaded');
+    },
+  );
+}
+
+const OTHER_COPY = { regal: ['{{ titel() }}', 'Neu geröstet'], spieltag: ['Spieltag', 'Spielplan'] };
+
+for (const [name, files, id, others] of [
+  ['shop', SHOP, 'regal', ['kopf', 'filter', 'fuss']],
+  ['club', CLUB, 'spieltag', ['verein']],
+]) {
+  test(
+    `a picked alternative and a picked new section stand on the page, every other section stays (${name})`,
+    { timeout: 300_000 },
+    async (t) => {
+      const app = await openProduct(t, files);
+      await app.page.setViewportSize({ width: 2400, height: 1200 });
+      const copy = copyOf(files, id);
+      const label = id[0].toUpperCase() + id.slice(1);
+      const pixelsOf = async (frameOf, ids) => {
+        await app.canvas().addStyleTag({ content: STUDIO_CHROME_OFF });
+        const read = {};
+        for (const device of BOTH) {
+          for (const one of ids)
+            read[`${one} ${device}`] = await sectionPixels(app, { frameId: frameOf(device), id: one });
+        }
+
+        return read;
+      };
+      const pageFrame = (device) => `page:${device}`;
+      const same = (one, other, what) =>
+        assert.deepEqual(
+          Object.fromEntries(Object.keys(one).map((key) => [key, differentPixels(one[key].image, other[key].image)])),
+          Object.fromEntries(Object.keys(one).map((key) => [key, 0])),
+          what,
+        );
+      const overview = () =>
+        app.page.evaluate(() => {
+          const canvasView = window.ng.getComponent(document.querySelector('et-canvas'));
+          canvasView.scale.set(0.35);
+          canvasView.tx.set(60);
+          canvasView.ty.set(80);
+        });
+      const take = async (prefix, row) => {
+        await overview();
+        await app.page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
+        await app.shot(`pick-${name}-${row}-before`);
+        await app.page.getByRole('button', { name: 'Übernehmen' }).click();
+        await waitFor(
+          async () => (await app.framesOf()).every((frame) => frame.id.startsWith('page:') && frame.ready),
+          `the round of ${row} is closed`,
+          60_000,
+        );
+      };
+      const orderOf = () =>
+        app
+          .canvas()
+          .locator('[data-frame-box="page:desktop"]')
+          .evaluate((frame) => [...frame.querySelectorAll('[data-section]')].map((one) => one.dataset.section));
+
+      const order = await waitFor(async () => {
+        const read = await orderOf().catch(() => []);
+
+        return read.length ? read : null;
+      }, 'the page paints');
+      const before = await pixelsOf(pageFrame, others);
+      await writeRound(app.product, `${id}-round-1`, {
+        a: { ...copy, recommended: true },
+        b: {
+          files: {
+            ...copy.files,
+            html: copy.files.html.replace(...OTHER_COPY[id]),
+            css: `${copy.files.css} :host { background: rgb(190, 225, 200); }`,
+          },
+        },
+      });
+      await app.pick(label);
+      await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
+      const alternative = await pixelsOf((device) => `section:${id}:r1:b:${device}`, [id]);
+      await take(`section:${id}:r1:b`, id);
+      const picked = await waitFor(async () => {
+        const text = await app.canvas().locator(`[data-frame-box="page:phone"] [studio-element-${id}]`).innerText();
+
+        return text.includes(OTHER_COPY[id][1]);
+      }, 'the page holds the picked alternative');
+      assert.ok(picked);
+      same(alternative, await pixelsOf(pageFrame, [id]), 'the picked section looks like the alternative');
+      same(before, await pixelsOf(pageFrame, others), 'the other sections stay');
+      assert.deepEqual(await orderOf(), order);
+      await overview();
+      await app.shot(`pick-${name}-${id}-after`);
+
+      await markAsked(app.product, 'start', [id]);
+      const section = { id: 'dazu', name: 'Dazu' };
+      const css = ':host { display: block; padding: 24px; background: rgb(250, 215, 120); } h2 { margin: 0; }';
+      await writeRound(app.product, `new-after-${id}-round-1`, {
+        a: { section, recommended: true, files: { html: '<h2>Dazu schmal</h2>', css } },
+        b: { section, files: { html: '<h2>Dazu breit</h2><p>Mit Text</p>', css: css.replace('24px', '64px') } },
+      });
+      await app.pick(label);
+      const drawn = await waitFor(async () => {
+        const frames = (await app.framesOf()).filter((frame) => /:r1:[ab]:(?:desktop|phone)$/u.test(frame.id));
+
+        return frames.length === 4 && frames.every((frame) => frame.ready && frame.box.height > 0) ? frames : null;
+      }, 'the new-section round paints');
+      const prefix = drawn.find((frame) => frame.id.endsWith(':r1:b:desktop')).id.replace(/:desktop$/u, '');
+      const inserted = await pixelsOf((device) => `${prefix}:${device}`, ['dazu']);
+      await take(prefix, 'dazu');
+      const at = order.indexOf(id) + 1;
+      await waitFor(
+        async () => (await orderOf()).join() === [...order.slice(0, at), 'dazu', ...order.slice(at)].join(),
+        'the new section stands after the section it follows',
+      );
+      same(inserted, await pixelsOf(pageFrame, ['dazu']), 'the new section looks like the alternative');
+      const now = await pixelsOf(pageFrame, others);
+      const cut = (pixels, rows) => ({
+        image: { ...pixels.image, height: rows, data: pixels.image.data.subarray(0, rows * pixels.image.width * 4) },
+      });
+      const seen = {};
+      for (const key of Object.keys(now)) {
+        const [one, device] = key.split(' ');
+        const rows = await app
+          .canvas()
+          .locator(`[data-frame-box="page:${device}"]`)
+          .evaluate((frame, target) => {
+            const { top, height } = frame.querySelector(`[studio-element-${target}]`).getBoundingClientRect();
+            const bar = frame.querySelector('[studio-element-leiste]')?.getBoundingClientRect();
+            const end = Math.min(frame.getBoundingClientRect().bottom, bar?.height ? bar.top : Infinity);
+
+            return Math.round(Math.min(height, end - top));
+          }, one);
+        assert.ok(rows > 40, `${key} can be seen`);
+        seen[key] = [cut(before[key], rows), cut(now[key], rows)];
+      }
+      const side = (index) => Object.fromEntries(Object.entries(seen).map(([key, pair]) => [key, pair[index]]));
+      same(side(0), side(1), 'the other sections still stay, as far as the inserted one leaves them in the frame');
+      await app.pick('Dazu');
+      await overview();
+      await app.shot(`pick-${name}-dazu-after`);
     },
   );
 }

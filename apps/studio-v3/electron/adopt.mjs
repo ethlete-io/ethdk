@@ -111,7 +111,8 @@ async function adoptSectionAlternative(
   { section, round, id, shown: seen, after = false, pageId = START_PAGE_ID },
 ) {
   const files = pageFilesOf(checkedPageIdOf(pageId));
-  await refuseOnFreeStartPage(folder);
+  const { free, split } = (await readPageOf(folder, START_PAGE_ID).catch(() => null)) ?? {};
+  if (free && !(split && pageId === START_PAGE_ID)) throw new Error(FREE_SECTION_REFUSAL);
   const isRound = (candidate) =>
     candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
   const shown = sectionRoundsOn(state, pageId).find(isRound);
@@ -146,17 +147,26 @@ async function adoptSectionAlternative(
         candidate.number > (settledAt[settleKeyOf(section, !after)] ?? 0),
     );
     const asked = askedOf(storedChanges).filter((askedId) => otherOpen || askedId !== section);
-    const pageText = await readFile(pagePath, 'utf8');
+    const pageEditOf = async () => {
+      const pageText = await readFile(pagePath, 'utf8');
+      if (split) {
+        const { pickedSectionOf } = await import('./split-edit.mjs');
+        const roundDir = `${files.dir}/${after ? 'new-after-' : ''}${section}-round-${round}`;
+
+        return pickedSectionOf(folder, { pageId, section, roundDir, alternative, after });
+      }
+      const next = after ? pageWithNewSectionOf : pageWithAlternativeOf;
+
+      return { entries: [[pagePath, next(pageText, section, alternative, files.page)]], settled: {} };
+    };
+    const { entries, settled } = await pageEditOf();
+    const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
+    for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
     await writeAllAtomic([
-      [
-        pagePath,
-        shownRound.after
-          ? pageWithNewSectionOf(pageText, section, alternative, files.page)
-          : pageWithAlternativeOf(pageText, section, alternative, files.page),
-      ],
+      ...entries,
       [
         changesPath,
-        `${JSON.stringify({ settledAt: { ...settledAt, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
+        `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
       ],
     ]);
 

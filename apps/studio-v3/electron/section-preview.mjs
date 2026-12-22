@@ -44,7 +44,7 @@ const cssOf = ({ dir, id }) => textOf(join(dir, `${id}.css`));
 const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('{', '&#123;');
 
 /** `html` with a new section, placed as its own Baustein, right after the section `afterId`. */
-const withNewSectionOf = (html, afterId, { id, name }) => {
+export const withNewSectionOf = (html, afterId, { id, name }) => {
   const at = sectionElementOf(html, afterId).sourceSpan.end.offset;
   const tag = `<section studio-element-${id} data-section="${id}" data-name="${escaped(name)}"></section>`;
 
