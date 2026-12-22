@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
 import { sessionStepFor, stepFactsOf } from './agent-session.mjs';
-import { agentOf } from './agent-process.mjs';
+import { agentOf, pageInstructionsOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
@@ -29,7 +29,7 @@ const STEP_REFRESH_MS = 400;
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with one idea per variant instead of the variant files. */
 const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. In this turn write no file. Name a different idea for each variant and answer with only this JSON, no other text:
-{"variants": [{"id": "<variant id>", "name": "<Name>", "recommended": true, "direction": "<the idea>"}]}
+{"variants": [{"id": "<variant id>", "name": "<Name>", "recommended": true, "direction": "<the idea>", "why": "<the idea in one short German sentence>"}]}
 Ids of lowercase letters, digits and dashes, exactly one with "recommended": true.`;
 
 const WORKER_STATE_LABEL = { running: 'zeichnet', repairing: 'prüft', settled: 'fertig', dropped: 'abgebrochen' };
@@ -63,7 +63,7 @@ const jsonOfReply = (text) => {
   return JSON.parse(reply.slice(start, end + 1));
 };
 
-/** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a direction and exactly one recommended. Throws when the reply is no such brief. */
+/** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a direction, its sentence for the canvas and exactly one recommended. Throws when the reply is no such brief. */
 const layoutBriefOf = (text) => {
   const variants = jsonOfReply(text)?.variants;
   if (!Array.isArray(variants) || variants.length < 2 || variants.length > MAX_WORKERS) {
@@ -73,11 +73,12 @@ const layoutBriefOf = (text) => {
     const id = textOf(variant?.id);
     const name = textOf(variant?.name);
     const direction = textOf(variant?.direction);
-    if (!id || !VARIANT_ID.test(id) || !name || !direction) {
-      throw new Error('Jede Variante braucht "id", "name" und "direction"');
+    const why = textOf(variant?.why);
+    if (!id || !VARIANT_ID.test(id) || !name || !direction || !why) {
+      throw new Error('Jede Variante braucht "id", "name", "direction" und "why"');
     }
 
-    return { id, name, direction, recommended: variant.recommended === true };
+    return { id, name, direction, why, recommended: variant.recommended === true };
   });
   if (new Set(brief.map(({ id }) => id)).size !== brief.length)
     throw new Error('Die Varianten-ids sind nicht eindeutig');
@@ -88,9 +89,8 @@ const layoutBriefOf = (text) => {
   return brief;
 };
 
-/** The `<id>.json` text Studio writes for a worker's free page: the name and direction of the brief and its recommendation. */
-const variantMetaTextOf = ({ name, direction }, recommended) =>
-  `${JSON.stringify({ name, why: direction, recommended }, null, 2)}\n`;
+/** The `<id>.json` text Studio writes for a worker's free page: the name and `why` of the brief and its recommendation. */
+const variantMetaTextOf = ({ name, why }, recommended) => `${JSON.stringify({ name, why, recommended }, null, 2)}\n`;
 
 const plannedPartsOf = (text) => {
   const { parts } = storedPartsOf(text);
@@ -164,7 +164,7 @@ ${facts.length ? `What Studio knows of the product (do not read these files agai
 The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
-Write the page as described in „Start page“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), \`${recordsFileOf(dir, 'parts', variant.id)}\` and, when your page repeats over a new data set, \`${recordsFileOf(dir, 'data', variant.id)}\`. The parts file holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
+Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), \`${recordsFileOf(dir, 'parts', variant.id)}\` and, when your page repeats over a new data set, \`${recordsFileOf(dir, 'data', variant.id)}\`. The parts file holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
@@ -222,7 +222,7 @@ const workerPlaceholderOf = (worker) =>
   placeholderOf({
     id: worker.id,
     name: worker.name,
-    why: worker.variant.direction,
+    why: worker.variant.why,
     drawing: [DRAWING_STATE[worker.state], worker.steps.status()].filter(Boolean).join('\n'),
   });
 
@@ -385,7 +385,7 @@ export function layoutFanOutOf({
       settings,
       sessionId: worker.sessionId,
       resume: false,
-      sdkBase,
+      instructions: pageInstructionsOf(sdkBase),
       tools: WORKER_TOOLS,
       addDirs: round.shotDir ? [round.shotDir.dir] : [],
       onChunk: recorder ? (chunk) => recorder.chunk(worker.key, chunk) : undefined,

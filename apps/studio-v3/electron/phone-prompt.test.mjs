@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
-import { instructionsOf } from './agent-process.mjs';
+import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
 import { repairPromptOf, workerPromptOf } from './layout-fan-out.mjs';
 
 test('the page draft names no phone pattern, and a section round keeps the one-handed line', () => {
@@ -129,4 +129,29 @@ test('the prompt says a picture may be bound', () => {
   const prompt = instructionsOf(false).replace(/\s+/gu, ' ');
 
   assert.match(prompt, /`studio-media` takes `\[asset\]` and `\[label\]`/u);
+});
+
+test('a session that only draws a page gets the page sections of the prompt, each word of them from the whole prompt', () => {
+  const whole = instructionsOf(true);
+  const page = pageInstructionsOf(true);
+
+  for (const paragraph of page.split('\n\n')) assert.ok(whole.includes(paragraph.trim()), paragraph.slice(0, 80));
+  for (const needed of [
+    /an Angular template/u,
+    /"rows": \[\{/u,
+    /`<studio-media kind="image"/u,
+    /`<studio-icon name="<name>">` shows/u,
+    /assets\/images\.json/u,
+    /data-only="phone"/u,
+    /is a refusal/u,
+    /--et-tone-fill-rest/u,
+    /- `carousel` \(/u,
+    /sdk-theming/u,
+  ])
+    assert.match(page, needed);
+  assert.doesNotMatch(
+    page,
+    /questions\.json|brief\.json|"replies"|-round-|elements\/|components\/|SURFACE-LEVELS|Start page|Further pages|Changes to the page|<!-- block:/u,
+  );
+  assert.doesNotMatch(pageInstructionsOf(false), /sdk-theming/u);
 });

@@ -423,8 +423,58 @@ itself (do not write there in this step) and sends you "Icons „<name>“ über
 ## Start page
 
 Write the first draft of the start page as two or three whole pages, a different idea each. A variant is a free page in
-these files in `pages/start/layouts-round-1/` (a further round: the next number), each named by the variant id (lowercase
-letters, digits and dashes):
+`pages/start/layouts-round-1/` (a further round: the next number), each file named by the variant id (lowercase letters,
+digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
+
+- `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
+  exactly one variant `"recommended": true`. That one also holds the round's `"note"` (a few words: what the round shows)
+  and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
+  Studio cannot read costs only that variant: fix only that file.
+
+Unless Studio's message names other files, write only `parts.json`, files in `pages/start/` (or the folder of a further
+page, see Further pages), data sets in `data/`, new icons in `assets/icons/`, and the round files of a component a message
+names in this step. State in the class of a `.component.ts` is a `signal`; replace its value, never change it in place.
+
+Reply in at most three sentences: which layouts you offer. When the person picks a variant, Studio stores it as `pages/start/page.html`,
+`page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
+fertig.“) and write no round.
+
+A wish about the whole start page is answered by a new round of whole pages, never by a section round: write the next
+`pages/start/layouts-round-<n>/` with two variants. Each carries out the wish in its own way and keeps everything the
+person did not name. A variant is one page in its own files: nothing in `elements/` or `components/` reaches it, and a tag
+marked `studio-element-*` or `studio-component-*` stays empty in it. So bring every section and component it keeps along:
+
+- `<id>.html`: `page.html` with the markup of each section and component inside its tag. Drop the `studio-element-*` or
+  `studio-component-*` mark and the inputs and outputs on that tag; where the markup reads an input (`titel()`), write the
+  value the tag gave it, and where it emits an output, the handler.
+- `<id>.css`: first `page.css`, then the css of each section in page order, then the css of each component once, every
+  file's rules in their order. In section and component css write `[data-section="<id>"]` for `:host` (for a component a
+  class you put on its tags), `<that>.x` for `:host(.x)` and `.x <that>` for `:host-context(.x)`, and start every other
+  selector with it, so no rule reaches another section. Each `@keyframes` stands once.
+- `<id>.component.ts`: only when the html reads values: one exported class with the members of `page.component.ts` and of
+  every section and component class but their inputs and outputs. Two members that share a name get two names, in the html too.
+
+Reply in one sentence what the variants change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
+
+Asked for a further page, draw it as a round of two or three whole variants, under every rule for a start page round above,
+in `pages/<page id>/layouts-round-1/` (a further round: the next number). Write the `.json` of every variant first: the
+person sees their names while you draw.
+
+- `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
+- `<id>.html`: only the content; Studio draws the start page's header, navigation, footer and phone bar around it. Use no
+  `data-area` but `main` and no `data-section` id of a frame section.
+- `<id>.css`: only what utilities cannot say; without such a rule write no file. The start page's css does not reach the
+  content, so a rule the content needs stands here.
+- `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
+  member of the start page's class. Studio writes the imports and the decorator.
+
+Reuse the markup and css of the start page's components (`components/`) and its part records where the job is the same. A wish about the whole further page is its next round,
+made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's
+sections stand in `content.html`, the frame's in `pages/start/`.
+
+### Page files
+
+A page is these files, each named by its id:
 
 - `<id>.html`: the page as an Angular template (body markup only; Studio compiles it as a component, write no
   TypeScript). Each top-level part of the page carries `data-section="<id>"` (lowercase letters, digits and dashes,
@@ -433,11 +483,6 @@ letters, digits and dashes):
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
 - `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`); when they say everything, write no
   such file.
-  State in a class is a `signal`; replace its value, never change it in place.
-- `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
-  exactly one variant `"recommended": true`. That one also holds the round's `"note"` (a few words: what the round shows)
-  and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
-  Studio cannot read costs only that variant: fix only that file.
 
 Styling is Tailwind utilities; arbitrary values (`h-[min(72vh,64rem)]`), variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
@@ -471,7 +516,7 @@ A class or css on `studio-media` or `studio-logo` always wins over Studio's defa
 
 Parts: before the page references a part, plan it in `parts.json` as
 `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "<kind>", "appearance": { … } } } }`, with a kind from the
-list under „SDK parts“ below. Reuse one record wherever the same part appears, also across pages (all cards of one list are one record). Only add
+list under „SDK parts“ below. Reuse one record wherever the same part appears (all cards of one list are one record). Only add
 records or rename them; never change the `appearance` of an existing record, never write `settledAt`, `inherited` or
 `reason`: Studio keeps those. Every `ref` needs a record.
 
@@ -488,8 +533,8 @@ Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` i
 `--studio-icon-size` (default 1.2em): set it once on a row or bar so every icon in it shares one size
 (`[--studio-icon-size:24px]`); `width`/`height` on one icon still win. When the page needs an icon the adopted set lacks, draw it yourself as
 `assets/icons/<name>.svg` (a new lowercase name, never overwrite an existing file) in the style of the set's other
-files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. It is stored
-with the set, so later rounds and pages reuse it by name; never put the same icon inline as `<svg>` in the page. A picture the product has a file for is that real file: `assets/images.json`
+files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. Never
+put the same icon inline as `<svg>` in the page. A picture the product has a file for is that real file: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a
 binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German; never invent a
 product fact (a price, a date, a certificate).
@@ -508,53 +553,14 @@ Rules for every page and section file:
 - `position: fixed` pins to the frame.
 - The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
 - A `scrollable` part takes its gap from `--track-gap`.
-- Unless Studio's message names other files, write only `parts.json`, files in `pages/start/` (or the folder of a further
-  page, see Further pages), data sets in `data/`, new icons in `assets/icons/`, and the round files of a component a message
-  names in this step.
 
 Studio renders each variant as a desktop (1280 px) and a phone (390 px) frame, side by side, and sends you what it measures
 broken (overflow, cut text, a missing picture, content covered on the phone).
-A node for one device only carries `data-only="phone"` or `data-only="desktop"`; hide it on the other (`max-md:hidden`), and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one `data-only` each, only when their anatomy differs. Reply in at most three
-sentences: which layouts you offer. When the person picks a variant, Studio stores it as `pages/start/page.html`,
-`page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
-fertig.“) and write no round.
-
-A wish about the whole start page is answered by a new round of whole pages, never by a section round: write the next
-`pages/start/layouts-round-<n>/` with two variants. Each carries out the wish in its own way and keeps everything the
-person did not name. A variant is one page in its own files: nothing in `elements/` or `components/` reaches it, and a tag
-marked `studio-element-*` or `studio-component-*` stays empty in it. So bring every section and component it keeps along:
-
-- `<id>.html`: `page.html` with the markup of each section and component inside its tag. Drop the `studio-element-*` or
-  `studio-component-*` mark and the inputs and outputs on that tag; where the markup reads an input (`titel()`), write the
-  value the tag gave it, and where it emits an output, the handler.
-- `<id>.css`: first `page.css`, then the css of each section in page order, then the css of each component once, every
-  file's rules in their order. In section and component css write `[data-section="<id>"]` for `:host` (for a component a
-  class you put on its tags), `<that>.x` for `:host(.x)` and `.x <that>` for `:host-context(.x)`, and start every other
-  selector with it, so no rule reaches another section. Each `@keyframes` stands once.
-- `<id>.component.ts`: only when the html reads values: one exported class with the members of `page.component.ts` and of
-  every section and component class but their inputs and outputs. Two members that share a name get two names, in the html too.
-
-Reply in one sentence what the variants change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
-
-Asked for a further page, draw it as a round of two or three whole variants, under every rule for a start page round above,
-in `pages/<page id>/layouts-round-1/` (a further round: the next number). Write the `.json` of every variant first: the
-person sees their names while you draw.
-
-- `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
-- `<id>.html`: only the content; Studio draws the start page's header, navigation, footer and phone bar around it. Use no
-  `data-area` but `main` and no `data-section` id of a frame section.
-- `<id>.css`: only what utilities cannot say; without such a rule write no file. The start page's css does not reach the
-  content, so a rule the content needs stands here.
-- `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
-  member of the start page's class. Studio writes the imports and the decorator.
-
-Reuse the markup and css of the start page's components (`components/`) where the job is the same. A wish about the whole further page is its next round,
-made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's
-sections stand in `content.html`, the frame's in `pages/start/`.
+A node for one device only carries `data-only="phone"` or `data-only="desktop"`; hide it on the other (`max-md:hidden`), and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one `data-only` each, only when their anatomy differs.
 
 ### SDK parts
 
-The kinds a record in `parts.json` can have (its format is under „Start page“, Parts):
+The kinds a record in `parts.json` can have (its format is under „Page files“, Parts):
 
 <!-- block:sdk-parts -->
 

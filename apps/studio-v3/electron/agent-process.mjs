@@ -6,36 +6,62 @@ import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs
 import { codexAgentOf } from './codex-json.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
 import { PROMPT_BLOCKS } from './prompt-block-registry.mjs';
-import { SDK_PROMPT } from './sdk-rules.mjs';
+import { SDK_PAGE_PROMPT, SDK_PROMPT } from './sdk-rules.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
 
 const UNKNOWN_SESSION = /no conversation found/i;
 
-/** The agent's system prompt: `agent-prompt.md` with every block marker filled, plus the SDK rules when `sdkBase`. */
-export const instructionsOf = (sdkBase) => {
-  const text = readFileSync(PROMPT_PATH, 'utf8');
+const PAGE_SECTIONS = ['### Page files', '### SDK parts'];
+
+const sectionOf = (text, title) => {
+  const start = text.indexOf(`${title}\n`);
+  if (start < 0) throw new Error(`agent-prompt.md has no section "${title}"`);
+  const next = text.slice(start + title.length).search(/^#{1,3} /mu);
+
+  return next < 0 ? text.slice(start) : text.slice(start, start + title.length + next);
+};
+
+const filledOf = (text) => {
   const blocks = Object.fromEntries(
     Object.entries(PROMPT_BLOCKS).filter(([name]) => text.includes(`<!-- block:${name} -->`)),
   );
 
-  return filledPromptOf(text, blocks) + (sdkBase ? SDK_PROMPT : '');
+  return filledPromptOf(text, blocks);
+};
+
+/** The agent's system prompt: `agent-prompt.md` with every block marker filled, plus the SDK rules when `sdkBase`. */
+export const instructionsOf = (sdkBase) => filledOf(readFileSync(PROMPT_PATH, 'utf8')) + (sdkBase ? SDK_PROMPT : '');
+
+/** The system prompt of a session that only draws a page: the sections of `agent-prompt.md` on page files and SDK parts. */
+export const pageInstructionsOf = (sdkBase) => {
+  const text = readFileSync(PROMPT_PATH, 'utf8');
+
+  return filledOf(PAGE_SECTIONS.map((title) => sectionOf(text, title)).join('\n')) + (sdkBase ? SDK_PAGE_PROMPT : '');
 };
 
 /** Starts the chat agent of the chosen CLI; both runners emit the same chat events. */
-export function agentOf({ settings, sessionId, resume, sdkBase = false, onSession = () => undefined, ...rest }) {
+export function agentOf({
+  settings,
+  sessionId,
+  resume,
+  sdkBase = false,
+  instructions = instructionsOf(sdkBase),
+  onSession = () => undefined,
+  ...rest
+}) {
   if (settings.cli === 'codex') {
     return codexAgentOf({
       ...rest,
       settings,
       threadId: resume ? sessionId : null,
-      instructions: instructionsOf(sdkBase),
+      instructions,
       onThread: onSession,
     });
   }
 
-  return claudeAgentOf({ ...rest, settings, sessionId, resume, sdkBase });
+  return claudeAgentOf({ ...rest, settings, sessionId, resume, instructions });
 }
 
 function claudeAgentOf({
@@ -45,7 +71,7 @@ function claudeAgentOf({
   sessionId,
   resume,
   settings,
-  sdkBase,
+  instructions,
   tools = 'Read,Glob,Grep,Write,Edit',
   addDirs = [],
 }) {
@@ -69,7 +95,7 @@ function claudeAgentOf({
     tools,
     '--strict-mcp-config',
     '--append-system-prompt',
-    instructionsOf(sdkBase),
+    instructions,
     resume ? '--resume' : '--session-id',
     sessionId,
     ...addDirs.flatMap((dir) => ['--add-dir', dir]),

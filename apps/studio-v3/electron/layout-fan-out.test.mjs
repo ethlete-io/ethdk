@@ -19,17 +19,20 @@ const BRIEF = {
       id: 'kopfleiste',
       name: 'Abendkino',
       direction: 'Für Paare am Abend, ruhig und dunkel; zählt: schnell etwas finden.',
+      why: 'Ein ruhiger Abend zu zweit.',
     },
     {
       id: 'pille',
       name: 'Familiensofa',
       recommended: true,
       direction: 'Für Familien am Wochenende, warm und verspielt; zählt: was die Kinder sehen dürfen.',
+      why: 'Ein Sofa für die ganze Familie.',
     },
     {
       id: 'seitenleiste',
       name: 'Sammlerregal',
       direction: 'Für Filmfans, die stöbern, sachlich wie ein Archiv; zählt: Tiefe statt Neuheit.',
+      why: 'Ein Regal zum Stöbern.',
     },
   ],
 };
@@ -413,7 +416,7 @@ test(
       assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(ids));
       assert.deepEqual(files.pille, {
         name: 'Familiensofa',
-        why: BRIEF.variants[1].direction,
+        why: BRIEF.variants[1].why,
         recommended: true,
       });
       assert.deepEqual(

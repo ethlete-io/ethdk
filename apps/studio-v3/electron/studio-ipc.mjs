@@ -29,7 +29,7 @@ import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
-import { instructionsOf } from './agent-process.mjs';
+import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { askedPageOf, openedFoundationOf, roundStartsOf } from './round-starts.mjs';
@@ -481,7 +481,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   }
   void recorder?.meta({
     settings: readAgentSettingsSync(agentSettingsPath),
-    prompts: { agent: instructionsOf(false), sdk: instructionsOf(true) },
+    prompts: {
+      agent: instructionsOf(false),
+      sdk: instructionsOf(true),
+      page: pageInstructionsOf(false),
+      sdkPage: pageInstructionsOf(true),
+    },
   });
 
   if (!run.project) {

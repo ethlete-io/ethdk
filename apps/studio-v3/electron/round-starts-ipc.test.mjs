@@ -11,8 +11,19 @@ import { registerStudioIpc } from './studio-ipc.mjs';
 
 const BRIEF = {
   variants: [
-    { id: 'ruhig', name: 'Ruhiger Abend', direction: 'Für Paare am Abend; zählt: schnell etwas finden.' },
-    { id: 'laut', name: 'Buntes Sofa', recommended: true, direction: 'Für Familien; zählt: was Kinder sehen.' },
+    {
+      id: 'ruhig',
+      name: 'Ruhiger Abend',
+      direction: 'Für Paare am Abend; zählt: schnell etwas finden.',
+      why: 'Ein ruhiger Abend.',
+    },
+    {
+      id: 'laut',
+      name: 'Buntes Sofa',
+      recommended: true,
+      direction: 'Für Familien; zählt: was Kinder sehen.',
+      why: 'Ein Sofa für alle.',
+    },
   ],
 };
 

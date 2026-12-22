@@ -9,13 +9,19 @@ const SURFACE_LEVEL_MIN_DELTA_E = 5;
 const TEXT_RATIO = 4.5;
 const MARK_RATIO = 3;
 
+const THEMING_LINE =
+  "- sdk-theming: read colours from the SDK theme variables (`--et-surface-*`, `--et-tone-*`), never from `--studio-placeholder-*` once a palette is adopted. An `--et-surface-*` or `--et-tone-*` variable holds a full colour: read it as `var(--et-surface-text)`, never inside `rgb(var(...))` or `hsl(var(...))`. The rule holds in a component's `styles` and `style` attributes too.";
+
+/** The line appended to the prompt of a session that only draws a page when the product's base is the SDK. */
+export const SDK_PAGE_PROMPT = `\n${THEMING_LINE}\n`;
+
 /** The lines appended to the agent prompt when the product's base is the SDK. */
 export const SDK_PROMPT = `
 ## SDK base rules
 
 This product inherits from the SDK. Studio checks these rules after every step of yours; fix a finding it sends you without a word about it.
 
-- sdk-theming: read colours from the SDK theme variables (\`--et-surface-*\`, \`--et-tone-*\`), never from \`--studio-placeholder-*\` once a palette is adopted. An \`--et-surface-*\` or \`--et-tone-*\` variable holds a full colour: read it as \`var(--et-surface-text)\`, never inside \`rgb(var(...))\` or \`hsl(var(...))\`. The rule holds in a component's \`styles\` and \`style\` attributes too.
+${THEMING_LINE}
 - SURFACE-LEVELS: two surface levels that stack (elevation n and n + 1 of one type) differ in background by a CIEDE2000 distance of at least 5, so a card on the page background stays visible.
 - SURFACE-NAMES: a surface theme is named \`<type>\` at elevation 0, \`<type>-elevated\` at +1, \`<type>-elevated-<n>\` above, \`<type>-sunken\` below 0.
 - CONTRAST: text and muted text read at 4.5:1 on every surface background, subtle text at 3:1.

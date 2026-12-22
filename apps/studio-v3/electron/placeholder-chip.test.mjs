@@ -18,9 +18,25 @@ const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 
 const BRIEF = {
   variants: [
-    { id: 'kopfleiste', name: 'Abendkino', direction: 'Für Paare am Abend, ruhig und dunkel.' },
-    { id: 'pille', name: 'Familiensofa', recommended: true, direction: 'Für Familien am Wochenende, warm.' },
-    { id: 'seitenleiste', name: 'Sammlerregal', direction: 'Für Filmfans, die stöbern, sachlich.' },
+    {
+      id: 'kopfleiste',
+      name: 'Abendkino',
+      direction: 'Für Paare am Abend, ruhig und dunkel.',
+      why: 'Ein ruhiger Abend.',
+    },
+    {
+      id: 'pille',
+      name: 'Familiensofa',
+      recommended: true,
+      direction: 'Für Familien am Wochenende, warm.',
+      why: 'Ein Sofa für alle.',
+    },
+    {
+      id: 'seitenleiste',
+      name: 'Sammlerregal',
+      direction: 'Für Filmfans, die stöbern, sachlich.',
+      why: 'Ein Regal zum Stöbern.',
+    },
   ],
 };
 

@@ -7,12 +7,13 @@ const source = fileURLToPath(new URL('./b1958-test-5/', import.meta.url));
 
 const BRIEF = {
   variants: [
-    { id: 'platz', name: 'Auf dem Platz', direction: 'Für Mitglieder, die schnell das nächste Training suchen.' },
+    { id: 'platz', name: 'Auf dem Platz', direction: 'Für Mitglieder, die schnell das nächste Training suchen.', why: 'Das nächste Training zuerst.' },
     {
       id: 'heim',
       name: 'Vereinsheim',
       recommended: true,
       direction: 'Für Familien, die den Verein kennenlernen wollen.',
+      why: 'Der Verein stellt sich vor.',
     },
   ],
 };
