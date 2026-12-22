@@ -5,28 +5,18 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-const source = readFileSync(new URL('../src/app/free-section.component.ts', import.meta.url), 'utf8');
+const canvasCss = readFileSync(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
 const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
 
-const iconClassOf = () => {
-  const span = /@case \('icon'\) \{\s*<span([^>]*)>/u.exec(source)?.[1] ?? '';
-
-  return /\sclass="([^"]+)"/u.exec(span)?.[1] ?? '';
-};
-
 const sizesOf = async (rowCss) => {
-  const classes = iconClassOf();
-  const tailwind = await compile('@import "tailwindcss/utilities.css";', {
-    base: fileURLToPath(new URL('.', import.meta.url)),
-    onDependency: () => undefined,
-  });
+  const iconRule = /studio-icon \{[^}]*\}/u.exec(canvasCss)?.[0] ?? '';
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(
-      `<style>${tailwind.build(classes.split(/\s+/u))} body { font-size: 20px } ${rowCss}</style>` +
-        `<nav class="reihe"><span id="in-row" class="${classes}"></span></nav>` +
-        `<p><span id="alone" class="${classes}"></span></p>`,
+      `<style>body { font-size: 20px } ${iconRule} ${rowCss}</style>` +
+        '<nav class="reihe"><studio-icon id="in-row"></studio-icon></nav>' +
+        '<p><studio-icon id="alone"></studio-icon></p>',
     );
 
     return await page.evaluate(() =>

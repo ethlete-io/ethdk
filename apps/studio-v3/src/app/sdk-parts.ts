@@ -29,8 +29,8 @@ export type {
 
 /**
  * One family per SDK component a `studio-part` renders as, one file each under `sdk-parts/`. Input values and
- * defaults are read from the SDK components into `sdk-parts/inputs.generated.ts`, and the host branches of
- * `free-section.component.ts` are written from these rows, both by `node apps/studio-v3/electron/sdk-part-hosts.mjs`.
+ * defaults are read from the SDK components into `sdk-parts/inputs.generated.ts` by
+ * `node apps/studio-v3/electron/sdk-part-hosts.mjs`.
  */
 export const SDK_PART_FAMILIES = {
   button: BUTTON_PART,

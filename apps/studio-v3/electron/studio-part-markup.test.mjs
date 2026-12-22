@@ -7,9 +7,8 @@ import { parseTemplate } from '@angular/compiler';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { designClassOf, designSourceOf, templateImportsOf } from './design-component.mjs';
-import { headlessRoleErrorsOf, freeTreeOf, partChildErrorsOf } from '../src/app/free-section.ts';
-import { headlessOf } from '../src/app/sdk-parts.ts';
-import { headlessHostOf, sdkPartHostsOf, sdkPartRolesOf } from './sdk-part-hosts.mjs';
+import { partChildErrorsOf } from '../src/app/free-section.ts';
+import { freePageTreeOf } from './page.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts, partKindsOf } from './studio-part-markup.mjs';
 
@@ -110,7 +109,7 @@ test('a trigger part without a link or with studio markup inside stays as writte
     assert.deepEqual(expand(markup, parts), { html: markup, expanded: 0, studioImports: [] }, markup);
   }
   assert.match(
-    partChildErrorsOf(freeTreeOf('<studio-part ref="m">Mehr</studio-part>'), (ref) => parts[ref]?.kind).join('\n'),
+    partChildErrorsOf(freePageTreeOf('<studio-part ref="m">Mehr</studio-part>'), (ref) => parts[ref]?.kind).join('\n'),
     /Teil "m": menu öffnet seine Links, braucht also mindestens einen Link/u,
   );
 });
@@ -165,7 +164,24 @@ test('a wrapped part wraps each non-blank child in its item, labelled by aria-la
   );
 });
 
-test('two writers, one row set: each expanded family carries its row host and needs the same SDK imports as its runtime branch', () => {
+const SDK_IMPORTS_OF_KIND = {
+  button: ['BUTTON_IMPORTS'],
+  card: ['CARD_IMPORTS'],
+  scrollable: ['SCROLLABLE_DRAG_IMPORTS', 'SCROLLABLE_IMPORTS', 'SCROLLABLE_NAVIGATION_IMPORTS'],
+  carousel: ['CAROUSEL_IMPORTS'],
+  tabs: ['TAB_IMPORTS'],
+  accordion: ['ACCORDION_IMPORTS'],
+  chip: ['CHIP_IMPORTS'],
+  badge: ['BADGE_IMPORTS'],
+  avatar: ['AVATAR_IMPORTS'],
+  divider: ['DIVIDER_IMPORTS'],
+  breadcrumb: ['BREADCRUMB_IMPORTS'],
+  pagination: ['PAGINATION_IMPORTS'],
+  menu: ['BUTTON_IMPORTS', 'MENU_IMPORTS', 'SCHEDULER_EDIT_SURFACE_IMPORTS'],
+  'navigation-sheet': ['BUTTON_IMPORTS', 'OVERLAY_CONTENT_IMPORTS', 'SCHEDULER_EDIT_SURFACE_IMPORTS'],
+};
+
+test('each expanded family carries its row host and needs the SDK imports of its kind', () => {
   const handled = Object.entries(SDK_PARTS).filter(([, row]) => row.shape !== 'trigger');
   assert.ok(handled.length >= 10);
   for (const [kind, row] of handled) {
@@ -174,14 +190,12 @@ test('two writers, one row set: each expanded family carries its row host and ne
     }).html;
     assert.ok(markup.startsWith(`<${row.host} `), `${kind}: ${markup}`);
     const expanded = templateImportsOf(markup, 'page.html');
-    const defaultRow = Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'headless'));
-    const runtime = templateImportsOf(sdkPartHostsOf({ [kind]: defaultRow }), 'runtime.html');
-    assert.deepEqual(expanded.imports, runtime.imports, kind);
+    assert.deepEqual(expanded.imports, SDK_IMPORTS_OF_KIND[kind], kind);
     assert.deepEqual(expanded.unknownElements, [], kind);
   }
 });
 
-test('two writers, one row set: each trigger family carries its row anatomy and needs the same SDK imports as its runtime branch, no runtime helper left', () => {
+test('each trigger family carries its row anatomy and needs the SDK imports of its kind, no runtime helper left', () => {
   const triggers = Object.entries(SDK_PARTS).filter(([, row]) => row.shape === 'trigger');
   assert.ok(triggers.length >= 2);
   for (const [kind, row] of triggers) {
@@ -195,14 +209,17 @@ test('two writers, one row set: each trigger family carries its row anatomy and 
     assert.doesNotMatch(markup, /\b[A-Z][A-Z_]+\(/u, kind);
     for (const name of row.trigger.panel) assert.ok(markup.includes(`<${name}>`), `${kind}: ${name}`);
     const expanded = templateImportsOf(markup, 'page.html');
-    const runtime = templateImportsOf(sdkPartHostsOf({ [kind]: row }), 'runtime.html');
-    assert.deepEqual(expanded.imports, runtime.imports, kind);
+    assert.deepEqual(expanded.imports, SDK_IMPORTS_OF_KIND[kind], kind);
     assert.deepEqual(expanded.unknownElements, [], kind);
     assert.ok(studioImports.includes('StudioPartPipe'), kind);
   }
 });
 
-test('two writers, one row set: a headless part with every role needs the same SDK imports as its runtime headless branch', () => {
+const SDK_IMPORTS_OF_HEADLESS_KIND = {
+  carousel: ['CAROUSEL_IMPORTS', 'SCROLLABLE_DRAG_IMPORTS', 'SCROLLABLE_IMPORTS', 'SCROLLABLE_NAVIGATION_IMPORTS'],
+};
+
+test('a headless part with every role needs the SDK imports of its headless kind', () => {
   const headlessRows = Object.entries(SDK_PARTS).filter(([, row]) => row.headless);
   assert.ok(headlessRows.length >= 1);
   for (const [kind, row] of headlessRows) {
@@ -216,8 +233,7 @@ test('two writers, one row set: a headless part with every role needs the same S
     assert.ok(markup.startsWith(`<${row.headless.host.tag} ${row.headless.host.directive} `), `${kind}: ${markup}`);
     assert.doesNotMatch(markup, /studio-role/u, kind);
     const expanded = templateImportsOf(markup, 'page.html');
-    const runtime = templateImportsOf(headlessHostOf(kind, row) + sdkPartRolesOf({ [kind]: row }), 'runtime.html');
-    assert.deepEqual(expanded.imports, runtime.imports, kind);
+    assert.deepEqual(expanded.imports, SDK_IMPORTS_OF_HEADLESS_KIND[kind], kind);
     assert.ok(
       row.headless.imports.every((name) => expanded.imports.includes(name)),
       kind,
@@ -238,24 +254,15 @@ test('a headless part becomes its host directive; each studio-role element its r
   );
 });
 
-test('a headless part whose roles break its row stays as written, and its role errors name the same fault', () => {
+test('a headless part whose roles break its row stays as written', () => {
   const parts = { h: { kind: 'carousel', tier: 'headless' } };
-  const partOf = (ref) =>
-    parts[ref] ? { kind: parts[ref].kind, headless: headlessOf(parts[ref].kind, parts[ref].tier) } : undefined;
-  for (const [markup, fault] of [
-    ['<studio-part ref="h"><div studio-role="spur">x</div></studio-part>', /studio-role "spur" gibt es nicht/u],
-    [
-      '<studio-part ref="h"><p><div studio-role="track">x</div></p></studio-part>',
-      /studio-role "track" steht direkt im <studio-part>/u,
-    ],
-    [
-      '<studio-part ref="h"><div studio-role="next">x</div></studio-part>',
-      /studio-role "track" steht genau einmal im Teil, nicht 0/u,
-    ],
-    ['<studio-part ref="h"><div studio-role="track">a</div><div studio-role="track">b</div></studio-part>', /nicht 2/u],
+  for (const markup of [
+    '<studio-part ref="h"><div studio-role="spur">x</div></studio-part>',
+    '<studio-part ref="h"><p><div studio-role="track">x</div></p></studio-part>',
+    '<studio-part ref="h"><div studio-role="next">x</div></studio-part>',
+    '<studio-part ref="h"><div studio-role="track">a</div><div studio-role="track">b</div></studio-part>',
   ]) {
     assert.deepEqual(expand(markup, parts), { html: markup, expanded: 0, studioImports: [] }, markup);
-    assert.match(headlessRoleErrorsOf(freeTreeOf(markup), partOf).join('\n'), fault, markup);
   }
 });
 

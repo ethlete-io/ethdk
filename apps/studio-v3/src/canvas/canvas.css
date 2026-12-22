@@ -29,13 +29,9 @@ body {
   font-size: 1.6rem;
 }
 
-[data-frame-box] et-free-section {
-  container-type: normal;
-}
-
 /* The round render's hit test sees the page's paint order, not the canvas' pointer settings. */
-html[data-round-hit-test] [data-frame-box] :is(et-free-section, [data-design-host]),
-html[data-round-hit-test] [data-frame-box] :is(et-free-section, [data-design-host]) * {
+html[data-round-hit-test] [data-frame-box] [data-design-host],
+html[data-round-hit-test] [data-frame-box] [data-design-host] * {
   pointer-events: auto !important;
 }
 

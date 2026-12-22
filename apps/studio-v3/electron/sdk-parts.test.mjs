@@ -12,15 +12,8 @@ import { SDK_PART_INPUTS_FILE, sdkPartInputsOf } from './sdk-part-inputs.mjs';
 import { APPEARANCES, APPEARANCE_VARS, appearanceOf, partRecordsOf } from './parts.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
-import {
-  COMPONENT_FILE,
-  IMPORTS_FILE,
-  generatedOf,
-  sdkPartDocsOf,
-  sdkPartHostsOf,
-  sdkPartImportsOf,
-  sdkPartRolesOf,
-} from './sdk-part-hosts.mjs';
+import { generatedOf, sdkPartDocsOf } from './sdk-part-hosts.mjs';
+import { expandStudioParts } from './studio-part-markup.mjs';
 import { SDK_PART_DOCS_FILE, sdkPartsPromptOf } from './sdk-parts-prompt.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
@@ -39,6 +32,56 @@ const PILL = {
 const readFileSyncOf = (name) => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8');
 
 const withEntry = (text, end, kind, value) => text.replace(end, `  ${kind}: ${JSON.stringify(value)},\n${end}`);
+
+const childrenOfPart = (row, tier) => {
+  if (tier) return Object.keys(row.headless.roles).map((name) => `<div studio-role="${name}">Eins</div>`);
+  if (row.shape === 'trigger') return ['Mehr<a href="/a">A</a>'];
+
+  return ['<span>Eins</span>'];
+};
+
+const expandedPartsOf = (kind, row) => {
+  SDK_PARTS[kind] = row;
+  try {
+    return [undefined, ...(row.headless ? ['headless'] : [])].map((tier) => {
+      const source = `<studio-part ref="x">${childrenOfPart(row, tier).join('')}</studio-part>`;
+      const result = expandStudioParts(source, 'page.html', () => ({ kind, tier }));
+      assert.equal(result.expanded, 1, source);
+
+      return result;
+    });
+  } finally {
+    delete SDK_PARTS[kind];
+  }
+};
+
+const partComponentOf = (kind, row) => {
+  const parts = expandedPartsOf(kind, row);
+  const sdk = [...new Set([row.imports, row.headless?.imports ?? []].flat())];
+  const studio = [
+    ['SheetTriggerDirective', './app/sheet-trigger.directive'],
+    ['StudioFrameBoxPipe', './canvas/studio-design'],
+  ].filter(([name]) => parts.some((part) => part.studioImports.includes(name)));
+
+  return [
+    `import { Component, Pipe, PipeTransform } from '@angular/core';`,
+    `import { ${sdk.join(', ')} } from '@ethlete/components';`,
+    `import { FreePart } from './app/free-part';`,
+    ...studio.map(([name, from]) => `import { ${name} } from '${from}';`),
+    `@Pipe({ name: 'studioPart' })`,
+    `class TestPartPipe implements PipeTransform {`,
+    `  public transform(ref: string): Extract<FreePart, { kind: '${kind}' }> {`,
+    `    throw new Error(ref);`,
+    `  }`,
+    `}`,
+    `@Component({`,
+    `  selector: 'studio-test-part',`,
+    `  imports: [${[...sdk, ...studio.map(([name]) => name), 'TestPartPipe'].join(', ')}],`,
+    `  template: ${JSON.stringify(parts.map((part) => part.html).join(''))},`,
+    `})`,
+    `export class TestPartComponent {}`,
+  ].join('\n');
+};
 
 const compiles = async (kind, row) => {
   const cache = join(workspace, 'node_modules/.cache');
@@ -59,10 +102,7 @@ const compiles = async (kind, row) => {
     );
     const inputsFile = join(dir, 'src/app/sdk-parts/inputs.generated.ts');
     await writeFile(inputsFile, withEntry(await readFile(inputsFile, 'utf8'), '} as const;', kind, row.inputs));
-    const rows = { ...SDK_PARTS, [kind]: row };
-    const generated = await generatedOf(rows, await readFile(COMPONENT_FILE, 'utf8'));
-    await writeFile(join(dir, 'src/app/free-section.component.ts'), generated.component);
-    await writeFile(join(dir, 'src/app/sdk-part-imports.ts'), generated.imports);
+    await writeFile(join(dir, 'src/test-part.component.ts'), partComponentOf(kind, row));
     await writeFile(
       join(dir, 'tsconfig.json'),
       JSON.stringify({
@@ -84,11 +124,9 @@ const compiles = async (kind, row) => {
   }
 };
 
-test('the generated host branches, imports and SDK inputs match the registry', async () => {
+test('the generated SDK inputs match the registry', async () => {
   const generated = await generatedOf();
   const hint = 'node apps/studio-v3/electron/sdk-part-hosts.mjs';
-  assert.equal(await readFile(COMPONENT_FILE, 'utf8'), generated.component, hint);
-  assert.equal(await readFile(IMPORTS_FILE, 'utf8'), generated.imports, hint);
   assert.equal(await readFile(SDK_PART_INPUTS_FILE, 'utf8'), generated.inputs, hint);
 });
 
@@ -187,28 +225,6 @@ test('part validation reads the registry: every row is a kind with its inputs an
   assert.deepEqual(appearanceOf('carousel', { itemSize: 'auto' }), { itemSize: 'auto' });
 });
 
-test('a new family is one registry row: one more branch, one more import, nothing else', () => {
-  const before = sdkPartHostsOf(SDK_PARTS);
-  const after = sdkPartHostsOf({ ...SDK_PARTS, pill: PILL });
-  const branch = after.slice(before.length - 1, -1);
-  assert.equal(after, `${before.slice(0, -1)}${branch}}`);
-  assert.match(
-    branch,
-    /^@case \('pill'\) \{<et-badge \[attr\.data-part-id\]="part\.id" \[attr\.data-only\]="node\.only \?\? null" \[variant\]="part\.inputs\.variant"/u,
-  );
-  assert.match(
-    branch,
-    /etPart>\n<ng-container \*ngTemplateOutlet="nodesTpl; context: \{ \$implicit: node\.children, injector: inj \}; injector: inj" \/>\n<\/et-badge>\}$/u,
-  );
-  assert.match(
-    sdkPartImportsOf({
-      ...SDK_PARTS,
-      key: { ...PILL, component: 'KbdComponent', host: 'et-kbd', imports: 'KBD_IMPORTS', inputs: {} },
-    }),
-    /BUTTON_IMPORTS, .*KBD_IMPORTS/u,
-  );
-});
-
 test(
   'a test-only row compiles against the real SDK component; a value the component does not take fails',
   { timeout: 180_000 },
@@ -225,21 +241,6 @@ test(
 );
 
 const SLIDER = { ...SDK_PARTS.carousel, component: 'CarouselComponent' };
-
-test('a test-only row with a headless block adds one host branch and one role case per anywhere role', () => {
-  const before = sdkPartHostsOf(SDK_PARTS);
-  const after = sdkPartHostsOf({ ...SDK_PARTS, slider: SLIDER });
-  const branch = after.slice(before.length - 1, -1);
-  assert.equal(branch.match(/@if \(part\.tier === 'headless'\)/gu)?.length, 1);
-  assert.match(branch, /<div etCarousel [^>]*data-part-tier="headless" etPart #partHost="etPart">/u);
-  assert.match(branch, /@case \('slider\.track'\) \{<et-scrollable \[itemSize\]="part\.inputs\.itemSize"/u);
-  assert.match(branch, /<div etCarouselItem>/u);
-  assert.match(branch, /\} @else \{<et-carousel /u);
-  const roles = sdkPartRolesOf({ ...SDK_PARTS, slider: SLIDER });
-  assert.deepEqual(roles.match(/@case \('slider\.[a-z]+'\)/gu), ["@case ('slider.previous')", "@case ('slider.next')"]);
-  assert.equal(sdkPartRolesOf({ button: SDK_PARTS.button }), '@switch (node.roleKey) {}');
-  assert.match(sdkPartImportsOf(SDK_PARTS), /SCROLLABLE_DRAG_IMPORTS, SCROLLABLE_IMPORTS/u);
-});
 
 test('a part record takes "tier": "headless" only for a kind whose row has a headless block', () => {
   const [record] = partRecordsOf(
@@ -270,26 +271,7 @@ test(
   },
 );
 
-test('a trigger family is an SDK button that opens its links in the SDK menu or sheet, and the prompt says so', () => {
-  const hosts = sdkPartHostsOf(SDK_PARTS);
-  const branchOf = (kind) => hosts.slice(hosts.indexOf(`@case ('${kind}')`)).split('\n}\n@case')[0];
-  const menu = branchOf('menu');
-  assert.match(
-    menu,
-    /^@case \('menu'\) \{<div etMenu [^>]*etPart>\n@let split = TRIGGER_CHILDREN_OF\(node\.children\);/u,
-  );
-  assert.match(menu, /<button etMenuTrigger et-button type="button" tabindex="-1">[^\n]*split\.label/u);
-  assert.match(
-    menu,
-    /<ng-template etMenuSurface><et-menu>@for \(link of split\.links; track \$index\) \{<a et-menu-item \[attr\.href\]="LINK_HREF_OF\(link\)" \(click\)="\$event\.preventDefault\(\)">/u,
-  );
-  const sheet = branchOf('navigation-sheet');
-  assert.match(sheet, /<button \[etSheetTrigger\]="surface" et-button type="button"/u);
-  assert.match(
-    sheet,
-    /<ng-template #surface><et-overlay-main><et-overlay-body><nav [^>]*>@for \(link of split\.links/u,
-  );
-
+test('the prompt says a trigger family opens its links in the SDK menu or sheet', () => {
   const prompt = sdkPartsPromptOf();
   assert.match(prompt, /In `menu` and `navigation-sheet` every link `<a href>`/u);
   assert.match(prompt, /`navigation-sheet` opens a bottom sheet in the phone frame/u);
