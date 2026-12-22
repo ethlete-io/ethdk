@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { freeAssetPathOf, freeAssetPathsOf, cssWithAssetUrlsOf } from '../src/app/free-page.ts';
-import { boardOf } from '../src/app/explorer-tree.ts';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { frameOf, freePageOf, layoutVariantOf, pageIconsOf, pageOf, partRefsOf } from './page.mjs';
@@ -69,16 +68,6 @@ test('every reader of section markup skips a free page instead of crashing on it
   assert.deepEqual(imagesOf([{ id: 'start', name: 'Startseite', page }]), []);
   assert.deepEqual(dataSetsOf([{ id: 'start', name: 'Startseite', page }], {}), []);
   assert.deepEqual(usedByOf(page, 'knopf', {}), []);
-  const part = {
-    id: 'knopf',
-    kind: 'button',
-    appearance: {},
-    inherited: false,
-    planned: [],
-    usedBy: [{ sectionId: 'kopf' }],
-  };
-  const [entry] = boardOf({ parts: [part], partRounds: [], page, base: 'none' });
-  assert.equal(entry.preview, null);
 });
 
 test('asset refs resolve to product paths under assets/, anything else stays out', () => {

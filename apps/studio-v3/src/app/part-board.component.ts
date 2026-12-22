@@ -1,7 +1,6 @@
 import {
   afterRenderEffect,
   Component,
-  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -12,16 +11,14 @@ import {
   viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
-import { NgComponentOutlet } from '@angular/common';
 import { BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementDimensions } from '@ethlete/core';
 import { BoardPlaces, PartSize } from './canvas-layout';
 import { cellColumnsOf, liveColumnsOf, naturalCellWidthOf } from './board-cells';
-import { boardSectionPreviewsOf } from './board-section-preview';
 import { placeholderStyleOf } from './picture-placeholder';
 import { rowCountLabelOf } from './row-count-label';
 import { aspectRatioOf } from './studio-image';
-import { DataRow, injectStudioBridge, PartRecord, ProductDataSet, ProductImage, SiteIcons } from './studio-bridge';
+import { DataRow, injectStudioBridge, ProductDataSet, ProductImage } from './studio-bridge';
 import {
   BoardAppearance,
   BoardEntry,
@@ -115,11 +112,9 @@ const STATE_LABELS: Record<BoardState, string> = {
                           [attr.data-cell-part]="entry.id"
                           [attr.data-cell]="appearance.id + ':' + state"
                           [style]="themeStyle()"
-                          class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text [&>et-free-section]:w-full"
+                          class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
                         >
-                          @if (previews().get(liveKeyOf(entry, { appearance, state })); as preview) {
-                            <ng-container *ngComponentOutlet="preview.site; inputs: preview.inputs" />
-                          } @else if (entry.kind === 'button') {
+                          @if (entry.kind === 'button') {
                             <button
                               [variant]="value(appearance, 'variant')"
                               [size]="value(appearance, 'size')"
@@ -327,7 +322,7 @@ const STATE_LABELS: Record<BoardState, string> = {
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS, NgComponentOutlet],
+  imports: [BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
   host: {
     class: 'block min-h-0 flex-1 text-et-surface-text',
     '[class.overflow-auto]': '!liveSizes()',
@@ -345,9 +340,6 @@ export class PartBoardComponent {
   public themeStyle = input<Record<string, string>>({});
   public headingFont = input<string | null>(null);
   public headingWeight = input<number | null>(null);
-  public parts = input<readonly PartRecord[]>([]);
-  public icons = input<SiteIcons | null>(null);
-  public brand = input('');
   public images = input<readonly ProductImage[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
@@ -373,17 +365,6 @@ export class PartBoardComponent {
   protected readonly SECTION_NODE_VALUE_OF = sectionNodeValueOf;
   protected readonly START_PAGE_ID = START_PAGE_ID;
   protected readonly PRINCIPLE_ID_OF = principleIdOf;
-  private dataRows = computed(() => Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows])));
-  protected previews = computed(() =>
-    boardSectionPreviewsOf(this.entries(), {
-      parts: this.parts(),
-      dataRows: this.dataRows(),
-      icons: this.icons(),
-      brand: this.brand(),
-      headingFont: this.headingFont(),
-      headingWeight: this.headingWeight(),
-    }),
-  );
 
   private cellWidths = signal<Readonly<Record<string, number>>>({});
 
@@ -404,9 +385,9 @@ export class PartBoardComponent {
       if (this.cells().length) this.bridge.forceBoardStates();
     });
     afterRenderEffect(() => {
-      this.previews();
+      this.entries();
       this.themeStyle();
-      this.icons();
+      this.headingFont();
       this.cellWidths.set(this.measuredCellWidths(this.cells()));
     });
     afterRenderEffect({

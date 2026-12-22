@@ -702,8 +702,6 @@ export type BoardAppearance = { id: string; label: string; appearance: Record<st
 
 export type BoardUse = { pageId: string; sectionId: string; section: string; count: number; countLabel: string };
 
-export type BoardPreview = { sectionId: string; html: string; css: string };
-
 export type BoardEntry = {
   id: string;
   name: string;
@@ -712,7 +710,6 @@ export type BoardEntry = {
   pages: { name: string; total: number; sections: BoardUse[] }[];
   tag: PartTag | null;
   reason: string | null;
-  preview: BoardPreview | null;
 };
 
 export const BOARD_STATES = ['default', 'hover', 'focus', 'disabled'] as const;
@@ -732,19 +729,6 @@ export const useLabelOf = ({ pageName, section }: { pageName: string; section: s
   section ? `${pageName} · ${section}` : `Seite ${pageName}`;
 
 const countLabelOf = (count: number) => (count > 1 ? ` ${count}×` : '');
-
-const previewOf = (
-  pages: readonly { id: string; page: StartPage }[],
-  uses: readonly { pageId: string; sectionId: string }[],
-): BoardPreview | null => {
-  for (const { pageId, sectionId } of uses) {
-    const page = pages.find((entry) => entry.id === pageId)?.page;
-    const section = page?.free ? undefined : page?.sections.find((item) => item.id === sectionId);
-    if (section) return { sectionId, html: section.html, css: section.css };
-  }
-
-  return null;
-};
 
 const usesOf = (part: PartRecord, shownPageId: string) =>
   part.usedOn ?? part.usedBy.map((use) => ({ pageId: shownPageId, sectionId: use.sectionId }));
@@ -817,10 +801,6 @@ export const boardOf = ({
         pages: boardPagesOf(listed, uses),
         tag: tagOf(part, base),
         reason: base === 'sdk' && !part.inherited ? (part.reason ?? null) : null,
-        preview: previewOf(listed, [
-          ...uses.filter((use) => use.pageId === shownId),
-          ...uses.filter((use) => use.pageId !== shownId),
-        ]),
       };
     });
 };

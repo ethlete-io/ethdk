@@ -596,9 +596,6 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
               [entries]="boardEntries()"
               [view]="shown.view"
               [selected]="shown.id"
-              [parts]="chat()?.parts ?? []"
-              [icons]="boardIcons()"
-              [brand]="chat()?.adopted?.sample?.brand ?? ''"
               [themeStyle]="boardStyle()"
               [headingFont]="boardHeading().fontFamily"
               [headingWeight]="boardHeading().fontWeight"
@@ -655,9 +652,6 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                 [entries]="boardEntries()"
                 [selected]="board()?.id ?? null"
                 [liveSizes]="liveSizes()"
-                [parts]="current.parts"
-                [icons]="boardIcons()"
-                [brand]="current.adopted?.sample?.brand ?? ''"
                 [themeStyle]="boardStyle()"
                 [headingFont]="boardHeading().fontFamily"
                 [headingWeight]="boardHeading().fontWeight"
@@ -790,11 +784,6 @@ export class StudioShellComponent {
     }).find((candidate) => candidate.id === shown.view);
 
     return group?.items.find((item) => item.id === shown.id)?.name ?? null;
-  });
-  protected boardIcons = computed(() => {
-    const chat = this.chat();
-
-    return chat?.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {}, cardIcons: chat.icons.cardIcons } : null;
   });
   protected boardStyle = computed(() => {
     const chat = this.chat();
