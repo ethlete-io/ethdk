@@ -21,6 +21,7 @@ const PAGES = [
     plain: 'leute',
     created: 'leute',
     placed: 'anfahrt',
+    css: '.breit {\n  grid-column: 1 / -1;\n}',
     tag: '<section studio-element-leute class="breit" data-section="leute" data-name="Leute"></section>',
     files: {
       'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-name="Kopf"></header>
@@ -85,7 +86,7 @@ const teamOf = async (folder) => {
   return state;
 };
 
-for (const { name, files, plain, created, placed, tag } of PAGES) {
+for (const { name, files, plain, created, placed, tag, css } of PAGES) {
   test(`${name}: a replace round of a plain section is shown on its further page and its pick makes the element`, async (t) => {
     const dir = `pages/team/${plain}-round-1`;
     const { folder, read } = await openWith(t, files, [plain]);
@@ -117,6 +118,10 @@ for (const { name, files, plain, created, placed, tag } of PAGES) {
       page: 'team',
       tag: /^<(\w+)/u.exec(tag)[1],
     });
+    if (css) {
+      assert.equal((await read('pages/team/content.css')).replace(/\s+/gu, ' ').trim(), css.replace(/\s+/gu, ' '));
+      assert.ok(!(await read('pages/team/page.css')).includes('#oben'));
+    }
     const content = await read('pages/team/content.html');
     assert.equal(content.split('\n')[0], tag);
     assert.equal(content.split('\n')[1], files['pages/team/content.html'].split('\n')[1]);

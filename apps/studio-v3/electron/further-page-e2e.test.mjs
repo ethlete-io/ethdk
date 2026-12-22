@@ -547,7 +547,16 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
         }
         await pickUnderTeam(section);
       };
-      const pickRound = async (state, id, alternatives) => {
+      const assertDrawn = async (view, id, background) => {
+        for (const device of BOTH) {
+          const shown = await view
+            .frameOf(device)
+            .locator(`[studio-element-${id}]`)
+            .evaluate((section) => getComputedStyle(section).backgroundColor);
+          assert.equal(shown, background, `${id} on ${device} has the look it was drawn with`);
+        }
+      };
+      const pickRound = async (state, id, { alternatives, background }) => {
         const boxes = await waitFor(async () => {
           const drawn = await roundBoxes();
 
@@ -557,11 +566,13 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
         const frameOf = (device) => app.canvas().locator(`[data-frame-box="${prefix}:${device}"]`);
         const drawn = await paint({ [id]: BOTH }, { ...app, frameOf });
         await overview(`${state}-shown`);
+        await assertDrawn({ frameOf }, id, background);
         await app.page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
         await app.page.getByRole('button', { name: 'Übernehmen' }).click();
         await waitFor(async () => !(await roundBoxes()).length, `the round ${state} is closed`, 60_000);
         for (const device of BOTH) await app.frameOf(device).locator(`[studio-element-${id}]`).waitFor();
         await overview(`${state}-picked`);
+        await assertDrawn(app, id, background);
         assertSame(drawn, await paint({ [id]: BOTH }), `the picked ${state} looks like its alternative`);
       };
       const startSections = Object.fromEntries(onStart.map((id) => [id, BOTH]));
@@ -582,7 +593,7 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
           c: { html: '<h2>Komm vorbei</h2><p>Wir zeigen dir alles</p>', replace: true },
         }),
       );
-      await pickRound('replace', first, 3);
+      await pickRound('replace', first, { alternatives: 3, background: 'rgb(190, 225, 200)' });
       assertSame(frameBefore, await paint(frame), 'the frame after the replace');
       assert.match(await read('pages/team/content.html'), new RegExp(` studio-element-${first} `, 'u'));
 
@@ -594,7 +605,7 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
           b: { html: '<h2>Schreib uns</h2><p>Wir antworten am selben Tag</p>', section },
         }),
       );
-      await pickRound('new', 'dazu', 2);
+      await pickRound('new', 'dazu', { alternatives: 2, background: 'rgb(250, 215, 120)' });
       assertSame(frameBefore, await paint(frame), 'the frame after the new section');
       const ids = [...(await read('pages/team/content.html')).matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
       assert.deepEqual(ids, [first, last, 'dazu']);

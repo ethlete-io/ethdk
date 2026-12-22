@@ -156,21 +156,21 @@ const matchableOf = (selector) => {
   return parts.map((part) => part || '*').join('');
 };
 
-/** The body of `html` as it renders: a closed component element holds nothing, a container is no element. */
-const renderedOf = (html) => {
+/** The body of `html` as it renders: a closed component element holds nothing, a container is no element, a bound class counts as set. */
+export const renderedOf = (html) => {
   const { document } = new JSDOM(html.replace(CLOSED_ELEMENT, '<$1$2></$1>')).window;
   for (let box; (box = document.body.querySelector('ng-container, ng-template'));)
     box.replaceWith(...(box.content ?? box).childNodes);
+  for (const element of document.body.querySelectorAll('*'))
+    for (const name of element.getAttributeNames())
+      if (name.startsWith('[class.')) element.classList.add(name.slice(7, -1));
 
   return document;
 };
 
-/** The rules of `css` that an element of `html` can match, at-rules included; a bound class counts as set. */
+/** The rules of `css` that an element of `html` can match, at-rules included. */
 const cssOn = (css, html) => {
   const document = renderedOf(html);
-  for (const element of document.body.querySelectorAll('*'))
-    for (const name of element.getAttributeNames())
-      if (name.startsWith('[class.')) element.classList.add(name.slice(7, -1));
   const bindsClass = /\[(?:class|className|ngClass)\]/iu.test(html);
   const root = postcss.parse(css);
   const canMatch = (selector) => {

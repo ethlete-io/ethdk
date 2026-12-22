@@ -11,6 +11,7 @@ import {
   writeIfUnchanged,
 } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
+import { replacedPageCssOf } from './replaced-css.mjs';
 import { sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
@@ -73,7 +74,7 @@ export const withEmptySectionOf = (html, section, attributes = '') => {
  * queries stay the page's. With `replaced`, a directive on the section provides the alternative under the class
  * it stands for, so a `viewChild` of the page that names that class still finds it.
  */
-const pageSourceOf = ({ names, base, template, styled, read, bausteine, replaced }) => {
+const pageSourceOf = ({ names, base, template, style, read, bausteine, replaced }) => {
   const { className, selector } = designClassOf(names);
   const standIn = `${className}StandIn`;
   const imports = [
@@ -104,7 +105,7 @@ const pageSourceOf = ({ names, base, template, styled, read, bausteine, replaced
     '@Component({',
     `  selector: '${selector}',`,
     `  templateUrl: '${template}',`,
-    ...(styled ? [`  styleUrl: '../page.css',`] : []),
+    ...(style ? [`  styleUrl: '${style}',`] : []),
     `  host: { 'data-free-body': '' },`,
     `  imports: [${imports.join(', ')}],`,
     '})',
@@ -113,7 +114,7 @@ const pageSourceOf = ({ names, base, template, styled, read, bausteine, replaced
   ].join('\n');
 };
 
-/** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) and, for a new section or one that is plain markup, `<id>.page.html`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page. */
+/** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) for a new section or one that is plain markup `<id>.page.html`, for the latter also `<id>.page.css`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page. */
 export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page, round, alternative, kindOf, sets }) {
   const { id, free } = alternative;
   const dir = join(folder, roundDir);
@@ -202,6 +203,13 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
 
   const template = shownHtml === null ? '../page.html' : `./${id}.page.html`;
   if (shownHtml !== null) writeGenerated(join(dir, `${id}.page.html`), shownHtml);
+  const pageCss = existsSync(join(pageDir, 'page.css')) ? textOf(join(pageDir, 'page.css')) : null;
+  if (isPlain && pageCss !== null) {
+    const mark = `studio-element-${created.id}`;
+    const { css, next } = replacedPageCssOf(folder, { pageId, html: pageHtml, section: round.section, mark });
+    const own = css.trim();
+    writeGenerated(join(dir, `${id}.page.css`), own ? pageCss.replace(own, () => next.trim()) : pageCss);
+  }
   const stand = { className, from: `./${id}.component` };
   const importOf = (baustein) => ({
     className: baustein.className,
@@ -213,7 +221,7 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
       names: [...names, 'page'],
       base: { className: designClassOf(freePageNamesOf(product, pageId)).className, from: '../page.component' },
       template,
-      styled: existsSync(join(pageDir, 'page.css')),
+      style: pageCss === null ? null : isPlain ? `./${id}.page.css` : '../page.css',
       read: onPage,
       bausteine: [
         ...(onPage.used ?? []).map((baustein) => (baustein === current ? stand : importOf(baustein))),

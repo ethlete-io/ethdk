@@ -1,0 +1,60 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { declaredClassesOf } from '../design-own-classes.mts';
+import { renderedOf } from './further-page.mjs';
+import { ownFilesOf, START_PAGE_ID } from './page.mjs';
+import { splitCssOf } from './split-css.mjs';
+
+const CLASS_BINDINGS = ['[class]', '[classname]', '[ngclass]'];
+
+const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+
+const canMatch = (element, compound) => {
+  const isAnyClass = CLASS_BINDINGS.some((name) => element.hasAttribute(name));
+  try {
+    return element.matches(isAnyClass ? compound.replace(/\.(?:\\.|[\w-])+/gu, '') || '*' : compound);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The page's `css` once the plain section `section` of `html` is the Baustein with the attribute `mark`: a rule that
+ * only the section or its old markup matched is gone, one that other markup of `html` or of the pages `others` matches
+ * leaves the section out. What places the section stays.
+ */
+export function replacedCssOf({ css, html, section, mark, others = [] }) {
+  const document = renderedOf([html, ...others].join('\n'));
+  const host = document.querySelector(`[data-section="${section}"]`);
+  if (!host) return css;
+  const sheets = splitCssOf(css, {
+    document,
+    ownerOf: (element) => (element !== host && host.contains(element) ? section : null),
+    hostOf: (element) => (element === host ? section : null),
+    canMatch,
+    hostMark: `[${mark}]`,
+  });
+  if (!sheets.has(section)) return css;
+  const kept = sheets.get(null);
+  const known = declaredClassesOf(css);
+  const left = declaredClassesOf(kept);
+  // Tailwind stays off an element only while the page's sheet declares the class (`withoutOwnClasses`).
+  const undeclared = [...host.classList].filter((name) => known.has(name) && !left.has(name));
+  const names = undeclared.map((name) => `.${name.replace(/[^\w-]/gu, '\\$&')}`);
+
+  return `${[kept, names.length ? `:where(${names.join(', ')}) {}` : ''].filter(Boolean).join('\n')}\n`;
+}
+
+/** The own css file of the split page `pageId` as `{ path, css, next }`, `next` for its plain section `section` as the Baustein with the attribute `mark`. A further page draws in the start page's css, so its content counts there. */
+export function replacedPageCssOf(folder, { pageId, html, section, mark }) {
+  const path = ownFilesOf(pageId).css;
+  const css = textOf(join(folder, path));
+  const others =
+    pageId === START_PAGE_ID
+      ? readdirSync(join(folder, 'pages'))
+          .filter((id) => id !== START_PAGE_ID)
+          .map((id) => textOf(join(folder, ownFilesOf(id).html)))
+      : [];
+
+  return { path, css, next: css && replacedCssOf({ css, html, section, mark, others }) };
+}

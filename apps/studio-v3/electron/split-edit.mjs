@@ -5,6 +5,7 @@ import { ELEMENTS_DIR } from './composed-page.mjs';
 import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { ownFilesOf, pageFilesOf, sectionRoundDirOf } from './page.mjs';
+import { replacedPageCssOf } from './replaced-css.mjs';
 import { sectionElementOf } from './section-contract.mjs';
 import { newElementOf, withEmptySectionOf, withNewSectionOf } from './section-preview.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
@@ -42,6 +43,10 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
     after
       ? withNewSectionOf(pageHtml, section, own)
       : withEmptySectionOf(pageHtml, section, ` studio-element-${target.id}`);
+  const pageCss =
+    after || current
+      ? null
+      : replacedPageCssOf(folder, { pageId, html: pageHtml, section, mark: `studio-element-${target.id}` });
   const fromDir = join(folder, roundDir);
   const textOf = (ending) => readFileSync(join(fromDir, `${id}.${ending}`), 'utf8');
   const html = textOf('html');
@@ -78,6 +83,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
         }),
       ],
       [pathOf('html'), html],
+      ...(pageCss && pageCss.next !== pageCss.css ? [[join(folder, pageCss.path), pageCss.next]] : []),
       ...(current ? [] : [[pagePath, nextHtml()]]),
     ],
     settled: after ? { [own.id]: newestRoundOf(join(folder, pageFilesOf(pageId).dir), own.id) } : {},
