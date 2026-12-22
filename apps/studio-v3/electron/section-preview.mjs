@@ -11,9 +11,9 @@ import {
   writeIfUnchanged,
 } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
-import { isBottomBarOf, placeInContentOf } from './further-page.mjs';
+import { contentOffsetOf, isBottomBarOf, placeInContentOf } from './further-page.mjs';
 import { ownFilesOf, START_PAGE_ID } from './page.mjs';
-import { replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
+import { CONTENT_MARK, contentOnlyCssOf, replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
 import { sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
@@ -47,9 +47,9 @@ const cssOf = ({ dir, id }) => textOf(join(dir, `${id}.css`));
 const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('{', '&#123;');
 
 /** `html` with a new section, placed as its own Baustein, right after the section `afterId`, or at `place` (`{ at, isBefore }`, see `placeInContentOf`). */
-export const withNewSectionOf = (html, afterId, { id, name }, place = null) => {
+export const withNewSectionOf = (html, afterId, { id, name }, place = null, attributes = '') => {
   const at = place?.at ?? sectionElementOf(html, afterId).sourceSpan.end.offset;
-  const tag = `<section studio-element-${id} data-section="${id}" data-name="${escaped(name)}"></section>`;
+  const tag = `<section studio-element-${id} data-section="${id}" data-name="${escaped(name)}"${attributes}></section>`;
 
   return `${html.slice(0, at)}${place?.isBefore ? `${tag}\n` : `\n${tag}`}${html.slice(at)}`;
 };
@@ -171,12 +171,14 @@ export function scaffoldSectionPreview({
   const isPlain = !round.after && !current;
   const created = isPlain ? newElementOf(target, { section: round.section, pageId, bausteine }) : null;
   const place = round.after ? framePlaceOf(folder, { pageId, section: round.section }) : null;
+  const isMarked = pageHtml.includes(` ${CONTENT_MARK}`);
   const shownHtml = round.after
     ? withNewSectionOf(
         pageHtml,
         round.section,
         alternative.section,
-        place && { ...place, at: contentAt + place.inTrimmed },
+        place && { ...place, at: contentOffsetOf(pageHtml, contentAt, place.inTrimmed) },
+        isMarked ? ` ${CONTENT_MARK}` : '',
       )
     : isPlain
       ? withEmptySectionOf(pageHtml, round.section, ` studio-element-${created.id}`)
@@ -243,7 +245,8 @@ export function scaffoldSectionPreview({
   const pageCss = existsSync(join(pageDir, 'page.css')) ? textOf(join(pageDir, 'page.css')) : null;
   if (isPlain && pageCss !== null) {
     const mark = `studio-element-${created.id}`;
-    const { css, next } = replacedPageCssOf(folder, { pageId, html: pageHtml, section: round.section, mark });
+    const stored = replacedPageCssOf(folder, { pageId, html: pageHtml, section: round.section, mark });
+    const [css, next] = [stored.css, stored.next].map((text) => (isMarked ? contentOnlyCssOf(text) : text));
     const own = css.trim();
     const shared = pageCss.trimEnd().slice(0, own ? -own.length : undefined);
     const start = shared.trim() && replacedCssOf({ css: shared, html: pageHtml, section: round.section, mark });

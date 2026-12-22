@@ -7,6 +7,14 @@ import { pageFilesOf, START_PAGE_ID } from './page.mjs';
 
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
+const isReplacedPage = (folder, id) => {
+  try {
+    return JSON.parse(textOf(join(folder, pageFilesOf(id).page))).replaced === true;
+  } catch {
+    return false;
+  }
+};
+
 /** The page files `{ html, css, source }` of the further page `id`: its `content.*` in the frame of the start page `start` (`{ html, css }`). Writes nothing. */
 export function generatedPageOf(folder, id, start) {
   const dir = join(folder, pageFilesOf(id).dir);
@@ -21,6 +29,7 @@ export function generatedPageOf(folder, id, start) {
       source: textOf(join(dir, 'content.component.ts')),
     },
     bausteine: bausteineIn(folder, basename(folder)),
+    isReplaced: isReplacedPage(folder, id),
   });
 }
 
@@ -59,6 +68,7 @@ export function writeFramedVariant(folder, { roundDir, id, html, css, start }) {
       start: { ...start, source: fromRound ?? null },
       content,
       bausteine: bausteineIn(folder, basename(folder)),
+      isReplaced: true,
     });
   } catch (error) {
     throw new Error(error.message.replace(/\bcontent\.(html|component\.ts)/gu, `${id}.$1`), { cause: error });

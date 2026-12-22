@@ -14,7 +14,7 @@ import {
 import postcss from 'postcss';
 import { furtherClassOf, memberNamesOf, missingMembersOf } from './further-class.mjs';
 import { renderedOf } from './rendered-markup.mjs';
-import { replacedCssOf } from './replaced-css.mjs';
+import { CONTENT_MARK, contentOnlyCssOf, frameOnlyCssOf, replacedCssOf } from './replaced-css.mjs';
 
 const FRAME_TAGS = new Set(['header', 'footer', 'nav', 'aside']);
 const BLOCK_PARTS = ['children', 'branches', 'groups', 'cases', 'empty', 'placeholder', 'loading', 'error'];
@@ -272,16 +272,18 @@ const matchableOf = (selector) => {
   return parts.map((part) => part || '*').join('');
 };
 
-/** The rules of `css` that an element of `html` can match, at-rules included. */
-const cssOn = (css, html) => {
+/** The rules of `css` that an element of `html` outside marked content can match, at-rules included. `bindings` is the markup whose class bindings count. */
+const cssOn = (css, html, bindings = html) => {
   const document = renderedOf(html);
-  const bindsClass = /\[(?:class|className|ngClass)\]/iu.test(html);
+  const bindsClass = /\[(?:class|className|ngClass)\]/iu.test(bindings);
   const root = postcss.parse(css);
   const canMatch = (selector) => {
     if (ROOT.test(selector.trim()) && !/[\s>]/u.test(selector.trim())) return true;
     if (bindsClass && selector.includes('.')) return true;
     try {
-      return document.querySelector(matchableOf(selector)) !== null;
+      return [...document.querySelectorAll(matchableOf(selector))].some(
+        (element) => !element.closest(`[${CONTENT_MARK}]`),
+      );
     } catch {
       return true;
     }
@@ -296,6 +298,31 @@ const cssOn = (css, html) => {
   root.walkAtRules((rule) => void (rule.nodes?.length === 0 && rule.remove()));
 
   return root.toString().trim();
+};
+
+const markedContentOf = (html) => {
+  const elementsOf = (node) => (node instanceof TmplAstElement ? [node] : childrenOf(node).flatMap(elementsOf));
+
+  return cut(
+    html,
+    nodesOf(html, 'content.html')
+      .flatMap(elementsOf)
+      .map(({ name, startSourceSpan }) => {
+        const at = startSourceSpan.start.offset + 1 + name.length;
+
+        return [at, at, ` ${CONTENT_MARK}`];
+      }),
+  );
+};
+
+/** The offset in the page's `html` of the offset `inTrimmed` of its trimmed content, which starts at `contentAt` and may be marked there. */
+export const contentOffsetOf = (html, contentAt, inTrimmed) => {
+  const mark = ` ${CONTENT_MARK}`;
+  let at = contentAt + inTrimmed;
+  for (let found = html.indexOf(mark, contentAt); found >= 0 && found < at; found = html.indexOf(mark, found + 1))
+    at += mark.length;
+
+  return at;
 };
 
 /** `css` of the start page for `html`, where each Baustein of `bausteine` a pick put in the place of a plain section keeps only its own look. */
@@ -318,8 +345,9 @@ const startCssOf = (css, html, bausteine) => {
  * The page files of a further page: the frame of the start page `start` with `content` in place of its content
  * sections, both `{ html, css, source }`. `without` names frame sections this page leaves out. A binding of the frame to
  * something that is not on this page is left out. `contentAt` is where the content starts in `html`. `source` is the class before Studio writes its head.
+ * With `isReplaced` the css of the start page styles the frame alone and that of the content the content alone.
  */
-export function furtherPageFilesOf({ start, content, without = [], bausteine = [] }) {
+export function furtherPageFilesOf({ start, content, without = [], bausteine = [], isReplaced = false }) {
   const nodes = nodesOf(start.html, 'page.html');
   const range = contentRangeOf(nodes);
   const isLeftOut = (section) => without.includes(staticOf(section, 'data-section'));
@@ -352,12 +380,16 @@ export function furtherPageFilesOf({ start, content, without = [], bausteine = [
   const missing = missingMembersOf(start.source, (name) => goneRefs.includes(name) || goneClasses.includes(name));
   const frame = withoutNames(skeleton, new Set([...goneRefs, ...missing]));
 
-  const html = frame.html.replace(MARK, () => content.html.trim());
+  const own = content.html.trim();
+  const html = frame.html.replace(MARK, () => (isReplaced ? markedContentOf(own) : own));
+  const css = isReplaced
+    ? [frameOnlyCssOf(cssOn(start.css, html, frame.html)), contentOnlyCssOf(content.css)]
+    : [startCssOf(start.css, html, bausteine), content.css.trim()];
 
   return {
     html,
     contentAt: frame.html.indexOf(MARK),
-    css: [startCssOf(start.css, html, bausteine), content.css.trim()].filter(Boolean).join('\n'),
+    css: css.filter(Boolean).join('\n'),
     source: furtherClassOf({ frame: start.source, content: content.source, needed: frame.reads, missing }),
   };
 }

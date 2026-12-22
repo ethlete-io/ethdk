@@ -1,11 +1,53 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import postcss from 'postcss';
 import { declaredClassesOf } from '../design-own-classes.mts';
 import { ownFilesOf, START_PAGE_ID } from './page.mjs';
 import { renderedOf } from './rendered-markup.mjs';
-import { splitCssOf } from './split-css.mjs';
+import { compoundsOf, ROOT_SUBJECT, splitCssOf } from './split-css.mjs';
 
 const CLASS_BINDINGS = ['[class]', '[classname]', '[ngclass]'];
+
+/** The attribute on the outermost elements of a further page's content that the start page's css does not reach. */
+export const CONTENT_MARK = 'data-page-content';
+
+const IN_CONTENT = `:where([${CONTENT_MARK}], [${CONTENT_MARK}] *)`;
+const PSEUDO_ELEMENT = /::|:(?:before|after|first-line|first-letter)(?![\w-])/iu;
+const HOST_SUBJECT = /^:host(?:\([^()]*\))?/iu;
+
+const withSelectorsOf = (css, change) => {
+  const root = postcss.parse(css);
+  root.walkRules((rule) => {
+    if (!/keyframes$/iu.test(rule.parent.name ?? '')) rule.selectors = rule.selectors.map(change);
+  });
+
+  return root.toString().trim();
+};
+
+const withOnSubject = (selector, text) => {
+  const last = compoundsOf(selector).at(-1).text;
+  const pseudo = last.search(PSEUDO_ELEMENT);
+  const at = selector.length - (pseudo < 0 ? 0 : last.length - pseudo);
+
+  return `${selector.slice(0, at)}${text}${selector.slice(at)}`;
+};
+
+const isRoot = (selector) => [ROOT_SUBJECT, HOST_SUBJECT].some((root) => root.test(compoundsOf(selector).at(-1).text));
+
+/** The start page's `css` without its reach into the marked content of a further page. */
+export const frameOnlyCssOf = (css) =>
+  withSelectorsOf(css, (selector) => (isRoot(selector) ? selector : withOnSubject(selector, `:not(${IN_CONTENT})`)));
+
+/** The `css` of a further page's content without its reach into the frame; what it says of the page itself counts for the marked content. */
+export const contentOnlyCssOf = (css) =>
+  withSelectorsOf(css, (selector) =>
+    isRoot(selector)
+      ? compoundsOf(selector)
+          .at(-1)
+          .text.replace(ROOT_SUBJECT, `:where([${CONTENT_MARK}])`)
+          .replace(HOST_SUBJECT, `:where([${CONTENT_MARK}])`)
+      : withOnSubject(selector, IN_CONTENT),
+  );
 
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 

@@ -3,7 +3,7 @@ import postcss from 'postcss';
 const FORWARD_ONLY = /::?(?:before|after|first-line|first-letter)$|::[\w-]+(?:\([^)]*\))?$/iu;
 const ROOT = /^(?::root|html|body)$/iu;
 const ROOTS = String.raw`(?::root|html|body)(?![\w-])`;
-const ROOT_SUBJECT = new RegExp(`^(?:${ROOTS}|:(?:is|where)\\(\\s*${ROOTS}(?:\\s*,\\s*${ROOTS})*\\s*\\))`, 'iu');
+export const ROOT_SUBJECT = new RegExp(`^(?:${ROOTS}|:(?:is|where)\\(\\s*${ROOTS}(?:\\s*,\\s*${ROOTS})*\\s*\\))`, 'iu');
 const KEYFRAMES = /keyframes$/iu;
 const GROUPS = new Set(['media', 'supports', 'container', 'layer', 'scope', 'starting-style']);
 

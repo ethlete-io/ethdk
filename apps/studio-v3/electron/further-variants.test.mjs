@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import { adoptOption } from './adopt.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { frameIdsOf } from './further-page.mjs';
@@ -98,5 +99,40 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     const local = '@for (nurStart of [1]; track nurStart) { <p>{{ nurStart }}</p> }';
     await write(variant('b', `<section data-section="x">${local}</section>`));
     assert.deepEqual((await state()).errors, []);
+  });
+
+  test(`${id}: the css of the start page and of a variant each style their own part of the page`, async (t) => {
+    const { state, read, write, variant } = await productOf(t, id);
+    const html = await read('pages/start/page.html');
+    await write({
+      'pages/start/page.html': `${html}\n<div class="fremd"><h2>Rahmen</h2><a>Link</a></div>`,
+      'pages/start/page.css': `${await read('pages/start/page.css')}
+        * { padding-top: 3px; } a { color: rgb(1, 1, 1); } h2, main > section { margin-top: 41px; } .fremd { h2 { top: 7px; } }`,
+      ...variant('a', '<main><section data-section="x"><h2>Inhalt</h2><a>Link</a></section></main>'),
+      [`${ROUND}/a.css`]:
+        ':root { --eigen: 5px; } a { color: rgb(2, 2, 2); } h2 { left: 9px; } h2::before { content: "x"; }',
+    });
+    assert.deepEqual((await state()).errors, []);
+    const css = await read(`${ROUND}/a.page.css`);
+    const { window } = new JSDOM(`<style>${css}</style>${await read(`${ROUND}/a.page.html`)}`);
+    const look = (selector) => {
+      const { paddingTop, color, marginTop, left } = window.getComputedStyle(window.document.querySelector(selector));
+
+      return [paddingTop, color, marginTop, left];
+    };
+    const [frameLink, frameTitle] = [look('.fremd a'), look('.fremd h2')];
+    assert.deepEqual([frameLink[0], frameLink[1]], ['3px', 'rgb(1, 1, 1)']);
+    assert.deepEqual([frameTitle[2], frameTitle[3]], ['41px', 'auto']);
+    const [ownLink, ownTitle, ownSection] = ['main a', 'main h2', 'main section'].map((one) =>
+      look(one.replace('main', 'main[data-page-content]')),
+    );
+    assert.equal(ownLink[1], 'rgb(2, 2, 2)');
+    assert.notEqual(ownTitle[2], '41px');
+    assert.equal(ownTitle[3], '9px');
+    assert.notEqual(ownSection[2], '41px');
+    assert.notEqual(ownLink[0], '3px');
+    assert.match(css, /h2:not\([^{]*\) \{ top: 7px/u);
+    assert.match(css, /h2:where\([^{]*\)::before/u);
+    assert.match(css, /:where\(\[data-page-content\]\) \{ --eigen: 5px/u);
   });
 }
