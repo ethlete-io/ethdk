@@ -564,7 +564,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     return settled(win)
       .then(() => {
         // Waiting for such a page again would run into the render timeout, which reports nothing.
-        if (notDrawnIn(framesOf(input, { heights: {} }))) return {};
+        if (notDrawnIn(framesOf(input, { heights: {} }))) return {} as Record<string, number>;
         const heights = Object.fromEntries(
           [...win.document.querySelectorAll<HTMLElement>('[data-frame-box] [data-frame-id]')].map((site) => [
             site.dataset['frameId'] ?? '',
