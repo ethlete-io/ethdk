@@ -40,6 +40,9 @@ export type CanvasRound = {
   options: CanvasOption[];
 };
 
+/** The component a frame shows alone, without the page around it. */
+export type FrameComponent = { id: string; name: string };
+
 export type CanvasFrame = {
   id: string;
   selectId: string;
@@ -57,6 +60,7 @@ export type CanvasFrame = {
   parts: PartRecord[] | null;
   kind: RoundKind | null;
   targetId: string | null;
+  component?: FrameComponent;
   marked: string | null;
   variant: boolean;
   inWork: boolean;
@@ -310,6 +314,7 @@ type PairInput = {
   capPhone?: boolean;
   fit?: boolean;
   devicePages?: Partial<Record<FrameDevice, StartPage>>;
+  component?: FrameComponent;
 };
 
 const pairOf = ({
@@ -327,6 +332,7 @@ const pairOf = ({
   capPhone = true,
   fit = false,
   devicePages,
+  component,
 }: PairInput): CanvasFrame[] => {
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
@@ -367,6 +373,7 @@ const pairOf = ({
       device: suffix,
       marked,
       w,
+      ...(component ? { component } : {}),
       ...(round !== null && shown.length === 1 ? { labelW: PAGE_DESKTOP_W } : {}),
     };
   });
@@ -445,11 +452,13 @@ export const pageLayoutOf = ({
   idBase = 'page',
   fit = false,
   devicePages,
+  component,
 }: {
   option: CanvasOption & { page: StartPage };
   idBase?: string;
   fit?: boolean;
   devicePages?: Partial<Record<FrameDevice, StartPage>>;
+  component?: FrameComponent;
   heights?: Readonly<Record<string, number>>;
   zoom?: number;
   label?: string;
@@ -477,6 +486,7 @@ export const pageLayoutOf = ({
       shows: fit ? 'section' : 'page',
       fit,
       devicePages,
+      component,
     }),
   );
 
@@ -658,6 +668,7 @@ export type FramePin = {
   adoptedRound?: number | null;
   partId?: string;
   pageId?: string;
+  componentId?: string;
   sectionId?: string;
   sectionY?: number;
   device?: FrameDevice | null;
@@ -790,6 +801,7 @@ export const pinsOnCanvasOf = (
       (candidate) =>
         candidate.round === pin.round &&
         candidate.optionId === pin.option &&
+        candidate.component?.id === pin.componentId &&
         frameHoldsTarget(candidate, pin) &&
         (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null)) &&
         (candidate.device === null || candidate.round === null || candidate.device === (pin.device ?? 'desktop')),
@@ -1011,7 +1023,7 @@ export const innermostPartOf = (hits: readonly PartHit[], point: { x: number; y:
   );
 };
 
-/** The fields a pin carries about where it sits: the part and section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round. */
+/** The fields a pin carries about where it sits: the part and section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round; on a component shown alone it names that component only. */
 export const pinPlaceOf = ({
   frame,
   partId,
@@ -1025,10 +1037,13 @@ export const pinPlaceOf = ({
     kind?: RoundKind | null;
     targetId?: string | null;
     page?: StartPage | null;
+    component?: FrameComponent;
   };
   partId: string | null;
   sectionId: string | null;
-}) => {
+}): { componentId?: string; partId?: string; sectionId?: string; sectionY?: number; width: number } => {
+  if (frame.component) return { componentId: frame.component.id, width: frame.w };
+
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
   const part = owned ? (owned.kind === 'part' ? owned.targetId : null) : partId;
   const section = owned?.kind === 'section' ? owned.targetId : sectionId;

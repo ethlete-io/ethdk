@@ -1036,6 +1036,7 @@ export class StudioShellComponent {
         label: alone.name,
         idBase: `component-${alone.pickedId}`,
         fit: true,
+        ...(alone.element ? {} : { component: { id: alone.id, name: alone.name } }),
       };
 
       return (zoom: number) => pageLayoutOf({ ...options, zoom });
@@ -1669,8 +1670,9 @@ export class StudioShellComponent {
 
   protected addComment(
     chat: Chat,
-    { frame, x, y, section, partId, sectionId, sectionY, width, text, reason }: CommentEvent,
+    { frame, x, y, section, partId, componentId, sectionId, sectionY, width, text, reason }: CommentEvent,
   ) {
+    const alone = componentId ? this.aloneComponent() : null;
     if (partId && reason) this.bridge.setPartReason(chat, { partId, reason });
     this.bridge.addComment(chat, {
       step: this.step(),
@@ -1682,11 +1684,12 @@ export class StudioShellComponent {
       section:
         pinLabelOf({
           frame: '',
-          section,
+          section: alone?.name ?? section,
           part: partId ? partNameInOf(chat, partId) : null,
         }) || null,
       ...(partId ? { partId } : {}),
       ...(chat.pageId && chat.pageId !== START_PAGE_ID ? { pageId: chat.pageId } : {}),
+      ...(componentId ? { componentId: alone?.id ?? componentId } : {}),
       ...(sectionId ? { sectionId } : {}),
       ...(sectionY !== undefined ? { sectionY } : {}),
       width,

@@ -90,6 +90,7 @@ export type CommentEvent = {
   y: number;
   section: string | null;
   partId?: string;
+  componentId?: string;
   sectionId?: string;
   sectionY?: number;
   width: number;
@@ -107,6 +108,7 @@ type CommentBoxState = {
     y: number;
     section: string | null;
     partId?: string;
+    componentId?: string;
     sectionId?: string;
     sectionY?: number;
     width: number;
@@ -1259,7 +1261,8 @@ export class CanvasComponent {
     hit: NonNullable<ReturnType<typeof this.canvasHitOf>>,
     { point, scale, info }: { point: CanvasPoint; scale: number; info: CanvasPointInfo },
   ) {
-    const { sectionName: section, partId, sectionId, sectionTop } = info;
+    const { partId, sectionId, sectionTop } = info;
+    const section = hit.frame.component?.name ?? info.sectionName;
     this.commentText.set('');
     const sectionY = sectionTop === null ? null : (point.y - sectionTop) / scale;
     const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, sectionY });

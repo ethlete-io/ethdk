@@ -16,6 +16,7 @@ export const commentsFolderOf = (folder) => join(folder, 'comments');
  * A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option; on "Aktuell"
  * `adoptedRound` names the round the shown result came from; `device` (desktop, phone or null) is the page frame it sits on. `sentAt` null is a draft; `afterRound` is the step's newest
  * round when it was sent, `afterPageRound` the newest whole-page round then, on a pin of a page section. `pageId` names a further page the pin sits on; a start page pin has none.
+ * `componentId` names the component that stood alone on the canvas; `x` and `y` are then points of its own frame.
  */
 export function commentOf(value) {
   if (!value || typeof value !== 'object') throw new Error('Kommentar ist kein Objekt');
@@ -61,6 +62,7 @@ export function commentOf(value) {
     ...(Number.isInteger(value.afterPageRound) ? { afterPageRound: value.afterPageRound } : {}),
     ...(isText(value.partId) ? { partId: value.partId.trim() } : {}),
     ...(value.pageId !== undefined && value.pageId !== START_PAGE_ID ? { pageId: value.pageId } : {}),
+    ...(isText(value.componentId) ? { componentId: value.componentId.trim() } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
     ...(isText(value.sectionId) && Number.isFinite(value.sectionY) ? { sectionY: value.sectionY } : {}),
     ...(WIDTHS.includes(value.width) ? { width: value.width } : {}),
@@ -138,7 +140,7 @@ export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.sectionId ? `, Abschnitt ${comment.sectionId}` : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId ? `, Abschnitt ${comment.sectionId}` : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 

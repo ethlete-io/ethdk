@@ -682,6 +682,8 @@ alternative file as soon as it is done; Studio shows it while you write the next
   everywhere it is used; a pin with only an `Abschnitt` is about that section. One round per target: answer a part
   with one part round, a section with one section round, never both in one round and never one round for several
   targets.
+- A pin with „Komponente <id>“ is about the component `components/<id>/`, shown alone: x and y are points in its own frame.
+  Change its `.html` and `.css` there, without a round; the change shows at every place that uses the component, so keep it fit for all of them.
 - A part round is `parts/<id>/round-<n>.json`, `n` the next number for that part: `{ "note": "<short phrase>",
 "replies": [one to three short answers], "alternatives": [two to four of { "id", "name", "why", "recommended",
 "appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` always has both keys of the part's
