@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   changeRepliesOf,
@@ -14,17 +17,56 @@ import {
   sectionToolsOf,
 } from '../src/app/explorer-tree.ts';
 import { rectHolds, roundHeadingOf } from '../src/app/canvas-layout.ts';
-import { pageOf, sectionRoundOf } from './page.mjs';
-import { sectionRoundFilesOf, sectionRoundFixture } from './fixtures/section-round.mjs';
+import { pageOf } from './page.mjs';
+import { startStateOf } from './product-state.mjs';
+import { askAbout } from './fixtures/ask.mjs';
+import { layoutRoundFixtureData } from './fixtures/layout-round.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 
-const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
-const page = pageOf(fixture('page.json'));
-const headerRound = sectionRoundOf(sectionRoundFilesOf(sectionRoundFixture('header-round-1')), {
-  section: 'header',
-  number: 1,
-  page,
-  asked: page.sections.map(({ id }) => id),
-}).round;
+const SECTIONS = [
+  ['header', 'header', 'Kopf'],
+  ['hero', 'section', 'Bühne'],
+  ['vorteile', 'section', 'Vorteile'],
+  ['sorten', 'section', 'Produkte'],
+  ['fragen', 'section', 'Fragen'],
+  ['newsletter', 'section', 'Newsletter'],
+  ['footer', 'footer', 'Fuß'],
+];
+
+const splitFixture = async (sections = SECTIONS) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-v3-change-mode-'));
+  const product = join(root, '.ethlete', 'design', 'produkt-a');
+  await writeSplitPage(product, {
+    'pages/start/page.html': sections
+      .map(([id, tag, name]) => `<${tag} studio-element-${id} data-section="${id}" data-name="${name}"></${tag}>`)
+      .join('\n'),
+    'pages/start/page.css': '',
+    'pages/start/page.component.ts': 'export class Seite {}',
+    ...Object.fromEntries(
+      sections.flatMap(([id, tag, name]) => [
+        [`elements/${id}/${id}.json`, JSON.stringify({ name, page: 'start', tag })],
+        [`elements/${id}/${id}.html`, `<p>${name}</p>`],
+        [`elements/${id}/${id}.css`, ''],
+      ]),
+    ),
+  });
+  askAbout(product, ['header']);
+  const dir = join(product, 'pages', 'start', 'header-round-1');
+  await mkdir(dir);
+  for (const { id, data } of layoutRoundFixtureData('header-round-1')) {
+    await writeFile(join(dir, `${id}.json`), JSON.stringify({ ...data, section: { name: data.section.name } }));
+    await writeFile(join(dir, `${id}.html`), `<p>${data.name}</p>`);
+    await writeFile(join(dir, `${id}.css`), ':host { display: block; }');
+  }
+  const state = await startStateOf(product);
+  await rm(root, { recursive: true, force: true });
+
+  return { page: state.page, headerRound: state.sectionRounds[0] };
+};
+
+const { page, headerRound } = await splitFixture();
+const { page: headerOnlyPage } = await splitFixture(SECTIONS.slice(0, 1));
+const oldPage = pageOf(readFileSync(new URL('./fixtures/page.json', import.meta.url), 'utf8'));
 const header = page.sections[0];
 const hero = page.sections[1];
 const footer = page.sections.at(-1);
@@ -81,7 +123,7 @@ test('moving stops at the page ends and the last section cannot be dropped', () 
   assert.deepEqual(sectionToolsOf(page, header.id), { up: false, down: true, drop: true });
   assert.deepEqual(sectionToolsOf(page, hero.id), { up: true, down: true, drop: true });
   assert.deepEqual(sectionToolsOf(page, footer.id), { up: true, down: false, drop: true });
-  assert.deepEqual(sectionToolsOf({ ...page, sections: [header] }, header.id), { up: false, down: false, drop: false });
+  assert.deepEqual(sectionToolsOf(headerOnlyPage, header.id), { up: false, down: false, drop: false });
   assert.equal(sectionToolsOf(page, 'dropped'), null);
 });
 
@@ -148,7 +190,13 @@ test('chips of a replace round: Eigene Antwort instead of Weiter an', () => {
 });
 
 test('without a round of the section the chips are the page replies', () => {
-  const replies = changeRepliesOf({ key: 'k', page, section: hero, rounds: [headerRound], selected: null });
+  const replies = changeRepliesOf({
+    key: 'k',
+    page: oldPage,
+    section: oldPage.sections[1],
+    rounds: [headerRound],
+    selected: null,
+  });
 
   assert.deepEqual(replies.notes, []);
   assert.deepEqual(replies.texts, ['Kürzer', 'Ruhiger', 'Mehr Produkte']);
