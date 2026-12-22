@@ -703,12 +703,16 @@ const areasOf = (tree) => {
   );
 };
 
-/** The places that are built alike, as groups of two or more (a row of a repeat counts as more than one). */
-const groupsOf = (tree, same, refused) => {
+/**
+ * The places that are built alike, as groups of two or more (a row of a repeat counts as more than one). `reused` are the groups
+ * of the known components: they are no groups again, nor is anything inside them.
+ */
+const groupsOf = (tree, same, refused, reused) => {
   const joined = new Map(same.map(([from, to]) => [to, from]));
   const byKey = new Map();
+  const isReused = (node) => Boolean(node && (node.component || isReused(node.parent)));
   walk(tree, (node) => {
-    if (!canBeComponent(node) || ['option', 'svg', 'path', 'source'].includes(node.tag)) return;
+    if (isReused(node) || !canBeComponent(node) || ['option', 'svg', 'path', 'source'].includes(node.tag)) return;
     if (leavesOf(node) < 2 || isSingle(node)) return;
     const key = joined.get(keyOf(node)) ?? keyOf(node);
     if (isInStudio(node)) {
@@ -727,11 +731,13 @@ const groupsOf = (tree, same, refused) => {
   );
   const onlyChild = ({ places }, inner) =>
     places.every((node) => !node.own.length && node.children.length === 1 && inner.places.includes(node.children[0]));
-  groups = groups.filter((group) => !groups.some((other) => other !== group && onlyChild(group, other)));
+  groups = groups.filter(
+    (group) => ![...groups, ...reused].some((other) => other !== group && onlyChild(group, other)),
+  );
   groups = groups.filter((group) => !isWholeSection(group));
   // A piece that stands once in each place of another group repeats only because that one does.
   const isPiece = (group) =>
-    groups.some((other) => {
+    [...groups, ...reused].some((other) => {
       if (other === group) return false;
       const outers = group.places.map((node) =>
         other.places.find((outer) => isInside(node, outer) && !isInLoopOf(node, outer)),
@@ -745,7 +751,7 @@ const groupsOf = (tree, same, refused) => {
     places.every(
       ({ children }) =>
         children.length > 0 &&
-        groups.some((other) =>
+        [...groups, ...reused].some((other) =>
           children.every(
             (child) =>
               other.places.includes(child) ||
@@ -769,11 +775,49 @@ const rulesOf = (css) => {
       return node.nodes.forEach((child) => visit(child, [...chain, `@${node.name} ${node.params}`]));
     const body = node.type === 'rule' ? node.nodes.map(String).join(';').replace(/\s+/gu, ' ') : String(node);
     for (const selector of node.type === 'rule' ? node.selectors : [null])
-      found.push({ chain, selector, body, key: JSON.stringify([chain, selector, body]) });
+      found.push({ chain, selector, body, key: JSON.stringify([chain, selector, body.replace(/\s+/gu, ' ')]) });
   };
   postcss.parse(css).nodes.forEach((node) => visit(node, []));
 
   return found;
+};
+
+/**
+ * Gives each place that a known component renders as it is that component, the deepest first, and returns them as groups. `isBarred`
+ * tells a place from a component it cannot take. Of several that fit, the one that leaves the fewest inputs unset is taken.
+ */
+const reuseOf = (tree, known, isBarred) => {
+  const slotsById = new Map(known.map(({ id, slots }) => [id, slots]));
+  const all = known.map((one) => ({ ...one, nodes: treeOf(one.html), places: [] }));
+  const nodes = [];
+  if (all.length)
+    walk(tree, (node) => {
+      if (canBeComponent(node) && !isInStudio(node) && leavesOf(node) > 1 && !isSingle(node)) nodes.push(node);
+    });
+  const clear = (children, used) => {
+    for (const child of children) {
+      if (used.includes(child)) continue;
+      delete child.component;
+      clear(child.children ?? [], used);
+    }
+  };
+  for (const node of nodes.sort((a, b) => depthOf(b) - depthOf(a))) {
+    const fits = all.flatMap(({ id, tag, slots, nodes: template }) => {
+      if (tag !== node.tag || isBarred(node, id)) return [];
+      const env = matcherOf(slots, slotsById).matchOf(template, node.children);
+      if (!env) return [];
+      const inputs = Object.fromEntries(slots.map(({ name }) => [name, env.values.get(name)]));
+
+      return [{ id, slots, inputs, used: env.used, unset: Object.values(inputs).filter((value) => !value).length }];
+    });
+    const [best] = fits.sort((a, b) => a.unset - b.unset);
+    if (!best) continue;
+    clear(node.children, best.used);
+    node.component = { id: best.id, slots: best.slots, inputs: best.inputs };
+  }
+  for (const node of nodes) if (node.component) all.find(({ id }) => id === node.component.id).places.push(node);
+
+  return all.filter(({ places }) => places.length);
 };
 
 /** One stylesheet out of those of several places, each one's rules in its own order. */
@@ -805,6 +849,262 @@ export const joinedCssOf = (sheets) => {
   return lines.join('\n');
 };
 
+const isSet = (value) => value === true || (isStatic(value) && value !== '');
+
+/**
+ * Reads places against the template of a known component: `matchOf(nodes, children, env)` returns the env of the first fit, where
+ * `values` holds what each slot takes and `used` the places inside it that stay components, or null when anything is left over.
+ */
+const matcherOf = (slots, slotsById, isRow = false) => {
+  const types = new Map(slots.map(({ name, type }) => [name, type]));
+  const read = ({ expression }) => {
+    const [, row, name, call] = /^(eintrag\.)?([\w$]+)(\(\))?$/u.exec(expression) ?? [];
+
+    return isRow ? (row && !call ? name : undefined) : !row && call && types.has(name) ? name : undefined;
+  };
+  const bind = (env, name, value, scope) => {
+    if (!env || namesIn(value).some((one) => one !== '$event' && scope.has(one))) return null;
+    if (env.values.has(name)) return JSON.stringify(env.values.get(name)) === JSON.stringify(value) ? env : null;
+
+    return { ...env, values: new Map(env.values).set(name, value) };
+  };
+  const plain = ({ expression, names, event }) => ({ expression, names, ...(event ? { event } : {}) });
+  const head = (known, place, scope, env) => {
+    if (!known || !place) return known === place ? env : null;
+    const name = read(known);
+    if (name) return bind(env, name, plain(place), scope);
+
+    return known.expression === place.expression ? env : null;
+  };
+  const text = (known, place, scope, env) => {
+    const [start, slot, end] = known;
+    if (known.length === place.length)
+      return known.reduce(
+        (now, part, index) =>
+          now && (isStatic(part) ? (part === place[index] ? now : null) : head(part, place[index], scope, now)),
+        env,
+      );
+    const [own] = place;
+    if (known.length !== 3 || place.length !== 1 || !read(slot)) return null;
+    if (own.length < start.length + end.length || !own.startsWith(start) || !own.endsWith(end)) return null;
+
+    return bind(env, read(slot), own.slice(start.length, own.length - end.length), scope);
+  };
+  const attribute = (known, place, scope, env) => {
+    const { name, value, source } = known;
+    if (isStatic(value)) {
+      if (!isStatic(place?.value)) return null;
+      if (name !== 'class') return place.value === value ? env : null;
+
+      return String(classesOf(value).toSorted()) === String(classesOf(place.value).toSorted()) ? env : null;
+    }
+    if (name === 'class') {
+      const [, shared, expression] = /^([^{]*)\{\{\s*([^{}]+?)\s*\}\}$/u.exec(value.expression) ?? [];
+      const slot = expression && read({ expression });
+      if (!slot) return place?.source === source ? env : null;
+      const own = classesOf(place?.value && isStatic(place.value) ? place.value : '');
+      if ((place && !isStatic(place.value)) || !classesOf(shared).every((one) => own.includes(one))) return null;
+
+      return bind(env, slot, own.filter((one) => !classesOf(shared).includes(one)).join(' '), scope);
+    }
+    if (known.event) {
+      const slot = /^([\w$]+)\.emit\(\$event\)$/u.exec(value.expression)?.[1];
+      if (!place?.event) return null;
+      if (types.get(slot) === 'event') return bind(env, slot, { ...plain(place.value), event: true }, scope);
+
+      return place.value.expression === value.expression ? env : null;
+    }
+    const pipe = /\s*\|\s*assetUrl\s*$/u;
+    const isAsset = pipe.test(value.expression);
+    const slot = read({ expression: value.expression.replace(pipe, '') });
+    if (!slot) return place?.value?.expression === value.expression ? env : null;
+    if (!place) return name.startsWith('[attr.') ? bind(env, slot, undefined, scope) : null;
+    if (isStatic(place.value)) {
+      if (/\bsrc\b/u.test(name) && place.value.startsWith('assets/') !== isAsset) return null;
+
+      return bind(env, slot, place.value, scope);
+    }
+    if (place.name !== name || pipe.test(place.value.expression) !== isAsset) return null;
+
+    return bind(env, slot, { ...plain(place.value), expression: place.value.expression.replace(pipe, '') }, scope);
+  };
+  const attributesOf = (known, place, scope, env) => {
+    const rest = new Set(place);
+    const bare = (name) => name.replace(/^\[(?:attr\.)?|\]$/gu, '');
+    let now = env;
+    for (const one of known) {
+      const own =
+        place.find(({ name }) => name === one.name) ??
+        (one.name.startsWith('[') ? place.find(({ name }) => name === bare(one.name)) : undefined);
+      now &&= attribute(one, own, scope, now);
+      rest.delete(own);
+    }
+
+    return rest.size ? null : now;
+  };
+  const hosted = (known, id, place, scope, env) => {
+    if (place.component?.id !== id) return null;
+    const inputs = new Set((slotsById.get(id) ?? []).map(({ name }) => name));
+    const bare = (name) => name.replace(/^[[(]|[\])]$/gu, '');
+    const given = known.attributes.filter(({ name }) => inputs.has(bare(name)));
+    const others = known.attributes.filter((one) => !given.includes(one) && one.name !== `studio-component-${id}`);
+    let now = attributesOf(others, place.attributes, scope, env);
+    const { inputs: own } = place.component;
+    for (const { name, value, source, event } of given) {
+      const passed = own[bare(name)];
+      const slot = event ? /^([\w$]+)\.emit\(\$event\)$/u.exec(value.expression)?.[1] : !isStatic(value) && read(value);
+      if (slot && (!event || types.get(slot) === 'event')) now &&= bind(now, slot, passed, scope);
+      else if (attributeOf(bare(name), passed).trim() !== source.trim()) return null;
+    }
+    const names = given.map(({ name }) => bare(name));
+    if (Object.entries(own).some(([name, value]) => !names.includes(name) && attributeOf(name, value))) return null;
+
+    return now && { ...now, used: [...now.used, place] };
+  };
+  const block = (known, place, scope, env, next) => {
+    if (!known.branches || !place.branches || known.shape !== place.shape) return null;
+    const shapeOf = ({ loop, branches }) =>
+      JSON.stringify([loop?.track.expression, loop?.lets, branches.map(({ names }) => names)]);
+    if (shapeOf(known) !== shapeOf(place)) return null;
+    const heads = ({ loop, branches }) => (loop ? [loop.list] : branches.map(({ test }) => test ?? undefined));
+    const own = heads(place);
+    const start = heads(known).reduce((now, one, index) => now && head(one, own[index], scope, now), env);
+    const branchFrom = (index, now) =>
+      index === known.branches.length
+        ? next(now)
+        : lists(
+            known.branches[index].children,
+            place.branches[index].children,
+            new Set([...scope, ...known.branches[index].names]),
+            now,
+            (after) => branchFrom(index + 1, after),
+          );
+
+    return start && branchFrom(0, start);
+  };
+  const node = (known, place, scope, env, next) => {
+    const then = (now) => now && next(now);
+    if (known.kind !== place.kind) return null;
+    if (known.kind === 'text') return then(text(known.parts, place.parts, scope, env));
+    if (known.kind === 'block') return block(known, place, scope, env, next);
+    if (known.tag !== place.tag) return null;
+    const id = known.attributes.map(({ name }) => /^studio-component-(.+)$/u.exec(name)?.[1]).find(Boolean);
+    if (id) return then(hosted(known, id, place, scope, env));
+    const now = attributesOf(known.attributes, place.attributes, scope, env);
+
+    return now && lists(known.children, place.children, scope, now, next);
+  };
+  const rowsFrom = (row, slot, places, rest, scope, env, next) => {
+    const rows = matcherOf([], slotsById, true);
+    const read = (count, records, used) => {
+      const more =
+        places[count] &&
+        rows.nodeOf(row, places[count], scope, { values: new Map(), used }, (now) =>
+          read(count + 1, [...records, Object.fromEntries(now.values)], now.used),
+        );
+      if (more) return more;
+      const now = bind({ ...env, used }, slot, { rows: records }, scope);
+
+      return now && lists(rest, places.slice(count), scope, now, next);
+    };
+
+    return read(0, [], env.used);
+  };
+  const lists = (known, places, scope, env, next) => {
+    if (!known.length) return places.length ? null : next(env);
+    const [first, ...rest] = known;
+    const slot = first.loop ? read(first.loop.list) : first.branches?.[0].test && read(first.branches[0].test);
+    if (slot && first.loop?.item === 'eintrag' && first.children.length === 1 && types.get(slot) !== 'value')
+      return rowsFrom(first.children[0], slot, places, rest, scope, env, next);
+    const found =
+      places[0] && node(first, places[0], scope, env, (now) => lists(rest, places.slice(1), scope, now, next));
+    if (found || !slot || first.loop || first.branches.length > 1 || types.get(slot) === 'value') return found || null;
+    // The piece is there: its flag is a text that it shows, or an input of its own.
+    const shown = lists([...first.children, ...rest], places, scope, env, (now) =>
+      now.values.has(slot) ? (isSet(now.values.get(slot)) ? next(now) : null) : next(bind(now, slot, true, scope)),
+    );
+    if (shown) return shown;
+    if (env.values.has(slot)) return isSet(env.values.get(slot)) ? null : lists(rest, places, scope, env, next);
+
+    return lists(rest, places, scope, bind(env, slot, types.get(slot) === 'flag' ? false : undefined, scope), next);
+  };
+
+  return {
+    nodeOf: node,
+    matchOf: (known, places) => lists(known, places, new Set(), { values: new Map(), used: [] }, (env) => env),
+  };
+};
+
+const withoutHosts = (css) =>
+  css.replace(/:where\(\[data-section\](?:, \[studio-component-[\w-]+\])*\)/gu, ':where([data-section])');
+const unescaped = (name) => name.replaceAll('\\', '');
+const classNamesIn = (selector) =>
+  [...selector.matchAll(/\.((?:\\.|[\w-]|[^\p{ASCII}])+)/gu)].map(([, name]) => unescaped(name));
+/** What stands in a place and what stands around it, as far as a selector can ask for it. */
+const factsOf = (place) => {
+  const tags = new Set();
+  const classes = new Set();
+  const attributes = new Map();
+  let isOpen = false;
+  const add = (node) => {
+    if (node.kind !== 'element') return;
+    tags.add(node.tag);
+    isOpen ||= node.isHost || node.tag.startsWith('studio-');
+    if (['details', 'dialog'].includes(node.tag)) attributes.set('open', [{}]);
+    for (const { name, value } of node.attributes) {
+      const written = name.replace(/^\[(?:attr\.)?|\]$/gu, '');
+      if (written.startsWith('class.')) classes.add(written.slice(6));
+      const bare = written.toLowerCase();
+      if (/^(?:class|classname|ngclass)$/u.test(bare))
+        for (const word of (isStatic(value) ? value : value.expression).split(/[\s'"`{}[\],:]+/u)) classes.add(word);
+      attributes.set(bare, [...(attributes.get(bare) ?? []), value]);
+    }
+  };
+  for (let up = place; up; up = up.parent) add(up);
+  walk(place.children, add);
+
+  return { tags, classes, attributes, isOpen };
+};
+/** Whether a rule may apply in the place: only a class, tag or attribute that is not there rules it out. */
+const canApply = (selector, { tags, classes, attributes, isOpen }) => {
+  let own = selector;
+  for (let before; before !== own;) {
+    before = own;
+    own = own.replace(/::?(?!host)[\w-]+\([^()]*\)/gu, '');
+  }
+  if (classNamesIn(own).some((name) => !classes.has(name) && !(isOpen && name.startsWith('et-')))) return false;
+  for (const [, name, equals, value] of own.matchAll(/\[\s*([\w-]+)\s*(=)?[^\]"']*["']?([^\]"']*)["']?[^\]]*\]/gu)) {
+    const given = attributes.get(name.toLowerCase());
+    if (name.startsWith('data-section') || isOpen) continue;
+    if (!given || (equals && given.every((one) => isStatic(one) && one !== value))) return false;
+  }
+  if (isOpen) return true;
+  const plain = own.replace(/\[[^\]]*\]|::?[\w-]+|[.#](?:\\.|[\w-]|[^\p{ASCII}])+/gu, ' ').match(/[a-z][\w-]*/giu);
+
+  return (plain ?? []).every((tag) => tags.has(tag.toLowerCase()));
+};
+/** Whether the place looks as the known component does: no rule that applies to it is on one side only. */
+const hasLookOf = (known, css, place) => {
+  const isEmpty = ({ selector, body }) => selector !== null && !body.trim();
+  const all = rulesOf(withoutHosts(known));
+  const own = rulesOf(withoutHosts(css));
+  const names = new Set(all.flatMap(({ selector }) => classNamesIn(selector ?? '')));
+  if (own.filter(isEmpty).some(({ selector }) => classNamesIn(selector).some((name) => !names.has(name)))) return false;
+  const facts = factsOf(place);
+  const keys = new Set(all.map(({ key }) => key));
+  let at = 0;
+  const rules = own.filter(
+    (rule) => !isEmpty(rule) && (keys.has(rule.key) || rule.selector === null || canApply(rule.selector, facts)),
+  );
+  for (const rule of all) {
+    if (isEmpty(rule)) continue;
+    if (rules[at]?.key === rule.key) at++;
+    else if (rule.selector !== null && canApply(rule.selector, facts)) return false;
+  }
+
+  return at === rules.length;
+};
+
 const TYPES = {
   flag: 'input(false)',
   rows: 'input<Record<string, unknown>[]>([])',
@@ -817,21 +1117,27 @@ const sourceTextOf = (slots) =>
 
 /**
  * Cuts a free page into its sections (`splitSectionsOf`) and makes every structure that stands on it at least twice, and every area
- * of a section with its own job, one component: `components` hold `{ id, key, name, tag, uses, html, css, source }`, what differs between the places is an
+ * of a section with its own job, one component: `components` hold `{ id, key, name, tag, uses, html, css, source, inputs, slots }`, what differs between the places is an
  * input. `agent` is `{ names: { <key>: name }, same: [[key, key]] }`; what does not fit in it is ignored. `refused` names
- * the structures that stay copied, with the reason. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
+ * the structures that stay copied, with the reason. `known` are components that stand already, `{ id, tag, html, css, slots }` as `components`
+ * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  */
 export function splitComponentsOf(page, options = {}) {
   const banned = new Map();
+  const unlike = new Set();
   for (;;) {
-    const { split, unplaced } = cutOf(page, options, banned);
-    if (!unplaced.size) return split;
+    const { split, unplaced, others = [] } = cutOf(page, options, banned, unlike);
+    if (!unplaced.size && !others.length) return split;
+    for (const place of others) unlike.add(place);
     for (const [at, reason] of unplaced) banned.set(at, reason);
   }
 }
 
-/** One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason. */
-function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, banned) {
+/**
+ * One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason, and `others`
+ * the places that look unlike the known component they were given, as `<offset> <id>`.
+ */
+function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...options }, banned, unlike) {
   const tree = treeOf(html);
   nameByOwnClasses(tree);
   const keys = new Set();
@@ -841,7 +1147,7 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
   );
   const refused = [];
   const kept = [];
-  const ids = new Set(taken);
+  const ids = new Set([...taken, ...known.map(({ id }) => id)]);
   const firsts = [];
   walk(tree, (node) => node.own?.[0] && firsts.push(node.own[0]));
   const lead = /^[a-z0-9]+-/u.exec(firsts[0] ?? '')?.[0] ?? '';
@@ -888,7 +1194,8 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
       refused.push({ key, reason: error.message });
     }
   };
-  groupsOf(tree, same, refused)
+  const reused = reuseOf(tree, known, (node, id) => banned.has(node.at) || unlike.has(`${node.at} ${id}`));
+  groupsOf(tree, same, refused, reused)
     .sort((a, b) => depth(b) - depth(a))
     .forEach(build);
   // A block refused as one of several places would come back here as a copy per place.
@@ -896,7 +1203,8 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
   areasOf(tree)
     .filter(({ key }) => !copied.has(key))
     .forEach(build);
-  const marks = kept.flatMap(({ places }) => places).sort((a, b) => a.at - b.at);
+  const placedGroups = [...reused, ...kept];
+  const marks = placedGroups.flatMap(({ places }) => places).sort((a, b) => a.at - b.at);
   const marked = marks.reduceRight(
     (text, node, index) => `${text.slice(0, node.at)} data-section="${PLACE}${index}"${text.slice(node.at)}`,
     html,
@@ -915,8 +1223,13 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
   if (unplaced.size) return { unplaced };
 
   const sheets = new Map(split.elements.map((element) => [element.id, element.css]));
-  const hosts = ['[data-section]', ...kept.map(({ id }) => `[studio-component-${id}]`)].join(', ');
+  const hosts = ['[data-section]', ...placedGroups.map(({ id }) => `[studio-component-${id}]`)].join(', ');
   const styled = (text) => text.replaceAll(':where([data-section])', `:where(${hosts})`);
+  const cssOf = (node) => styled(sheets.get(`${PLACE}${marks.indexOf(node)}`));
+  const others = reused.flatMap(({ id, css: look, places }) =>
+    places.filter((node) => !hasLookOf(look, cssOf(node), node)).map(({ at }) => `${at} ${id}`),
+  );
+  if (others.length) return { unplaced, others };
   const placed = (text) =>
     marks.reduce((out, { component }, index) => {
       const id = `${PLACE}${index}`;
@@ -939,8 +1252,10 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
     components: kept.map(({ places, slots, ...component }) => ({
       ...component,
       inputs: slots.map(({ name }) => name),
-      css: joinedCssOf(places.map((node) => styled(sheets.get(`${PLACE}${marks.indexOf(node)}`)))),
+      slots: slots.map(({ name, type }) => ({ name, type })),
+      css: joinedCssOf(places.map(cssOf)),
     })),
+    reused: reused.map(({ id, places }) => ({ id, uses: places.length })),
     refused,
     uncut: split.uncut,
     reasons: split.reasons,
@@ -973,6 +1288,7 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
   return {
     files,
     components: split.components,
+    reused: split.reused,
     refused: split.refused,
     uncut: split.uncut,
     reasons: split.reasons,

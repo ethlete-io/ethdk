@@ -338,3 +338,89 @@ test('the state readers follow the branches and loops of a component', () => {
     /\{<img src="Hi">\}/u,
   );
 });
+
+const knownOf = ({ components }) =>
+  components.map(({ id, name, tag, html, css, slots }) => ({ id, name, tag, html, css, slots }));
+const secondOf = (first, body, css = '') =>
+  splitComponentsOf({ html: `<section data-section="more">${body}</section>`, css }, { known: knownOf(first) });
+
+test('a new section takes a known component: one place, a missing piece and an outer value fit it', () => {
+  const css = '.cell { color: red; } .cell h3 { margin: 0; } .cell .mark { color: blue; }';
+  const first = splitComponentsOf({ html: pageOf(`${cell('One', '<b class="mark">New</b>')}${cell('Two')}`), css });
+  const split = secondOf(first, `<ul>${cell('Six')}</ul><p>Else</p>`, css);
+  assert.deepEqual(split.components, []);
+  assert.deepEqual(split.reused, [{ id: 'cell', uses: 1 }]);
+  assert.equal(
+    split.elements[0].html,
+    '<ul><li studio-component-cell titel="Six" text="Text Six" [mitmark]="false" class="cell"></li></ul><p>Else</p>',
+  );
+  assert.doesNotMatch(split.elements[0].css, /h3/u);
+  assert.match(
+    secondOf(first, '<li class="cell"><h3>{{ head() }}</h3><p>A</p><b class="mark">New</b></li>', css).elements[0].html,
+    /\[titel\]="head\(\)" text="A" \[mitmark\]="true"/u,
+  );
+});
+
+test('another look or anything left over is no known component, its name stays free', () => {
+  const css = '.cell { color: red; } .cell h3 { margin: 0; }';
+  const first = splitComponentsOf({ html: pageOf(cell('One') + cell('Two')), css });
+  const idsOf = ({ components, reused }) => [components.map(({ id }) => id), reused];
+  const two = cell('Three') + cell('Four');
+  assert.deepEqual(idsOf(secondOf(first, two, css)), [[], [{ id: 'cell', uses: 2 }]]);
+  for (const other of [`${css} .cell p { margin: 0; }`, '.cell { color: red; }', css.replace('red', 'blue')])
+    assert.deepEqual(idsOf(secondOf(first, two, other)), [['cell-2'], []], other);
+  const more = cell('Three', '<i>x</i>') + cell('Four', '<i>y</i>');
+  assert.deepEqual(idsOf(secondOf(first, more, css)), [['cell-2'], []]);
+  assert.deepEqual(idsOf(secondOf(first, two.replaceAll('<h3>', '<h3 title="x">'), css)), [['cell-2'], []]);
+});
+
+test('a known component with rows and another one inside takes any number of them', () => {
+  const box = (title, cells) =>
+    `<div class="box"><h2>${title}</h2><ul class="row">${cells.map((one) => cell(one)).join('')}</ul></div>`;
+  const first = splitComponentsOf({
+    html: pageOf(box('A', ['One', 'Two']) + box('B', ['Three', 'Four', 'Five'])),
+    css: '',
+  });
+  const split = secondOf(first, `<p>x</p>${box('C', ['Six', 'Seven', 'Eight', 'Nine'])}`);
+  assert.deepEqual(split.components, []);
+  assert.deepEqual(split.reused, [
+    { id: 'cell', uses: 4 },
+    { id: 'box', uses: 1 },
+  ]);
+  assert.match(split.elements[0].html, /titel="C" \[eintraege\]="\[\{ titel: 'Six', text: 'Text Six' \}, .*'Nine'/u);
+});
+
+test('a known component takes a state, an event, a condition and a loop of the page as its inputs', () => {
+  const row = (list, item, call, state = '') =>
+    `<div class="row${state}"><b>${item}</b>@for (one of ${list}; track one.id) {<i [title]="one.name">{{ one.name }}</i>}@if (${list}.length) {<u>!</u>} @else {<s>0</s>}<button class="go" (click)="${call}">Go</button></div>`;
+  const first = splitComponentsOf({
+    html: pageOf(row('all()', 'A', 'open(1)', ' is-on') + row('few()', 'B', 'open(2)')),
+    css: '',
+  });
+  assert.equal(first.components.length, 1);
+  const split = secondOf(first, `<h2>x</h2>${row('best()', 'C', 'shut($event)')}`);
+  assert.deepEqual(split.components, []);
+  const [, attributes] = /studio-component-row (.*?)><\/div>/u.exec(split.elements[0].html);
+  assert.match(attributes, /"best\(\)"/u);
+  assert.match(attributes, /"best\(\)\.length"/u);
+  assert.match(attributes, /\(beiclick\)="shut\(\$event\)"/u);
+  assert.deepEqual(secondOf(first, row('best()', 'C', 'x()').replaceAll('one', 'it')).reused, []);
+});
+
+test('a rule that asks for a class the place has not is no other look, nor is one written with other spaces', () => {
+  const css =
+    '.cell { animation: in 1s; }\n@keyframes in {\n  from {\n    opacity: 0;\n  }\n}\n.cell.isOn { color: red; } .cell b { margin: 0; }';
+  const row = (state = '') => `<li class="cell"${state}><b>{{ one.a }}</b><studio-part ref="go">Go</studio-part></li>`;
+  const loop = (state) => `@for (one of all; track one) {${row(state)}}`;
+  const first = splitComponentsOf({ html: pageOf(loop(' [class.isOn]="one.on"')), css });
+  assert.deepEqual(summaryOf(first), [['cell', 1, ['a']]]);
+  const late = css.replaceAll('\n', ' ').replaceAll(/ {2,}/gu, ' ');
+  assert.deepEqual(secondOf(first, loop(), `.other { color: blue; } ${late}`).reused, [{ id: 'cell', uses: 1 }]);
+  assert.deepEqual(secondOf(first, loop(), late.replace(/\.cell\.isOn \{[^}]*\}/u, '')).reused, [
+    { id: 'cell', uses: 1 },
+  ]);
+  assert.deepEqual(
+    secondOf(first, loop(' [class.isOn]="one.on"'), late.replace(/\.cell\.isOn \{[^}]*\}/u, '')).reused,
+    [],
+  );
+});
