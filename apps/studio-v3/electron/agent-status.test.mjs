@@ -171,7 +171,9 @@ test('every step file has its own status', () => {
   assert.equal(statusOf('Edit', 'start/colors-round-3.json'), 'Schreibt Farbvorschläge');
   assert.equal(statusOf('Read', 'foundations/spacing/spacing.json'), 'Liest die Abstände');
   assert.equal(statusOf('Read', 'start/answers.json'), 'Liest die Antworten');
-  assert.equal(statusOf('Read', 'notes.md'), 'Liest notes.md');
+  assert.equal(statusOf('Read', 'notes.md'), 'Liest eine Datei');
+  assert.equal(statusOf('Write', 'pages/werkstatt/layouts-round-1/an-der-bank.css'), 'Zeichnet eine Variante');
+  assert.equal(statusOf('Write', 'components/karte/karte-round-1/schmal.html'), 'Zeichnet eine Alternative');
 });
 
 test('files outside the folder and unknown tools fall back to a general status', () => {

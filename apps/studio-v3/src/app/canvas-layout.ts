@@ -217,7 +217,7 @@ export const shownRoundsOf = <T extends { number: number }>(rounds: T[], adopted
 export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
   const { current, expanded, heights = {}, zoom = 1 } = input;
   const rounds = shownRoundsOf(input.rounds, input.adoptedUpTo ?? null);
-  const heightOf = (id: string) => Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0));
+  const heightOf = (id: string) => Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? heights['current'] ?? 0));
   const unit = labelUnitOf(zoom);
   const rows: CanvasRow[] = [];
   const frames: CanvasFrame[] = [];

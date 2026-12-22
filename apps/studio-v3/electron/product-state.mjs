@@ -331,8 +331,11 @@ const pageFolderNamesOf = async (folder) =>
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 
-/** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. */
-export async function startStateOf(folder, { pageId: requestedPageId = null, knownPageIds = null } = {}) {
+/** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. `startedPages` (`{ id, name }`) lists further pages being drawn that have no file yet. */
+export async function startStateOf(
+  folder,
+  { pageId: requestedPageId = null, knownPageIds = null, startedPages = [] } = {},
+) {
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
   const rounds = [];
@@ -614,6 +617,11 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     const open = rounds.filter(({ number }) => number > (own?.round ?? 0));
     newRoundsOf.set(id, open);
     if (!own && open.length) pendingPages.push({ id, name: open.at(-1).name, rounds: open });
+  }
+  for (const { id, name } of splitStartPage ? startedPages : []) {
+    if ([...pages, ...pendingPages].some((candidate) => candidate.id === id)) continue;
+    newRoundsOf.set(id, []);
+    pendingPages.push({ id, name, rounds: [] });
   }
   const listedIds = pageIdsOf([...pages, ...pendingPages].map((candidate) => candidate.id));
   const listedPages = listedIds.map(

@@ -65,6 +65,7 @@ export const productWatchOf = ({
   fanOutOf = () => null,
   stateOf = startStateOf,
   startedOf = (_productId, state) => state,
+  startedPagesOf = () => [],
   isWorkedOn = () => true,
 }) => {
   const watchers = new Map();
@@ -124,6 +125,7 @@ export const productWatchOf = ({
     const state = await stateOf(productFolderOf(productId), {
       pageId: shownBefore?.id ?? null,
       knownPageIds: shownBefore?.known ?? null,
+      startedPages: startedPagesOf(productId),
     });
     if (at !== run.generation) return;
     if (state.base === 'sdk') {

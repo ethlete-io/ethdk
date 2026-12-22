@@ -1,4 +1,5 @@
-import { isAbsolute, relative, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { agentStepsOf } from './agent-status.mjs';
 import {
   isRoundOf,
@@ -19,29 +20,45 @@ const FOUNDATIONS = {
   richtung: {
     roundsKey: 'rounds',
     optionsKey: 'directions',
-    plural: 'Richtungen',
+    label: 'Richtung',
+    count: 3,
     file: /^start\/round-(\d+)\.json$/u,
   },
-  logo: { roundsKey: 'logoRounds', optionsKey: 'logos', plural: 'Logos', file: /^start\/logo-round-(\d+)[-.]/u },
+  logo: {
+    roundsKey: 'logoRounds',
+    optionsKey: 'logos',
+    label: 'Logo',
+    count: 3,
+    file: /^start\/logo-round-(\d+)(?:-([a-z0-9-]+)\.svg|\.json)$/u,
+  },
   farben: {
     roundsKey: 'colorRounds',
     optionsKey: 'palettes',
-    plural: 'Paletten',
+    label: 'Palette',
+    count: 3,
     file: /^start\/colors-round-(\d+)\.json$/u,
   },
   schrift: {
     roundsKey: 'typographyRounds',
     optionsKey: 'pairings',
-    plural: 'Schriftpaare',
+    label: 'Schriftpaar',
+    count: 4,
     file: /^start\/typography-round-(\d+)\.json$/u,
   },
   abstaende: {
     roundsKey: 'spacingRounds',
     optionsKey: 'scales',
-    plural: 'Abstandsskalen',
+    label: 'Abstandsskala',
+    count: 3,
     file: /^start\/spacing-round-(\d+)\.json$/u,
   },
-  icons: { roundsKey: 'iconRounds', optionsKey: 'sets', plural: 'Iconsets', file: /^start\/icons-round-(\d+)\.json$/u },
+  icons: {
+    roundsKey: 'iconRounds',
+    optionsKey: 'sets',
+    label: 'Iconset',
+    count: 3,
+    file: /^start\/icons-round-(\d+)\.json$/u,
+  },
 };
 
 const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
@@ -96,7 +113,7 @@ export const roundOfPath = (path) => {
   }
   for (const [kind, { file }] of Object.entries(FOUNDATIONS)) {
     const match = file.exec(path);
-    if (match) return { kind, pageId: null, number: Number(match[1]), variantId: null };
+    if (match) return { kind, pageId: null, number: Number(match[1]), variantId: match[2] ?? null };
   }
 
   return null;
@@ -113,6 +130,60 @@ const productPathOf = (root, path) => {
 
   return rest.length ? { productId, path: rest.join('/') } : null;
 };
+
+/** How many variants a round will have once the agent named them all before it drew the first; null while that is open. */
+const plannedOf = (entry, { isDrawn, ids }) =>
+  entry?.planned ?? (isDrawn && !entry?.drawn && ids.length > 1 ? ids.length : null);
+
+const ROUND_COUNT = 3;
+const FURTHER_LAYOUT_COUNT = 2;
+
+/** How many results the rule of a page, section or part round leads to: a new round of the whole start page has two variants, every other round usually three. */
+const countOf = ({ kind, number, pageId }) =>
+  kind === 'layout' && number > 1 && (pageId ?? START_PAGE_ID) === START_PAGE_ID ? FURTHER_LAYOUT_COUNT : ROUND_COUNT;
+
+const labelsOf = (label, { from = 0, to }) =>
+  Array.from({ length: Math.max(0, to - from) }, (_, index) => ({
+    id: `plant-${from + index + 1}`,
+    name: `${label} ${from + index + 1}`,
+  }));
+
+const UMLAUTS = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
+
+const pageIdFrom = (name) =>
+  name
+    .toLowerCase()
+    .replace(/[äöüß]/gu, (letter) => UMLAUTS[letter])
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-|-$/gu, '');
+
+const PAGE_BUILD = /^Bau die Seite (.+)\.$/u;
+
+/** The page a message asks to build with the words of Studio's own page chip: its id and name; null for any other message. */
+export const askedPageOf = (text) => {
+  const name = PAGE_BUILD.exec(text.trim())?.[1] ?? null;
+  const id = name ? pageIdFrom(name) : '';
+
+  return id && id !== START_PAGE_ID ? { id, name } : null;
+};
+
+const pageNameIn = ({ pageId, pages = [] }) => {
+  const further = pages.find(({ id }) => id === pageId && id !== START_PAGE_ID);
+
+  return further ? { name: further.name } : {};
+};
+
+const storedOf = (dir, id) => {
+  try {
+    return dir ? JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8')) : null;
+  } catch {
+    return null;
+  }
+};
+
+const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 const byFileOrder = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -147,9 +218,9 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   const stepsOf = (session) => (session.roundSteps ??= agentStepsOf({ folder: session.cwd, now }));
 
   /** Opens round `number` of `kind` for the next turn of the chat `key` on `productId`; `held` keeps it past that turn's end until `end` closes it. */
-  const open = (key, productId, { kind, number = 1, pageId = null, held = false }) => {
+  const open = (key, productId, { kind, number = 1, pageId = null, pageName = null, held = false }) => {
     const entries = entriesOf(productId).filter((entry) => !(entry.kind === kind && entry.number === number));
-    pending.set(productId, [...entries, { key, kind, number, pageId, ids: [], planning: true, held, steps: null }]);
+    pending.set(productId, [...entries, { key, kind, number, pageId, pageName, ids: [], planning: true, held }]);
     void refresh(key, productId);
   };
 
@@ -170,17 +241,22 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         entries.find((candidate) => sameRound(candidate, round)) ??
         entries.find(({ kind, planning }) => kind === round.kind && planning) ??
         null;
+      const ids = [...(entry?.ids ?? []), round.variantId].filter(
+        (id, index, all) => id !== null && all.indexOf(id) === index,
+      );
+      const isDrawn = !event.path.endsWith('.json');
       const next = {
         ...(entry ?? { key: session.key, held: false }),
+        dir: dirname(event.path),
+        drawn: !!entry?.drawn || isDrawn,
+        planned: entry || event.name === 'Write' ? plannedOf(entry, { isDrawn, ids }) : 0,
         kind: round.kind,
         number: round.number,
         pageId: round.pageId,
         target: round.target ?? null,
         after: !!round.after,
         planning: false,
-        ids: [...(entry?.ids ?? []), round.variantId].filter(
-          (id, index, ids) => id !== null && ids.indexOf(id) === index,
-        ),
+        ids,
       };
       pending.set(written.productId, [...entries.filter((candidate) => candidate !== entry), next]);
       void refresh(session.key, written.productId);
@@ -214,6 +290,26 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     else pending.delete(productId);
   };
 
+  /** The placeholders of a round with one file set per variant: each started variant that is not among `landed`, then as many unnamed ones as the round still lacks. */
+  const missingOf = (entry, { landed, label, drawing }) => {
+    const missing = entry.ids.filter((id) => !landed.some((variant) => variant.id === id));
+    const known = landed.length + missing.length;
+    const nameOf = (id) => textOf(storedOf(entry.dir, id)?.name) ?? `${label} ${entry.ids.indexOf(id) + 1}`;
+    const started = missing.map((id) => placeholderOf({ id, name: nameOf(id), drawing }));
+    const rest = labelsOf(label, { from: known, to: entry.planned ?? countOf(entry) });
+
+    return { started, rest: rest.map((option) => placeholderOf({ ...option, drawing })) };
+  };
+
+  /** The further pages of `productId` whose first round has started: Studio lists each until its files land or the turn ends. */
+  const pagesOf = (productId) =>
+    entriesOf(productId).flatMap((entry) => {
+      if (entry.kind !== 'layout' || (entry.pageId ?? START_PAGE_ID) === START_PAGE_ID) return [];
+      const stored = entry.ids.map((id) => textOf(storedOf(entry.dir, id)?.page?.name)).find(Boolean);
+
+      return [{ id: entry.pageId, name: stored ?? entry.pageName ?? 'Neue Seite' }];
+    });
+
   const stateTextOf = (entry, steps) =>
     [entry.planning ? PLANNING : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
 
@@ -228,14 +324,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         const rounds = shown.layoutRounds ?? [];
         const landed = rounds.find(({ number }) => number === entry.number) ?? null;
         const variants = landed?.variants ?? [];
-        const missing = entry.ids.filter((id) => !variants.some((variant) => variant.id === id));
-        if (landed && !missing.length) continue;
-        const placeholders = entry.ids.length
-          ? missing.map((id) => placeholderOf({ id, name: id, drawing }))
-          : [placeholderOf({ id: 'plant', name: 'Aufbauten', drawing })];
+        const { started, rest } = missingOf(entry, { landed: variants, label: 'Variante', drawing });
+        if (landed && !started.length && !rest.length) continue;
         const round = {
-          ...(landed ?? { number: entry.number, files: 0, note: '', replies: [] }),
-          variants: [...variants, ...placeholders].sort(byFileOrder),
+          ...(landed ?? { number: entry.number, files: 0, note: '', replies: [], ...pageNameIn(state) }),
+          variants: [...[...variants, ...started].sort(byFileOrder), ...rest],
         };
         shown = {
           ...shown,
@@ -255,9 +348,9 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         const alternatives = (landed?.alternatives ?? []).filter(
           ({ id, unreadable }) => !unreadable || !entry.ids.includes(id),
         );
-        const missing = entry.ids.filter((id) => !alternatives.some((alternative) => alternative.id === id));
-        if (landed && !missing.length) continue;
-        const placeholders = missing.map((id) => ({ ...placeholderOf({ id, name: id, drawing }), section: null }));
+        const { started, rest } = missingOf(entry, { landed: alternatives, label: 'Alternative', drawing });
+        if (landed && !started.length && !rest.length) continue;
+        const sectionless = (option) => ({ ...option, section: null });
         const round = {
           ...(landed ?? {
             section: entry.target,
@@ -269,7 +362,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
             note: '',
             replies: [],
           }),
-          alternatives: [...alternatives, ...placeholders].sort(byFileOrder),
+          alternatives: [...[...alternatives, ...started.map(sectionless)].sort(byFileOrder), ...rest.map(sectionless)],
         };
         shown = {
           ...shown,
@@ -291,19 +384,34 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
           number: entry.number,
           note: '',
           replies: [],
-          alternatives: [{ ...placeholderOf({ id: 'plant', name: 'Alternativen', drawing }), appearance: {} }],
+          alternatives: labelsOf('Alternative', { to: countOf(entry) }).map((option) => ({
+            ...placeholderOf({ ...option, drawing }),
+            appearance: {},
+          })),
         };
         shown = { ...shown, partRounds: [...rounds, round] };
         continue;
       }
-      const { roundsKey, optionsKey, plural } = FOUNDATIONS[entry.kind];
+      const { roundsKey, optionsKey, label, count } = FOUNDATIONS[entry.kind];
       const rounds = shown[roundsKey] ?? [];
-      if (rounds.some(({ number }) => number === entry.number)) continue;
+      const landed = rounds.find(({ number }) => number === entry.number);
+      if (landed) {
+        if (entry.kind !== 'logo') continue;
+        const logos = landed.logos.map((logo) =>
+          state.logoSvgs?.[`${entry.number}:${logo.id}`] ? logo : { ...logo, inWork: true, drawing },
+        );
+        const logoRounds = rounds.map((round) => (round === landed ? { ...round, logos } : round));
+        shown = { ...shown, logoRounds };
+        continue;
+      }
       const round = {
         number: entry.number,
         note: '',
         replies: [],
-        [optionsKey]: [placeholderOf({ id: 'plant', name: plural, drawing })],
+        [optionsKey]: labelsOf(label, { to: Math.max(count, entry.ids.length) }).map((option) => ({
+          ...placeholderOf({ ...option, drawing }),
+          colors: null,
+        })),
       };
       shown = { ...shown, [roundsKey]: [...rounds, round].sort((a, b) => a.number - b.number) };
     }
@@ -317,5 +425,5 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     pending.clear();
   };
 
-  return { open, event, turnEnded, end, marked, clear };
+  return { open, event, turnEnded, end, marked, pagesOf, clear };
 }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { roundOfPath, roundStartsOf } from './round-starts.mjs';
+import { askedPageOf, roundOfPath, roundStartsOf } from './round-starts.mjs';
 
 const root = '/design';
 const sessionOf = (key = 'chat') => ({ key, root, cwd: join(root, 'p'), layoutBrief: null });
@@ -27,8 +29,8 @@ test('a layout round 2 shows a placeholder per variant as soon as the agent star
     [1, 2],
   );
   assert.deepEqual(shownOf(shown[1]), [
-    ['laut', 'laut', 'Wird gezeichnet\nSchreibt laut.html'],
-    ['ruhig', 'ruhig', 'Wird gezeichnet\nSchreibt laut.html'],
+    ['laut', 'Variante 2', 'Wird gezeichnet\nZeichnet eine Variante'],
+    ['ruhig', 'Variante 1', 'Wird gezeichnet\nZeichnet eine Variante'],
   ]);
   const half = { number: 2, variants: [{ id: 'ruhig', name: 'Ruhig', page: {} }] };
   const replaced = starts.marked('p', { ...state, layoutRounds: [landed, half] }, () => session).layoutRounds[1];
@@ -50,7 +52,11 @@ test('the brief turn shows one planning round that the fan-out ends with its nam
   starts.open('chat', 'p', { kind: 'layout', pageId: 'start', held: true });
   const state = { pageId: 'start', page: null, layoutRounds: [] };
   const [round] = starts.marked('p', state, () => session).layoutRounds;
-  assert.deepEqual(shownOf(round), [['plant', 'Aufbauten', 'Wird geplant']]);
+  assert.deepEqual(shownOf(round), [
+    ['plant-1', 'Variante 1', 'Wird geplant'],
+    ['plant-2', 'Variante 2', 'Wird geplant'],
+    ['plant-3', 'Variante 3', 'Wird geplant'],
+  ]);
   starts.event(session, { type: 'thinking' });
   assert.equal(starts.marked('p', state, () => session).layoutRounds[0].variants[0].drawing, 'Wird geplant\nÜberlegt');
   session.layoutBrief = { result: '{}' };
@@ -67,7 +73,11 @@ test('a foundation step opened at turn start shows its round until the round fil
   starts.open('chat', 'p', { kind: 'farben' });
   const state = { colorRounds: [] };
   const [round] = starts.marked('p', state, () => session).colorRounds;
-  assert.deepEqual(shownOf(round, 'palettes'), [['plant', 'Paletten', 'Wird geplant']]);
+  assert.deepEqual(shownOf(round, 'palettes'), [
+    ['plant-1', 'Palette 1', 'Wird geplant'],
+    ['plant-2', 'Palette 2', 'Wird geplant'],
+    ['plant-3', 'Palette 3', 'Wird geplant'],
+  ]);
   starts.event(session, write('start/colors-round-1.json'));
   assert.equal(
     starts.marked('p', state, () => session).colorRounds[0].palettes[0].drawing,
@@ -108,10 +118,15 @@ test('a section round shows a placeholder per alternative as soon as the agent w
       shown.find(({ number }) => number === 3),
       'alternatives',
     ),
-    [['b', 'b', 'Wird gezeichnet\nSchreibt a.json']],
+    [
+      ['b', 'Alternative 1', 'Wird gezeichnet\nZeichnet eine Alternative'],
+      ['plant-2', 'Alternative 2', 'Wird gezeichnet\nZeichnet eine Alternative'],
+      ['plant-3', 'Alternative 3', 'Wird gezeichnet\nZeichnet eine Alternative'],
+    ],
   );
-  const landed = { section: 'hero', number: 3, alternatives: [{ id: 'b', name: 'Breit' }] };
-  const after = { section: 'hero', after: true, number: 1, alternatives: [{ id: 'a', name: 'Neu' }] };
+  const whole = [{ id: 'x' }, { id: 'y' }];
+  const landed = { section: 'hero', number: 3, alternatives: [{ id: 'b', name: 'Breit' }, ...whole] };
+  const after = { section: 'hero', after: true, number: 1, alternatives: [{ id: 'a', name: 'Neu' }, ...whole] };
   assert.deepEqual(
     starts.marked('p', { ...state, sectionRounds: [settled, landed, after] }, () => session).sectionRounds,
     [settled, landed, after],
@@ -120,7 +135,9 @@ test('a section round shows a placeholder per alternative as soon as the agent w
   const roundThree = (rounds) => rounds.find(({ number }) => number === 3);
   const whileDrawn = starts.marked('p', { ...state, sectionRounds: [settled, halfWritten] }, () => session);
   assert.deepEqual(shownOf(roundThree(whileDrawn.sectionRounds), 'alternatives'), [
-    ['b', 'b', 'Wird gezeichnet\nSchreibt a.json'],
+    ['b', 'Alternative 1', 'Wird gezeichnet\nZeichnet eine Alternative'],
+    ['plant-2', 'Alternative 2', 'Wird gezeichnet\nZeichnet eine Alternative'],
+    ['plant-3', 'Alternative 3', 'Wird gezeichnet\nZeichnet eine Alternative'],
   ]);
   starts.turnEnded(session);
   assert.deepEqual(
@@ -149,12 +166,95 @@ test('a part round shows one placeholder from the write into its round file unti
   assert.deepEqual(rest, []);
   assert.deepEqual([round.partId, round.kind, round.number], ['button-haupt', 'button', 1]);
   assert.deepEqual(shownOf(round, 'alternatives'), [
-    ['plant', 'Alternativen', 'Wird gezeichnet\nSchreibt round-1.json'],
+    ['plant-1', 'Alternative 1', 'Wird gezeichnet\nZeichnet Alternativen'],
+    ['plant-2', 'Alternative 2', 'Wird gezeichnet\nZeichnet Alternativen'],
+    ['plant-3', 'Alternative 3', 'Wird gezeichnet\nZeichnet Alternativen'],
   ]);
   const landed = { ...state, partRounds: [{ partId: 'button-haupt', number: 1, alternatives: [{ id: 'a' }] }] };
   assert.deepEqual(
     starts.marked('p', landed, () => session),
     landed,
+  );
+  starts.clear();
+});
+
+test('a further page is listed from the message that asks for it, under its own name, until the turn ends', () => {
+  const { starts } = trackerOf();
+  const session = sessionOf();
+  assert.equal(askedPageOf('Mach die Seite heller.'), null);
+  const { id, name } = askedPageOf('Bau die Seite Über uns.');
+  assert.deepEqual([id, name], ['ueber-uns', 'Über uns']);
+  starts.open('chat', 'p', { kind: 'layout', pageId: id, pageName: name });
+  assert.deepEqual(starts.pagesOf('p'), [{ id, name }]);
+  const state = { pageId: id, page: null, pages: [{ id, name, page: null }], layoutRounds: [] };
+  const [round] = starts.marked('p', state, () => session).layoutRounds;
+  assert.equal(round.name, name);
+  assert.deepEqual(
+    round.variants.map((variant) => variant.name),
+    ['Variante 1', 'Variante 2', 'Variante 3'],
+  );
+  starts.turnEnded(session);
+  assert.deepEqual(starts.pagesOf('p'), []);
+  starts.clear();
+});
+
+test('variants written name first show those names, and the round has as many placeholders as names', () => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-v3-round-names-'));
+  const { starts } = trackerOf();
+  const session = { ...sessionOf(), root, cwd: join(root, 'p') };
+  const dir = join(root, 'p', 'pages', 'werkstatt', 'layouts-round-1');
+  const writeOf = (file) => starts.event(session, { type: 'tool', id: file, name: 'Write', path: join(dir, file) });
+  mkdirSync(dir, { recursive: true });
+  starts.open('chat', 'p', { kind: 'layout', pageId: 'die-werkstatt', pageName: 'Die Werkstatt' });
+  for (const [id, name] of [
+    ['an-der-bank', 'An der Bank'],
+    ['holz-zuerst', 'Holz zuerst'],
+  ]) {
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ name, page: { name: 'Werkstatt' } }));
+    writeOf(`${id}.json`);
+  }
+  writeOf('an-der-bank.html');
+  assert.deepEqual(starts.pagesOf('p'), [{ id: 'werkstatt', name: 'Werkstatt' }]);
+  const state = { pageId: 'werkstatt', page: null, layoutRounds: [] };
+  const [round] = starts.marked('p', state, () => session).layoutRounds;
+  assert.deepEqual(
+    round.variants.map(({ name }) => name),
+    ['An der Bank', 'Holz zuerst'],
+  );
+  starts.clear();
+  rmSync(root, { recursive: true });
+});
+
+test('a logo stays a placeholder until its picture lands, and a fourth one gets its own', () => {
+  const { starts } = trackerOf();
+  const session = sessionOf();
+  starts.open('chat', 'p', { kind: 'logo' });
+  for (const id of ['a', 'b', 'c', 'd']) starts.event(session, write(`start/logo-round-1-${id}.svg`));
+  assert.equal(starts.marked('p', { logoRounds: [] }, () => session).logoRounds[0].logos.length, 4);
+  const logos = [
+    { id: 'a', name: 'Hobel' },
+    { id: 'b', name: 'Zinken' },
+  ];
+  const landed = { logoRounds: [{ number: 1, logos }], logoSvgs: { '1:a': '<svg/>' } };
+  assert.deepEqual(
+    starts.marked('p', landed, () => session).logoRounds[0].logos.map(({ name, inWork }) => [name, inWork ?? false]),
+    [
+      ['Hobel', false],
+      ['Zinken', true],
+    ],
+  );
+  starts.clear();
+});
+
+test('a correction in a round that already stands adds no placeholder', () => {
+  const { starts } = trackerOf();
+  const session = sessionOf();
+  starts.event(session, { ...write('pages/start/hero-round-1/a.html'), name: 'Edit' });
+  const alternatives = [{ id: 'a' }, { id: 'b' }];
+  const state = { pageId: 'start', sectionRounds: [{ section: 'hero', number: 1, alternatives }] };
+  assert.deepEqual(
+    starts.marked('p', state, () => session),
+    state,
   );
   starts.clear();
 });

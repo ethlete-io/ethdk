@@ -1,4 +1,4 @@
-import { basename, isAbsolute, relative, sep } from 'node:path';
+import { isAbsolute, relative, sep } from 'node:path';
 
 const WORKING = 'Arbeitet …';
 const THINKING = 'Überlegt';
@@ -208,6 +208,10 @@ const FILES = [
   [/^foundations\/typography\//, 'Liest die Schrift', 'Schreibt die Schrift'],
   [/^foundations\/spacing\//, 'Liest die Abstände', 'Schreibt die Abstände'],
   [/^(foundations|assets)\/icons\//, 'Liest die Icons', 'Schreibt die Icons'],
+  [/^pages\/[^/]+\/layouts-round-\d+\//, 'Liest eine Variante', 'Zeichnet eine Variante'],
+  [/^(pages|components)\/[^/]+\/[^/]+-round-\d+\//, 'Liest eine Alternative', 'Zeichnet eine Alternative'],
+  [/^parts\/[^/]+\/round-\d+\.json$/, 'Liest die Alternativen', 'Zeichnet Alternativen'],
+  [/^pages\//, 'Liest die Seite', 'Schreibt die Seite'],
   [/^(foundations\/logo\/|assets\/logo\.svg$)/, 'Liest das Logo', 'Schreibt das Logo'],
 ];
 
@@ -227,7 +231,7 @@ const fileStatusOf = (path, folder, writes) => {
     if (candidates.some((candidate) => pattern.test(candidate))) return writes ? write : read;
   }
 
-  return `${writes ? 'Schreibt' : 'Liest'} ${basename(inside)}`;
+  return writes ? 'Schreibt eine Datei' : 'Liest eine Datei';
 };
 
 export function agentStatusOf(event, folder) {

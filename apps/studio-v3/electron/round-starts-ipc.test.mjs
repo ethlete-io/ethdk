@@ -195,8 +195,8 @@ test(
       await studio.call('chat:send', { ...studio.request, text: 'Noch eine Runde.', step: 'startseite' });
       await until(() => layoutRoundOf(lastStart(studio.events), 2), 'round 2 before any file lands');
       assert.deepEqual(shownOf(layoutRoundOf(lastStart(studio.events), 2)), [
-        ['laut', 'laut', 'Wird gezeichnet'],
-        ['ruhig', 'ruhig', 'Wird gezeichnet'],
+        ['laut', 'Variante 2', 'Wird gezeichnet'],
+        ['ruhig', 'Variante 1', 'Wird gezeichnet'],
       ]);
       const since = starts(studio.events).length - 1;
       assert.equal((await studio.launches()).filter(({ role }) => role === 'worker').length, 0);
@@ -207,7 +207,7 @@ test(
         'ruhig replaces its placeholder',
       );
       assert.deepEqual(shownOf(layoutRoundOf(lastStart(studio.events), 2)), [
-        ['laut', 'laut', 'Wird gezeichnet'],
+        ['laut', 'Variante 2', 'Wird gezeichnet'],
         ['ruhig', 'Ruhiger Abend', 'drawn'],
       ]);
 
@@ -257,7 +257,10 @@ test(
       await until(async () => (await studio.turns()).length === 1, 'the brief turn');
       await until(() => layoutRoundOf(lastStart(studio.events), 1), 'round 1 at turn start');
       const planning = layoutRoundOf(lastStart(studio.events), 1);
-      assert.deepEqual(shownOf(planning), [['plant', 'Aufbauten', 'Wird geplant']]);
+      assert.deepEqual(
+        shownOf(planning),
+        [1, 2, 3].map((at) => [`plant-${at}`, `Variante ${at}`, 'Wird geplant']),
+      );
       assert.equal(planning.variants[0].inWork, true);
       const since = starts(studio.events).length - 1;
 
@@ -282,7 +285,7 @@ test(
         () => shownOf(layoutRoundOf(lastStart(studio.events), 1)).every(([, , state]) => state === 'drawn'),
         'both drawn',
       );
-      assert.ok(!shownOf(layoutRoundOf(lastStart(studio.events), 1)).some(([id]) => id === 'plant'));
+      assert.ok(!shownOf(layoutRoundOf(lastStart(studio.events), 1)).some(([id]) => id.startsWith('plant')));
     } finally {
       await studio.close();
     }
@@ -322,7 +325,9 @@ test(
       await until(async () => (await studio.turns()).length === 1, 'the adopt turn');
       await until(() => lastStart(studio.events)?.colorRounds?.length, 'the colour round at turn start');
       assert.deepEqual(shownOf(lastStart(studio.events).colorRounds[0], 'palettes'), [
-        ['plant', 'Paletten', 'Wird geplant'],
+        ['plant-1', 'Palette 1', 'Wird geplant'],
+        ['plant-2', 'Palette 2', 'Wird geplant'],
+        ['plant-3', 'Palette 3', 'Wird geplant'],
       ]);
 
       await studio.open('c1');
@@ -337,7 +342,7 @@ test(
       );
       const palettes = lastStart(studio.events).colorRounds[0].palettes;
       assert.ok(palettes.length > 1);
-      assert.ok(!palettes.some(({ id }) => id === 'plant'));
+      assert.ok(!palettes.some(({ id }) => id.startsWith('plant')));
 
       const ends = busyEnds(studio.events);
       await studio.open('c3');
@@ -402,7 +407,9 @@ test(
       await studio.call('chat:send', { ...studio.request, text: 'Andere Highlights.', step: 'startseite' });
       await until(() => sectionRoundOf(lastStart(studio.events)), 'the section round before its file lands');
       assert.deepEqual(shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives'), [
-        ['a', 'a', 'Wird gezeichnet'],
+        ['a', 'Alternative 1', 'Wird gezeichnet'],
+        ['plant-2', 'Alternative 2', 'Wird gezeichnet'],
+        ['plant-3', 'Alternative 3', 'Wird gezeichnet'],
       ]);
 
       await studio.open('s1');
@@ -412,12 +419,14 @@ test(
       );
       await until(() => partRoundOf(lastStart(studio.events)), 'the part round before its file lands');
       assert.deepEqual(shownOf(partRoundOf(lastStart(studio.events)), 'alternatives'), [
-        ['plant', 'Alternativen', 'Wird gezeichnet'],
+        ['plant-1', 'Alternative 1', 'Wird gezeichnet'],
+        ['plant-2', 'Alternative 2', 'Wird gezeichnet'],
+        ['plant-3', 'Alternative 3', 'Wird gezeichnet'],
       ]);
 
       await studio.open('s2');
       await until(
-        () => shownOf(partRoundOf(lastStart(studio.events)), 'alternatives').length === 3,
+        () => shownOf(partRoundOf(lastStart(studio.events)), 'alternatives')[0]?.[2] === 'drawn',
         'the landed part round replaces its placeholder',
       );
       assert.ok(

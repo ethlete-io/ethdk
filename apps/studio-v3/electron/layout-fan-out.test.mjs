@@ -481,7 +481,7 @@ test(
       assert.match(kopf.usage, /^[1-9]\d* s · ↓ 400 Tokens$/u);
       assert.equal(kopf.steps.length, 3, kopf.steps.join(' | '));
       assert.match(kopf.steps[0], /^Überlegt · 1 s · ↓ 400 Tokens$/u);
-      assert.match(kopf.steps[1], /^Schreibt kopfleiste\.html · \d+ s$/u);
+      assert.match(kopf.steps[1], /^Zeichnet eine Variante · \d+ s$/u);
       assert.match(kopf.steps[2], /^Schreibt die Antwort · \d+ s$/u);
       assert.ok(rowIs(pille, BRIEF.variants[1], 'zeichnet'));
       assert.deepEqual(pille.steps, []);
