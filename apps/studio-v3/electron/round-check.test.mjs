@@ -37,20 +37,30 @@ test('a start page layout round of free pages gets no markup finding: only its r
   );
 });
 
+const refused = (id, refusals = []) => ({
+  id,
+  name: `Var ${id}`,
+  why: 'w',
+  recommended: id === 'a',
+  page: {
+    free: { html: '<main data-section="liste"></main>', css: WIDE },
+    sections: [{ id: 'liste', name: 'liste' }],
+    component: { file: `/p/${id}.component.ts`, refusals },
+  },
+});
+
 test('a layout round of an unpicked further page is checked per variant and named by its own file', () => {
   const state = {
     base: 'none',
     pageId: 'spiele',
     page: null,
-    layoutRounds: [
-      { number: 2, variants: [variant('a', [section('liste', WIDE)]), variant('b', [section('liste', '')])] },
-    ],
+    layoutRounds: [{ number: 2, variants: [refused('a', ['nein']), refused('b')] }],
     sectionRounds: [],
   };
   const findings = roundFindingsOf({ state, knownEtVars: null });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].round, 'layout:2');
-  assert.match(findings[0].text, /^pages\/spiele\/layouts-round-2\/a\.json, Variante „Var a“: /u);
+  assert.match(findings[0].text, /^pages\/spiele\/layouts-round-2\/a\.html, Variante „Var a“: /u);
 
   const marked = withRoundsInWorkOf(state, findings);
   assert.deepEqual(
@@ -75,17 +85,29 @@ test('a further page round checks only its own main sections, never the frame of
 });
 
 test('a picked page is not checked again, its open section round is', () => {
-  const page = { sections: [section('kopf', '')] };
+  const page = {
+    split: true,
+    free: { html: '<header data-section="kopf"></header>', css: '' },
+    sections: [{ id: 'kopf', name: 'kopf' }],
+  };
   const state = {
     base: 'none',
     pageId: 'start',
     page,
-    layoutRounds: [{ number: 1, variants: [variant('a', [section('kopf', WIDE)])] }],
+    layoutRounds: [{ number: 1, variants: [refused('a', ['nein'])] }],
     sectionRounds: [
       {
         section: 'kopf',
         number: 3,
-        alternatives: [{ id: 'x', name: 'Neu', section: { html: '<p>x</p>', css: WIDE } }],
+        alternatives: [
+          {
+            id: 'x',
+            name: 'Neu',
+            section: { id: 'kopf' },
+            free: { html: '<p>x</p>', css: WIDE },
+            component: { file: '/p/x.component.ts', refusals: ['nein'] },
+          },
+        ],
       },
     ],
   };
@@ -94,7 +116,7 @@ test('a picked page is not checked again, its open section round is', () => {
     findings.map(({ round }) => round),
     ['section:kopf:3'],
   );
-  assert.match(findings[0].text, /^pages\/start\/kopf-round-3\/x\.json, /u);
+  assert.match(findings[0].text, /^pages\/start\/kopf-round-3\/x\.html, /u);
 });
 
 test('a round finding goes back to the agent, and after the asks run out it is released with one chat line', () => {

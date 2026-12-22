@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { splitStartPage } from './fixtures/split-case.mjs';
 
 const r2Case = fileURLToPath(new URL('./fixtures/cases/r2-tomflix', import.meta.url));
 const rowKind = process.env['STUDIO_V3_CARD_ROW_KIND'] ?? 'scrollable';
@@ -34,10 +35,10 @@ const withCardRowsAs = async (product, kind) => {
   parts.parts['cover-row'].kind = kind;
   await writeFile(partsFile, JSON.stringify(parts, null, 2));
   if (kind !== 'scrollable') return;
-  const pages = join(product, 'pages/start');
-  const files = (await readdir(pages, { recursive: true })).filter((name) => name.endsWith('.json'));
+  const elements = join(product, 'elements');
+  const files = (await readdir(elements, { recursive: true })).filter((name) => name.endsWith('.css'));
   for (const name of files) {
-    const file = join(pages, name);
+    const file = join(elements, name);
     const text = await readFile(file, 'utf8');
     await writeFile(file, text.replaceAll('--et-carousel-track-inset:', '--track-gap:var(--space-3);--track-inset:'));
   }
@@ -65,6 +66,7 @@ test(
     const dir = await mkdtemp(join(tmpdir(), 'studio-scrollable-row-'));
     const project = join(dir, 'project');
     await cp(r2Case, project, { recursive: true });
+    await splitStartPage(join(project, '.ethlete/design/tomflix'));
     await withCardRowsAs(join(project, '.ethlete/design/tomflix'), rowKind);
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
@@ -100,7 +102,7 @@ test(
       .first()
       .click();
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-    const sectionOf = (root, device, id) => root.locator(`[data-frame-box="page:${device}"] [data-section-id="${id}"]`);
+    const sectionOf = (root, device, id) => root.locator(`[data-frame-box="page:${device}"] [data-section="${id}"]`);
     const root = await waitFor(async () => {
       const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 

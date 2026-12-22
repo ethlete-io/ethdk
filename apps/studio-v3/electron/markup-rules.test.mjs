@@ -44,13 +44,13 @@ test('a carousel row that runs to the frame edge with --et-carousel-track-inset 
     knownEtVars: knownEtVarsOf(ROOT),
   });
   assert.deepEqual(found, []);
-  assert.ok(knownEtVarsOf(ROOT).has('--et-carousel-track-inset'));
 });
 
 test('knownEtVarsOf reads the SDK and Studio theme names and caches per root', () => {
   const known = knownEtVarsOf(ROOT);
   assert.ok(known.has('--et-surface-next-background'));
   assert.ok(known.size > 100);
+  assert.ok(knownEtVarsOf(ROOT).has('--et-carousel-track-inset'));
   assert.equal(knownEtVarsOf(ROOT), known);
 });
 
