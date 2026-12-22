@@ -19,7 +19,7 @@ after(() => rmSync(project, { recursive: true, force: true }));
 
 const productWith = (name) => {
   const folder = join(project, name);
-  writeSplitPartsPage(folder);
+  writeSplitPartsPage(folder, 'page-studio-parts.json');
 
   return folder;
 };

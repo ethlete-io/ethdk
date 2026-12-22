@@ -39,9 +39,9 @@ export const writeSplitSections = (product, sections, { page = 'start', name } =
   }
 };
 
-/** Writes into `product` the split start page of `page.json` with the parts of `page-parts.json`: the primary button in hero and newsletter, the card in vorteile, sorten and newsletter. */
-export const writeSplitPartsPage = (product) => {
-  writeSplitSections(product, JSON.parse(readFileSync(fixture('page.json'), 'utf8')).sections);
+/** Writes into `product` the split start page of `page.json` (or `file`) with the parts of `page-parts.json`: the primary button in hero and newsletter, the card in vorteile, sorten and newsletter. */
+export const writeSplitPartsPage = (product, file = 'page.json') => {
+  writeSplitSections(product, JSON.parse(readFileSync(fixture(file), 'utf8')).sections);
   copyFileSync(fixture('page-parts.json'), join(product, 'parts.json'));
 };
 
