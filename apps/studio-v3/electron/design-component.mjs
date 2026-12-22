@@ -265,7 +265,15 @@ const WRITE_ATTEMPTS = 5;
 export function scaffoldDesignComponent(
   dir,
   names,
-  { root = null, beforeWrite = null, files = FOLDER_FILES, kindOf = null, bausteine = [], selector = null } = {},
+  {
+    root = null,
+    beforeWrite = null,
+    files = FOLDER_FILES,
+    kindOf = null,
+    bausteine = [],
+    selector = null,
+    body = null,
+  } = {},
 ) {
   const { template: TEMPLATE, style: STYLE, source: SOURCE } = files;
   try {
@@ -294,7 +302,7 @@ export function scaffoldDesignComponent(
           from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
         })),
         imports: read.imports,
-        source,
+        source: body ?? source,
         files,
         studioImports: read.studioImports,
         styled: Boolean(style),

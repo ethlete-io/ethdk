@@ -245,7 +245,7 @@ export const shownPageOf = (folder, page) => {
 
 const STUDIO_ELEMENT = /<studio-/iu;
 
-const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split = false } = {}) => {
+const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split = false, body = null } = {}) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
   const { expandStudioParts, partKindsOf } = await import('./studio-part-markup.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
@@ -271,7 +271,7 @@ const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split =
     ...scaffoldBausteine(html, bausteine, { root, kindOf, sets }),
   ];
   if (!refusals.length && parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
-  const read = scaffoldDesignComponent(dir, names, { root, files, kindOf, bausteine });
+  const read = scaffoldDesignComponent(dir, names, { root, files, kindOf, bausteine, body });
   if (read.error) return null;
 
   return {
@@ -525,26 +525,43 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     const files = pageFilesOf(id);
     const { html, css, pageText } =
       id === START_PAGE_ID ? await startPageFilesIn(folder, files) : { html: null, css: null, pageText: undefined };
+    const stored = await readJson(join(folder, files.page));
+    const startPage = pages.find((candidate) => candidate.id === START_PAGE_ID)?.page;
+    const isGenerated = id !== START_PAGE_ID && stored?.free === true && stored.split === true;
+    const generator = isGenerated ? await import('./further-files.mjs') : null;
+    let generated = null;
+    const furtherOf = (text) => {
+      if (!startPage?.split) throw new Error('Die Startseite ist noch nicht in Abschnitte aufgeteilt');
+      const next = generator.generatedPageOf(folder, id, startPage.free);
+      const read = pageOf(text, { id, ...next });
+      generator.writeGeneratedPage(folder, id, next);
+      generated = next;
+
+      return read;
+    };
     const page = shownPageOf(
       id === START_PAGE_ID ? folder : join(folder, files.dir),
-      await parsed(join(folder, files.page), files.page, pageText, (text) =>
+      await parsed(join(folder, files.page), isGenerated ? files.dir : files.page, pageText, (text) =>
         id === START_PAGE_ID
           ? pageOf(text, { id, html: html ?? undefined, css: css ?? '' })
-          : furtherPageFileOf(text, { id, file: files.page }),
+          : generator
+            ? furtherOf(text)
+            : furtherPageFileOf(text, { id, file: files.page }),
       ),
     );
     if (!page) continue;
-    if (page.free) freeStart = true;
-    if (page.free && !page.composed && id === START_PAGE_ID && html !== null) {
+    if (page.free && id === START_PAGE_ID) freeStart = true;
+    const drawnHtml = generated?.html ?? html;
+    if (page.free && !page.composed && drawnHtml !== null) {
       const { freePageNamesOf } = await import('./design-component.mjs');
       const component = await freeDesignComponentOf(
         join(folder, files.dir),
         'page',
-        html,
+        drawnHtml,
         freePageNamesOf(basename(folder), id),
         folder,
         await designSets,
-        { split: (await readJson(join(folder, files.page)))?.split === true },
+        { split: stored?.split === true, body: generated?.source ?? null },
       );
       if (component) page.component = component;
       else delete page.component;
@@ -552,7 +569,9 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     if (page.split) {
       const { splitComponentsIn } = await import('./bausteine.mjs');
       page.components = splitComponentsIn(folder, id, page.free.html);
-      page.moves = (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
+      page.moves = isGenerated
+        ? Object.fromEntries(page.sections.map((section) => [section.id, { up: false, down: false }]))
+        : (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
     }
     if (page.composed) {
       const alone = await partsAloneIn(folder, files);
@@ -564,9 +583,9 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         return { ...component, alone: shown, ...(only ? { only } : {}) };
       });
     }
-    const stored = await readJson(join(folder, files.changes));
-    const settledAt = settledAtOf(stored);
-    const asked = askedOf(stored);
+    const changes = await readJson(join(folder, files.changes));
+    const settledAt = settledAtOf(changes);
+    const asked = askedOf(changes);
     const sectionRounds = [];
     for (const dir of await readdir(join(folder, files.dir)).catch(() => [])) {
       const after = newSectionRoundDirOf(dir);
@@ -631,6 +650,9 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       ),
     });
   }
+  const placed = pages.filter(({ page }) => page.split).flatMap(({ page }) => page.components);
+  for (const component of placed)
+    component.pages = [...new Set(placed.filter(({ id }) => id === component.id).flatMap((same) => same.pages))];
   const layoutRoundsOf = async (id, options) => {
     const files = pageFilesOf(id);
     const rounds = [];
@@ -655,6 +677,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
     if (id === START_PAGE_ID) continue;
     if (freeStart) {
+      const own = await readJson(join(folder, pageFilesOf(id).page));
+      if (own?.free === true && own.split === true) continue;
       if (!refusals.includes(FREE_PAGES_REFUSAL)) refusals.push(FREE_PAGES_REFUSAL);
       continue;
     }
