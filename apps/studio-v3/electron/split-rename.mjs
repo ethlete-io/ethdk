@@ -12,6 +12,7 @@ import ts from 'typescript';
 import { designClassOf } from './design-component.mjs';
 import { pageIdOf } from './page.mjs';
 import { sdkRowsOf } from './sdk-hosts.mjs';
+import { classOf } from './split-class.mjs';
 
 const BAUSTEIN_FILE = /^(elements|components)\/([^/]+)\/\2(\.[^/]+)$/u;
 const MARK = /studio-(element|component)-([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-])/gu;
@@ -42,7 +43,6 @@ const inputNameOf = (name) =>
   );
 
 const sourceOf = (path, text) => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-const classOf = (file) => file.statements.find(ts.isClassDeclaration);
 
 /** `text` with each of `edits` (`{ from, to, text }`) put in; they must not overlap. */
 export const editedOf = (text, edits) => {

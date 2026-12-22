@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { classOf } from './split-class.mjs';
 
 const RUNS_ALONE = /^(?:effect|afterRenderEffect|afterNextRender|afterEveryRender|setInterval|setTimeout)$/u;
 const LIFECYCLE = /^ng(?:OnInit|OnDestroy|DoCheck|After\w+)$/u;
@@ -42,7 +43,7 @@ const missesTarget = ({ calls }, isMissing) =>
 
 const readSource = (source) => {
   const file = ts.createSourceFile('page.component.ts', source ?? '', ts.ScriptTarget.Latest, true);
-  const declared = file.statements.find(ts.isClassDeclaration);
+  const declared = classOf(file);
   const constructor = declared?.members.find(ts.isConstructorDeclaration);
   const nodeOf = (node) => ({ node, text: node.getFullText().trim(), ...factsOf(node) });
 

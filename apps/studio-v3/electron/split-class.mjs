@@ -49,13 +49,20 @@ const valueOf = (node) => {
   return value;
 };
 
-/** The component class of a source file, else its first class. */
-export const classOf = (file) => {
+/** The class of a source file that its template belongs to: `className`, else an exported one before one that is not (a dialog's component), else a component, else the first. */
+export const classOf = (file, className = null) => {
   const classes = file.statements.filter(ts.isClassDeclaration);
   const isComponent = (node) =>
     (ts.getDecorators(node) ?? []).some(({ expression }) => calleeOf(expression) === 'Component');
+  const exported = classes.filter((node) => ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export);
 
-  return classes.find(isComponent) ?? classes[0];
+  return (
+    classes.find(({ name }) => className !== null && name?.text === className) ??
+    exported.find(isComponent) ??
+    exported[0] ??
+    classes.find(isComponent) ??
+    classes[0]
+  );
 };
 
 const methodOf = (node) => {

@@ -242,3 +242,15 @@ test('the class of a section that takes or gives a name is written beside its ma
   );
   assert.deepEqual(crossing, []);
 });
+
+test('the class of the page is the exported one, also with the component of a dialog above it or below it', () => {
+  const dialog = "@Component({ selector: 'app-frage', template: '' })\nclass Frage { protected ja = false; }";
+  const page = 'export class Seite { protected zahl = 0; protected oeffnen() {} }';
+  const html =
+    '<p data-section="a" (click)="oeffnen()"><b (click)="oeffnen()"></b></p><p data-section="b">{{ zahl }}</p>';
+  for (const source of [`${dialog}\n${page}`, `${page}\n${dialog}`, page]) {
+    const { uncut, elements } = splitSectionsOf({ html, css: '', source });
+    assert.deepEqual([uncut, elements.map(({ id }) => id)], [[], ['a', 'b']]);
+    assert.match(elements[1].source, /zahlIn/u);
+  }
+});

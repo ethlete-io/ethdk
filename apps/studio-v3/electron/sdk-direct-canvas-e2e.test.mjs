@@ -1,7 +1,11 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { fileURLToPath } from 'node:url';
+import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const PAGE = `<section data-section="antraege" data-name="Anträge"><h2>Anträge</h2>
@@ -102,6 +106,65 @@ export class Seite {
   protected oeffnen() { this.hinweis.open(); }
 }`;
 
+/** The trigger and the content of each overlay by their text: a pick drops the class names nothing reads. */
+const OVERLAYS = {
+  blatt: ['Filter', 'Filter wählen'],
+  frage: ['Löschen', 'Wirklich löschen?'],
+  hinweis: ['Hinweis', 'Gespeichert'],
+};
+
+/** Opens the sheet and the two dialogs of `OVERLAY_PAGE` with real clicks, in the frame of each device. */
+const opensItsOverlays = async ({ page, canvas, shot }, prefix = 'overlay') => {
+  const seen = {};
+  for (const device of ['desktop', 'phone']) {
+    const box = canvas().locator(`[data-frame-box="page:${device}"]`);
+    await waitFor(
+      async () => (await box.getByRole('button', { name: 'Hinweis' }).count()) === 1,
+      `the ${device} page`,
+      40_000,
+    );
+    await page.waitForTimeout(1500);
+    await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
+    await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
+    for (const [name, [trigger, text]] of Object.entries(OVERLAYS)) {
+      const content = canvas().getByText(text, { exact: true });
+      await page.mouse.click(...(await centerOf(box.getByRole('button', { name: trigger, exact: true }))));
+      const isOpen = await waitFor(async () => (await content.count()) === 1, `${name} opens`, 6_000).catch(
+        () => false,
+      );
+      await page.waitForTimeout(800);
+      await shot(`${prefix}-${device}-${name}`);
+      seen[`${device} ${name}`] = isOpen
+        ? await content.evaluate((element) => {
+            const frame = element.closest('[data-frame-box]');
+            const [inner, outer] = [element, frame ?? document.body].map((node) => node.getBoundingClientRect());
+            const isInside =
+              inner.left >= outer.left - 1 &&
+              inner.right <= outer.right + 1 &&
+              inner.top >= outer.top - 1 &&
+              inner.bottom <= outer.bottom + 1;
+            const isScaled =
+              Math.abs(inner.width / element.offsetWidth - outer.width / (frame ?? document.body).offsetWidth) < 0.02;
+
+            return `${frame?.dataset.frameBox ?? 'outside every frame'}${isInside ? '' : ', cut'}${isScaled ? '' : ', unscaled'}`;
+          })
+        : 'closed';
+      await page.keyboard.press('Escape');
+      if (isOpen) await waitFor(async () => (await content.count()) === 0, `${name} closes`, 10_000);
+      if ((await box.getAttribute('data-operating')) === null)
+        await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
+      await page.waitForTimeout(400);
+    }
+    await page.keyboard.press('Escape');
+    await waitFor(
+      async () => (await box.getAttribute('data-operating')) === null,
+      `the use of the ${device} frame ends`,
+    );
+  }
+  const placed = (device) => Object.keys(OVERLAYS).map((name) => [`${device} ${name}`, `page:${device}`]);
+  assert.deepEqual(seen, Object.fromEntries([...placed('desktop'), ...placed('phone')]));
+};
+
 test(
   'a sheet and dialogs written directly open inside their own frame at its scale, and close',
   { timeout: 240_000 },
@@ -111,49 +174,86 @@ test(
       'pages/start/page.css': CSS,
       'pages/start/page.component.ts': OVERLAY_SOURCE,
     });
-    const seen = {};
-    for (const device of ['desktop', 'phone']) {
-      const box = canvas().locator(`[data-frame-box="page:${device}"]`);
-      await waitFor(async () => (await box.locator('.hinweis').count()) === 1, `the ${device} page`, 40_000);
-      await page.waitForTimeout(1500);
-      await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
-      await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
-      for (const name of ['blatt', 'frage', 'hinweis']) {
-        const content = canvas().locator(`.${name}-inhalt`);
-        await page.mouse.click(...(await centerOf(box.locator(`.${name}`))));
-        const isOpen = await waitFor(async () => (await content.count()) === 1, `${name} opens`, 6_000).catch(
-          () => false,
-        );
-        await page.waitForTimeout(800);
-        await shot(`overlay-${device}-${name}`);
-        seen[`${device} ${name}`] = isOpen
-          ? await content.evaluate((element) => {
-              const frame = element.closest('[data-frame-box]');
-              const [inner, outer] = [element, frame ?? document.body].map((node) => node.getBoundingClientRect());
-              const isInside =
-                inner.left >= outer.left - 1 &&
-                inner.right <= outer.right + 1 &&
-                inner.top >= outer.top - 1 &&
-                inner.bottom <= outer.bottom + 1;
-              const isScaled =
-                Math.abs(inner.width / element.offsetWidth - outer.width / (frame ?? document.body).offsetWidth) < 0.02;
+    await opensItsOverlays({ page, canvas, shot });
+  },
+);
 
-              return `${frame?.dataset.frameBox ?? 'outside every frame'}${isInside ? '' : ', cut'}${isScaled ? '' : ', unscaled'}`;
-            })
-          : 'closed';
-        await page.keyboard.press('Escape');
-        if (isOpen) await waitFor(async () => (await content.count()) === 0, `${name} closes`, 10_000);
-        if ((await box.getAttribute('data-operating')) === null)
-          await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
-        await page.waitForTimeout(400);
-      }
-      await page.keyboard.press('Escape');
-      await waitFor(
-        async () => (await box.getAttribute('data-operating')) === null,
-        `the use of the ${device} frame ends`,
-      );
-    }
-    const placed = (device) => ['blatt', 'frage', 'hinweis'].map((name) => [`${device} ${name}`, `page:${device}`]);
-    assert.deepEqual(seen, Object.fromEntries([...placed('desktop'), ...placed('phone')]));
+const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+
+/** Picks the start page `{ html, css, source }` from a round with real clicks; `turns` is what the agent was sent. */
+const pickedPage = async (t, { html, css, source }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-direct-pick-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { project, roundDir } = await canvasProductOf(dir);
+  const product = join(project, '.ethlete/design/produkt-a');
+  for (const old of [roundDir, join(product, 'elements'), join(product, 'components')])
+    await rm(old, { recursive: true, force: true });
+  await mkdir(roundDir, { recursive: true });
+  const json = JSON.stringify({ name: 'Eins', why: 'Weil.', recommended: true });
+  for (const [end, text] of Object.entries({ html, css, 'component.ts': source, json }))
+    await writeFile(join(roundDir, `eins.${end}`), text);
+  const [bin, gate, log] = ['bin', 'names', 'turns.log'].map((name) => join(dir, name));
+  await mkdir(bin);
+  await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
+  await chmod(join(bin, 'claude'), 0o755);
+  await writeFile(gate, '');
+  const previous = { ...process.env };
+  t.after(() => (process.env = previous));
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    FAKE_AGENT_PROJECT: project,
+    FAKE_AGENT_TURN_LOG: log,
+    FAKE_AGENT_NAMES_GATE: gate,
+    FAKE_AGENT_NAMES: JSON.stringify({ names: {}, same: [] }),
+    STUDIO_V3_RECORD: '',
+  });
+  const { page } = await launchCanvasApp(t, { dir, project });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.locator('et-select').first().click({ timeout: 90_000 });
+  const option = page.locator('et-select-option').filter({ hasText: /Produkt A/u });
+  await option.first().click();
+  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+  const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+  const painted = (id) =>
+    waitFor(() => canvas()?.locator(`[data-frame-id="${id}"][data-ready]`).count(), `${id} paints`, 60_000);
+  const fit = async () => {
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(1200);
+  };
+  await painted('r1:eins:desktop');
+  await fit();
+  const box = await canvas().locator('[data-frame-box="r1:eins:desktop"]').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + Math.min(box.height / 2, 20));
+  await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  for (const device of ['desktop', 'phone']) await painted(`page:${device}`);
+  await page.waitForTimeout(2000);
+  await fit();
+  const shotDir = process.env['STUDIO_SHOT_DIR'];
+  const shot = async (name) => shotDir && page.screenshot({ path: join(shotDir, `${name}.png`) });
+
+  return { page, canvas, product, shot, turns: () => readFile(log, 'utf8').catch(() => '') };
+};
+
+test(
+  'a picked page with a dialog component above its class is split, keeps that code and opens its dialogs',
+  { timeout: 300_000 },
+  async (t) => {
+    const source = OVERLAY_SOURCE.replace('@Component(', "const TON = 'ruhig';\n@Component(")
+      .replace('class Hinweis {}', 'class Hinweis { protected ton = TON; }')
+      .replace('this.hinweis.open();', 'this.hinweis.open(); this.zahl += 1;')
+      .replace('export class Seite {', 'export class Seite {\n  protected zahl = 0;');
+    const picked = await pickedPage(t, {
+      html: `${OVERLAY_PAGE}<section data-section="stand" data-name="Stand"><p class="zahl">{{ zahl }} gesehen</p></section>`,
+      css: CSS,
+      source,
+    });
+    const { canvas, product } = picked;
+    assert.deepEqual((await readdir(join(product, 'elements'))).sort(), ['antraege', 'stand']);
+    const written = await readFile(join(product, 'pages/start/page.component.ts'), 'utf8');
+    for (const kept of ["const TON = 'ruhig';", "selector: 'app-hinweis'", 'class Hinweis { protected ton = TON; }'])
+      assert.ok(written.includes(kept), written);
+    await opensItsOverlays(picked, 'pick');
+    for (const device of ['desktop', 'phone'])
+      assert.equal(await canvas().locator(`[data-frame-box="page:${device}"]`).getByText('1 gesehen').count(), 1);
   },
 );

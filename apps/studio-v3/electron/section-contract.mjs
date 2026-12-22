@@ -12,6 +12,7 @@ import {
 } from '@angular/compiler';
 import { parse } from 'postcss';
 import ts from 'typescript';
+import { classOf as classOfFile } from './split-class.mjs';
 
 const TEMPLATE_GLOBALS = new Set(['$event', '$any']);
 const INPUT_KINDS = new Set(['input', 'model']);
@@ -51,14 +52,9 @@ export const visitElements = (nodes, visit) =>
     nodes,
   );
 
-/** The class `className` of `source`, else its first class, else null. */
-export const classOf = (source, className) => {
-  const classes = ts
-    .createSourceFile('section.ts', source, ts.ScriptTarget.Latest, true)
-    .statements.filter(ts.isClassDeclaration);
-
-  return classes.find((one) => one.name?.text === className) ?? classes[0] ?? null;
-};
+/** The class `className` of `source`, else the one its template belongs to, else null. */
+export const classOf = (source, className) =>
+  classOfFile(ts.createSourceFile('section.ts', source, ts.ScriptTarget.Latest, true), className) ?? null;
 
 const nameTextOf = (name) =>
   name && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isPrivateIdentifier(name)) ? name.text : null;
