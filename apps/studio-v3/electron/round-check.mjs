@@ -72,10 +72,7 @@ export const roundFindingsOf = ({ state }) => {
         twinChecked.push({ tag, file: `${dir}/${variant.id}.html`, variant });
         const component = variant.page.component;
         if (component?.refusals?.length) {
-          const file = component.file.endsWith('/page.component.ts')
-            ? `${dir}/${variant.id}/page.component.html`
-            : `${dir}/${variant.id}.html`;
-          refused.push({ tag, file, variant, lines: component.refusals });
+          refused.push({ tag, file: `${dir}/${variant.id}.html`, variant, lines: component.refusals });
         }
       }
     }

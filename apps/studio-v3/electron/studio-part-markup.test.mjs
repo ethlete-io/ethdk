@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { parseTemplate } from '@angular/compiler';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
-import { designClassOf, designSourceOf, templateImportsOf } from './design-component.mjs';
+import { designClassOf, designSourceOf, freeDesignFilesOf, templateImportsOf } from './design-component.mjs';
 import { partChildErrorsOf } from '../src/app/free-section.ts';
 import { freePageTreeOf } from './page.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
@@ -270,10 +270,20 @@ test('the scaffold of an expanded template imports the studioPart pipe; a templa
   const kindOf = kindsOf({ los: { kind: 'button' } });
   const read = templateImportsOf('<p><studio-part ref="los">Los</studio-part></p>', 'page.html', { kindOf });
   assert.deepEqual(read, { imports: ['BUTTON_IMPORTS'], unknownElements: [], studioImports: ['StudioPartPipe'] });
-  const source = designSourceOf({ ...designClassOf(['p', 'start', 'page']), ...read, source: null });
+  const source = designSourceOf({
+    files: freeDesignFilesOf('page'),
+    ...designClassOf(['p', 'start', 'page']),
+    ...read,
+    source: null,
+  });
   assert.match(source, /^import \{ StudioPartPipe \} from 'studio:design';$/mu);
   assert.match(source, /imports: \[BUTTON_IMPORTS, StudioPartPipe\]/u);
-  const again = designSourceOf({ ...designClassOf(['p', 'start', 'page']), imports: [], source });
+  const again = designSourceOf({
+    files: freeDesignFilesOf('page'),
+    ...designClassOf(['p', 'start', 'page']),
+    imports: [],
+    source,
+  });
   assert.doesNotMatch(again, /StudioPartPipe/u);
   assert.equal(templateImportsOf('<studio-part ref="los">Los</studio-part>').unknownElements[0], 'studio-part');
 });
@@ -286,14 +296,14 @@ test('the scaffold of a trigger part imports its studio helpers and keeps a hand
   assert.deepEqual(read.studioImports, ['SheetTriggerDirective', 'StudioPartPipe']);
   const names = designClassOf(['p', 'start', 'page']);
   const hand = `import { injectStudioData } from 'studio:design';\n\nexport class ${names.className} {\n  data = injectStudioData();\n}\n`;
-  const source = designSourceOf({ ...names, ...read, source: hand });
+  const source = designSourceOf({ files: freeDesignFilesOf('page'), ...names, ...read, source: hand });
   assert.match(source, /^import \{ SheetTriggerDirective, StudioPartPipe \} from 'studio:design';$/mu);
   assert.match(source, /^import \{ injectStudioData \} from 'studio:design';$/mu);
   assert.match(
     source,
     /imports: \[BUTTON_IMPORTS, OVERLAY_CONTENT_IMPORTS, [A-Z_, ]*SheetTriggerDirective, StudioPartPipe\]/u,
   );
-  const again = designSourceOf({ ...names, imports: [], source });
+  const again = designSourceOf({ files: freeDesignFilesOf('page'), ...names, imports: [], source });
   assert.doesNotMatch(again, /SheetTriggerDirective|StudioPartPipe/u);
   assert.match(again, /^import \{ injectStudioData \} from 'studio:design';$/mu);
 });
@@ -308,7 +318,12 @@ test('an icon and a logo are studio design elements: never unknown, their compon
     unknownElements: [],
     studioImports: ['StudioIconComponent', 'StudioLogoComponent'],
   });
-  const source = designSourceOf({ ...designClassOf(['p', 'start', 'page']), ...read, source: null });
+  const source = designSourceOf({
+    files: freeDesignFilesOf('page'),
+    ...designClassOf(['p', 'start', 'page']),
+    ...read,
+    source: null,
+  });
   assert.match(source, /^import \{ StudioIconComponent, StudioLogoComponent \} from 'studio:design';$/mu);
   const trigger = templateImportsOf(
     '<studio-part ref="navi"><studio-icon name="menu"></studio-icon>Menü<a href="/a">A</a></studio-part>',

@@ -33,11 +33,6 @@ const CORE_NAMES = [
   'DestroyRef',
   'DOCUMENT',
 ];
-const TEMPLATE = 'page.component.html';
-const STYLE = 'page.component.css';
-const SOURCE = 'page.component.ts';
-const FOLDER_FILES = { template: TEMPLATE, style: STYLE, source: SOURCE, free: false };
-
 /** The files of a free round variant `<id>.html` + `<id>.css` scaffolded as `<id>.component.ts`, whose host stands for the page body. */
 export const freeDesignFilesOf = (id) => ({
   template: `${id}.html`,
@@ -67,7 +62,7 @@ export function designClassOf(parts) {
 }
 
 /** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioImports` names the `studio:design` helpers the expansion uses; `used` holds the `bausteine` (see `bausteineIn`) the template places. */
-export function templateImportsOf(html, file = TEMPLATE, { kindOf = null, bausteine = [] } = {}) {
+export function templateImportsOf(html, file = 'page.html', { kindOf = null, bausteine = [] } = {}) {
   const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, studioImports: [] };
   const media = expandStudioMedia(expansion.html, file);
   const { nodes, errors } = parseTemplate(media.html, file, { preserveWhitespaces: false });
@@ -200,7 +195,7 @@ export function designSourceOf({
   selector,
   imports,
   source = null,
-  files = FOLDER_FILES,
+  files,
   studioImports = [],
   styled = true,
   bausteine = [],
@@ -269,19 +264,11 @@ export function writeIfUnchanged(file, expected, next) {
 
 const WRITE_ATTEMPTS = 5;
 
-/** Writes the Studio-owned head of `<dir>/page.component.ts` (or of `files.source`, see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content); a variant it cannot read or keep comes back as `error`. */
+/** Writes the Studio-owned head of `<dir>/<files.source>` (see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content); a variant it cannot read or keep comes back as `error`. */
 export function scaffoldDesignComponent(
   dir,
   names,
-  {
-    root = null,
-    beforeWrite = null,
-    files = FOLDER_FILES,
-    kindOf = null,
-    bausteine = [],
-    selector = null,
-    body = null,
-  } = {},
+  { root = null, beforeWrite = null, files, kindOf = null, bausteine = [], selector = null, body = null } = {},
 ) {
   const { template: TEMPLATE, style: STYLE, source: SOURCE } = files;
   try {

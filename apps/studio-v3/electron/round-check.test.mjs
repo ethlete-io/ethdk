@@ -191,7 +191,7 @@ test('a layout variant whose design template Studio refuses gets one design-refu
           {
             id: 'b',
             name: 'Var b',
-            page: page({ file: '/p/pages/start/layouts-round-2/b/page.component.ts', refusals }),
+            page: page({ file: '/p/pages/start/layouts-round-2/b.component.ts', refusals }),
           },
         ],
       },
@@ -210,7 +210,7 @@ test('a layout variant whose design template Studio refuses gets one design-refu
       {
         rule: 'design-refusal',
         round: 'layout:2',
-        text: `pages/start/layouts-round-2/b/page.component.html, Variante „Var b“: ${refusals[0]}`,
+        text: `pages/start/layouts-round-2/b.html, Variante „Var b“: ${refusals[0]}`,
       },
     ],
   );

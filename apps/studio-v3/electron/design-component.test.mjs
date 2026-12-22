@@ -22,12 +22,13 @@ import {
 import { roundFileIdOf } from './page.mjs';
 
 const NAMES = ['produkt-a', 'start', 'layouts-round-1', 'variante-a'];
+const PAGE_FILES = freeDesignFilesOf('page');
 
 const variantDir = (t, html) => {
   const dir = mkdtempSync(join(tmpdir(), 'design-component-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'page.component.html'), html);
-  writeFileSync(join(dir, 'page.component.css'), ':host { display: block; }\n');
+  writeFileSync(join(dir, 'page.html'), html);
+  writeFileSync(join(dir, 'page.css'), ':host { display: block; }\n');
 
   return dir;
 };
@@ -67,7 +68,7 @@ test('a template that does not parse is an error, not a throw', () => {
 
 test('the scaffold writes the head, keeps the agent body on re-scaffold and renames the class', (t) => {
   const dir = variantDir(t, '<p data-section="a">{{ count() }}</p>');
-  const first = scaffoldDesignComponent(dir, NAMES);
+  const first = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.equal(first.written, true);
   const file = join(dir, 'page.component.ts');
   const created = readFileSync(file, 'utf8');
@@ -82,8 +83,8 @@ test('the scaffold writes the head, keeps the agent body on re-scaffold and rena
 }
 `;
   writeFileSync(file, `import { Component } from '@angular/core';\n\nexport class OldName ${body}`);
-  writeFileSync(join(dir, 'page.component.html'), '<button et-button data-section="a">{{ count() }}</button>');
-  const second = scaffoldDesignComponent(dir, NAMES);
+  writeFileSync(join(dir, 'page.html'), '<button et-button data-section="a">{{ count() }}</button>');
+  const second = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.equal(second.written, true);
   const next = readFileSync(file, 'utf8');
   assert.ok(next.endsWith(`export class DesignProduktAStartLayoutsRound1VarianteA ${body}`), next);
@@ -92,14 +93,14 @@ test('the scaffold writes the head, keeps the agent body on re-scaffold and rena
   assert.match(next, /imports: \[BUTTON_IMPORTS\],/u);
 
   const before = statSync(file).mtimeMs;
-  const third = scaffoldDesignComponent(dir, NAMES);
+  const third = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.equal(third.written, false, 'an unchanged head is not written again');
   assert.equal(statSync(file).mtimeMs, before);
 });
 
 test('a template parse error leaves the source untouched', (t) => {
   const dir = variantDir(t, '<div>{{ </div');
-  const read = scaffoldDesignComponent(dir, NAMES);
+  const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.ok(read.error);
   assert.equal(read.written, false);
 });
@@ -120,7 +121,7 @@ test('the class body survives every valid class declaration form', (t) => {
     const dir = variantDir(t, '<p data-section="a">{{ count() }}</p>');
     const file = join(dir, 'page.component.ts');
     writeFileSync(file, form);
-    const read = scaffoldDesignComponent(dir, NAMES);
+    const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
     assert.equal(read.error, undefined, form);
     const next = readFileSync(file, 'utf8');
     assert.ok(next.includes('protected readonly count = signal(0);'), `${form}\n---\n${next}`);
@@ -133,7 +134,7 @@ test('a source without a class is a broken variant and stays untouched', (t) => 
   const file = join(dir, 'page.component.ts');
   const broken = 'const nothing = 1;\n';
   writeFileSync(file, broken);
-  const read = scaffoldDesignComponent(dir, NAMES);
+  const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.match(read.error, /keine Klasse/u);
   assert.equal(read.written, false);
   assert.equal(readFileSync(file, 'utf8'), broken);
@@ -146,26 +147,26 @@ test('a symlinked variant folder or TS file is never followed or written', (t) =
     rmSync(outside, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   });
-  writeFileSync(join(outside, 'page.component.html'), '<p data-section="a">x</p>');
+  writeFileSync(join(outside, 'page.html'), '<p data-section="a">x</p>');
   writeFileSync(join(outside, 'secret.ts'), 'untouched');
   symlinkSync(outside, join(root, 'linked'));
-  const linked = scaffoldDesignComponent(join(root, 'linked'), NAMES, { root });
+  const linked = scaffoldDesignComponent(join(root, 'linked'), NAMES, { root, files: PAGE_FILES });
   assert.ok(linked.error);
   assert.equal(readdirSync(outside).includes('page.component.ts'), false);
 
   const real = join(root, 'real');
   mkdirSync(real);
-  writeFileSync(join(real, 'page.component.html'), '<p data-section="a">x</p>');
+  writeFileSync(join(real, 'page.html'), '<p data-section="a">x</p>');
   symlinkSync(join(outside, 'secret.ts'), join(real, 'page.component.ts'));
-  const file = scaffoldDesignComponent(real, NAMES, { root });
+  const file = scaffoldDesignComponent(real, NAMES, { root, files: PAGE_FILES });
   assert.match(file.error, /Symlink/u);
   assert.equal(readFileSync(join(outside, 'secret.ts'), 'utf8'), 'untouched');
 });
 
 test('a template that vanished after the existence check is an error, not a throw', (t) => {
   const dir = variantDir(t, '<p>x</p>');
-  rmSync(join(dir, 'page.component.html'));
-  const read = scaffoldDesignComponent(dir, NAMES);
+  rmSync(join(dir, 'page.html'));
+  const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.match(read.error, /fehlt/u);
   assert.equal(read.written, false);
 });
@@ -177,7 +178,7 @@ test('the decorated component class is kept, not the first class of the file', (
     file,
     `class Helper { marker = 1; }\n\n@Component({ selector: 'x', template: '' })\nexport class Page {\n  protected readonly count = signal(0);\n}\n`,
   );
-  const read = scaffoldDesignComponent(dir, NAMES);
+  const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.equal(read.error, undefined);
   const next = readFileSync(file, 'utf8');
   assert.ok(next.includes('protected readonly count = signal(0);'), next);
@@ -188,7 +189,7 @@ test('an anonymous default class is a valid component class', (t) => {
   const dir = variantDir(t, '<p data-section="a">x</p>');
   const file = join(dir, 'page.component.ts');
   writeFileSync(file, `export default class { count = 1; }\n`);
-  const read = scaffoldDesignComponent(dir, NAMES);
+  const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.equal(read.error, undefined);
   assert.match(readFileSync(file, 'utf8'), /export class DesignProduktAStartLayoutsRound1VarianteA \{ count = 1; \}/u);
 });
@@ -197,10 +198,10 @@ test('a symlinked template is never followed', (t) => {
   const outside = mkdtempSync(join(tmpdir(), 'design-outside-'));
   t.after(() => rmSync(outside, { recursive: true, force: true }));
   const dir = variantDir(t, '<p>x</p>');
-  writeFileSync(join(outside, 'page.component.html'), '<p data-section="a">outside</p>');
-  rmSync(join(dir, 'page.component.html'));
-  symlinkSync(join(outside, 'page.component.html'), join(dir, 'page.component.html'));
-  const read = scaffoldDesignComponent(dir, NAMES);
+  writeFileSync(join(outside, 'page.html'), '<p data-section="a">outside</p>');
+  rmSync(join(dir, 'page.html'));
+  symlinkSync(join(outside, 'page.html'), join(dir, 'page.html'));
+  const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
   assert.match(read.error, /Symlink/u);
   assert.equal(readdirSync(dir).includes('page.component.ts'), false);
 });
@@ -222,6 +223,7 @@ test('the scaffold retries on the newer body when the file changes under it', (t
   writeFileSync(file, `export class Old {\n  a = 1;\n}\n`);
   let raced = false;
   const read = scaffoldDesignComponent(dir, NAMES, {
+    files: PAGE_FILES,
     beforeWrite: () => {
       if (raced) return;
       raced = true;
@@ -251,7 +253,7 @@ test('a free page folder with page.html and no page.css scaffolds no styleUrl, a
   const dir = mkdtempSync(join(tmpdir(), 'design-component-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'page.html'), '<section data-section="kopf"><h1>Start</h1></section>');
-  const files = freeDesignFilesOf('page');
+  const files = PAGE_FILES;
   assert.equal(scaffoldDesignComponent(dir, NAMES, { files }).written, true);
   assert.doesNotMatch(readFileSync(join(dir, 'page.component.ts'), 'utf8'), /styleUrl/u);
   writeFileSync(join(dir, 'page.css'), '.kopf { padding: 24px; }\n');

@@ -216,24 +216,6 @@ const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split =
   };
 };
 
-const designComponentOf = async (dir, names, root, sets) => {
-  const { scaffoldDesignComponent } = await import('./design-component.mjs');
-  const { designRefusalsOf } = await import('./design-refusals.mjs');
-  const read = scaffoldDesignComponent(dir, names, { root });
-  if (read.error) return { error: read.error };
-  const html = await readText(join(dir, 'page.component.html'));
-  const refusals = html === null ? [] : designRefusalsOf(html, 'page.component.html', { sets });
-
-  return {
-    files: { html, css: (await readText(join(dir, 'page.component.css'))) ?? '' },
-    page: {
-      file: join(dir, 'page.component.ts'),
-      unknownElements: read.unknownElements,
-      ...(refusals.length ? { error: refusals.join('\n'), refusals } : {}),
-    },
-  };
-};
-
 const withDesignComponentsOf = (round, roundFiles) => ({
   ...round,
   variants: round.variants.map((variant) => {
@@ -359,7 +341,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     }
   };
   const quietErrors = [];
-  const scaffolded = new Map();
   const framedVariantOf = async (roundDir, { id, html, css, start: framedBy, names }) => {
     const { writeFramedVariant } = await import('./further-files.mjs');
     const content = { html, css };
@@ -404,29 +385,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       }
       const text = id === null ? null : await readText(join(folder, roundDir, file));
       if (text === null) continue;
-      const componentDir = join(folder, roundDir, id);
-      if (
-        !split &&
-        (existsSync(join(componentDir, 'page.component.html')) || existsSync(join(componentDir, 'page.component.ts')))
-      ) {
-        const real = await realpath(componentDir).catch(() => componentDir);
-        const names = [basename(folder), basename(dirname(roundDir)), basename(roundDir), id];
-        const aliased = real !== join(await realpath(folder).catch(() => folder), roundDir, id);
-        const component = aliased
-          ? { error: 'Der Ordner liegt hinter einem Symlink' }
-          : scaffolded.has(real)
-            ? { error: `Der Ordner ist schon die Variante ${scaffolded.get(real)}` }
-            : await designComponentOf(componentDir, names, folder, await designSets);
-        if (!component.error) scaffolded.set(real, id);
-        if (component.error) {
-          const line = `${roundDir}/${id}/page.component.html ist ungültig: ${component.error}`;
-          errors.push(line);
-          quietErrors.push(line);
-          continue;
-        }
-        roundFiles.push({ id, text, ...component.files, component: component.page });
-        continue;
-      }
       const html = await readText(join(folder, roundDir, `${id}.html`));
       const css = await readText(join(folder, roundDir, `${id}.css`));
       const missing = [
