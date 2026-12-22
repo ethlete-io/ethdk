@@ -303,7 +303,6 @@ export class ChatPanelComponent {
     return opened && opened.key === this.visibleReplies()?.key ? opened.note : null;
   });
   protected canSend = computed(() => {
-    if (this.chat().busy) return false;
     const note = this.activeNote();
     if (note) return !!this.draft().trim();
 

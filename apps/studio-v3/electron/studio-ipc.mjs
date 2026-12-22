@@ -379,10 +379,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
       if (folder && contextComponent) await markComponentAsked(folder, contextComponent);
-      const firstRound = folder ? await fanOut.firstRoundOf(folder, step, shownId) : {};
+      const firstRound = folder && !chat.drawsRound(key) ? await fanOut.firstRoundOf(folder, step, shownId) : {};
       opened(key, productId, firstRound);
       if (!productId || !commentIds.length) {
-        return send(key, productId, text, { step, context, contextSection, ...firstRound, at });
+        return send(key, productId, text, { step, context, contextSection, waits: true, ...firstRound, at });
       }
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
@@ -392,7 +392,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         if (comment.componentId) await markComponentAsked(folder, comment.componentId);
       }
       await emitStart(key, productId);
-      await send(key, productId, text, { step, context, contextSection, comments, ...firstRound, at });
+      await send(key, productId, text, { step, context, contextSection, comments, waits: true, ...firstRound, at });
     },
     'chat:answer': async (_event, { key, productId, answers, text }) => {
       const at = run.generation;

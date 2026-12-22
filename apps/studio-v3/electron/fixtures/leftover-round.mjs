@@ -17,11 +17,11 @@ const BRIEF = {
   ],
 };
 
-const pageOf = (name, twin) => `<header data-section="kopf">
-  <nav data-only="desktop"><a href="#t">Termine</a><a href="#m">${twin ? 'Alle Mannschaften' : 'Mannschaften'}</a><a href="#k">Kontakt</a></nav>
+const pageOf = (name, broken) => `<header data-section="kopf">
+  <nav data-only="desktop"><a href="#t">Termine</a><a href="#m">Mannschaften</a><a href="#k">Kontakt</a></nav>
   <nav data-only="phone"><a href="#t">Termine</a><a href="#m">Mannschaften</a><a href="#k">Kontakt</a></nav>
 </header>
-<main data-section="termine"><h1>${name}</h1><p>Training am Dienstag um 18 Uhr.</p></main>
+<main data-section="termine"><h1>${name}${broken ? ' <studio-icon name="wimpel"></studio-icon>' : ''}</h1><p>Training am Dienstag um 18 Uhr.</p></main>
 `;
 
 const CSS = `[data-section] { padding: 32px; }
@@ -29,7 +29,7 @@ const CSS = `[data-section] { padding: 32px; }
 @media (max-width: 600px) { [data-only='phone'] { display: block; } [data-only='desktop'] { display: none; } }
 `;
 
-const agentOf = (dir) => `#!${process.execPath}
+const agentOf = (dir, gated) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
 const pageOf = ${pageOf.toString()};
@@ -51,6 +51,11 @@ const draw = (round, { id, name, direction, recommended = false }, meta) => {
   fs.writeFileSync(path.join(target, id + '.css'), css);
   if (meta) fs.writeFileSync(path.join(target, id + '.json'), JSON.stringify({ name, why: direction, recommended }));
 };
+const open = (gate) => new Promise((resolve) => {
+  const file = path.join(${JSON.stringify(dir)}, gate);
+  const check = () => (!${gated} || fs.existsSync(file) ? resolve() : setTimeout(check, 50));
+  check();
+});
 let buffer = '';
 process.stdin.setEncoding('utf8').on('data', (chunk) => {
   buffer += chunk;
@@ -62,9 +67,12 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
     fs.appendFileSync(${JSON.stringify(join(dir, 'turns.jsonl'))}, JSON.stringify({ worker, text }) + '\\n');
     if (worker) {
       variant ??= brief.variants.find(({ id }) => text.includes('id \`' + id + '\`'));
-      draw(1, variant, false);
-      reply('Die Seite steht.');
-    } else if (text.includes('answer with only this JSON')) reply(JSON.stringify(brief));
+      const drawn = variant;
+      open('draw').then(() => {
+        draw(1, drawn, false);
+        reply('Die Seite steht.');
+      });
+    } else if (text.includes('answer with only this JSON')) open('brief').then(() => reply(JSON.stringify(brief)));
     else if (text.includes('Korrigiere die Runden-Dateien')) setTimeout(() => process.exit(1), 600);
     else if (text.includes('Zeichne eine zweite Runde')) {
       for (const entry of brief.variants) draw(2, entry, true);
@@ -75,8 +83,8 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
-/** A club product right before its first start page round, with a fake agent whose variant `platz` keeps its `nav-twin` finding through every repair. */
-export const leftoverRoundCase = async () => {
+/** A club product right before its first start page round, with a fake agent whose variant `platz` keeps an unknown icon through every repair. */
+export const leftoverRoundCase = async ({ gated = false } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-leftover-'));
   const project = join(dir, 'project');
   const bin = join(dir, 'bin');
@@ -86,13 +94,14 @@ export const leftoverRoundCase = async () => {
   await writeFile(join(folder, 'product.json'), JSON.stringify({ name: 'Verein' }));
   await rm(join(folder, 'data'), { recursive: true, force: true });
   await mkdir(bin);
-  await writeFile(join(bin, 'claude'), agentOf(dir), { mode: 0o755 });
+  await writeFile(join(bin, 'claude'), agentOf(dir, gated), { mode: 0o755 });
 
   return {
     dir,
     project,
     folder,
     bin,
+    openGate: (gate) => writeFile(join(dir, gate), ''),
     turns: async () =>
       (await readFile(join(dir, 'turns.jsonl'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line)),
     remove: () => rm(dir, { recursive: true, force: true }),

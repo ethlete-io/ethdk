@@ -131,7 +131,13 @@ export const chatSessionsOf = ({
     emit({ key, type: 'settled' });
   };
 
-  const sessionOf = async (key, productId, requested, only = null, { retry = null, at = run.generation } = {}) => {
+  const sessionOf = async (
+    key,
+    productId,
+    requested,
+    only = null,
+    { retry = null, waits = false, at = run.generation } = {},
+  ) => {
     const projectPath = retry?.project ?? run.project;
     if (!projectPath) throw new Error('Kein Projekt geöffnet');
     const root = designRootOf(projectPath);
@@ -145,10 +151,12 @@ export const chatSessionsOf = ({
     if (reuse === 'skip') return null;
     const settingsChanged = !!running && running.settingsKey !== settingsKey;
     if (reuse === 'reuse' && (only || !settingsChanged)) return running;
-    if (running?.openTurns.open && settingsChanged) {
+    // A new session would orphan the round this one draws.
+    if (running?.busyHeld && !only) return running;
+    if (running?.openTurns.open && (settingsChanged || waits)) {
       await new Promise((resolve) => running.idleWaiters.push(resolve));
       await running.binding;
-      return sessionOf(key, running.productId ?? productId, requested, only, { at });
+      return sessionOf(key, running.productId ?? productId, requested, only, { waits, at });
     }
     if (running) {
       running.thinking.clear();
@@ -183,6 +191,7 @@ export const chatSessionsOf = ({
       summary,
       retried: !!retry,
       unanswered: [],
+      waiting: [],
       turns: 0,
       resumeKey,
       settingsKey,
@@ -212,7 +221,9 @@ export const chatSessionsOf = ({
     session.clock = turnClockOf({ emit: showStatus });
     const setStatus = (text) => session.clock.set(text);
     session.thinking = thinkingStatusOf({
-      onStatus: setStatus,
+      onStatus: (text) => {
+        if (!session.busyHeld) setStatus(text);
+      },
       onFinished: (text) => {
         const id = randomUUID();
         record(session, (items) => [...items, { kind: 'thinking', id, text }], { now: false });
@@ -294,7 +305,8 @@ export const chatSessionsOf = ({
         }
         const status =
           event.type === 'text' && session.unanswered[0]?.fanOut ? PLANNING_STATUS : agentStatusOf(event, cwd);
-        if (status) setStatus(status);
+        // While a round is drawn the status line is the drawing's: a turn's status would take its place.
+        if (status && !session.busyHeld) setStatus(status);
         if (event.type === 'turn-end') {
           session.turns++;
           const answered = session.unanswered.shift();
@@ -310,6 +322,8 @@ export const chatSessionsOf = ({
           }
           session.turnChecks++;
           session.openTurns.ended();
+          const next = session.waiting.shift();
+          if (next) dispatch(session, next);
           recordInBackground(session, (items) => items);
           if (!session.openTurns.open && !session.busyHeld) {
             const saved = session.idSaved;
@@ -379,6 +393,7 @@ export const chatSessionsOf = ({
       contextSection = null,
       comments = [],
       only = null,
+      waits = false,
       instruction = null,
       fanOut = null,
       at = run.generation,
@@ -387,7 +402,7 @@ export const chatSessionsOf = ({
     if (productId) await writesSettled(productFolderOf(productId));
     await eventQueue.settled();
     await inSendQueue(key, async () => {
-      const session = await sessionOf(key, productId, step, only, { at });
+      const session = await sessionOf(key, productId, step, only, { waits, at });
       if (!session) return;
       const before = session.items.length;
       if (!silent) session.userTurns++;
@@ -397,15 +412,24 @@ export const chatSessionsOf = ({
           ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
           : (items) => withUserText(items, text, comments);
       if (!silent) record(session, recorded);
-      session.clock.begin();
-      session.status = null;
       emit({ key, type: 'busy', busy: true });
       const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
       const message = instruction ? `${shown}\n\n${instruction}` : shown;
-      session.openTurns.sent(quiet);
-      session.unanswered.push({ message, quiet, before, fanOut: fanOut && { ...fanOut, request: shown } });
-      deliver(session, message, { silent, quiet, event });
+      const turn = { message, silent, quiet, event, before, fanOut: fanOut && { ...fanOut, request: shown } };
+      // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.
+      if (session.openTurns.open) session.waiting.push(turn);
+      else dispatch(session, turn);
     });
+  };
+
+  const dispatch = (session, { message, silent, quiet, event, before, fanOut }) => {
+    if (!session.busyHeld) {
+      session.clock.begin();
+      session.status = null;
+    }
+    session.openTurns.sent(quiet);
+    session.unanswered.push({ message, quiet, before, fanOut });
+    deliver(session, message, { silent, quiet, event });
   };
 
   const deliver = (session, message, flags) => {
@@ -450,6 +474,7 @@ export const chatSessionsOf = ({
         session.unanswered.push({ message, quiet, before, fanOut });
         deliver(session, message, { quiet, retried: true });
       }
+      session.waiting.push(...failed.waiting);
     } catch (error) {
       emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
       emit({ key, type: 'busy', busy: false });
@@ -485,6 +510,11 @@ export const chatSessionsOf = ({
     }
   };
   const liveSession = (key) => sessions.get(key);
+  const drawsRound = (key) => {
+    const session = sessions.get(key);
+
+    return !!session && (session.busyHeld || [...session.unanswered, ...session.waiting].some(({ fanOut }) => fanOut));
+  };
   const sessionList = () => [...sessions.values()];
   const sessionEntries = () => [...sessions];
   const adoptDraftIds = async (key, folder) => {
@@ -510,6 +540,7 @@ export const chatSessionsOf = ({
     stopAgents,
     clear,
     liveSession,
+    drawsRound,
     releaseBusy,
     setStatus: setSessionStatus,
     sessionList,

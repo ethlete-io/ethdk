@@ -631,8 +631,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return {
         ...chat,
         busy: true,
-        status: null,
-        round: null,
+        status: chat.busy ? chat.status : null,
+        round: chat.busy ? chat.round : null,
         items: [
           ...(action.settles ? withoutOpenQuestions(chat.items) : chat.items),
           action.kind === 'user' && action.comments?.length
