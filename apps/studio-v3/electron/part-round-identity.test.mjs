@@ -12,6 +12,7 @@ import {
   roundsLayoutOf,
   selectionHeldBy,
 } from '../src/app/canvas-layout.ts';
+import { freePageOf } from './page.mjs';
 import { partRoundNumberOf, usedByOf } from './parts.mjs';
 import { newestRoundIn, startStateOf } from './product-state.mjs';
 
@@ -109,7 +110,7 @@ test('only canonical round numbers load as part rounds', async () => {
 });
 
 test('usage counts one entry per part ref in the section html', () => {
-  const page = (html) => ({ sections: [{ id: 'n', name: 'N', purpose: 'N', html, css: '', why: '' }] });
+  const page = (html) => freePageOf({ html: `<section data-section="n">${html}</section>` });
   const ref = (id) => `<studio-part ref="${id}">Abo</studio-part>`;
 
   assert.equal(usedByOf(page(ref('primary-button')), 'primary-button').length, 1);

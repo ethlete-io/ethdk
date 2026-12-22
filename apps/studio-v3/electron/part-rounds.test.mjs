@@ -9,6 +9,7 @@ import {
   partRoundsOf,
 } from '../src/app/explorer-tree.ts';
 import { openPinsOf, pageLayoutOf, pinPlaceOf, pinsOnCanvasOf, roundIdsOf } from '../src/app/canvas-layout.ts';
+import { freePageOf } from './page.mjs';
 import { partRecordsOf, partRoundOf } from './parts.mjs';
 
 const part = (ref, text = 'x') => `<studio-part ref="${ref}">${text}</studio-part>`;
@@ -30,7 +31,10 @@ const stored = {
   settledAt: {},
 };
 
-const parts = partRecordsOf(stored, page);
+const written = freePageOf({
+  html: page.sections.map(({ id, html }) => `<section data-section="${id}">${html}</section>`).join(''),
+});
+const parts = partRecordsOf(stored, written);
 const primary = parts.find((part) => part.id === 'primary-button');
 
 const roundText = JSON.stringify({
