@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; inputs: Record<string, { type?: string }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; inputs: Record<string, { type?: string; values?: string[]; open?: boolean }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -120,22 +120,30 @@ export function isSdkHost(node) {
   return hit;
 }
 
-/** What the generated list knows of an SDK host: the `name` it is written with (its tag, else its attribute) and its `inputs`; `null` for any other node. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+/** What the generated list knows of an SDK host: the `name` it is written with (its tag, else its attribute), its `inputs`, and the `values` of each input that takes no others; `null` for any other node. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function sdkHostOf(node) {
   /** @type {string[]} */
   const tags = [];
   /** @type {string[]} */
   const attributes = [];
-  /** @type {Set<string>} */
-  const inputs = new Set();
+  /** @type {Map<string, SdkClass['inputs'][string][]>} */
+  const inputs = new Map();
   sdkMatcher().match(createCssSelectorFromNode(node), (selector, sdkClass) => {
     if (selector.element?.includes('-') && selector.element !== 'ng-template') tags.push(selector.element);
     else if (selector.attrs[0]) attributes.push(selector.attrs[0]);
-    for (const name of Object.keys(sdkClass.inputs)) inputs.add(name);
+    for (const [name, input] of Object.entries(sdkClass.inputs)) inputs.set(name, [...(inputs.get(name) ?? []), input]);
   });
   const name = tags[0] ?? attributes.find((attribute) => attribute.startsWith('et-')) ?? attributes[0];
 
-  return name ? { name, inputs: [...inputs] } : null;
+  const values = new Map(
+    [...inputs].flatMap(([input, all]) =>
+      all.every((one) => one.values && !one.open)
+        ? [[input, [...new Set(all.flatMap((one) => one.values ?? []))]]]
+        : [],
+    ),
+  );
+
+  return name ? { name, inputs: [...inputs.keys()], values } : null;
 }
 
 /** @typedef {{ name: string; input: string; items: Set<string> }} SdkRowTemplate */

@@ -73,7 +73,8 @@ const STUDIO_CLASS = /^(et-|ng-|@|-?[a-z]+:|[a-z-]+-\(|.*[[\]/()])/u;
 
 const elementNameOf = (element: Element) => {
   const classes = [...element.classList].filter((name) => !STUDIO_CLASS.test(name)).slice(0, 2);
-  const part = element.closest<HTMLElement>('[data-part-id]:not([data-part-id=""])')?.dataset['partId'];
+  const { partId, sdk } = element.closest<HTMLElement>('[data-part-id]')?.dataset ?? {};
+  const part = partId || sdk;
 
   return `${element.tagName.toLowerCase()}${classes.map((name) => `.${name}`).join('')}${part ? ` (Teil ${part})` : ''}`;
 };

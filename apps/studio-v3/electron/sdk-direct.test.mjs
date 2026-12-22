@@ -116,6 +116,23 @@ test('a wrong SDK tag, directive or input is refused with the name it means', ()
   );
 });
 
+test('a value an SDK input does not take is refused with the ones it takes, free text and bound names are not', () => {
+  assert.deepEqual(refusalsOf('<et-card variant="fancy">x</et-card>'), [
+    '<et-card variant="fancy">: "fancy" gibt es für "variant" nicht, erlaubt sind filled, elevated, outlined',
+  ]);
+  assert.match(
+    refusalsOf(`<button et-button [size]="'huge'">x</button>`)[0],
+    /"huge" gibt es für "size" nicht, erlaubt/u,
+  );
+  assert.match(refusalsOf('<et-carousel itemSize="zwei"></et-carousel>')[0], /erlaubt sind auto, same, half/u);
+  assert.deepEqual(
+    refusalsOf(
+      '<button et-button type="submit" [variant]="art()" [size]="{ base: groß }">x</button><et-bar-chart categoryLabelSpacing="40" /><div etMenu offset="8"></div><p title="fancy">x</p>',
+    ),
+    [],
+  );
+});
+
 test('the canvas marks SDK hosts and rows at compile time, the file stays as written', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sdk-direct-'));
   try {

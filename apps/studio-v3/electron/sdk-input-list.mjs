@@ -45,6 +45,13 @@ const defaultOf = (checker, expression) => {
 
 const valuesOf = (type) => stringLiteralsOf(type).filter(Boolean);
 
+/** Whether `type` takes a plain value beside its listed `values`: free text, a number, true or false. */
+const isOpen = (type) =>
+  (type.isUnion() ? type.types : [type]).some(
+    (member) =>
+      !member.isStringLiteral() && !(member.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Object)),
+  );
+
 const typeTextOf = (checker, type) => checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation);
 
 /** `{ fields }` of an SDK `…Config` object an input takes, such as the buttons of `etScrollableButtons`. */
@@ -99,7 +106,7 @@ const signalOf = (checker, symbol) => {
     name: alias?.text ?? symbol.name,
     input: {
       type: typeTextOf(checker, read),
-      ...(values.length ? { values } : {}),
+      ...(values.length ? { values, ...(isOpen(read) ? { open: true } : {}) } : {}),
       ...(required ? { required } : first ? defaultOf(checker, first) : {}),
       ...(/BreakpointTransform|BreakpointInput/u.test(member.getText()) ? { perScreenSize: true } : {}),
       doc: docOf(checker, symbol),

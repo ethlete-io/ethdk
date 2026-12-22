@@ -144,6 +144,16 @@ const sdkNameRefusalsOf = (nodes) => {
         `<${tag} ${rows}>: das Template bekommt die ganze Liste und steht in keinem @for: <${tag} [${rows}]="liste()" let-one>`,
       );
     }
+    for (const { name, value } of [
+      ...node.attributes,
+      ...bound.map((/** @type {any} */ { name, value }) => ({ name, value: value.ast?.value })),
+    ]) {
+      const allowed = host.values.get(name);
+      if (!allowed || typeof value !== 'string' || !value || allowed.includes(value)) continue;
+      lines.add(
+        `<${tag} ${name}="${value}">: "${value}" gibt es für "${name}" nicht, erlaubt sind ${allowed.join(', ')}`,
+      );
+    }
     const isKnown = (/** @type {string} */ name) =>
       host.inputs.includes(name) ||
       (known.has(name) && SDK_ATTRIBUTE.test(name)) ||

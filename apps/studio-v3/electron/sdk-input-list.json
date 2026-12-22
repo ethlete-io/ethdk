@@ -1471,6 +1471,7 @@
             "categoryLabelSpacing": {
               "type": "BarChartCategoryLabelSpacing",
               "values": ["auto"],
+              "open": true,
               "default": "auto",
               "doc": "The least room in px a category label gets; when the bands are narrower, only every nth label is shown."
             },
@@ -1528,6 +1529,7 @@
             "categoryLabelSpacing": {
               "type": "BarChartCategoryLabelSpacing",
               "values": ["auto"],
+              "open": true,
               "default": "auto",
               "doc": "The least room in px a category label gets; when the bands are narrower, only every nth label is shown."
             },
@@ -7508,7 +7510,7 @@
               "default": "auto"
             },
             "fallbackPlacements": { "type": "Placement[]" },
-            "offset": { "type": "\"auto\" | OffsetOptions", "values": ["auto"], "default": "auto" },
+            "offset": { "type": "\"auto\" | OffsetOptions", "values": ["auto"], "open": true, "default": "auto" },
             "viewportPadding": { "type": "Padding", "default": 8 },
             "arrow": { "type": "boolean", "default": true, "doc": "Render an arrow pointing at the trigger." },
             "arrowPadding": { "type": "Padding", "default": 14 },
@@ -7778,7 +7780,12 @@
           "selector": "[et-overlay-body], et-overlay-body",
           "doc": "The scrollable body of an overlay, with optional dividers.",
           "inputs": {
-            "dividers": { "type": "OverlayBodyDividerType", "values": ["static", "dynamic"], "default": false }
+            "dividers": {
+              "type": "OverlayBodyDividerType",
+              "values": ["static", "dynamic"],
+              "open": true,
+              "default": false
+            }
           }
         },
         "OverlayCloseDirective": {
@@ -8024,7 +8031,12 @@
           "selector": "et-overlay-sidebar",
           "doc": "Displays projected sidebar content beside the overlay router outlet when the pane is wide enough.",
           "inputs": {
-            "pageDividers": { "type": "OverlayBodyDividerType", "values": ["static", "dynamic"], "default": false }
+            "pageDividers": {
+              "type": "OverlayBodyDividerType",
+              "values": ["static", "dynamic"],
+              "open": true,
+              "default": false
+            }
           }
         },
         "OverlaySidebarPageComponent": {
@@ -8033,7 +8045,12 @@
           "inputs": {
             "headerTemplate": { "type": "OverlayHeaderTemplateDirective", "required": true },
             "bodyTemplate": { "type": "TemplateRef<unknown>", "required": true },
-            "pageDividers": { "type": "OverlayBodyDividerType", "values": ["static", "dynamic"], "default": false }
+            "pageDividers": {
+              "type": "OverlayBodyDividerType",
+              "values": ["static", "dynamic"],
+              "open": true,
+              "default": false
+            }
           }
         }
       },
@@ -10299,6 +10316,7 @@
             "multiSort": {
               "type": "TableMultiSort",
               "values": ["shift"],
+              "open": true,
               "default": false,
               "doc": "Allow more than one column to be sorted at once."
             },
