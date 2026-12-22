@@ -67,6 +67,9 @@ const readSource = (source) => {
   };
 };
 
+/** The names of the members of the class in `source`. */
+export const memberNamesOf = (source) => new Set(readSource(source).members.map(({ name }) => name));
+
 const runsAlone = ({ node, name, calls }) =>
   LIFECYCLE.test(name) ||
   Boolean(ts.canHaveDecorators(node) && ts.getDecorators(node)?.length) ||

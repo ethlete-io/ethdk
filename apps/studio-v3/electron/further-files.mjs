@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bausteineIn } from './bausteine.mjs';
 import { writeIfUnchanged } from './design-component.mjs';
-import { furtherPageFilesOf } from './further-page.mjs';
+import { checkContentOf, furtherPageFilesOf } from './further-page.mjs';
 import { pageFilesOf, START_PAGE_ID } from './page.mjs';
 
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
@@ -24,16 +24,46 @@ export function generatedPageOf(folder, id, start) {
   });
 }
 
-/** Writes the generated `page.html` and `page.css` of the further page `id` where their text changed. */
-export function writeGeneratedPage(folder, id, { html, css }) {
-  const dir = join(folder, pageFilesOf(id).dir);
+const writeGenerated = (dir, base, { html, css }) => {
   for (const [name, text] of [
-    ['page.html', html],
-    ['page.css', css],
+    [`${base}.html`, html],
+    [`${base}.css`, css],
   ]) {
     const file = join(dir, name);
     if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${name} ist ein Symlink`);
     const known = textOf(file);
     if (known !== text) writeIfUnchanged(file, known, text);
   }
+};
+
+/** Writes the generated `page.html` and `page.css` of the further page `id` where their text changed. */
+export const writeGeneratedPage = (folder, id, files) =>
+  writeGenerated(join(folder, pageFilesOf(id).dir), 'page', files);
+
+const START_IMPORT = /(\b(?:from|import)\s*\(?\s*['"])(\.{1,2})\//gu;
+
+/**
+ * The variant `id` (`html`, `css` and its `<id>.component.ts`) of a round for a further page, `roundDir` in the product
+ * `folder`, inside the frame of the start page `start`: writes `<id>.page.html` and `<id>.page.css` and returns
+ * `{ html, css, source }` of that whole page. Throws where the variant cannot stand there.
+ */
+export function writeFramedVariant(folder, { roundDir, id, html, css, start }) {
+  const dir = join(folder, roundDir);
+  const content = { html, css, source: textOf(join(dir, `${id}.component.ts`)) };
+  const source = textOf(join(folder, pageFilesOf(START_PAGE_ID).dir, 'page.component.ts'));
+  checkContentOf({ start: { ...start, source }, content, id });
+  const fromRound = source?.replace(START_IMPORT, (_, head, dots) => `${head}../../${dots === '.' ? 'start/' : ''}`);
+  let framed;
+  try {
+    framed = furtherPageFilesOf({
+      start: { ...start, source: fromRound ?? null },
+      content,
+      bausteine: bausteineIn(folder, basename(folder)),
+    });
+  } catch (error) {
+    throw new Error(error.message.replace(/\bcontent\.(html|component\.ts)/gu, `${id}.$1`), { cause: error });
+  }
+  writeGenerated(dir, `${id}.page`, framed);
+
+  return framed;
 }

@@ -1,7 +1,10 @@
 import {
+  CombinedRecursiveAstVisitor,
   ImplicitReceiver,
   parseTemplate,
+  R3TargetBinder,
   RecursiveAstVisitor,
+  SelectorMatcher,
   tmplAstVisitAll,
   TmplAstBoundText,
   TmplAstElement,
@@ -9,7 +12,7 @@ import {
   TmplAstRecursiveVisitor,
 } from '@angular/compiler';
 import postcss from 'postcss';
-import { furtherClassOf, missingMembersOf } from './further-class.mjs';
+import { furtherClassOf, memberNamesOf, missingMembersOf } from './further-class.mjs';
 import { renderedOf } from './rendered-markup.mjs';
 import { replacedCssOf } from './replaced-css.mjs';
 
@@ -43,6 +46,51 @@ export const frameIdsOf = (html) => {
     isSection(node) ? (isFrameSection(node) ? [staticOf(node, 'data-section')] : []) : childrenOf(node).flatMap(read);
 
   return nodesOf(html, 'page.html').flatMap(read);
+};
+
+/** The names the template `html` reads from its class. */
+const classReadsOf = (html, file) => {
+  const template = nodesOf(html, file);
+  const target = new R3TargetBinder(new SelectorMatcher()).bind({ template });
+  const names = new Set();
+  tmplAstVisitAll(
+    new (class extends CombinedRecursiveAstVisitor {
+      visitPropertyRead(ast, context) {
+        if (ast.receiver instanceof ImplicitReceiver && !target.getExpressionTarget(ast)) names.add(ast.name);
+        super.visitPropertyRead(ast, context);
+      }
+    })(),
+    template,
+  );
+
+  return names;
+};
+
+/** Throws, naming the file of the variant `id`, where its `content` (`{ html, source }`) cannot stand on its own inside the frame of the start page `start` (`{ html, source }`). */
+export const checkContentOf = ({ start, content, id }) => {
+  const file = `${id}.html`;
+  const frame = frameIdsOf(start.html);
+  const check = (node) => {
+    if (!isSection(node)) return childrenOf(node).forEach(check);
+    const section = staticOf(node, 'data-section');
+    const area = staticOf(node, 'data-area');
+    if (area && area !== 'main')
+      throw new Error(
+        `${file}: Abschnitt "${section}" liegt im Bereich "${area}"; eine weitere Seite zeichnet nur den Inhalt (main), der Rahmen kommt von der Startseite`,
+      );
+    if (frame.includes(section))
+      throw new Error(
+        `${file}: Abschnitt "${section}" gehört zum Rahmen der Startseite; zeichne nur den Inhalt und nimm eine andere "data-section"`,
+      );
+  };
+  nodesOf(content.html, file).forEach(check);
+  const own = memberNamesOf(content.source);
+  const inStart = memberNamesOf(start.source);
+  const borrowed = [...classReadsOf(content.html, file)].filter((name) => inStart.has(name) && !own.has(name));
+  if (borrowed.length)
+    throw new Error(
+      `${file} liest ${borrowed.map((name) => `"${name}"`).join(', ')} aus der Klasse der Startseite; der Inhalt braucht eigene Werte in ${id}.component.ts`,
+    );
 };
 
 /** Where a new section after the frame section `section` of the start page's html `start` stands in the `content` of a further page: `{ at, isBefore }`, before its first own section when the frame section is above the content, else after its last one, and after it for a bottom bar. Null when the start page's frame has no such section. */

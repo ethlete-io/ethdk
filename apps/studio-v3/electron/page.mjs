@@ -584,15 +584,26 @@ export const pageInFrameOf = (page, frame, pageId) => (frame ? furtherPageOf(pag
 
 const contentKeyOf = (sections) => JSON.stringify(sections.map(({ html, css }) => [html, css]));
 
-/** Parses one variant of a layout round. The start page's is a free page: `text` is its `<id>.json` (`name`, `why`, `recommended`) and `html`/`css` its two files. A further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) holds the page's `name` and only main sections, which Studio draws inside that frame. */
-export function layoutVariantOf(text, id, { frame, pageId, html, css } = {}) {
-  const further = frame !== undefined;
+/** Parses one variant of a layout round. The start page's is a free page: `text` is its `<id>.json` (`name`, `why`, `recommended`) and `html`/`css` its two files. A further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) holds the page's `name` and only main sections, which Studio draws inside that frame. With `content` (its own `{ html, css }`) it is one on a split start page: `html` and `css` are the whole page around it, `error` says why it cannot stand there. */
+export function layoutVariantOf(text, id, { frame, pageId, html, css, content, error: refused } = {}) {
+  const isFramed = content !== undefined;
+  const further = frame !== undefined && !isFramed;
   const data = JSON.parse(text);
   if (!data || !isText(data.name)) throw new Error('Die Variante braucht "name"');
   if (!isText(data.why)) throw new Error('Die Variante braucht "why"');
   let page;
   let key;
-  if (further) {
+  if (isFramed) {
+    if (!isText(data.page?.name)) throw new Error('"page" braucht den "name" der Seite');
+    try {
+      freePageOf(content);
+    } catch (error) {
+      throw new Error(`${id}.html: ${error.message}`, { cause: error });
+    }
+    if (refused) throw new Error(refused);
+    page = { ...freePageOf({ html, css }), name: data.page.name.trim() };
+    key = JSON.stringify([content.html, content.css]);
+  } else if (further) {
     if (!isText(data.page?.name)) throw new Error('"page" braucht den "name" der Seite');
     if (!frame) throw new Error('Der Rahmen kommt von der Startseite: sie steht noch nicht');
     const main = mainOf(data.page, `Variante "${id}"`);
@@ -623,9 +634,9 @@ export function layoutVariantOf(text, id, { frame, pageId, html, css } = {}) {
 export function layoutRoundOf(files, number, { frame, pageId } = {}) {
   const errors = [];
   const variants = [];
-  for (const { id, text, html, css } of files) {
+  for (const { id, text, html, css, content, error: refused } of files) {
     try {
-      const variant = layoutVariantOf(text, id, { frame, pageId, html, css });
+      const variant = layoutVariantOf(text, id, { frame, pageId, html, css, content, error: refused });
       const twin = variant.key === undefined ? null : variants.find((candidate) => candidate.key === variant.key);
       if (twin) {
         throw new Error(
@@ -646,7 +657,7 @@ export function layoutRoundOf(files, number, { frame, pageId } = {}) {
       files: files.length,
       note: named.note || (variants.find((variant) => variant.note)?.note ?? ''),
       replies: [...new Set(variants.flatMap((variant) => variant.replies))],
-      ...(frame !== undefined ? { name: named.page.name } : {}),
+      ...(frame !== undefined || files.some(({ content }) => content) ? { name: named.page.name } : {}),
       variants: variants.map(({ id, name, why, recommended, layout, page }) => ({
         id,
         name,
