@@ -59,6 +59,40 @@ const isPageNew = async (folder, round) => {
   return adopted.startseite !== round || dirs.some((dir) => layoutRoundNumberOf(dir) > round);
 };
 
+const commentIn = (path, text) => {
+  if (!path.startsWith('comments/')) return null;
+  try {
+    const comment = JSON.parse(text);
+
+    return typeof comment?.componentId === 'string' ? comment : null;
+  } catch {
+    return null;
+  }
+};
+
+const withoutComponentOf = (path, text) => {
+  const comment = commentIn(path, text);
+
+  return comment ? JSON.stringify({ ...comment, componentId: undefined }) : text;
+};
+
+/** The comments on a component that `finished` gives another id, by path, with the id and the name it has then. */
+const commentsAfter = (texts, { split, finished }) => {
+  const nameIn = (files, id) => JSON.parse(files[`components/${id}/${id}.json`] ?? '{}').name;
+
+  return Object.fromEntries(
+    Object.entries(texts).flatMap(([path, text]) => {
+      const comment = commentIn(path, text);
+      const id = comment && finished.renamed[`components/${comment.componentId}`];
+      if (!id) return [];
+      const isNamed = comment.section === nameIn(split.files, comment.componentId);
+      const section = isNamed ? (nameIn(finished.files, id) ?? comment.section) : comment.section;
+
+      return [[path, `${JSON.stringify({ ...comment, componentId: id, section }, null, 2)}\n`]];
+    }),
+  );
+};
+
 const isNamedIn = (keys, path, text) => {
   const [, , roundDir = ''] = path.split('/');
   const section = (newSectionRoundDirOf(roundDir) ?? sectionRoundDirOf(roundDir))?.section;
@@ -111,7 +145,7 @@ const isUntouched = ({ texts, paths }, { split, finished }) => {
   if (others.some((path) => moved.some((dir) => path.startsWith(`${dir}/`)))) return false;
   const keys = [...new Set(Object.keys(finished.renamed).map((key) => key.split('.')[0]))];
 
-  return !others.some((path) => path in texts && isNamedIn(keys, path, texts[path]));
+  return !others.some((path) => path in texts && isNamedIn(keys, path, withoutComponentOf(path, texts[path])));
 };
 
 /** The writes that change only the visible names, of the Bausteine that still have the label of the split. */
@@ -188,7 +222,8 @@ export const writeNames = (folder, { split, answer, round, finished = finishedSp
       const next = Object.entries(finished.files)
         .filter(([path, text]) => split.files[path] !== text)
         .sort((a, b) => orderOf(a) - orderOf(b));
-      if (next.length) await replaceFiles(folder, { next: Object.fromEntries(next), remove });
+      const comments = commentsAfter(product.texts, { split, finished });
+      if (next.length) await replaceFiles(folder, { next: { ...comments, ...Object.fromEntries(next) }, remove });
 
       return { state: 'named', renamed: finished.renamed };
     }

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { serialized } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { isPageId, START_PAGE_ID } from './page.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
@@ -102,33 +103,35 @@ export const addComment = (folder, draft, now = new Date()) =>
     commentOf({ ...draft, id: commentIdOf(now), createdAt: now.toISOString(), sentAt: null, afterRound: null }),
   );
 
-export const updateDraft = async (folder, { id, text }) =>
-  writeComment(folder, commentOf({ ...(await draftOf(folder, id)), text }));
+export const updateDraft = (folder, { id, text }) =>
+  serialized(folder, async () => writeComment(folder, commentOf({ ...(await draftOf(folder, id)), text })));
 
-export async function deleteDraft(folder, id) {
-  await draftOf(folder, id);
-  await rm(join(commentsFolderOf(folder), `${id}.json`));
-}
+export const deleteDraft = (folder, id) =>
+  serialized(folder, async () => {
+    await draftOf(folder, id);
+    await rm(join(commentsFolderOf(folder), `${id}.json`));
+  });
 
 /** Marks the drafts `ids` as sent, with the newest round of their target from `newestRoundOf(step, target)` (`target` from `targetOf`); returns them in pin order. */
-export async function sendDrafts(folder, ids, { newestRoundOf, now = new Date() }) {
-  const drafts = await Promise.all(ids.map((id) => draftOf(folder, id)));
-  const sent = [];
-  for (const draft of drafts.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
-    sent.push(
-      await writeComment(folder, {
-        ...draft,
-        sentAt: now.toISOString(),
-        afterRound: newestRoundOf(draft.step, targetOf(draft)),
-        ...(targetOf(draft).kind === 'section'
-          ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
-          : {}),
-      }),
-    );
-  }
+export const sendDrafts = (folder, ids, { newestRoundOf, now = new Date() }) =>
+  serialized(folder, async () => {
+    const drafts = await Promise.all(ids.map((id) => draftOf(folder, id)));
+    const sent = [];
+    for (const draft of drafts.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
+      sent.push(
+        await writeComment(folder, {
+          ...draft,
+          sentAt: now.toISOString(),
+          afterRound: newestRoundOf(draft.step, targetOf(draft)),
+          ...(targetOf(draft).kind === 'section'
+            ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
+            : {}),
+        }),
+      );
+    }
 
-  return sent;
-}
+    return sent;
+  });
 
 const placeOf = (comment) =>
   comment.round === null

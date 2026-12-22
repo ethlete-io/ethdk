@@ -185,6 +185,26 @@ test('a comment or a round on what keeps its id does not hold the names back', a
   assert.ok(existsSync(join(product.folder, 'components/angebot/angebot.html')));
 });
 
+test('a comment on a component follows it to its new id and name, a draft and a sent one', async (t) => {
+  const product = await productOf(t);
+  const nameOf = async (id) => JSON.parse(await product.read(`components/${id}/${id}.json`)).name;
+  const onTile = { ...COMMENT, optionName: 'Desktop', section: await nameOf('tile'), componentId: 'tile', x: 4, y: 5 };
+  await product.write('comments/c1.json', JSON.stringify({ ...onTile, sentAt: null }));
+  await product.write('comments/c2.json', JSON.stringify({ ...onTile, id: 'c2', sentAt: '2026-12-16T20:00:00.000Z' }));
+  await product.write('comments/c3.json', JSON.stringify({ ...onTile, id: 'c3', section: 'Box', componentId: 'box' }));
+  const other = await product.read('comments/c3.json');
+
+  assert.equal((await product.named()).state, 'named');
+  const renamed = { ...onTile, section: await nameOf('angebot'), componentId: 'angebot' };
+  assert.deepEqual(JSON.parse(await product.read('comments/c1.json')), { ...renamed, sentAt: null });
+  assert.deepEqual(JSON.parse(await product.read('comments/c2.json')), {
+    ...renamed,
+    id: 'c2',
+    sentAt: '2026-12-16T20:00:00.000Z',
+  });
+  assert.equal(await product.read('comments/c3.json'), other);
+});
+
 for (const [what, act] of [
   ['a new pick', ({ write }) => write('start/adopted.json', JSON.stringify({ startseite: 3 }))],
   ['a new round of the page', ({ write }) => write('pages/start/layouts-round-3/a.html', '<p>x</p>')],
