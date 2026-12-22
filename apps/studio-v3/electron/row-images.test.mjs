@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
+import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { swapImage } from './images.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -40,6 +41,15 @@ const product = (name, data = TITLES) => {
       replies: ['Mehr'],
     }),
   );
+  writeFileSync(join(folder, 'data', 'neu.json'), json(data));
+
+  return folder;
+};
+
+const splitProduct = (name, data = TITLES) => {
+  const folder = join(root, name);
+  writeSplitSections(folder, [{ id: 'neu', name: 'Neu hinzugefügt', html: ROW, css: '' }]);
+  mkdirSync(join(folder, 'data'), { recursive: true });
   writeFileSync(join(folder, 'data', 'neu.json'), json(data));
 
   return folder;
@@ -131,7 +141,7 @@ test('Teile lists every row image once with its section, a swap shows the real f
 });
 
 test('a row image over a field the data set does not list under images is reported', async () => {
-  const state = await startStateOf(product('undeclared', { ...TITLES, images: undefined, rows: [] }));
+  const state = await startStateOf(splitProduct('undeclared', { ...TITLES, images: undefined, rows: [] }));
 
   assert.ok(
     state.errors.some((error) =>
@@ -142,7 +152,7 @@ test('a row image over a field the data set does not list under images is report
 });
 
 test('editing the rows keeps the image fields and checks their ids', async () => {
-  const folder = product('edit');
+  const folder = splitProduct('edit');
   await writeDataRows(folder, { id: 'neu', rows: [{ titel: 'Funkstille', poster: 'poster-funkstille' }] });
 
   const stored = JSON.parse(readFileSync(join(folder, 'data', 'neu.json'), 'utf8'));

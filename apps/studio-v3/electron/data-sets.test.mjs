@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { freeRefsOf, freeTreeOf, rowCountLabelOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { pagesWithBausteine } from './bausteine.mjs';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
+import { writeSplitSections } from './fixtures/split-parts-page.mjs';
+import { freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-data-'));
@@ -37,6 +40,15 @@ const product = (name, { sections, data = { 'spiele-heute': MATCHES } }) => {
   return folder;
 };
 const section = (id, name, html) => ({ id, name, purpose: `${name} zeigen`, why: 'Weil.', html, css: '' });
+
+const splitProduct = (name, sections) => {
+  const folder = join(root, name);
+  writeSplitSections(folder, sections);
+  mkdirSync(join(folder, 'data'), { recursive: true });
+  writeFileSync(join(folder, 'data', 'spiele-heute.json'), json(MATCHES));
+
+  return folder;
+};
 
 test('a repeat over a data set is parsed with its set id and the fields it reads', () => {
   const [list] = freeTreeOf(LIST);
@@ -138,25 +150,23 @@ test('a free page that repeats over a missing constructor data set still refresh
 });
 
 test('editing the rows of a data set updates every section that repeats over it', async () => {
-  const folder = product('edit', {
-    sections: [
-      section('heute', 'Spiele heute', LIST),
-      section(
-        'kurz',
-        'Kurzliste',
-        '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></span></studio-repeat></div>',
-      ),
-    ],
-  });
+  const folder = splitProduct('edit', [
+    section('heute', 'Spiele heute', LIST),
+    section(
+      'kurz',
+      'Kurzliste',
+      '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></span></studio-repeat></div>',
+    ),
+  ]);
   const rows = MATCHES.rows.map((row, index) => (index === 1 ? { ...row, home: 'Werder Mitte' } : row));
   await writeDataRows(folder, { id: 'spiele-heute', rows });
   const stored = JSON.parse(readFileSync(join(folder, 'data', 'spiele-heute.json'), 'utf8'));
   assert.equal(stored.name, 'Spiele heute');
   assert.deepEqual(stored.fields, MATCHES.fields);
   const state = await startStateOf(folder);
-  for (const shown of state.page.sections) {
-    assert.match(textOf(withDataRowsOf(freeTreeOf(shown.html), state.dataRows)), /Werder Mitte/);
-    assert.doesNotMatch(textOf(withDataRowsOf(freeTreeOf(shown.html), state.dataRows)), /TSV Ost/);
+  for (const { free: shown } of pagesWithBausteine(folder, state.pages).map(({ page }) => page)) {
+    assert.match(textOf(withDataRowsOf(freePageTreeOf(shown.html), state.dataRows)), /Werder Mitte/);
+    assert.doesNotMatch(textOf(withDataRowsOf(freePageTreeOf(shown.html), state.dataRows)), /TSV Ost/);
   }
   await assert.rejects(writeDataRows(folder, { id: 'spiele-heute', rows: [{ score: '1' }] }), /unbekannte Feld/);
 });

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { freeTreeOf } from '../src/app/free-section.ts';
+import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-images-'));
@@ -44,6 +45,26 @@ const productWithPosters = (name) => {
       replies: ['Mehr Filme'],
     }),
   );
+
+  return folder;
+};
+
+const splitProductWithPosters = (name) => {
+  const folder = join(root, name);
+  writeSplitSections(folder, [
+    {
+      id: 'neu',
+      name: 'Neu',
+      html: `<section><ul><li>${poster('poster-nordlicht', 'Nordlicht')}</li><li>${poster('poster-hafen', 'Hafen')}</li></ul></section>`,
+      css: '',
+    },
+    {
+      id: 'tipp',
+      name: 'Tipp',
+      html: `<article>${poster('poster-nordlicht', 'Nordlicht')}<h2>Nordlicht</h2></article>`,
+      css: '',
+    },
+  ]);
 
   return folder;
 };
@@ -141,7 +162,7 @@ test('swapping a placeholder for a real file records it in assets and every use 
 });
 
 test('a real image whose file is gone shows as a placeholder and names the missing file', async () => {
-  const folder = productWithPosters('gone');
+  const folder = splitProductWithPosters('gone');
   mkdirSync(join(folder, 'assets'), { recursive: true });
   writeFileSync(
     join(folder, 'assets', 'images.json'),
@@ -166,7 +187,7 @@ test('replacing a png with a jpeg keeps the png until the new record stands, and
   const { swapImage } = await import('./images.mjs');
   const { useTextWriter } = await import('./atomic-write.mjs');
   const { writeFile } = await import('node:fs/promises');
-  const folder = productWithPosters('replace-failing');
+  const folder = splitProductWithPosters('replace-failing');
   const { pages } = await startStateOf(folder);
   await swapImage(folder, { id: 'poster-nordlicht', name: 'a.png', bytes: PNG, pages });
   const record = readFileSync(join(folder, 'assets', 'images.json'), 'utf8');
