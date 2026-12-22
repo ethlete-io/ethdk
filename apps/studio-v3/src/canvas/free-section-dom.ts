@@ -5,6 +5,21 @@ import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermost
 
 const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
 
+const COMPONENT_HOST = /^studio-(element|component)-/u;
+
+/** What a list belongs to: the row of an outer list or the component it is written in, so each gets its own. */
+const listOwnerOf = (row: Element) => {
+  let owner = row.parentElement;
+  while (
+    owner &&
+    !owner.hasAttribute('data-set') &&
+    !owner.getAttributeNames().some((name) => COMPONENT_HOST.test(name))
+  )
+    owner = owner.parentElement;
+
+  return owner;
+};
+
 const isFixed = (element: Element) => getComputedStyle(element).position === 'fixed';
 
 const SECTION_MUTATIONS: MutationObserverInit = {
@@ -27,17 +42,17 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
   const shownSectionElementsOf = () => sectionElementsOf().filter(isShown);
   const sectionElementOf = (id: string | null) =>
     id ? shownSectionElementsOf().find((section) => freeSectionIdOf(section) === id) : undefined;
-  const localRectOf = (element: Element): LocalRect | null => {
+  const localRectOf = (element: Element, shown?: ReturnType<typeof shownRectOf>): LocalRect | null => {
     const origin = host.getBoundingClientRect();
     const scale = host.offsetWidth ? origin.width / host.offsetWidth : 0;
     if (!scale) return null;
-    const rect = element.getBoundingClientRect();
+    const rect = shown ?? element.getBoundingClientRect();
 
     return {
       left: (rect.left - origin.left) / scale,
       top: (rect.top - origin.top) / scale,
-      width: rect.width / scale,
-      height: rect.height / scale,
+      width: (rect.right - rect.left) / scale,
+      height: (rect.bottom - rect.top) / scale,
     };
   };
 
@@ -71,16 +86,18 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
 
       return element ? localRectOf(element) : null;
     },
-    /** The data blocks of a section, the rows of one list joined, each with its rect in the coordinates of `host`. */
+    /** The data blocks of a section, one per list around what its rows show, each with its rect in the coordinates of `host`. */
     dataBlocksOf: (id: string | null) => {
       const blocks = new Map<string, { set: string; rect: LocalRect }>();
-      const parents: (Element | null)[] = [];
+      const owners: (Element | null)[] = [];
       for (const row of sectionElementOf(id)?.querySelectorAll<HTMLElement>('[data-set]') ?? []) {
-        const rect = isShown(row) && localRectOf(row);
+        const shown = isShown(row) ? shownRectOf(row, host) : null;
+        const rect = shown && shown.right > shown.left && shown.bottom > shown.top && localRectOf(row, shown);
         if (!rect) continue;
         const set = row.dataset['set'] ?? '';
-        if (!parents.includes(row.parentElement)) parents.push(row.parentElement);
-        const key = `${parents.indexOf(row.parentElement)} ${set}`;
+        const owner = listOwnerOf(row);
+        if (!owners.includes(owner)) owners.push(owner);
+        const key = `${owners.indexOf(owner)} ${row.dataset['list']}`;
         const joined = blocks.get(key)?.rect ?? rect;
         const left = Math.min(joined.left, rect.left);
         const top = Math.min(joined.top, rect.top);

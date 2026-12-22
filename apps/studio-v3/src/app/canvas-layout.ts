@@ -1135,9 +1135,9 @@ export const visibleRectOf = (rect: Rect, clips: readonly Rect[]): Rect => {
 };
 
 /** The part of `element` that shows on screen after every ancestor with a non-visible overflow clipped it. */
-export const shownRectOf = (element: HTMLElement): Rect => {
+export const shownRectOf = (element: HTMLElement, within?: HTMLElement): Rect => {
   const clips: DOMRect[] = [];
-  for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+  for (let ancestor = element.parentElement; ancestor && ancestor !== within; ancestor = ancestor.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(ancestor);
     if (overflowX !== 'visible' || overflowY !== 'visible') clips.push(ancestor.getBoundingClientRect());
   }

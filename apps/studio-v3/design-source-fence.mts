@@ -956,12 +956,12 @@ function designTemplateMarkupOf(content: string, file: string, product: string) 
     .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), content);
 }
 
-/** `content` as the canvas needs it: `data-set` on the outermost elements of each row a `@for` shows of a data set, and on each SDK host `data-sdk` with the name it is written with, plus the empty `data-part-id` the canvas css knows an SDK part by. */
+/** `content` as the canvas needs it: `data-set` and `data-list` (which `@for` of this template) on the outermost elements of each row a `@for` shows of a data set, and on each SDK host `data-sdk` with the name it is written with, plus the empty `data-part-id` the canvas css knows an SDK part by. */
 function canvasMarkupOf(content: string, product: string) {
   const { nodes, errors } = parseTemplate(content, 'canvas.html', { preserveWhitespaces: true });
   if (errors?.length) return content;
-  const stamps = dataReadsOf(content, dataSetIdsIn(product)).loops.flatMap(({ set, elements }) =>
-    elements.map((element: TmplAstElement) => ({ element, text: ` data-set="${set}"` })),
+  const stamps = dataReadsOf(content, dataSetIdsIn(product)).loops.flatMap(({ set, elements }, list) =>
+    elements.map((element: TmplAstElement) => ({ element, text: ` data-set="${set}" data-list="${list}"` })),
   );
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
