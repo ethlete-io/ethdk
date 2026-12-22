@@ -65,6 +65,17 @@ const team = {
   source: SOURCE,
   more: { 'leute.ts': "export const LEUTE = ['Ada', 'Jo'];\n" },
 };
+const ROW = (name, text) => `<div class="zeile"><strong>${name}</strong><em>${text}</em><i>Neu</i></div>`;
+const ROWS = `<section data-section="zeilen" data-name="Zeilen"><div>${ROW('A', 'Ein')}${ROW('B', 'Zwei')}${ROW('C', 'Drei')}</div></section>`;
+const ROWS_CSS = '.zeile { display: flex; gap: 4px; } .zeile em { margin: 2px; }';
+const PRICES = {
+  html: `<main><section data-section="preise" data-name="Preise"><h2>Preise</h2>${CARDS}</section></main>`,
+  css: TEAM_CSS,
+};
+const NEWER = {
+  html: '<main class="neu"><section data-section="leute" data-name="Leute"><h1>Neues Team</h1></section></main>',
+  css: 'h1 { color: red; }',
+};
 
 for (const id of ['lagerleitstand', 'tischlerei']) {
   test(`${id}: the pick of a further page's round writes its content in sections and components`, async (t) => {
@@ -102,5 +113,75 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     const cards = shown.page.components.filter(({ pages }) => pages.includes('team'));
     assert.ok(cards.length >= 1);
     assert.match(await read('pages/team/page.html'), /data-page-content/u);
+  });
+
+  test(`${id}: a newer round replaces the further page and what only it reached; what another page uses stays`, async (t) => {
+    const { round, read, has, ids, state, pick, write } = await productOf(t, id);
+    const startIds = { elements: await ids('elements'), components: await ids('components') };
+    const start = await read('pages/start/page.html');
+    const markups = await Promise.all(startIds.elements.map((one) => read(`elements/${one}/${one}.html`)));
+    const [ofStart] = markups.join('').match(/<(\w+) studio-component-[^>]*><\/\1>/u);
+    const more = `${ROWS}<section data-section="vom-start">${ofStart}</section></main>`;
+    await round('team', 1, { ...team, html: TEAM.replace('</main>', more), css: TEAM_CSS + ROWS_CSS });
+    await pick('team', 1);
+    const teamComponents = (await ids('components')).filter((one) => !startIds.components.includes(one));
+    await round('preise', 1, PRICES);
+    await pick('preise', 1);
+    assert.deepEqual(
+      (await ids('components')).filter((one) => !startIds.components.includes(one)),
+      teamComponents,
+      'the second page places the card of the first one',
+    );
+    const shared = (await state('preise')).page.components.filter(
+      ({ id: one, pages }) => pages.includes('team') && !startIds.components.includes(one),
+    );
+    assert.deepEqual(
+      shared.map(({ id: one }) => one),
+      ['karte'],
+    );
+    assert.deepEqual(shared[0].pages.sort(), ['preise', 'team']);
+    const card = shared[0].id;
+    const row = teamComponents.filter((one) => one !== card);
+    assert.ok(row.length >= 1);
+
+    const old = await read('pages/team/content.html');
+    assert.ok(
+      markups.join('').includes(ofStart) && (await read('elements/vom-start/vom-start.html')).includes(ofStart),
+    );
+    await write({ 'pages/team/changes.json': JSON.stringify({ settledAt: { karten: 2 } }) });
+    await assert.rejects(pick('team', 1), /nicht gefunden/u);
+    await round('team', 2, NEWER);
+    assert.equal((await state('team')).layoutRounds.length, 1);
+    await pick('team', 2);
+
+    assert.equal(JSON.parse(await read('pages/team/page.json')).round, 2);
+    assert.match(await read('elements/leute/leute.html'), /Neues Team/u);
+    assert.ok(!has('pages/team/content.component.ts'));
+    assert.deepEqual(await ids('elements'), [...startIds.elements, 'leute', 'preise'].sort());
+    assert.deepEqual(await ids('components'), [...startIds.components, card].sort());
+    assert.deepEqual(JSON.parse(await read('pages/team/changes.json')), { settledAt: { karten: 2 } });
+    assert.equal(await read('pages/team/previous/content.html'), old);
+    assert.match(await read('pages/team/previous/elements/leute/leute.html'), /person of leute/u);
+    for (const one of row) assert.ok(has(`pages/team/previous/components/${one}/${one}.html`));
+    assert.ok(!has(`pages/team/previous/components/${card}`));
+    assert.equal(await read('pages/start/page.html'), start);
+    for (const page of ['start', 'team', 'preise']) {
+      const shown = await state(page);
+      assert.deepEqual([shown.errors, shown.page.component.error], [[], undefined], page);
+    }
+    assert.deepEqual((await state('team')).layoutRounds, []);
+  });
+
+  test(`${id}: a newer round that places a component only the old page had keeps it`, async (t) => {
+    const { round, read, state, pick } = await productOf(t, id);
+    await round('team', 1, team);
+    await pick('team', 1);
+    const [card] = (await state('team')).page.components.filter(({ pages }) => pages.includes('team'));
+    const place = (await read('elements/karten/karten.html')).match(/<article [^>]*><\/article>/u)[0];
+    await round('team', 2, { html: `<section data-section="eine">${place}</section>` });
+    await pick('team', 2);
+    const shown = await state('team');
+    assert.deepEqual([shown.errors, shown.page.component.error], [[], undefined]);
+    assert.ok(shown.page.components.some((one) => one.id === card.id && one.pages.includes('team')));
   });
 }
