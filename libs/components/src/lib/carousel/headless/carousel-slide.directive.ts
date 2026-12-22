@@ -1,4 +1,4 @@
-import { DestroyRef, Directive, Signal, TemplateRef, inject, input } from '@angular/core';
+import { Directive, Signal, TemplateRef, effect, inject, input, untracked } from '@angular/core';
 import { injectHostElement, RuntimeError } from '@ethlete/core';
 import { CAROUSEL_ERROR_CODES } from '../carousel-errors';
 import { CAROUSEL_TOKEN } from './carousel.tokens';
@@ -85,12 +85,15 @@ export class CarouselSlideDirective<T> {
       autoplayTimeFor: this.autoplayTimeFor,
     };
 
-    carousel.slideTemplate.set(registration);
+    // Registering from the constructor would hand the carousel `slides` before it is bound (NG0950).
+    effect((onCleanup) => {
+      untracked(() => carousel.slideTemplate.set(registration));
 
-    inject(DestroyRef).onDestroy(() => {
-      if (carousel.slideTemplate() === registration) {
-        carousel.slideTemplate.set(null);
-      }
+      onCleanup(() => {
+        if (carousel.slideTemplate() === registration) {
+          carousel.slideTemplate.set(null);
+        }
+      });
     });
   }
 
