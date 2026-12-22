@@ -96,3 +96,120 @@ test('a section that cannot be cut stays as markup where it is, and the rest of 
   assert.match(css, /\.price/u);
   assert.doesNotMatch(css, /:where\(\[data-section\]\)/u);
 });
+
+const partsOf = (html) => {
+  const split = splitSectionsOf({ html, css: '' });
+
+  return { page: split.html, ...Object.fromEntries(split.elements.map((element) => [element.id, element])) };
+};
+
+test('a @let another section reads moves with what it reads to the start of its view and is passed down', () => {
+  const { page, tools, stock, row } = partsOf(`<h1>Tools</h1>
+<nav data-section="tools">@let unit = 'kg';
+@let rows = [1, 2].map((unit2) => unit2 + unit);
+@let own = 1;{{ own }}</nav>
+@if (open) {<main data-section="stock">@for (row of rows; track row) {<p data-section="row">{{ rows.length }}</p>}</main>}`);
+  assert.equal(
+    page,
+    `@let unit = 'kg';@let rows = [1, 2].map((unit2) => unit2 + unit);<h1>Tools</h1>
+<nav studio-element-tools data-section="tools"></nav>
+@if (open) {<main studio-element-stock [rowsIn]="rows" data-section="stock"></main>}`,
+  );
+  assert.equal(tools.html, '\n\n@let own = 1;{{ own }}');
+  assert.equal(tools.source, undefined);
+  assert.match(
+    stock.html,
+    /^@let rows = rowsIn\(\);@for .*<p studio-element-row \[rowsIn\]="rows" data-section="row">/u,
+  );
+  assert.equal(stock.source, 'export class Element {\n  rowsIn = input<any>();\n}\n');
+  assert.equal(row.html, '@let rows = rowsIn();{{ rows.length }}');
+  assert.deepEqual([tools.crossing, stock.crossing, row.crossing], [[], [], []]);
+});
+
+test('a @let of a block moves only to the start of that block', () => {
+  const { page, a, b } = partsOf(
+    `@for (club of [1, 2]; track club) {<p data-section="a">@let name = club + 1;{{ name }}</p><p data-section="b">{{ name }}</p>}`,
+  );
+  assert.match(
+    page,
+    /^@for \(club of \[1, 2\]; track club\) \{@let name = club \+ 1;<p studio-element-a \[nameIn\]="name"/u,
+  );
+  assert.deepEqual([a.html, b.html], ['@let name = nameIn();{{ name }}', '@let name = nameIn();{{ name }}']);
+  assert.deepEqual([a.crossing, b.crossing], [[], []]);
+});
+
+test('a #ref another section uses in a listener is given up through the sections around it and passed down', () => {
+  const {
+    page,
+    head,
+    shop,
+    'shop-search': search,
+  } = partsOf(
+    `<header data-section="head"><button (click)="field.focus()">x</button></header>
+<main data-section="shop"><form data-section="shop search"><input #field /></form></main>{{ field.value }}`,
+  );
+  assert.equal(
+    page,
+    `@let field = shopElement.field();<header studio-element-head [fieldIn]="field" data-section="head"></header>
+<main studio-element-shop #shopElement data-section="shop"></main>{{ field.value }}`,
+  );
+  assert.equal(head.html, '@let field = fieldIn();<button (click)="field.focus()">x</button>');
+  assert.match(shop.html, /^<form studio-element-shop-search #shopSearchElement data/u);
+  assert.match(shop.source, /shopSearchElementQuery = viewChild<any>\('shopSearchElement'\);/u);
+  assert.match(shop.source, /field = computed\(\(\) => this\.shopSearchElementQuery\(\)\?\.field\(\)\);/u);
+  assert.match(
+    search.source,
+    /field = computed\(\(\) => this\.fieldQuery\(\)\?\.nativeElement \?\? this\.fieldQuery\(\)\);/u,
+  );
+  assert.equal(search.html, '<input #field />');
+  assert.deepEqual([head.crossing, shop.crossing, search.crossing], [[], [], []]);
+});
+
+test('a #ref whose value would go stale in another section stays unconnected and is named on both sides', () => {
+  for (const use of [
+    '{{ field.value }}',
+    `<button (click)="field.value = ''">x</button>`,
+    `<b (click)="clear(field)"></b>`,
+  ]) {
+    const { page, a, b } = partsOf(
+      `<p data-section="a">${use}</p><p data-section="b"><input #field />{{ field.value }}</p>`,
+    );
+    assert.doesNotMatch(page, /field/u);
+    assert.ok(a.crossing.includes('field'), use);
+    assert.deepEqual(b.crossing, ['field']);
+  }
+});
+
+test('a @let that reads an unconnected #ref does not move', () => {
+  const { page, a, b } = partsOf(`<p data-section="a">@let word = field.value;{{ word }}</p>
+<p data-section="b"><input #field /><i (click)="field.value = ''"></i>{{ word }}</p><p data-section="c">{{ field.value }}</p>`);
+  assert.doesNotMatch(page, /@let/u);
+  assert.match(a.html, /^@let word = field\.value;/u);
+  assert.deepEqual(
+    [a.crossing.sort(), b.crossing.sort()],
+    [
+      ['field', 'word'],
+      ['field', 'word'],
+    ],
+  );
+});
+
+test('a section with a #ref on its own tag stays as markup, so the name still means the element', () => {
+  const { uncut } = splitSectionsOf({
+    html: `<p data-section="a" #top></p><a data-section="b" (click)="top.scrollIntoView()"></a>`,
+    css: '',
+  });
+  assert.deepEqual(uncut, ['a']);
+});
+
+test('the class of a section that takes or gives a name is written beside its markup', () => {
+  const { files, crossing } = splitFilesOf({
+    html: `<p data-section="a"><input #field /></p><p data-section="b"><i (click)="field.focus()"></i></p><p data-section="c"></p>`,
+    css: '',
+  });
+  assert.deepEqual(
+    Object.keys(files).filter((path) => path.endsWith('.ts')),
+    ['elements/a/a.component.ts', 'elements/b/b.component.ts'],
+  );
+  assert.deepEqual(crossing, []);
+});

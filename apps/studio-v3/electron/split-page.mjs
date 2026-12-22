@@ -1,12 +1,7 @@
 import {
   BindingType,
-  CombinedRecursiveAstVisitor,
   createCssSelectorFromNode,
-  ImplicitReceiver,
   parseTemplate,
-  R3TargetBinder,
-  SelectorMatcher,
-  ThisReceiver,
   tmplAstVisitAll,
   TmplAstRecursiveVisitor,
 } from '@angular/compiler';
@@ -14,6 +9,7 @@ import { JSDOM } from 'jsdom';
 import { declaredClassesOf } from '../design-own-classes.mts';
 import { isSdkHost, sdkMatcher } from './sdk-hosts.mjs';
 import { splitCssOf } from './split-css.mjs';
+import { connectNames } from './split-names.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
@@ -63,6 +59,7 @@ const sectionsIn = (nodes, html) => {
             tagEnd,
             canCut:
               !isClosed &&
+              !element.references.length &&
               !element.name.includes('-') &&
               html.slice(nameStart, tagEnd) === element.name &&
               !isSdkHost(element),
@@ -133,42 +130,11 @@ const documentOf = (nodes) => {
   return { document, canMatch };
 };
 
-/** The names each section reads from outside its own markup: page class members, template variables, references. */
-const crossingNamesOf = (nodes, sections) => {
-  const bound = new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
-  const found = sections.map(() => new Set());
-  const open = [];
-  const isInside = (span, { element }) =>
-    span.start.offset >= element.startSourceSpan.end.offset && span.end.offset <= element.endSourceSpan.start.offset;
-  const visitor = new (class extends CombinedRecursiveAstVisitor {
-    visitElement(element) {
-      const index = sections.findIndex((section) => section.element === element);
-      if (index < 0) return super.visitElement(element);
-      this.visitAllTemplateNodes([...element.attributes, ...element.inputs, ...element.outputs, ...element.references]);
-      open.push(index);
-      this.visitAllTemplateNodes(element.children);
-      open.pop();
-    }
-    visitPropertyRead(ast, context) {
-      const own = ast.receiver instanceof ImplicitReceiver || ast.receiver instanceof ThisReceiver;
-      if (own && !['$event', '$any'].includes(ast.name)) {
-        const target = bound.getExpressionTarget(ast);
-        for (const index of open)
-          if (!target || !isInside(target.sourceSpan, sections[index])) found[index].add(ast.name);
-      }
-
-      return super.visitPropertyRead(ast, context);
-    }
-  })();
-  tmplAstVisitAll(visitor, nodes);
-
-  return found.map((names) => [...names]);
-};
-
 /**
  * Cuts a free page into one element per `data-section`: the tag stays on the page (or in the section around it) with
- * the attribute that places the element, its markup and css go to the element. `crossing` names what an element still
- * reads from outside itself; its files are complete only when the list is empty. No id is one of `taken`.
+ * the attribute that places the element, its markup and css go to the element. A `@let` or `#ref`
+ * that another section reads is connected: `source` is the class of an element that takes or gives one. `crossing` names
+ * what an element still reads or gives without a connection; its files are complete only when the list is empty. No id is one of `taken`.
  * `uncut` names the sections that stay as markup of the page or of the section around them. Throws on a template that does not parse.
  */
 export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken: given = [] } = {}) {
@@ -200,13 +166,31 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
     found = kept;
     rendered = renderedOf(found);
   }
-  const markupOf = (from, to) => {
+  const { edits, wires } = connectNames(nodes, html, found);
+  const markupOf = (scope, from, to) => {
+    const cuts = found.flatMap((section, index) =>
+      section.parent === scope
+        ? [
+            {
+              from: section.tagEnd,
+              to: section.tagEnd,
+              text: [` ${markOf(section.id)}`, ...wires[index].attributes].join(' '),
+            },
+            {
+              from: section.element.startSourceSpan.end.offset,
+              to: section.element.endSourceSpan.start.offset,
+              text: '',
+            },
+          ]
+        : [],
+    );
     let text = '';
     let at = from;
-    for (const { element, id, tagEnd } of found) {
-      if (tagEnd < at || tagEnd > to) continue;
-      text += `${html.slice(at, tagEnd)} ${markOf(id)}${html.slice(tagEnd, element.startSourceSpan.end.offset)}`;
-      at = element.endSourceSpan.start.offset;
+    for (const edit of [...edits.filter((own) => own.scope === scope), ...cuts].sort(
+      (a, b) => a.from - b.from || a.to - b.to,
+    )) {
+      text += html.slice(at, edit.from) + edit.text;
+      at = edit.to;
     }
 
     return text + html.slice(at, to);
@@ -241,20 +225,27 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
 
     return [sheet, names.length ? `:where(${names.join(', ')}) {}` : ''].filter(Boolean).join('\n');
   };
-  const crossing = crossingNamesOf(nodes, found);
 
   return {
-    html: markupOf(0, html.length),
+    html: markupOf(null, 0, html.length),
     css: sheetOf(null),
     uncut: all.filter((section) => !found.includes(section)).map(({ element }) => staticOf(element, 'data-section')),
-    elements: found.map(({ element, id }, index) => ({
-      id,
-      name: staticOf(element, 'data-name') || staticOf(element, 'data-section'),
-      tag: element.name,
-      html: markupOf(element.startSourceSpan.end.offset, element.endSourceSpan.start.offset),
-      css: sheetOf(id),
-      crossing: crossing[index],
-    })),
+    elements: found.map((section, index) => {
+      const { element, id } = section;
+      const { members, crossing } = wires[index];
+
+      return {
+        id,
+        name: staticOf(element, 'data-name') || staticOf(element, 'data-section'),
+        tag: element.name,
+        html: markupOf(section, element.startSourceSpan.end.offset, element.endSourceSpan.start.offset),
+        css: sheetOf(id),
+        ...(members.length
+          ? { source: `export class Element {\n${members.map((line) => `  ${line}\n`).join('')}}\n` }
+          : {}),
+        crossing,
+      };
+    }),
   };
 }
 
@@ -269,11 +260,12 @@ export function splitFilesOf({ html, css }, { page = 'start', ...options } = {})
     [`pages/${page}/page.html`]: split.html,
     [`pages/${page}/page.css`]: split.css,
   };
-  for (const { id, name, tag, html: markup, css: sheet } of split.elements) {
+  for (const { id, name, tag, html: markup, css: sheet, source } of split.elements) {
     const path = `elements/${id}/${id}`;
     files[`${path}.json`] = JSON.stringify({ name, page, tag });
     files[`${path}.html`] = markup;
     files[`${path}.css`] = sheet;
+    if (source) files[`${path}.component.ts`] = source;
   }
 
   return {
