@@ -36,10 +36,18 @@ Name now: Top. Used once.
   );
 });
 
+test('the prompt asks which components are one thing, in the answer the splitter reads', () => {
+  const prompt = namesPromptOf({ files: filesOf('<b></b>') });
+  const { names, same } = JSON.parse(/^\{ "names".*\}$/mu.exec(prompt)[0]);
+  assert.deepEqual(Object.keys(names), ['<key>', '<key>.<value>']);
+  assert.deepEqual(same, [['<component key>', '<component key>']]);
+  assert.match(prompt, /\n\nTwo or more components are the same when [^\n]+ name only its first key;/u);
+});
+
 test('a long page cuts the markup and keeps every key, a very long one leaves out the last blocks', () => {
   const long = namesPromptOf({ files: filesOf(`<p>${'word '.repeat(5000)}</p>`) });
   assert.ok(long.length < 6000 && long.length > 5500, String(long.length));
-  assert.match(long, /## components\/flex\n[\s\S]*word…\n\n## elements\/top\n[\s\S]*<components\/flex>$/u);
+  assert.match(long, /## components\/flex\n[\s\S]*word w?o?r?d?…\n\n## elements\/top\n[\s\S]*<components\/flex>$/u);
 
   const many = Object.fromEntries(
     Array.from({ length: 300 }, (_, index) => [
