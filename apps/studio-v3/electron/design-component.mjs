@@ -12,7 +12,12 @@ import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataReadsOf, dataSetIdsIn, withDataMembersOf } from './data-loops.mjs';
 import { sdkImportsOf, sdkMatcher } from './sdk-hosts.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
-import { expandStudioParts, STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES } from './studio-part-markup.mjs';
+import {
+  expandStudioParts,
+  STUDIO_ELEMENT_HELPERS,
+  STUDIO_HELPER_NAMES,
+  studioHelpersIn,
+} from './studio-part-markup.mjs';
 
 const CORE_NAMES = [
   'signal',
@@ -64,7 +69,7 @@ export function designClassOf(parts) {
 
 /** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioImports` names the `studio:design` helpers the expansion uses; `used` holds the `bausteine` (see `bausteineIn`) the template places. */
 export function templateImportsOf(html, file = 'page.html', { kindOf = null, bausteine = [] } = {}) {
-  const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, studioImports: [] };
+  const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, studioImports: studioHelpersIn(html) };
   const media = expandStudioMedia(expansion.html, file);
   const { nodes, errors } = parseTemplate(media.html, file, { preserveWhitespaces: false });
   if (errors?.length) return { error: errors.map(String).join('\n'), imports: [], unknownElements: [] };
@@ -136,13 +141,14 @@ const COMPONENT_DECORATOR = /@Component\s*\(/u;
 const componentClassOf = (source, declarations, className) => {
   const named = declarations.find((match) => match[1] === className);
   if (named) return named;
-  const decorated = declarations.find((match, index) => {
-    const from = index === 0 ? 0 : declarations[index - 1].index;
+  const isDecorated = (match) => {
+    const before = declarations[declarations.indexOf(match) - 1];
 
-    return COMPONENT_DECORATOR.test(source.slice(from, match.index));
-  });
+    return COMPONENT_DECORATOR.test(source.slice(before?.index ?? 0, match.index));
+  };
+  const exported = declarations.filter(([text]) => /^\s*export\b/u.test(text));
 
-  return decorated ?? declarations[0];
+  return exported.find(isDecorated) ?? exported[0] ?? declarations.find(isDecorated) ?? declarations[0];
 };
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
@@ -212,6 +218,21 @@ const keptImportsOf = (source, className) => {
     .filter((statement) => !isGeneratedStudioImport(statement) && !BAUSTEIN_IMPORT.test(statement));
 };
 
+/** What `source` declares between its imports and its class (a dialog's component, a constant), without the class's own decorator. */
+const codeAboveOf = (source, className) => {
+  if (source === null) return '';
+  const declarations = [...source.matchAll(CLASS_DECLARATION)];
+  const declared = componentClassOf(source, declarations, className);
+  if (!declared) return '';
+  const before = declarations[declarations.indexOf(declared) - 1]?.index ?? 0;
+  const own = [...source.slice(before, declared.index).matchAll(/^@Component\s*\(/gmu)].at(-1);
+
+  return source
+    .slice(0, own ? before + own.index : declared.index)
+    .replace(IMPORT_STATEMENT, '')
+    .trim();
+};
+
 const classTailOf = (source, className) => {
   if (source === null || source.trim() === '') return ' {}\n';
   const declarations = [...source.matchAll(CLASS_DECLARATION)];
@@ -241,13 +262,15 @@ export function designSourceOf({
   const at = written.indexOf('{');
   const body = dataSets ? withDataMembersOf(written.slice(at), dataSets.read, dataSets.ids) : written.slice(at);
   const tail = written.slice(0, at) + body;
+  const above = codeAboveOf(source, className);
+  const read = `${above}\n${tail}`;
   const core = CORE_NAMES.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(body));
   const kept = keptImportsOf(source, className);
   const coreNames = withNamesOf(
     [...(isCheckedWithPage ? ['ChangeDetectionStrategy'] : []), 'Component', ...core],
-    usedNamesOf(source, className, '@angular/core', tail),
+    usedNamesOf(source, className, '@angular/core', read),
   );
-  const sdkNames = withNamesOf(imports, usedNamesOf(source, className, '@ethlete/components', tail));
+  const sdkNames = withNamesOf(imports, usedNamesOf(source, className, '@ethlete/components', read));
   const authored = new Set(kept.flatMap(studioNamesOf));
   const helpers = new RegExp(`\\b${ROWS_HELPER}\\(`, 'u').test(body) ? [ROWS_HELPER] : [];
   const generated = [...studioImports, ...helpers].filter((name) => !authored.has(name));
@@ -259,6 +282,7 @@ export function designSourceOf({
     ...bausteine.map(({ className: name, from }) => `import { ${name} } from '${from}';`),
     ...kept,
     '',
+    ...(above ? [above, ''] : []),
     '@Component({',
     `  selector: '${selector}',`,
     ...(isCheckedWithPage ? ['  changeDetection: ChangeDetectionStrategy.Eager,'] : []),

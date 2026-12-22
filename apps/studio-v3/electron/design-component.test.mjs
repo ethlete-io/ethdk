@@ -304,3 +304,25 @@ test('an import the class body reads stays, one nothing reads goes', () => {
     /^import \{ CarouselComponent as Stage \} from '@ethlete\/components';$/mu,
   );
 });
+
+test('a dialog component beside the page class stays, above it or below it, and the page class stays the page', (t) => {
+  const dialog = "@Component({ selector: 'app-frage', template: '<p>Wirklich?</p>' })\nclass Frage {}";
+  const page = 'export class Seite { private frage = createOverlayOpener(defineOverlay({ component: Frage })); }';
+  const imports =
+    "import { Component } from '@angular/core';\nimport { createOverlayOpener, defineOverlay } from '@ethlete/components';";
+  for (const parts of [
+    [imports, dialog, page],
+    [imports, page, dialog],
+  ]) {
+    const dir = variantDir(t, '<button [etSheetTrigger]="blatt">x</button><ng-template #blatt>y</ng-template>');
+    const file = join(dir, 'page.component.ts');
+    writeFileSync(file, parts.join('\n'));
+    assert.equal(scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES }).error, undefined);
+    const next = readFileSync(file, 'utf8');
+    assert.ok(next.includes(dialog), next);
+    assert.match(next, /export class Design\w+ \{ private frage/u);
+    assert.match(next, /import \{ createOverlayOpener, defineOverlay \} from '@ethlete\/components'/u);
+    assert.match(next, /imports: \[SheetTriggerDirective\]/u);
+    assert.equal(scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES }).written, false);
+  }
+});

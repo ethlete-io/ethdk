@@ -88,3 +88,72 @@ test(
     assert.deepEqual(places, { menu: 'page:desktop', select: 'page:desktop', tooltip: 'page:desktop' });
   },
 );
+
+const OVERLAY_PAGE = `<section data-section="antraege" data-name="Anträge"><h2>Anträge</h2>
+<button et-button class="blatt" type="button" [etSheetTrigger]="blatt">Filter</button><ng-template #blatt><p class="blatt-inhalt">Filter wählen</p></ng-template>
+<div etOverlay mode="modal" role="dialog"><button et-button class="frage" type="button" etOverlayTrigger>Löschen</button><ng-template etOverlaySurface><p class="frage-inhalt">Wirklich löschen?</p></ng-template></div>
+<button et-button class="hinweis" type="button" (click)="oeffnen()">Hinweis</button></section>`;
+const OVERLAY_SOURCE = `import { Component } from '@angular/core';
+import { createOverlayOpener, defineOverlay, dialogOverlayStrategy } from '@ethlete/components';
+@Component({ selector: 'app-hinweis', template: '<p class="hinweis-inhalt">Gespeichert</p>' })
+class Hinweis {}
+export class Seite {
+  private hinweis = createOverlayOpener(defineOverlay({ component: Hinweis, strategies: dialogOverlayStrategy() }));
+  protected oeffnen() { this.hinweis.open(); }
+}`;
+
+test(
+  'a sheet and dialogs written directly open inside their own frame at its scale, and close',
+  { timeout: 240_000 },
+  async (t) => {
+    const { page, canvas, shot } = await openProduct(t, {
+      'pages/start/page.html': OVERLAY_PAGE,
+      'pages/start/page.css': CSS,
+      'pages/start/page.component.ts': OVERLAY_SOURCE,
+    });
+    const seen = {};
+    for (const device of ['desktop', 'phone']) {
+      const box = canvas().locator(`[data-frame-box="page:${device}"]`);
+      await waitFor(async () => (await box.locator('.hinweis').count()) === 1, `the ${device} page`, 40_000);
+      await page.waitForTimeout(1500);
+      await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
+      await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
+      for (const name of ['blatt', 'frage', 'hinweis']) {
+        const content = canvas().locator(`.${name}-inhalt`);
+        await page.mouse.click(...(await centerOf(box.locator(`.${name}`))));
+        const isOpen = await waitFor(async () => (await content.count()) === 1, `${name} opens`, 6_000).catch(
+          () => false,
+        );
+        await page.waitForTimeout(800);
+        await shot(`overlay-${device}-${name}`);
+        seen[`${device} ${name}`] = isOpen
+          ? await content.evaluate((element) => {
+              const frame = element.closest('[data-frame-box]');
+              const [inner, outer] = [element, frame ?? document.body].map((node) => node.getBoundingClientRect());
+              const isInside =
+                inner.left >= outer.left - 1 &&
+                inner.right <= outer.right + 1 &&
+                inner.top >= outer.top - 1 &&
+                inner.bottom <= outer.bottom + 1;
+              const isScaled =
+                Math.abs(inner.width / element.offsetWidth - outer.width / (frame ?? document.body).offsetWidth) < 0.02;
+
+              return `${frame?.dataset.frameBox ?? 'outside every frame'}${isInside ? '' : ', cut'}${isScaled ? '' : ', unscaled'}`;
+            })
+          : 'closed';
+        await page.keyboard.press('Escape');
+        if (isOpen) await waitFor(async () => (await content.count()) === 0, `${name} closes`, 10_000);
+        if ((await box.getAttribute('data-operating')) === null)
+          await page.mouse.dblclick(...(await centerOf(box.locator('h2'))));
+        await page.waitForTimeout(400);
+      }
+      await page.keyboard.press('Escape');
+      await waitFor(
+        async () => (await box.getAttribute('data-operating')) === null,
+        `the use of the ${device} frame ends`,
+      );
+    }
+    const placed = (device) => ['blatt', 'frage', 'hinweis'].map((name) => [`${device} ${name}`, `page:${device}`]);
+    assert.deepEqual(seen, Object.fromEntries([...placed('desktop'), ...placed('phone')]));
+  },
+);

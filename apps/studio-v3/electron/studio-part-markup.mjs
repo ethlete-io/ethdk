@@ -28,6 +28,9 @@ const STUDIO_HELPERS = [
   ['StudioPartPipe', /\|\s*studioPart\b/u],
 ];
 
+/** The names of the `studio:design` helpers `markup` needs. @param {string} markup */
+export const studioHelpersIn = (markup) => STUDIO_HELPERS.filter(([, uses]) => uses.test(markup)).map(([name]) => name);
+
 /** The `studio-*` elements a design template keeps as written, each with the `studio:design` component that renders it. */
 /** @type {Readonly<Record<string, string>>} */
 export const STUDIO_ELEMENT_HELPERS = { 'studio-icon': 'StudioIconComponent', 'studio-logo': 'StudioLogoComponent' };
@@ -647,13 +650,9 @@ export function expandStudioParts(source, file, kindOf) {
     nodes,
   );
 
-  return {
-    html: edits
-      .sort((a, b) => b.from - a.from || b.rank - a.rank)
-      .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), html),
-    expanded,
-    studioImports: STUDIO_HELPERS.filter(([, uses]) => edits.some((edit) => uses.test(edit.text))).map(
-      ([name]) => name,
-    ),
-  };
+  const markup = edits
+    .sort((a, b) => b.from - a.from || b.rank - a.rank)
+    .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), html);
+
+  return { html: markup, expanded, studioImports: studioHelpersIn(markup) };
 }
