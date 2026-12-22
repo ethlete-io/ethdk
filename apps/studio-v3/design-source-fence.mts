@@ -12,7 +12,6 @@ import { parse } from 'postcss';
 import ts from 'typescript';
 import { isSdkHost, sdkHostOf } from './electron/sdk-hosts.mjs';
 import { dataReadsOf, dataSetIdsIn } from './electron/data-loops.mjs';
-import { expandStudioMedia } from './electron/studio-media-markup.mjs';
 import { expandStudioParts, partKindsOf } from './electron/studio-part-markup.mjs';
 import {
   CONTENT_MARK,
@@ -1001,5 +1000,5 @@ export function designTemplateTransform(content: string, file: string) {
 
   const parts = expandStudioParts(canvasMarkupOf(content, product), file, partKindsOf(product));
 
-  return designTemplateMarkupOf(expandStudioMedia(parts.html, file).html, file, product);
+  return designTemplateMarkupOf(parts.html, file, product);
 }

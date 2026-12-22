@@ -4,7 +4,7 @@ import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { PartRecord } from '../app/studio-bridge';
 
 export { SheetTriggerDirective } from '../app/sheet-trigger.directive';
-export { AssetUrlPipe, injectStudioAssets, StudioRowsPipe } from './design-assets';
+export { AssetUrlPipe, injectStudioAssets } from './design-assets';
 export { StudioIconComponent, StudioLogoComponent } from './design-brand';
 export { injectStudioData, injectStudioFrame, injectStudioRows } from './design-data';
 export { StudioMediaComponent } from './design-media';

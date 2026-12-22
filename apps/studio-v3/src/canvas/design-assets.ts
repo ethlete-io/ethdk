@@ -1,7 +1,6 @@
 import { inject, InjectionToken, Pipe, PipeTransform, Signal } from '@angular/core';
 import { freeAssetPathOf } from '../app/free-page';
 import { placeholderSrcOf } from '../app/picture-placeholder';
-import { injectStudioData, StudioData } from './design-data';
 import { designRefOf, fsUrlOf } from './design-frame-urls';
 
 type Asset = { url: string; state: 'real' | 'placeholder' };
@@ -46,12 +45,3 @@ export class AssetUrlPipe implements PipeTransform {
 
 const assetUrlOf = (resolve: ResolveAsset) => (ref: string | null | undefined, placeholder?: Placeholder) =>
   resolve(ref, placeholder).url;
-
-const NO_ROWS: StudioData[string] = [];
-
-const studioRowsOf = (data: Signal<StudioData>) => (set: string) => data()[set] ?? NO_ROWS;
-
-@Pipe({ name: 'studioRows', pure: false })
-export class StudioRowsPipe implements PipeTransform {
-  public transform = studioRowsOf(injectStudioData());
-}

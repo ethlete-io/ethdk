@@ -1,11 +1,14 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
+import { templateImportsOf } from './design-component.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
+import { splitFilesOf } from './split-page.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-images-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -230,4 +233,20 @@ test('a free start round of test-5 gets a data URL for each real asset it names,
     assert.equal(state.layoutRounds[0].variants.length, 2);
     assert.match(readFileSync(join(round, 'eins.html'), 'utf8'), /src="\.\/assets\/images\/cover-arcane\.webp"/u);
   });
+});
+
+test('the placeholder is no unknown element of the template', () => {
+  const read = templateImportsOf('<studio-media kind="video" label="Probe"></studio-media>', 'page.html');
+
+  assert.deepEqual(read.unknownElements, []);
+  assert.deepEqual(read.studioImports, ['StudioMediaComponent']);
+});
+
+test('the split css keeps a rule on the video tag beside the video', () => {
+  const { files } = splitFilesOf({
+    html: '<section data-section="buehne"><div class="grid"><studio-media kind="video" label="Probe"></studio-media></div></section>',
+    css: '.grid studio-media{border-radius:2rem}',
+  });
+
+  assert.match(files['elements/buehne/buehne.css'], /studio-media/u);
 });

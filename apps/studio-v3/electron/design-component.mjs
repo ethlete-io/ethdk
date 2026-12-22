@@ -12,7 +12,6 @@ import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { dataReadsOf, dataSetIdsIn, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
 import { sdkImportsOf, sdkMatcher } from './sdk-hosts.mjs';
-import { expandStudioMedia } from './studio-media-markup.mjs';
 import {
   expandStudioParts,
   STUDIO_ELEMENT_HELPERS,
@@ -71,8 +70,7 @@ export function designClassOf(parts) {
 /** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioImports` names the `studio:design` helpers the expansion uses; `used` holds the `bausteine` (see `bausteineIn`) the template places. */
 export function templateImportsOf(html, file = 'page.html', { kindOf = null, bausteine = [] } = {}) {
   const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, studioImports: studioHelpersIn(html) };
-  const media = expandStudioMedia(expansion.html, file);
-  const { nodes, errors } = parseTemplate(media.html, file, { preserveWhitespaces: false });
+  const { nodes, errors } = parseTemplate(expansion.html, file, { preserveWhitespaces: false });
   if (errors?.length) return { error: errors.map(String).join('\n'), imports: [], unknownElements: [] };
   const matcher = sdkMatcher();
   const sdkNames = new Set();
@@ -123,7 +121,6 @@ export function templateImportsOf(html, file = 'page.html', { kindOf = null, bau
   const studioImports = [
     ...expansion.studioImports,
     ...(pipes.includes('assetUrl') ? ['AssetUrlPipe'] : []),
-    ...(media.rows ? ['StudioRowsPipe'] : []),
     ...[...elements].sort(),
   ];
 
@@ -155,13 +152,7 @@ const componentClassOf = (source, declarations, className) => {
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
 const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
 const ROWS_HELPER = 'injectStudioRows';
-const STUDIO_HELPERS = new Set([
-  ...STUDIO_HELPER_NAMES,
-  'AssetUrlPipe',
-  'StudioMediaComponent',
-  'StudioRowsPipe',
-  ROWS_HELPER,
-]);
+const STUDIO_HELPERS = new Set([...STUDIO_HELPER_NAMES, 'AssetUrlPipe', 'StudioMediaComponent', ROWS_HELPER]);
 
 /** @param {string} name */
 const localNameOf = (name) => name.split(/\s+/u).at(-1);
