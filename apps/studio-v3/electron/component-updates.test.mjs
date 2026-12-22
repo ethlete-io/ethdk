@@ -54,8 +54,10 @@ const studioOf = async (t) => {
   await server.listen();
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   const sent = [];
+  const invalidations = [];
   const send = server.ws.send.bind(server.ws);
   server.ws.send = (message, ...rest) => {
+    if (message?.event === 'angular:invalidate') invalidations.push(message.data);
     if (message?.event === 'angular:component-update') sent.push(message.data);
     send(message, ...rest);
   };
@@ -66,7 +68,7 @@ const studioOf = async (t) => {
   const ask = async (stamp) =>
     (await fetch(`${origin}/@ng/component?c=${encodeURIComponent(`${file}@A`)}&t=${stamp}`)).text();
 
-  return { html, css, sent, saved, ask, compile };
+  return { file, html, css, sent, invalidations, saved, ask, compile };
 };
 
 test('two windows that ask one after the other both get every template and style update', async (t) => {
@@ -103,4 +105,16 @@ test('an edit saved while the one before it compiles reaches both windows', asyn
   assert.notEqual(sent.at(-1).timestamp, timestamp);
   assert.match(await ask(sent.at(-1).timestamp), /third/u, 'the first window gets the later edit');
   assert.match(await ask(sent.at(-1).timestamp), /third/u, 'the second window gets it too');
+});
+
+test('a deleted or broken design component is never told to invalidate itself, which reloads its window', async (t) => {
+  const { file, html, sent, invalidations, saved, ask } = await studioOf(t);
+  await writeFile(html, '@if (');
+  await saved(html);
+  assert.equal(await ask(sent.at(-1).timestamp), '');
+  await rm(file);
+  await writeFile(html, '<p>second</p>');
+  await saved(html);
+  assert.equal(await ask(sent.at(-1).timestamp), '');
+  assert.deepEqual(invalidations, []);
 });

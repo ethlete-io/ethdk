@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
@@ -251,25 +251,55 @@ export const designFileOfInvalidation = (id: unknown) => {
   return isDesignModule(file) ? file : null;
 };
 
-type InvalidateListener = (data: { id?: unknown; message?: unknown }, ...rest: unknown[]) => void;
+type InvalidateData = { id?: unknown; message?: unknown };
+type InvalidateListener = (data: InvalidateData, ...rest: unknown[]) => void;
 
-const remountOnDesignInvalidation =
-  (server: ViteDevServer, listener: InvalidateListener): InvalidateListener =>
-  (data, ...rest) => {
-    const file = designFileOfInvalidation(data?.id);
-    if (!file) return listener(data, ...rest);
-    server.config.logger.warn(`[Studio] design template update failed for ${file}; its frames mount again`);
-    const environment = server.environments.client;
-    const modules = environment.moduleGraph.getModulesByFile(file) ?? [];
-    const importers = [...designImportersOf(modules, isDesignModule)];
-    const at = Date.now();
-    for (const module of modules) environment.moduleGraph.invalidateModule(module, new Set(), at, true);
-    environment.hot.send({
-      type: 'custom',
-      event: 'studio:design-changed',
-      data: { file, at, importers },
-    });
+/** Mounts the frames of a design component again after a failed update; `false` for any other component. */
+const remountInvalidated = (server: ViteDevServer, data: InvalidateData | undefined) => {
+  const file = designFileOfInvalidation(data?.id);
+  if (!file) return false;
+  server.config.logger.warn(`[Studio] design template update failed for ${file}; its frames mount again`);
+  const environment = server.environments.client;
+  const modules = environment.moduleGraph.getModulesByFile(file) ?? [];
+  const importers = [...designImportersOf(modules, isDesignModule)];
+  const at = Date.now();
+  for (const module of modules) environment.moduleGraph.invalidateModule(module, new Set(), at, true);
+  environment.hot.send({
+    type: 'custom',
+    event: 'studio:design-changed',
+    data: { file, at, importers },
+  });
+
+  return true;
+};
+
+/**
+ * `server` as the Angular plugin sees it: an `angular:invalidate` of a design component stops here in both directions.
+ * The compiled component itself reloads its window when the server sends it that event.
+ */
+const withoutDesignInvalidations = (server: ViteDevServer): ViteDevServer => {
+  const { ws } = server;
+  const on = (event: string, listener: InvalidateListener) =>
+    (ws.on as (...args: unknown[]) => void)(
+      event,
+      event === 'angular:invalidate'
+        ? (data: InvalidateData, ...rest: unknown[]) => {
+            if (!remountInvalidated(server, data)) listener(data, ...rest);
+          }
+        : listener,
+    );
+  const send = (message: { event?: string; data?: InvalidateData } | string, ...rest: unknown[]) => {
+    if (
+      typeof message !== 'string' &&
+      message.event === 'angular:invalidate' &&
+      remountInvalidated(server, message.data)
+    )
+      return;
+    (ws.send as (...args: unknown[]) => void)(message, ...rest);
   };
+
+  return Object.create(server, { ws: { value: Object.create(ws, { on: { value: on }, send: { value: send } }) } });
+};
 
 const withDesignInvalidations = (
   plugin: Plugin,
@@ -279,19 +309,8 @@ const withDesignInvalidations = (
   if (typeof configure !== 'function') return;
   plugin.configureServer = function (server) {
     server.middlewares.use(componentUpdatesOf(server));
-    const ws = server.ws;
-    const on = ws.on;
-    ws.on = ((event: string, listener: InvalidateListener) =>
-      on.call(
-        ws,
-        event,
-        event === 'angular:invalidate' ? remountOnDesignInvalidation(server, listener) : listener,
-      )) as typeof ws.on;
-    try {
-      return configure.call(this, server);
-    } finally {
-      ws.on = on;
-    }
+
+    return configure.call(this, withoutDesignInvalidations(server));
   };
 };
 
@@ -336,7 +355,7 @@ export function designComponents(): Plugin {
       handler({ file, modules, timestamp, type, server }) {
         if (this.environment.name !== 'client') return;
         const stale = file.includes(DESIGN_DIR) ? staleTemplateOf(file) : null;
-        if (stale) {
+        if (stale && existsSync(stale)) {
           Promise.resolve(
             angularHotUpdate?.({ file: stale, modules: [], timestamp, server, read: async () => '' } as HmrContext),
           ).catch((error: unknown) => server?.config.logger.error(String(error)));
