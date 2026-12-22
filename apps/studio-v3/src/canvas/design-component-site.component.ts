@@ -25,6 +25,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   animationFrames,
   catchError,
+  EMPTY,
   filter,
   fromEvent,
   map,
@@ -72,6 +73,7 @@ import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-
 import { FrameViewportDirective } from './frame-viewport';
 import { PartCut, partAloneIn } from './part-alone';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
+import { runtimeErrorText$ } from './runtime-error-text';
 import { STUDIO_PARTS } from './studio-design';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
@@ -193,7 +195,7 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [FrameViewportDirective],
-  host: { class: 'relative block', '[attr.data-ready]': 'ready() || null' },
+  host: { class: 'relative block', '[attr.data-ready]': '(ready() && !isPlacing()) || null' },
 })
 export class DesignComponentSiteComponent {
   private appRef = inject(ApplicationRef);
@@ -259,6 +261,9 @@ export class DesignComponentSiteComponent {
   protected error = signal<string | null>(null);
   private hasRuntimeError = false;
   private mountingSince = 0;
+  private placings$ = new Subject<{ error: unknown; text: string } | null>();
+  /** Whether the error shown still waits for its place in the html. */
+  protected isPlacing = signal(false);
   protected ready = signal(false);
   protected freePage = signal(false);
   protected aloneMissing = signal(false);
@@ -401,6 +406,23 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.placings$
+      .pipe(
+        tap((placing) => this.isPlacing.set(!!placing)),
+        switchMap((placing) =>
+          placing
+            ? runtimeErrorText$(placing.error).pipe(
+                map((place) => (place ? `${placing.text} (${place})` : placing.text)),
+              )
+            : EMPTY,
+        ),
+        tap((text) => {
+          this.error.set(text);
+          this.isPlacing.set(false);
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     const unregister = this.frames.register({
       file: () => this.file(),
       folders: () => this.folders(),
@@ -477,7 +499,9 @@ export class DesignComponentSiteComponent {
       page: folderOf(this.file()),
       bausteine: compiled ? [folderOf(compiled)] : this.bausteinFolders(),
     });
-    this.error.set(`${baustein ? `${baustein}: ` : ''}${firstLineOf(error)}`);
+    const text = `${baustein ? `${baustein}: ` : ''}${firstLineOf(error)}`;
+    this.error.set(text);
+    this.placings$.next(this.hasRuntimeError ? { error, text } : null);
   }
 
   private showCurrentPage() {
@@ -615,6 +639,7 @@ export class DesignComponentSiteComponent {
     this.type = type;
     this.guardDestroy(type);
     this.error.set(null);
+    this.placings$.next(null);
     this.hasRuntimeError = false;
     const hasThemes = this.sdkBase();
     const elementInjector = Injector.create({

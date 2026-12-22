@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
@@ -10,6 +10,7 @@ import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile
 import { holdDesignWrites } from './design-write-hold.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
+import { runtimeErrorPlaceOf } from './runtime-error-place.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
@@ -479,12 +480,61 @@ const serveDesignFailures = (server: ViteDevServer) =>
     }, next);
   });
 
+const PLACE_PATH = '/@studio/error-place';
+
+/** The design component whose compiled code `url` serves: its module, or an update of its template. */
+const designFileOfCode = ({ pathname, searchParams }: URL) => {
+  if (pathname.endsWith('/@ng/component')) return designFileOfInvalidation(searchParams.get('c'));
+  if (!pathname.startsWith('/@fs/')) return null;
+  const path = decodeURIComponent(pathname.slice('/@fs'.length));
+  const file = /^\/[a-z]:/iu.test(path) ? path.slice(1) : path;
+
+  return isDesignModule(file) ? file : null;
+};
+
+const templateFileOf = (file: string) => {
+  const refs = [...readFileSync(file, 'utf8').matchAll(/\btemplateUrl:\s*(['"`])(.+?)\1/gu)];
+  const ref = refs.length === 1 ? refs[0]?.[2] : null;
+
+  return ref ? resolve(dirname(file), ref) : null;
+};
+
+/** Answers where in its html a design component threw, for the code position the browser names. */
+const serveErrorPlaces = (server: ViteDevServer) =>
+  server.middlewares.use((request, response, next) => {
+    const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
+    if (pathname !== PLACE_PATH) return next();
+    const code = new URL(searchParams.get('code') ?? '/', `http://${request.headers.host}`);
+    const file = designFileOfCode(code);
+    const template = file ? templateFileOf(file) : null;
+    const place = template
+      ? fetch(`http://${request.headers.host}${code.pathname}${code.search}`)
+          .then((served) => served.text())
+          .then((text) =>
+            runtimeErrorPlaceOf({
+              code: text,
+              line: Number(searchParams.get('line')),
+              column: Number(searchParams.get('column')),
+              html: readFileSync(template, 'utf8'),
+              message: searchParams.get('message') ?? '',
+              isThrower: searchParams.has('thrower'),
+            }),
+          )
+      : Promise.resolve(null);
+    place.then((found) => {
+      response.setHeader('Content-Type', 'application/json');
+      response.setHeader('Cache-Control', 'no-store');
+      response.end(JSON.stringify(found));
+    }, next);
+  });
+
 /** Serves design components from the open project's design folder and sends `studio:design-changed` for an edited design `.ts`. */
 export function designComponents(): Plugin {
   return {
     name: 'studio-design-components',
     configureServer(server) {
       serveDesignFailures(server);
+      serveErrorPlaces(server);
       listenForFailedFrames(server.environments.client);
       const project = process.env['STUDIO_V3_PROJECT'];
       let allowed = project ? allowDesignRoot(server, project, null) : null;

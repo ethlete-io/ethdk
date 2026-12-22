@@ -88,7 +88,7 @@ test('a page with a runtime error is drawn once its data is repaired', { timeout
     { files: ordersOf('12', '14'), render: 'orders' },
   ]);
   console.log(JSON.stringify({ broken, repaired }));
-  assert.match(broken[0], /undefined/u);
+  assert.match(broken[0], /\(HTML-Zeile 3: `orders\(\)\[1\]\.price`, `orders\(\)\[1\]` ist undefined\)/u);
   assert.deepEqual(repaired, []);
 });
 
@@ -105,9 +105,9 @@ test(
     ]);
     console.log(JSON.stringify({ board, broken, repaired, brokenAgain, repairedAgain }, null, 1));
     assert.deepEqual(board, []);
-    assert.match(broken[0], /undefined/u);
+    assert.match(broken[0], /\(HTML-Zeile 4: `\$any\(team\)\.coach\.name`, `\$any\(team\)\.coach` ist undefined\)/u);
     assert.deepEqual(repaired, []);
-    assert.match(brokenAgain[0], /not a function/u);
+    assert.match(brokenAgain[0], /not a function.*\(HTML-Zeile 4: `\$any\(team\)\.missing`\)/u);
     assert.deepEqual(repairedAgain, []);
   },
 );
