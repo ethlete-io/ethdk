@@ -403,7 +403,7 @@ export type ChatItem =
 type RoundVariantStatus = {
   id: string;
   name: string;
-  direction: string;
+  why: string;
   state: string;
   usage: string;
   steps: string[];

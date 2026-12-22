@@ -42,7 +42,7 @@ const drawingStatusOf = (workers, startedAt, now) => () => {
   const variants = workers.map((worker) => ({
     id: worker.id,
     name: worker.name,
-    direction: worker.variant.direction,
+    why: worker.variant.why,
     state: WORKER_STATE_LABEL[worker.state],
     usage: usageLabelOf((worker.endedAt ?? now()) - worker.startedAt, worker.steps.tokens()),
     steps: worker.steps.steps(),

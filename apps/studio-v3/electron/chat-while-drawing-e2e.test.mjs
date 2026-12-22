@@ -87,6 +87,9 @@ test(
     await waitFor(() => received('Welcher gefällt dir am besten?'), 'delivered while the workers draw');
     await page.locator('et-chat-panel').getByText('Gut.', { exact: true }).nth(1).waitFor({ timeout: 30_000 });
     await page.locator('et-chat-panel et-accordion').first().waitFor({ timeout: 10_000 });
+    const drawing = await page.locator('et-chat-panel et-accordion').allInnerTexts();
+    assert.match(drawing.join('\n'), /Das nächste Training zuerst\./u);
+    assert.doesNotMatch(drawing.join('\n'), /Für Mitglieder, die schnell/u);
     await shot('message-while-drawing');
 
     await product.openGate('draw');

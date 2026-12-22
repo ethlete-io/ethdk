@@ -165,7 +165,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
                   <ng-template etAccordionLabel>
                     <span class="flex flex-col gap-0.5">
                       <span class="text-sm font-semibold">{{ variant.name }}</span>
-                      <span class="text-xs font-normal text-et-surface-text-muted">{{ variant.direction }}</span>
+                      <span class="text-xs font-normal text-et-surface-text-muted">{{ variant.why }}</span>
                     </span>
                   </ng-template>
                   <ng-template etAccordionHint

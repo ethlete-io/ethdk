@@ -231,8 +231,7 @@ const statuses = (events) => [
 ];
 const roundRows = (events) =>
   events.filter((event) => event.type === 'status' && event.round).map(({ round }) => round.variants);
-const rowIs = (row, { name, direction }, state) =>
-  row.name === name && row.direction === direction && row.state === state;
+const rowIs = (row, { name, why }, state) => row.name === name && row.why === why && row.state === state;
 const lastStart = (events) => events.findLast((event) => event.type === 'start');
 const roundOneOf = (start) => start?.layoutRounds?.find(({ number }) => number === 1) ?? null;
 const drawnOf = (start) => (roundOneOf(start)?.variants ?? []).filter(({ drawing }) => !drawing);
