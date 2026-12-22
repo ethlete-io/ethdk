@@ -1,8 +1,7 @@
 import { siteStyleOf } from '../src/app/direction-theme.ts';
-import { ALLOWED_ATTRIBUTES, ALLOWED_AT_RULES, FREE_TAGS, PLAIN_ATTRIBUTES } from '../src/app/free-section.ts';
+import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { MAX_ROWS } from './data-sets.mjs';
 import { ICON_NAMES } from './icons.mjs';
-import { PAGE_AREAS } from './page.mjs';
 import { REPLY_MAX_LENGTH } from './replies.mjs';
 
 const SAMPLE_DIRECTION = {
@@ -38,19 +37,17 @@ const themeTokensPrompt = () => {
   ].join('\n  ');
 };
 
-const elementsPrompt = () => {
+const studioElementsPrompt = () => {
   const studio = Object.entries(ALLOWED_ATTRIBUTES).map(([tag, attributes]) => `\`${tag}\` (${attributes.join(', ')})`);
 
-  return `- \`html\` uses only these elements: ${FREE_TAGS.join(', ')}; they take only the attributes ${PLAIN_ATTRIBUTES.join(', ')} (\`href\` is \`#\`; \`studio-role\` only inside a \`<studio-part>\`). Studio's own elements and the only attributes each takes: ${studio.join(', ')}.`;
+  return `The only attributes each of Studio's elements takes: ${studio.join(', ')}. \`studio-role\` stands only inside a \`<studio-part>\`.`;
 };
 
 /** The blocks of the closed lists the checks read, keyed by the marker name `agent-prompt.md` uses. */
 export const VOCABULARY_BLOCKS = {
   'theme-tokens': themeTokensPrompt,
-  'markup-elements': elementsPrompt,
-  'css-at-rules': () => `Only these at-rules: ${ALLOWED_AT_RULES.map((name) => `\`@${name}\``).join(', ')}.`,
+  'studio-elements': studioElementsPrompt,
   'icon-names': () => `- Every shipped set holds these icons: ${names(ICON_NAMES)}.`,
-  'page-areas': () => names(PAGE_AREAS),
   'reply-max-length': () => String(REPLY_MAX_LENGTH),
   'data-set-max-rows': () => String(MAX_ROWS),
 };

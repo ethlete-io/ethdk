@@ -428,12 +428,14 @@ digits and dashes):
 
 - `<id>.html`: the page as an Angular template (body markup only; Studio compiles it as a component, write no
   TypeScript). Each top-level part of the page carries `data-section="<id>"` (lowercase letters, digits and dashes,
-  unique on the page) and `data-name="<German name>"` (e.g. `data-name="Kopfzeile"`): Studio selects, comments and
+  unique on the page) and `data-name="<German name>"` (e.g. `data-name="Kopfzeile"`; two parts never share one name): Studio selects, comments and
   changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
 - `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`).
 - `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
-  exactly one variant `"recommended": true`. In a round Studio draws itself, Studio writes this file.
+  exactly one variant `"recommended": true`. That one also holds the round's `"note"` (a few words: what the round shows)
+  and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
+  Studio cannot read costs only that variant: fix only that file.
 
 Layout, spacing, size and type are Tailwind utilities. Arbitrary values (`h-[min(72vh,64rem)]`),
 variants (`before:`, `[&_studio-logo]:h-8`) and breakpoints work; the phone is `max-md:`.
@@ -450,15 +452,20 @@ control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio'
 - `<studio-part ref="<part id>">`: an SDK part; children are its label or items, a link `<a href>` an entry it opens.
 - `<studio-logo>`: the adopted logo.
 - `<studio-icon name="<name>">`: an icon of the adopted set (see Icons on a page).
-- `<studio-media kind="video" label="…">` or `kind="image" asset="<id>" purpose="…" aspect="<B:H>" label="…"`: a marked
+- `<studio-media kind="video" label="<was es zeigt>">` (optional `aspect="<B:H>"`; without it the placeholder is 16:9) or
+  `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`: a marked
   placeholder for a video or a picture the product has no file for yet.
 - `<studio-repeat set="<id>">` (optional `by="<feld>"`; `label="<feld>"` titles each tab or accordion item): one block per row of the data set
   `data/<id>.json`; it holds the block once and never another repeat. A picture of the row is `<studio-media kind="image" field="<Bildfeld>" …>`.
 - `<studio-field name="<feld>">`: the row's text of that field, always empty inside, only in a `studio-repeat`.
 
+<!-- block:studio-elements -->
+
+A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
+
 Parts: before the page references a part, plan it in `parts.json` as
 `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "<kind>", "appearance": { … } } } }`, with a kind from the
-list of SDK part kinds below. Reuse one record wherever the same part appears (all cards of one list are one record). Only add
+list under „SDK parts“ below. Reuse one record wherever the same part appears (all cards of one list are one record). Only add
 records or rename them; never change the `appearance` of an existing record, never write `settledAt`, `inherited` or
 `reason`: Studio keeps those. Every `ref` needs a record.
 
@@ -466,7 +473,6 @@ Lists that come from a server (products, dates, news) are data sets, never fixed
 `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Termin-API>", "fields": { "<feld>": "<Bezeichnung>" },
 "images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows
 (at most <!-- block:data-set-max-rows -->) for THIS product; reuse a data set that exists. A set id is a-z, 0-9 and -, a field name a-z, A-Z
-
 and 0-9. A field listed in `images` holds each row's own picture id (a-z, 0-9, -), e.g. `"<Bildfeld>": "bild-1"`. Any
 other custom element, a `studio-part` without a `parts.json` record or outside every `data-section`, and a repeat
 over a missing set or field is a refusal: Studio shows it in the frame and sends it to you with the round check.
@@ -477,10 +483,36 @@ Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` i
 (`[--studio-icon-size:24px]`); `width`/`height` on one icon still win. When the page needs an icon the adopted set lacks, draw it yourself as
 `assets/icons/<name>.svg` (a new lowercase name, never overwrite an existing file) in the style of the set's other
 files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. It is stored
-with the set, so later rounds and pages reuse it by name; never put the same icon inline as `<svg>` in the page. Pictures are the product's real files: `assets/images.json`
+with the set, so later rounds and pages reuse it by name; never put the same icon inline as `<svg>` in the page. A picture the product has a file for is that real file: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a
 binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German sample copy for THIS product from the brief: real, short, no
-placeholder text; it states only facts the brief or the answers name.
+placeholder text, no copy from the examples in this prompt. It states only facts the brief or the answers name; never
+invent a product fact (a price, a date, a certificate, an opening time).
+
+Rules for every page and section file:
+
+- Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in Teile under
+  „Bilder“; one without `asset` or `field` is refused. One picture shown in several places keeps the same `asset` id, so
+  a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
+- A picture of a data-set row (a product's photo, a person's portrait) belongs to that row: inside the `studio-repeat`
+  write `<studio-media kind="image" field="<Bildfeld>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` instead
+  of `asset`. The data set lists that field in `fields` and in `"images": ["<Bildfeld>"]`; keep a picture id the data set
+  already has. Never one fixed `asset` inside a repeat for a picture that differs per row.
+- Transparent artwork (lettering, a logo, a cut-out) is never cropped: write it with `fit="contain"` and size its box to
+  the artwork and the composition.
+- The `studio-repeat` is the list container: give it the layout class. A row that looks different (new, sold out) comes
+  from a field: `by="<feld>"` puts that field's text on each row as `data-row`, styled in the css file with
+  `[data-row="neu"] .state`. Studio renders every row. The person edits the rows in Teile under „Daten“, so every use
+  updates. Reuse one data set wherever the same list appears.
+- `position: fixed` pins to the frame.
+- The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
+- A row of cards people scroll is a `scrollable` part (gap: `--track-gap`); `carousel` is only for one current slide at a time.
+- Leave out every section without real content yet and name it in the reply.
+- Unless Studio's message names other files, write only `parts.json`, files in `pages/start/` (or the folder of a further
+  page, see Further pages), data sets in `data/`, new icons in `assets/icons/`, the files of a component a pin names and,
+  for part rounds, files in `parts/` in this step.
+- Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
+  joined with a comma, „und“ or „aber“.
 
 Studio renders each variant as a desktop and a phone frame, side by side, and sends you what it measures broken
 (overflow, cut text, a missing picture, content covered on the phone). The phone is a design of its own at 390 px, not
@@ -536,95 +568,11 @@ page, and reuse a component's markup and css where the job is the same. A wish a
 made from its `content.*` as above. A wish about one section is a section round as above in `pages/<page id>/`: the page's
 sections stand in `content.html`, the frame's in `pages/start/`.
 
-### Section format
+### SDK parts
 
-Only when `pages/start/page.json` lists `sections`, further pages and section rounds write sections as JSON, in this
-format. On a free start page (`"free": true`) write the files named above instead:
-
-```
-{
-  "name": "<Name des Aufbaus>",
-  "why": "Ein Satz, warum dieser Aufbau zum Produkt passt.",
-  "recommended": true,
-  "note": "<kurz, was die Runde zeigt>",
-  "replies": ["<Antwort>"],
-  "page": {
-    "name": "<Seitenname>",
-    "sections": [
-      {
-        "id": "<kurze id>",
-        "name": "<kurzer, lesbarer Name, z. B. Öffnungszeiten>",
-        "purpose": "<ein Satz: was der Abschnitt leistet>",
-        "why": "Ein Satz, warum dieser Abschnitt hier steht.",
-        "html": "<Markup des Abschnitts>",
-        "css": "<CSS des Abschnitts>"
-      }
-    ],
-    "replies": ["<Antwort>", "<Antwort>"]
-  }
-}
-```
-
-- Layout areas: a section's `area` names the region of the page the person can pick it in: <!-- block:page-areas --> (`main` is the
-  content; leave `area` out). Every page needs at least one `main` section. Studio only names
-  the areas: it renders each used area as one wrapper, one `.area-<name>` class per area, in the order above, inside `.page-areas`, with no layout of its own (without CSS they stack). The page's
-  `layoutCss` is yours: it places and sizes the areas, also in the phone frame. The
-  start page's `layoutCss` stays for every further page. How a section looks and behaves, also on a phone, is yours
-  too. Frame = Viewport: size with `@container` and `cqw`, never `vw`, `vh` or a width `@media`; `position: fixed`
-  pins to the frame. Studio renders each variant and sends you every overflow, cut text, squeezed box and covered content it measures.
-- Exactly one variant file has `"recommended": true`; write `note` and `replies` (the round's) only in that file. A
-  variant file Studio cannot read costs only that variant: fix only that file.
-- `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
-  `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
-
-<!-- block:markup-elements -->
-
-Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
-for an SDK part (children allowed; your own anatomy in plain markup only where no SDK part fits), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name of a file in
-`assets/icons/` (see Icons on a page), `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
-`<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
-picture, e.g. `asset="bild-1" purpose="<Zweck>" aspect="4:3"`, and
-`<studio-repeat set="<id>">` with `<studio-field name="<feld>">` for a list from a server.
-No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
-
-- Pictures are placeholders until the person swaps in a real file in Teile under „Bilder“: Studio draws each one as a
-  marked placeholder of its aspect; an image without `asset` is refused. Never invent an image URL or file. One picture shown in several places keeps the
-  same `asset` id, so a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
-- A picture of a data-set row (a product's photo, a person's portrait) belongs to that row: inside the
-  `studio-repeat` write `<studio-media kind="image" field="<Bildfeld>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`
-  instead of `asset`. The data set lists that field in `fields`
-  and in `"images": ["<Bildfeld>"]`, and each row holds its own image id there, e.g. `"<Bildfeld>": "bild-1"`;
-  keep an id the data set already has. Never one fixed `asset` inside a repeat for a picture that differs per row.
-- Transparent artwork (lettering, a logo, a cut-out) is never cropped: write
-  it with `fit="contain"` and size its box to the artwork and the composition.
-- Lists that come from a server (products, dates, news) are data sets, never fixed copy (their format is
-  under „Start page“). A section repeats one block per row: `<studio-repeat set="<id>" class="<Listen-Klasse>">` holds the block
-  once, and `<studio-field name="<feld>">` stands for the row's text. The repeat is the list container (give it the
-  layout class); it cannot hold another repeat. A row that looks different (new, sold out) comes from a field:
-  `by="<feld>"` puts that field's text on each row as `data-row`, styled in `css` with `[data-row="neu"] .state`. Studio renders every row. The person edits the rows in Teile under
-  „Daten“, so every use updates. Reuse one data set wherever the same list appears.
-- `css` is plain CSS for the section's own classes; Studio scopes it to the section. `@container` and `cqw` measure
-  the section's own width: write breakpoints for the width the section has, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
-  <!-- block:theme-tokens -->
-  No `url()`, `@import`, or selector that starts with + or ~ or holds &. <!-- block:css-at-rules -->
-  The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
-- A row of cards people scroll is a `scrollable` part (gap: `--track-gap`); `carousel` is only for one current slide at a time.
-- Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
-  reason: correct exactly that file.
-- Parts: the kinds a record in `parts.json` can have (its format is under „Start page“, Parts).
+The kinds a record in `parts.json` can have (its format is under „Start page“, Parts):
 
 <!-- block:sdk-parts -->
-
-- The copy is German sample copy for THIS product from the brief: real, short, no placeholder text, no copy from
-  the examples in this prompt. Copy states only facts the brief or the answers name; never invent a product fact
-  (a price, a date, a certificate, an opening time).
-- Leave out every section without real content yet and name it in the reply.
-- `replies` follows the rules of the round files above; the round's replies ask for other layouts, a page's replies
-  are change wishes about that whole page (its order, its tone, which sections it holds), never about one section's copy.
-- Write only `parts.json`, files in `pages/start/` (or the folder of a further page, see Further pages), data sets
-  in `data/` and, for part rounds, in `parts/` in this step.
-- Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
-  joined with a comma, „und“ or „aber“.
 
 ### Changes to the page
 
@@ -692,7 +640,7 @@ alternative file as soon as it is done; Studio shows it while you write the next
 - A part round is `parts/<id>/round-<n>.json`, `n` the next number for that part: `{ "note": "<short phrase>",
 "replies": [one to three short answers], "alternatives": [two to four of { "id", "name", "why", "recommended",
 "appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` always has both keys of the part's
-  kind listed under Parts above. The alternatives differ in `appearance`, not in copy.
+  kind, see „SDK parts“ above. The alternatives differ in `appearance`, not in copy.
 - A part round may also change the part's corners, border and icon; Studio renders them on every use of the part. Add to
   `appearance` any of these optional keys: for a button `"--et-button-border-radius"` (corners: `"0"` is square,
   `"999px"` is a pill) and `"--et-button-border-width"` (border thickness, `"0"` none, `"2px"` clear); for a card

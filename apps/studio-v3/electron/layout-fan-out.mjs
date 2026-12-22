@@ -391,7 +391,6 @@ export function layoutFanOutOf({
       sessionId: worker.sessionId,
       resume: false,
       sdkBase,
-      freePage: true,
       tools: WORKER_TOOLS,
       addDirs: round.shotDir ? [round.shotDir.dir] : [],
       onChunk: recorder ? (chunk) => recorder.chunk(worker.key, chunk) : undefined,

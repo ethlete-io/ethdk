@@ -205,10 +205,9 @@ test('the prompt lets the person ask for a further page after the start page', (
   assert.match(prompt, /never write a\s+foundation/i);
 });
 
-test('the prompt draws a further page of a split start page as free files and keeps JSON sections to page.json', () => {
+test('the prompt draws a further page of a split start page as free files', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8').replace(/\s+/gu, ' ');
-  const [free, rest] = prompt.split('### Section format');
-  const further = free.slice(free.indexOf('Asked for a further page'));
+  const further = prompt.slice(prompt.indexOf('Asked for a further page'), prompt.indexOf('### SDK parts'));
   const refusal = prompt.split(FREE_PAGES_REFUSAL);
 
   assert.equal(refusal.length, 2, 'the refusal stands once');
@@ -218,8 +217,6 @@ test('the prompt draws a further page of a split start page as free files and ke
   assert.match(further, /start page's css does not reach the content/u);
   assert.match(further, /A wish about the whole further page is its next round/u);
   assert.match(further, /A wish about one section is a section round/u);
-  assert.match(rest, /^ Only when `pages\/start\/page\.json` lists `sections`/u);
-  assert.equal(rest.match(/- JSON sections: /gu)?.length, 2);
 });
 
 const askedRound = (extra = {}) =>

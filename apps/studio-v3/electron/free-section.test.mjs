@@ -332,15 +332,6 @@ test('the roles under a part are checked against its headless registry row', () 
   );
 });
 
-test('a free page session prompt leaves out the section format rules', () => {
-  const prompt = instructionsOf(false, { freePage: true });
-
-  assert.doesNotMatch(prompt, /### Section format/);
-  assert.doesNotMatch(prompt, /`scrollable` or `carousel` part/);
-  assert.match(prompt, /### Changes to the page/);
-  assert.match(prompt, /## Start page/);
-});
-
 test('a menu or sheet part splits its children into the button label and its links, and is refused without a link', () => {
   const [part] = freeTreeOf(
     '<studio-part ref="navi">Menü <studio-icon name="menu"></studio-icon><ul><li><a href="#">Start</a></li></ul><studio-repeat set="ligen"><a href="#"><studio-field name="titel"></studio-field></a></studio-repeat></studio-part>',
