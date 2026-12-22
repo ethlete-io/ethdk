@@ -1,5 +1,5 @@
 import { freePageTreeOf } from './page.mjs';
-import { childrenOf, freeRefsOf, freeTreeOf } from '../src/app/free-section.ts';
+import { childrenOf, freeRefsOf } from '../src/app/free-section.ts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { sectionLabelOf } from '../src/app/explorer-tree.ts';
 import { repliesOf } from './replies.mjs';
@@ -70,9 +70,7 @@ export const usedByOf = (page, partId, data) =>
     ? freeSectionBodiesOf(freePageTreeOf(page.free.html ?? '')).sections.flatMap(({ sectionId, nodes }) =>
         usesOf(sectionId, freeRefsOf(nodes, data).parts[partId] ?? 0),
       )
-    : (page?.sections ?? []).flatMap((section) =>
-        usesOf(section.id, freeRefsOf(freeTreeOf(section.html), data).parts[partId] ?? 0),
-      );
+    : [];
 
 /** Where each part is used across `pages` (each `{ id, page }`), one `{ pageId, sectionId }` per occurrence: a part reused on two pages counts on both. */
 export const usedOnOf = (pages, partId, data) =>

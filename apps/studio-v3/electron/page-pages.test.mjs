@@ -12,6 +12,7 @@ import { startStateOf } from './product-state.mjs';
 import { gaveUpLineOf } from './turn-check.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { copySectionRound, sectionRoundFixture } from './fixtures/section-round.mjs';
+import { writeSplitPartsPage, writeSplitSections } from './fixtures/split-parts-page.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -92,7 +93,12 @@ test('a round file of a further page for a section it does not have is ignored',
 });
 
 test('a part used on two pages counts on both, and a part only on a further page still needs its record', async () => {
-  const folder = productWithTwoPages(join(root, 'usage'));
+  const folder = join(root, 'usage');
+  writeSplitPartsPage(folder);
+  writeSplitSections(folder, [{ ...sectionOf('header'), id: 'seitenkopf' }, sectionOf('hero')], {
+    page: 'bibliotheksseite',
+    name: libraryPage.name,
+  });
   const state = await startStateOf(folder);
   const primary = state.parts.find((part) => part.id === 'primary-button');
 
@@ -109,9 +115,10 @@ test('a part used on two pages counts on both, and a part only on a further page
   const parts = JSON.parse(readFileSync(join(folder, 'parts.json'), 'utf8'));
   delete parts.parts['header-button'];
   writeFileSync(join(folder, 'parts.json'), json(parts));
-  writeFileSync(join(folder, 'pages', 'start', 'page.json'), json({ ...startPage, sections: [sectionOf('hero')] }));
+  writeSplitSections(folder, [sectionOf('hero')]);
 
   assert.deepEqual((await startStateOf(folder)).errors, [
+    'pages/bibliotheksseite/page.html ist ungültig: elements/seitenkopf/seitenkopf.html: parts.json braucht einen Eintrag für das Teil "header-button"',
     'parts.json braucht einen Eintrag für das Teil "header-button"',
   ]);
 });

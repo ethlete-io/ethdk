@@ -56,23 +56,4 @@ test('a free page use of a data set or an image is labelled by the page', () => 
   assert.deepEqual(set.uses.map(useLabelOf), ['Seite Start']);
   const [image] = imagesOf(pages, {}, { spiele: SET.rows });
   assert.deepEqual(image.uses.map(useLabelOf), ['Seite Start']);
-  const sectioned = dataSetsOf(
-    [
-      {
-        id: 'start',
-        name: 'Start',
-        page: {
-          sections: [
-            {
-              id: 'list',
-              name: 'Liste',
-              html: '<div><studio-repeat set="spiele"><span><studio-field name="home"></span></studio-repeat></div>',
-            },
-          ],
-        },
-      },
-    ],
-    { spiele: SET },
-  );
-  assert.deepEqual(sectioned[0].uses.map(useLabelOf), ['Start · Liste']);
 });

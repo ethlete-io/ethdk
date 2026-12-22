@@ -1,8 +1,11 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sectionRoundFilesOf } from './section-round.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url));
+
+const closed = (html) => html.replace(/<studio-field [^>]*>(?!<\/studio-field>)/gu, '$&</studio-field>');
 
 /** The files of a split page with one element per section of `sections`, by their path in a product. */
 const splitFiles = (sections, { page, name: pageName }) => {
@@ -14,7 +17,7 @@ const splitFiles = (sections, { page, name: pageName }) => {
       place: `<${tag} studio-element-${id}${className ? ` class="${className}"` : ''} data-section="${id}" data-name="${name}"></${tag}>`,
       files: {
         [`elements/${id}/${id}.json`]: JSON.stringify({ name, page, tag }),
-        [`elements/${id}/${id}.html`]: inner,
+        [`elements/${id}/${id}.html`]: closed(inner),
         [`elements/${id}/${id}.css`]: css.replace(`.${className} `, ':host '),
       },
     };
@@ -42,4 +45,16 @@ export const writeSplitSections = (product, sections, { page = 'start', name } =
 export const writeSplitPartsPage = (product) => {
   writeSplitSections(product, JSON.parse(readFileSync(fixture('page.json'), 'utf8')).sections);
   copyFileSync(fixture('page-parts.json'), join(product, 'parts.json'));
+};
+
+/** Writes a round object as `sectionRoundFixture` returns it as a split page takes it: each alternative's markup and css beside its json. */
+export const writeSplitSectionRound = (to, round) => {
+  mkdirSync(to, { recursive: true });
+  for (const { id, text } of sectionRoundFilesOf(round)) {
+    const { section, ...alternative } = JSON.parse(text);
+    const [, className, inner] = /^<\w+ class="([\w-]+)">(.*)<\/\w+>$/su.exec(section.html);
+    writeFileSync(join(to, `${id}.html`), closed(inner));
+    writeFileSync(join(to, `${id}.css`), section.css.replace(`.${className} `, ':host '));
+    writeFileSync(join(to, `${id}.json`), JSON.stringify({ ...alternative, section: { name: section.name } }));
+  }
 };

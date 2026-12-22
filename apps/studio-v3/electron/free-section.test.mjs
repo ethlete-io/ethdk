@@ -12,9 +12,8 @@ import {
 } from '../src/app/free-section.ts';
 import { headlessOf } from '../src/app/sdk-parts.ts';
 import { instructionsOf } from './agent-process.mjs';
-import { dataRowsOf, dataSetOf } from './data-sets.mjs';
+import { dataSetOf } from './data-sets.mjs';
 import { pageIconsOf, pageOf } from './page.mjs';
-import { partRecordsOf, storedPartsOf } from './parts.mjs';
 
 const dataDir = new URL('./fixtures/free-data/', import.meta.url);
 const freeData = Object.fromEntries(
@@ -113,7 +112,7 @@ test('part refs count once per rendered occurrence, a nested button on its own',
   });
 });
 
-test('a page of free sections parses with readable names, its icons and its part uses', () => {
+test('a page of free sections parses with readable names, and its icons', () => {
   assert.deepEqual(
     page.sections.map((section) => [section.id, section.name]),
     [
@@ -125,23 +124,6 @@ test('a page of free sections parses with readable names, its icons and its part
     ],
   );
   assert.deepEqual(pageIconsOf(page), ['arrow-right']);
-  const used = Object.fromEntries(
-    partRecordsOf(
-      storedPartsOf(readFileSync(new URL('./fixtures/free-parts.json', import.meta.url), 'utf8')),
-      page,
-      null,
-      dataRowsOf(freeData),
-    ).map((record) => [record.id, record.usedBy.length]),
-  );
-  assert.deepEqual(used, {
-    'primary-button': 1,
-    'secondary-button': 2,
-    'header-button': 1,
-    card: 3,
-    'match-card': 7,
-    'match-row': 1,
-    'news-row': 1,
-  });
 });
 
 test('a free section with refused markup or CSS is refused with its section named', () => {

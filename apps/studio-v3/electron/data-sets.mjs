@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
-import { freeDataUsesOf, freeTreeOf } from '../src/app/free-section.ts';
+import { freeDataUsesOf } from '../src/app/free-section.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { freePageTreeOf } from './page.mjs';
 import { splitBodiesOf } from './parts.mjs';
@@ -92,20 +92,14 @@ export async function readDataSets(folder, errors = []) {
   return sets;
 }
 
-/** The data sets with their uses on the pages (each `{ id, name, page }`): every set under `data/` once, in id order, with `uses` per section. A section that repeats over a missing set or reads a field the set lacks is reported in `errors`. */
+/** The data sets with their uses on the pages (each `{ id, name, page }`): every set under `data/` once, in id order, with `uses` per section. A page that repeats over a missing set or reads a field the set lacks is reported in `errors`. */
 export function dataSetsOf(pages, sets, errors = []) {
   const uses = Object.fromEntries(Object.keys(sets).map((id) => [id, []]));
   for (const { id: pageId, name: pageName, page } of pages) {
     const where = `Seite "${pageName}"`;
-    const bodies = !page?.free
-      ? (page?.sections ?? []).map((section) => ({
-          ...section,
-          where: `Abschnitt "${section.id}"`,
-          tree: () => freeTreeOf(section.html),
-        }))
-      : page.split
-        ? splitBodiesOf(page, () => freePageTreeOf(page.free.html)).map((body) => ({ ...body, where }))
-        : [{ id: pageId, name: '', where, tree: () => freePageTreeOf(page.free.html) }];
+    if (!page?.free) continue;
+    const tree = () => freePageTreeOf(page.free.html);
+    const bodies = page.split ? splitBodiesOf(page, tree) : [{ id: pageId, name: '', tree }];
     for (const section of bodies) {
       let found;
       try {
@@ -115,16 +109,16 @@ export function dataSetsOf(pages, sets, errors = []) {
       }
       for (const use of found) {
         if (!Object.hasOwn(sets, use.set)) {
-          errors.push(`${section.where} wiederholt den Datensatz "${use.set}", es fehlt ${DATA_DIR}/${use.set}.json`);
+          errors.push(`${where} wiederholt den Datensatz "${use.set}", es fehlt ${DATA_DIR}/${use.set}.json`);
           continue;
         }
         const set = sets[use.set];
         for (const field of use.fields) {
           if (!(field in set.fields)) {
-            errors.push(`${section.where} liest das Feld "${field}", ${DATA_DIR}/${use.set}.json hat es nicht`);
+            errors.push(`${where} liest das Feld "${field}", ${DATA_DIR}/${use.set}.json hat es nicht`);
           } else if (use.imageFields.includes(field) && !set.images.includes(field)) {
             errors.push(
-              `${section.where} zeigt das Feld "${field}" als Bild, ${DATA_DIR}/${use.set}.json führt es nicht unter "images"`,
+              `${where} zeigt das Feld "${field}" als Bild, ${DATA_DIR}/${use.set}.json führt es nicht unter "images"`,
             );
           }
         }

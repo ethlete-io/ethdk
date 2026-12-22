@@ -174,7 +174,7 @@ test('replacing a png with a jpeg keeps the png until the new record stands, and
   assert.equal(existsSync(join(folder, 'assets', 'images', 'poster-nordlicht.jpg')), false);
 });
 
-test('a layout round and a section round of rows bring their real images, an image a page already lists stays there', async () => {
+test('layout rounds and section alternatives of rows bring their real images, an image a page already lists stays there', async () => {
   const { roundImagesOf } = await import('./images.mjs');
   const repeat = (media) =>
     `<studio-repeat set="neu"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3" label="Poster" class="${media}"></studio-media><h3><studio-field name="titel"></studio-field></h3></studio-repeat>`;
@@ -185,17 +185,12 @@ test('a layout round and a section round of rows bring their real images, an ima
       { titel: 'B', poster: 'poster-b' },
     ],
   };
+  const variant = (id, html) => ({ id, name: id, page: { free: { html, css: '' } } });
   const found = roundImagesOf(
     {
       layoutRounds: [
-        { number: 1, variants: [{ id: 'kino', name: 'Kino', page: { sections: [{ id: 'neu', html: repeat('a') }] } }] },
-      ],
-      sectionRounds: [
-        {
-          section: 'tipp',
-          number: 1,
-          alternatives: [{ id: 'a', name: 'A', section: { html: poster('poster-c', 'C') } }],
-        },
+        { number: 1, variants: [variant('kino', repeat('a'))] },
+        { number: 'tipp:1', variants: [variant('a', poster('poster-c', 'C'))] },
       ],
     },
     record,

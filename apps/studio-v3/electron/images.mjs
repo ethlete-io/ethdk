@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { extname, join, relative, sep } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { freeAssetPathsOf } from '../src/app/free-page.ts';
-import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { freeImagesOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { freePageTreeOf } from './page.mjs';
@@ -47,12 +47,9 @@ export function imageRecordOf(text) {
 export function imagesOf(pages, record = {}, data = {}) {
   const images = new Map();
   for (const { id: pageId, name: pageName, page } of pages) {
-    const rowsIn = (nodes) => withDataRowsOf(nodes, data);
-    const bodies = !page?.free
-      ? (page?.sections ?? []).map((section) => ({ ...section, tree: () => rowsIn(freeTreeOf(section.html)) }))
-      : page.split
-        ? splitBodiesOf(page, () => rowsIn(freePageTreeOf(page.free.html)))
-        : [{ id: pageId, name: '', tree: () => rowsIn(freePageTreeOf(page.free.html)) }];
+    if (!page?.free) continue;
+    const tree = () => withDataRowsOf(freePageTreeOf(page.free.html), data);
+    const bodies = page.split ? splitBodiesOf(page, tree) : [{ id: pageId, name: '', tree }];
     for (const section of bodies) {
       let found;
       try {
@@ -81,24 +78,11 @@ export function imagesOf(pages, record = {}, data = {}) {
   return [...images.values()];
 }
 
-/** The images the shown layout rounds (`{ number, variants: [{ id, name, page }] }`) and section rounds (`{ section, number, alternatives: [{ id, name, section }] }`) use that `known` (the pages' images) lacks, rows of `data` included, so a round draws its real files before it is adopted. */
-export function roundImagesOf({ layoutRounds = [], sectionRounds = [] }, record = {}, data = {}, known = []) {
-  const variantPages = [
-    ...layoutRounds.flatMap((round) =>
-      round.variants.map((variant) => ({
-        id: `${round.number}:${variant.id}`,
-        name: variant.name,
-        page: variant.page,
-      })),
-    ),
-    ...sectionRounds.flatMap((round) =>
-      round.alternatives.map((alternative) => ({
-        id: `${round.section}:${round.number}:${alternative.id}`,
-        name: alternative.name,
-        page: { sections: [{ id: round.section, ...alternative.section }] },
-      })),
-    ),
-  ];
+/** The images the shown layout rounds (`{ number, variants: [{ id, name, page }] }`) use that `known` (the pages' images) lacks, rows of `data` included, so a round draws its real files before it is adopted. */
+export function roundImagesOf({ layoutRounds = [] }, record = {}, data = {}, known = []) {
+  const variantPages = layoutRounds.flatMap((round) =>
+    round.variants.map((variant) => ({ id: `${round.number}:${variant.id}`, name: variant.name, page: variant.page })),
+  );
   const knownIds = new Set(known.map((image) => image.id));
 
   return imagesOf(variantPages, record, data).filter((image) => !knownIds.has(image.id));

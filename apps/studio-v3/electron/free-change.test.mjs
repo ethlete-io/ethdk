@@ -8,6 +8,7 @@ import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { copySectionRound, sectionRoundFixture } from './fixtures/section-round.mjs';
+import { writeSplitSectionRound, writeSplitSections } from './fixtures/split-parts-page.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-free-change-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -27,6 +28,20 @@ const finishedFreePage = (name) => {
 
 const addRound = (folder, number) => {
   copySectionRound(`free-turnier-replace-round-${number}`, join(folder, 'pages', 'start', `turnier-round-${number}`));
+  askAbout(folder, ['turnier']);
+};
+
+const splitFreePage = (name) => {
+  const folder = join(project, name);
+  writeSplitSections(folder, JSON.parse(readFileSync(fixture('free-page.json'), 'utf8')).sections);
+  cpSync(fixture('free-data'), join(folder, 'data'), { recursive: true });
+  copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
+
+  return folder;
+};
+
+const addSplitRound = (folder, number) => {
+  writeSplitSectionRound(join(folder, 'pages', 'start', `turnier-round-${number}`), replaceRound(number));
   askAbout(folder, ['turnier']);
 };
 
@@ -61,9 +76,9 @@ test('a replace round on a free page carries three whole free section bodies', a
 });
 
 test('"Nichts davon", then adopting from the next round replaces the section in place and settles both rounds', async () => {
-  const folder = finishedFreePage('adopt');
-  addRound(folder, 1);
-  addRound(folder, 2);
+  const folder = splitFreePage('adopt');
+  addSplitRound(folder, 1);
+  addSplitRound(folder, 2);
   const before = await startStateOf(folder);
   assert.deepEqual(
     before.sectionRounds.map((round) => [round.section, round.number]),
@@ -74,13 +89,14 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
   );
 
   await adoptOption(folder, { step: 'startseite', section: 'turnier', round: 2, id: 'a' });
-  const { section, why } = replaceRound(2).alternatives[0];
-  const written = writtenPage(folder).sections;
+  const { section } = replaceRound(2).alternatives[0];
+  const written = (await startStateOf(folder)).page.sections;
   assert.deepEqual(
     written.map((entry) => entry.id),
     ['kopf', 'spiele', 'turnier', 'pokale', 'news'],
   );
-  assert.deepEqual(written[2], { id: 'turnier', ...section, why });
+  assert.equal(written[2].name, section.name);
+  assert.match(readFileSync(join(folder, 'elements', 'turnier', 'turnier.html'), 'utf8'), /class="week-title"/);
 
   const after = await startStateOf(folder);
   assert.deepEqual(after.errors, []);
@@ -112,7 +128,7 @@ test('moving a free section reorders the page, the first and last cannot go furt
 });
 
 test('dropping a free section takes its part uses with it', async () => {
-  const folder = finishedFreePage('drop');
+  const folder = splitFreePage('drop');
   await dropSection(folder, 'pokale');
   const dropped = await startStateOf(folder);
 
