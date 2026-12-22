@@ -51,6 +51,23 @@ export const withNewSectionOf = (html, afterId, { id, name }) => {
   return `${html.slice(0, at)}\n${tag}${html.slice(at)}`;
 };
 
+/** The Baustein a plain section of page `pageId` (`element` of its template) becomes: `{ id, tag }`, the section's own id unless another element has it. */
+export const newElementOf = (element, { section, pageId, bausteine }) => {
+  const isTaken = (id) => bausteine.some((baustein) => baustein.kind === 'element' && baustein.id === id);
+  let id = section;
+  for (let number = 1; isTaken(id); number += 1) id = [pageId, section, ...(number > 1 ? [number] : [])].join('-');
+
+  return { id, tag: element.name };
+};
+
+/** `html` with the markup in the plain section `section` cut and `attributes` added to its tag, which keeps its own. */
+export const withEmptySectionOf = (html, section, attributes = '') => {
+  const { name, startSourceSpan, endSourceSpan } = sectionElementOf(html, section);
+  const nameEnd = startSourceSpan.start.offset + 1 + name.length;
+
+  return `${html.slice(0, nameEnd)}${attributes}${html.slice(nameEnd, startSourceSpan.end.offset)}${html.slice(endSourceSpan.start.offset)}`;
+};
+
 /**
  * The source of the page class of one alternative: it extends the page's own class, so members, constructor and
  * queries stay the page's. With `replaced`, a directive on the section provides the alternative under the class
@@ -96,7 +113,7 @@ const pageSourceOf = ({ names, base, template, styled, read, bausteine, replaced
   ].join('\n');
 };
 
-/** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) and, for a new section, `<id>.page.html`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page. */
+/** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) and, for a new section or one that is plain markup, `<id>.page.html`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page. */
 export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page, round, alternative, kindOf, sets }) {
   const { id, free } = alternative;
   const dir = join(folder, roundDir);
@@ -110,8 +127,8 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
   const bausteine = bausteineIn(folder, product);
   const context = { kindOf, bausteine };
   const pageHtml = page.free.html;
-  const onPage = templateImportsOf(pageHtml, 'page.html', context);
-  if (onPage.error || !existsSync(join(pageDir, 'page.component.ts'))) {
+  const placedOnPage = templateImportsOf(pageHtml, 'page.html', context);
+  if (placedOnPage.error || !existsSync(join(pageDir, 'page.component.ts'))) {
     return refused(['Die Seite selbst ist ungültig: Studio zeigt die Alternative, sobald die Seite wieder lädt']);
   }
 
@@ -119,7 +136,15 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
   const current = round.after
     ? null
     : (bausteine.find(({ attribute }) => target.attributes.some(({ name }) => name === attribute)) ?? null);
-  if (!round.after && !current) return refused([`Abschnitt "${round.section}" der Seite ist kein eigener Baustein`]);
+  const isPlain = !round.after && !current;
+  const created = isPlain ? newElementOf(target, { section: round.section, pageId, bausteine }) : null;
+  const shownHtml = round.after
+    ? withNewSectionOf(pageHtml, round.section, alternative.section)
+    : isPlain
+      ? withEmptySectionOf(pageHtml, round.section, ` studio-element-${created.id}`)
+      : null;
+  const aroundHtml = isPlain ? withEmptySectionOf(pageHtml, round.section) : pageHtml;
+  const onPage = isPlain ? templateImportsOf(aroundHtml, 'page.html', context) : placedOnPage;
   if (round.after) {
     const newId = alternative.section.id;
     if (!BAUSTEIN_ID.test(newId)) {
@@ -132,7 +157,9 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
 
   const names = [product, pageId, ...roundDir.split('/').slice(-1), id];
   const { className, selector: ownSelector } = designClassOf(names);
-  const placeSelector = current?.selector ?? `section[studio-element-${alternative.section.id}]`;
+  const placeSelector =
+    current?.selector ??
+    (isPlain ? `${created.tag}[studio-element-${created.id}]` : `section[studio-element-${alternative.section.id}]`);
   // Angular scopes a component's css by a hash of its selector and shape: with the place alone, look-alike alternatives and the page would share their css.
   const selector = `${placeSelector}, ${ownSelector}`;
   const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
@@ -142,32 +169,39 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
 
   const placedByAlternative = placedIn(free.html, context);
   const placedByCurrent = current ? [current, ...placedIn(htmlOf(current), context)] : [];
-  const around = placedIn(pageHtml, { kindOf, bausteine: bausteine.filter((baustein) => baustein !== current) });
+  const around = placedIn(aroundHtml, { kindOf, bausteine: bausteine.filter((baustein) => baustein !== current) });
   const source = readFileSync(join(dir, files.source), 'utf8');
+  const plainHtml = isPlain
+    ? pageHtml.slice(target.startSourceSpan.end.offset, target.endSourceSpan.start.offset)
+    : null;
   const { errors, declarations } = sectionContractOf({
     page: {
-      html: pageHtml,
+      html: aroundHtml,
+      ...(isPlain ? { before: pageHtml } : {}),
       source: textOf(join(pageDir, 'page.component.ts')),
       className: designClassOf(freePageNamesOf(product, pageId)).className,
     },
     sectionId: round.section,
-    current: current && {
-      source: textOf(join(current.dir, `${current.id}.component.ts`)),
-      className: current.className,
-      htmls: placedByCurrent.map(htmlOf),
-    },
+    current: isPlain
+      ? { source: '', className: null, htmls: [plainHtml, ...placedIn(plainHtml, context).map(htmlOf)] }
+      : current && {
+          source: textOf(join(current.dir, `${current.id}.component.ts`)),
+          className: current.className,
+          htmls: placedByCurrent.map(htmlOf),
+        },
     alternative: { id, html: free.html, source, className, htmls: [free.html, ...placedByAlternative.map(htmlOf)] },
-    others: { htmls: [pageHtml, ...around.map(htmlOf)], css: [page.free.css, ...around.map(cssOf)] },
+    others: {
+      htmls: [aroundHtml, ...around.map(htmlOf)],
+      css: [...(isPlain ? [] : [page.free.css]), ...around.map(cssOf)],
+    },
   });
   if (declarations.length) {
     writeIfUnchanged(join(dir, files.source), source, withDeclarationsOf(source, className, declarations));
     scaffold();
   }
 
-  const template = round.after ? `./${id}.page.html` : '../page.html';
-  if (round.after) {
-    writeGenerated(join(dir, `${id}.page.html`), withNewSectionOf(pageHtml, round.section, alternative.section));
-  }
+  const template = shownHtml === null ? '../page.html' : `./${id}.page.html`;
+  if (shownHtml !== null) writeGenerated(join(dir, `${id}.page.html`), shownHtml);
   const stand = { className, from: `./${id}.component` };
   const importOf = (baustein) => ({
     className: baustein.className,
@@ -183,7 +217,7 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
       read: onPage,
       bausteine: [
         ...(onPage.used ?? []).map((baustein) => (baustein === current ? stand : importOf(baustein))),
-        ...(round.after ? [stand] : []),
+        ...(current ? [] : [stand]),
       ],
       replaced: current && { selector: placeSelector, className, current: importOf(current) },
     }),

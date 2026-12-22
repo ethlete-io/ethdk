@@ -136,7 +136,8 @@ async function adoptSectionAlternative(
   const isFrame = split && !after && (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
   const ownerId = isFrame ? START_PAGE_ID : pageId;
   const files = pageFilesOf(ownerId);
-  if (free && !(split && ownerId === START_PAGE_ID)) await refuseOnFreeStartPage(folder, pageId);
+  if (free && !(split && existsSync(join(folder, ownFilesOf(ownerId).html))))
+    await refuseOnFreeStartPage(folder, pageId);
   const isRound = (candidate) =>
     candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
   const shown = sectionRoundsOn(state, pageId).find(isRound);

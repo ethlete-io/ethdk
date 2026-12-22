@@ -283,7 +283,7 @@ export const withDeclarationsOf = (source, className, declarations) => {
   return `${source.slice(0, at)}${declarations.map((text) => `\n  ${text}`).join('')}${source.slice(at)}`;
 };
 
-/** Checks a section alternative against its place in the page: what the page passes in, what the page and the other Bausteine read from it, and the names its template uses. `page` is `{ html, source, className }`, `current` the replaced Baustein `{ source, className, htmls }` (its template and those it places; null for a new section), `alternative` `{ id, html, source, className, htmls }`, `others` the `{ htmls, css }` around the section. `errors` holds one line per broken name; `declarations` the inputs the page binds that the alternative's class lacks, copied from the current class. */
+/** Checks a section alternative against its place in the page: what the page passes in, what the page and the other Bausteine read from it, and the names its template uses. `page` is `{ html, source, className }`, with `before`, its html with the markup of a replaced plain section still in it; `current` the replaced Baustein `{ source, className, htmls }` (its template and those it places; without `className` for a plain section, null for a new one), `alternative` `{ id, html, source, className, htmls }`, `others` the `{ htmls, css }` around the section. `errors` holds one line per broken name; `declarations` the inputs the page binds that the alternative's class lacks, copied from the current class. */
 export function sectionContractOf({ page, sectionId, current, alternative, others }) {
   const errors = [];
   const declarations = [];
@@ -335,8 +335,18 @@ export function sectionContractOf({ page, sectionId, current, alternative, other
     );
     const reads = new Set([...templateReadsOf(pageNodes, element, queries), ...classReadsOf(pageClass, queries)]);
     for (const name of reads) {
-      if (!members.has(name) && currentMembers.has(name)) {
+      if (!members.has(name) && (currentMembers.has(name) || !current.className)) {
         errors.push(`${classFile}: die Seite liest "${name}" von diesem Abschnitt, der Klasse fehlt es`);
+      }
+    }
+
+    if (page.before !== undefined) {
+      const pageMembers = membersOf(pageClass);
+      const unknown = unknownNamesOf(page.before, pageMembers);
+      for (const name of unknownNamesOf(page.html, pageMembers)) {
+        if (!unknown.includes(name)) {
+          errors.push(`${alternative.id}.html: ein anderer Teil der Seite liest "${name}" aus diesem Abschnitt`);
+        }
       }
     }
 

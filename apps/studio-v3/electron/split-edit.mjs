@@ -4,16 +4,16 @@ import { bausteineIn } from './bausteine.mjs';
 import { ELEMENTS_DIR } from './composed-page.mjs';
 import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
-import { pageFilesOf, sectionRoundDirOf } from './page.mjs';
+import { ownFilesOf, pageFilesOf, sectionRoundDirOf } from './page.mjs';
 import { sectionElementOf } from './section-contract.mjs';
-import { withNewSectionOf } from './section-preview.mjs';
+import { newElementOf, withEmptySectionOf, withNewSectionOf } from './section-preview.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 
-const elementOf = (folder, id) => {
+const elementOf = (folder, { id, tag = 'section' }) => {
   const names = [basename(folder), 'element', id];
 
-  return { id, dir: join(folder, ELEMENTS_DIR, id), names, selector: `section[studio-element-${id}]` };
+  return { id, tag, dir: join(folder, ELEMENTS_DIR, id), names, selector: `${tag}[studio-element-${id}]` };
 };
 
 const newestRoundOf = (pageDir, section) =>
@@ -25,18 +25,23 @@ const newestRoundOf = (pageDir, section) =>
       .map(({ number }) => number),
   );
 
-/** What a pick of `alternative` (from `roundDir`, a round of `section`, of a new section after it with `after`) writes on the split page `pageId`: `entries` (`[absolute path, text]`, the page last, so a stopped write shows no section without its files) and `settled`, the older rounds of a new section's id that count as done. Throws when the alternative cannot stand on the page. */
+/** What a pick of `alternative` (from `roundDir`, a round of `section`, of a new section after it with `after`) writes on the split page `pageId`; a section that is plain markup becomes an element: `entries` (`[absolute path, text]`, the page last, so a stopped write shows no section without its files) and `settled`, the older rounds of a new section's id that count as done. Throws when the alternative cannot stand on the page. */
 export async function pickedSectionOf(folder, { pageId, section, roundDir, alternative, after }) {
   const { id, name, section: own, component, unreadable } = alternative;
   if (unreadable || component?.error) {
     throw new Error(`Alternative „${name}“ lässt sich nicht übernehmen: ${component?.error ?? 'sie ist nicht lesbar'}`);
   }
-  const files = pageFilesOf(pageId);
-  const pagePath = join(folder, files.html);
+  const pagePath = join(folder, ownFilesOf(pageId).html);
   const pageHtml = readFileSync(pagePath, 'utf8');
   const bausteine = bausteineIn(folder, basename(folder));
-  const placed = after ? [] : sectionElementOf(pageHtml, section).attributes.map((attribute) => attribute.name);
-  const target = after ? elementOf(folder, own.id) : bausteine.find(({ attribute }) => placed.includes(attribute));
+  const element = after ? null : sectionElementOf(pageHtml, section);
+  const placed = element?.attributes.map((attribute) => attribute.name) ?? [];
+  const current = bausteine.find(({ attribute }) => placed.includes(attribute));
+  const target = current ?? elementOf(folder, after ? own : newElementOf(element, { section, pageId, bausteine }));
+  const nextHtml = () =>
+    after
+      ? withNewSectionOf(pageHtml, section, own)
+      : withEmptySectionOf(pageHtml, section, ` studio-element-${target.id}`);
   const fromDir = join(folder, roundDir);
   const textOf = (ending) => readFileSync(join(fromDir, `${id}.${ending}`), 'utf8');
   const html = textOf('html');
@@ -52,9 +57,9 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
   return {
     entries: [
       ...copies,
-      ...(after
-        ? [[pathOf('json'), `${JSON.stringify({ name: own.name, page: pageId, tag: 'section' }, null, 2)}\n`]]
-        : []),
+      ...(current
+        ? []
+        : [[pathOf('json'), `${JSON.stringify({ name: own.name, page: pageId, tag: target.tag }, null, 2)}\n`]]),
       [pathOf('css'), textOf('css')],
       [
         pathOf('component.ts'),
@@ -73,9 +78,9 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
         }),
       ],
       [pathOf('html'), html],
-      ...(after ? [[pagePath, withNewSectionOf(pageHtml, section, own)]] : []),
+      ...(current ? [] : [[pagePath, nextHtml()]]),
     ],
-    settled: after ? { [own.id]: newestRoundOf(join(folder, files.dir), own.id) } : {},
+    settled: after ? { [own.id]: newestRoundOf(join(folder, pageFilesOf(pageId).dir), own.id) } : {},
   };
 }
 
