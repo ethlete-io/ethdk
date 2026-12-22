@@ -105,6 +105,7 @@ const adoptedFreeProductOf = async ({ before = false } = {}) => {
   const folder = join(dir, '.ethlete', 'design', 'tomflix');
   const start = join(folder, 'pages', 'start');
   await rm(start, { recursive: true, force: true });
+  await rm(join(folder, 'elements'), { recursive: true, force: true });
   await cp(fileURLToPath(new URL('./fixtures/tomflix-free-round', import.meta.url)), join(start, 'layouts-round-1'), {
     recursive: true,
   });
@@ -239,6 +240,7 @@ test('the pick keeps a free variant component class, so the adopted page renders
   const folder = join(dir, '.ethlete', 'design', 'tomflix');
   const start = join(folder, 'pages', 'start');
   await rm(start, { recursive: true, force: true });
+  await rm(join(folder, 'elements'), { recursive: true, force: true });
   const round = join(start, 'layouts-round-1');
   await cp(fileURLToPath(new URL('./fixtures/tomflix-free-round', import.meta.url)), round, { recursive: true });
   await writeFile(

@@ -3,7 +3,7 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
+import { copyOfCase } from './fixtures/case-dir.mjs';
 import { writeSplitPartsPage } from './fixtures/split-parts-page.mjs';
 import {
   boardGroupsOf,
@@ -228,7 +228,7 @@ test('a board tree value round-trips to its view and item, other values are no b
 });
 
 test('the real case lists its parts, images and data sets in the tree groups', async () => {
-  const copy = await splitCopyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-case-');
+  const copy = copyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-case-');
   after(() => rmSync(copy, { recursive: true, force: true }));
   const state = await startStateOf(join(copy, '.ethlete', 'design', 'tomflix'));
   const entries = boardOf({

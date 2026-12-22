@@ -1,0 +1,12 @@
+.reihe { padding-block: var(--space-5); }
+.zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); padding-inline: var(--space-7); }
+.titel { margin: 0; font-size: 1.375rem; }
+.liste { display: grid; grid-auto-flow: column; grid-auto-columns: 184px; gap: var(--space-2); overflow-x: auto; padding-inline: var(--space-7); padding-bottom: var(--space-2); scroll-padding-inline: var(--space-7); scroll-snap-type: x proximity; scrollbar-width: none; }
+.eintrag { position: relative; scroll-snap-align: start; }
+.bild { border-radius: var(--et-radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--et-surface-border); }
+.verdeckt { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container (max-width: 640px) {
+  .zeile, .liste { padding-inline: var(--space-4); }
+  .liste { grid-auto-columns: 132px; scroll-padding-inline: var(--space-4); }
+  .titel { font-size: 1.125rem; }
+}

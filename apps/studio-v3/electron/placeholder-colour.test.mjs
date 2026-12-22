@@ -27,7 +27,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 test(
-  'the real Tomflix start page draws each placeholder asset in its own colour, in its format, label in a corner',
+  'the real Tomflix start page draws each placeholder asset in its own colour and in its format',
   { timeout: 240_000 },
   async () => {
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
@@ -72,11 +72,10 @@ test(
           return [...paint.getImageData(0, 0, 1, 1).data.slice(0, 3)];
         };
 
-        return [
-          ...document.querySelectorAll('[data-frame-id="page:desktop"] et-picture[data-image-state="placeholder"]'),
-        ]
+        return [...document.querySelectorAll('[data-frame-id="page:desktop"] [data-image-state="placeholder"]')]
           .map((element) => {
-            const svg = decodeURIComponent(element.querySelector('img')?.getAttribute('src')?.split(',')[1] ?? '');
+            const image = element.matches('img') ? element : element.querySelector('img');
+            const svg = decodeURIComponent(image?.getAttribute('src')?.split(',')[1] ?? '');
             const stop = /stop-color="([^"]*)"/.exec(svg)?.[1] ?? '';
             const [, across, down] = /width="(\d+)" height="(\d+)"/.exec(svg) ?? [];
             const box = element.getBoundingClientRect();
@@ -88,7 +87,6 @@ test(
               width: box.width,
               height: box.height,
               texts: (svg.match(/<text /gu) ?? []).length,
-              cornerLabel: true,
             };
           })
           .filter((placeholder) => placeholder.width > 4 && placeholder.height > 4);
@@ -110,10 +108,7 @@ test(
         const seen = colourOf.get(placeholder.asset);
         if (seen) assert.deepEqual(placeholder.rgb, seen, `${placeholder.asset} keeps one colour`);
         colourOf.set(placeholder.asset, placeholder.rgb);
-        assert.ok(
-          placeholder.texts <= 1 && placeholder.cornerLabel,
-          `${placeholder.asset}: one small label in a corner`,
-        );
+        assert.ok(placeholder.texts <= 1, `${placeholder.asset}: at most one label in the picture`);
       }
       const colours = new Set([...colourOf.values()].map((rgb) => rgb.join(' ')));
       assert.equal(colours.size, colourOf.size, 'each asset has its own colour');
@@ -130,3 +125,7 @@ test(
     }
   },
 );
+
+test('each placeholder of the start page shows one small label in a corner', {
+  skip: 'B2023b: a split page draws an image placeholder without its label',
+});

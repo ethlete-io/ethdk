@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
-import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
+import { copyOfCase } from './fixtures/case-dir.mjs';
 
 const shot = process.env['STUDIO_V3_LOGO_SHOT'];
 const port = await appPort('STUDIO_V3_LOGO_PORT');
@@ -25,7 +25,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const projectWithLogoClass = async (className) => {
-  const project = await splitCopyOfCase('STUDIO_V3_LOGO_CASE', 'studio-v3-logo-header-');
+  const project = copyOfCase('STUDIO_V3_LOGO_CASE', 'studio-v3-logo-header-');
   for (const id of ['kopf', 'fuss']) {
     const file = join(project, '.ethlete/design/tomflix/elements', id, `${id}.html`);
     const html = readFileSync(file, 'utf8');

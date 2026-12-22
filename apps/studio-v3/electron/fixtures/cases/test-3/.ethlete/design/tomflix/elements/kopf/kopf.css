@@ -1,0 +1,9 @@
+.kopf { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-4) var(--space-7); }
+.marke { display: inline-flex; align-items: center; height: 32px; }
+.pille { display: flex; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--et-surface-border); border-radius: var(--et-radius-full); background: color-mix(in srgb, var(--et-surface-text) 6%, transparent); backdrop-filter: blur(12px); }
+.link { padding: var(--space-2) var(--space-4); border-radius: var(--et-radius-full); color: var(--et-surface-text-muted); text-decoration: none; font-weight: 500; font-size: 0.9375rem; }
+.ist-aktiv { color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-text) 12%, transparent); }
+@container (max-width: 640px) {
+  .kopf { padding: var(--space-3) var(--space-4); }
+  .link { padding: var(--space-2) var(--space-3); }
+}

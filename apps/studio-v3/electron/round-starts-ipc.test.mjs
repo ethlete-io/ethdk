@@ -363,9 +363,11 @@ test(
       keepPage: true,
       plan: ({ alternative, partRound }) => ({
         1: [
-          { stream: 'pages/start/hero-round-2/a.json' },
+          { stream: 'pages/start/hero-round-2/a.html' },
           { gate: 's1' },
-          { write: 'pages/start/hero-round-2/a.json', text: alternative },
+          { write: 'pages/start/hero-round-2/a.html', text: alternative.html },
+          { write: 'pages/start/hero-round-2/a.css', text: alternative.css },
+          { write: 'pages/start/hero-round-2/a.json', text: alternative.json },
           { stream: 'parts/button-haupt/round-1.json' },
           { gate: 's2' },
           { write: 'parts/button-haupt/round-1.json', text: partRound },
@@ -376,13 +378,19 @@ test(
       prepare: async (folder) => {
         const changes = join(folder, 'pages', 'start', 'changes.json');
         await writeFile(changes, JSON.stringify({ ...JSON.parse(await readFile(changes, 'utf8')), asked: ['hero'] }));
-        const [alternative] = JSON.parse(
-          await readFile(join(folder, 'pages', 'start', 'hero-round-1.json'), 'utf8'),
-        ).alternatives;
-        delete alternative.id;
+        const hero = (extension) => readFile(join(folder, 'elements', 'hero', `hero.${extension}`), 'utf8');
 
         return {
-          alternative: JSON.stringify(alternative),
+          alternative: {
+            html: await hero('html'),
+            css: await hero('css'),
+            json: JSON.stringify({
+              name: 'Ruhigere Highlights',
+              why: 'Weil.',
+              recommended: true,
+              section: { name: 'Highlights' },
+            }),
+          },
           partRound: await readFile(new URL('./fixtures/c4-part-round.json', import.meta.url), 'utf8'),
         };
       },

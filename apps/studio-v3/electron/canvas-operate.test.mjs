@@ -10,7 +10,6 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
-import { splitStartPage } from './fixtures/split-case.mjs';
 
 const source = caseDir('STUDIO_V3_OPERATE_CASE');
 const shots = process.env['STUDIO_V3_OPERATE_SHOTS'];
@@ -41,7 +40,6 @@ test(
     const dir = await mkdtemp(join(tmpdir(), 'studio-operate-'));
     const project = join(dir, 'project');
     await cp(source, project, { recursive: true });
-    await splitStartPage(join(project, '.ethlete/design/tomflix'));
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,

@@ -10,7 +10,6 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
-import { splitStartPage } from './fixtures/split-case.mjs';
 
 const source = caseDir('STUDIO_V3_SDK_HOSTS_CASE');
 const shot = process.env['STUDIO_V3_SDK_HOSTS_SHOT'];
@@ -28,14 +27,24 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
+const heroFile = (product, extension) => join(product, `elements/hero/hero.${extension}`);
+
+const readHero = async (product) => ({
+  html: await readFile(heroFile(product, 'html'), 'utf8'),
+  css: await readFile(heroFile(product, 'css'), 'utf8'),
+});
+
+const writeHero = async (product, { html, css }) => {
+  await writeFile(heroFile(product, 'html'), html);
+  await writeFile(heroFile(product, 'css'), css);
+};
+
 const withSdkHosts = async (product) => {
   const partsFile = join(product, 'parts.json');
   const parts = JSON.parse(await readFile(partsFile, 'utf8'));
   parts.parts['karussell-highlights'] = { name: 'Highlights', kind: 'carousel', appearance: { itemSize: 'full' } };
   await writeFile(partsFile, JSON.stringify(parts, null, 2));
-  const pageFile = join(product, 'pages/start/page.json');
-  const page = JSON.parse(await readFile(pageFile, 'utf8'));
-  const hero = page.sections.find(({ id }) => id === 'hero');
+  const hero = await readHero(product);
   hero.html = hero.html
     .replace(
       '<studio-repeat set="highlights" class="slides">',
@@ -43,7 +52,7 @@ const withSdkHosts = async (product) => {
     )
     .replace('</studio-repeat>', '</studio-repeat></studio-part>');
   hero.css = hero.css.replace(/\.slides \{[^}]*\}/gu, '.slides { padding: var(--space-6) var(--space-7); }');
-  await writeFile(pageFile, JSON.stringify(page, null, 2));
+  await writeHero(product, hero);
 };
 
 const shotOfHero = async (page, root, out) => {
@@ -72,7 +81,6 @@ const openStart = async (t, mutate) => {
   const project = join(dir, 'project');
   await cp(source, project, { recursive: true });
   await mutate(join(project, '.ethlete/design/tomflix'));
-  await splitStartPage(join(project, '.ethlete/design/tomflix'));
   const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
       ...process.env,
@@ -166,9 +174,7 @@ const withHeadlessCarousel = async (product) => {
     appearance: { itemSize: 'full' },
   };
   await writeFile(partsFile, JSON.stringify(parts, null, 2));
-  const pageFile = join(product, 'pages/start/page.json');
-  const page = JSON.parse(await readFile(pageFile, 'utf8'));
-  const hero = page.sections.find(({ id }) => id === 'hero');
+  const hero = await readHero(product);
   hero.html = hero.html
     .replace(
       '<studio-repeat set="highlights" class="slides">',
@@ -179,7 +185,7 @@ const withHeadlessCarousel = async (product) => {
       '</studio-repeat></div><div class="pfeile"><div class="pfeil" studio-role="previous">‹</div><div class="pfeil" studio-role="next">›</div></div></studio-part>',
     );
   hero.css = `${hero.css.replace(/\.slides \{[^}]*\}/gu, '')}\n${HEADLESS_CSS}`;
-  await writeFile(pageFile, JSON.stringify(page, null, 2));
+  await writeHero(product, hero);
 };
 
 test(

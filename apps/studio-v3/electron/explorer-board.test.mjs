@@ -11,10 +11,10 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { launchCanvasApp } from './fixtures/canvas-app.mjs';
-import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
+import { copyOfCase } from './fixtures/case-dir.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 
-const project = await splitCopyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-board-');
+const project = copyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-board-');
 after(() => rmSync(project, { recursive: true, force: true }));
 const shotDir = process.env['STUDIO_V3_EXPLORER_SHOTS'];
 const port = await appPort('STUDIO_V3_PORT');

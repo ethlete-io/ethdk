@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
-import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
+import { copyOfCase } from './fixtures/case-dir.mjs';
 
 const shots = process.env['STUDIO_V3_SELECTION_SHOTS'];
 const port = await appPort('STUDIO_V3_PORT');
@@ -31,7 +31,7 @@ test(
   { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-operate-'));
-    const project = await splitCopyOfCase('STUDIO_V3_SELECTION_CASE', 'studio-operate-project-');
+    const project = copyOfCase('STUDIO_V3_SELECTION_CASE', 'studio-operate-project-');
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,

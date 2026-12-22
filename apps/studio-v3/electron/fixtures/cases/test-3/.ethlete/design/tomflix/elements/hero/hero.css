@@ -1,0 +1,26 @@
+.hero { padding-top: var(--space-5); }
+.ueber { margin: 0; padding-inline: var(--space-7); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--et-surface-text-muted); }
+.slides { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: var(--space-7); overflow-x: auto; overflow-y: hidden; padding: var(--space-6) var(--space-7); scroll-padding-inline: var(--space-7); scroll-snap-type: x mandatory; scrollbar-width: none; }
+.slide { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: center; gap: var(--space-7); min-height: 460px; scroll-snap-align: start; }
+.slide::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--et-surface-background) 25%, transparent 70%); }
+.licht { position: absolute; inset: 0; z-index: -2; display: flex; align-items: center; justify-content: flex-end; overflow: hidden; filter: blur(90px) saturate(1.7); opacity: 0.55; }
+.licht-bild { flex: none; width: 70%; }
+.info { display: flex; flex-direction: column; gap: var(--space-3); max-width: 48ch; }
+.titelart { width: min(420px, 100%); margin-bottom: var(--space-3); }
+.name { margin: 0; font-size: 1.25rem; }
+.meta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; font-size: 0.9375rem; color: var(--et-surface-text-muted); }
+.kurz { margin: 0; font-size: 1.125rem; line-height: 1.5; }
+.aktionen { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+.cover { width: 300px; border-radius: var(--et-radius-lg); overflow: hidden; box-shadow: 0 0 0 1px var(--et-surface-border); }
+@container (max-width: 640px) {
+  .ueber { padding-inline: var(--space-4); }
+  .slides { gap: var(--space-4); padding: var(--space-5) var(--space-4); scroll-padding-inline: var(--space-4); }
+  .slide { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-5); min-height: 0; text-align: center; }
+  .slide::before { background: linear-gradient(0deg, var(--et-surface-background) 40%, transparent 85%); }
+  .licht { align-items: flex-start; justify-content: center; }
+  .licht-bild { width: 100%; }
+  .cover { order: -1; width: 200px; }
+  .info { align-items: center; }
+  .meta, .aktionen { justify-content: center; }
+  .titelart { width: 260px; }
+}

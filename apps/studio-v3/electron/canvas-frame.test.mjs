@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
-import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
+import { copyOfCase } from './fixtures/case-dir.mjs';
 
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
@@ -58,7 +58,7 @@ test(
   'the real page: section text keeps its own line-height, a frame is the viewport, zoom, section pick and pin hit the section',
   { timeout: 240_000 },
   async () => {
-    const copy = await splitCopyOfCase('STUDIO_V3_CANVAS_CASE', 'studio-v3-canvas-frame-');
+    const copy = copyOfCase('STUDIO_V3_CANVAS_CASE', 'studio-v3-canvas-frame-');
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: { ...process.env, STUDIO_V3_PROJECT: copy, STUDIO_V3_PORT: String(port) },
       stdio: 'ignore',

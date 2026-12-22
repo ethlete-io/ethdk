@@ -1,0 +1,2 @@
+[data-section="kopf"] { position: sticky; top: 0; z-index: 20; }
+:root { background: var(--et-surface-background); color: var(--et-surface-text); }

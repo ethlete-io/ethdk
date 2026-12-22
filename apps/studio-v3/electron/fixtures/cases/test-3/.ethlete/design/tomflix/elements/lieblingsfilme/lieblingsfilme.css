@@ -1,0 +1,15 @@
+.reihe { padding-block: var(--space-5); }
+.zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); padding-inline: var(--space-7); }
+.titel { margin: 0; font-size: 1.375rem; }
+.liste { display: grid; grid-auto-flow: column; grid-auto-columns: 248px; gap: var(--space-2); overflow-x: auto; padding-inline: var(--space-7); padding-bottom: var(--space-2); scroll-padding-inline: var(--space-7); scroll-snap-type: x proximity; scrollbar-width: none; }
+.eintrag { position: relative; display: flex; align-items: flex-end; scroll-snap-align: start; }
+.platz { flex: none; width: 96px; margin-right: calc(var(--space-6) * -1); font-size: 11rem; font-weight: 900; line-height: 0.75; letter-spacing: -0.08em; text-align: right; color: var(--et-surface-text-subtle); }
+.karte { position: relative; flex: 1; min-width: 0; }
+.bild { border-radius: var(--et-radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--et-surface-border); }
+.verdeckt { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container (max-width: 640px) {
+  .zeile, .liste { padding-inline: var(--space-4); }
+  .liste { grid-auto-columns: 184px; scroll-padding-inline: var(--space-4); }
+  .platz { width: 72px; font-size: 8rem; margin-right: calc(var(--space-5) * -1); }
+  .titel { font-size: 1.125rem; }
+}

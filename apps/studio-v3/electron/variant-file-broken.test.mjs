@@ -74,6 +74,7 @@ test(
     await cp(source, project, { recursive: true });
     const start = join(project, '.ethlete', 'design', 'tomflix', 'pages', 'start');
     await rm(start, { recursive: true, force: true });
+    await rm(join(project, '.ethlete', 'design', 'tomflix', 'elements'), { recursive: true, force: true });
     await mkdir(start, { recursive: true });
     await mkdir(bin);
     await writeFile(join(bin, 'claude'), fakeAgentOf({ start }));
