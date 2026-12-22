@@ -107,3 +107,37 @@ test('a state read that fails while Studio runs shows as an error', async (t) =>
   await watch.refresh('chat', 'tomflix');
   assert.equal(emitted.filter((event) => event.type === 'error' && event.text === 'EACCES').length, 1);
 });
+
+test('every later start event carries the namings, one that failed is taken back in its place', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  const emitted = [];
+  const watch = productWatchOf({
+    run: { project: root, generation: 0 },
+    emit: (event) => emitted.push(event),
+    productFolderOf: (productId) => join(root, productId),
+    stateOf: () => Promise.resolve(stateOfPage('start')),
+  });
+  t.after(async () => {
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  const renamesNow = async () => {
+    await watch.emitStart('chat', 'laden');
+
+    return emitted.filter((event) => event.type === 'start').at(-1).renames;
+  };
+  await watch.watchProduct('chat', 'laden');
+  watch.renamed('laden', {});
+  assert.equal(await renamesNow(), undefined);
+
+  const first = { 'components/karte': 'angebot' };
+  watch.renamed('laden', first);
+  watch.renamed('anderes', { 'components/karte': 'fremd' });
+  assert.deepEqual(await renamesNow(), [first]);
+
+  const second = { 'components/angebot': 'tagesangebot' };
+  watch.renamed('laden', second);
+  assert.deepEqual(await renamesNow(), [first, second]);
+  watch.renamed('laden', {});
+  assert.deepEqual(await renamesNow(), [first, {}]);
+});

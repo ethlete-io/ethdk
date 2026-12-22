@@ -55,6 +55,7 @@ import {
   explorerOf,
   markedPartOf,
   markedSectionOf,
+  pickedComponentOf,
   sectionPickableOf,
   PART_NODE_PREFIX,
   partNameOf,
@@ -820,7 +821,13 @@ export class StudioShellComponent {
       picked: picked && picked.key === chat?.key ? picked.section : null,
     });
   });
-  private componentPick = signal<{ key: string; pageId: string; id: string; element?: true } | null>(null);
+  private componentPick = signal<{
+    key: string;
+    pageId: string;
+    id: string;
+    renamesBefore: number;
+    element?: true;
+  } | null>(null);
   public aloneComponent = computed(() => {
     const chat = this.chat();
     const picked = this.componentPick();
@@ -833,12 +840,12 @@ export class StudioShellComponent {
           alone: chat.page?.elementAlone?.[picked.id],
           element: true,
         }
-      : chat.page?.components?.find((candidate) => candidate.id === picked.id);
+      : pickedComponentOf(chat.page?.components, { id: picked.id, renames: chat.renames.slice(picked.renamesBefore) });
 
     const shown = part?.alone;
 
     return part && shown && (shown.desktop || shown.phone) && chat.page?.free
-      ? { id: part.id, name: part.name, alone: shown, element: !!picked.element }
+      ? { id: part.id, pickedId: picked.id, name: part.name, alone: shown, element: !!picked.element }
       : null;
   });
   private replacing = signal<{ key: string; section: string } | null>(null);
@@ -1023,11 +1030,11 @@ export class StudioShellComponent {
         }),
       );
       const options = {
-        option: { ...current, id: `component:${alone.id}`, name: alone.name, page },
+        option: { ...current, id: `component:${alone.pickedId}`, name: alone.name, page },
         devicePages,
         heights: this.heights(),
         label: alone.name,
-        idBase: `component-${alone.id}`,
+        idBase: `component-${alone.pickedId}`,
         fit: true,
       };
 
@@ -1071,7 +1078,7 @@ export class StudioShellComponent {
   });
   protected fitKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.id ?? ''}`,
+      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? ''}`,
   );
   protected viewTarget = computed<ViewTarget | null>(() => {
     const productId = this.chat()?.productId;
@@ -1458,7 +1465,7 @@ export class StudioShellComponent {
       }
       this.sectionPick.set(null);
       this.partPick.set(null);
-      this.componentPick.set({ key, ...component });
+      this.componentPick.set({ key, ...component, renamesBefore: chat.renames.length });
       this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
       this.selection.set(null);
 
@@ -1475,7 +1482,13 @@ export class StudioShellComponent {
     if (alone && target.section && elementPage?.elementAlone?.[target.section]) {
       this.sectionPick.set(null);
       this.partPick.set(null);
-      this.componentPick.set({ key, pageId: target.pageId ?? START_PAGE_ID, id: target.section, element: true });
+      this.componentPick.set({
+        key,
+        pageId: target.pageId ?? START_PAGE_ID,
+        id: target.section,
+        renamesBefore: chat.renames.length,
+        element: true,
+      });
       this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
       this.selection.set(null);
 

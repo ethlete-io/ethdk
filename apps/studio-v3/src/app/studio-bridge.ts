@@ -321,6 +321,9 @@ export type ProductDataSet = {
 
 export type PageEntry = { id: string; name: string; page: StartPage | null };
 
+/** The new ids of the parts one naming of a split page renamed, by the part's old key (`components/<id>`). */
+export type Renames = Record<string, string>;
+
 export type StartState = {
   step: GuideStep | null;
   rounds: DirectionRound[];
@@ -329,6 +332,8 @@ export type StartState = {
   spacingRounds: ScaleRound[];
   iconRounds: IconRound[];
   logoRounds: LogoRound[];
+  /** The namings of the product's split page since Studio runs, oldest first. */
+  renames?: Renames[];
   layoutRounds: LayoutRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
@@ -426,6 +431,7 @@ export type Chat = {
   spacingRounds: ScaleRound[];
   iconRounds: IconRound[];
   logoRounds: LogoRound[];
+  renames: Renames[];
   layoutRounds: LayoutRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
@@ -608,6 +614,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         iconSvgs: action.iconSvgs,
         logoRounds: action.logoRounds,
         layoutRounds: action.layoutRounds ?? [],
+        renames: action.renames ?? [],
         logo: action.logo,
         logoSvgs: action.logoSvgs,
         page: action.page ?? null,
@@ -690,6 +697,7 @@ const reduce = (state: State, action: Action): State => {
       iconSvgs: {},
       logoRounds: [],
       layoutRounds: [],
+      renames: [],
       logo: null,
       logoSvgs: {},
       page: null,

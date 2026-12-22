@@ -10,6 +10,7 @@ import {
   boardTargetOf,
   boardValueOf,
   explorerOf,
+  pickedComponentOf,
   renderedSectionsByFileOf,
   renderedSectionsUnionOf,
   selectedNodeOf,
@@ -421,4 +422,24 @@ test('the rendered sections of a component page replace its source sections by f
   assert.equal(shown.pages[1], chat.pages[1], 'a page without a component keeps its source sections');
   assert.equal(withRenderedSectionsOf(chat, {}), chat, 'nothing rendered keeps the chat');
   assert.equal(withRenderedSectionsOf(shown, { [component.file]: union }), shown, 'the same sections keep the chat');
+});
+
+test('a picked component is found under its new id after every naming since the pick', () => {
+  const idOf = (ids, id, renames) =>
+    pickedComponentOf(
+      ids.map((candidate) => ({ id: candidate })),
+      { id, renames },
+    )?.id;
+  const first = { 'components/karte': 'angebot', 'components/karte.text': 'preis' };
+  const second = { 'components/angebot': 'tagesangebot' };
+
+  assert.equal(idOf(['angebot', 'zeile'], 'karte', [first]), 'angebot');
+  assert.equal(idOf(['tagesangebot'], 'karte', [first, second]), 'tagesangebot');
+  assert.equal(idOf(['karte', 'angebot'], 'karte', []), 'karte', 'a pick after the naming means the id it names');
+  assert.equal(idOf(['karte'], 'karte', [first]), 'karte', 'the names are not written yet');
+  assert.equal(
+    idOf(['karte', 'angebot'], 'karte', [{ 'components/karte': 'angebot', 'components/angebot': 'karte' }]),
+    'angebot',
+  );
+  assert.equal(idOf(['zeile'], 'karte', [first]), undefined);
 });

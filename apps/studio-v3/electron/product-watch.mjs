@@ -71,6 +71,7 @@ export const productWatchOf = ({
   const shownPages = new Map();
   const latestEmits = new Map();
   const announcedVariants = new Map();
+  const renames = new Map();
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
   const announceMissingVariants = (key, shownKey, state, announce) => {
@@ -129,7 +130,8 @@ export const productWatchOf = ({
       ({ key, round }) => !released.has(key) && !fanOut?.owns(folder, round),
     );
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
-    const checked = fanOut ? fanOut.marked(folder, started) : started;
+    const marked = fanOut ? fanOut.marked(folder, started) : started;
+    const checked = renames.has(folder) ? { ...marked, renames: renames.get(folder) } : marked;
     const shown = JSON.stringify(checked);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;
@@ -144,6 +146,17 @@ export const productWatchOf = ({
     announceMissingVariants(key, shownKey, state, announce);
   };
   const releasedFindings = new Map();
+  /**
+   * Tells every later `start` event that a naming gives the parts of `renamed` (old key to new id) their new ids; call it
+   * before the files change. An empty `renamed` takes the last naming back. Its place stays, as a pick counts namings.
+   */
+  const renamed = (productId, ids) => {
+    const folder = productFolderOf(productId);
+    const before = renames.get(folder) ?? [];
+    const isTakenBack = !Object.keys(ids).length;
+    if (isTakenBack && !before.length) return;
+    renames.set(folder, [...(isTakenBack ? before.slice(0, -1) : before), ids]);
+  };
   const releaseRoundFindings = (productId, keys) => {
     const folder = productFolderOf(productId);
     if (!releasedFindings.has(folder)) releasedFindings.set(folder, new Set());
@@ -264,6 +277,7 @@ export const productWatchOf = ({
     refresh,
     tracked,
     releaseRoundFindings,
+    renamed,
     watchProduct,
     shownPage,
     showPage,

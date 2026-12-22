@@ -73,6 +73,17 @@ export const elementsNodeValueOf = (pageId: string | null | undefined) =>
 export const componentNodeValueOf = (pageId: string | null | undefined, id: string) =>
   `${elementsNodeValueOf(pageId)}/${id}`;
 
+export const pickedComponentOf = <T extends { id: string }>(
+  components: readonly T[] | undefined,
+  { id, renames }: { id: string; renames: readonly Record<string, string>[] },
+) => {
+  const named = renames.reduce((current, renamed) => renamed[`components/${current}`] ?? current, id);
+
+  return (
+    components?.find((component) => component.id === named) ?? components?.find((component) => component.id === id)
+  );
+};
+
 /** The page and component a „Bausteine“ component row value names, else null. */
 export const componentTargetOf = (value: string) => {
   if (!value.startsWith(ELEMENTS_VALUE_PREFIX)) return null;
