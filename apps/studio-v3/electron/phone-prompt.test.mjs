@@ -48,9 +48,9 @@ test('every rule for page files and the SDK part list stand under „Start page�
     /A class or css on `studio-media` or `studio-logo` always wins/u,
     /placeholder until the person swaps in a real file in Teile under „Bilder“/u,
     /keeps the same `asset` id/u,
-    /Never one fixed `asset` inside a repeat/u,
+    /never one fixed `asset` for all rows/u,
     /is never cropped: write it with `fit="contain"`/u,
-    /`by="<feld>"` puts that field's text on each row's own elements as `data-row`/u,
+    /comes from a field: `\[attr\.data-row\]="one\.<feld>"`/u,
     /The person edits the rows in Teile under „Daten“/u,
     /`position: fixed` pins to the frame/u,
     /`var\(--material-surface\)`, `var\(--material-blur\)`, `var\(--material-edge\)`/u,
@@ -138,5 +138,5 @@ test('the prompt says what the checks take: a part round may leave inputs out, a
 
   assert.doesNotMatch(prompt, /always has both keys/u);
   assert.match(prompt, /An input or variable you leave out goes back to the SDK default/u);
-  assert.match(prompt, /`studio-media` also takes `\[asset\]` and `\[label\]`/u);
+  assert.match(prompt, /`studio-media` takes `\[asset\]` and `\[label\]`/u);
 });
