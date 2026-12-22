@@ -63,9 +63,11 @@ const readNames = (nodes, sections) => {
     visitElement(element) {
       const section = sections.find((known) => known.element === element);
       if (!section) return super.visitElement(element);
-      this.visitAllTemplateNodes([...element.attributes, ...element.inputs, ...element.outputs, ...element.references]);
+      this.visitAllTemplateNodes([...element.attributes, ...element.inputs, ...element.outputs]);
       section.parent = scope;
       scope = section;
+      for (const node of element.references)
+        declarations.set(node, { node, name: node.name, scope, view, isBound: false, isHost: true });
       this.visitAllTemplateNodes(element.children);
       scope = section.parent;
     }
@@ -288,6 +290,11 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
       const element = elementNameOf(provider);
       const { attributes, members } = wires.get(provider);
       if (!attributes.includes(`#${element}`)) attributes.push(`#${element}`);
+      if (declaration.isHost && !index) {
+        members.push(`${name}Host = inject(ElementRef).nativeElement;`, `${name} = () => this.${name}Host;`);
+        if (reading.has(chain[index + 1])) headOf(chain[index + 1], view, `@let ${name} = ${element}.${name}();`);
+        continue;
+      }
       const query = index ? `${elementNameOf(chain[index - 1])}Query` : `${name}Query`;
       const line = `${query} = viewChild<any>('${query.slice(0, -'Query'.length)}');`;
       if (!members.includes(line)) members.push(line);
@@ -296,6 +303,7 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
       );
       if (reading.has(chain[index + 1])) headOf(chain[index + 1], view, `@let ${name} = ${element}.${name}();`);
     }
+    if (declaration.isHost && reading.has(home)) headOf(home, 0, `@let ${name} = ${name}Host;`);
     for (const scope of reading) {
       if (chain.includes(scope)) continue;
       const { attributes, members } = wires.get(scope);
@@ -305,7 +313,15 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
     }
   }
 
-  const edits = [];
+  // The tag stays on the page with the component of its section on it, so its `#ref` would name that component.
+  const edits = refs
+    .filter(({ isHost }) => isHost)
+    .map(({ node: { sourceSpan }, scope }) => ({
+      scope: scope.parent,
+      from: sourceSpan.start.offset,
+      to: sourceSpan.end.offset,
+      text: '',
+    }));
   for (const declaration of moved) {
     const { start, end } = declaration.node.sourceSpan;
     const text = html.slice(start.offset, end.offset);

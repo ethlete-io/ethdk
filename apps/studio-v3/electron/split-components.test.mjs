@@ -135,7 +135,7 @@ test('the class of a connected element is one of the files, and a section that s
   const html =
     '<section data-section="search"><input #field><p>A</p></section>' +
     '<section data-section="go"><button (click)="field.focus()">Go</button></section>' +
-    '<section data-section="stays" #own><p>B</p></section>';
+    '<section data-section="stays" #own="ngForm"><p>B</p></section>';
   const { files, uncut } = splitComponentFilesOf({ html, css: '' });
   assert.match(files['elements/search/search.component.ts'], /^export class Element \{/u);
   assert.deepEqual(uncut, ['stays']);

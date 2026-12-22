@@ -225,12 +225,40 @@ test('a variable of a block inside the section stays its own, also one with the 
   assert.equal(club.source, undefined);
 });
 
-test('a section with a #ref on its own tag stays as markup, so the name still means the element', () => {
-  const { uncut } = splitSectionsOf({
-    html: `<p data-section="a" #top></p><a data-section="b" (click)="top.scrollIntoView()"></a>`,
-    css: '',
-  });
-  assert.deepEqual(uncut, ['a']);
+test('a section with a #ref on its own tag is cut: links and buttons of other sections still get the element', () => {
+  const { page, menu, list, bar } = partsOf(
+    `<nav data-section="menu"><a (click)="list.scrollIntoView()">x</a></nav>
+<section #list data-section="list"><p>y</p></section><p data-section="bar"><b (click)="list.focus()"></b></p>`,
+  );
+  assert.equal(
+    page,
+    `@let list = listElement.list();<nav studio-element-menu [listIn]="list" data-section="menu"></nav>
+<section studio-element-list #listElement  data-section="list"></section><p studio-element-bar [listIn]="list" data-section="bar"></p>`,
+  );
+  assert.equal(menu.html, '@let list = listIn();<a (click)="list.scrollIntoView()">x</a>');
+  assert.equal(bar.html, '@let list = listIn();<b (click)="list.focus()"></b>');
+  assert.equal(list.html, '<p>y</p>');
+  assert.match(list.source, /listHost = inject\(ElementRef\)\.nativeElement;\n {2}list = \(\) => this\.listHost;/u);
+});
+
+test('a section whose own tag holds what other sections show is cut: a @let of the page and the section itself read it', () => {
+  const { page, head, rows } = partsOf(
+    `@let word = $any(state).word || '';<header #state data-section="head"><input (input)="$any(state).word = 'a'" /></header><p data-section="rows">{{ word }}</p>`,
+  );
+  assert.equal(
+    page,
+    `@let state = headElement.state();@let word = $any(state).word || '';<header studio-element-head #headElement  data-section="head"></header><p studio-element-rows [wordIn]="word" data-section="rows"></p>`,
+  );
+  assert.equal(head.html, `@let state = stateHost;<input (input)="$any(state).word = 'a'" />`);
+  assert.equal(rows.html, '@let word = wordIn();{{ word }}');
+});
+
+test('a section stays as markup when the #ref on its tag names a directive or the class of the page looks for it', () => {
+  const uncutOf = (tag, source) =>
+    splitSectionsOf({ html: `<form ${tag} data-section="a"></form>`, css: '', source }).uncut;
+  assert.deepEqual(uncutOf('#f="ngForm"'), ['a']);
+  assert.deepEqual(uncutOf('#f', "export class Page { f = viewChild('f'); }"), ['a']);
+  assert.deepEqual(uncutOf('#f'), []);
 });
 
 test('the class of a section that takes or gives a name is written beside its markup', () => {

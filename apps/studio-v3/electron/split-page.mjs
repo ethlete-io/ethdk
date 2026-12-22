@@ -55,13 +55,15 @@ const sectionsIn = (nodes, html) => {
         const nameStart = element.startSourceSpan.start.offset + 1;
         const tagEnd = nameStart + element.name.length;
         isClosed ||= element.attributes.some(({ name }) => name === 'ngNonBindable');
+        const isPlace = slugOf(staticOf(element, 'data-section') ?? '').startsWith(PLACE);
         if (isSection(element) && element.endSourceSpan)
           found.push({
             element,
             tagEnd,
             canCut:
               !isClosed &&
-              !element.references.length &&
+              !element.references.some(({ value }) => isPlace || value) &&
+              !element.attributes.some(({ name }) => name === 'data-studio-host') &&
               !element.name.includes('-') &&
               html.slice(nameStart, tagEnd) === element.name &&
               !isSdkHost(element),
@@ -134,7 +136,7 @@ const documentOf = (nodes) => {
 /**
  * Cuts a free page into one element per `data-section`: the tag stays on the page (or in the section around it) with
  * the attribute that places the element, its markup and css go to the element. A `@let`, `#ref`
- * or block variable that a section reads from outside itself is connected: `source` is the class of an element that takes or gives one. `crossing` names
+ * (also one on the tag of a section) or block variable that a section reads from outside itself is connected: `source` is the class of an element that takes or gives one. `crossing` names
  * what an element still reads or gives without a connection; its files are complete only when the list is empty. With `source`, the
  * page's component or null, an element also takes the members of its class it reads, so `crossing` stays empty. No id is one of `taken`.
  * `uncut` names the sections that stay as markup of the page or of the section around them, `reasons` says why. Throws on a template that does not parse.
