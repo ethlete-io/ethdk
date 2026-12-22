@@ -164,6 +164,27 @@ for (const { name, files, round, plain } of CASES) {
       await app.shot(`reveal-${name}-c`);
 
       await putAway();
+      await page.evaluate(() => {
+        const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+        canvas.viewMoved = true;
+        canvas.scale.set(1);
+        canvas.tx.set(0);
+        canvas.ty.set(0);
+      });
+      await app.pick(rowOf(round));
+      await atTop(roundFrame, 'e: the explorer click shows the head of a round wider than the view');
+      const scale = await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).scale());
+      assert.equal(scale, 1, 'e: the zoom is kept');
+      const { left, right } = await viewOf();
+      const frames = await app
+        .canvas()
+        .locator(`[data-frame-box^="section:${round}:r1:"][data-frame-box$=":desktop"]`)
+        .evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().toJSON()));
+      const width = Math.max(...frames.map((box) => box.right)) - Math.min(...frames.map((box) => box.left));
+      assert.ok(width > right - left, `e: the round is wider than the view (${width} > ${right - left})`);
+      await app.shot(`reveal-${name}-e`);
+
+      await putAway();
       await unmoved(() => clickOnCanvas(plain), 'a canvas click without a round keeps the view');
       await placeClose(plain);
       await unmoved(() => clickOnCanvas(plain), 'a canvas click without a round keeps a close view');
