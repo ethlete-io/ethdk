@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parse } from 'postcss';
 import { bausteineIn } from './bausteine.mjs';
-import { freePageOf, pageFilesOf } from './page.mjs';
+import { freePageOf, ownFilesOf, pageFilesOf } from './page.mjs';
 import { isOwnRead, nodesOf, visitElements, visitReads } from './section-contract.mjs';
 
 const NESTED = ['children', 'branches', 'groups', 'cases', 'empty', 'placeholder', 'loading', 'error'];
@@ -128,46 +128,61 @@ const readsAcross = (nodes) => {
   });
 };
 
-const swapOf = ({ html, lists, selectors }, [upper, lower]) => {
-  const list = lists.find((nodes) => nodes.some((node) => isSection(node, upper)));
+const listOf = (lists, id) => lists.find((nodes) => nodes.some((node) => isSection(node, id)));
+
+const canSwap = ({ html, lists, selectors }, [upper, lower]) => {
+  const list = listOf(lists, upper);
   const from = list?.findIndex((node) => isSection(node, upper)) ?? -1;
   const to = list?.findIndex((node) => isSection(node, lower)) ?? -1;
-  if (from < 0 || to < from) return null;
+  if (from < 0 || to < from) return false;
   const between = list.slice(from, to + 1);
-  if (between.some((node) => node instanceof TmplAstLetDeclaration) || readsAcross(between)) return null;
+  if (between.some((node) => node instanceof TmplAstLetDeclaration) || readsAcross(between)) return false;
   const isTied = list.some((node) =>
     node.attributes?.some(({ name, value }) => name === 'class' && SIBLING_VARIANT.test(value)),
   );
-  if (isTied || !styleStays(html, selectors, [upper, lower])) return null;
 
-  return [list[from], list[to]].map(({ sourceSpan }) => [sourceSpan.start.offset, sourceSpan.end.offset]);
+  return !isTied && styleStays(html, selectors, [upper, lower]);
+};
+
+const spansIn = (html, ids) => {
+  const lists = listsIn(nodesOf(html));
+
+  return ids.map((id) => {
+    const { sourceSpan } = listOf(lists, id).find((node) => isSection(node, id));
+
+    return [sourceSpan.start.offset, sourceSpan.end.offset];
+  });
 };
 
 const readPage = (folder, pageId) => {
-  const html = readFileSync(join(folder, pageFilesOf(pageId).html), 'utf8');
+  const own = readFileSync(join(folder, ownFilesOf(pageId).html), 'utf8');
+  const html = textOf(join(folder, pageFilesOf(pageId).html));
 
   return {
+    own,
     html,
-    ids: freePageOf({ html }).sections.map(({ id }) => id),
+    ids: freePageOf({ html: own }).sections.map(({ id }) => id),
     lists: listsIn(nodesOf(html)),
     selectors: siblingSelectorsOf(folder, pageId),
   };
 };
 
-/** The `html` of the split page `pageId` and the `spans` (`[start, end]` offsets, the upper one first) of `section` and its neighbour above (`delta` -1) or below (1); `spans` is null when the two cannot trade places without a change to anything but their place. */
+/** The `html` that holds the own sections of the split page `pageId` and the `spans` (`[start, end]` offsets, the upper one first) of `section` and its neighbour above (`delta` -1) or below (1); `spans` is null when the two cannot trade places without a change to anything but their place. */
 export function neighbourSpansOf(folder, { pageId, section, delta }) {
   const page = readPage(folder, pageId);
   const at = page.ids.indexOf(section);
-  if (at < 0) throw new Error(`Abschnitt "${section}" gibt es in ${pageFilesOf(pageId).html} nicht`);
+  if (at < 0) throw new Error(`Abschnitt "${section}" gibt es in ${ownFilesOf(pageId).html} nicht`);
   const pair = page.ids.slice(Math.min(at, at + delta), Math.max(at, at + delta) + 1);
 
-  return { html: page.html, spans: at + delta >= 0 && pair.length === 2 ? swapOf(page, pair) : null };
+  const isFree = at + delta >= 0 && pair.length === 2 && canSwap(page, pair);
+
+  return { html: page.own, spans: isFree ? spansIn(page.own, pair) : null };
 }
 
-/** Whether each section of the split page `pageId`, by id, can trade places with the one above (`up`) and below it (`down`). */
+/** Whether each own section of the split page `pageId`, by id, can trade places with the one above (`up`) and below it (`down`). */
 export function sectionMovesOf(folder, pageId) {
   const page = readPage(folder, pageId);
-  const swaps = page.ids.slice(1).map((id, at) => Boolean(swapOf(page, [page.ids[at], id])));
+  const swaps = page.ids.slice(1).map((id, at) => canSwap(page, [page.ids[at], id]));
 
   return Object.fromEntries(
     page.ids.map((id, at) => [id, { up: at > 0 && swaps[at - 1], down: at < swaps.length && swaps[at] }]),

@@ -3,9 +3,17 @@ import { basename, dirname, join, relative } from 'node:path';
 import { Binary, CombinedRecursiveAstVisitor, ParsedEventType } from '@angular/compiler';
 import ts from 'typescript';
 import { bausteineIn } from './bausteine.mjs';
-import { freeDesignFilesOf } from './design-component.mjs';
 import { loneColumnCssOf } from './lone-column.mjs';
-import { askedOf, newSectionRoundDirOf, pageFilesOf, sectionRoundDirOf, settledAtOf, settleKeyOf } from './page.mjs';
+import {
+  askedOf,
+  newSectionRoundDirOf,
+  ownFilesOf,
+  pageFilesOf,
+  sectionRoundDirOf,
+  settledAtOf,
+  settleKeyOf,
+  START_PAGE_ID,
+} from './page.mjs';
 import {
   classOf,
   ID_ATTRIBUTES,
@@ -205,6 +213,11 @@ const filesIn = (folder, dir) =>
         .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
     : [];
 
+const isGeneratedPage = (folder, path) =>
+  /^pages\/[^/]+\/page\.html$/u.test(path) &&
+  dirname(path) !== `pages/${START_PAGE_ID}` &&
+  existsSync(join(folder, dirname(path), 'content.html'));
+
 const isNeededElsewhere = (folder, baustein, { next, roundDirs }) => {
   const own = relative(folder, baustein.dir);
   const isUnder = (path, dir) => path === dir || path.startsWith(`${dir}/`);
@@ -213,7 +226,7 @@ const isNeededElsewhere = (folder, baustein, { next, roundDirs }) => {
   return ['pages', 'elements', 'components']
     .flatMap((dir) => filesIn(folder, dir))
     .filter((path) => !isUnder(path, own) && !path.split('/').includes('previous'))
-    .filter((path) => !roundDirs.some((dir) => isUnder(path, dir)))
+    .filter((path) => !roundDirs.some((dir) => isUnder(path, dir)) && !isGeneratedPage(folder, path))
     .some((path) => {
       if (path.endsWith('.html')) return placed.test(next[path] ?? textOf(join(folder, path)));
       if (!path.endsWith('.ts')) return false;
@@ -243,12 +256,15 @@ const changesWithout = (folder, { changes, dir }, section) => {
 };
 
 /**
- * The split page `pageId` without `section`: what `replaceFiles` writes (`next`) and deletes (`remove`), and in `broken` one
- * sentence for the chat on what no longer works without it, empty when nothing does. Whatever read the section reads null.
+ * The split page `pageId` without its own `section`, `sections` being all it owns: what `replaceFiles` writes (`next`) and
+ * deletes (`remove`), and in `broken` one sentence for the chat on what no longer works without it, empty when nothing
+ * does. Whatever read the section reads null.
  */
 export function droppedSectionOf(folder, { pageId, section, sections }) {
-  const files = pageFilesOf(pageId);
+  const files = ownFilesOf(pageId);
+  const pageFiles = pageFilesOf(pageId);
   const html = textOf(join(folder, files.html));
+  const shownHtml = textOf(join(folder, pageFiles.html));
   const element = sectionElementOf(html, section);
   if (!element) throw new Error(`Abschnitt "${section}" gibt es in ${files.html} nicht`);
   if (!sections.some(({ id, area }) => id !== section && !area)) throw new Error('Der letzte Abschnitt bleibt');
@@ -260,14 +276,11 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
   const isOut = (at) => at >= start.offset && at < end.offset;
   const nodes = nodesOf(html);
   const places = [];
+  const sectionIdOf = (one) => one.attributes.find(({ name }) => name === 'data-section')?.value;
   visitElements(nodes, (one) => {
-    if (one.attributes.some(({ name }) => name === 'data-section')) places.push(one);
+    if (sectionIdOf(one) !== undefined) places.push(one);
   });
-  const nameIn = (one) =>
-    (
-      one.attributes.find(({ name }) => name === 'data-name') ??
-      one.attributes.find(({ name }) => name === 'data-section')
-    ).value;
+  const nameIn = (one) => one.attributes.find(({ name }) => name === 'data-name')?.value ?? sectionIdOf(one);
   const whereOf = (at) => {
     const around = places.filter(({ sourceSpan }) => sourceSpan.start.offset <= at && at < sourceSpan.end.offset);
 
@@ -284,8 +297,7 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
   });
   for (const name of stillRefs) refs.delete(name);
 
-  const pagePath = join(files.dir, freeDesignFilesOf('page').source);
-  const page = { html: files.html, source: pagePath, className: null, nulls: nullsOf(), without: element };
+  const page = { html: files.html, source: files.source, className: null, nulls: nullsOf(), without: element };
   const partOf = new Map(
     bausteine.map((baustein) => [
       baustein,
@@ -338,7 +350,7 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
   }
 
   const broken = new Set();
-  const say = (kind, at) => broken.add(`${LABELS[kind]} ${whereOf(at)}`);
+  const say = (kind, where) => broken.add(`${LABELS[kind]} ${where}`);
   const kindsOf = (part, seen = new Set()) => {
     if (seen.has(part)) return [];
     seen.add(part);
@@ -353,25 +365,32 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
   const { template, given } = read.get(page);
   for (const { at, isEvent } of template.uses) {
     const handed = given.find((one) => one.at <= at && at < one.end);
-    for (const kind of handed ? kindsOf(handed.child) : [isEvent ? 'control' : 'value']) say(kind, at);
+    for (const kind of handed ? kindsOf(handed.child) : [isEvent ? 'control' : 'value']) say(kind, whereOf(at));
   }
-  for (const at of idleControlsOf(html, element, graphOf(sources.get(page).source))) say('control', at);
+  for (const at of idleControlsOf(html, element, graphOf(sources.get(page).source))) say('control', whereOf(at));
 
   const gone = new Set();
   const there = new Set();
   const links = [];
-  const collect = (list, at, parts) =>
+  const collect = (list, placeOf, parts = []) =>
     visitElements(list, (one) => {
-      const place = at ?? one.sourceSpan.start.offset;
+      const { isGone, where } = placeOf(one);
       const found = idsAndLinksOf(one);
-      for (const id of found.ids) (isOut(place) ? gone : there).add(id);
-      if (!isOut(place)) links.push(...found.links.map((link) => ({ ...link, at: place })));
+      for (const id of found.ids) (isGone ? gone : there).add(id);
+      if (!isGone) links.push(...found.links.map((link) => ({ ...link, where })));
       const baustein = bausteinOf(one);
       if (baustein && !parts.includes(baustein))
-        collect(nodesOf(sources.get(partOf.get(baustein)).html), place, [...parts, baustein]);
+        collect(nodesOf(sources.get(partOf.get(baustein)).html), () => ({ isGone, where }), [...parts, baustein]);
     });
-  collect(nodes, null, []);
-  for (const { id, kind, at } of links) if (gone.has(id) && !there.has(id)) say(kind, at);
+  collect(nodes, ({ sourceSpan: { start: at } }) => ({ isGone: isOut(at.offset), where: whereOf(at.offset) }));
+  if (pageId !== START_PAGE_ID) {
+    const ownIds = new Set(places.map(sectionIdOf));
+    visitElements(nodesOf(shownHtml), (one) => {
+      const id = sectionIdOf(one);
+      if (id && !ownIds.has(id)) collect([one], () => ({ isGone: false, where: `in „${nameIn(one)}“` }));
+    });
+  }
+  for (const { id, kind, where } of links) if (gone.has(id) && !there.has(id)) say(kind, where);
 
   const next = {};
   const write = (path, text, edits) => {
@@ -385,7 +404,7 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
   }
   const css = textOf(join(folder, files.css));
   const lone = loneColumnCssOf({
-    html,
+    html: shownHtml,
     css,
     section,
     cssOf: (one) => {
@@ -395,13 +414,13 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
     },
   });
   if (lone !== css) next[files.css] = lone;
-  const changes = changesWithout(folder, files, section);
+  const changes = changesWithout(folder, pageFiles, section);
   const isUnused = dropped && !isNeededElsewhere(folder, dropped, { next, roundDirs: changes.roundDirs });
   const own = isUnused ? relative(folder, dropped.dir) : null;
   const kept = Object.entries(next).filter(([path]) => !own || !path.startsWith(`${own}/`));
 
   return {
-    next: { ...Object.fromEntries(kept), [files.changes]: changes.text },
+    next: { ...Object.fromEntries(kept), [pageFiles.changes]: changes.text },
     remove: own ? [own] : [],
     broken: sentenceOf(nameIn(element), broken),
   };

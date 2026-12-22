@@ -194,6 +194,14 @@ export const pageFilesOf = (id) => {
   };
 };
 
+/** The files `{ html, css, source }` that hold the own sections of page `id` of a split product: a further page keeps them in `content.*`, its `page.*` is generated. */
+export const ownFilesOf = (id) => {
+  const { dir } = pageFilesOf(id);
+  const name = id === START_PAGE_ID ? 'page' : 'content';
+
+  return { html: `${dir}/${name}.html`, css: `${dir}/${name}.css`, source: `${dir}/${name}.component.ts` };
+};
+
 const TRANSLITERATED = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
 
 /** The page id for a page name such as „Über uns“: lowercase letters, digits and dashes. */

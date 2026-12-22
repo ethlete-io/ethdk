@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { writeSplitPage } from './fixtures/split-page.mjs';
+import { startStateOf } from './product-state.mjs';
+import { droppedSectionOf } from './split-drop.mjs';
+import { movedPageOf } from './split-edit.mjs';
+import { sectionMovesOf } from './split-moves.mjs';
+
+const TEAM = '{ "free": true, "split": true, "name": "Team" }';
+const element = (id, html, tag = 'section') => ({
+  [`elements/${id}/${id}.json`]: JSON.stringify({ name: id, page: 'start', tag }),
+  [`elements/${id}/${id}.html`]: html,
+  [`elements/${id}/${id}.css`]: ':host { display: block; }',
+});
+
+const PAGES = [
+  {
+    name: 'shop',
+    first: 'leute',
+    last: 'anfahrt',
+    broken: /^Ohne „Anfahrt“ funktioniert das nicht mehr: eine Angabe in „Leute“ und ein Link in „Kopf“\.$/u,
+    files: {
+      'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-name="Kopf"></header>
+<main class="spalte"><section data-section="regal" data-name="Regal"><h1>Regal</h1></section></main>
+<footer data-section="fuss" data-name="Fuss"><p>Fuss</p></footer>`,
+      'pages/start/page.css': '.spalte { padding: 10px; }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...element('kopf', '<a data-page="start">Start</a><a href="#karte">Karte</a>', 'header'),
+      ...element('anfahrt', '<h2 id="karte">Anfahrt</h2>'),
+      'pages/team/page.json': TEAM,
+      'pages/team/content.html': `<section data-section="leute" data-name="Leute"><h1>{{ zahl }} Leute</h1><p>{{ weg.titel }}</p></section>
+<section studio-element-anfahrt #weg data-section="anfahrt" data-name="Anfahrt"></section>
+`,
+      'pages/team/content.css': '.spalte { display: grid; grid-template-columns: 2fr 1fr; }',
+      'pages/team/content.component.ts': 'export class Inhalt {\n  protected readonly zahl = 3;\n}\n',
+    },
+    css: /^(?!.*grid-template-columns)/su,
+  },
+  {
+    name: 'club',
+    first: 'kader',
+    last: 'trainer',
+    broken: /^$/u,
+    files: {
+      'pages/start/page.html': `<header data-section="kopf" data-name="Kopf"><b>Verein</b></header>
+<section data-section="spieltag" data-name="Spieltag"><h1>Spieltag</h1></section>
+<nav data-section="leiste" data-name="Leiste" data-only="phone"><a data-page="team">Team</a></nav>`,
+      'pages/start/page.css': 'body { margin: 0; }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...element('trainer', '<h2>Trainer</h2>'),
+      'pages/team/page.json': TEAM,
+      'pages/team/content.html': `<section data-section="kader" data-name="Kader"><h1>Kader</h1></section>
+<section studio-element-trainer data-section="trainer" data-name="Trainer"></section>
+`,
+    },
+  },
+];
+
+const openWith = async (t, files) => {
+  const root = await mkdtemp(join(tmpdir(), 'further-move-drop-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const folder = join(root, 'produkt');
+  await writeSplitPage(folder, files);
+  const state = await startStateOf(folder, { pageId: 'team' });
+  assert.deepEqual([state.errors, state.refusals], [[], []]);
+
+  return { folder, read: (path) => readFile(join(folder, path), 'utf8') };
+};
+
+const orderIn = (html) => [...html.matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
+
+for (const { name, files, first, last, broken, css } of PAGES) {
+  test(`${name}: a move on a further page is a swap in its content.html`, async (t) => {
+    const { folder } = await openWith(t, files);
+    if (name === 'club') {
+      assert.deepEqual(orderIn(movedPageOf(folder, { pageId: 'team', section: last, delta: -1 })), [last, first]);
+      assert.deepEqual(sectionMovesOf(folder, 'team'), {
+        [first]: { up: false, down: true },
+        [last]: { up: true, down: false },
+      });
+    } else assert.equal(sectionMovesOf(folder, 'team')[last].up, false);
+    assert.throws(() => movedPageOf(folder, { pageId: 'team', section: first, delta: -1 }), /kann nicht weiter/u);
+    assert.throws(
+      () => movedPageOf(folder, { pageId: 'team', section: 'kopf', delta: 1 }),
+      /gibt es in pages\/team\/content\.html nicht/u,
+    );
+  });
+
+  test(`${name}: a drop on a further page changes its content files and removes the unused element`, async (t) => {
+    const { folder } = await openWith(t, files);
+    const sections = [{ id: first }, { id: last }];
+    const dropped = droppedSectionOf(folder, { pageId: 'team', section: last, sections });
+    assert.deepEqual(orderIn(dropped.next['pages/team/content.html']), [first]);
+    assert.deepEqual(dropped.remove, [`elements/${last}`]);
+    assert.match(dropped.broken, broken);
+    assert.deepEqual(
+      Object.keys(dropped.next).filter((path) => !/^pages\/team\/(?:content\.|changes\.json$)/u.test(path)),
+      [],
+    );
+    if (css) assert.match(dropped.next['pages/team/content.css'], css);
+    assert.throws(
+      () => droppedSectionOf(folder, { pageId: 'team', section: last, sections: [{ id: last }] }),
+      /Der letzte Abschnitt bleibt/u,
+    );
+  });
+}
+
+test("a rule of the start page's css counts for a move on the further page", async (t) => {
+  const [, { files, last }] = PAGES;
+  const { folder } = await openWith(t, { ...files, 'pages/start/page.css': 'header+* { margin-top: 40px; }' });
+  assert.equal(sectionMovesOf(folder, 'team')[last].up, false);
+});
+
+test('a dropped element that the start page still places keeps its folder', async (t) => {
+  const [, { files, first, last }] = PAGES;
+  const { folder } = await openWith(t, {
+    ...files,
+    'pages/start/page.html': files['pages/start/page.html'].replace(
+      '<nav',
+      '<section studio-element-trainer data-section="trainer" data-name="Trainer"></section>\n<nav',
+    ),
+  });
+  const { remove } = droppedSectionOf(folder, {
+    pageId: 'team',
+    section: last,
+    sections: [{ id: first }, { id: last }],
+  });
+  assert.deepEqual(remove, []);
+});

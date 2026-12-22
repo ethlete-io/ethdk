@@ -79,7 +79,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
   };
 }
 
-/** The `page.html` of the split page `pageId` with `section` and its neighbour above (`delta` -1) or below (1) in each other's place, every other character kept. */
+/** The html that holds the own sections of the split page `pageId` with `section` and its neighbour above (`delta` -1) or below (1) in each other's place, every other character kept. */
 export function movedPageOf(folder, { pageId, section, delta }) {
   if (delta !== -1 && delta !== 1) throw new Error('"delta" ist -1 oder 1');
   const { html, spans } = neighbourSpansOf(folder, { pageId, section, delta });
