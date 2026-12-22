@@ -11,6 +11,7 @@ import {
 import ts from 'typescript';
 import { designClassOf } from './design-component.mjs';
 import { pageIdOf } from './page.mjs';
+import { sdkRowsOf } from './sdk-hosts.mjs';
 
 const BAUSTEIN_FILE = /^(elements|components)\/([^/]+)\/\2(\.[^/]+)$/u;
 const MARK = /studio-(element|component)-([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-])/gu;
@@ -83,6 +84,12 @@ const readTemplate = (html, path) => {
         loops++;
         super.visitForLoopBlock(block);
         loops--;
+      }
+      visitTemplate(template) {
+        const own = sdkRowsOf(template) ? 1 : 0;
+        loops += own;
+        super.visitTemplate(template);
+        loops -= own;
       }
       visitBoundAttribute(input) {
         inExpression(input.value, input.valueSpan, () => super.visitBoundAttribute(input));

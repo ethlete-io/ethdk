@@ -844,3 +844,28 @@ test('an expression that reads a #ref of the component stays in it, what it read
   assert.deepEqual([later.reused, later.components], [[{ id: 'part', uses: 1 }], []]);
   assert.match(later.elements[0].html, /\[valuewert\]="text\(\)"/u);
 });
+
+test('a card in the rows of an SDK template is a component, in every form of the template', () => {
+  const card = '<article class="cell"><h3>{{ one.title }}</h3><p>{{ one.place }}</p></article>';
+  for (const [html, ending] of [
+    [`<et-carousel><ng-template [etCarouselSlide]="all()" let-one>${card}</ng-template></et-carousel>`, 'let-one>'],
+    [
+      `<et-carousel><ng-template [etCarouselSlide]="all()" let-one="slide">${card}</ng-template></et-carousel>`,
+      'let-one="slide">',
+    ],
+    [
+      `<et-select><ng-template [options]="all()" etSelectOptionTemplate let-one>${card}</ng-template></et-select>`,
+      'let-one>',
+    ],
+    [`<et-carousel><li *etCarouselSlide="all(); let one">${card}</li></et-carousel>`, 'let one">'],
+  ]) {
+    const split = splitComponentsOf({ html: pageOf(html), css: '.cell { color: red; }' });
+    assert.deepEqual(
+      split.components.map(({ id, uses }) => [id, uses]),
+      [['cell', 1]],
+      html,
+    );
+    assert.ok(split.elements[0].html.includes(`${ending}<article studio-component-cell`), split.elements[0].html);
+    assert.match(split.elements[0].html, /="one\.title" .*="one\.place"/u);
+  }
+});

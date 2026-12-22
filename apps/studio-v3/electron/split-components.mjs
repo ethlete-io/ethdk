@@ -6,11 +6,12 @@ import {
   TmplAstIfBlock,
   TmplAstSwitchBlock,
   TmplAstRecursiveVisitor,
+  TmplAstTemplate,
   TmplAstText,
   tmplAstVisitAll,
 } from '@angular/compiler';
 import postcss from 'postcss';
-import { isSdkHost } from './sdk-hosts.mjs';
+import { isSdkHost, sdkRowsOf } from './sdk-hosts.mjs';
 import { namesOf, outerPartsOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
@@ -175,7 +176,8 @@ const treeOf = (html) => {
 
       return element;
     }
-    const block = { ...base, kind: 'block', source: textAt(node.sourceSpan) };
+    const isRows = node instanceof TmplAstTemplate && Boolean(sdkRowsOf(node));
+    const block = { ...base, kind: 'block', source: textAt(node.sourceSpan), isRows };
     if (node instanceof TmplAstForLoopBlock) {
       const { item, contextVariables, trackBy, expression, empty } = node;
       block.loop = {
@@ -211,7 +213,7 @@ const treeOf = (html) => {
       ? `${kind} ${JSON.stringify(block.branches.map(({ test, cases }) => cases?.map(Boolean) ?? Boolean(test)))}`
       : block.source;
     block.children =
-      block.branches?.flatMap(({ children }) => children) ?? childrenOf(node.children ?? [], block, repeated);
+      block.branches?.flatMap(({ children }) => children) ?? childrenOf(node.children ?? [], block, repeated || isRows);
 
     return block.source.startsWith('<!--') ? null : block;
   };
@@ -249,7 +251,7 @@ const isInside = (node, outer) => {
   return false;
 };
 const isInLoopOf = (node, outer) => {
-  for (let up = node.parent; up && up !== outer; up = up.parent) if (up.loop) return true;
+  for (let up = node.parent; up && up !== outer; up = up.parent) if (up.loop || up.isRows) return true;
 
   return false;
 };
