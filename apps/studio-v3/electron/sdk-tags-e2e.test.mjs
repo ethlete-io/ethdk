@@ -30,7 +30,8 @@ const PARTS = {
   menu: [{}, `More${LINKS}`],
   'navigation-sheet': [{}, `Menu${LINKS}`],
 };
-const KINDS = Object.keys(EXAMPLES);
+const KINDS = Object.keys(PARTS);
+const FIELDS = Object.keys(EXAMPLES).filter((kind) => !KINDS.includes(kind));
 const partOf = (kind) =>
   kind.endsWith('-headless')
     ? { kind: kind.replace('-headless', ''), tier: 'headless', appearance: PARTS[kind][0] }
@@ -113,6 +114,7 @@ test('every SDK part kind has an example, and none needs a Studio name', async (
     ...(row.headless ? [`${kind}-headless`] : []),
   ]);
   assert.deepEqual([...KINDS].sort(), wanted.sort());
+  for (const kind of wanted) assert.ok(kind in EXAMPLES, kind);
   for (const [kind, { html }] of Object.entries(EXAMPLES)) assert.doesNotMatch(html, /studio|\|/iu, kind);
 });
 
@@ -205,6 +207,40 @@ test('the SDK tag of every kind looks like its studio-part and works in use', { 
       .evaluate((element) => element.closest('[class*="et-overlay--"]')?.className ?? '');
     assert.match(strategy, device === 'phone' ? /bottom-sheet/u : /right-sheet/u);
     await closes(opened, links);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('the form fields of the examples draw and keep what is typed and chosen', { timeout: 240_000 }, async (t) => {
+  const opened = await openProduct(t, {
+    'pages/start/page.html': `<section data-section="werkzeuge" data-name="Werkzeuge"><h2>Werkzeuge</h2>${FIELDS.map((kind) => EXAMPLES[kind].html).join('')}<output>{{ name() }}/{{ group() }}/{{ agreed() }}/{{ filter() }}</output></section>`,
+    'pages/start/page.css': 'section{display:grid;gap:24px;padding:32px}h2{height:40px;margin:0}',
+    'pages/start/page.component.ts':
+      "import { signal } from '@angular/core';\nexport class Page {\n  protected name = signal('');\n  protected group = signal('a');\n  protected agreed = signal(false);\n  protected filter = signal('all');\n}\n",
+  });
+  const { canvas, page, shot, errors } = opened;
+  const desktop = canvas().locator('[data-frame-box="page:desktop"]');
+  await waitFor(async () => (await desktop.locator('output').count()) === 1, 'the page').catch(async (error) => {
+    throw new Error(`${error.message}\n${await canvas().locator('body').innerText()}\n${errors.join('\n')}`);
+  });
+  await page.waitForTimeout(1500);
+  await shot('fields');
+  for (const device of BOTH) {
+    const box = await operate(opened, device, 'Werkzeuge');
+    const click = async (locator) => {
+      await placeAt(opened, locator, { x: 520, y: 300 });
+      await page.mouse.click(...(await centerOf(locator)));
+      await page.waitForTimeout(500);
+    };
+    await click(box.locator('et-input input'));
+    await page.keyboard.type('Kim');
+    await click(box.locator('et-checkbox'));
+    await click(box.getByText('Open', { exact: true }));
+    const option = canvas().locator('et-select-option:visible', { hasText: 'Second' });
+    assert.equal(await opensIn(opened, box.locator('et-select'), option), `page:${device}`);
+    await shot(`${device}-select`);
+    await page.mouse.click(...(await centerOf(option)));
+    await waitFor(async () => (await box.locator('output').textContent()) === 'Kim/b/true/open', `${device} values`);
     await page.keyboard.press('Escape');
   }
 });

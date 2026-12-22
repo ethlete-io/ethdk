@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 
-export const SDK_PART_DOCS_FILE = fileURLToPath(new URL('./sdk-part-docs.json', import.meta.url));
+const EXAMPLES_FILE = fileURLToPath(new URL('./sdk-tag-examples.json', import.meta.url));
 
 const LADDER =
   'Write `appearance` as `{}` for the SDK defaults or with the inputs you want: Studio refuses an input, value or `--et-*` variable a part does not take and names the ones it takes. A kind marked headless also takes `"tier": "headless"`: your own anatomy inside the part, each piece marked with `studio-role`; Studio names the roles it needs. A role element renders as an SDK tag, so select it by class, never by tag.';
 
-const docsOfFile = () => JSON.parse(readFileSync(SDK_PART_DOCS_FILE, 'utf8'));
+const examplesOfFile = () => JSON.parse(readFileSync(EXAMPLES_FILE, 'utf8'));
 
 const itemsLineOf = (rows) => {
   const kinds = Object.entries(rows)
@@ -42,19 +42,38 @@ const triggersLineOf = (rows) => {
   ];
 };
 
-const itemOf = (kind, row, docs) => {
-  const purpose = docs[kind]?.default;
-  if (!purpose) throw new Error(`sdk-part-docs.json has no purpose for the part kind "${kind}"`);
+const itemOf = (kind, row, examples) => {
+  const purpose = examples[kind]?.about.match(/^.*?\.(?=\s|$)/u)?.[0];
+  if (!purpose) throw new Error(`sdk-tag-examples.json has no purpose for the part kind "${kind}"`);
 
   return `- \`${kind}\` (\`${row.host}\`${row.headless ? ', headless too' : ''}): ${purpose}`;
 };
 
-/** The prompt list of the SDK part kinds: one line per registry row, its name and the first JSDoc sentence of its component. */
-export const sdkPartsPromptOf = (rows = SDK_PARTS, docs = docsOfFile()) =>
+/** The prompt list of the SDK part kinds: one line per registry row, its name and what it is for. */
+export const sdkPartsPromptOf = (rows = SDK_PARTS, examples = examplesOfFile()) =>
   [
     LADDER,
     ...itemsLineOf(rows),
     ...labelsLineOf(rows),
     ...triggersLineOf(rows),
-    ...Object.entries(rows).map(([kind, row]) => itemOf(kind, row, docs)),
+    ...Object.entries(rows).map(([kind, row]) => itemOf(kind, row, examples)),
   ].join('\n');
+
+const TAGS =
+  'These examples are all the docs there are; `|` parts the values an input takes. Studio refuses an input or value a tag does not take and names the ones it takes. In a page the copy, the links and the state are yours: a value in `[(value)]` or `[(checked)]` is a signal of the class.';
+
+const valuesOf = (inputs) =>
+  Object.entries(inputs)
+    .map(([name, { values }]) => `\`${name}\` ${values.join('|')}`)
+    .join(', ');
+
+const tagOf = (kind, { about, html, source }, inputs = {}) => {
+  const values = valuesOf(inputs);
+  const code = source ? `\n  \`\`\`ts\n${source.map((line) => (line ? `  ${line}` : '')).join('\n')}\n  \`\`\`` : '';
+
+  return `- ${kind}: ${about}${values ? ` ${values}.` : ''} \`${html}\`${code}`;
+};
+
+/** The prompt list of the SDK tags a page writes itself: per kind one sentence, the values of its inputs and one example. */
+export const sdkTagsPromptOf = (rows = SDK_PARTS, examples = examplesOfFile()) =>
+  [TAGS, ...Object.entries(examples).map(([kind, example]) => tagOf(kind, example, rows[kind]?.inputs))].join('\n');

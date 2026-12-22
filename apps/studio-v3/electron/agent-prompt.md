@@ -431,7 +431,7 @@ digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
   and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
   Studio cannot read costs only that variant: fix only that file.
 
-Unless Studio's message names other files, write only `parts.json`, files in `pages/start/` (or the folder of a further
+Unless Studio's message names other files, write only <!-- studio -->`parts.json`, <!-- end -->files in `pages/start/` (or the folder of a further
 page, see Further pages), data sets in `data/`, new icons in `assets/icons/`, and the round files of a component a message
 names in this step. State in the class of a `.component.ts` is a `signal`; replace its value, never change it in place.
 
@@ -468,7 +468,7 @@ person sees their names while you draw.
 - `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
   member of the start page's class. Studio writes the imports and the decorator.
 
-Reuse the markup and css of the start page's components (`components/`) and its part records where the job is the same. A wish about the whole further page is its next round,
+Reuse the markup and css of the start page's components (`components/`)<!-- studio --> and its part records<!-- end --> where the job is the same. A wish about the whole further page is its next round,
 made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's
 sections stand in `content.html`, the frame's in `pages/start/`.
 
@@ -492,11 +492,18 @@ No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-su
 `text-(--et-tone-fill-rest)`.
   <!-- block:theme-tokens -->
 
-Use an SDK part wherever one fits, with its record in `parts.json`; write an SDK tag (`et-*`) yourself only for data-set
+<!-- sdk -->Use an SDK part wherever one fits, written as its own tag (see „SDK parts“); Studio writes its imports. A look that
+
+repeats is a `@for` over a data set or the same tag again. Studio's elements, each in one line:
+
+<!-- studio -->Use an SDK part wherever one fits, with its record in `parts.json`; write an SDK tag (`et-*`) yourself only for data-set
+
 rows (see `@for` below). Studio's elements, each in one line:
 
 - `<studio-part ref="<part id>">`: an SDK part; children are its label or items, a link `<a href>` an entry it opens.
-- `<studio-logo>`: the adopted logo.
+
+<!-- end -->- `<studio-logo>`: the adopted logo.
+
 - `<studio-icon name="<name>">`: an icon of the adopted set (see Icons on a page).
 - `<studio-media kind="video" label="<was es zeigt>">` (optional `aspect="<B:H>"`; without it the placeholder is 16:9) or
   `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`: a marked
@@ -504,9 +511,10 @@ rows (see `@for` below). Studio's elements, each in one line:
 
 The rows of the data set `data/<id>.json` are a signal of the page, its id in camelCase:
 `@for (one of offeneTermine(); track one.<feld>) { … {{ one.<feld> }} … }` with a field unique per row, else `track $index`.
-A `studio-part` never holds a `@for`: write its SDK tag with the SDK's own row template, e.g.
-`<et-carousel><ng-template [etCarouselSlide]="offeneTermine()" let-one>…</ng-template></et-carousel>`.
+<!-- studio -->A `studio-part` never holds a `@for`: write its SDK tag with the SDK's own row template, e.g.
 
+`<et-carousel><ng-template [etCarouselSlide]="offeneTermine()" let-one>…</ng-template></et-carousel>`.
+<!-- end -->
 <!-- block:studio-elements -->
 
 Where the picture or its label comes from a row or a member of the class, `studio-media` takes `[asset]` and `[label]` as
@@ -514,18 +522,20 @@ bindings, each in place of the plain attribute, never next to it.
 
 A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
 
-Parts: before the page references a part, plan it in `parts.json` as
+<!-- studio -->Parts: before the page references a part, plan it in `parts.json` as
+
 `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "<kind>", "appearance": { … } } } }`, with a kind from the
 list under „SDK parts“ below. Reuse one record wherever the same part appears (all cards of one list are one record). Only add
 records or rename them; never change the `appearance` of an existing record, never write `settledAt`, `inherited` or
 `reason`: Studio keeps those. Every `ref` needs a record.
 
-Lists that come from a server (products, dates, news) are data sets, never fixed copy: `data/<id>.json` as
+<!-- end -->Lists that come from a server (products, dates, news) are data sets, never fixed copy: `data/<id>.json` as
+
 `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Termin-API>", "fields": { "<feld>": "<Bezeichnung>" },
 "images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with German dummy rows
 (at most <!-- block:data-set-max-rows -->) for THIS product; reuse a data set that exists. A set id is a-z, 0-9 and -, a field name a-z, A-Z
 and 0-9. A field listed in `images` holds each row's own picture id (a-z, 0-9, -), e.g. `"<Bildfeld>": "bild-1"`. Any
-other custom element, a `studio-part` without a `parts.json` record or outside every `data-section`, and a loop
+other custom element<!-- studio -->, a `studio-part` without a `parts.json` record or outside every `data-section`<!-- end -->, and a loop
 over a missing set or field is a refusal: Studio shows it in the frame and sends it to you with the round check.
 A variant with a refusal or a finding is not done: fix every one before you end the turn.
 
@@ -552,7 +562,9 @@ Rules for every page and section file:
   `[data-row="neu"]`. The person edits the rows in Teile under „Daten“, so every use updates.
 - `position: fixed` pins to the frame.
 - The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
-- A `scrollable` part takes its gap from `--track-gap`.
+
+<!-- studio -->- A `scrollable` part takes its gap from `--track-gap`.
+<!-- end -->
 
 Studio renders each variant as a desktop (1280 px) and a phone (390 px) frame, side by side, and sends you what it measures
 broken (overflow, cut text, a missing picture, content covered on the phone).
@@ -560,9 +572,9 @@ A node for one device only carries `data-only="phone"` or `data-only="desktop"`;
 
 ### SDK parts
 
-The kinds a record in `parts.json` can have (its format is under „Page files“, Parts):
+<!-- sdk --><!-- block:sdk-tags --><!-- studio -->The kinds a record in `parts.json` can have (its format is under „Page files“, Parts):
 
-<!-- block:sdk-parts -->
+<!-- block:sdk-parts --><!-- end -->
 
 ### Changes to the page
 
@@ -630,9 +642,10 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   a round like a section round, in `components/<id>/<id>-round-<n>/`; keep its inputs and outputs, the pick changes every
   place that uses it. An SDK tag that belongs to no component changes with its section.
 - `Teil <id>` in a pin names the SDK part it sits on. Another look for a part (corners, border, variant, size) is a round of that
-  section or component: each alternative refs its own new record in `parts.json`. A button also takes
+  section or component: each alternative <!-- sdk -->writes the tag with other inputs or, for corners and border, with
+  `[--et-button-border-radius:0]` (`999px` pill), `[--et-button-border-width:…]` or `[--et-card-border-radius:…]` as a class.<!-- studio -->refs its own new record in `parts.json`. A button also takes
   `"--et-button-border-radius"` (`"0"` square, `"999px"` pill) and `"--et-button-border-width"`, a card
-  `"--et-card-border-radius"`.
+  `"--et-card-border-radius"`.<!-- end -->
 
 ## Further pages
 

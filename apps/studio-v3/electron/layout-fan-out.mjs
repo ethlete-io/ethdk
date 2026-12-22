@@ -151,7 +151,7 @@ const WORKER_RECORDS = [
 const recordsFileOf = (dir, kind, id) => `${dir}/${kind}/${id}.json`;
 
 /** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings'. */
-export const workerPromptOf = (variant, brief, folder, request = null) => {
+export const workerPromptOf = (variant, brief, folder, request = null, sdkBase = false) => {
   const siblings = brief
     .filter(({ id }) => id !== variant.id)
     .map(({ name, direction }) => `- „${name}“: ${direction}`)
@@ -164,7 +164,7 @@ ${facts.length ? `What Studio knows of the product (do not read these files agai
 The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
-Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), \`${recordsFileOf(dir, 'parts', variant.id)}\` and, when your page repeats over a new data set, \`${recordsFileOf(dir, 'data', variant.id)}\`. The parts file holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
+Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), ${sdkBase ? '' : `\`${recordsFileOf(dir, 'parts', variant.id)}\` `}and, when your page repeats over a new data set, \`${recordsFileOf(dir, 'data', variant.id)}\`.${sdkBase ? '' : ` The parts file holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself.`} The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
@@ -365,6 +365,7 @@ export function layoutFanOutOf({
       id: variant.id,
       name: variant.name,
       variant,
+      sdkBase,
       sessionId: randomUUID(),
       state: 'running',
       startedAt: now(),
@@ -379,7 +380,7 @@ export function layoutFanOutOf({
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
       steps: agentStepsOf({ folder: round.folder, now }),
     };
-    const message = workerPromptOf(variant, brief, round.folder, request);
+    const message = workerPromptOf(variant, brief, round.folder, request, sdkBase);
     worker.agent = spawnAgent({
       cwd: round.folder,
       settings,
@@ -434,7 +435,7 @@ export function layoutFanOutOf({
   };
 
   const filesNamedOf = (round, worker) =>
-    `\`${round.dir}/${worker.id}.html\`, \`${round.dir}/${worker.id}.css\`, für Teile \`${recordsFileOf(round.dir, 'parts', worker.id)}\` und für Datensätze \`${recordsFileOf(round.dir, 'data', worker.id)}\``;
+    `\`${round.dir}/${worker.id}.html\`, \`${round.dir}/${worker.id}.css\`${worker.sdkBase ? '' : `, für Teile \`${recordsFileOf(round.dir, 'parts', worker.id)}\``} und für Datensätze \`${recordsFileOf(round.dir, 'data', worker.id)}\``;
 
   const plannedRecordsOf = async (round, worker) => {
     const records = {};

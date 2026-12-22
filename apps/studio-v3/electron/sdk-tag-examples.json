@@ -76,5 +76,21 @@
       "  }));",
       "}"
     ]
+  },
+  "text-field": {
+    "about": "A field for text; `et-textarea` stands in the same place for longer text, `et-number-input` for a number. `appearance` box|underline, `fill` transparent|filled|sunken, `size` sm|md|lg.",
+    "html": "<et-form-field fill=\"filled\"><et-label>Name</et-label><et-input [(value)]=\"name\" placeholder=\"First and last\" /></et-form-field>"
+  },
+  "select": {
+    "about": "One choice out of a longer list, `@for` around the option. The field takes the inputs of a text field.",
+    "html": "<et-form-field><et-label>Group</et-label><et-select [(value)]=\"group\"><et-select-option value=\"a\">First</et-select-option><et-select-option value=\"b\">Second</et-select-option></et-select></et-form-field>"
+  },
+  "checkbox": {
+    "about": "A yes or no; `et-switch` in its place for a setting that acts at once.",
+    "html": "<et-choice-field><et-checkbox [(checked)]=\"agreed\" /><et-label>I agree</et-label></et-choice-field>"
+  },
+  "segmented-buttons": {
+    "about": "A filter or a view switch with a few choices, one active. `size` sm|md|lg.",
+    "html": "<et-segmented-button-group [(value)]=\"filter\" size=\"sm\"><et-label>Show</et-label><et-segmented-button value=\"all\">All</et-segmented-button><et-segmented-button value=\"open\">Open</et-segmented-button></et-segmented-button-group>"
   }
 }

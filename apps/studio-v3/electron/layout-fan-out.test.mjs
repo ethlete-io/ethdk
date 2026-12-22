@@ -12,6 +12,7 @@ import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { repairPromptOf } from './layout-fan-out.mjs';
+import { storeBase } from './sdk-base.mjs';
 
 const BRIEF = {
   variants: [
@@ -797,6 +798,7 @@ test(
       bad: { seitenleiste: 9 },
       fixture: fileURLToPath(new URL('./fixtures/b1958-test-5/', import.meta.url)),
     });
+    await storeBase(join(studio.folder, '..'), studio.request.productId, null);
     const button = (variant) => ({ name: 'Ansehen', kind: 'button', appearance: { variant } });
     const partsOf = async () =>
       JSON.parse(await readFile(join(studio.folder, 'parts.json'), 'utf8').catch(() => '{}')).parts ?? {};

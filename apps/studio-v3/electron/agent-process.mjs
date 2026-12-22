@@ -23,22 +23,32 @@ const sectionOf = (text, title) => {
   return next < 0 ? text.slice(start) : text.slice(start, start + title.length + next);
 };
 
-const filledOf = (text) => {
+const BY_BASE = /(?:<!-- sdk -->((?:(?!<!-- (?:studio|end) -->)[\s\S])*))?(?:<!-- studio -->([\s\S]*?))?<!-- end -->/gu;
+
+/** `text` with the part between `<!-- sdk -->` and `<!-- studio -->` for a product on the SDK, and the one up to `<!-- end -->` for any other. */
+const textOfBase = (text, sdkBase) => text.replace(BY_BASE, (_, sdk = '', studio = '') => (sdkBase ? sdk : studio));
+
+const filledOf = (raw, sdkBase) => {
+  const text = textOfBase(raw, sdkBase);
   const blocks = Object.fromEntries(
     Object.entries(PROMPT_BLOCKS).filter(([name]) => text.includes(`<!-- block:${name} -->`)),
   );
 
-  return filledPromptOf(text, blocks);
+  return filledPromptOf(text, blocks, sdkBase);
 };
 
 /** The agent's system prompt: `agent-prompt.md` with every block marker filled, plus the SDK rules when `sdkBase`. */
-export const instructionsOf = (sdkBase) => filledOf(readFileSync(PROMPT_PATH, 'utf8')) + (sdkBase ? SDK_PROMPT : '');
+export const instructionsOf = (sdkBase) =>
+  filledOf(readFileSync(PROMPT_PATH, 'utf8'), sdkBase) + (sdkBase ? SDK_PROMPT : '');
 
 /** The system prompt of a session that only draws a page: the sections of `agent-prompt.md` on page files and SDK parts. */
 export const pageInstructionsOf = (sdkBase) => {
   const text = readFileSync(PROMPT_PATH, 'utf8');
 
-  return filledOf(PAGE_SECTIONS.map((title) => sectionOf(text, title)).join('\n')) + (sdkBase ? SDK_PAGE_PROMPT : '');
+  return (
+    filledOf(PAGE_SECTIONS.map((title) => sectionOf(text, title)).join('\n'), sdkBase) +
+    (sdkBase ? SDK_PAGE_PROMPT : '')
+  );
 };
 
 /** Starts the chat agent of the chosen CLI; both runners emit the same chat events. */

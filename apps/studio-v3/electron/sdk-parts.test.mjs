@@ -11,14 +11,17 @@ import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { SDK_INPUT_LIST_FILE } from './sdk-input-list.mjs';
 import { SDK_PART_INPUTS_FILE, sdkPartInputsOf } from './sdk-part-inputs.mjs';
 import { APPEARANCE_VARS, appearanceOf, partRecordsOf } from './parts.mjs';
-import { instructionsOf } from './agent-process.mjs';
+import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
+import { workerPromptOf } from './layout-fan-out.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
-import { generatedOf, sdkPartDocsOf } from './sdk-part-hosts.mjs';
+import { generatedOf } from './sdk-part-hosts.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
-import { SDK_PART_DOCS_FILE, sdkPartsPromptOf } from './sdk-parts-prompt.mjs';
+import { sdkPartsPromptOf } from './sdk-parts-prompt.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
+
+const VARIANT = { id: 'a', name: 'A', direction: 'x' };
 
 const PILL = {
   component: 'BadgeComponent',
@@ -131,10 +134,6 @@ test('the generated SDK inputs match the registry', async () => {
   assert.equal(await readFile(SDK_PART_INPUTS_FILE, 'utf8'), generated.inputs, hint);
 });
 
-test('the committed part docs match the JSDoc of the registry components', async () => {
-  assert.equal(await readFile(SDK_PART_DOCS_FILE, 'utf8'), (await generatedOf()).docs);
-});
-
 test('input values and defaults are read from the SDK component, through its host directives too', async () => {
   const inputs = await sdkPartInputsOf({
     button: { component: 'ButtonComponent', inputs: { size: {} } },
@@ -172,6 +171,24 @@ test('the prompt names every registry kind in one line, without inputs, values o
   assert.match(prompt, /- `carousel` \(`et-carousel`, headless too\)/u);
 });
 
+test('a product on the SDK gets one example per kind and no record, tier or studio-part', () => {
+  const prompt = instructionsOf(true);
+  const examples = JSON.parse(readFileSyncOf('sdk-tag-examples.json'));
+
+  for (const text of [prompt, pageInstructionsOf(true), workerPromptOf(VARIANT, [VARIANT], '/nonexistent', null, true)])
+    assert.doesNotMatch(text, /studio-part|studio-role|parts\.json|appearance` as|headless too|<!-- /u);
+  for (const [kind, { html }] of Object.entries(examples)) assert.equal(prompt.split(html).length, 2, kind);
+  assert.match(prompt, /- button: .*`size` xs\|sm\|md\|lg\|xl/u);
+});
+
+test('a product without the SDK base keeps the records of its parts', () => {
+  for (const text of [instructionsOf(false), pageInstructionsOf(false)]) {
+    assert.match(text, /with its record in `parts\.json`/u);
+    assert.doesNotMatch(text, /<!-- |These examples are all the docs/u);
+  }
+  assert.match(workerPromptOf(VARIANT, [VARIANT], '/nonexistent'), /The parts file holds/u);
+});
+
 test('the check names a wrong input, value or variable with the ones the part takes, and fills a missing input', () => {
   assert.throws(
     () => appearanceOf('scrollable', { itemSize: 'huge' }),
@@ -195,19 +212,6 @@ test('a wrong value of a new family is refused with the allowed ones', () => {
   assert.throws(() => appearanceOf('avatar', { shape: 'star' }), /erlaubt sind circle, square/u);
   assert.deepEqual(appearanceOf('divider', {}), { orientation: 'horizontal' });
   assert.deepEqual(appearanceOf('chip', {}), {});
-});
-
-test('a test-only row is one more list item with the first JSDoc sentence of its component', async () => {
-  const rows = { ...SDK_PARTS, pill: PILL };
-  const docs = await sdkPartDocsOf(rows);
-  const before = sdkPartsPromptOf(SDK_PARTS, await sdkPartDocsOf(SDK_PARTS)).split('\n');
-  const after = sdkPartsPromptOf(rows, docs).split('\n');
-
-  assert.equal(after.length, before.length + 1);
-  assert.match(
-    after.find((line) => line.startsWith('- `pill`')),
-    /^- `pill` \(`et-badge`\): A small, non-interactive pill for a status word or a count - "Active", "Beta", "3 new"\./u,
-  );
 });
 
 test('a prompt marker without a block, and a block without a marker, throw', () => {

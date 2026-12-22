@@ -145,7 +145,7 @@ test('a session that only draws a page gets the page sections of the prompt, eac
     /data-only="phone"/u,
     /is a refusal/u,
     /--et-tone-fill-rest/u,
-    /- `carousel` \(/u,
+    /- carousel: /u,
     /sdk-theming/u,
   ])
     assert.match(page, needed);
