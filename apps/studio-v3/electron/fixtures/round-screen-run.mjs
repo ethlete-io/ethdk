@@ -41,13 +41,18 @@ const differenceOf = (before, after) => {
   }
   const area = width * half;
 
-  return { changed: (counts[0] + counts[1]) / (width * height), upperChanged: counts[0] / area, lowerChanged: counts[1] / area };
+  return {
+    changed: (counts[0] + counts[1]) / (width * height),
+    upperChanged: counts[0] / area,
+    lowerChanged: counts[1] / area,
+  };
 };
 
 const writeRound = async (variants) => {
   const dir = join(folder, 'pages', 'start', 'layouts-round-1');
   await mkdir(dir, { recursive: true });
-  for (const [index, { id, html, css }] of variants.entries()) {
+  for (const [index, { id, html, css, component }] of variants.entries()) {
+    if (component !== undefined) await writeFile(join(dir, `${id}.component.ts`), component);
     await writeFile(join(dir, `${id}.html`), html);
     await writeFile(join(dir, `${id}.css`), css);
     await writeFile(join(dir, `${id}.json`), JSON.stringify({ name: id, why: id, recommended: index === 0 }));
@@ -72,12 +77,7 @@ app.whenReady().then(async () => {
     const state = await startStateOf(folder, { pageId: 'start' });
     const results = [];
     for (const { id } of spec.variants) {
-      const {
-        frames,
-        findings,
-        shots = [],
-        only = null,
-      } = await renderer.render(state, 1, id, { shotDir });
+      const { frames, findings, shots = [], only = null } = await renderer.render(state, 1, id, { shotDir });
       const variant = state.layoutRounds.find(({ number }) => number === 1)?.variants.find((one) => one.id === id);
       const { component } = variant?.page ?? {};
       if (!component || component.error) {

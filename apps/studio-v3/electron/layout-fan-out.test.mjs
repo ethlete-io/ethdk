@@ -969,6 +969,9 @@ const FINDING = {
   numbers: {},
 };
 
+const NOT_DRAWN = { ...FINDING, kind: 'not-drawn', sectionId: null, element: 'Seite', text: 'boom' };
+const notDrawnWhenBroken = (html) => (html.includes('kaputt') ? [NOT_DRAWN] : []);
+
 test(
   'a repair that breaks a class is rendered and seen again, and its fix is rendered too',
   { timeout: 60_000 },
@@ -1017,6 +1020,7 @@ for (const [what, broken, findingsOf] of [
     },
   ],
   ['Studio cannot draw', '<studio-repeat set="fehlt"><p>Film</p></studio-repeat>', () => []],
+  ['is not drawn', '<p>kaputt</p>', (html) => (html.includes('kaputt') ? [NOT_DRAWN] : [])],
 ]) {
   test(`a repair that ${what} does not replace the version before it`, { timeout: 60_000 }, async () => {
     const first = draftOf('<p>Film</p>');
@@ -1026,6 +1030,48 @@ for (const [what, broken, findingsOf] of [
     assert.ok(turns.length <= 3, 'no open loop');
   });
 }
+
+test(
+  'a first version that is not drawn goes back with its error and no picture, and its repair gets the look',
+  { timeout: 60_000 },
+  async () => {
+    const fixed = draftOf('<p>Film</p>');
+    const { turns, final } = await lookedRoundOf([draftOf('<p>kaputt</p>'), fixed], {
+      findingsOf: notDrawnWhenBroken,
+    });
+
+    assert.match(turns[1], /nicht gezeichnet, sie zeigt nur diesen Fehler: boom/u);
+    assert.doesNotMatch(turns[1], /\.png/u);
+    assert.match(turns[2], /als Gestalter gegen die Richtung/u);
+    assert.equal(final, fixed);
+  },
+);
+
+test('a variant whose only version is not drawn is dropped', { timeout: 60_000 }, async () => {
+  const studio = await studioWith({
+    renderCheck: async (_state, _round, variantId) => ({
+      frames: [],
+      findings: variantId === 'pille' ? [NOT_DRAWN] : [],
+    }),
+  });
+  try {
+    await studio.call('product:watch', studio.request);
+    await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+    const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`, `${id}-3`]);
+    await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
+    await until(() => announcements(studio.events).length === 1, 'the announcement');
+
+    const pille = (await studio.turns()).filter(({ variant }) => variant === 'pille');
+    assert.equal(pille.length, 2, 'drawn and repaired once');
+    assert.deepEqual(
+      lastStart(studio.events).layoutRounds[0].variants.map(({ id }) => id),
+      ['kopfleiste', 'seitenleiste'],
+    );
+    assert.equal(studio.published('pille'), false);
+  } finally {
+    await studio.close();
+  }
+});
 
 test('a variant whose time ends during a look keeps its rendered version', { timeout: 60_000 }, async () => {
   const first = draftOf('<p>Film</p>');

@@ -16,7 +16,8 @@ type RenderedFindingKind =
   | 'broken-image'
   | 'section-error'
   | 'only-mismatch'
-  | 'only-undeclared';
+  | 'only-undeclared'
+  | 'not-drawn';
 
 type RenderedFinding = {
   device: FrameDevice;
@@ -376,6 +377,27 @@ const findingsOfFrame = (
   return [...findings.values()];
 };
 
+const undrawnFindingOf = (device: FrameDevice, text: string | null): RenderedFinding => ({
+  device,
+  kind: 'not-drawn',
+  sectionId: null,
+  element: 'Seite',
+  selector: '',
+  text,
+  numbers: {},
+});
+
+/** The one finding of a variant whose page is not drawn: the error its frame shows, else a frame that is not ready. */
+const notDrawnOf = (frames: readonly { box: HTMLElement | null; device: FrameDevice }[]) => {
+  for (const { box, device } of frames) {
+    const error = box?.querySelector('et-design-component-site > [data-design-error]');
+    if (error) return undrawnFindingOf(device, error.textContent?.replace(/\s+/gu, ' ').trim() || null);
+  }
+  const waiting = frames.find(({ box }) => box?.querySelector('et-design-component-site:not([data-ready])'));
+
+  return waiting ? undrawnFindingOf(waiting.device, null) : null;
+};
+
 type Presence = {
   device: FrameDevice;
   declared: RenderedFinding[];
@@ -530,11 +552,19 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     dataSets: input.state.dataSets,
   });
   const boxOf = (id: string) => win.document.querySelector<HTMLElement>(`[data-frame-box="${CSS.escape(id)}"]`);
+  const notDrawnIn = (frames: CanvasFrame[]) =>
+    notDrawnOf(
+      frames
+        .filter(({ id }) => !isScreenFrame(id))
+        .map(({ id, device }) => ({ box: boxOf(id), device: device ?? 'desktop' })),
+    );
   const render = (input: RoundRenderInput) => {
     bridge.setContent(contentOf(input, framesOf(input, { heights: {} })));
 
     return settled(win)
       .then(() => {
+        // Waiting for such a page again would run into the render timeout, which reports nothing.
+        if (notDrawnIn(framesOf(input, { heights: {} }))) return {};
         const heights = Object.fromEntries(
           [...win.document.querySelectorAll<HTMLElement>('[data-frame-box] [data-frame-id]')].map((site) => [
             site.dataset['frameId'] ?? '',
@@ -580,6 +610,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
           return presence ? [presence] : [];
         });
         const only = onlyOfPresences(presences);
+        const notDrawn = notDrawnIn(frames);
 
         return {
           frames: frames.map(({ id, device, w, h }) => {
@@ -606,16 +637,18 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
               ...(id.endsWith(OPEN_SUFFIX) ? { open: true } : {}),
             };
           }),
-          findings: [
-            ...frames.flatMap(({ id, device }) => {
-              const box = boxOf(id);
+          findings: notDrawn
+            ? [notDrawn]
+            : [
+                ...frames.flatMap(({ id, device }) => {
+                  const box = boxOf(id);
 
-              return box && device === 'phone' && !isScreenFrame(id)
-                ? findingsOfFrame(box, { device, brokenBackgrounds })
-                : [];
-            }),
-            ...presenceFindingsOf(presences),
-          ],
+                  return box && device === 'phone' && !isScreenFrame(id)
+                    ? findingsOfFrame(box, { device, brokenBackgrounds })
+                    : [];
+                }),
+                ...presenceFindingsOf(presences),
+              ],
           ...(only ? { only } : {}),
         };
       });

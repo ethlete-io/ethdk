@@ -188,3 +188,44 @@ test(
     assert.ok(sheet.lowerChanged > sheet.upperChanged, `the sheet rises from the bottom: ${JSON.stringify(sheet)}`);
   },
 );
+
+const UNDRAWN = [
+  {
+    id: 'wirft-beim-start',
+    html: '<main data-section="inhalt"><p>Film</p></main>',
+    css: '',
+    component: `export class Seite {\n  protected readonly boom = (() => {\n    throw new Error('Beim Start kaputt');\n  })();\n}\n`,
+  },
+  {
+    id: 'typescript-kaputt',
+    html: '<main data-section="inhalt"><p>Film</p></main>',
+    css: '',
+    component: `export class Seite {\n  protected readonly zahl = ;\n}\n`,
+  },
+  {
+    id: 'vorlage-kaputt',
+    html: '<main data-section="inhalt"><p>{{ fehlt.name.laenge }}</p></main>',
+    css: '',
+  },
+  {
+    id: 'nie-fertig',
+    html: '<main data-section="inhalt"><p>Film</p></main>',
+    css: '',
+    component: `export class Seite {}\n\nawait new Promise(() => undefined);\n`,
+  },
+];
+
+test(
+  'a page that is not drawn is one finding per variant that carries the error its frame shows',
+  { timeout: 240_000 },
+  async (t) => {
+    const results = await runOf(t, UNDRAWN);
+    console.log(JSON.stringify(results, null, 1));
+
+    for (const { id } of UNDRAWN) assert.deepEqual(kindsOf(results[id]), ['not-drawn'], id);
+    assert.match(results['wirft-beim-start'].findings[0].text, /Beim Start kaputt/u);
+    assert.match(results['typescript-kaputt'].findings[0].text, /\S/u);
+    assert.match(results['vorlage-kaputt'].findings[0].text, /\S/u);
+    assert.equal(results['nie-fertig'].findings[0].text, null);
+  },
+);

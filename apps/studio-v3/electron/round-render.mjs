@@ -51,10 +51,15 @@ const OTHER_DEVICE = { phone: 'desktop', desktop: 'phone' };
 
 /** The repair lines for the findings of a rendered variant, in the shape of the markup findings: device, section, element, measured numbers. */
 export const renderedFindingLinesOf = (findings) =>
-  findings.map(
-    (finding) =>
-      `${DEVICE_TEXT[finding.device] ?? finding.device}, Abschnitt „${finding.sectionId ?? 'Seite'}“, ${finding.element}: ${KIND_TEXT[finding.kind](finding)}${finding.text ? ` – „${finding.text}“` : ''}`,
-  );
+  findings.map((finding) => {
+    if (finding.kind === 'not-drawn') {
+      return finding.text
+        ? `Die Seite wird nicht gezeichnet, sie zeigt nur diesen Fehler: ${finding.text}`
+        : 'Die Seite wird nicht gezeichnet: sie ist auch nach 10 s noch nicht fertig';
+    }
+
+    return `${DEVICE_TEXT[finding.device] ?? finding.device}, Abschnitt „${finding.sectionId ?? 'Seite'}“, ${finding.element}: ${KIND_TEXT[finding.kind](finding)}${finding.text ? ` – „${finding.text}“` : ''}`;
+  });
 
 const withTimeout = (promise, ms, what) => {
   let timer;
