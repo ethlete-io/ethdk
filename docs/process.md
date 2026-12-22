@@ -39,7 +39,7 @@ How Studio v3 is built. A process change edits this page; a new rule deletes an 
 ## Git
 
 - `git commit -- <paths>`; never amend, stash or rewrite history. What was built lives in the commit message, not in a plan file.
-- A push waits for green CI on the last push.
+- A push waits for green CI on the last push. The doc session may cancel a run that hangs only when the cause is known and its fix is committed; it tells Tom which run and why (Tom 22.12.).
 - The doc session merges the prerelease PR at midday and in the evening when the SDK jobs on `next` are green; a red `ci-apps` job does not block it.
 - A consumer fix never waits for a release: with its proof in, the built dist goes into the consumer's `node_modules` and the consumer session is told. A hotfix for a bug live at a consumer is released at once when the SDK jobs are green and it has its bite and shot.
 
