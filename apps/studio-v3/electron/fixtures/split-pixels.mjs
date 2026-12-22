@@ -113,6 +113,10 @@ async function* chunkPixelsOf(t, pages, { shotDir, change }) {
       // Both frames are drawn at scale 1 in the same place: another zoom or offset changes the anti-aliasing.
       const pictures = await box.evaluate(async (element, full) => {
         await document.fonts.ready;
+        // Chromium draws a file that stands on the page twice from one scaled copy, so equal pages differ in a few pixels.
+        [...element.querySelectorAll('img')].forEach((image, index) => {
+          if (!/^(?:data|blob):/u.test(image.src)) image.src = `${image.src}${image.src.includes('?') ? '&' : '?'}image=${index}`;
+        });
         await Promise.all([...element.querySelectorAll('img')].map((image) => image.decode().catch(() => undefined)));
         element.parentElement.setAttribute('data-shot-stage', '');
         element.setAttribute('data-shot', '');
