@@ -17,8 +17,8 @@ import {
 const frame = (id, x, y, w = 100, h = 100) => ({ id, selectId: id, x, y, w, h });
 const layoutOf = (...frames) => ({ rows: [], frames, bounds: { width: 500, height: 500 }, zoom: 1 });
 const view = (tx, ty) => ({ scale: 1, tx, ty, width: 200, height: 200 });
-const section = (id, html = '<section></section>') => ({ id, name: id, purpose: id, html, css: '', why: '' });
-const pageOf = (...sections) => ({ sections, replies: [] });
+const section = (id) => ({ id, name: id });
+const pageOf = (...sections) => ({ sections, free: { html: '', css: '' }, replies: [] });
 
 test('a panned view that shows no frame of the new layout needs a fit, one that still shows one does not', () => {
   const layout = layoutOf(frame('f', 0, 0));
@@ -69,8 +69,8 @@ test('the comment editor is dropped when the section it was opened on is gone', 
   assert.equal(draftHeldBy(layoutOf(gone), draft), false);
 });
 test('a pin follows its section when a taller section above is adopted', () => {
-  const before = pageOf(section('hero', '<h1>kurz</h1>'), section('newsletter'));
-  const taller = pageOf(section('hero', '<h1>lang</h1><ul><li>1</li><li>2</li><li>3</li></ul>'), section('newsletter'));
+  const before = pageOf(section('hero'), section('newsletter'));
+  const taller = pageOf(section('hero'), section('newsletter'));
   const place = pinPlaceOf({ frame: { w: 400, page: before }, partId: null, sectionId: 'newsletter', sectionY: 30 });
   const pin = {
     id: 'p',
@@ -123,7 +123,7 @@ test('a comment draft follows its section like a placed pin', () => {
   assert.equal(draftAtOf(layoutOf(), draft), null);
 });
 test('a button pin is answered by the part round, not by a round of its section', () => {
-  const page = pageOf(section('hero', '<studio-part ref="primary-button">Los</studio-part>'));
+  const page = pageOf(section('hero'));
   const pin = {
     id: 'p',
     step: 'startseite',

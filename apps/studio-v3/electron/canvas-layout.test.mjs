@@ -174,7 +174,7 @@ test('a remembered view scrolled past the only frame of a shorter layout shows n
   assert.equal(viewShowsFrame(current, { scale: 0.77, tx: 72, ty: 72, ...viewport }), true);
 });
 
-const page = JSON.parse(readFileSync(new URL('./fixtures/page.json', import.meta.url), 'utf8'));
+const page = { sections: [{ id: 'header', name: 'Kopf' }], free: { html: '', css: '' }, replies: [] };
 
 test('the start page lays out as a wide desktop frame and a narrow phone frame side by side, the phone one phone screen high', () => {
   const layout = pageLayoutOf({
