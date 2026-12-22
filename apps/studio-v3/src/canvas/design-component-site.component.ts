@@ -20,7 +20,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animationFrames, catchError, defer, map, of, skip, Subject, switchMap, take, tap } from 'rxjs';
-import { injectRenderer } from '@ethlete/core';
+import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
 import { designHostStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
@@ -34,6 +34,7 @@ import {
   SpacingScale,
   StartPage,
 } from '../app/studio-bridge';
+import { showBausteinAlone } from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
@@ -97,6 +98,11 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
       [attr.data-free-root]="freePage() ? '' : null"
       [style]="hostStyle()"
     ></div>
+    @if (aloneMissing()) {
+      <p [attr.data-alone-missing]="frameId()" class="m-0 p-4 text-sm text-et-surface-text-muted">
+        Die Seite zeigt diesen Baustein auf diesem Gerät gerade nicht.
+      </p>
+    }
     @if (sectionError(); as sectionError) {
       <pre
         [attr.data-section-error]="frameId()"
@@ -134,6 +140,8 @@ export class DesignComponentSiteComponent {
   public spacing = input<SpacingScale | null>(null);
   public page = input<StartPage | null>(null);
   public marked = input<string | null>(null);
+  /** The attribute of the Baustein to show alone, out of the page it is placed on. */
+  public alone = input<string | null>(null);
   public parts = input<readonly PartRecord[]>([]);
   public dataSets = input<readonly ProductDataSet[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
@@ -158,12 +166,13 @@ export class DesignComponentSiteComponent {
   protected error = signal<string | null>(null);
   protected ready = signal(false);
   protected freePage = signal(false);
+  protected aloneMissing = signal(false);
   private layoutCount = signal(0);
   public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
   protected sectionError = computed(() => {
     this.layoutCount();
 
-    return this.ready() && !this.error() ? (this.sectionDom.read()?.error ?? null) : null;
+    return this.ready() && !this.error() && !this.alone() ? (this.sectionDom.read()?.error ?? null) : null;
   });
   protected markedRect = computed(() => {
     this.layoutCount();
@@ -176,6 +185,16 @@ export class DesignComponentSiteComponent {
       const file = this.file();
       const refusal = this.templateError();
       untracked(() => this.mounts$.next({ source: this.frames.moduleUrlOf(file), refusal }));
+    });
+    const mutations = signalElementMutations(this.elementRef.nativeElement, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    effect(() => {
+      mutations();
+      this.alone();
+      untracked(() => this.showAlone());
     });
     this.mounts$
       .pipe(
@@ -245,11 +264,18 @@ export class DesignComponentSiteComponent {
     this.error.set(`${baustein ? `${baustein}: ` : ''}${firstLineOf(error)}`);
   }
 
+  private showAlone() {
+    const alone = this.alone();
+    if (!alone || !this.ref) return;
+    this.aloneMissing.set(!showBausteinAlone(this.host().nativeElement, { attribute: alone, renderer: this.renderer }));
+  }
+
   private bausteinFolders() {
     return this.type ? bausteinFoldersIn(this.file(), this.type) : [];
   }
 
   private unmount() {
+    this.aloneMissing.set(false);
     if (!this.ref) return;
     const ref = this.ref;
     this.ref = null;
@@ -334,5 +360,6 @@ export class DesignComponentSiteComponent {
     this.host().nativeElement.replaceChildren(element);
     ref.changeDetectorRef.detectChanges();
     this.appRef.attachView(ref.hostView);
+    this.showAlone();
   }
 }

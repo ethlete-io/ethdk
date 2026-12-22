@@ -12,6 +12,7 @@ const KINDS = [
   { dir: ELEMENTS_DIR, kind: 'element' },
   { dir: COMPONENTS_DIR, kind: 'component' },
 ];
+const DEVICES = ['desktop', 'phone'];
 const BAUSTEIN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const tagOf = (file) => {
@@ -108,41 +109,53 @@ const nameOf = ({ dir, id }) => {
   }
 };
 
-/** The components the split page `html` of page `pageId` places, each with the number of places (multiplied through the Bausteine around them; a repeated one is one place) and the ids of the page sections they sit in. */
+/** The components the split page `html` of page `pageId` places, each with the number of places (multiplied through the Bausteine around them; a repeated one is one place) the ids of the page sections they sit in, and per device the attribute that places it when a place shows there by its nearest `data-only`. */
 export const splitComponentsIn = (folder, pageId, html) => {
   const bausteine = bausteineIn(folder, basename(folder));
   const places = new Map();
-  const walk = (markup, section, open) => {
+  const walk = (markup, section, only, open) => {
     tmplAstVisitAll(
       new (class extends TmplAstRecursiveVisitor {
         visitElement(element) {
           const outer = section;
-          section = element.attributes.find(({ name }) => name === 'data-section')?.value || outer;
+          const outerOnly = only;
+          const valueOf = (attribute) => element.attributes.find(({ name }) => name === attribute)?.value;
+          section = valueOf('data-section') || outer;
+          only = valueOf('data-only') || outerOnly;
           for (const { name } of element.attributes) {
             const baustein = bausteine.find((candidate) => candidate.attribute === name);
             if (!baustein || open.includes(baustein)) continue;
-            places.set(baustein, [...(places.get(baustein) ?? []), section]);
-            walk(readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8'), section, [...open, baustein]);
+            places.set(baustein, [...(places.get(baustein) ?? []), { section, only }]);
+            walk(readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8'), section, only, [...open, baustein]);
           }
           super.visitElement(element);
           section = outer;
+          only = outerOnly;
         }
       })(),
       parseTemplate(markup, 'baustein.html').nodes,
     );
   };
-  walk(html, null, []);
+  walk(html, null, null, []);
 
   return bausteine
     .filter((baustein) => baustein.kind === 'component' && places.has(baustein))
-    .map((baustein) => ({
-      id: baustein.id,
-      name: nameOf(baustein),
-      uses: places.get(baustein).length,
-      pages: [pageId],
-      elements: [...new Set(places.get(baustein).filter(Boolean))],
-      alone: { desktop: null, phone: null },
-    }));
+    .map((baustein) => {
+      const placed = places.get(baustein);
+      const shown = DEVICES.filter((device) => placed.some(({ only }) => !DEVICES.includes(only) || only === device));
+
+      return {
+        id: baustein.id,
+        name: nameOf(baustein),
+        uses: placed.length,
+        pages: [pageId],
+        elements: [...new Set(placed.map(({ section }) => section).filter(Boolean))],
+        alone: Object.fromEntries(
+          DEVICES.map((device) => [device, shown.includes(device) ? baustein.attribute : null]),
+        ),
+        ...(shown.length === 1 ? { only: shown[0] } : {}),
+      };
+    });
 };
 
 const withBausteineHtml = (html, bausteine) => {

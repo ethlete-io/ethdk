@@ -155,6 +155,28 @@ test('a use count multiplies through nested Bausteine, and a repeated place is o
   });
 });
 
+test('a component of a split page shows alone on each device where a place of it shows by its nearest data-only', async (t) => {
+  const { product } = await splitOf(t, {
+    'elements/liste/liste.html':
+      '<div data-only="phone"><p studio-component-karte name="Eins"></p><p studio-component-marke></p></div><p data-only="desktop" studio-component-marke></p><p studio-component-knopf data-only="desktop"></p>',
+    'components/karte/karte.json': '{ "name": "Karte", "tag": "p" }',
+    'components/karte/karte.html': '<i studio-component-punkt></i>',
+    'components/punkt/punkt.html': '<b></b>',
+    'components/marke/marke.html': '<b></b>',
+    'components/knopf/knopf.html': '<b></b>',
+  });
+  const { page } = await startStateOf(product);
+  assert.deepEqual(
+    page.components.map(({ id, alone, only }) => [id, alone.desktop, alone.phone, only]),
+    [
+      ['karte', null, 'studio-component-karte', 'phone'],
+      ['knopf', 'studio-component-knopf', null, 'desktop'],
+      ['marke', 'studio-component-marke', 'studio-component-marke', undefined],
+      ['punkt', null, 'studio-component-punkt', 'phone'],
+    ],
+  );
+});
+
 test('the open part round of a split page keeps its row beside the Bausteine', async (t) => {
   const [{ files, split }] = PRODUCTS;
   const { product } = await splitOf(t, { ...files, ...split });

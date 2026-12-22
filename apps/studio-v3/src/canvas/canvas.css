@@ -75,6 +75,18 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   inset: auto !important;
 }
 
+:where([data-studio-in-flow='absolute']) {
+  width: fit-content;
+}
+
+[data-studio-alone-path] > :not([data-studio-alone-path], [data-studio-alone]) {
+  display: none !important;
+}
+
+[data-design-host][data-studio-alone-path] > * {
+  min-height: 0 !important;
+}
+
 [data-free-root] {
   all: initial;
   display: flex;

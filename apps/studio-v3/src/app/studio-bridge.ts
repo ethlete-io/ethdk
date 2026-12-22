@@ -194,6 +194,8 @@ export type StartPage = {
   composed?: boolean;
   /** Set on a free page stored as Angular Bausteine under `elements/` and `components/`. */
   split?: boolean;
+  /** Set on the page of a frame that shows one component of a split page alone: the attribute that places it. */
+  alone?: string;
   /** On a composed page: the html that shows each element alone per device, by element id; null on a device it is not shown on. */
   elementAlone?: Record<string, Record<'desktop' | 'phone', string | null>>;
   /** The components of a composed or split page's product: how often each is used, on which pages and in which elements. */
@@ -203,7 +205,7 @@ export type StartPage = {
     uses: number;
     pages: string[];
     elements: string[];
-    /** The html that shows the component alone on each device; null on a device no use of it shows on. */
+    /** The html that shows the component alone on each device, on a split page the attribute that places it; null on a device no use of it shows on. */
     alone: Record<'desktop' | 'phone', string | null>;
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';

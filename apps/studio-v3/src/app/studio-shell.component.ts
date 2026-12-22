@@ -1012,9 +1012,10 @@ export class StudioShellComponent {
       const free = page.free;
       const devicePages = Object.fromEntries(
         (['desktop', 'phone'] as const).flatMap((device) => {
-          const html = alone.alone[device];
+          const shown = alone.alone[device];
+          if (shown === null) return [];
 
-          return html === null ? [] : [[device, { ...page, free: { ...free, html } }]];
+          return [[device, page.split ? { ...page, alone: shown } : { ...page, free: { ...free, html: shown } }]];
         }),
       );
       const options = {
