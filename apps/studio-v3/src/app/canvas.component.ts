@@ -496,8 +496,6 @@ export class CanvasComponent {
   public pins = input<readonly FramePin[]>([]);
   public expanded = model<ReadonlySet<number>>(new Set());
   public parts = input<readonly PartRecord[]>([]);
-  public images = input<Readonly<Record<string, string>>>({});
-  public assetUrls = input<Readonly<Record<string, string>>>({});
   public designImageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
   public busy = input(false);
@@ -833,8 +831,6 @@ export class CanvasComponent {
           frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
           selectedId: this.selection()?.id ?? null,
           parts: this.parts(),
-          images: this.images(),
-          assetUrls: this.assetUrls(),
           designImageUrls: this.designImageUrls(),
           dataSets: this.dataSets(),
         },

@@ -45,8 +45,6 @@ const EMPTY: CanvasContent = {
   frames: [],
   selectedId: null,
   parts: [],
-  images: {},
-  assetUrls: {},
   designImageUrls: {},
   dataSets: [],
 };

@@ -530,8 +530,6 @@ const CONTENT = {
   frames: [FRAME],
   selectedId: null,
   parts: [PART],
-  images: { 'a.png': `data:image/png;base64,${'A'.repeat(2000)}` },
-  assetUrls: {},
   designImageUrls: { poster: '/@fs/project/.ethlete/design/product/assets/images/poster.png?v=1' },
   dataSets: [DATA_SET],
 };
@@ -590,7 +588,7 @@ test('a shell command of another kind, query kind or payload shape is dropped', 
     { kind: 'content', revision: 0, content: { ...CONTENT, parts: [{ ...PART, usedBy: [{ sectionId: 1 }] }] } },
     { kind: 'content', revision: 0, content: { ...CONTENT, dataSets: [{ ...DATA_SET, rows: [{ a: 1 }] }] } },
     { kind: 'view', revision: 0, view: { tx: 1, ty: 2, scale: 1, scrolls: { f: '1' } } },
-    { kind: 'content', revision: 0, content: { ...CONTENT, images: undefined } },
+    { kind: 'content', revision: 0, content: { ...CONTENT, designImageUrls: undefined } },
     null,
     'view',
   ]) {

@@ -55,8 +55,6 @@ export type RoundRenderInput = {
     | 'icons'
     | 'iconSvgs'
     | 'parts'
-    | 'imageUrls'
-    | 'assetUrls'
     | 'designImageUrls'
   > & { adopted: AdoptedDirection; dataSets: CanvasContent['dataSets'] };
   round: number;
@@ -528,8 +526,6 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     frames,
     selectedId: null,
     parts: input.state.parts,
-    images: input.state.imageUrls,
-    assetUrls: input.state.assetUrls ?? {},
     designImageUrls: input.state.designImageUrls ?? {},
     dataSets: input.state.dataSets,
   });
