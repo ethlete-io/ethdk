@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './composed-page.mjs';
+import { filledTemplateOf } from './baustein-inputs.mjs';
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { pageFilesOf } from './page.mjs';
@@ -166,7 +167,9 @@ const withBausteineHtml = (html, bausteine) => {
     for (const baustein of bausteine) {
       if (!element.hasAttribute(baustein.attribute) || open.includes(baustein)) continue;
       const own = element.children.length;
-      element.insertAdjacentHTML('beforeend', readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8'));
+      const markup = readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8');
+      const given = [...element.attributes].map(({ name, value }) => [name, value]);
+      element.insertAdjacentHTML('beforeend', filledTemplateOf(markup, given));
       for (const child of [...element.children].slice(own)) fill(child, [...open, baustein]);
     }
   };

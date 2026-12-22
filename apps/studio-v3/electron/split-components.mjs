@@ -37,6 +37,7 @@ const FREE_NAMES = {
   title: 'titel',
   type: 'sorte',
 };
+const VOID_TAGS = new Set('area base br col embed hr img input link meta source track wbr'.split(' '));
 const TAG_NAMES = {
   h1: 'titel',
   h2: 'titel',
@@ -46,6 +47,10 @@ const TAG_NAMES = {
   h6: 'titel',
   strong: 'titel',
   img: 'bild',
+};
+const STUDIO_INPUTS = {
+  'studio-media': { asset: 'bild', label: 'alternativtext' },
+  'studio-icon': { name: 'symbol' },
 };
 const ATTRIBUTE_NAMES = { src: 'bild', href: 'ziel', alt: 'alternativtext', class: 'art', title: 'hinweis' };
 
@@ -163,7 +168,7 @@ const treeOf = (html) => {
         classes: classesOf(node.attributes.find(({ name }) => name === 'class')?.value),
         isHost: isSdkHost(node),
         isSection: node.attributes.some(({ name }) => name === 'data-section'),
-        isVoid: !node.endSourceSpan,
+        isVoid: !node.endSourceSpan || VOID_TAGS.has(node.name),
         at: node.startSourceSpan.start.offset + 1 + node.name.replace(/^:\w+:/u, '').length,
       };
       element.children = childrenOf(node.children, element, repeated || node.name === 'studio-repeat');
@@ -194,6 +199,8 @@ const isInside = (node, outer) => {
 
   return false;
 };
+/** `splitSectionsOf` leaves a section inside a `studio-*` element as markup, so no component can stand there. */
+const isInStudio = ({ parent }) => Boolean(parent && (parent.tag?.startsWith('studio-') || isInStudio(parent)));
 const keyOf = (node) => {
   if (node.classes[0]) return `${node.tag}.${node.classes[0]}`;
   let up = node.parent;
@@ -420,6 +427,10 @@ const mergerOf = (count, prefix, isRow = false) => {
         !(isStudio && name === 'field')
       )
         return ` ${given[0].source}`;
+      const studioInput = STUDIO_INPUTS[first.tag]?.[name];
+      if (studioInput && values.every((value) => value && isStatic(value))) {
+        return ` [${name}]="${slotOf(spread(at, values), studioInput, 'studio').read}"`;
+      }
       if (isStudio || name.startsWith('#') || first.isHost) throw new Refused(`${first.tag} ${name}`);
       const bound = values.some((value) => value && !isStatic(value));
       if (bound && values.some((value) => isStatic(value) || !value))
@@ -501,7 +512,7 @@ const mergerOf = (count, prefix, isRow = false) => {
 };
 
 /** The places that are built alike, as groups of two or more (a row of a repeat counts as more than one). */
-const groupsOf = (tree, same) => {
+const groupsOf = (tree, same, refused) => {
   const joined = new Map(same.map(([from, to]) => [to, from]));
   const byKey = new Map();
   walk(tree, (node) => {
@@ -518,6 +529,12 @@ const groupsOf = (tree, same) => {
       if (!hasPicture) return;
     }
     const key = joined.get(keyOf(node)) ?? keyOf(node);
+    if (isInStudio(node)) {
+      const reason = 'a place inside a studio element';
+      if (!refused.some((one) => one.key === key && one.reason === reason)) refused.push({ key, reason });
+
+      return;
+    }
     const clusters = byKey.get(key) ?? byKey.set(key, []).get(key);
     const cluster = clusters.find(([seed]) => seed.tag === node.tag && !isInside(node, seed) && isAlike(seed, node));
     if (cluster) cluster.push(node);
@@ -634,7 +651,7 @@ export function splitComponentsOf({ html, css }, { agent = {}, taken = [], ...op
   const lead = /^[a-z0-9]+-/u.exec(firsts[0] ?? '')?.[0] ?? '';
   const shared = lead && firsts.filter((name) => name.startsWith(lead)).length > firsts.length * 0.8 ? lead : '';
   const depth = ({ places }) => Math.max(...places.map(depthOf));
-  for (const group of groupsOf(tree, same).sort((a, b) => depth(b) - depth(a))) {
+  for (const group of groupsOf(tree, same, refused).sort((a, b) => depth(b) - depth(a))) {
     const { key, places } = group;
     const [first] = /[\w-]+(?=>[^>]*$)|[\w-]+$/u.exec(key.replace(/^.*\./u, '')) ?? ['teil'];
     const own = places[0].classes[0] ?? first;

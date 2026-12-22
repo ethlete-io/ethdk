@@ -1,0 +1,122 @@
+import {
+  ASTWithSource,
+  Call,
+  ImplicitReceiver,
+  LiteralArray,
+  LiteralMap,
+  LiteralPrimitive,
+  parseTemplate,
+  PropertyRead,
+  TmplAstBoundText,
+  TmplAstElement,
+  TmplAstForLoopBlock,
+  TmplAstIfBlock,
+} from '@angular/compiler';
+
+const FILE = 'baustein.html';
+const escaped = (text) =>
+  String(text).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('{', '&#123;');
+const nodesOf = (html) => {
+  const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
+
+  return errors?.length ? null : nodes;
+};
+
+/** What an expression is with the values in `scope`: `{ value }`, or null where it reads anything else. */
+const valueOf = (ast, scope) => {
+  if (ast instanceof ASTWithSource) return valueOf(ast.ast, scope);
+  if (ast instanceof LiteralPrimitive) return { value: ast.value };
+  if (ast instanceof LiteralArray) {
+    const items = ast.expressions.map((one) => valueOf(one, scope));
+
+    return items.every(Boolean) ? { value: items.map(({ value }) => value) } : null;
+  }
+  if (ast instanceof LiteralMap) {
+    const items = ast.values.map((one) => valueOf(one, scope));
+
+    return items.every(Boolean)
+      ? { value: Object.fromEntries(items.map(({ value }, index) => [ast.keys[index].key, value])) }
+      : null;
+  }
+  if (ast instanceof Call && !ast.args.length && ast.receiver instanceof PropertyRead) {
+    const { name, receiver } = ast.receiver;
+
+    return receiver instanceof ImplicitReceiver ? (scope.get(`${name.toLowerCase()}()`) ?? null) : null;
+  }
+  if (!(ast instanceof PropertyRead)) return null;
+  if (ast.receiver instanceof ImplicitReceiver) return scope.get(ast.name) ?? null;
+  const from = valueOf(ast.receiver, scope);
+
+  return from ? { value: from.value?.[ast.name] } : null;
+};
+
+const filled = (html, nodes, scope, from, to) => {
+  let out = '';
+  let at = from;
+  const put = (start, end, text) => {
+    out += html.slice(at, start) + text;
+    at = end;
+  };
+  const inside = (list, inner = scope) =>
+    list.length ? filled(html, list, inner, list[0].sourceSpan.start.offset, list.at(-1).sourceSpan.end.offset) : '';
+  for (const node of nodes) {
+    const { start, end } = node.sourceSpan;
+    if (node instanceof TmplAstElement) {
+      for (const input of node.inputs) {
+        const { start: first, end: last } = input.sourceSpan;
+        const [, name] = /^\[([\w-]+)\]/u.exec(html.slice(first.offset, last.offset)) ?? [];
+        const found = name && valueOf(input.value, scope);
+        if (!found) continue;
+        const { value } = found;
+        const isText = typeof value === 'string';
+        const text = isText ? `${name}="${escaped(value)}"` : `[${name}]="${escaped(JSON.stringify(value ?? null))}"`;
+        put(first.offset, last.offset, text);
+      }
+      if (node.children.length) {
+        const [first] = node.children;
+        put(first.sourceSpan.start.offset, node.children.at(-1).sourceSpan.end.offset, inside(node.children));
+      }
+    } else if (node instanceof TmplAstBoundText) {
+      const { strings, expressions } = node.value.ast;
+      const values = expressions.map((one) => valueOf(one, scope));
+      if (values.every(Boolean))
+        put(
+          start.offset,
+          end.offset,
+          strings.map((text, index) => escaped(text + (values[index]?.value ?? ''))).join(''),
+        );
+    } else if (node instanceof TmplAstForLoopBlock) {
+      const rows = valueOf(node.expression, scope)?.value;
+      if (Array.isArray(rows))
+        put(
+          start.offset,
+          end.offset,
+          rows.map((value) => inside(node.children, new Map([...scope, [node.item.name, { value }]]))).join(''),
+        );
+    } else if (node instanceof TmplAstIfBlock) {
+      const tests = node.branches.map(({ expression }) => (expression ? valueOf(expression, scope) : { value: true }));
+      if (tests.every(Boolean))
+        put(start.offset, end.offset, inside(node.branches[tests.findIndex(({ value }) => value)]?.children ?? []));
+    }
+  }
+
+  return out + html.slice(at, to);
+};
+
+/** The markup of a Baustein with the inputs its place gives (`[name, value]` of the tag's attributes) written in: texts, attributes, `@if` and `@for` over them. What reads anything else stays as written. */
+export function filledTemplateOf(html, attributes) {
+  const nodes = nodesOf(html);
+  if (!nodes) return html;
+  const scope = new Map();
+  for (const [name, value] of attributes) {
+    const [, bound] = /^\[([\w-]+)\]$/u.exec(name) ?? [];
+    if (!bound) scope.set(`${name.toLowerCase()}()`, { value });
+    else {
+      const [element] = nodesOf(`<i [x]="${value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></i>`) ?? [];
+      const found = element?.inputs?.[0] && valueOf(element.inputs[0].value, new Map());
+      if (found) scope.set(`${bound.toLowerCase()}()`, found);
+    }
+  }
+
+  return filled(html, nodes, scope, 0, html.length);
+}

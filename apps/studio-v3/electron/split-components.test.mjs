@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { joinedCssOf, splitComponentsOf } from './split-components.mjs';
+import { expandStudioMedia } from './studio-media-markup.mjs';
 
 const pageOf = (body) => `<section data-section="list" data-name="List">${body}</section>`;
 const cell = (title, extra = '') => `<li class="cell"><h3>${title}</h3><p>Text ${title}</p>${extra}</li>`;
@@ -93,4 +94,35 @@ test('a self-closing tag inside a component is closed again', () => {
     split.components[0].html,
     /<svg viewBox="0 0 4 4"><circle r="2"><\/circle><path d="M0 0"><\/path><\/svg>$/u,
   );
+});
+
+test('an image, its label and an icon that differ are inputs, a place in a repeat stays as it is', () => {
+  const media = (source, label) =>
+    `<studio-media kind="image" ${source} purpose="Cover" aspect="2:3" label="${label}"></studio-media>`;
+  const tile = (source, icon) =>
+    `<li class="tile">${media(source, `Bild ${icon}`)}<b>${icon}</b><studio-icon name="${icon}"></studio-icon></li>`;
+  const split = splitComponentsOf({
+    html: pageOf(
+      `${tile('asset="one"', 'play')}${tile('asset="two"', 'star')}<studio-repeat set="films">${tile('field="cover"', 'star')}</studio-repeat>`,
+    ),
+    css: '',
+  });
+  assert.deepEqual(split.refused, [{ key: 'li.tile', reason: 'a place inside a studio element' }]);
+  assert.deepEqual(summaryOf(split), [['tile', 2, ['bild', 'alternativtext', 'text', 'symbol']]]);
+  const [{ html }] = split.components;
+  assert.match(
+    html,
+    /<studio-media kind="image" \[asset\]="bild\(\)" purpose="Cover" aspect="2:3" \[label\]="alternativtext\(\)">/u,
+  );
+  assert.match(html, /<studio-icon \[name\]="\w+\(\)">/u);
+  assert.match(split.elements[0].html, /studio-component-tile bild="two"/u);
+  const { html: expanded, media: found } = expandStudioMedia(html, 'tile.html');
+  assert.equal(found, true);
+  assert.match(expanded, /@if \(\(bild\(\)\) \| studioMedia/u);
+  assert.match(expanded, /\[alt\]="\(alternativtext\(\)\) \?\? ''"/u);
+});
+
+test('a void tag written with a slash gets no end tag inside a component', () => {
+  const split = splitComponentsOf({ html: pageOf(`${cell('One', '<br />')}${cell('Two', '<br />')}`), css: '' });
+  assert.match(split.components[0].html, /<br>$/u);
 });

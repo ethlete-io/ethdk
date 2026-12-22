@@ -187,3 +187,22 @@ test('the open part round of a split page keeps its row beside the Bausteine', a
     ['part:kaufen'],
   );
 });
+
+test('an image a Baustein takes as input, also in rows, is found with its label', async (t) => {
+  const media =
+    '<studio-media kind="image" [asset]="ASSET" purpose="Cover" aspect="2:3" [label]="titel()"></studio-media>';
+  const { product } = await splitOf(t, {
+    'components/karte/karte.html': `${media.replace('ASSET', 'bild()')}@for (eintrag of eintraege(); track $index) {${media.replace('ASSET', 'eintrag.bild')}}`,
+    'elements/liste/liste.html': `<ul><li studio-component-karte titel="Eins" bild="cover-eins" [eintraege]="[{ bild: 'cover-zwei' }, { bild: 'cover-drei' }]"></li></ul>`,
+  });
+  const { images } = await startStateOf(product);
+  const own = images.filter(({ id }) => /^cover-(?:eins|zwei|drei)$/u.test(id));
+  assert.deepEqual(
+    own.map(({ id, label }) => [id, label]),
+    [
+      ['cover-eins', 'Eins'],
+      ['cover-zwei', 'Eins'],
+      ['cover-drei', 'Eins'],
+    ],
+  );
+});

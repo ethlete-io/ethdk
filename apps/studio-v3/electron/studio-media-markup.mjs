@@ -13,6 +13,10 @@ const MEDIA = /<studio-(?:media|repeat)\b/iu;
 
 /** @param {Element} element @param {string} name */
 const read = (element, name) => element.attributes.find((attribute) => attribute.name === name)?.value.trim() ?? '';
+/** The expression of a bound attribute (`[asset]="bild()"`), empty when it is not bound. */
+/** @param {Element} element @param {string} name @returns {string} */
+const boundOf = (element, name) =>
+  /** @type {any} */ (element.inputs.find((input) => input.name === name)?.value)?.source?.trim() ?? '';
 /** @param {string} value */
 const escaped = (value) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 /** @param {string} value */
@@ -38,20 +42,27 @@ const pictureOf = (element, inRepeat, rowHooks) => {
   const asset = read(element, 'asset');
   const field = read(element, 'field');
   const label = read(element, 'label');
+  const boundAsset = boundOf(element, 'asset');
+  const boundLabel = boundOf(element, 'label');
   const purpose = read(element, 'purpose');
   const aspect = read(element, 'aspect');
   const ratio = aspectRatioOf(aspect);
   const fit = read(element, 'fit') || 'cover';
   if (!purpose || !ratio || !['contain', 'cover'].includes(fit)) return null;
+  if (boundAsset && (asset || field)) return null;
   if (field && (!inRepeat || asset || !FIELD.test(field))) return null;
-  if (!field && !isAssetId(asset)) return null;
-  const ref = field ? `studioRow.${field}?.trim()` : literalOf(asset);
-  const title = [label, `${purpose} ${aspect}`].filter(Boolean).join(' · ');
-  const lookup = `${ref} | studioMedia: { label: ${literalOf(label)}, aspect: ${literalOf(aspect)} }`;
+  if (!field && !boundAsset && !isAssetId(asset)) return null;
+  const ref = boundAsset ? `(${boundAsset})` : field ? `studioRow.${field}?.trim()` : literalOf(asset);
+  const about = `${purpose} ${aspect}`;
+  const texts = boundLabel
+    ? attr('[alt]', `(${boundLabel}) ?? ''`) +
+      attr('[title]', `((${boundLabel}) ? (${boundLabel}) + ' · ' : '') + ${literalOf(about)}`)
+    : ` alt="${escaped(label)}" title="${escaped([label, about].filter(Boolean).join(' · '))}"`;
+  const lookup = `${ref} | studioMedia: { label: ${boundLabel ? `(${boundLabel}) ?? ''` : literalOf(label)}, aspect: ${literalOf(aspect)} }`;
 
   return (
     `@if (${lookup}; as studioImage) {` +
-    `<img${classAndDeviceOf(element)}${rowHooks} alt="${escaped(label)}" title="${escaped(title)}"` +
+    `<img${classAndDeviceOf(element)}${rowHooks}${texts}` +
     ` style="aspect-ratio: ${ratio}; object-fit: ${fit}"${attr('[attr.data-image]', `${ref} || null`)}` +
     ' [src]="studioImage.url" [attr.data-image-state]="studioImage.state" /> }'
   );
