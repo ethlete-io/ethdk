@@ -214,7 +214,14 @@ const freeDesignComponentOf = async (dir, id, html, names, root, { split = false
   if (read.error) {
     const missing = (read.missingSets ?? []).map((set) => ` Der Datensatz "${set}" fehlt (data/${set}.json).`).join('');
 
-    return brokenComponentOf(join(dir, files.source), `Studio kann diese Seite nicht aufbauen.${missing}`, read.error);
+    const broken = brokenComponentOf(
+      join(dir, files.source),
+      `Studio kann diese Seite nicht aufbauen.${missing}`,
+      read.error,
+    );
+
+    // A further page is split by its own data loops, so a pick of it fails where a start page pick still works.
+    return missing ? { ...broken, blocksFurtherPick: true } : broken;
   }
 
   return {

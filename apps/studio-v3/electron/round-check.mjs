@@ -75,7 +75,8 @@ export const roundFindingsOf = ({ state }) => {
             file: `${dir}/${variant.id}.html`,
             variant,
             lines: component.refusals,
-            blocksPick: component.blocksPick === true,
+            blocksPick:
+              component.blocksPick === true || (pageId !== START_PAGE_ID && component.blocksFurtherPick === true),
           });
         }
       }

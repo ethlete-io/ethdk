@@ -244,12 +244,45 @@ const sectionAlternativeOf = async (t, fault) => {
   };
 };
 
+const furtherVariantOf = async (t, fault) => {
+  const folder = emptyProduct(t);
+  const [{ files, split }] = PRODUCTS;
+  const variant = (id, html, recommended) => ({
+    [`pages/angebot/layouts-round-1/${id}.json`]: JSON.stringify({
+      name: id,
+      why: 'Weil.',
+      recommended,
+      page: { name: 'Angebot' },
+    }),
+    [`pages/angebot/layouts-round-1/${id}.html`]: `<section data-section="preise" data-name="Preise">${html}</section>`,
+    [`pages/angebot/layouts-round-1/${id}.css`]: '.neu { display: block; }',
+  });
+  await writeSplitPage(folder, {
+    ...files,
+    ...split,
+    ...variant('a', `<h1>Neu</h1>${fault}`, true),
+    ...variant('b', '<h1>Anders</h1>', false),
+  });
+
+  return {
+    state: await startStateOf(folder, { pageId: 'angebot' }),
+    pick: () => pickErrorOf(folder, { round: 1, id: 'a', pageId: 'angebot' }),
+  };
+};
+
 test('the fault line offers the pick exactly for the faults a variant can be picked with', async (t) => {
   const cases = [
     ['start variant, unknown element', startVariantOf, '<et-buton>Los</et-buton>', true],
     ['start variant, unknown icon', startVariantOf, '<studio-icon name="gibtsnicht"></studio-icon>', true],
     ['start variant, missing data set', startVariantOf, '@for (x of gibts(); track x) {<p>{{ x }}</p>}', true],
     ['start variant, broken template', startVariantOf, '<div>', false],
+    ['further page variant, unknown element', furtherVariantOf, '<et-buton>Los</et-buton>', true],
+    [
+      'further page variant, missing data set',
+      furtherVariantOf,
+      '@for (x of gibts(); track x) {<p>{{ x }}</p>}',
+      false,
+    ],
     ['section alternative, unknown element', sectionAlternativeOf, '<et-buton>Los</et-buton>', false],
     ['section alternative, unknown name', sectionAlternativeOf, '<p>{{ fehlt }}</p>', false],
     ['section alternative, unknown icon', sectionAlternativeOf, '<studio-icon name="gibtsnicht"></studio-icon>', true],
