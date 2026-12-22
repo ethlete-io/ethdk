@@ -78,7 +78,7 @@ const keysOf = (kind) => {
   return [...named, ...vars.map((name) => `"${name}": eine Länge`), '"icon": "none" oder ein Icon-Name'].join('; ');
 };
 
-export function appearanceOf(kind, value, where = 'appearance') {
+export function appearanceOf(kind, value, where = 'appearance', icons = null) {
   if (!Object.hasOwn(SDK_PARTS, kind))
     throw new Error(`Teil-Art "${kind}" gibt es nicht, erlaubt sind ${Object.keys(SDK_PARTS).join(', ')}`);
   if (!value || typeof value !== 'object')
@@ -109,6 +109,11 @@ export function appearanceOf(kind, value, where = 'appearance') {
     } else if (key === 'icon') {
       if (typeof setting !== 'string' || (setting !== 'none' && !ICON_NAME.test(setting))) {
         throw new Error(`${where}: "icon" ist "none" oder ein Icon-Name aus foundations/icons/icons.json`);
+      }
+      if (icons && setting !== 'none' && !icons.includes(setting)) {
+        throw new Error(
+          `${where}: "icon" "${setting}" gibt es im Iconset nicht, erlaubt sind none, ${[...icons].sort().join(', ')}`,
+        );
       }
       appearance[key] = setting;
     } else if (!Object.hasOwn(allowed, key)) {
@@ -185,8 +190,8 @@ export const partRoundNumberOf = (file) => {
 
 export const partRoundFileOf = (partId, number) => `parts/${partId}/round-${number}.json`;
 
-/** Parses one round of a part's alternatives (2 to 4, one recommended); `record` is the part's record. */
-export function partRoundOf(text, { partId, number, record }) {
+/** Parses one round of a part's alternatives (2 to 4, one recommended); `record` is the part's record, `icons` the icon names the product draws (null: none adopted, any name passes). */
+export function partRoundOf(text, { partId, number, record, icons = null }) {
   if (!record) throw new Error(`Teil "${partId}" gibt es nicht`);
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.alternatives) || data.alternatives.length < 2 || data.alternatives.length > 4) {
@@ -204,7 +209,7 @@ export function partRoundOf(text, { partId, number, record }) {
       name: alternative.name.trim(),
       why: alternative.why.trim(),
       recommended: alternative.recommended === true,
-      appearance: appearanceOf(record.kind, alternative.appearance, `${where} ("${alternative.id}")`),
+      appearance: appearanceOf(record.kind, alternative.appearance, `${where} ("${alternative.id}")`, icons),
     };
   });
   if (new Set(alternatives.map((alternative) => alternative.id)).size !== alternatives.length) {

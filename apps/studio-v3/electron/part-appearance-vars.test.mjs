@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { partStyleOf } from '../src/app/free-section.ts';
 import { writeSplitPartsPage } from './fixtures/split-parts-page.mjs';
+import { adoptedIconsJsonOf, ICONS_DIR, iconFilesOf } from './icons.mjs';
 import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -116,4 +117,27 @@ test('adopting the framed alternative stores radius, border and icon on the reco
     JSON.parse(readFileSync(join(folder, 'parts.json'), 'utf8')).parts['primary-button'].appearance,
     FRAMED,
   );
+});
+
+test('a part round with an icon the product does not draw is refused with the names it has', async () => {
+  const folder = splitProduct('iconset');
+  mkdirSync(join(folder, 'assets', 'icons'), { recursive: true });
+  for (const { from, to } of iconFilesOf('lucide')) {
+    copyFileSync(new URL(from, ICONS_DIR), join(folder, 'assets', 'icons', to));
+  }
+  mkdirSync(join(folder, 'foundations', 'icons'), { recursive: true });
+  const adopted = adoptedIconsJsonOf({ number: 1, cardIcons: ['heart', 'bag', 'clock'] }, { id: 'a', set: 'lucide' });
+  writeFileSync(join(folder, 'foundations', 'icons', 'icons.json'), JSON.stringify(adopted));
+  mkdirSync(join(folder, 'parts', 'primary-button'), { recursive: true });
+  const round = join(folder, 'parts', 'primary-button', 'round-1.json');
+
+  writeFileSync(round, roundText({ ...FRAMED, icon: 'rakete' }));
+  const refused = await startStateOf(folder);
+  assert.deepEqual(refused.partRounds, []);
+  assert.match(refused.errors.join('\n'), /"icon" "rakete" gibt es im Iconset nicht, erlaubt sind none, .*arrow/u);
+
+  writeFileSync(join(folder, 'assets', 'icons', 'rakete.svg'), readFileSync(new URL('lucide/menu.svg', ICONS_DIR)));
+  const drawn = await startStateOf(folder);
+  assert.deepEqual(drawn.errors, []);
+  assert.equal(drawn.partRounds[0].alternatives[1].appearance.icon, 'rakete');
 });

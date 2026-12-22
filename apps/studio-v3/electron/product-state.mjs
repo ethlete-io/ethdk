@@ -689,6 +689,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   errors.push(...missingPartErrorsOf(refs, storedParts));
   errors.push(...new Set(readPages.flatMap((candidate) => pageRoleErrorsOf(candidate.page, storedParts))));
   const partRounds = [];
+  const iconSvgs = await iconSvgsOf(folder, iconRounds, icons, errors);
+  const drawnIcons = icons ? Object.keys(iconSvgs[icons.svgKey]) : null;
   for (const record of parts) {
     const settledNumber = storedParts?.settledAt[record.id] ?? 0;
     if (settledNumber > 0) settled.push({ kind: 'part', targetId: record.id, number: settledNumber });
@@ -698,7 +700,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const round = await parsed(
         join(folder, partRoundsFolderOf(record.id), file),
         partRoundFileOf(record.id, number),
-        (text) => partRoundOf(text, { partId: record.id, number, record }),
+        (text) => partRoundOf(text, { partId: record.id, number, record, icons: drawnIcons }),
       );
       if (round) partRounds.push(round);
     }
@@ -774,7 +776,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     typography,
     spacing,
     icons,
-    iconSvgs: await iconSvgsOf(folder, iconRounds, icons, errors),
+    iconSvgs,
     logo,
     logoSvgs,
     page,
