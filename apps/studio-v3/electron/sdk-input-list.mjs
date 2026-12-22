@@ -1,0 +1,218 @@
+import { readFile, readdir } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import {
+  classOfIdentifier,
+  compilerOptionsOf,
+  decoratorArgOf,
+  propertyOf,
+  stringLiteralsOf,
+} from './sdk-part-inputs.mjs';
+
+export const SDK_INPUT_LIST_FILE = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url));
+
+const SOURCE = fileURLToPath(new URL('../../../libs/components/src', import.meta.url));
+const LIB = join(SOURCE, 'lib');
+/** A variable named by more folders than this is a shared token, listed once. */
+const SHARED_FROM = 3;
+
+const groupOf = (file) => relative(LIB, dirname(file)).replace(/\/headless(?=\/|$)/u, '');
+
+const firstSentenceOf = (text) => {
+  const flat = text.replace(/\s+/gu, ' ').trim();
+
+  return flat.match(/^.*?(?<!\be\.g|\bi\.e)\.(?=\s|$)/u)?.[0] ?? flat;
+};
+
+const docOf = (checker, symbol) =>
+  firstSentenceOf(ts.displayPartsToString(symbol.getDocumentationComment(checker))) || undefined;
+
+const isInternal = (checker, symbol) => symbol.getJsDocTags(checker).some((tag) => tag.name === 'internal');
+
+/** `{ default }` for a literal default; a computed one (an injected config, `new Date()`) is left out. */
+const defaultOf = (checker, expression) => {
+  if (expression.kind === ts.SyntaxKind.NullKeyword) return { default: null };
+  const type = checker.getTypeAtLocation(expression);
+  if (type.isStringLiteral() || type.isNumberLiteral()) return { default: type.value };
+  if (type.flags & ts.TypeFlags.BooleanLiteral) return { default: type.intrinsicName === 'true' };
+  const text = expression.getText();
+
+  return text === '[]' || text === '{}' ? { default: text } : {};
+};
+
+const valuesOf = (type) => stringLiteralsOf(type).filter(Boolean);
+
+const typeTextOf = (checker, type) => checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation);
+
+/** `{ fields }` of an SDK `…Config` object an input takes, such as the buttons of `etScrollableButtons`. */
+const configFieldsOf = (checker, type) => {
+  const config = (type.isUnion() ? type.types : [type]).find(
+    (member) =>
+      /Config$/u.test((member.aliasSymbol ?? member.symbol)?.name ?? '') &&
+      (member.aliasSymbol ?? member.symbol).declarations?.[0].getSourceFile().fileName.startsWith(`${LIB}/`),
+  );
+  if (!config) return {};
+  const fields = Object.fromEntries(
+    config.getProperties().map((symbol) => {
+      const declaration = symbol.valueDeclaration ?? symbol.declarations[0];
+      const field = checker.getTypeOfSymbolAtLocation(symbol, declaration);
+      const values = valuesOf(field);
+      const fallback = symbol.getJsDocTags(checker).find((tag) => tag.name === 'default');
+
+      return [
+        symbol.name,
+        {
+          type: typeTextOf(checker, field),
+          ...(values.length ? { values } : {}),
+          ...(fallback ? { default: ts.displayPartsToString(fallback.text).replace(/^'(.*)'$/u, '$1') } : {}),
+          ...(/Responsive|BreakpointInput|BreakpointMap/u.test(declaration.getText()) ? { perScreenSize: true } : {}),
+          doc: docOf(checker, symbol),
+        },
+      ];
+    }),
+  );
+
+  return Object.keys(fields).length ? { fields } : {};
+};
+
+/** The input or model a class member declares, or `null` for every other member. */
+const signalOf = (checker, symbol) => {
+  const member = symbol.valueDeclaration;
+  if (!member || !ts.isPropertyDeclaration(member)) return null;
+  if (ts.getCombinedModifierFlags(member) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) return null;
+  const type = checker.getTypeOfSymbolAtLocation(symbol, member);
+  if (!type.getProperties().some((property) => property.name.includes('INPUT_SIGNAL_BRAND_WRITE_TYPE'))) return null;
+  if (isInternal(checker, symbol)) return null;
+
+  const read = type.getCallSignatures()[0].getReturnType();
+  const call = member.initializer && ts.isCallExpression(member.initializer) ? member.initializer : null;
+  const required = call?.expression.getText() === 'input.required' || call?.expression.getText() === 'model.required';
+  const [first, second] = call?.arguments ?? [];
+  const options = required ? first : second;
+  const alias = options && ts.isObjectLiteralExpression(options) ? propertyOf(options, 'alias') : undefined;
+  const values = valuesOf(read);
+
+  return {
+    name: alias?.text ?? symbol.name,
+    input: {
+      type: typeTextOf(checker, read),
+      ...(values.length ? { values } : {}),
+      ...(required ? { required } : first ? defaultOf(checker, first) : {}),
+      ...(/BreakpointTransform|BreakpointInput/u.test(member.getText()) ? { perScreenSize: true } : {}),
+      doc: docOf(checker, symbol),
+      ...configFieldsOf(checker, read),
+    },
+  };
+};
+
+const ownInputsOf = (checker, declaration) =>
+  checker
+    .getTypeAtLocation(declaration)
+    .getProperties()
+    .map((symbol) => signalOf(checker, symbol))
+    .filter(Boolean);
+
+/** A setter or field input of a directive outside the SDK, such as `RouterLink`, which has only its type and doc. */
+const decoratorInputOf = (checker, declaration, name) => {
+  const symbol = checker.getTypeAtLocation(declaration).getProperty(name);
+  if (!symbol) return null;
+  const type = checker.getTypeOfSymbolAtLocation(symbol, declaration);
+
+  return { type: typeTextOf(checker, type), doc: docOf(checker, symbol) };
+};
+
+const inputsOf = (checker, declaration) => {
+  const inputs = Object.fromEntries(ownInputsOf(checker, declaration).map(({ name, input }) => [name, input]));
+  const hostDirectives = propertyOf(decoratorArgOf(declaration), 'hostDirectives');
+
+  for (const entry of hostDirectives && ts.isArrayLiteralExpression(hostDirectives) ? hostDirectives.elements : []) {
+    if (!ts.isObjectLiteralExpression(entry)) continue;
+    const forwarded = propertyOf(entry, 'inputs');
+    const directive = propertyOf(entry, 'directive');
+    if (!forwarded || !ts.isArrayLiteralExpression(forwarded) || !directive) continue;
+    const target = classOfIdentifier(checker, directive);
+    if (!target) throw new Error(`${declaration.name.text}: host directive ${directive.getText()} not found`);
+    const known = inputsOf(checker, target);
+
+    for (const mapping of forwarded.elements.filter(ts.isStringLiteralLike)) {
+      const [inner, outer = inner] = mapping.text.split(':').map((part) => part.trim());
+      const input = known[inner] ?? decoratorInputOf(checker, target, inner);
+      if (!input) throw new Error(`${declaration.name.text}: ${directive.getText()} has no input ${inner}`);
+      inputs[outer] = input;
+    }
+  }
+
+  return inputs;
+};
+
+const exportedClassesOf = (checker, entry) =>
+  checker
+    .getExportsOfModule(checker.getSymbolAtLocation(entry))
+    .map((symbol) => (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol))
+    .filter((symbol) => !isInternal(checker, symbol))
+    .map((symbol) => symbol.declarations?.find(ts.isClassDeclaration))
+    .filter(
+      (declaration) =>
+        declaration?.getSourceFile().fileName.startsWith(`${LIB}/`) &&
+        ts.getDecorators(declaration)?.some((decorator) => {
+          const call = decorator.expression;
+
+          return ts.isCallExpression(call) && ['Component', 'Directive'].includes(call.expression.getText());
+        }),
+    );
+
+/** `{ <group>: Set<variable> }`: the public `--et-*` names each folder's stylesheets declare or read. */
+const variablesOf = async () => {
+  const files = (await readdir(LIB, { withFileTypes: true, recursive: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.css'))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => !/\/(?:stories|testing)\//u.test(file));
+  const groups = new Map();
+
+  for (const file of files) {
+    const css = (await readFile(file, 'utf8')).replace(/\/\*[\s\S]*?\*\//gu, '');
+    const names = groups.get(groupOf(file)) ?? new Set();
+    for (const [name] of css.matchAll(/(?<![\w-])--et-[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-])/gu)) names.add(name);
+    groups.set(groupOf(file), names);
+  }
+
+  return groups;
+};
+
+/**
+ * Every exported component and directive of `@ethlete/components` with its public inputs, and every public `--et-*`
+ * variable, grouped by source folder: `{ sharedVariables, parts: { <folder>: { classes, variables } } }`.
+ */
+export const sdkInputListOf = async () => {
+  const entryFile = join(SOURCE, 'index.ts');
+  const program = ts.createProgram([entryFile], compilerOptionsOf());
+  const checker = program.getTypeChecker();
+  const classes = exportedClassesOf(checker, program.getSourceFile(entryFile));
+  const variables = await variablesOf();
+
+  const uses = new Map();
+  for (const names of variables.values()) for (const name of names) uses.set(name, (uses.get(name) ?? 0) + 1);
+  const isShared = (name) => uses.get(name) > SHARED_FROM;
+
+  const parts = {};
+  const partOf = (group) => (parts[group] ??= { classes: {}, variables: [] });
+
+  for (const declaration of classes.toSorted((a, b) => a.name.text.localeCompare(b.name.text, 'en'))) {
+    const selector = propertyOf(decoratorArgOf(declaration), 'selector');
+    partOf(groupOf(declaration.getSourceFile().fileName)).classes[declaration.name.text] = {
+      ...(selector && ts.isStringLiteralLike(selector) ? { selector: selector.text.replace(/\s+/gu, ' ') } : {}),
+      doc: docOf(checker, checker.getSymbolAtLocation(declaration.name)),
+      inputs: inputsOf(checker, declaration),
+    };
+  }
+  for (const [group, names] of variables) {
+    const own = [...names].filter((name) => !isShared(name)).sort();
+    if (own.length) partOf(group).variables = own;
+  }
+
+  return {
+    sharedVariables: [...uses.keys()].filter(isShared).sort(),
+    parts: Object.fromEntries(Object.entries(parts).sort(([a], [b]) => a.localeCompare(b, 'en'))),
+  };
+};

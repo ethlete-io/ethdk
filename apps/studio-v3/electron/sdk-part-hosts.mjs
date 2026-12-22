@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import * as prettier from 'prettier';
 import ts from 'typescript';
 import { SDK_PART_FAMILIES, SDK_PARTS } from '../src/app/sdk-parts.ts';
+import { SDK_INPUT_LIST_FILE, sdkInputListOf } from './sdk-input-list.mjs';
 import { SDK_PART_INPUTS_FILE, sdkPartInputsOf, sdkPartInputsSourceOf } from './sdk-part-inputs.mjs';
 import { SDK_PART_DOCS_FILE } from './sdk-parts-prompt.mjs';
 
@@ -57,7 +58,7 @@ export const sdkPartDocsOf = async (rows = SDK_PARTS, dir = COMPONENTS_DIR) => {
 const format = async (text, filepath) =>
   prettier.format(text, { ...(await prettier.resolveConfig(filepath)), filepath });
 
-/** The generated files for `families` (or, given, `rows`), formatted: `{ docs, inputs }`. */
+/** The generated files for `families` (or, given, `rows`), formatted: `{ docs, inputs, list }`. */
 export const generatedOf = async (rows = null, families = SDK_PART_FAMILIES) => {
   const inputs = await sdkPartInputsOf(families);
   const fresh =
@@ -67,6 +68,7 @@ export const generatedOf = async (rows = null, families = SDK_PART_FAMILIES) => 
   return {
     docs: await format(JSON.stringify(await sdkPartDocsOf(fresh)), SDK_PART_DOCS_FILE),
     inputs: await format(sdkPartInputsSourceOf(inputs), SDK_PART_INPUTS_FILE),
+    list: await format(JSON.stringify(await sdkInputListOf()), SDK_INPUT_LIST_FILE),
   };
 };
 
@@ -77,6 +79,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [file, text] of [
     [SDK_PART_DOCS_FILE, next.docs],
     [SDK_PART_INPUTS_FILE, next.inputs],
+    [SDK_INPUT_LIST_FILE, next.list],
   ]) {
     const now = await readFile(file, 'utf8').catch(() => '');
     if (now === text) continue;

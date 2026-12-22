@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
+import { SDK_INPUT_LIST_FILE } from './sdk-input-list.mjs';
 import { SDK_PART_INPUTS_FILE, sdkPartInputsOf } from './sdk-part-inputs.mjs';
 import { APPEARANCE_VARS, appearanceOf, partRecordsOf } from './parts.mjs';
 import { instructionsOf } from './agent-process.mjs';
@@ -278,4 +279,25 @@ test('a test-only trigger row compiles against the real SDK menu and overlay', {
   assert.equal(menu.ok, true, menu.out);
   const sheet = await compiles('sheet2', SDK_PARTS['navigation-sheet']);
   assert.equal(sheet.ok, true, sheet.out);
+});
+
+test('the generated SDK input list matches the SDK sources and holds the settings no kind names', async () => {
+  const committed = await readFile(SDK_INPUT_LIST_FILE, 'utf8');
+  assert.equal(committed, (await generatedOf()).list, 'node apps/studio-v3/electron/sdk-part-hosts.mjs');
+
+  const { scrollable, button } = JSON.parse(committed).parts;
+  const inputs = scrollable.classes.ScrollableComponent.inputs;
+  assert.deepEqual(
+    { type: inputs.renderMasks.type, default: inputs.renderMasks.default },
+    { type: 'boolean', default: true },
+  );
+  assert.equal(inputs.itemSize.perScreenSize, true);
+  assert.ok(inputs.itemSize.values.includes('quarter'));
+  assert.equal(inputs.renderMasks.perScreenSize, undefined);
+  const buttons = scrollable.classes.ScrollableButtonsDirective.inputs.etScrollableButtons.fields;
+  assert.equal(buttons.enabled.perScreenSize, true);
+  assert.ok(buttons.position.values.includes('footer'));
+  assert.ok(scrollable.variables.includes('--et-scrollable-buttons-offset'));
+  assert.ok(button.classes.ButtonComponent.inputs.variant.values.includes('tonal'));
+  assert.ok(button.classes.ButtonComponent.inputs.color, 'an input forwarded from a host directive');
 });

@@ -8,7 +8,7 @@ export const SDK_PART_INPUTS_FILE = fileURLToPath(new URL('../src/app/sdk-parts/
 const WORKSPACE = fileURLToPath(new URL('../../..', import.meta.url));
 const COMPONENTS_DIR = join(WORKSPACE, 'libs/components/src/lib');
 
-const compilerOptionsOf = () => {
+export const compilerOptionsOf = () => {
   const file = join(WORKSPACE, 'tsconfig.base.json');
   const { config } = ts.readConfigFile(file, ts.sys.readFile);
 
@@ -31,7 +31,7 @@ const classFilesOf = async (names, dir) => {
   return found;
 };
 
-const decoratorArgOf = (node) => {
+export const decoratorArgOf = (node) => {
   for (const decorator of ts.getDecorators(node) ?? []) {
     const call = decorator.expression;
     const arg = ts.isCallExpression(call) ? call.arguments[0] : undefined;
@@ -41,18 +41,18 @@ const decoratorArgOf = (node) => {
   return undefined;
 };
 
-const propertyOf = (object, name) =>
+export const propertyOf = (object, name) =>
   object?.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText() === name)
     ?.initializer;
 
-const classOfIdentifier = (checker, identifier) => {
+export const classOfIdentifier = (checker, identifier) => {
   let symbol = checker.getSymbolAtLocation(identifier);
   if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
 
   return symbol?.declarations?.find((declaration) => ts.isClassDeclaration(declaration));
 };
 
-const stringLiteralsOf = (type) =>
+export const stringLiteralsOf = (type) =>
   (type.isUnion() ? type.types : [type]).filter((member) => member.isStringLiteral()).map((member) => member.value);
 
 const signalInputOf = (checker, member, where) => {
