@@ -145,10 +145,24 @@ test(
     const drawn = await readFile(template, 'utf8');
     await writeFile(karte, source);
     await waitFor(async () => (await errors.count()) === 0, 'the page paints again', 15_000);
+    await canvas.evaluate(() => {
+      const shown = (globalThis.shownErrors = new Set());
+      new MutationObserver(() => {
+        for (const error of document.querySelectorAll('[data-design-error]')) shown.add(error.textContent);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await writeFile(template, `${drawn}<p>{ offen</p>`);
-    await errors.nth(1).waitFor({ timeout: 15_000 });
-    for (const text of await errors.allTextContents()) {
-      assert.match(text, /^components\/karte\/karte\.component\.ts: .*\{/u, 'the parse error of the Baustein');
+    await waitFor(
+      async () => {
+        const texts = await errors.allTextContents();
+
+        return texts.length === 2 && texts.every((text) => /^components\/karte\/karte\.html: .*\{/u.test(text));
+      },
+      'the parse error of the Baustein on both frames, with the template that has it',
+      15_000,
+    );
+    for (const text of await canvas.evaluate(() => [...globalThis.shownErrors])) {
+      assert.match(text, /^components\/karte\/karte\.(?:component\.ts|html): .*\{/u, 'the parse error of the Baustein');
     }
     await writeFile(template, drawn);
     await waitFor(async () => (await errors.count()) === 0, 'the page paints once its Baustein parses', 15_000);

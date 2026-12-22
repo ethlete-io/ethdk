@@ -209,11 +209,9 @@ for (const one of CASES) {
       await page
         .getByRole('button', { name: /Runde 1 · 2/u })
         .last()
-        .click();
-      await page
-        .getByRole('button', { name: /Runde 1 · 2/u })
-        .waitFor({ state: 'detached' })
-        .catch(() => undefined);
+        // The rows move while the new round's frames are measured: a row that moves between press and release takes no click.
+        .press('Enter');
+      await page.getByRole('button', { name: /Runde 1 · 2/u }).waitFor({ state: 'detached' });
       await fit();
       await shot('4-after-section-round-2');
       assert.equal(await pinOf('Neu am Abschnitt').count(), 1, 'a section round does not answer a new-section pin');
