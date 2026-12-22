@@ -3,21 +3,20 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { pageOf } from './page.mjs';
-import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
+import { partRoundOf } from './parts.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
+import { writeSplitPartsPage } from './fixtures/split-parts-page.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c4-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
-const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
-const primary = partRecordsOf(storedPartsOf(readFileSync(fixture('page-parts.json'), 'utf8')), page).find(
-  (record) => record.id === 'primary-button',
-);
 
 after(() => rmSync(project, { recursive: true, force: true }));
 
-test('the part round the agent wrote parses: three alternatives, one recommended, SDK appearances', () => {
+test('the part round the agent wrote parses: three alternatives, one recommended, SDK appearances', async () => {
+  const uses = join(project, 'uses');
+  writeSplitPartsPage(uses);
+  const primary = (await startStateOf(uses)).parts.find((record) => record.id === 'primary-button');
   const round = partRoundOf(readFileSync(fixture('c4-part-round.json'), 'utf8'), {
     partId: 'primary-button',
     number: 1,
@@ -35,10 +34,8 @@ test('the part round the agent wrote parses: three alternatives, one recommended
 
 test('adopting an alternative of the real round changes hero and newsletter, and the round is settled', async () => {
   const folder = join(project, 'frischling');
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
+  writeSplitPartsPage(folder);
   mkdirSync(join(folder, 'parts', 'primary-button'), { recursive: true });
-  copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
-  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   copyFileSync(fixture('c4-part-round.json'), join(folder, 'parts', 'primary-button', 'round-1.json'));
   const before = await startStateOf(folder);
   assert.deepEqual(before.errors, []);

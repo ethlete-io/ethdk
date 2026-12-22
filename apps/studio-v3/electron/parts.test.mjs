@@ -1,27 +1,25 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { openPinsOf } from '../src/app/canvas-layout.ts';
 import { addComment, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
-import { freePageOf, pageOf } from './page.mjs';
-import { partRecordsOf, partRoundOf, storedPartsOf, usedByOf } from './parts.mjs';
+import { freePageOf } from './page.mjs';
+import { partRoundOf, usedByOf } from './parts.mjs';
 import { adoptOption, dropSection, setPartReason } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
-import { copySectionRound } from './fixtures/section-round.mjs';
+import { sectionRoundFixture } from './fixtures/section-round.mjs';
+import { writeSplitPartsPage } from './fixtures/split-parts-page.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-parts-'));
-const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
 
 after(() => rmSync(project, { recursive: true, force: true }));
 
 const productWith = (name) => {
   const folder = join(project, name);
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
-  copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
-  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
+  writeSplitPartsPage(folder);
 
   return folder;
 };
@@ -34,17 +32,26 @@ const writePartRound = (folder, partId, number, alternatives) => {
   );
 };
 
+/** Writes the checked-in section round `name` as a split page takes it: each alternative's markup and css beside its json. */
+const writeSplitSectionRound = (name, to) => {
+  mkdirSync(to, { recursive: true });
+  for (const { id, section, ...alternative } of sectionRoundFixture(name).alternatives) {
+    const [, className, inner] = /^<section class="([\w-]+)">(.*)<\/section>$/su.exec(section.html);
+    writeFileSync(join(to, `${id}.html`), inner);
+    writeFileSync(join(to, `${id}.css`), section.css.replace(`.${className} `, ':host '));
+    writeFileSync(join(to, `${id}.json`), JSON.stringify(alternative));
+  }
+};
+
 const alternatives = [
   { id: 'a', name: 'Weich', why: 'ruhiger', recommended: true, appearance: { variant: 'tonal', size: 'lg' } },
   { id: 'b', name: 'Klar', why: 'klarer', appearance: { variant: 'outline', size: 'md' } },
 ];
 
-const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
-const stored = storedPartsOf(readFileSync(fixture('page-parts.json'), 'utf8'));
 const sectionsOf = (record) => [...new Set(record.usedBy.map((use) => use.sectionId))];
 
-test('usedBy comes from the live sections: the shared primary button sits in hero and newsletter', () => {
-  const records = partRecordsOf(stored, page);
+test('usedBy comes from the live sections: the shared primary button sits in hero and newsletter', async () => {
+  const records = (await startStateOf(productWith('uses'))).parts;
   const primary = records.find((record) => record.id === 'primary-button');
 
   assert.deepEqual(primary.usedBy, [{ sectionId: 'hero' }, { sectionId: 'newsletter' }]);
@@ -84,7 +91,7 @@ test('a dropped section leaves usedBy by itself', async () => {
 test('a replaced section (C2 replace adoption) follows its new body in usedBy', async () => {
   const folder = productWith('replace');
   const start = join(folder, 'pages', 'start');
-  copySectionRound('c2-replace-round', join(start, 'sorten-round-1'));
+  writeSplitSectionRound('c2-replace-round', join(start, 'sorten-round-1'));
   askAbout(folder, ['sorten']);
   await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'b' });
 
@@ -115,7 +122,7 @@ test('a part round is read, adopting it changes the record for every section and
 test('a pin on a part retires once its round is adopted, and so does a pin on a section', async () => {
   const folder = productWith('retire');
   writePartRound(folder, 'primary-button', 1, alternatives);
-  copySectionRound('c2-change-round', join(folder, 'pages', 'start', 'hero-round-1'));
+  writeSplitSectionRound('c2-change-round', join(folder, 'pages', 'start', 'hero-round-1'));
   askAbout(folder, ['hero']);
   const pins = [
     { step: 'startseite', sentAt: 'x', afterRound: 0, partId: 'primary-button' },
