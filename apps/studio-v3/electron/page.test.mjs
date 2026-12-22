@@ -219,6 +219,23 @@ test('the prompt draws a further page of a split start page as free files', () =
   assert.match(further, /A wish about one section is a section round/u);
 });
 
+test('the prompt brings the css and members of every section and component into a whole-page variant', () => {
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8').replace(/\s+/gu, ' ');
+  const wish = prompt.slice(prompt.indexOf('A wish about the whole start page'), prompt.indexOf("is Studio's copy of"));
+
+  assert.match(wish, /nothing in `elements\/` or `components\/` reaches it/u);
+  assert.match(wish, /`<id>\.html`: `page\.html` with the markup of each section and component inside its tag/u);
+  assert.match(
+    wish,
+    /`<id>\.css`: first `page\.css`, then the css of each section in page order, then the css of each component/u,
+  );
+  assert.match(wish, /`\[data-section="<id>"\]` for `:host`/u);
+  assert.match(
+    wish,
+    /`<id>\.component\.ts`: .*the members of `page\.component\.ts` and of every section and component class/u,
+  );
+});
+
 const askedRound = (extra = {}) =>
   filesOf(
     ['a', 'b'].map((id) => ({

@@ -528,10 +528,21 @@ you offer and which sections you left out. When the person picks a variant, Stud
 fertig.“) and write no round.
 
 A wish about the whole start page is answered by a new round of whole pages, never by a section round: write the next
-`pages/start/layouts-round-<n>/` with two variants. Each is a full copy of `pages/start/page.html` and `page.css`, with
-every section's markup in its tag, that carries out the wish in its own way and keeps everything the person did
-not name; when the class in `page.component.ts` has a body, copy that file as `<id>.component.ts`. Reply in one sentence what
-the variants change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
+`pages/start/layouts-round-<n>/` with two variants. Each carries out the wish in its own way and keeps everything the
+person did not name. A variant is one page in its own files: nothing in `elements/` or `components/` reaches it, and a tag
+marked `studio-element-*` or `studio-component-*` stays empty in it. So bring every section and component it keeps along:
+
+- `<id>.html`: `page.html` with the markup of each section and component inside its tag. Drop the `studio-element-*` or
+  `studio-component-*` mark and the inputs and outputs on that tag; where the markup reads an input (`titel()`), write the
+  value the tag gave it, and where it emits an output, the handler.
+- `<id>.css`: first `page.css`, then the css of each section in page order, then the css of each component once, every
+  file's rules in their order. In section and component css write `[data-section="<id>"]` for `:host` (for a component a
+  class you put on its tags), `<that>.x` for `:host(.x)` and `.x <that>` for `:host-context(.x)`, and start every other
+  selector with it, so no rule reaches another section. Each `@keyframes` stands once.
+- `<id>.component.ts`: only when the html reads values: one exported class with the members of `page.component.ts` and of
+  every section and component class but their inputs and outputs. Two members that share a name get two names, in the html too.
+
+Reply in one sentence what the variants change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
 
 Asked for a further page on a free start page that is not split, answer only „Weitere Seiten auf einer freien Startseite
 kommen später.“ and write no file. On a split start page draw it as a round of two or three whole variants, under every rule
