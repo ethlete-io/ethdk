@@ -331,10 +331,13 @@ export const newSectionRoundDirOf = (dir) => {
   return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
 };
 
-const splitBodyOf = ({ section, html, css }, target, isNew) => {
+const splitBodyOf = ({ section, html, css }, target, { isNew, isReplace }) => {
   if (isNew && !isText(section.name)) throw new Error('Die Alternative braucht einen eigenen Abschnitts-"name"');
 
-  return { section: { name: isNew ? section.name.trim() : target.name }, free: { html, css } };
+  return {
+    section: { name: (isNew || isReplace) && isText(section?.name) ? section.name.trim() : target.name },
+    free: { html, css },
+  };
 };
 
 const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target }) => {
@@ -355,7 +358,10 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target })
   }
 
   const { section, free } = page.split
-    ? splitBodyOf({ section: alternative.section, html, css }, target, isNew)
+    ? splitBodyOf({ section: alternative.section, html, css }, target, {
+        isNew,
+        isReplace: alternative.replace === true,
+      })
     : { section: freeBodyOf(alternative.section, `Alternative "${id}"`) };
 
   return {

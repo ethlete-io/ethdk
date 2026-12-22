@@ -7,7 +7,13 @@ import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { ownFilesOf, pageFilesOf, sectionRoundDirOf, START_PAGE_ID } from './page.mjs';
 import { replacedPageCssOf } from './replaced-css.mjs';
 import { sectionElementOf } from './section-contract.mjs';
-import { framePlaceOf, newElementOf, withEmptySectionOf, withNewSectionOf } from './section-preview.mjs';
+import {
+  framePlaceOf,
+  newElementOf,
+  withEmptySectionOf,
+  withNewSectionOf,
+  withSectionNameOf,
+} from './section-preview.mjs';
 import { knownIn } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
@@ -65,10 +71,13 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
   const current = bausteine.find(({ attribute }) => placed.includes(attribute));
   const target = current ?? elementOf(folder, after ? own : newElementOf(element, { section, pageId, bausteine }));
   const isReplaced = !after && !current && pageId !== START_PAGE_ID;
-  const nextHtml = () =>
-    after
-      ? withNewSectionOf(pageHtml, section, own, framePlaceOf(folder, { pageId, section }))
-      : withEmptySectionOf(pageHtml, section, ` studio-element-${target.id}`);
+  const nextHtml = after
+    ? withNewSectionOf(pageHtml, section, own, framePlaceOf(folder, { pageId, section }))
+    : withSectionNameOf(
+        current ? pageHtml : withEmptySectionOf(pageHtml, section, ` studio-element-${target.id}`),
+        section,
+        own.name,
+      );
   const pageCss =
     after || current
       ? null
@@ -128,7 +137,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
       ],
       [pathOf('html'), cut.html],
       ...(pageCss && pageCss.next !== pageCss.css ? [[join(folder, pageCss.path), pageCss.next]] : []),
-      ...(current ? [] : [[pagePath, nextHtml()]]),
+      ...(nextHtml === pageHtml ? [] : [[pagePath, nextHtml]]),
     ],
     settled: after ? { [own.id]: newestRoundOf(join(folder, pageFilesOf(pageId).dir), own.id) } : {},
   };

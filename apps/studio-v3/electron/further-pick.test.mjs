@@ -428,6 +428,48 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
   });
 }
 
+for (const [id, startSection] of [
+  ['lagerleitstand', 'kennzahlen'],
+  ['tischlerei', 'fragen'],
+])
+  test(`${id}: a picked replace alternative brings its section name, on the start page and a further page`, async (t) => {
+    const { folder, round, write, state, pick } = await productOf(t, id);
+    await round('team', 1, team);
+    await pick('team', 1);
+    for (const [pageId, section] of [
+      ['start', startSection],
+      ['team', 'karten'],
+    ]) {
+      const namesNow = async () => {
+        const shown = await state(pageId);
+        assert.deepEqual([shown.errors, shown.refusals, shown.page.component.error], [[], [], undefined]);
+
+        return shown.page.sections.map((one) => [one.id, one.name]);
+      };
+      const before = await namesNow();
+      const old = new Map(before).get(section);
+      const renamed = (name) => before.map((one) => (one[0] === section ? [section, name] : one));
+      const pickOf = async (number, chosen, more) => {
+        const dir = `pages/${pageId}/${section}-round-${number}`;
+        await markAsked(folder, pageId, [section]);
+        await write({ ...alternative(dir, 'a', '<h2>A</h2>', more), ...alternative(dir, 'b', '<h2>B</h2>', more) });
+        await state(pageId);
+        await adoptOption(folder, { step: 'startseite', section, round: number, id: chosen, pageId });
+      };
+
+      await pickOf(1, 'a', { section: { name: 'Plain' } });
+      assert.deepEqual(await namesNow(), before);
+      await pickOf(2, 'a', { replace: true, section: { name: ' Anfahrt & "Weg" ' } });
+      assert.deepEqual(await namesNow(), renamed('Anfahrt & "Weg"'));
+      await pickOf(3, 'b', { replace: true });
+      assert.deepEqual(await namesNow(), renamed('Anfahrt & "Weg"'));
+      await pickOf(4, 'b', { replace: true, section: { name: old } });
+      assert.deepEqual(await namesNow(), before);
+      await pickOf(5, 'a', { replace: true, section: { name: 'Kontakt' } });
+      assert.deepEqual(await namesNow(), renamed('Kontakt'));
+    }
+  });
+
 for (const id of ['lagerleitstand', 'tischlerei'])
   test(`${id}: a further page that cannot be split changes nothing and can be picked again`, async (t) => {
     const made = await productOf(t, id);

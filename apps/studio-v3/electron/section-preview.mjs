@@ -89,6 +89,19 @@ export const withEmptySectionOf = (html, section, attributes = '') => {
   return `${html.slice(0, nameEnd)}${attributes}${html.slice(nameEnd, startSourceSpan.end.offset)}${html.slice(endSourceSpan.start.offset)}`;
 };
 
+/** `html` with the section `section` named `name` in its `data-name`; unchanged when it shows that name already. */
+export const withSectionNameOf = (html, section, name) => {
+  const element = sectionElementOf(html, section);
+  const attribute = element.attributes.find((one) => one.name === 'data-name');
+  if ((attribute?.value.trim() || section) === name) return html;
+  const nameEnd = element.startSourceSpan.start.offset + 1 + element.name.length;
+  const [from, to] = attribute
+    ? [attribute.sourceSpan.start.offset, attribute.sourceSpan.end.offset]
+    : [nameEnd, nameEnd];
+
+  return `${html.slice(0, from)}${attribute ? '' : ' '}data-name="${escaped(name)}"${html.slice(to)}`;
+};
+
 /**
  * The source of the page class of one alternative: it extends the page's own class, so members, constructor and
  * queries stay the page's. With `replaced`, a directive on the section provides the alternative under the class

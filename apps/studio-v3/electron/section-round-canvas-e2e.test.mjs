@@ -264,8 +264,8 @@ for (const [name, files, id] of EDITED) {
 
 const OTHER_COPY = { regal: ['{{ titel() }}', 'Neu geröstet'], spieltag: ['Spieltag', 'Spielplan'] };
 
-for (const [name, files, id, others] of [
-  ['shop', SHOP, 'regal', ['kopf', 'filter', 'fuss']],
+for (const [name, files, id, others, newName] of [
+  ['shop', SHOP, 'regal', ['kopf', 'filter', 'fuss'], 'Anfahrt'],
   ['club', CLUB, 'spieltag', ['verein']],
 ]) {
   test(
@@ -276,6 +276,8 @@ for (const [name, files, id, others] of [
       await app.page.setViewportSize({ width: 2400, height: 1200 });
       const copy = copyOf(files, id);
       const label = id[0].toUpperCase() + id.slice(1);
+      const renaming = newName ? { replace: true, section: { name: newName } } : {};
+      const labelNow = newName ?? label;
       const pixelsOf = async (frameOf, ids) => {
         await app.canvas().addStyleTag({ content: STUDIO_CHROME_OFF });
         const read = {};
@@ -326,15 +328,17 @@ for (const [name, files, id, others] of [
       await writeRound(app.product, `${id}-round-1`, {
         a: { ...copy, recommended: true },
         b: {
+          ...renaming,
           files: {
             ...copy.files,
             html: copy.files.html.replace(...OTHER_COPY[id]),
             css: `${copy.files.css} :host { background: rgb(190, 225, 200); }`,
           },
         },
+        ...(newName ? { c: { ...renaming, files: copy.files } } : {}),
       });
       await app.pick(label);
-      await roundShown(app, { id, alternatives: ['a', 'b'], devices: BOTH });
+      await roundShown(app, { id, alternatives: newName ? ['a', 'b', 'c'] : ['a', 'b'], devices: BOTH });
       const alternative = await pixelsOf((device) => `section:${id}:r1:b:${device}`, [id]);
       await take(`section:${id}:r1:b`, id);
       const picked = await waitFor(async () => {
@@ -345,6 +349,12 @@ for (const [name, files, id, others] of [
       assert.ok(picked);
       same(alternative, await pixelsOf(pageFrame, [id]), 'the picked section looks like the alternative');
       same(before, await pixelsOf(pageFrame, others), 'the other sections stay');
+      if (newName) {
+        await app.page.locator(`.et-tree-node-label [title="${newName}"]`).waitFor();
+        assert.equal(await app.page.locator(`.et-tree-node-label [title="${label}"]`).count(), 0);
+        await app.pick(newName);
+        await app.page.getByText(`› ${newName}`).first().waitFor({ timeout: 10_000 });
+      }
       assert.deepEqual(await orderOf(), order);
       await overview();
       await app.shot(`pick-${name}-${id}-after`);
@@ -356,7 +366,7 @@ for (const [name, files, id, others] of [
         a: { section, recommended: true, files: { html: '<h2>Dazu schmal</h2>', css } },
         b: { section, files: { html: '<h2>Dazu breit</h2><p>Mit Text</p>', css: css.replace('24px', '64px') } },
       });
-      await app.pick(label);
+      await app.pick(labelNow);
       const drawn = await waitFor(async () => {
         const frames = (await app.framesOf()).filter((frame) => /:r1:[ab]:(?:desktop|phone)$/u.test(frame.id));
 

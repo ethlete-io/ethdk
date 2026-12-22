@@ -503,6 +503,7 @@ number of alternatives, `note`, `replies`, `"replace"` and the replies in the ch
 
 - `<alternative id>.json`: `name`, `why`, `recommended` and, as there, `note`, `replies`, `replace`. A new section adds
   `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>" }`; all alternatives of that round may share one id.
+  A replace alternative that gives the section another job adds `"section": { "name": "<Abschnittsname>" }`.
 - `<alternative id>.html`: the inside of the section, without its own tag, under the rules for a free page. Keep every `id`
   another part of the page points to.
 - `<alternative id>.css`: required, may be empty; `:host` is the section's own tag.
