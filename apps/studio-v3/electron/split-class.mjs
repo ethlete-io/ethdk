@@ -77,6 +77,7 @@ const methodOf = (node) => {
 const fieldOf = (node) => {
   const value = valueOf(node.initializer);
   if (value && ts.isFunctionExpression(value)) return { kind: 'function' };
+  if (calleeOf(value) === 'injectStudioRows') return { kind: 'rows' };
   if (SIGNALS.has(calleeOf(value))) return { kind: 'signal' };
 
   if (!value) return { kind: 'plain', isEmpty: true };

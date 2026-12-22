@@ -207,7 +207,7 @@ const chainOf = (from, to) => {
  * null for the page), and per section its `attributes`, the `members` of its class and the names it still reads
  * without a connection (`crossing`). A section in `uncut` (with the reason) has to stay as markup: the page would show another value.
  * With `page`, what `readClass` says of its class, a section also takes the members it reads, under their own names,
- * except the member of a data set of `sets` the page does not declare.
+ * except the member of a data set of `sets` the page does not declare itself (the one Studio writes does not count).
  */
 export function connectNames(nodes, html, sections, page = null, sets = []) {
   const { declarations, uses, handing } = readNames(nodes, sections);
@@ -224,7 +224,8 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
   for (const use of uses) {
     if (declarations.some(({ node }) => node === use.target)) continue;
     // The class of a cut component gets the member of a data set itself.
-    if (page && !page.members.has(use.name) && sets.some((id) => dataMemberOf(id) === use.name)) continue;
+    const isOwnRows = (page?.members.get(use.name)?.kind ?? 'rows') === 'rows';
+    if (page && isOwnRows && sets.some((id) => dataMemberOf(id) === use.name)) continue;
     if (page) own.set(use.name, [...(own.get(use.name) ?? []), { ...use, scope: scopeOf(use) }]);
     else for (let scope = scopeOf(use); scope; scope = scope.parent) wires.get(scope).crossing.add(use.name);
   }

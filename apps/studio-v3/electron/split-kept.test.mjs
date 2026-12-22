@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { drawnContentSplitOf } from './split-content.mjs';
+import { splitFilesOf } from './split-page.mjs';
 import { splitOf } from './split-start-page.mjs';
 import { tailwindPageOf } from './split-tailwind.mjs';
 
@@ -82,5 +83,23 @@ for (const [product, set, member] of [
 
     assert.match(Object.values(files).join('\n'), new RegExp(`of ${member}\\(\\)`, 'u'));
     assert.match(files['elements/liste/liste.html'], new RegExp(`of ${member}\\(\\)`, 'u'));
+  });
+}
+
+for (const [product, set, member] of [
+  ['shop', 'tages-angebote', 'tagesAngebote'],
+  ['club', 'naechste-termine', 'naechsteTermine'],
+]) {
+  test(`${product}: a split component reads a data set by its own member where the page class holds the one Studio wrote`, () => {
+    const { files } = splitFilesOf(
+      {
+        html: `<main><section data-section="liste" data-name="Liste"><ul>@for (one of ${member}(); track one.titel) {<li>{{ one.titel }}</li>}</ul></section></main>`,
+        css: '',
+        source: `export class Seite {\n  protected readonly ${member} = injectStudioRows('${set}');\n}`,
+      },
+      { sets: [set] },
+    );
+
+    assert.doesNotMatch(Object.values(files).join('\n'), /\binput\b|\[\w+\]=/u);
   });
 }
