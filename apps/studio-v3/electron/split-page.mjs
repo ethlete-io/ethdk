@@ -14,6 +14,8 @@ import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
 const FILE = 'page.html';
+// `split-components.mjs` marks the place of each component with a section of this name.
+const PLACE = 'split-place-';
 const SVG = /^:svg:(.+)$/u;
 
 const CLASS_BINDINGS = new Set(['class', 'classname', 'ngclass']);
@@ -132,8 +134,8 @@ const documentOf = (nodes) => {
 
 /**
  * Cuts a free page into one element per `data-section`: the tag stays on the page (or in the section around it) with
- * the attribute that places the element, its markup and css go to the element. A `@let` or `#ref`
- * that another section reads is connected: `source` is the class of an element that takes or gives one. `crossing` names
+ * the attribute that places the element, its markup and css go to the element. A `@let`, `#ref`
+ * or block variable that a section reads from outside itself is connected: `source` is the class of an element that takes or gives one. `crossing` names
  * what an element still reads or gives without a connection; its files are complete only when the list is empty. No id is one of `taken`.
  * `uncut` names the sections that stay as markup of the page or of the section around them. Throws on a template that does not parse.
  */
@@ -146,6 +148,7 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
     section.id = base;
     for (let count = 2; taken.has(section.id); count++) section.id = `${base}-${count}`;
     taken.add(section.id);
+    section.isPlace = base.startsWith(PLACE);
   }
   // The css is matched against what Angular renders, so against the expanded parts and pictures.
   const renderedOf = (sections) => {
@@ -161,12 +164,15 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
   };
   let found = all.filter(({ canCut }) => canCut);
   let rendered = renderedOf(found);
+  let names = connectNames(nodes, html, found);
   const placesOf = ({ id }) => rendered.document.querySelectorAll(`[${markOf(id)}]`);
-  for (let kept; (kept = found.filter((section) => placesOf(section).length === 1)).length < found.length;) {
+  const isCut = (section) => placesOf(section).length === 1 && !names.uncut.has(section);
+  for (let kept; (kept = found.filter(isCut)).length < found.length;) {
     found = kept;
     rendered = renderedOf(found);
+    names = connectNames(nodes, html, found);
   }
-  const { edits, wires } = connectNames(nodes, html, found);
+  const { edits, wires } = names;
   const markupOf = (scope, from, to) => {
     const cuts = found.flatMap((section, index) =>
       section.parent === scope

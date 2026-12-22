@@ -1,28 +1,16 @@
 import {
   CombinedRecursiveAstVisitor,
   ImplicitReceiver,
-  PropertyRead,
   R3TargetBinder,
-  SafePropertyRead,
   SelectorMatcher,
   ThisReceiver,
   tmplAstVisitAll,
   TmplAstLetDeclaration,
   TmplAstReference,
+  TmplAstVariable,
 } from '@angular/compiler';
 
 const NOT_NAMES = new Set(['$event', '$any']);
-// These calls change nothing a binding can read, so no other section has to be drawn again after them.
-const QUIET_CALLS = new Set([
-  'focus',
-  'blur',
-  'select',
-  'click',
-  'scrollIntoView',
-  'scrollTo',
-  'scrollBy',
-  'showPicker',
-]);
 const VIEW_VISITS = [
   'visitIfBlockBranch',
   'visitForLoopBlock',
@@ -49,12 +37,11 @@ const sharedScopeOf = (scopes) => {
   return shared;
 };
 
-/** Every `@let` and `#ref` with the scope and view it is declared in, and every read of a name with its scope. A scope is a section, or null for the page. */
+/** Every `@let`, `#ref` and block variable with the scope and view it is declared in, and every read of a name with its scope. A scope is a section, or null for the page. */
 const readNames = (nodes, sections) => {
   const bound = new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
   const declarations = new Map();
   const uses = [];
-  const kinds = new Map();
   let scope = null;
   let view = 0;
   let inLet = null;
@@ -79,7 +66,11 @@ const readNames = (nodes, sections) => {
       view = outer;
     }
     visitReference(reference) {
-      declarations.set(reference, { node: reference, name: reference.name, scope, view });
+      const isBound = Boolean(bound.getReferenceTarget(reference)?.inputs?.length);
+      declarations.set(reference, { node: reference, name: reference.name, scope, view, isBound });
+    }
+    visitVariable(variable) {
+      declarations.set(variable, { node: variable, name: variable.name, scope, view });
     }
     visitLetDeclaration(node) {
       inLet = { node, name: node.name, scope, view };
@@ -98,20 +89,7 @@ const readNames = (nodes, sections) => {
       super.visitArrowFunction(ast, context);
       parameters = outer;
     }
-    visitCall(ast, context) {
-      const { receiver } = ast;
-      const isMember = receiver instanceof PropertyRead || receiver instanceof SafePropertyRead;
-      if (isListener && isMember && QUIET_CALLS.has(receiver.name)) kinds.set(receiver.receiver, 'quiet');
-
-      return super.visitCall(ast, context);
-    }
-    visitSafePropertyRead(ast, context) {
-      if (!isListener) kinds.set(ast.receiver, 'read');
-
-      return super.visitSafePropertyRead(ast, context);
-    }
     visitPropertyRead(ast, context) {
-      if (!isListener) kinds.set(ast.receiver, 'read');
       const isOwn = ast.receiver instanceof ImplicitReceiver || ast.receiver instanceof ThisReceiver;
       const isParameter = ast.receiver instanceof ImplicitReceiver && parameters.includes(ast.name);
       if (isOwn && !isParameter && !NOT_NAMES.has(ast.name))
@@ -120,7 +98,7 @@ const readNames = (nodes, sections) => {
           target: bound.getExpressionTarget(ast),
           scope,
           inLet,
-          kind: kinds.get(ast) ?? 'touch',
+          isListener,
         });
 
       return super.visitPropertyRead(ast, context);
@@ -135,17 +113,20 @@ const readNames = (nodes, sections) => {
     };
   tmplAstVisitAll(new NameVisitor(), nodes);
 
+  // A component takes what it reads as inputs on its tag, so the section around the place reads it.
+  for (const use of uses)
+    while (use.scope?.isPlace && declarations.get(use.target)?.scope !== use.scope) use.scope = use.scope.parent;
+
   return { declarations: [...declarations.values()], uses };
 };
 
 /** Where each `@let` is evaluated once it stands above all its readers, and which of them have to move to the start of their view for that. */
-const letHomesOf = (lets, uses, blocked) => {
+const letHomesOf = (lets, uses) => {
   const homes = new Map(lets.map((declaration) => [declaration, declaration.scope]));
   const scopeOf = (use) => (use.inLet ? homes.get(use.inLet) : use.scope);
   for (let isStable = false; !isStable;) {
     isStable = true;
     for (const declaration of lets) {
-      if (blocked.has(declaration)) continue;
       const own = uses.filter(({ target }) => target === declaration.node).map(scopeOf);
       const home = sharedScopeOf([homes.get(declaration), ...own]);
       if (home === homes.get(declaration)) continue;
@@ -172,48 +153,28 @@ const chainOf = (from, to) => {
 };
 
 /**
- * Connects the `@let` and `#ref` names that one section of a cut page reads from another. `sections` are the cut
- * sections (`{ id, element }`), in order. Returns the `edits` of the page's text (`{ scope, from, to, text }`, `scope`
- * null for the page), and per section its `attributes`, the `members` of its class and the names it still reads or
- * gives without a connection (`crossing`).
+ * Connects the `@let`, `#ref` and block variable names that one section of a cut page reads from another. `sections` are the cut
+ * sections (`{ id, element, isPlace }`), in order; one that `isPlace` only marks where a component goes. Returns the `edits` of the page's text (`{ scope, from, to, text }`, `scope`
+ * null for the page), and per section its `attributes`, the `members` of its class and the names it still reads
+ * without a connection (`crossing`). With a section in `uncut` the page would show another value: it has to stay as markup.
  */
 export function connectNames(nodes, html, sections) {
   const { declarations, uses } = readNames(nodes, sections);
   const lets = declarations.filter(({ node }) => node instanceof TmplAstLetDeclaration);
   const refs = declarations.filter(({ node }) => node instanceof TmplAstReference);
-  const blocked = new Set();
-  let plan;
-  for (let size = -1; size !== blocked.size;) {
-    size = blocked.size;
-    plan = letHomesOf(lets, uses, blocked);
-    for (const declaration of refs) {
-      const own = uses.filter(({ target }) => target === declaration.node);
-      const chain = chainOf(declaration.scope, sharedScopeOf([declaration.scope, ...own.map(plan.scopeOf)]));
-      // Bausteine are OnPush and the element stays the same object: one that shows a value of it is not drawn again
-      // when the value changes elsewhere, only the sections around the element are.
-      const isStale = own.some((use) => {
-        const scope = plan.scopeOf(use);
-
-        return scope !== declaration.scope && use.kind !== 'quiet' && !(use.kind === 'read' && chain.includes(scope));
-      });
-      if (isStale) blocked.add(declaration);
-    }
-    for (const declaration of plan.moved)
-      if (uses.some(({ inLet, target }) => inLet === declaration && [...blocked].some(({ node }) => node === target)))
-        blocked.add(declaration);
+  const variables = declarations.filter(({ node }) => node instanceof TmplAstVariable);
+  const { homes, moved, scopeOf } = letHomesOf(lets, uses);
+  const wires = new Map(sections.map((section) => [section, { attributes: [], members: [], crossing: new Set() }]));
+  for (const use of uses) {
+    if (declarations.some(({ node }) => node === use.target)) continue;
+    for (let scope = scopeOf(use); scope; scope = scope.parent) wires.get(scope).crossing.add(use.name);
   }
 
-  const { homes, moved, scopeOf } = plan;
-  const wires = new Map(sections.map((section) => [section, { attributes: [], members: [], crossing: new Set() }]));
-  const isInside = ({ element }, span) =>
-    span.start.offset >= element.startSourceSpan.end.offset && span.end.offset <= element.endSourceSpan.start.offset;
-  for (const use of uses) {
-    const declaration = declarations.find(({ node }) => node === use.target);
-    if (declaration && !blocked.has(declaration)) continue;
-    for (let scope = scopeOf(use); scope; scope = scope.parent)
-      if (!use.target || !isInside(scope, use.target.sourceSpan)) wires.get(scope).crossing.add(use.name);
-    if (declaration?.scope && !isAround(declaration.scope, scopeOf(use)))
-      wires.get(declaration.scope).crossing.add(use.name);
+  // A section is drawn after the page around it, so what a binding sets on its element comes too late for a binding outside.
+  const uncut = new Set();
+  for (const { node, scope, isBound } of refs) {
+    const shown = uses.filter(({ target, isListener }) => isBound && target === node && !isListener).map(scopeOf);
+    for (const giver of chainOf(scope, sharedScopeOf([scope, ...shown])).slice(0, -1)) uncut.add(giver);
   }
 
   const heads = [];
@@ -226,8 +187,7 @@ export function connectNames(nodes, html, sections) {
 
     return name;
   };
-  for (const declaration of [...lets, ...refs]) {
-    if (blocked.has(declaration)) continue;
+  for (const declaration of [...lets, ...refs, ...variables]) {
     const { name, node, view } = declaration;
     const home = homes.has(declaration) ? homes.get(declaration) : declaration.scope;
     const readers = uses.filter(({ target }) => target === node).map(scopeOf);
@@ -272,6 +232,7 @@ export function connectNames(nodes, html, sections) {
 
   return {
     edits,
+    uncut,
     wires: sections.map((section) => {
       const { attributes, members, crossing } = wires.get(section);
 

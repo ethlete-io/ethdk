@@ -165,33 +165,62 @@ test('a #ref another section uses in a listener is given up through the sections
   assert.deepEqual([head.crossing, shop.crossing, search.crossing], [[], [], []]);
 });
 
-test('a #ref whose value would go stale in another section stays unconnected and is named on both sides', () => {
+test('a #ref whose value another section shows, writes or hands on is connected', () => {
   for (const use of [
     '{{ field.value }}',
     `<button (click)="field.value = ''">x</button>`,
-    `<b (click)="clear(field)"></b>`,
+    `<b (click)="[1].includes(field)"></b>`,
   ]) {
     const { page, a, b } = partsOf(
       `<p data-section="a">${use}</p><p data-section="b"><input #field />{{ field.value }}</p>`,
     );
-    assert.doesNotMatch(page, /field/u);
-    assert.ok(a.crossing.includes('field'), use);
-    assert.deepEqual(b.crossing, ['field']);
+    assert.match(page, /^@let field = bElement\.field\(\);<p studio-element-a \[fieldIn\]="field"/u);
+    assert.equal(a.html, `@let field = fieldIn();${use}`);
+    assert.deepEqual([a.crossing, b.crossing], [[], []]);
   }
 });
 
-test('a @let that reads an unconnected #ref does not move', () => {
-  const { page, a, b } = partsOf(`<p data-section="a">@let word = field.value;{{ word }}</p>
-<p data-section="b"><input #field /><i (click)="field.value = ''"></i>{{ word }}</p><p data-section="c">{{ field.value }}</p>`);
-  assert.doesNotMatch(page, /@let/u);
-  assert.match(a.html, /^@let word = field\.value;/u);
-  assert.deepEqual(
-    [a.crossing.sort(), b.crossing.sort()],
-    [
-      ['field', 'word'],
-      ['field', 'word'],
-    ],
+test('a section stays as markup when another one shows an element whose value a binding sets, not when a listener reads it', () => {
+  const html = (use) =>
+    `<p data-section="a">${use}</p><div data-section="b"><p data-section="c"><input #field [value]="1" /></p></div><p data-section="d">{{ field.value }}</p>`;
+  const shown = splitSectionsOf({ html: html(''), css: '' });
+  assert.deepEqual(shown.uncut, ['b', 'c']);
+  assert.match(shown.html, /<input #field \[value\]="1" \/>.*<p studio-element-d \[fieldIn\]="field"/u);
+  const listened = html('<i (click)="field.focus()"></i>').replace('{{ field.value }}', '');
+  assert.deepEqual(splitSectionsOf({ html: listened, css: '' }).uncut, []);
+});
+
+test('the variables of the blocks around a section are passed down to it, also through a section between', () => {
+  const { page, aisle, shelf } = partsOf(
+    `@for (row of [[1], [2]]; track $index; let last = $last) {<ul data-section="aisle">@if (row[0]; as tool) {<li data-section="shelf" [title]="tool">{{ $index }}{{ last }}{{ tool }}{{ row.length }}</li>}</ul>}`,
   );
+  assert.match(
+    page,
+    /<ul studio-element-aisle \[rowIn\]="row" \[\$indexIn\]="\$index" \[lastIn\]="last" data-section="aisle"><\/ul>\}$/u,
+  );
+  assert.match(
+    aisle.html,
+    /<li studio-element-shelf (?=.*\[toolIn\]="tool")(?=.*\[\$indexIn\]="\$index").* \[title\]="tool"><\/li>\}$/u,
+  );
+  assert.match(shelf.html, /@let \$index = \$indexIn\(\);/u);
+  assert.match(shelf.source, /\$indexIn = input<any>\(\);/u);
+  assert.deepEqual([aisle.crossing, shelf.crossing], [[], []]);
+});
+
+test('what is read at the place of a component is an input of the section around it, not of the place', () => {
+  const { shop, 'split-place-0': place } = partsOf(
+    `@for (tool of [1]; track tool) {<ul data-section="shop"><li data-section="split-place-0">{{ tool }}</li></ul>}`,
+  );
+  assert.equal(shop.html, '@let tool = toolIn();<li studio-element-split-place-0 data-section="split-place-0"></li>');
+  assert.equal(place.source, undefined);
+});
+
+test('a variable of a block inside the section stays its own, also one with the name of a block around it', () => {
+  const { page, club } = partsOf(
+    `@for (member of [1]; track member) {<p data-section="club">@for (member of [2]; track member) {{{ member }}{{ $index }}}</p>}`,
+  );
+  assert.doesNotMatch(page, /In\]/u);
+  assert.equal(club.source, undefined);
 });
 
 test('a section with a #ref on its own tag stays as markup, so the name still means the element', () => {
