@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { designCssOf as designCss } from '../src/app/design-css.ts';
+import { freePageCssOf } from '../src/app/free-page.ts';
 
 const DEVICES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 const designCssOf = (css, assetUrlOf) => designCss(css, { devices: DEVICES, assetUrlOf });
@@ -210,4 +211,68 @@ test("designCssOf narrows a free page's * and bare-tag subjects to the page's ow
   assert.match(css, /p:where\(\[data-free-el\]\)::before, \.x a:where\(\[data-free-el\]\) \{ top: 0 \}/u);
   assert.match(css, /\.y, :host \{ color: red \}/u);
   assert.doesNotMatch(designCssOf('* { margin: 0 }'), /data-free-el/u);
+});
+
+const preludeOf = (query) => designCssOf(`@media ${query} { .a { color: red } }`).split(' {')[0];
+
+test('designCssOf reads a parenthesised or-group like its ungrouped query', () => {
+  assert.equal(
+    preludeOf('((max-width: 500px) or (orientation: portrait))'),
+    '@container studio-free-page ((max-width: 500px)) or (style(--studio-device: phone))',
+  );
+  assert.equal(
+    preludeOf('(((max-width: 500px) or (orientation: landscape)))'),
+    '@container studio-free-page ((max-width: 500px)) or (style(--studio-device: desktop))',
+  );
+});
+
+test('designCssOf negates a conjunction of a frame width and a canvas feature as two alternatives', () => {
+  for (const query of [
+    'not screen and (max-width: 500px) and (hover: hover)',
+    'not (max-width: 500px) and (hover: hover)',
+  ]) {
+    const css = designCssOf(`@media ${query} { .a { color: red } }`);
+
+    assert.match(css, /@container studio-free-page not \(\(max-width: 500px\)\) \{/u);
+    assert.match(css, /@media not \(\(hover: hover\)\) \{/u);
+    assert.equal(css.match(/@\w+[^{]*/gu).length, 2);
+  }
+});
+
+test('designCssOf answers each query of a comma list by itself', () => {
+  const css = designCssOf('@media (max-width: 600px), (hover: none) and (orientation: portrait) { .a { color: red } }');
+
+  assert.match(css, /@container studio-free-page \(max-width: 600px\) \{/u);
+  assert.match(css, /@container studio-free-page style\(--studio-device: phone\) \{ @media \(hover: none\) \{/u);
+});
+
+test('designCssOf evaluates a height range against the frame devices', () => {
+  assert.equal(preludeOf('(600px < height <= 900px) and (hover: hover)'), '@media (hover: hover)');
+});
+
+test('designCssOf leaves an escaped closing parenthesis in an unquoted url() alone', () => {
+  assert.match(designCssOf('.a { background: url(icon\\)50vw.svg) }'), /url\(icon\\\)50vw\.svg\)/u);
+});
+
+test('designCssOf rewrites a viewport unit written with a css escape', () => {
+  const css = designCssOf('.a { width: 10v\\77 } .b { width: 10\\76 w; height: 5\\76h } .c { width: 10v\\77x }');
+
+  assert.match(css, /\.a \{ width: calc\(10 \* var\(--studio-vw\)\)\}/u);
+  assert.match(css, /\.b \{ width: calc\(10 \* var\(--studio-vw\)\); height: calc\(5 \* var\(--studio-vh\)\) \}/u);
+  assert.match(css, /\.c \{ width: 10v\\77x \}/u);
+});
+
+test('a media rem resolves against the browser default font size it is given', () => {
+  const prelude = (query, mediaFontPx) =>
+    freePageCssOf(`@media ${query} { .a { color: red } }`, {
+      scope: null,
+      suffix: 'design',
+      viewport: DEVICES.desktop,
+      devices: DEVICES,
+      mediaFontPx,
+    }).split(' {')[0];
+
+  assert.equal(prelude('(max-width: 20rem)', 20), '@container studio-free-page (max-width: 400px)');
+  assert.equal(prelude('(min-height: 50rem)', 20), '@media not all');
+  assert.equal(prelude('(min-height: 50rem)', 16), '@media all');
 });
