@@ -81,13 +81,15 @@ export const paintedCanvasOf = async (page) => {
   return (await frame.locator(PAINTED).count()) === 1 ? frame : null;
 };
 
-/** The Explorer tree of the product just chosen, once its start page is selected and open. Studio does both by itself: a click on the page row would fold it. */
+/** The Explorer tree of the product just chosen, once its start page is selected and open. Clicks the page row only when another row is selected: a click on the selected row folds it. */
 export const startPageTreeOf = async (page) => {
   const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-  await tree
-    .locator('[role="treeitem"][aria-expanded="true"][aria-selected="true"]')
-    .filter({ has: page.getByText('Startseite', { exact: true }) })
-    .waitFor({ timeout: 60_000 });
+  const open = tree
+    .locator('[role="treeitem"][aria-expanded="true"]')
+    .filter({ has: page.getByText('Startseite', { exact: true }) });
+  await open.waitFor({ timeout: 60_000 });
+  if ((await open.getAttribute('aria-selected')) !== 'true') await open.click();
+  await open.and(page.locator('[aria-selected="true"]')).waitFor({ timeout: 60_000 });
 
   return tree;
 };
