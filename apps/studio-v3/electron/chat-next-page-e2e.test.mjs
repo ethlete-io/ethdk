@@ -89,7 +89,7 @@ for (const one of CASES) {
         await shownAgain();
       };
 
-      await studio.script([pageTurnOf(first), { when: 'Kurz warten.', say: 'Gut.' }]);
+      await studio.script([pageTurnOf(first), { when: 'Kurz warten.', files: {}, say: 'Gut.' }]);
       await shows('r1:seite:desktop', '');
       await studio.take('r1:seite');
       await asks([first.name, second.name]);
