@@ -9,7 +9,7 @@ import { roundFindingsOf } from './round-check.mjs';
 import { turnCheckOf, checkTrackerOf } from './turn-check.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/tomflix-free-round/', import.meta.url));
-const CARD = '<studio-part ref="x"><studio-media kind="poster" label="Bild"></studio-media></studio-part>';
+const SPACED_FIELD = '<studio-repeat set="s"><studio-field name="titel"> </studio-field></studio-repeat>';
 
 const BROKEN = {
   'a template Angular cannot parse': {
@@ -20,10 +20,10 @@ const BROKEN = {
   },
   'a studio element left after the refusals': {
     change: ({ html }) =>
-      writeFileSync(html, readFileSync(html, 'utf8') + `\n<section data-section="x">${CARD}</section>\n`),
-    parts: { x: { kind: 'card', name: 'Karte', appearance: { variant: 'outlined' } } },
+      writeFileSync(html, readFileSync(html, 'utf8') + `\n<section data-section="x">${SPACED_FIELD}</section>\n`),
+    sets: { s: { name: 'S', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }] } },
     error: /^Studio kann ein Element .* nicht zeichnen/u,
-    reason: /studio-media.*studio-part/u,
+    reason: /studio-field.*studio-part/u,
   },
   'a component file that cannot be scaffolded': {
     change: ({ source, dir }) => {
@@ -36,11 +36,12 @@ const BROKEN = {
   },
 };
 
-const productOf = (t, { parts } = {}) => {
+const productOf = (t, { sets = {} } = {}) => {
   const folder = mkdtempSync(join(tmpdir(), 'studio-silent-renderer-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   writeFileSync(join(folder, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
-  if (parts) writeFileSync(join(folder, 'parts.json'), JSON.stringify({ parts }));
+  mkdirSync(join(folder, 'data'));
+  for (const [id, set] of Object.entries(sets)) writeFileSync(join(folder, 'data', `${id}.json`), JSON.stringify(set));
   const start = join(folder, 'pages', 'start');
   mkdirSync(start, { recursive: true });
 

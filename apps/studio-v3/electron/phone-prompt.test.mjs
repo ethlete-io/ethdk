@@ -50,7 +50,7 @@ test('every rule for page files and the SDK part list stand under „Start page�
     /keeps the same `asset` id/u,
     /Never one fixed `asset` inside a repeat/u,
     /is never cropped: write it with `fit="contain"`/u,
-    /`by="<feld>"` puts that field's text on each row as `data-row`/u,
+    /`by="<feld>"` puts that field's text on each row's own elements as `data-row`/u,
     /The person edits the rows in Teile under „Daten“/u,
     /`position: fixed` pins to the frame/u,
     /`var\(--material-surface\)`, `var\(--material-blur\)`, `var\(--material-edge\)`/u,
@@ -96,7 +96,7 @@ test('the start page prompt draws an Angular template with Tailwind, Studio elem
 
   assert.match(start, /an Angular template/u);
   assert.doesNotMatch(start, /any HTML/u);
-  assert.match(start, /Layout, spacing, size and type are Tailwind utilities/u);
+  assert.match(start, /Styling is Tailwind utilities: layout, grid, position, size, type/u);
   assert.match(start, /only what utilities cannot say/u);
   assert.match(start, /No preflight, browser defaults apply/u);
   assert.match(start, /No Tailwind colour name exists/u);

@@ -149,7 +149,11 @@ test(
         assert.equal(await one.getAttribute('data-image-state'), 'placeholder');
         assert.ok(await one.getAttribute('alt'), `${device}: alt`);
       }
-      assert.equal(await hero.locator('studio-media').count(), 0, `${device}: studio-media`);
+      assert.equal(
+        await hero.locator('studio-media:not(:has(> img[data-image]))').count(),
+        0,
+        `${device}: studio-media`,
+      );
       assert.equal(await hero.locator('[data-part-id="karussell-highlights"][et-button]').count(), 0);
       assert.ok(await carousel.locator('.et-carousel-control').first().isVisible(), `${device}: arrow visible`);
     }
