@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; inputs: Record<string, { type?: string; values?: string[]; open?: boolean }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -120,7 +120,7 @@ export function isSdkHost(node) {
   return hit;
 }
 
-/** What the generated list knows of an SDK host: the `name` it is written with (its tag, else its attribute), its `inputs`, and the `values` of each input that takes no others; `null` for any other node. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+/** What the generated list knows of an SDK host: the `name` it is written with (its tag, else its attribute), its `inputs`, the `values` of each input that takes no others, and the `defaults` of all inputs, `undefined` where the list has none; `null` for any other node. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function sdkHostOf(node) {
   /** @type {string[]} */
   const tags = [];
@@ -143,7 +143,16 @@ export function sdkHostOf(node) {
     ),
   );
 
-  return name ? { name, inputs: [...inputs.keys()], values } : null;
+  const defaults = new Map(
+    [...inputs].map(([input, all]) => {
+      const [first, ...others] = all.map((one) => one.default);
+      const isPlain = first !== '[]' && first !== '{}' && others.every((other) => other === first);
+
+      return [input, isPlain ? first : undefined];
+    }),
+  );
+
+  return name ? { name, inputs: [...inputs.keys()], values, defaults } : null;
 }
 
 /** @typedef {{ name: string; input: string; items: Set<string> }} SdkRowTemplate */

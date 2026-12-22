@@ -866,3 +866,78 @@ test('a card in the rows of an SDK template is a component, in every form of the
     assert.match(split.elements[0].html, /="one\.title" .*="one\.place"/u);
   }
 });
+
+const menuOf = (entries, trigger = '<button et-button etMenuTrigger type="button">Mehr</button>') =>
+  `<div etMenu>${trigger}<ng-template etMenuSurface><et-menu>${entries}</et-menu></ng-template></div>`;
+
+test('a repeated card with a menu is one component, the menu inside it, its texts and its data inputs', () => {
+  const item = (text) => `<button et-menu-item type="button">${text}</button>`;
+  const fixed = splitComponentsOf({
+    html: pageOf(['One', 'Two'].map((title) => cell(title, menuOf(item(`${title} ändern`) + item('Weg')))).join('')),
+    css: '',
+  });
+  assert.deepEqual([summaryOf(fixed), fixed.refused], [[['cell', 2, ['titel', 'text', 'text2']]], []]);
+  assert.match(
+    fixed.components[0].html,
+    /<ng-template etMenuSurface><et-menu><button et-menu-item type="button">\{\{ text2\(\) \}\}<\/button><button et-menu-item type="button">Weg<\/button><\/et-menu><\/ng-template><\/div>$/u,
+  );
+
+  const rows = `@for (one of row.steps; track one) {${item('{{ one }}')}}`;
+  const looped = splitComponentsOf({
+    html: pageOf(`@for (row of all; track row.id) {${cell('{{ row.title }}', menuOf(rows))}}`),
+    css: '',
+  });
+  assert.deepEqual([summaryOf(looped), looped.refused], [[['cell', 1, ['titel', 'steps']]], []]);
+  assert.match(looped.components[0].html, /<et-menu>@for \(one of steps\(\); track one\)/u);
+});
+
+test('the names a template gives out stay inside the component, what it reads from outside is an input', () => {
+  const slides = (list) =>
+    `<et-carousel><ng-template [etCarouselSlide]="${list}" let-one><p>{{ one }}</p><i>x</i></ng-template></et-carousel>`;
+  const split = splitComponentsOf({
+    html: pageOf(cell('One', slides('left')) + cell('Two', slides('right'))),
+    css: '',
+  });
+  assert.deepEqual([summaryOf(split), split.refused], [[['cell', 2, ['titel', 'text', 'etcarouselslide']]], []]);
+  assert.match(
+    split.components[0].html,
+    /<ng-template \[etCarouselSlide\]="etcarouselslide\(\)" let-one><p>\{\{ one \}\}<\/p>/u,
+  );
+  assert.match(split.elements[0].html, /\[etcarouselslide\]="right"/u);
+});
+
+test('an SDK input that differs is an input of the component, a place without it passes the default', () => {
+  const button = (inputs) => `<button et-button type="button"${inputs}>Los</button>`;
+  const cardsOf = (...all) => pageOf(all.map((inputs, index) => cell(`N${index}`, button(inputs))).join(''));
+  const split = splitComponentsOf({
+    html: cardsOf(' variant="tonal"', ' variant="outline" disabled', '', ` [variant]="kind"`),
+    css: '',
+  });
+  assert.deepEqual(
+    [summaryOf(split), split.refused],
+    [[['cell', 4, ['titel', 'text', 'variant', 'disabledwert']]], []],
+  );
+  assert.match(
+    split.components[0].html,
+    /<button et-button type="button" \[variant\]="variant\(\)" \[disabled\]="disabledwert\(\)">/u,
+  );
+  const [one, two, three, four] = split.elements[0].html.match(/<li [^>]*>/gu);
+  assert.match(one, / variant="tonal" \[disabledwert\]="false"/u);
+  assert.match(two, / variant="outline" disabledwert=""/u);
+  assert.match(three, / variant="filled" \[disabledwert\]="false"/u);
+  assert.match(four, / \[variant\]="kind"/u);
+
+  const unknown = splitComponentsOf({ html: cardsOf(' color="accent"', ''), css: '' });
+  assert.deepEqual(unknown.components, []);
+  assert.match(unknown.refused[0].reason, /^button color in one place only/u);
+
+  const known = split.components;
+  const later = splitComponentsOf({ html: cardsOf('', ' variant="tonal"'), css: '' }, { known });
+  assert.deepEqual([later.reused, later.components], [[{ id: 'cell', uses: 2 }], []]);
+  const plain = splitComponentsOf({ html: cardsOf('', ''), css: '' }).components;
+  const { widened } = splitComponentsOf({ html: cardsOf(' variant="tonal"', ''), css: '' }, { known: plain });
+  assert.deepEqual(
+    widened.map(({ id, slots }) => [id, slots.at(-1)]),
+    [['cell', { name: 'variant', type: 'value', default: 'filled' }]],
+  );
+});

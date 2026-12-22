@@ -11,7 +11,7 @@ import {
   tmplAstVisitAll,
 } from '@angular/compiler';
 import postcss from 'postcss';
-import { isSdkHost, sdkRowsOf } from './sdk-hosts.mjs';
+import { isSdkHost, sdkHostOf, sdkRowsOf } from './sdk-hosts.mjs';
 import { namesOf, outerPartsOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
@@ -106,6 +106,20 @@ const attributeOf = (name, value) => {
   return ` [${name}]="${value.expression?.replaceAll('"', '&quot;') ?? sourceOf(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
 };
 
+/** The name of an SDK input without the brackets of a binding, or `undefined` for any other attribute. */
+const sdkInputOf = ({ defaults }, { name }) => {
+  const bare = name.replace(/^\[([\w-]+)\]$/u, '$1');
+
+  return defaults?.has(bare) ? bare : undefined;
+};
+/** What an SDK input holds where a place does not give it. */
+const sdkDefaultOf = ({ tag, defaults }, name) => {
+  const value = defaults.get(name);
+  if (value === undefined) throw new Refused(`${tag} ${name} in one place only, its default is not known`);
+
+  return isStatic(value) || typeof value === 'boolean' ? value : { expression: String(value), names: new Set() };
+};
+
 const treeOf = (html) => {
   const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
   if (errors?.length) throw new Error(errors.map(String).join('\n'));
@@ -132,7 +146,11 @@ const treeOf = (html) => {
         ]),
       );
     }
-    if (node instanceof TmplAstElement) {
+    const isTemplate = node instanceof TmplAstTemplate && node.tagName === 'ng-template' && !node.templateAttrs.length;
+    if (node instanceof TmplAstElement || isTemplate) {
+      const tag = isTemplate ? node.tagName : node.name.replace(/^:\w+:/u, '');
+      const names = isTemplate ? node.variables.map(({ name }) => name) : [];
+      const isRows = isTemplate && Boolean(sdkRowsOf(node));
       const attributes = [
         ...node.attributes.map((one) => ({ name: one.name, source: textAt(one.sourceSpan), value: one.value })),
         ...[...node.inputs, ...node.outputs].map((one) => {
@@ -149,21 +167,30 @@ const treeOf = (html) => {
           };
         }),
         ...node.references.map((one) => ({ name: `#${one.name}`, source: textAt(one.sourceSpan), value: '' })),
+        ...(isTemplate ? node.variables : []).map((one) => ({
+          name: `let-${one.name}`,
+          source: textAt(one.sourceSpan),
+          value: one.value,
+        })),
       ].filter(({ source }) => source);
       const classes = classesOf(node.attributes.find(({ name }) => name === 'class')?.value);
       const element = {
         ...base,
         kind: 'element',
-        tag: node.name.replace(/^:\w+:/u, ''),
+        tag,
+        names,
+        isTemplate,
+        isRows,
         attributes,
         classes,
         own: classes,
         isHost: isSdkHost(node),
+        defaults: sdkHostOf(node)?.defaults,
         isSection: node.attributes.some(({ name }) => name === 'data-section'),
-        isVoid: !node.endSourceSpan || VOID_TAGS.has(node.name),
-        at: node.startSourceSpan.start.offset + 1 + node.name.replace(/^:\w+:/u, '').length,
+        isVoid: !node.endSourceSpan || VOID_TAGS.has(tag),
+        at: node.startSourceSpan.start.offset + 1 + tag.length,
       };
-      element.children = childrenOf(node.children, element, repeated);
+      element.children = childrenOf(node.children, element, repeated || isRows);
 
       return element;
     }
@@ -252,7 +279,7 @@ const readByPartsOf = (html, kindOf = () => undefined) => {
   const inside = [];
   const collect = (nodes, isInPart) => {
     for (const node of nodes) {
-      if (isInPart && node.kind === 'element' && !node.isVoid) inside.push(node.at);
+      if (isInPart && node.kind === 'element' && !node.isVoid && !node.isTemplate) inside.push(node.at);
       collect(node.children ?? [], isInPart || node.tag === 'studio-part');
     }
   };
@@ -292,7 +319,7 @@ const pathOf = (node) => {
   let up = node.parent;
   let path = node.tag;
   while (up && (up.kind !== 'element' || !up.own[0])) {
-    if (up.kind === 'element') path = `${up.tag}>${path}`;
+    if (up.kind === 'element' && !up.isTemplate) path = `${up.tag}>${path}`;
     up = up.parent;
   }
 
@@ -601,7 +628,9 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
   const slots = [];
   const inner = new Set();
   const declare = (all) =>
-    walk(all, ({ branches = [] }) => branches.forEach(({ names }) => names.forEach((name) => inner.add(name))));
+    walk(all, ({ branches = [], names: own = [] }) =>
+      [own, ...branches.map(({ names }) => names)].flat().forEach((name) => inner.add(name)),
+    );
   const slotOf = (values, hint, scope, type = 'text') => {
     if (type === 'class')
       for (const name of values.flatMap((value) => (isStatic(value) && !holdsSymbol(value) ? classesOf(value) : [])))
@@ -866,9 +895,10 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
     const isStudio = first.tag.startsWith('studio-');
     const takesBindings = Object.hasOwn(STUDIO_INPUTS, first.tag);
     elementClasses.push(first.classes.filter((name) => all.every(({ classes }) => classes.includes(name))));
-    const names = [...new Set(all.flatMap(({ attributes }) => attributes.map(({ name }) => name)))];
+    const nameIn = (node, one) => sdkInputOf(node, one) ?? one.name;
+    const names = [...new Set(all.flatMap((node) => node.attributes.map((one) => nameIn(node, one))))];
     const attributes = names.map((name) => {
-      const given = all.map((node) => node.attributes.find((one) => one.name === name));
+      const given = all.map((node) => node.attributes.find((one) => nameIn(node, one) === name));
       const values = given.map((one) => one?.value);
       if (
         same(values.map((value) => (value?.expression === undefined ? value : plain(value)))) &&
@@ -878,6 +908,17 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
       const studioInput = STUDIO_INPUTS[first.tag]?.[name];
       if (studioInput && values.every((value) => value && isStatic(value))) {
         return ` [${name}]="${slotOf(spread(at, values), studioInput, scope, 'studio').read}"`;
+      }
+      if (all.every(({ defaults }) => defaults?.has(name))) {
+        const mixed = mixedOf(values, at, scope);
+        if (mixed) return ` [${name}]="${mixed.replaceAll('"', '&quot;')}"`;
+        const own = values.map((value, index) => {
+          if (value === undefined) return sdkDefaultOf(all[index], name);
+
+          return isStatic(value) ? value : plain(value);
+        });
+
+        return ` [${name}]="${slotOf(spread(at, own), name, scope, 'value').read}"`;
       }
       const isEvent = given.every((one) => one?.event);
       if (!isEvent && ((isStudio && !takesBindings) || name.startsWith('#') || first.isHost))
@@ -947,7 +988,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
       : `${open}${lists(
           all.map(({ children }) => children),
           at,
-          scope,
+          first.names?.length ? new Set([...scope, ...first.names]) : scope,
           first,
         )}</${first.tag}>`;
   };
@@ -1096,7 +1137,7 @@ const groupsOf = (tree, same, refused, reused, claimed) => {
             (child) =>
               other.places.includes(child) ||
               other.places.includes(coreOf(child)) ||
-              (child.kind === 'block' &&
+              ((child.kind === 'block' || child.isTemplate) &&
                 (child.branches?.[0] ?? child).children.every((row) => other.places.includes(row))),
           ),
         ),
@@ -1304,7 +1345,7 @@ const matcherOf = (slots, slotsById, isRow = false) => {
 
     return bind(env, read(slot), own.slice(start.length, own.length - end.length), scope);
   };
-  const attribute = (known, place, scope, env) => {
+  const attribute = (known, place, scope, env, defaults) => {
     const { name, value, source } = known;
     if (isStatic(value)) {
       if (!isStatic(place?.value)) return null;
@@ -1332,6 +1373,8 @@ const matcherOf = (slots, slotsById, isRow = false) => {
     const isAsset = pipe.test(value.expression);
     const slot = read({ expression: value.expression.replace(pipe, '') });
     if (!slot) return place?.value?.expression ? mixed(value, place.value, scope, env) : null;
+    const input = !place && sdkInputOf({ defaults }, known);
+    if (input && defaults.get(input) !== undefined) return bind(env, slot, sdkDefaultOf({ defaults }, input), scope);
     if (!place) return name.startsWith('[attr.') ? bind(env, slot, undefined, scope) : null;
     if (isStatic(place.value)) {
       if (/\bsrc\b/u.test(name) && place.value.startsWith('assets/') !== isAsset) return null;
@@ -1342,7 +1385,7 @@ const matcherOf = (slots, slotsById, isRow = false) => {
 
     return bind(env, slot, { ...plain(place.value), expression: place.value.expression.replace(pipe, '') }, scope);
   };
-  const attributesOf = (known, place, scope, env) => {
+  const attributesOf = (known, place, scope, env, defaults) => {
     const rest = new Set(place);
     const bare = (name) => name.replace(/^\[(?:attr\.)?|\]$/gu, '');
     let now = env;
@@ -1350,7 +1393,7 @@ const matcherOf = (slots, slotsById, isRow = false) => {
       const own =
         place.find(({ name }) => name === one.name) ??
         (one.name.startsWith('[') ? place.find(({ name }) => name === bare(one.name)) : undefined);
-      now &&= attribute(one, own, scope, now);
+      now &&= attribute(one, own, scope, now, defaults);
       rest.delete(own);
     }
 
@@ -1411,9 +1454,10 @@ const matcherOf = (slots, slotsById, isRow = false) => {
     if (known.tag !== place.tag) return null;
     const id = known.attributes.map(({ name }) => /^studio-component-(.+)$/u.exec(name)?.[1]).find(Boolean);
     if (id) return then(hosted(known, id, place, scope, env));
-    const now = attributesOf(known.attributes, place.attributes, scope, env);
+    const now = attributesOf(known.attributes, place.attributes, scope, env, place.defaults);
+    const inner = place.names?.length ? new Set([...scope, ...place.names]) : scope;
 
-    return now && lists(known.children, place.children, scope, now, next);
+    return now && lists(known.children, place.children, inner, now, next);
   };
   const rowsFrom = (row, slot, places, rest, scope, env, next) => {
     const rows = matcherOf([], slotsById, true);
