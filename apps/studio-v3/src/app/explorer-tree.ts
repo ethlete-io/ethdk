@@ -423,20 +423,13 @@ export const framePickOf = ({
 
 export type SectionTools = { up: boolean; down: boolean; drop: boolean; isFixed?: true };
 
-/** Up and down move a section within its own layout area, on a split page only where `moves` allows it; the page keeps at least one section in its main area. A section a split page has no `moves` for is one of the start page's frame and stays in its place (`isFixed`). */
+/** Up and down move a section only where the page's `moves` allows it; the page keeps at least one section of its own. A section without `moves` is one of the start page's frame and stays in its place (`isFixed`). */
 export const sectionToolsOf = (page: StartPage, id: string): SectionTools | null => {
-  const { moves } = page;
-  const section = page.sections.find((candidate) => candidate.id === id);
-  if (!section) return null;
-  if (moves && !moves[id]) return { up: false, down: false, drop: false, isFixed: true };
-  const own = moves ? page.sections.filter((candidate) => moves[candidate.id]) : page.sections;
-  const sameArea = own.filter((candidate) => candidate.area === section.area);
-  const index = sameArea.indexOf(section);
-  const mains = own.filter((candidate) => !candidate.area).length;
+  if (!page.sections.some((section) => section.id === id)) return null;
+  const move = page.moves?.[id];
+  if (!move) return { up: false, down: false, drop: false, isFixed: true };
 
-  const { up, down } = moves?.[id] ?? { up: index > 0, down: index < sameArea.length - 1 };
-
-  return { up, down, drop: !!section.area || mains > 1 };
+  return { ...move, drop: page.sections.filter((section) => page.moves?.[section.id]).length > 1 };
 };
 
 export const sectionEventOf = ({

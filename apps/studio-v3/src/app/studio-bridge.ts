@@ -171,12 +171,9 @@ export type AdoptedLogo = LogoChoice & { round: number; file: string };
 
 export type FreeSectionBody = { name: string; purpose: string; html: string; css: string };
 
-export type PageArea = 'top' | 'side' | 'main' | 'bottom' | 'floating';
-
 export type PageSection = FreeSectionBody & {
   id: string;
   why: string;
-  area?: Exclude<PageArea, 'main'>;
   /** Set on a free page section that declares `data-only`: the one device it exists on. */
   only?: 'phone' | 'desktop';
 };

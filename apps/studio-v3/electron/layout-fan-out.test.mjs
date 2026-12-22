@@ -560,20 +560,20 @@ test(
   { timeout: 60_000 },
   async () => {
     const renders = [];
-    const squeezed = {
+    const cut = {
       device: 'phone',
-      kind: 'squeezed',
+      kind: 'cut',
       sectionId: 'kopf',
       element: 'nav.links',
       selector: '[data-section-id="kopf"] > nav:nth-child(1)',
       text: 'StartFilmeSerien',
-      numbers: { width: 201, contentWidth: 229 },
+      numbers: { boxWidth: 201, boxHeight: 24, textWidth: 229 },
     };
     const studio = await studioWith({
       renderCheck: async (state, round, variantId) => {
         renders.push({ round, variantId, variants: state.layoutRounds[0].variants.map(({ id }) => id) });
 
-        return { frames: [], findings: variantId === 'pille' ? [squeezed] : [] };
+        return { frames: [], findings: variantId === 'pille' ? [cut] : [] };
       },
     });
     try {
@@ -588,7 +588,7 @@ test(
       const [, repair] = await turnsOf('pille');
       assert.match(
         repair.text,
-        /Mobil, Abschnitt „kopf“, nav\.links: schmaler als sein Inhalt \(201 px breit, Inhalt braucht 229 px\) – „StartFilmeSerien“/u,
+        /Mobil, Abschnitt „kopf“, nav\.links: Text abgeschnitten \(Box 201×24 px, Text 229 px breit\) – „StartFilmeSerien“/u,
       );
       assert.equal((await turnsOf('pille')).length, 2, 'one repair; the leftover finding settles');
       assert.equal((await turnsOf('kopfleiste')).length, 1, 'a clean render sends no repair');

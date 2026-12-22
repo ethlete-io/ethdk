@@ -111,7 +111,7 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
 });
 
 test('moving a free section reorders the page, the first and last cannot go further', async () => {
-  const folder = finishedFreePage('move');
+  const folder = splitFreePage('move');
   const before = await startStateOf(folder);
   assert.deepEqual(sectionToolsOf(before.page, 'kopf'), { up: false, down: true, drop: true });
   assert.deepEqual(sectionToolsOf(before.page, 'news'), { up: true, down: false, drop: true });

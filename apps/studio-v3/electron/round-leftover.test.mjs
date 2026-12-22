@@ -11,12 +11,12 @@ const request = { key: 'verein', productId: 'verein' };
 const REPAIR = 'Korrigiere die Runden-Dateien';
 const FINDING = {
   device: 'phone',
-  kind: 'squeezed',
+  kind: 'cut',
   sectionId: 'kopf',
   element: 'nav',
   selector: 'nav',
   text: 'Termine',
-  numbers: { width: 201, contentWidth: 229 },
+  numbers: { boxWidth: 201, boxHeight: 24, textWidth: 229 },
 };
 
 const until = async (check, what) => {
