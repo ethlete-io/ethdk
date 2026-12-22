@@ -1,19 +1,45 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { freePort } from './fixtures/free-port.mjs';
 import { CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
 
 const QUESTION = 'Womit wollen wir weitermachen?';
 const PAUSE = 'Erstmal Pause machen';
+
+/** Points the folder dialog of the running Studio at `folder`, through the inspector of its main process. */
+const dialogPicks = async (port, folder) => {
+  const [target] = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((done, fail) => {
+    socket.addEventListener('open', done);
+    socket.addEventListener('error', fail);
+  });
+  const expression = `require('electron').dialog.showOpenDialog = async () => (${JSON.stringify({ canceled: false, filePaths: [folder] })})`;
+  const answer = await new Promise((done) => {
+    socket.addEventListener('message', ({ data }) => done(JSON.parse(data)));
+    socket.send(
+      JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, includeCommandLineAPI: true } }),
+    );
+  });
+  socket.close();
+  assert.equal(answer.result.exceptionDetails, undefined, JSON.stringify(answer.result.exceptionDetails));
+};
 
 for (const one of CASES) {
   test(
     `${one.id}: a finished page asks what comes next, until it is answered or a message is typed`,
     { timeout: 600_000 },
     async (t) => {
-      const studio = await studioOf(t, one);
-      const { page, row, button, shows, read, shot } = studio;
+      const inspect = await freePort();
+      const studio = await studioOf(t, one, { args: [`--inspect=${inspect}`] });
+      const { page, project, row, button, shows, read, shot } = studio;
+      const other = await mkdtemp(join(tmpdir(), 'studio-v3-other-project-'));
+      t.after(() => rm(other, { recursive: true, force: true }));
       const [first, second] = one.pages;
       const chat = page.locator('et-chat-panel');
       const option = (name) => chat.getByRole('radio', { name, exact: true });
@@ -33,9 +59,8 @@ for (const one of CASES) {
           `the question about ${names.join()}`,
           60_000,
         );
-      const reload = async () => {
-        await page.reload();
-        await chat
+      const shownAgain = () =>
+        chat
           .getByText(QUESTION)
           .first()
           .waitFor({ timeout: 60_000 })
@@ -48,6 +73,20 @@ for (const one of CASES) {
               .click();
             await chat.getByText(QUESTION).first().waitFor({ timeout: 60_000 });
           });
+      const reload = async () => {
+        await page.reload();
+        await shownAgain();
+      };
+      const openProject = async (folder) => {
+        await dialogPicks(inspect, folder);
+        await button('Wechseln').click();
+        await page.getByText(basename(folder), { exact: true }).first().waitFor({ timeout: 60_000 });
+      };
+      const switchAwayAndBack = async () => {
+        await openProject(other);
+        await waitFor(async () => (await chat.getByText(QUESTION).count()) === 0, 'the other project');
+        await openProject(project);
+        await shownAgain();
       };
 
       await studio.script([pageTurnOf(first), { when: 'Kurz warten.', say: 'Gut.' }]);
@@ -60,6 +99,10 @@ for (const one of CASES) {
       await reload();
       await asks([first.name, second.name]);
       assert.equal(await option(PAUSE).count(), 1, 'the open question is there once');
+
+      await switchAwayAndBack();
+      await asks([first.name, second.name]);
+      assert.equal(await option(PAUSE).count(), 1, 'the open question is there once after a project switch');
 
       await option(PAUSE).click();
       await button('Antworten').click();
@@ -74,6 +117,11 @@ for (const one of CASES) {
       await chip(first.name).waitFor({ timeout: 60_000 });
       assert.equal((await openQuestions()).length, 0);
       assert.equal(await option(PAUSE).count(), 0, 'an answered question does not come back');
+
+      await switchAwayAndBack();
+      await chip(first.name).waitFor({ timeout: 60_000 });
+      assert.equal((await openQuestions()).length, 0);
+      assert.equal(await option(PAUSE).count(), 0, 'an answered question does not come back after a project switch');
 
       await chip(first.name).click();
       await shows('r1:a:desktop', first.text);

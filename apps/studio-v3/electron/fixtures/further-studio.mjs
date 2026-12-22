@@ -130,7 +130,7 @@ const productOf = async (dir, { id, pages }) => {
   return { project, product };
 };
 
-export const studioOf = async (t, one) => {
+export const studioOf = async (t, one, { args } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-further-flow-'));
   const { project, product } = await productOf(dir, one);
   const script = join(dir, 'script.json');
@@ -146,7 +146,7 @@ export const studioOf = async (t, one) => {
     STUDIO_V3_RECORD: '',
   });
   t.after(() => (process.env = previous));
-  const { page } = await launchCanvasApp(t, { dir, project });
+  const { page } = await launchCanvasApp(t, { dir, project, args });
   t.after(() => rm(dir, { recursive: true, force: true }));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator('et-select').first().click({ timeout: 90_000 });
@@ -182,6 +182,7 @@ export const studioOf = async (t, one) => {
 
   return {
     page,
+    project,
     product,
     row,
     box,
@@ -237,7 +238,7 @@ export const studioOf = async (t, one) => {
     build: async (name) => {
       const option = page.locator('et-chat-panel').getByRole('radio', { name, exact: true }).last();
       await waitFor(
-        async () => (await option.isEnabled()) || (await button(`${name} bauen`).isVisible()),
+        async () => ((await option.count()) > 0 && (await option.isEnabled())) || (await button(`${name} bauen`).isVisible()),
         `the offer of ${name}`,
         60_000,
       );
