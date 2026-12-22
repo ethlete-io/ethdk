@@ -17,6 +17,8 @@ const FILE = 'page.html';
 const ALIKE = 0.5;
 const ALIKE_IN_CLASS = 0.3;
 const SECTION_SHARE = 0.8;
+/** Of the smaller of two components that an agent calls one, the share that has to stand in the other too. */
+const ONE_THING = 0.5;
 const HEAD_LEAVES = 4;
 const PICTURES = new Set(['img', 'picture', 'studio-media', 'et-picture']);
 const PROPERTIES = new Set(['src', 'alt', 'href', 'title', 'id', 'value', 'name', 'type', 'placeholder']);
@@ -56,6 +58,8 @@ const STUDIO_INPUTS = {
   'studio-icon': { name: 'symbol' },
 };
 const ATTRIBUTE_NAMES = { src: 'bild', href: 'ziel', alt: 'alternativtext', class: 'art', title: 'hinweis' };
+
+const COMPONENT_KEY = /^components\//u;
 
 /** A difference no input can carry: the places stay as they are. */
 class Refused extends Error {}
@@ -1036,6 +1040,7 @@ const widerOf = (tree, known, same, isBarred) => {
 };
 
 const depthOf = (node) => (node.parent ? depthOf(node.parent) + 1 : 0);
+const depth = ({ places }) => Math.max(...places.map(depthOf));
 
 const rulesOf = (css) => {
   const found = [];
@@ -1453,23 +1458,111 @@ const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === 
  * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`. A known
  * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
  * `components` would (its `classes`, those its places give it, tell which rules may touch them), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
+ * `same` is an agent's word on which components are one thing, `[["components/<id>", "components/<id>"], ...]`: `joined` holds
+ * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
  */
-export function splitComponentsOf(page, options = {}) {
+export function splitComponentsOf(page, { same, ...options } = {}) {
   const banned = new Map();
   const unlike = new Map();
   for (;;) {
-    const { split, unplaced, others = [] } = cutOf(page, options, banned, unlike);
-    if (!unplaced.size && !others.length) return split;
+    const { split, unplaced, others = [], made } = cutOf(page, options, banned, unlike);
+    if (!unplaced.size && !others.length)
+      return Array.isArray(same)
+        ? joinedOf(split, made, same, (plan) => cutOf(page, { ...options, plan }, banned, unlike))
+        : split;
     for (const [place, reason] of others) unlike.set(place, reason);
     for (const [at, reason] of unplaced) banned.set(at, reason);
   }
 }
 
 /**
+ * `split` with the components that each entry of `same` names made one, under the id of the first. An entry that does not
+ * work out is left out alone. `made` is what stands on the page and `cut` one try with a plan for it.
+ */
+const joinedOf = (split, made, same, cut) => {
+  const partsOf = new Map(made.components.map((one) => [one.id, [one]]));
+  const heads = new Map(made.components.map(({ id }) => [id, id]));
+  const joined = [];
+  const unjoined = [];
+  let result = split;
+  const depthOfEntry = (entry) =>
+    Math.max(0, ...[entry].flat().map((key) => partsOf.get(String(key).replace(COMPONENT_KEY, ''))?.[0].depth ?? 0));
+  const reasonOf = (entry) => {
+    if (!Array.isArray(entry) || !entry.every((key) => typeof key === 'string')) return 'no list of components';
+    const unknown = entry.find((key) => !COMPONENT_KEY.test(key) || !heads.has(key.replace(COMPONENT_KEY, '')));
+    if (unknown !== undefined) return `no component of this split: ${unknown}`;
+    const ids = [...new Set(entry.map((key) => heads.get(key.replace(COMPONENT_KEY, ''))))];
+    if (ids.length < 2) return 'one component only';
+    const [head] = ids;
+    const next = new Map([...partsOf].filter(([id]) => !ids.includes(id)));
+    next.set(
+      head,
+      ids.flatMap((id) => partsOf.get(id)),
+    );
+    const tried = cut({ ...made, groups: [...next.values()] });
+    if (tried.broken) return tried.broken;
+    const [lost] = [...tried.unplaced.values(), ...(tried.others ?? []).map(([, reason]) => reason)];
+    if (lost) return lost;
+    const left = new Set(tried.split.components.map(({ id }) => id));
+    if (left.size !== next.size || [...next.keys()].some((id) => !left.has(id)))
+      return 'another component would change';
+    result = tried.split;
+    partsOf.clear();
+    for (const [id, parts] of next) partsOf.set(id, parts);
+    for (const [id, own] of heads) if (ids.includes(own)) heads.set(id, head);
+    joined.push({ id: head, of: entry });
+
+    return null;
+  };
+  for (const entry of [...same].sort((a, b) => depthOfEntry(b) - depthOfEntry(a))) {
+    const reason = reasonOf(entry);
+    if (reason) unjoined.push({ entry, reason });
+  }
+
+  return { ...result, joined, unjoined };
+};
+
+/** The groups of a page with those that a plan makes one as one group, or why that cannot be (`broken`). */
+const plannedOf = (tree, groups, plan) => {
+  const nodes = new Map();
+  walk(tree, (node) => node.kind === 'element' && nodes.set(node.at, node));
+  const joins = plan.groups
+    .filter((parts) => parts.length > 1)
+    .map((parts) => ({
+      key: parts[0].key,
+      isJoin: true,
+      parts: parts.map(({ ats }) => ats.map((at) => nodes.get(at))),
+    }))
+    .map((group) => ({ ...group, places: group.parts.flat() }));
+  for (const { parts, places } of joins) {
+    const [first] = parts;
+    if (places.some(({ tag }) => tag !== places[0].tag)) return { broken: 'they stand on different tags' };
+    if (places.some((node) => places.some((other) => isInside(node, other)))) return { broken: 'one holds the other' };
+    if (parts.some(([node]) => matchedOf(first[0], node) < ONE_THING * Math.min(leavesOf(first[0]), leavesOf(node))))
+      return { broken: 'too little of them is the same' };
+  }
+  const taken = new Set(joins.flatMap(({ places }) => places));
+  const rest = [...groups.filter(({ places }) => !taken.has(places[0])), ...joins].sort((a, b) => depth(b) - depth(a));
+  const ordered = [];
+  while (rest.length) {
+    const next = rest.findIndex((group) =>
+      rest.every(
+        (other) => other === group || !other.places.some((node) => group.places.some((outer) => isInside(node, outer))),
+      ),
+    );
+    if (next < 0) return { broken: 'one holds the other through a third' };
+    ordered.push(...rest.splice(next, 1));
+  }
+  const areas = plan.areas.map(({ key, at }) => ({ key, places: [nodes.get(at)] }));
+
+  return { groups: ordered, areas: areas.filter(({ places: [node] }) => !taken.has(node)) };
+};
+
+/**
  * One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason, and `others`
  * the places that look unlike the known component they were given, as `[<offset> <id>, reason]`, with a `+` where they cannot widen it.
  */
-function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...options }, banned, unlike) {
+function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], plan, ...options }, banned, unlike) {
   const tree = treeOf(html);
   nameByOwnClasses(tree);
   const keys = new Set();
@@ -1479,12 +1572,14 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
   );
   const refused = [];
   const kept = [];
-  const ids = new Set([...taken, ...known.map(({ id }) => id)]);
+  const planned = new Map(plan?.groups.flat().map((one) => [one.ats[0], one]));
+  const ids = new Set([...taken, ...known.map(({ id }) => id), ...[...planned.values()].map(({ id }) => id)]);
+  const joins = [];
+  let broken = null;
   const firsts = [];
   walk(tree, (node) => node.own?.[0] && firsts.push(node.own[0]));
   const lead = /^[a-z0-9]+-/u.exec(firsts[0] ?? '')?.[0] ?? '';
   const shared = lead && firsts.filter((name) => name.startsWith(lead)).length > firsts.length * 0.8 ? lead : '';
-  const depth = ({ places }) => Math.max(...places.map(depthOf));
   const build = (group) => {
     const { key, places } = group;
     const barred = places.find(({ at }) => banned.has(at));
@@ -1502,9 +1597,10 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
         .slice(own.startsWith(shared) ? shared.length : 0)
         .replace(/[-_]+/gu, ' ')
         .trim();
-    const name = base[0].toUpperCase() + base.slice(1);
-    let id = wordOf(name) || 'teil';
-    for (let number = 2; ids.has(id); number++) id = `${wordOf(name) || 'teil'}-${number}`;
+    const before = planned.get(places[0].at);
+    const name = before?.name ?? base[0].toUpperCase() + base.slice(1);
+    let id = before?.id ?? (wordOf(name) || 'teil');
+    for (let number = 2; !before && ids.has(id); number++) id = `${wordOf(name) || 'teil'}-${number}`;
     const merger = mergerOf(places.length, own);
     try {
       const markup = merger.mergeInside(places);
@@ -1522,9 +1618,11 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
       };
       places.forEach((node, index) => (node.component = { id, slots: merger.slots, inputs: merger.recordOf(index) }));
       kept.push({ ...component, places });
+      if (group.isJoin) joins.push(places);
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       refused.push({ key, reason: error.message });
+      if (group.isJoin) broken ??= error.message;
     }
   };
   const reused = reuseOf(tree, known, (node, id) => banned.has(node.at) || unlike.has(`${node.at} ${id}`));
@@ -1565,15 +1663,18 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
     }
   };
   const claimed = new Set(wider.flatMap(({ places }) => places));
-  [...wider, ...groupsOf(tree, same, refused, [...reused, ...wider], claimed)]
-    .sort((a, b) => depth(b) - depth(a))
-    .forEach((group) => (claimed.has(group.places[0]) ? widen(group) : build(group)));
+  const groups = [...wider, ...groupsOf(tree, same, refused, [...reused, ...wider], claimed)].sort(
+    (a, b) => depth(b) - depth(a),
+  );
+  const order = plan ? plannedOf(tree, groups, plan) : { groups };
+  if (order.broken) return { unplaced: new Map(), broken: order.broken };
+  order.groups.forEach((group) => (claimed.has(group.places[0]) ? widen(group) : build(group)));
+  if (broken) return { unplaced: new Map(), broken };
   if (failed.length) return { unplaced: new Map(), others: failed };
   // A block refused as one of several places would come back here as a copy per place.
   const copied = new Set(refused.map(({ key }) => key));
-  areasOf(tree)
-    .filter(({ key }) => !copied.has(key))
-    .forEach(build);
+  const areas = order.areas ?? areasOf(tree).filter(({ key }) => !copied.has(key));
+  areas.forEach(build);
   const placedGroups = [...reused, ...widened, ...kept];
   const marks = placedGroups.flatMap(({ places }) => places).sort((a, b) => a.at - b.at);
   const marked = marks.reduceRight(
@@ -1617,6 +1718,11 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
       : places.some((node, index) => !hasLookOf(joined, sheetsOf[index], node)) &&
         'a rule of it is not on the new place';
     if (reason) others.push(...places.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: ${reason}`]));
+  }
+  for (const places of joins) {
+    const look = joinedCssOf(places.map(cssOf));
+    if (places.some((node) => !hasLookOf(look, cssOf(node), node)))
+      return { unplaced, broken: 'a rule of one would change the other' };
   }
   if (others.length) return { unplaced, others };
   const placed = (text) =>
@@ -1663,7 +1769,18 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
     reasons: split.reasons,
   };
 
-  return { split: result, unplaced };
+  const made = {
+    components: kept.map(({ id, key, name, places }) => ({
+      id,
+      key,
+      name,
+      depth: depth({ places }),
+      ats: places.map(({ at }) => at),
+    })),
+    areas: areas.map(({ key, places: [{ at }] }) => ({ key, at })),
+  };
+
+  return { split: result, unplaced, made };
 }
 
 /** The files of `splitFilesOf` with the components of the page beside its elements. */
@@ -1701,5 +1818,6 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     uncut: split.uncut,
     reasons: split.reasons,
     crossing: split.elements.filter(({ crossing }) => crossing.length).map(({ id }) => id),
+    ...(split.joined ? { joined: split.joined, unjoined: split.unjoined } : {}),
   };
 }

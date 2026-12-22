@@ -641,3 +641,103 @@ test('a state in a row counts as one that the component has', () => {
     [['is-on']],
   );
 });
+
+const card = (name, text, tag = 'li') => `<${tag} class="${name}"><h3>${text}</h3><p>${text} it</p></${tag}>`;
+const listOf = (name) => `<ul>${card(name, `${name} a`)}${card(name, `${name} b`)}</ul>`;
+const sectionOf = (name, body) => `<section data-section="${name}">${body}</section>`;
+const TWO = { html: sectionOf('one', listOf('tile')) + sectionOf('two', listOf('box')), css: '' };
+const usesOf = ({ components }) => components.map(({ id, uses }) => [id, uses]);
+
+const joinedOf = (page, ...same) => splitComponentsOf(page, { same });
+
+test('components that an agent calls one thing become one, under the id of the first', () => {
+  const css = '.tile { color: red; } .box { color: blue; } .box p { margin: 0; }';
+  assert.deepEqual(usesOf(splitComponentsOf({ ...TWO, css })), [
+    ['tile', 2],
+    ['box', 2],
+  ]);
+  const split = joinedOf({ ...TWO, css }, ['components/box', 'components/tile']);
+  assert.deepEqual(usesOf(split), [['box', 4]]);
+  assert.deepEqual(split.unjoined, []);
+  assert.equal(
+    split.components[0].css,
+    ':host(.tile) { color: red }\n:host(.box) { color: blue }\n:host(.box) p { margin: 0 }',
+  );
+  assert.match(split.elements[0].html, /<li studio-component-box titel="tile a" text="tile a it" class="tile">/u);
+});
+
+test('three in one entry, two entries that share a component, and the ids of all others stay', () => {
+  const html = ['tile', 'box', 'pane'].map((name) => sectionOf(`in-${name}`, listOf(name))).join('');
+  const more = `<ul>${`<li class="tile"><img src="a.png"><b>x</b><i>y</i><u>z</u></li>`.repeat(2)}</ul>`;
+  const page = { html: html + sectionOf('more', more), css: '' };
+  const three = joinedOf(page, ['components/box', 'components/tile', 'components/pane']);
+  assert.deepEqual(usesOf(three).sort(), [
+    ['box', 6],
+    ['tile-2', 2],
+  ]);
+  const chain = joinedOf(page, ['components/tile', 'components/pane'], ['components/box', 'components/pane']);
+  assert.deepEqual(usesOf(chain), usesOf(three));
+});
+
+test('an entry that names no two components of the split is left out alone', () => {
+  const today = splitComponentsOf(TWO);
+  const wrong = [
+    ['components/tile', 'components/gone'],
+    ['tile', 'box'],
+    ['components/tile', 'components/tile'],
+    ['components/tile', 4],
+    'components/tile',
+    [],
+    null,
+  ];
+  const { joined, unjoined, ...split } = joinedOf(TWO, ...wrong);
+  assert.deepEqual([joined, unjoined.length, split], [[], wrong.length, today]);
+  const good = joinedOf(TWO, ...wrong, ['components/tile', 'components/box']);
+  assert.deepEqual([usesOf(good), good.unjoined.length], [[['tile', 4]], wrong.length]);
+  for (const same of [undefined, null, 'x', {}]) assert.deepEqual(splitComponentsOf(TWO, { same }), today);
+});
+
+test('components that cannot be one stay two: other tags, one in the other, too unlike, a rule from around', () => {
+  const pair = ['components/tile', 'components/box'];
+  const pageWith = (one, two, css = '') => ({ html: sectionOf('one', one) + sectionOf('two', two), css });
+  const tags = pageWith(listOf('tile'), `<div>${card('box', 'a', 'div')}${card('box', 'b', 'div')}</div>`);
+  const outer = (name) =>
+    `<li class="tile"><h3>${name}</h3><ul>${card('box', 'a')}${card('box', 'b')}${card('box', 'c')}</ul></li>`;
+  const inside = pageWith(`<ul>${outer('x')}${outer('y')}</ul>`, listOf('box'));
+  const other = '<li class="box"><img src="a.png"><b>x</b><i>y</i></li>';
+  const unlike = pageWith(listOf('tile'), `<ul>${other}${other}</ul>`);
+  const around = pageWith(listOf('tile'), listOf('box'), '[data-section="two"] h3 { color: red; }');
+  for (const [page, reason] of [
+    [tags, 'they stand on different tags'],
+    [inside, 'one holds the other'],
+    [unlike, 'too little of them is the same'],
+    [around, 'a rule of one would change the other'],
+  ]) {
+    const { joined, unjoined, ...split } = joinedOf(page, pair);
+    assert.deepEqual([joined, unjoined, split], [[], [{ entry: pair, reason }], splitComponentsOf(page)]);
+  }
+});
+
+test('components inside of two that become one can become one before them', () => {
+  const block = (name, row) => `<div class="${name}"><h2>${name}</h2>${listOf(row)}</div>`;
+  const page = {
+    html:
+      sectionOf('one', block('left', 'tile') + block('left', 'tile')) +
+      sectionOf('two', block('right', 'box') + block('right', 'box')),
+    css: '',
+  };
+  const split = joinedOf(page, ['components/left', 'components/right'], ['components/tile', 'components/box']);
+  assert.deepEqual(split.unjoined, []);
+  assert.equal(split.components.length, 2);
+  assert.deepEqual(
+    split.joined.map(({ id }) => id),
+    ['tile', 'left'],
+  );
+});
+
+test('the files of a split tell what an agent joined', () => {
+  const { files, joined } = splitComponentFilesOf(TWO, { same: [['components/tile', 'components/box']] });
+  assert.deepEqual(joined, [{ id: 'tile', of: ['components/tile', 'components/box'] }]);
+  assert.ok(files['components/tile/tile.html'] && !files['components/box/box.html']);
+  assert.ok(!('joined' in splitComponentFilesOf(TWO)));
+});
