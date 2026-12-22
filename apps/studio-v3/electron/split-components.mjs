@@ -11,10 +11,9 @@ import {
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { isSdkHost } from './sdk-hosts.mjs';
-import { splitSectionsOf } from './split-page.mjs';
+import { PLACE, splitSectionsOf } from './split-page.mjs';
 
 const FILE = 'page.html';
-const PLACE = 'split-place-';
 const ALIKE = 0.5;
 const ALIKE_IN_CLASS = 0.3;
 const SECTION_SHARE = 0.8;
@@ -164,12 +163,14 @@ const treeOf = (html) => {
         }),
         ...node.references.map((one) => ({ name: `#${one.name}`, source: textAt(one.sourceSpan), value: '' })),
       ].filter(({ source }) => source);
+      const classes = classesOf(node.attributes.find(({ name }) => name === 'class')?.value);
       const element = {
         ...base,
         kind: 'element',
         tag: node.name.replace(/^:\w+:/u, ''),
         attributes,
-        classes: classesOf(node.attributes.find(({ name }) => name === 'class')?.value),
+        classes,
+        own: classes,
         isHost: isSdkHost(node),
         isSection: node.attributes.some(({ name }) => name === 'data-section'),
         isVoid: !node.endSourceSpan || VOID_TAGS.has(node.name),
@@ -205,17 +206,17 @@ const isInside = (node, outer) => {
 };
 /** `splitSectionsOf` leaves a section inside a `studio-*` element as markup, so no component can stand there. */
 const isInStudio = ({ parent }) => Boolean(parent && (parent.tag?.startsWith('studio-') || isInStudio(parent)));
-const keyOf = (node) => {
-  if (node.classes[0]) return `${node.tag}.${node.classes[0]}`;
+const pathOf = (node) => {
   let up = node.parent;
   let path = node.tag;
-  while (up && (up.kind !== 'element' || !up.classes[0])) {
+  while (up && (up.kind !== 'element' || !up.own[0])) {
     if (up.kind === 'element') path = `${up.tag}>${path}`;
     up = up.parent;
   }
 
-  return up ? `.${up.classes[0]}>${path}` : path;
+  return up ? `.${up.own[0]}>${path}` : path;
 };
+const keyOf = (node) => (node.own[0] ? `${node.tag}.${node.own[0]}` : pathOf(node));
 const kindOfNode = (node) =>
   node.component ? `component ${node.component.id}` : node.kind === 'element' ? keyOf(node) : node.kind;
 
@@ -272,7 +273,31 @@ const matchedOf = (a, b) => {
 };
 const isAlike = (a, b) =>
   matchedOf(a, b) / Math.max(leavesOf(a), leavesOf(b)) >=
-  (a.classes.length && String(a.classes) === String(b.classes) ? ALIKE_IN_CLASS : ALIKE);
+  (a.own.length && String(a.own) === String(b.own) ? ALIKE_IN_CLASS : ALIKE);
+
+/**
+ * Leaves in `own` the classes that name a node: a class that a node built alike at the same path does without, while it has
+ * all the others, is a state of this place. A path starts at a class that names, so the levels go from the outside in.
+ */
+const nameByOwnClasses = (tree) => {
+  for (let level = tree; level.length; level = level.flatMap(({ children }) => children ?? [])) {
+    const mates = Map.groupBy(
+      level.filter((node) => node.kind === 'element' && leavesOf(node) > 1),
+      pathOf,
+    );
+    for (const nodes of mates.values())
+      for (const node of nodes) {
+        const plain = nodes
+          .filter(
+            ({ classes }) =>
+              classes.length < node.classes.length && classes.every((name) => node.classes.includes(name)),
+          )
+          .sort((a, b) => a.classes.length - b.classes.length)
+          .find((one) => isAlike(one, node));
+        if (plain) node.own = plain.classes;
+      }
+  }
+};
 
 /** Rows of one kind next to each other become one `run` where the places differ in their number. */
 const withRuns = (lists) => {
@@ -607,9 +632,7 @@ const groupsOf = (tree, same, refused) => {
     clusters.filter((places) => places.length > 1 || places[0].repeated).map((places) => ({ key, places })),
   );
   const onlyChild = ({ places }, inner) =>
-    places.every(
-      (node) => !node.classes.length && node.children.length === 1 && inner.places.includes(node.children[0]),
-    );
+    places.every((node) => !node.own.length && node.children.length === 1 && inner.places.includes(node.children[0]));
   groups = groups.filter((group) => !groups.some((other) => other !== group && onlyChild(group, other)));
   groups = groups.filter((group) => !isWholeSection(group));
   // A piece that stands once in each place of another group repeats only because that one does.
@@ -713,6 +736,7 @@ export function splitComponentsOf(page, options = {}) {
 /** One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason. */
 function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, banned) {
   const tree = treeOf(html);
+  nameByOwnClasses(tree);
   const keys = new Set();
   walk(tree, (node) => node.kind === 'element' && keys.add(keyOf(node)));
   const same = (Array.isArray(agent?.same) ? agent.same : []).filter(
@@ -722,7 +746,7 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
   const kept = [];
   const ids = new Set(taken);
   const firsts = [];
-  walk(tree, (node) => node.classes?.[0] && firsts.push(node.classes[0]));
+  walk(tree, (node) => node.own?.[0] && firsts.push(node.own[0]));
   const lead = /^[a-z0-9]+-/u.exec(firsts[0] ?? '')?.[0] ?? '';
   const shared = lead && firsts.filter((name) => name.startsWith(lead)).length > firsts.length * 0.8 ? lead : '';
   const depth = ({ places }) => Math.max(...places.map(depthOf));
@@ -735,7 +759,7 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
       return;
     }
     const [first] = /[\w-]+(?=>[^>]*$)|[\w-]+$/u.exec(key.replace(/^.*\./u, '')) ?? ['teil'];
-    const own = places[0].classes[0] ?? first;
+    const own = places[0].own[0] ?? first;
     const given = agent?.names?.[key];
     const base =
       (typeof given === 'string' && given.trim()) ||

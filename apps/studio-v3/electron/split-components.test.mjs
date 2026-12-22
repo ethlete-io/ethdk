@@ -220,3 +220,46 @@ test('one class with another small piece is one component, not two', () => {
     [['head', 4]],
   );
 });
+
+test('a place with a state of its own is the same component, a state inside it an input', () => {
+  const entry = (word, own = '', inner = '') =>
+    `<li${own}><img src="assets/${word}.png" alt=""><b>${word}</b><a href="#"${inner}><i>x</i>Go ${word}</a></li>`;
+  const list = (rows) => `<ol class="index">${rows}</ol>`;
+  const css = '.index li b { margin: 0; } .index li.on b { color: red; }';
+  const on = splitComponentsOf({
+    html: pageOf(list(entry('One', ' class="on"') + entry('Two') + entry('Three'))),
+    css,
+  });
+  assert.deepEqual(
+    on.components.map(({ id, uses }) => [id, uses]),
+    [['index', 3]],
+  );
+  assert.match(
+    on.elements[0].html,
+    /<li studio-component-index [^>]*class="on"><\/li><li studio-component-index [^>]*[^n]"><\/li>/u,
+  );
+  assert.match(on.components[0].css, /:host\(li\.on\) b \{ color: red \}/u);
+  const first = splitComponentsOf({
+    html: pageOf(list(entry('One', ' class="now cell"') + entry('Two', ' class="cell"'))),
+    css: '',
+  });
+  assert.deepEqual(
+    first.components.map(({ id, uses }) => [id, uses]),
+    [['cell', 2]],
+  );
+  const inside = splitComponentsOf({
+    html: pageOf(list(entry('One', '', ' class="on" aria-current="page"') + entry('Two') + entry('Three'))),
+    css: '',
+  });
+  assert.equal(inside.components[0].uses, 3);
+  assert.match(inside.components[0].html, /class="\{\{ art\(\) \}\}" \[attr\.aria-current\]="\w+\(\)"/u);
+});
+
+test('a state on a tag around one block leaves the block the component', () => {
+  const row = (word, own = '') => `<li${own}><div class="tile"><b>${word}</b><p>${word} text</p><em>1</em></div></li>`;
+  const html = pageOf(`<ol class="index">${row('One', ' class="big"')}${row('Two')}${row('Three')}</ol>`);
+  assert.deepEqual(
+    splitComponentsOf({ html, css: '' }).components.map(({ id, uses }) => [id, uses]),
+    [['tile', 3]],
+  );
+});
