@@ -35,8 +35,7 @@ const rows = (set) =>
   `<div>@for (one of ${dataMemberOf(set)}(); track $index) {<article>{{ one.titel }}<studio-media kind="image" [asset]="one.bild" purpose="Zeile" aspect="1:1"></studio-media></article>}</div>`;
 const dataSet = (name, bild) =>
   JSON.stringify({ name, fields: { titel: 'Titel', bild: 'Bild' }, images: ['bild'], rows: [{ titel: name, bild }] });
-const partsFile = (id) => JSON.stringify({ parts: { [id]: { kind: 'button', appearance: { variant: 'filled' } } } });
-const button = (id) => `<studio-part ref="${id}">Los</studio-part>`;
+const button = (word) => `<button et-button type="button" variant="filled">${word}</button>`;
 const kachel = (id, html) => ({
   [`components/${id}/${id}.json`]: '{ "name": "Kachel", "tag": "div" }',
   [`components/${id}/${id}.html`]: html,
@@ -55,29 +54,29 @@ export const PRODUCTS = [
   {
     name: 'shop',
     image: 'angebot-siegel',
-    files: { 'parts.json': partsFile('kaufen'), 'data/waren.json': dataSet('Waren', 'ware-eins') },
+    files: { 'data/waren.json': dataSet('Waren', 'ware-eins') },
     whole: pageOfProduct(
       false,
-      `<section data-section="regal" data-name="Regal">${media('regal-kopf', 'Kopf')}${rows('waren')}<div>${media('angebot-siegel', 'Siegel')}${button('kaufen')}</div></section>`,
+      `<section data-section="regal" data-name="Regal">${media('regal-kopf', 'Kopf')}${rows('waren')}<div>${media('angebot-siegel', 'Siegel')}${button('Kaufen')}</div></section>`,
     ),
     split: {
       ...pageOfProduct(true, '<section studio-element-regal data-section="regal" data-name="Regal"></section>'),
       ...block('regal', `${media('regal-kopf', 'Kopf')}${rows('waren')}<div studio-component-angebot></div>`),
-      ...kachel('angebot', `${media('angebot-siegel', 'Siegel')}${button('kaufen')}`),
+      ...kachel('angebot', `${media('angebot-siegel', 'Siegel')}${button('Kaufen')}`),
     },
   },
   {
     name: 'club',
     image: 'wappen',
-    files: { 'parts.json': partsFile('beitreten'), 'data/termine.json': dataSet('Termine', 'halle') },
+    files: { 'data/termine.json': dataSet('Termine', 'halle') },
     whole: pageOfProduct(
       false,
-      `<section data-section="kalender" data-name="Kalender">${rows('termine')}<div>${media('wappen', 'Wappen')}${button('beitreten')}</div></section>`,
+      `<section data-section="kalender" data-name="Kalender">${rows('termine')}<div>${media('wappen', 'Wappen')}${button('Beitreten')}</div></section>`,
     ),
     split: {
       ...pageOfProduct(true, '<section studio-element-kalender data-section="kalender" data-name="Kalender"></section>'),
       ...block('kalender', `${rows('termine')}<div studio-component-verein></div>`),
-      ...kachel('verein', `${media('wappen', 'Wappen')}${button('beitreten')}`),
+      ...kachel('verein', `${media('wappen', 'Wappen')}${button('Beitreten')}`),
     },
   },
 ];

@@ -52,10 +52,9 @@ const VARIANTS = [
 
 const near = (color, expected) => color.every((channel, index) => Math.abs(channel - expected[index]) <= 8);
 
-const runOf = async (t, variants, parts = null) => {
+const runOf = async (t, variants) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-round-screen-'));
   await cp(fixture, dir, { recursive: true });
-  if (parts) await writeFile(join(dir, '.ethlete', 'design', 'tomflix', 'parts.json'), JSON.stringify({ parts }));
   const shotDir = keepShots ?? join(dir, 'shots');
   const specFile = join(dir, 'spec.json');
   await writeFile(specFile, JSON.stringify({ variants }));
@@ -146,10 +145,19 @@ test(
   },
 );
 
+const LINKS = [
+  ['/start', 'Start'],
+  ['/kader', 'Kader'],
+  ['/tickets', 'Tickets'],
+];
+const linksOf = (attributes) => LINKS.map(([href, word]) => `<a ${attributes}href="${href}">${word}</a>`).join('');
+const SHEET = `<button [etSheetTrigger]="blatt" et-button type="button">Menü</button><ng-template #blatt><et-overlay-main><et-overlay-body><nav class="flex flex-col items-stretch gap-1 p-4">${linksOf('et-button variant="transparent" ')}</nav></et-overlay-body></et-overlay-main></ng-template>`;
+const MENU = `<div etMenu><button etMenuTrigger et-button type="button">Menü</button><ng-template etMenuSurface><et-menu>${linksOf('et-menu-item ')}</et-menu></ng-template></div>`;
+
 const sheetPage = (trigger) => ({
   html: `<header class="kopf" data-section="kopf"><strong>Marke</strong>
-<nav class="haupt" data-only="desktop"><a href="/start">Start</a><a href="/kader">Kader</a><a href="/tickets">Tickets</a></nav>
-<div class="mobil" data-only="phone"><studio-part ref="${trigger}">Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part></div>
+<nav class="haupt" data-only="desktop">${linksOf('')}</nav>
+<div class="mobil" data-only="phone">${trigger}</div>
 </header><main data-section="inhalt">${paragraphs}</main>`,
   css: barCss(`.kopf { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
   @media (max-width: 720px) { .haupt { display: none; } }
@@ -160,17 +168,10 @@ test(
   'a phone menu or navigation sheet is shot a second time on the first screen, opened',
   { timeout: 240_000 },
   async (t) => {
-    const results = await runOf(
-      t,
-      [
-        { id: 'blatt', ...sheetPage('navi') },
-        { id: 'menue', ...sheetPage('mehr') },
-      ],
-      {
-        mehr: { name: 'Mehr', kind: 'menu', appearance: {} },
-        navi: { name: 'Navigation', kind: 'navigation-sheet', appearance: {} },
-      },
-    );
+    const results = await runOf(t, [
+      { id: 'blatt', ...sheetPage(SHEET) },
+      { id: 'menue', ...sheetPage(MENU) },
+    ]);
     for (const id of ['blatt', 'menue']) {
       const { shots } = results[id];
       assert.deepEqual(kindsOf(results[id]), [], `${id}: ${JSON.stringify(results[id].findings)}`);

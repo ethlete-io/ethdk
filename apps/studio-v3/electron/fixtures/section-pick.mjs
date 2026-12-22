@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { splitSectionsOf } from '../split-page.mjs';
 import { splitOf } from '../split-start-page.mjs';
-import { partKindsOf } from '../studio-part-markup.mjs';
 import { grownPageOf, sectionsOf } from './later-section.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'split-pages');
@@ -43,7 +42,7 @@ export const writeSectionPick = async (
   const base = join(PAGES, name, 'pages/start/layouts-round-1/seite.');
   const read = (ending) => readFile(`${base}${ending}`, 'utf8');
   const page = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
-  const { files } = splitOf(page, { kindOf: partKindsOf(product) });
+  const { files } = splitOf(page);
   const grown = grownPageOf(page, section);
   const own = sectionsOf(grown.html).find((one) => one.name === `${section}-neu`);
   const markup = grown.html.slice(own.from, own.to);

@@ -89,16 +89,36 @@ test('a failed template update of a Baustein names the page that imports it, so 
   assert.deepEqual(sent[0].data.importers, [page.file]);
 });
 
+const withStudioParts = (files) => ({
+  ...Object.fromEntries(
+    Object.entries(files).map(([path, text]) => [
+      path,
+      text.replace(/<button et-button [^>]*>(\w+)<\/button>/gu, '<studio-part ref="knopf">$1</studio-part>'),
+    ]),
+  ),
+  'parts.json': JSON.stringify({ parts: { knopf: { kind: 'button', appearance: { variant: 'filled' } } } }),
+});
+
+for (const { name, files, whole, split } of PRODUCTS) {
+  test(`${name}: the part records of a split page read as before the split`, async (t) => {
+    const partsOf = async (page) =>
+      (await startStateOf((await splitOf(t, withStudioParts({ ...files, ...page }))).product)).parts;
+    const before = await partsOf(whole);
+
+    assert.equal(before[0].usedBy.length, 1);
+    assert.deepEqual(await partsOf(split), before);
+  });
+}
+
 for (const { name, image, files, whole, split } of PRODUCTS) {
-  test(`${name}: parts, images and data sets of a split page read as before the split, uses named by section, and an image of a Baustein swaps`, async (t) => {
+  test(`${name}: images and data sets of a split page read as before the split, uses named by section, and an image of a Baustein swaps`, async (t) => {
     const stateOf = async (page) => {
       const { product } = await splitOf(t, { ...files, ...page });
 
       return { product, state: await startStateOf(product) };
     };
     const withoutUses = (list) => list.map((entry) => ({ ...entry, uses: undefined }));
-    const readOf = ({ parts, images, dataSets, errors }) => ({
-      parts,
+    const readOf = ({ images, dataSets, errors }) => ({
       images: withoutUses(images),
       dataSets: withoutUses(dataSets),
       errors,
@@ -106,7 +126,6 @@ for (const { name, image, files, whole, split } of PRODUCTS) {
     const labelsOf = (list) => [...new Set(list.flatMap(({ uses }) => uses.map(useLabelOf)))];
     const before = await stateOf(whole);
     const after = await stateOf(split);
-    assert.equal(before.state.parts[0].usedBy.length, 1);
     assert.deepEqual(readOf(after.state), readOf(before.state));
     assert.deepEqual(labelsOf([...before.state.images, ...before.state.dataSets]), ['Seite Startseite']);
     assert.deepEqual(labelsOf([...after.state.images, ...after.state.dataSets]), [

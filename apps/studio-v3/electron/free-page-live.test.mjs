@@ -2,19 +2,22 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { freePageTreeOf } from './page.mjs';
 
-test('freePageTreeOf keeps elements as themselves, a studio-part as its part and drops scripts and handlers', () => {
+test('freePageTreeOf keeps elements as themselves and drops scripts and handlers', () => {
   const nodes = freePageTreeOf(
-    '<header data-section="kopf" onclick="x()"><studio-part ref="go" class="cta">Los</studio-part><script>alert(1)</script><svg viewBox="0 0 1 1"><path d="M0"/></svg><a href="javascript:x()">y</a></header>',
+    '<header data-section="kopf" onclick="x()"><button et-button class="cta">Los</button><script>alert(1)</script><svg viewBox="0 0 1 1"><path d="M0"/></svg><a href="javascript:x()">y</a></header>',
   );
   const [header] = nodes;
 
   assert.equal(header.kind, 'raw');
   assert.deepEqual(header.attributes, [['data-section', 'kopf']]);
   assert.deepEqual(
-    header.children.map((child) => child.kind + ':' + (child.tag ?? child.ref)),
-    ['part:go', 'raw:svg', 'raw:a'],
+    header.children.map((child) => child.kind + ':' + child.tag),
+    ['raw:button', 'raw:svg', 'raw:a'],
   );
-  assert.equal(header.children[0].className, 'cta');
+  assert.deepEqual(header.children[0].attributes, [
+    ['et-button', ''],
+    ['class', 'cta'],
+  ]);
   assert.equal(header.children[1].namespace, 'svg');
   assert.equal(header.children[1].children[0].namespace, 'svg');
   assert.deepEqual(header.children[2].attributes, []);
@@ -54,7 +57,7 @@ test('every Studio element keeps the device it declares with data-only', () => {
 test('one bad studio element is skipped, its children and the rest of the page stay, and the error is reported', () => {
   const errors = [];
   const nodes = freePageTreeOf(
-    '<p>vor</p><studio-part><span>innen</span></studio-part><studio-icon name="m" color="red"></studio-icon><p>nach</p>',
+    '<p>vor</p><studio-icon><span>innen</span></studio-icon><studio-icon name="m" color="red"></studio-icon><p>nach</p>',
     errors,
   );
 
@@ -63,6 +66,6 @@ test('one bad studio element is skipped, its children and the rest of the page s
     ['p', 'span', 'p'],
   );
   assert.equal(errors.length, 2);
-  assert.match(errors[0], /<studio-part> braucht "ref"/u);
+  assert.match(errors[0], /<studio-icon> braucht "name"/u);
   assert.match(errors[1], /Attribut "color"/u);
 });

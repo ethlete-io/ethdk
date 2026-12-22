@@ -71,7 +71,7 @@ test('a loop counts as a use of its set, a field the set lacks is reported', () 
 
 const TWO_ROWS = { 'offene-auftraege': [...SET.rows, { titel: 'Zaun', bild: 'zaun' }] };
 const PICTURE =
-  '<section data-section="liste"><ul>@for (one of offeneAuftraege(); track $index) {<li><studio-part ref="karte">{{ one.titel }}</studio-part><studio-media kind="image" [asset]="one.bild" [label]="one.titel" purpose="Foto" aspect="4:3" /></li>} @empty {<li>Keine</li>}</ul></section>';
+  '<section data-section="liste"><ul>@for (one of offeneAuftraege(); track $index) {<li><et-card>{{ one.titel }}</et-card><studio-media kind="image" [asset]="one.bild" [label]="one.titel" purpose="Foto" aspect="4:3" /></li>} @empty {<li>Keine</li>}</ul></section>';
 
 test('a picture bound to the row is allowed and listed once per row with its label', () => {
   assert.deepEqual(freePageErrorsOf(PICTURE), []);
@@ -86,11 +86,15 @@ test('a picture bound to the row is allowed and listed once per row with its lab
 });
 
 test('a part inside a loop counts once per row', () => {
-  assert.equal(usedByOf({ free: { html: PICTURE } }, 'karte', TWO_ROWS).length, 2);
+  const html = PICTURE.replace(
+    '<et-card>{{ one.titel }}</et-card>',
+    '<studio-part ref="karte">{{ one.titel }}</studio-part>',
+  );
+  assert.equal(usedByOf({ free: { html } }, 'karte', TWO_ROWS).length, 2);
 });
 
 const SLIDES =
-  '<section data-section="liste"><et-carousel><ng-template [etCarouselSlide]="offeneAuftraege()" let-one let-nr="index"><article>{{ nr }} {{ one.titel }}<studio-part ref="karte">x</studio-part><studio-media kind="image" [asset]="one.bild" [label]="one.titel" purpose="Foto" aspect="4:3" /></article></ng-template></et-carousel></section>';
+  '<section data-section="liste"><et-carousel><ng-template [etCarouselSlide]="offeneAuftraege()" let-one let-nr="index"><article>{{ nr }} {{ one.titel }}<et-card>x</et-card><studio-media kind="image" [asset]="one.bild" [label]="one.titel" purpose="Foto" aspect="4:3" /></article></ng-template></et-carousel></section>';
 
 test('the SDK templates that take rows come from the SDK, with every name a row has', () => {
   assert.deepEqual(
@@ -131,7 +135,8 @@ test('the rows an SDK template gives out by let- are a loop over the set', (t) =
         ['zaun', 'Zaun'],
       ],
     );
-    assert.equal(usedByOf({ free: { html } }, 'karte', TWO_ROWS).length, 2);
+    const withPart = html.replace('<et-card>x</et-card>', '<studio-part ref="karte">x</studio-part>');
+    assert.equal(usedByOf({ free: { html: withPart } }, 'karte', TWO_ROWS).length, 2);
   }
 });
 
