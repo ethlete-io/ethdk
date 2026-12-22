@@ -1612,7 +1612,7 @@ const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === 
  * of a section with its own job, one component: `components` hold `{ id, key, name, tag, uses, html, css, source, inputs, slots }`, what differs between the places is an
  * input. `agent` is `{ names: { <key>: name }, same: [[key, key]] }`; what does not fit in it is ignored. `refused` names
  * the structures that stay copied, with the reason. `known` are components that stand already, `{ id, tag, html, css, slots }` as `components`
- * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`. A known
+ * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`; `taken` are the offsets of the tags of all places that a known one takes. A known
  * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
  * `components` would (its `classes`, those its places give it, tell which rules may touch them, its `elementClasses` are the names each element had on the pages), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  * `same` is an agent's word on which components are one thing, `[["components/<id>", "components/<id>"], ...]`: `joined` holds
@@ -1922,6 +1922,7 @@ function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [
       css: joinedCssOf(places.map(cssOf), { isOnce: joins.includes(places) }),
     })),
     reused: reused.map(({ id, places }) => ({ id, uses: places.length })),
+    taken: [...reused, ...widened].flatMap(({ places }) => places.map(({ at }) => at)),
     widened: widened.map(({ id, key, name, tag, html: markup, css: look, source: code, slots, places, ...more }) => ({
       id,
       key,
@@ -1986,6 +1987,7 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     components: split.components,
     reused: split.reused,
     widened: split.widened,
+    taken: split.taken,
     refused: split.refused,
     uncut: split.uncut,
     reasons: split.reasons,

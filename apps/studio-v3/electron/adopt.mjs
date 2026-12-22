@@ -266,10 +266,9 @@ const splitOfPick = async (folder, page, removed) => {
 };
 
 const furtherSplitOf = async (folder, pageId, content, removed) => {
-  const { contentSplitOf } = await import('./split-content.mjs');
-  const { tailwindPageOf } = await import('./split-tailwind.mjs');
+  const { drawnContentSplitOf } = await import('./split-content.mjs');
   const { partKindsOf } = await import('./studio-part-markup.mjs');
-  const files = await contentSplitOf(folder, pageId, await tailwindPageOf(folder, content), {
+  const files = await drawnContentSplitOf(folder, pageId, content, {
     kindOf: partKindsOf(folder),
     taken: await takenIdsOf(folder, removed),
     removed,

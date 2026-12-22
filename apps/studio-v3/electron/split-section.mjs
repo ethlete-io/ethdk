@@ -16,8 +16,8 @@ export const asOwnCss = (css) =>
 /**
  * The template of one section (`{ id, tag, attributes, html, css, source }`: `attributes` is the text of the static ones on
  * its tag, `source` its class) with its pieces as components: those of `known` it can take, widened where it needs more, and
- * new ones. `files` are those of the components, relative to the product; the class of the section stays as it is. Null when
- * there is no component in it. Throws when the section cannot be split alone. `options` are those of `splitComponentFilesOf`.
+ * new ones. `files` are those of the components, relative to the product; the class of the section stays as it is. `taken` are the
+ * offsets in `html` of the places that a known one takes. Null when there is no component in it. Throws when the section cannot be split alone. `options` are those of `splitComponentFilesOf`.
  */
 export function splitSectionOf({ id, tag, attributes = '', html, css, source, names }, options) {
   if (/:host-context|::ng-deep/u.test(css)) throw new Error('its css reaches outside the section');
@@ -40,5 +40,6 @@ export function splitSectionOf({ id, tag, attributes = '', html, css, source, na
     css: asOwnCss(split.files[`${PAGE}.css`]),
     files: { ...files, ...knownFilesOf([...components, ...widened]) },
     components: components.map(({ id: own, tag: ownTag }) => ({ id: own, tag: ownTag })),
+    taken: split.taken.map((at) => at - start.length),
   };
 }

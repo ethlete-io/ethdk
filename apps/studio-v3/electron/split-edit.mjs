@@ -14,6 +14,7 @@ import {
   withNewSectionOf,
   withSectionNameOf,
 } from './section-preview.mjs';
+import { cutWithKnownOf } from './split-kept.mjs';
 import { filledOf, knownIn } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
@@ -42,19 +43,26 @@ const placedAttributesOf = (element) =>
     .map(({ sourceSpan }) => ` ${sourceSpan}`)
     .join('');
 
-/** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
-const componentsCutOf = (folder, { target, element, bausteine, kindOf, ...own }) => {
-  const whole = { html: own.html, css: own.css, files: {}, components: [] };
-  try {
-    if (/:host\(/u.test(own.css) && element?.inputs.length) throw new Error('a binding on its tag can change its look');
-    const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
-    const section = { ...own, id: target.id, tag: target.tag, attributes: placedAttributesOf(element) };
+const wholeOf = ({ html, css }) => ({ html, css, files: {}, components: [], taken: [] });
 
-    return splitSectionOf(section, { kindOf, known: knownIn(folder), taken }) ?? whole;
+/** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
+const componentsCutOf = async (folder, { drawn, target, element, bausteine, kindOf }) => {
+  const convert = (section) => tailwindSectionOf(folder, section);
+  try {
+    if (/:host\(/u.test(drawn.css) && element?.inputs.length)
+      throw new Error('a binding on its tag can change its look');
+    const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
+    const known = knownIn(folder);
+    const cut = (section) => ({
+      ...(splitSectionOf({ ...section, id: target.id }, { kindOf, known, taken }) ?? wholeOf(section)),
+      cutHtml: section.html,
+    });
+
+    return await cutWithKnownOf(drawn, { known, convert, cut });
   } catch (error) {
     console.error(`Studio v3: the section ${target.id} of ${basename(folder)} is not split: ${error.message}`);
 
-    return whole;
+    return wholeOf(await convert(drawn));
   }
 };
 
@@ -92,14 +100,14 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
     toDir: target.dir,
     roundDir: fromDir,
   });
-  const drawn = await tailwindSectionOf(folder, {
+  const drawn = {
     tag: target.tag,
     attributes: placedAttributesOf(element),
     html: textOf('html'),
     css: textOf('css'),
     source,
-  });
-  const cut = componentsCutOf(folder, { ...drawn, target, element, bausteine, kindOf });
+  };
+  const cut = await componentsCutOf(folder, { drawn, target, element, bausteine, kindOf });
   const read = templateImportsOf(cut.html, `${target.id}.html`, {
     kindOf,
     bausteine: [...bausteine, ...cut.components.map((one) => newComponentOf(folder, one))],
