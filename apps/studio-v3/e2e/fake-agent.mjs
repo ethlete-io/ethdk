@@ -86,6 +86,28 @@ const NEXT = [
   },
 ];
 
+const isSplitStart = (folder) => {
+  const page = join(folder, 'pages', 'start', 'page.json');
+
+  return existsSync(page) && JSON.parse(readFileSync(page, 'utf8')).split === true;
+};
+
+const drawWholeVariants = (folder, id, name) => {
+  const dir = join(folder, 'pages', id, 'layouts-round-1');
+  mkdirSync(dir, { recursive: true });
+  for (const [at, variant] of ['liste', 'raster'].entries()) {
+    writeFileSync(
+      join(dir, `${variant}.json`),
+      JSON.stringify({ name: variant, why: `Aufbau ${variant}.`, recommended: at === 0, page: { name } }),
+    );
+    writeFileSync(
+      join(dir, `${variant}.html`),
+      `<main><section data-section="${variant}" data-name="${name}"><h1>${name}</h1></section></main>\n`,
+    );
+    writeFileSync(join(dir, `${variant}.css`), `h1 { margin: ${16 * (at + 1)}px; }\n`);
+  }
+};
+
 const tool = (id, file) => {
   emit({
     type: 'assistant',
@@ -172,7 +194,8 @@ const turn = (text) => {
   const further = /Bau die Seite (.+)\./u.exec(text);
   if (further && folder) {
     const id = further[1].toLowerCase();
-    cpSync(fixture('tomflix-sammlung-round'), join(folder, 'pages', id, 'layouts-round-1'), { recursive: true });
+    if (isSplitStart(folder)) drawWholeVariants(folder, id, further[1]);
+    else cpSync(fixture('tomflix-sammlung-round'), join(folder, 'pages', id, 'layouts-round-1'), { recursive: true });
 
     return reply('Zwei Aufbauten gezeichnet.');
   }

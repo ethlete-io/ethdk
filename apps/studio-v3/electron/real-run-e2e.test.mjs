@@ -42,7 +42,14 @@ test(
       rows.some((row) => /startseite Runde 1/u.test(row)),
       summary,
     );
-    assert.ok(!rows.some((row) => row.includes('Sammlung bauen')), 'no further page on a free start page');
+    assert.ok(
+      rows.some((row) => row.includes('Seite Sammlung bauen')),
+      summary,
+    );
+    assert.ok(
+      rows.some((row) => row.includes('Seite sammlung Runde 1')),
+      summary,
+    );
     assert.ok(
       rows.every((row) => /\.png/u.test(row)),
       'every step has a shot',
