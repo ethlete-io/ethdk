@@ -137,6 +137,47 @@ for (const { name, files, plain, created, placed, tag } of PAGES) {
   });
 }
 
+for (const { name, files, plain, placed } of PAGES) {
+  for (const [section, where] of [
+    [plain, 'a plain section'],
+    [placed, 'an element'],
+  ]) {
+    test(`${name}: a new section after ${where} of a further page is shown and picked there`, async (t) => {
+      const dir = `pages/team/new-after-${section}-round-1`;
+      const its = { section: { id: 'dazu', name: 'Dazu' } };
+      const { folder, read } = await openWith(t, files, [section]);
+      await writeSplitPage(folder, {
+        ...files,
+        ...alternative(dir, 'a', '<h2>Eins</h2>', its),
+        ...alternative(dir, 'b', '<h2>Zwei</h2>', its),
+      });
+      const start = await read('pages/start/page.html');
+      const before = await teamOf(folder);
+      assert.deepEqual(
+        before.sectionRounds.map(({ after, alternatives }) => [
+          after,
+          alternatives.map(({ component }) => component.error),
+        ]),
+        [[true, [undefined, undefined]]],
+      );
+      await adoptOption(folder, { step: 'startseite', section, round: 1, id: 'b', after: true, pageId: 'team' });
+      const now = await teamOf(folder);
+      assert.deepEqual(now.sectionRounds, []);
+      const ids = before.page.sections.map(({ id }) => id);
+      assert.deepEqual(
+        now.page.sections.map(({ id }) => id),
+        ids.toSpliced(ids.indexOf(section) + 1, 0, 'dazu'),
+      );
+      assert.equal(await read('elements/dazu/dazu.html'), '<h2>Zwei</h2>');
+      assert.equal(JSON.parse(await read('elements/dazu/dazu.json')).page, 'team');
+      const tag = '\n<section studio-element-dazu data-section="dazu" data-name="Dazu"></section>';
+      assert.equal((await read('pages/team/content.html')).replace(tag, ''), files['pages/team/content.html']);
+      assert.equal(await read('pages/start/page.html'), start);
+      assert.equal(JSON.parse(await read('pages/team/changes.json')).settledAt[`new:${section}`], 1);
+    });
+  }
+}
+
 test('an alternative without a name the rest of the page reads from the plain section is refused', async (t) => {
   const [{ files }] = PAGES;
   const dir = 'pages/team/leute-round-1';
