@@ -349,7 +349,11 @@ export class CanvasFramesComponent {
     effect((onCleanup) => {
       const elements = this.siteElements().map((ref) => ref.nativeElement);
       const sections = this.pageSites().flatMap(({ site }) =>
-        site instanceof PageSiteComponent ? site.sectionElements() : [],
+        site instanceof PageSiteComponent
+          ? site.sectionElements()
+          : site instanceof DesignComponentSiteComponent
+            ? site.sectionDom.sectionElementsOf()
+            : [],
       );
       onCleanup(
         observeBorderBoxes([...elements, ...sections], () => this.measured?.(this.measureOf({ includeHeights: true }))),

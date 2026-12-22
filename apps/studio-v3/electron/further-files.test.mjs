@@ -77,6 +77,24 @@ test("a further page is read in the start page's frame and a second read writes 
   assert.deepEqual(await timesOf(), before);
 });
 
+test("the first read of a product lists each further page's own sections, also after changed content", async (t) => {
+  const { folder, write } = await openProduct(t, {
+    'pages/spiele/page.json': '{ "free": true, "split": true, "name": "Spiele" }',
+    'pages/spiele/content.html': '<section data-section="plan" data-name="Plan" data-only="phone">Plan</section>',
+  });
+  const listed = async () => {
+    const state = await startStateOf(folder);
+
+    return Object.fromEntries(
+      state.pages.slice(1).map(({ id, page }) => [id, page.sections.map((section) => [section.id, section.only])]),
+    );
+  };
+  const frame = (own) => [['kopf', undefined], own, ['fuss', undefined]];
+  assert.deepEqual(await listed(), { spiele: frame(['plan', 'phone']), team: frame(['leute', undefined]) });
+  await write({ 'pages/team/content.html': '<section data-section="kader">Kader</section>' });
+  assert.deepEqual(await listed(), { spiele: frame(['plan', 'phone']), team: frame(['kader', undefined]) });
+});
+
 test('a changed start page and changed content reach the further page', async (t) => {
   const { folder, write } = await openProduct(t);
   await startStateOf(folder, { pageId: 'team' });
