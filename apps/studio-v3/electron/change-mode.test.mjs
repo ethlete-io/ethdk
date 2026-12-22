@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  answeredTargetOf,
+  changeComponentRepliesOf,
   changeRepliesOf,
+  newSectionRoundsOf,
   framePickOf,
   markedSectionOf,
   noteMessageOf,
@@ -238,4 +241,27 @@ test('a section round heading names the round and the section, never the agent n
   const [plain] = sectionRoundsOf([{ ...replaceRound, note: '' }], hero);
   assert.equal(roundHeadingOf(noted), 'Runde 2 · Bühne');
   assert.equal(roundHeadingOf(plain), 'Runde 2 · Bühne');
+});
+
+test('a component with the id of a section keeps its rounds apart from the section, and both from a new section after it', () => {
+  const named = (note) => headerRound.alternatives.map((one) => ({ ...one, name: note }));
+  const ofSection = { ...headerRound, section: hero.id, number: 1, alternatives: named('Abschnitt') };
+  const ofComponent = { ...ofSection, component: true, number: 2, alternatives: named('Komponente') };
+  const after = { ...ofSection, after: true, number: 3, alternatives: named('Danach') };
+  const rounds = [ofSection, ofComponent, after];
+  const numbers = (shown) => shown.map(({ number }) => number);
+  const chipsOf = (replies) => replies.notes.map(({ label }) => label).join(' ');
+
+  assert.deepEqual(numbers(sectionRoundsOf(rounds, hero)), [1]);
+  assert.deepEqual(numbers(newSectionRoundsOf(rounds, { section: hero, page })), [3]);
+  const section = changeRepliesOf({ key: 'k', page, section: hero, rounds, selected: null });
+  const component = changeComponentRepliesOf({ key: 'k', page, component: hero, rounds, selected: null });
+  assert.match(chipsOf(section), /Abschnitt/u);
+  assert.doesNotMatch(chipsOf(section), /Komponente|Danach/u);
+  assert.match(chipsOf(component), /Komponente/u);
+  assert.notEqual(section.key, component.key);
+
+  const target = (kind, number) => ({ kind, targetId: hero.id, number });
+  const before = [target('section', 1)];
+  assert.deepEqual(answeredTargetOf(before, [...before, target('component', 1)]), target('component', 1));
 });
