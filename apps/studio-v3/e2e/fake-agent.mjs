@@ -127,18 +127,23 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say }`: the first entry whose `when` a message contains writes its files into the product. */
-const scripted = (text, folder) => {
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say, gate }`: the first entry whose `when` a message contains writes its files into the product, once the file `gate` exists. */
+const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
-  const entry =
-    path && existsSync(path) && JSON.parse(readFileSync(path, 'utf8')).find(({ when }) => text.includes(when));
-  if (!entry || !folder) return null;
+
+  return path && existsSync(path)
+    ? JSON.parse(readFileSync(path, 'utf8')).find(({ when }) => text.includes(when))
+    : null;
+};
+
+const scripted = (entry, folder) => {
+  if (entry.gate && !existsSync(entry.gate)) return setTimeout(() => scripted(entry, folder), 50);
   for (const [file, content] of Object.entries(entry.files)) {
     mkdirSync(dirname(join(folder, file)), { recursive: true });
     writeFileSync(join(folder, file), content);
   }
 
-  return entry.say;
+  return reply(entry.say);
 };
 
 const turn = (text) => {
@@ -162,8 +167,8 @@ const turn = (text) => {
     return reply('Produkt angelegt. Ein paar Fragen dazu.');
   }
   const folder = process.cwd() === root ? created : process.cwd();
-  const said = scripted(text, folder);
-  if (said) return reply(said);
+  const entry = folder && entryOf(text);
+  if (entry) return scripted(entry, folder);
   const further = /Bau die Seite (.+)\./u.exec(text);
   if (further && folder) {
     const id = further[1].toLowerCase();

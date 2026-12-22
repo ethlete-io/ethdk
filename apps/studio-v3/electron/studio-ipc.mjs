@@ -275,11 +275,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       });
       if (adopted.refusal) {
         console.error(`Studio v3: the pick ${id} of ${productId} is refused: ${adopted.refusal}`);
-        await recordEvent(key, productId, text);
 
         return repairs.refused(key, { productId, folder, pick: { pageId, round, id }, reason: adopted.refusal, at });
       }
       const { replyRepeatsEvent, picked } = adopted;
+      if (isCurrent(at)) emit({ key, type: 'noted', text });
       if (step === 'startseite' && !section && !partId) repairs.picked(key);
       const pickedStartPage = step === 'startseite' && !section && !partId && pageId === START_PAGE_ID;
       if (pickedStartPage) names.stop(folder);

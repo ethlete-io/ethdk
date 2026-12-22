@@ -2,8 +2,8 @@ import { pickErrorOf } from './adopt.mjs';
 import { pageFilesOf } from './page.mjs';
 
 export const REPAIR_TEXT =
-  'Studio bringt diese Variante noch in Ordnung. Danach kannst du sie noch einmal wählen oder eine andere nehmen.';
-export const REPAIRED_TEXT = 'Die Variante ist jetzt in Ordnung. Du kannst sie wählen.';
+  'Studio bringt diese Variante noch in Ordnung. Danach kannst du sie übernehmen, oder du nimmst eine andere.';
+export const REPAIRED_TEXT = 'Die Variante ist jetzt in Ordnung. Du kannst sie übernehmen.';
 export const REPAIR_FAILED_TEXT = 'Studio konnte diese Variante nicht in Ordnung bringen. Bitte wähle eine andere.';
 
 const repairMessageOf = ({ pageId, round, id }, reason) =>
