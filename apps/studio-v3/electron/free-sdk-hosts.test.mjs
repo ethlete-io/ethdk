@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
+import { splitStartPage } from './fixtures/split-case.mjs';
 
 const source = caseDir('STUDIO_V3_SDK_HOSTS_CASE');
 const shot = process.env['STUDIO_V3_SDK_HOSTS_SHOT'];
@@ -49,7 +50,7 @@ const shotOfHero = async (page, root, out) => {
   await page.waitForTimeout(1500);
   const boxes = await Promise.all(
     ['desktop', 'phone'].map((device) =>
-      root.locator(`[data-frame-box="page:${device}"] [data-section-id="hero"]`).boundingBox(),
+      root.locator(`[data-frame-box="page:${device}"] [data-section="hero"]`).boundingBox(),
     ),
   );
   const x = Math.min(...boxes.map((box) => box.x));
@@ -71,6 +72,7 @@ const openStart = async (t, mutate) => {
   const project = join(dir, 'project');
   await cp(source, project, { recursive: true });
   await mutate(join(project, '.ethlete/design/tomflix'));
+  await splitStartPage(join(project, '.ethlete/design/tomflix'));
   const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
       ...process.env,
@@ -110,7 +112,7 @@ const openStart = async (t, mutate) => {
   const root = await waitFor(async () => {
     const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
-    return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section-id="hero"]').count())
+    return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section="hero"]').count())
       ? frame
       : null;
   }, 'page frames');
@@ -119,29 +121,27 @@ const openStart = async (t, mutate) => {
 };
 
 test(
-  'a carousel part renders et-carousel with arrows and dots, every bare image renders et-picture',
+  'a carousel part renders et-carousel with arrows and dots, every image without a file its placeholder',
   { timeout: 240_000 },
   async (t) => {
     const { page, root } = await openStart(t, withSdkHosts);
     for (const device of ['desktop', 'phone']) {
-      const hero = root.locator(`[data-frame-box="page:${device}"] [data-section-id="hero"]`);
+      const hero = root.locator(`[data-frame-box="page:${device}"] [data-section="hero"]`);
       const carousel = hero.locator('et-carousel[data-part-id="karussell-highlights"]');
       await carousel.waitFor({ timeout: 30_000 });
       assert.equal((await carousel.locator('[etCarouselItem], .et-carousel-slide-content').count()) > 0, true);
       assert.equal(await carousel.locator('.et-carousel-control').count(), 2, `${device}: arrows`);
       assert.ok((await carousel.locator('.et-carousel-dot').count()) > 1, `${device}: dots`);
-      const picture = hero.locator('et-picture[data-image="highlight-cover"]').first();
+      const picture = hero.locator('img[data-image="highlight-cover"]').first();
       await picture.waitFor({ timeout: 30_000 });
-      assert.equal(await picture.getAttribute('data-image-state'), 'placeholder');
-      assert.equal(await picture.locator('img').getAttribute('alt'), 'Cover des Highlights');
-      const pictures = hero.locator('et-picture');
+      assert.equal(await picture.getAttribute('alt'), 'Cover des Highlights');
+      const pictures = hero.locator('img');
       assert.ok((await pictures.count()) > 1, `${device}: pictures`);
       for (const one of await pictures.all()) {
         assert.equal(await one.getAttribute('data-image-state'), 'placeholder');
-        assert.ok(await one.locator('img').getAttribute('alt'), `${device}: alt`);
+        assert.ok(await one.getAttribute('alt'), `${device}: alt`);
       }
       assert.equal(await hero.locator('studio-media').count(), 0, `${device}: studio-media`);
-      assert.equal(await hero.locator('img:not(et-picture img)').count(), 0, `${device}: bare img`);
       assert.equal(await hero.locator('[data-part-id="karussell-highlights"][et-button]').count(), 0);
       assert.ok(await carousel.locator('.et-carousel-control').first().isVisible(), `${device}: arrow visible`);
     }
@@ -189,7 +189,7 @@ test(
     const { page, root, errors } = await openStart(t, withHeadlessCarousel);
 
     for (const device of ['desktop', 'phone']) {
-      const hero = root.locator(`[data-frame-box="page:${device}"] [data-section-id="hero"]`);
+      const hero = root.locator(`[data-frame-box="page:${device}"] [data-section="hero"]`);
       const host = hero.locator('[data-part-id="karussell-buehne"]');
       await host.waitFor({ timeout: 30_000 });
       assert.equal(await host.getAttribute('role'), 'region', device);
