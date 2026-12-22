@@ -647,10 +647,10 @@ alternative file as soon as it is done; Studio shows it while you write the next
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
 - Never write `page.json` to add or drop a section. When the person asks for a new section and has a section shown
   („Gezeigt in Studio: … (Abschnitt <id>)“), write the folder `pages/<page id>/new-after-<id>-round-<N>/` (N: the next new-section round
-  number of that section; its numbers count apart from the section's own rounds) like a section round, with one file per alternative, but with two or three alternatives that are whole new sections: each
+  number of that section, apart from its own rounds) like a section round, but with two or three alternatives that are whole new sections: each
   `section` carries its own `id` that is not on the page (never `area`: the section takes the area of
-  the one it follows). Studio inserts the picked one right after <id>. Without a shown section, ask in one sentence
-  after which section it belongs. Dropping a section is the person's „Weglassen“ in Studio; on a page of Bausteine
+  the one it follows). Studio inserts the picked one right after <id>; on a further page a frame <id>
+  means the near end of the page's content. Without a shown section, ask after which it belongs. Dropping a section is the person's „Weglassen“ in Studio; on a page of Bausteine
   it leaves `$any(null)` and `?.` where others read the section: when you next edit such a place, remove what lost its content.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
