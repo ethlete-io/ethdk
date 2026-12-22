@@ -562,7 +562,7 @@ the render, the shot round within the worker's own turn).
 - Doc 21.12. (slice 6 cut, agent-results/b2019a-result.md): "real SDK tag" means Studio expands `<studio-part ref>`
   into the SDK markup through the generator that writes the host branches, inputs bound at runtime from an injected
   parts provider; parts.json, part rounds, Teile and `data-part-id` keep working, a part-round pick needs no
-  recompile. The agent writing SDK tags itself comes with slice 8; slice 10 deletes Studio's syntax. Runs: 6-1
+  recompile. The agent writing SDK tags itself comes with slice 8. Runs: 6-1
   expander + provider (default tier), 6-2 headless tier, trigger shapes, part hit test, 6-3 unknown element/ref and
   role errors refused, 6-4 prompt (Angular template, Tailwind) with one real worker run in Tom's test. Slice 6 starts
   after B2016a3 lands; 6-1 owns one module of handled studio tags and injected tokens that slice 7 adds to.
@@ -607,6 +607,9 @@ the render, the shot round within the worker's own turn).
 - Doc 22.12. (slice 9 cut, agent-results/b2022k-result.md): five runs: 9-1 pins and whole-page rounds, 9-2 a section round is shown,
   9-3 pick, new, move, drop, 9-4 a further page in the start page's frame, 9-5 draw and pick a further page. Deleting a section another
   one depends on is allowed; one chat sentence says what no longer works. No refusal, no extra dialog.
+- Doc 22.12. (slice 10 cut, agent-results/b2022s10-result.md): S1 no silent old renderer, S2 a pick splits or changes nothing, then the real
+  runs, then S3 to S8 delete the old path. Studio's own tags (`studio-part`, `studio-repeat`, ...) stay: Studio expands them to Angular; the agent
+  writing SDK tags itself is a prompt change of its own with real runs, not part of the deletion.
 - Doc 22.12.: product Tailwind utilities apply on every free page, except class names the page's own CSS declares. No guess by
   content, no flag.
 - Q2 ok (Tom 21.12.): the SDK registry (sdk-parts.ts, 4 families) grows to the families of ordinary pages, after
