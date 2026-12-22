@@ -327,7 +327,7 @@ export const chatSessionsOf = ({
             session.busyHeld = true;
           }
           session.heldText = null;
-          onTurnEnd(session, answered?.round ? [answered.round] : []);
+          const roundsShown = onTurnEnd(session, answered?.round ? [answered.round] : []);
           // A message the person sent meanwhile is their answer already.
           if (answered?.asks && !session.waiting.some(({ silent }) => !silent)) {
             recordInBackground(session, (items) => withNextPages(items, answered.asks));
@@ -343,9 +343,9 @@ export const chatSessionsOf = ({
           if (next) dispatch(session, next);
           recordInBackground(session, (items) => items);
           if (!session.openTurns.open && !session.busyHeld) {
-            const saved = session.idSaved;
-            if (saved) {
-              void saved.then(() => {
+            const awaited = [session.idSaved, roundsShown].filter(Boolean);
+            if (awaited.length) {
+              void Promise.all(awaited).then(() => {
                 if (sessions.get(key) === session && !session.openTurns.open && !session.busyHeld) {
                   emit({ key, type: 'busy', busy: false });
                 }

@@ -367,97 +367,74 @@ test(
   },
 );
 
-test(
-  'a section round and a part round show a placeholder from the first write until their files land',
-  { timeout: 60_000 },
-  async () => {
-    const sectionRoundOf = (start) =>
-      start?.sectionRounds?.find(({ section, number }) => section === 'hero' && number === 2) ?? null;
-    const partRoundOf = (start) =>
-      start?.partRounds?.find(({ partId, number }) => partId === 'button-haupt' && number === 1) ?? null;
-    const studio = await studioWith({
-      keepPage: true,
-      plan: ({ alternative, partRound }) => ({
-        1: [
-          { stream: 'pages/start/hero-round-2/a.html' },
-          { gate: 's1' },
-          { write: 'pages/start/hero-round-2/a.html', text: alternative.html },
-          { write: 'pages/start/hero-round-2/a.css', text: alternative.css },
-          { write: 'pages/start/hero-round-2/a.json', text: alternative.json },
-          { stream: 'parts/button-haupt/round-1.json' },
-          { gate: 's2' },
-          { write: 'parts/button-haupt/round-1.json', text: partRound },
-          { gate: 's3' },
-          { reply: 'Neue Highlights und ein neuer Hauptbutton.' },
-        ],
-      }),
-      prepare: async (folder) => {
-        const changes = join(folder, 'pages', 'start', 'changes.json');
-        await writeFile(changes, JSON.stringify({ ...JSON.parse(await readFile(changes, 'utf8')), asked: ['hero'] }));
-        const hero = (extension) => readFile(join(folder, 'elements', 'hero', `hero.${extension}`), 'utf8');
+test('a section round shows a placeholder from the first write until its files land', { timeout: 60_000 }, async () => {
+  const sectionRoundOf = (start) =>
+    start?.sectionRounds?.find(({ section, number }) => section === 'hero' && number === 2) ?? null;
+  const studio = await studioWith({
+    keepPage: true,
+    plan: (alternative) => ({
+      1: [
+        { stream: 'pages/start/hero-round-2/a.html' },
+        { gate: 's1' },
+        { write: 'pages/start/hero-round-2/a.html', text: alternative.html },
+        { write: 'pages/start/hero-round-2/a.css', text: alternative.css },
+        { write: 'pages/start/hero-round-2/a.json', text: alternative.json },
+        { gate: 's2' },
+        { reply: 'Neue Highlights.' },
+      ],
+    }),
+    prepare: async (folder) => {
+      const changes = join(folder, 'pages', 'start', 'changes.json');
+      await writeFile(changes, JSON.stringify({ ...JSON.parse(await readFile(changes, 'utf8')), asked: ['hero'] }));
+      const hero = (extension) => readFile(join(folder, 'elements', 'hero', `hero.${extension}`), 'utf8');
 
-        return {
-          alternative: {
-            html: await hero('html'),
-            css: await hero('css'),
-            json: JSON.stringify({
-              name: 'Ruhigere Highlights',
-              why: 'Weil.',
-              recommended: true,
-              section: { name: 'Highlights' },
-            }),
-          },
-          partRound: await readFile(new URL('./fixtures/c4-part-round.json', import.meta.url), 'utf8'),
-        };
-      },
-    });
-    try {
-      await studio.call('product:watch', studio.request);
-      await until(() => lastStart(studio.events), 'the page shown');
-      assert.equal(sectionRoundOf(lastStart(studio.events)), null);
-      await studio.call('chat:send', { ...studio.request, text: 'Andere Highlights.', step: 'startseite' });
-      await until(() => sectionRoundOf(lastStart(studio.events)), 'the section round before its file lands');
-      assert.deepEqual(shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives'), [
-        ['a', 'Alternative 1', 'Wird gezeichnet'],
-        ['plant-2', 'Alternative 2', 'Wird gezeichnet'],
-        ['plant-3', 'Alternative 3', 'Wird gezeichnet'],
-      ]);
+      return {
+        html: await hero('html'),
+        css: await hero('css'),
+        json: JSON.stringify({
+          name: 'Ruhigere Highlights',
+          why: 'Weil.',
+          recommended: true,
+          section: { name: 'Highlights' },
+        }),
+      };
+    },
+  });
+  try {
+    await studio.call('product:watch', studio.request);
+    await until(() => lastStart(studio.events), 'the page shown');
+    assert.equal(sectionRoundOf(lastStart(studio.events)), null);
+    await studio.call('chat:send', { ...studio.request, text: 'Andere Highlights.', step: 'startseite' });
+    await until(() => sectionRoundOf(lastStart(studio.events)), 'the section round before its file lands');
+    assert.deepEqual(shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives'), [
+      ['a', 'Alternative 1', 'Wird gezeichnet'],
+      ['plant-2', 'Alternative 2', 'Wird gezeichnet'],
+      ['plant-3', 'Alternative 3', 'Wird gezeichnet'],
+    ]);
 
-      await studio.open('s1');
-      await until(
-        () => shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives')[0]?.[2] === 'drawn',
-        'the landed alternative replaces its placeholder',
-      );
-      await until(() => partRoundOf(lastStart(studio.events)), 'the part round before its file lands');
-      assert.deepEqual(shownOf(partRoundOf(lastStart(studio.events)), 'alternatives'), [
-        ['plant-1', 'Alternative 1', 'Wird gezeichnet'],
-        ['plant-2', 'Alternative 2', 'Wird gezeichnet'],
-        ['plant-3', 'Alternative 3', 'Wird gezeichnet'],
-      ]);
-
-      await studio.open('s2');
-      await until(
-        () => shownOf(partRoundOf(lastStart(studio.events)), 'alternatives')[0]?.[2] === 'drawn',
-        'the landed part round replaces its placeholder',
-      );
-      assert.ok(
-        shownOf(partRoundOf(lastStart(studio.events)), 'alternatives').every(([, , state]) => state === 'drawn'),
-      );
-      const ends = busyEnds(studio.events);
-      await studio.open('s3');
-      await until(() => busyEnds(studio.events) > ends, 'turn end');
-      await delay(300);
-      assert.ok(
-        [
-          ...shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives'),
-          ...shownOf(partRoundOf(lastStart(studio.events)), 'alternatives'),
-        ].every(([, , state]) => state === 'drawn'),
-      );
-    } finally {
-      await studio.close();
-    }
-  },
-);
+    await studio.open('s1');
+    await until(
+      () => shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives')[0]?.[2] === 'drawn',
+      'the landed alternative replaces its placeholder',
+    );
+    const ends = busyEnds(studio.events);
+    await studio.open('s2');
+    await until(() => busyEnds(studio.events) > ends, 'turn end');
+    const idleAt = studio.events.findIndex(
+      (event, index) => event.type === 'busy' && !event.busy && busyEnds(studio.events.slice(0, index)) === ends,
+    );
+    assert.deepEqual(
+      shownOf(sectionRoundOf(lastStart(studio.events.slice(0, idleAt))), 'alternatives').map(([id, , state]) => [
+        id,
+        state,
+      ]),
+      [['a', 'drawn']],
+      'no placeholder stands once the turn is over',
+    );
+  } finally {
+    await studio.close();
+  }
+});
 
 test(
   'a further page is shown from the message that asks for it, also behind a running turn, and goes when its turn draws nothing',

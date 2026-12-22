@@ -276,8 +276,9 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     }
   };
 
-  /** Ends the turn of a chat session: its rounds have landed by now or will not, except a held one whose brief the fan-out still takes and one that a turn not in `ended` draws. */
+  /** Ends the turn of a chat session: its rounds have landed by now or will not, except a held one whose brief the fan-out still takes and one that a turn not in `ended` draws. Returns a promise that resolves once Studio shows the state without them, null when no round ended. */
   const turnEnded = (session, ended = []) => {
+    const shown = [];
     session.roundSteps?.stop();
     session.roundSteps = null;
     for (const [productId, entries] of pending) {
@@ -287,8 +288,10 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       );
       if (kept.length === entries.length) continue;
       keep(productId, kept);
-      void refresh(session.key, productId);
+      shown.push(refresh(session.key, productId));
     }
+
+    return shown.length ? Promise.all(shown) : null;
   };
 
   /** Closes the round of `turn`, which will not run. */
