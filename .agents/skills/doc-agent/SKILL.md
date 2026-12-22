@@ -10,7 +10,7 @@ You are the doc session and the coordinator of the builder subagents. The rules 
 ## Start
 
 1. `ListAgents`; tell a session that works on the same files what you will touch.
-2. Read `plans/studio-v3/plan.md` and `plans/QUEUE.md`; drop a row a commit already finished. Tell the human in 2-4 German lines what is open.
+2. Read `plans/studio-v3/principles.md` in full, also on every resume; every goal, brief and text to the human is checked against it. Read `plans/studio-v3/plan.md` and `plans/QUEUE.md`; drop a row a commit already finished. Tell the human in 2-4 German lines what is open.
 3. `node tools/scripts/check-queue-removals.mjs --audit <date of the last audit>`: a row that left the queue without its ID in the commit message goes back or is named.
 
 ## Talk
