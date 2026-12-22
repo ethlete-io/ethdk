@@ -158,7 +158,6 @@ export function scaffoldSectionPreview({
   round,
   alternative,
   kindOf,
-  sets,
 }) {
   const { id, free } = alternative;
   const dir = join(folder, roundDir);
@@ -289,10 +288,9 @@ export function scaffoldSectionPreview({
   const refusals = [
     ...designRefusalsOf(free.html, files.template, {
       ...context,
-      sets,
       expanded: expandStudioParts(free.html, files.template, kindOf).html,
     }),
-    ...scaffoldBausteine(free.html, bausteine, { root: folder, kindOf, sets }),
+    ...scaffoldBausteine(free.html, bausteine, { root: folder, kindOf }),
     ...errors,
   ];
 

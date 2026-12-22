@@ -1,10 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
-import { freeDataUsesOf } from '../src/app/free-section.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { dataReadsOf } from './data-loops.mjs';
-import { freePageTreeOf } from './page.mjs';
 import { splitBodiesOf } from './parts.mjs';
 
 export const DATA_DIR = 'data';
@@ -93,28 +91,16 @@ export async function readDataSets(folder, errors = []) {
   return sets;
 }
 
-/** The data sets with their uses on the pages (each `{ id, name, page }`): every set under `data/` once, in id order, with `uses` per section. A page that repeats over a missing set or reads a field the set lacks is reported in `errors`. */
+/** The data sets with their uses on the pages (each `{ id, name, page }`): every set under `data/` once, in id order, with `uses` per section. A page that reads a field its set lacks is reported in `errors`. */
 export function dataSetsOf(pages, sets, errors = []) {
   const uses = Object.fromEntries(Object.keys(sets).map((id) => [id, []]));
   for (const { id: pageId, name: pageName, page } of pages) {
     const where = `Seite "${pageName}"`;
     if (!page?.free) continue;
-    const tree = () => freePageTreeOf(page.free.html);
-    const bodies = page.split ? splitBodiesOf(page, tree) : [{ id: pageId, name: '', tree }];
+    const sections = page.split ? splitBodiesOf(page) : [{ id: pageId, name: '' }];
     const { loops } = dataReadsOf(page.free.html, Object.keys(sets));
-    for (const section of bodies) {
-      let found;
-      try {
-        found = freeDataUsesOf(section.tree());
-      } catch {
-        continue;
-      }
-      found.push(...loops.filter(({ sectionId }) => !page.split || sectionId === section.id));
-      for (const use of found) {
-        if (!Object.hasOwn(sets, use.set)) {
-          errors.push(`${where} wiederholt den Datensatz "${use.set}", es fehlt ${DATA_DIR}/${use.set}.json`);
-          continue;
-        }
+    for (const section of sections) {
+      for (const use of loops.filter(({ sectionId }) => !page.split || sectionId === section.id)) {
         const set = sets[use.set];
         for (const field of use.fields) {
           if (!(field in set.fields)) {

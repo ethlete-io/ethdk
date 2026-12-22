@@ -169,7 +169,7 @@ const brokenComponentOf = (file, sentence, reason) => ({
   refusals: [`${sentence} Grund: ${reason.replace(/\s+/gu, ' ').trim()}`],
 });
 
-const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split = false, body = null } = {}) => {
+const freeDesignComponentOf = async (dir, id, html, names, root, { split = false, body = null } = {}) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
   const { expandStudioParts, partKindsOf } = await import('./studio-part-markup.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
@@ -191,10 +191,9 @@ const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split =
       kindOf,
       expanded,
       free: true,
-      sets,
       bausteine: split ? bausteine : null,
     }),
-    ...scaffoldBausteine(html, bausteine, { root, kindOf, sets }),
+    ...scaffoldBausteine(html, bausteine, { root, kindOf }),
   ];
   const undrawn = parsed.unknownElements.filter((name) => name.startsWith('studio-'));
   if (!refusals.length && undrawn.length) {
@@ -228,7 +227,7 @@ const withDesignComponentsOf = (round, roundFiles) => ({
 });
 
 /** `round` of the split page `page` with the `component` that shows each alternative inside the page. */
-const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, contentAt, sets }) => {
+const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, contentAt }) => {
   const { scaffoldSectionPreview } = await import('./section-preview.mjs');
   const { partKindsOf } = await import('./studio-part-markup.mjs');
   const kindOf = partKindsOf(folder);
@@ -248,7 +247,6 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, co
         round,
         alternative,
         kindOf,
-        sets,
       }),
     })),
   };
@@ -331,7 +329,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const iconRounds = [];
   const logoRounds = [];
   const errors = [];
-  const designSets = readDataSets(folder);
   const parsed = async (path, label, known, parse = known) => {
     const text = typeof known === 'string' || known === null ? known : await readText(path);
     if (text === null) return null;
@@ -354,7 +351,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         page.html,
         [...names, 'page'],
         folder,
-        await designSets,
         { split: true, body: page.source },
       );
 
@@ -405,7 +401,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         roundFiles.push({ id, text, ...(await framedVariantOf(roundDir, { id, html, css, start: framedBy, names })) });
         continue;
       }
-      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder, await designSets);
+      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder);
       roundFiles.push({ id, text, html, css, component });
     }
 
@@ -496,7 +492,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         drawnHtml,
         freePageNamesOf(basename(folder), id),
         folder,
-        await designSets,
         { split: stored?.split === true, body: generated?.source ?? null },
       );
       page.component = component;
@@ -542,7 +537,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
               roundDir,
               page,
               contentAt: generated?.contentAt,
-              sets: await designSets,
             })
           : read.round;
         const refused = read.errors.map(({ id: brokenId, message }) => ({

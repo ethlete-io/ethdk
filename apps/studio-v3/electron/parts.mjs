@@ -16,7 +16,7 @@ const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 const usesOf = (sectionId, count) => Array.from({ length: count }, () => ({ sectionId }));
 
-/** The nodes of a free page cut at its sections: per outermost `data-section` element its id and its nodes, inside the repeats that stand around it, and as `rest` what stands in no section. */
+/** The nodes of a free page cut at its sections: per outermost `data-section` element its id and its nodes, inside the loops that stand around it, and as `rest` what stands in no section. */
 const freeSectionBodiesOf = (nodes) => {
   const sections = [];
   const cut = (list, wrap) =>
@@ -28,8 +28,7 @@ const freeSectionBodiesOf = (nodes) => {
 
         return [];
       }
-      const inner =
-        node.kind === 'repeat' || node.kind === 'loop' ? (child) => wrap({ ...node, children: [child] }) : wrap;
+      const inner = node.kind === 'loop' ? (child) => wrap({ ...node, children: [child] }) : wrap;
       const children = childrenOf(node);
 
       return [children.length ? { ...node, children: cut(children, inner) } : node];

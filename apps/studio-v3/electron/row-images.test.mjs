@@ -6,7 +6,6 @@ import { after, test } from 'node:test';
 import { freeImagesOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
-import { designRefusalsOf } from './design-refusals.mjs';
 import { swapImage } from './images.mjs';
 import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -60,32 +59,6 @@ test('an image inside a loop takes its asset id from the row, so every row shows
   assert.deepEqual(
     media.map((node) => node.asset ?? null),
     ['poster-kleine-riesen', 'poster-sturmflut-1962', null],
-  );
-});
-
-test('a row image is refused outside a repeat, next to an asset, on a video or with a bad field name', () => {
-  assert.match(
-    designRefusalsOf(
-      '<studio-media kind="image" field="poster" purpose="Poster" aspect="2:3"></studio-media>',
-      'v.html',
-    ).join('\n'),
-    /field="poster"> steht nur in einem <studio-repeat>/,
-  );
-  assert.match(
-    errorsOf(
-      '<studio-repeat set="neu"><studio-field name="titel"></studio-field><studio-media kind="image" asset="a" field="poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat>',
-    ),
-    /"asset" oder "field", nicht beides/,
-  );
-  assert.match(
-    errorsOf('<studio-media kind="video" field="clip"></studio-media>'),
-    /"field" gibt es nur bei kind="image"/,
-  );
-  assert.match(
-    errorsOf(
-      '<studio-repeat set="neu"><studio-field name="titel"></studio-field><studio-media kind="image" field="das-poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat>',
-    ),
-    /field "das-poster" ist kein Feldname/,
   );
 });
 

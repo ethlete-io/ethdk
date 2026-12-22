@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { freeRefsOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { freeRefsOf } from '../src/app/free-section.ts';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
@@ -25,15 +25,10 @@ const MATCHES = {
     { home: 'SC Tal', away: 'Union Feld', kickoff: '20:45' },
   ],
 };
-const LIST =
-  '<ul class="list"><studio-repeat set="spiele-heute" class="rows"><li class="match"><strong><studio-field name="home"></studio-field> – <studio-field name="away"></studio-field></strong><time datetime="18:30"><studio-field name="kickoff"></studio-field></time></li></studio-repeat></ul>';
 const MATCH_LOOP =
   '<ul class="list">@for (one of spieleHeute(); track one.home) {<li class="match"><strong>{{ one.home }} – {{ one.away }}</strong><time datetime="18:30">{{ one.kickoff }}</time></li>}</ul>';
 const homeLoop = (member, field = 'home') =>
   `<div>@for (one of ${member}(); track $index) {<span>{{ one.${field} }}</span>}</div>`;
-const errorsOf = (html) => freePageErrorsOf(html).join('\n');
-const textOf = (nodes) =>
-  nodes.map((node) => (node.kind === 'text' ? node.text : textOf(node.children ?? []))).join('');
 
 const product = (name, { sections, data = { 'spiele-heute': MATCHES } }) => {
   const folder = join(root, name);
@@ -54,32 +49,6 @@ const splitProduct = (name, sections) => {
 
   return folder;
 };
-
-test('a repeat over a data set is parsed with its set id and the fields it reads', () => {
-  const [list] = freePageTreeOf(LIST);
-  const [repeat] = list.children;
-  assert.equal(repeat.kind, 'repeat');
-  assert.equal(repeat.set, 'spiele-heute');
-  assert.equal(repeat.className, 'rows');
-  assert.deepEqual(repeat.children[0].children[0].children[0], { kind: 'field', name: 'home' });
-});
-
-test('a repeat without field or with an invented set id is refused', () => {
-  assert.match(errorsOf('<studio-repeat set="a"><p>FC Nord</p></studio-repeat>'), /mindestens ein/);
-  assert.match(
-    errorsOf('<studio-repeat set="https://api"><studio-field name="x"></studio-field></studio-repeat>'),
-    /keine id/,
-  );
-});
-
-test('a repeat renders its block once per row with each row’s text', () => {
-  const [list] = withDataRowsOf(freePageTreeOf(LIST), { 'spiele-heute': MATCHES.rows });
-  const [repeat] = list.children;
-  assert.equal(repeat.rows, 4);
-  assert.equal(repeat.children.length, 4);
-  assert.equal(textOf([repeat.children[2]]), 'Hafen 09 – Eintracht Berg20:15');
-  assert.equal(withDataRowsOf(freePageTreeOf(LIST), {})[0].children[0].children.length, 0);
-});
 
 test('a data set file is checked: name, fields with labels, rows with only known fields', () => {
   assert.deepEqual(dataSetOf(json(MATCHES), 'spiele-heute').rows[0], MATCHES.rows[0]);
@@ -240,9 +209,7 @@ test('a row template over a set without a file names the set, on an unsplit and 
     '<et-carousel><ng-template [etCarouselSlide]="offeneKurse()" let-one><p>{{ one.titel }}</p></ng-template></et-carousel>';
   const unsplit = await startStateOf(freeStart('rows-missing', `<main data-section="list">${carousel}</main>`));
   const split = await startStateOf(
-    splitProduct('split-rows-missing', [
-      section('kurse', 'Kurse', `<section>${carousel}</section>`),
-    ]),
+    splitProduct('split-rows-missing', [section('kurse', 'Kurse', `<section>${carousel}</section>`)]),
   );
   for (const state of [unsplit, split]) {
     assert.match(state.page.component.refusals.join('\n'), /Datensatz "offene-kurse"/u);

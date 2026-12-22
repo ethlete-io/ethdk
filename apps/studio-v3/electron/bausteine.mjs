@@ -89,7 +89,7 @@ const checkedWithPage = (folder, bausteine, { kindOf, markups }) => {
 };
 
 /** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */
-export function scaffoldBausteine(html, bausteine, { root, kindOf, sets }) {
+export function scaffoldBausteine(html, bausteine, { root, kindOf }) {
   const read = new Map();
   const markups = new Map(
     bausteine.map((baustein) => {
@@ -114,7 +114,6 @@ export function scaffoldBausteine(html, bausteine, { root, kindOf, sets }) {
       ? [scaffold.error]
       : designRefusalsOf(markup, file, {
           kindOf,
-          sets,
           bausteine,
           expanded: expandStudioParts(markup, file, kindOf).html,
         });

@@ -18,14 +18,10 @@ const ANGULAR_TAGS = new Set(['ng-template', 'ng-container', 'ng-content']);
 /** The `studio-*` elements Studio renders; any other `studio-*` tag is unknown. */
 const HANDLED_STUDIO_TAGS = Object.keys(ALLOWED_ATTRIBUTES);
 
-const REPEAT_TAG = 'studio-repeat';
-const FIELD_TAG = 'studio-field';
-const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
-
 const BAUSTEIN_ATTRIBUTE = /^studio-(element|component)-([a-z0-9-]+)$/u;
 
 const PENDING_STUDIO_TAGS = HANDLED_STUDIO_TAGS.filter(
-  (tag) => tag !== PART_TAG && tag !== REPEAT_TAG && tag !== FIELD_TAG && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, tag),
+  (tag) => tag !== PART_TAG && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, tag),
 );
 
 /** @param {TmplAstElement} element @param {string} name */
@@ -188,73 +184,11 @@ const pictureRefusalsOf = (nodes) => {
   const lines = new Set();
   walk(nodes, (element) => {
     if (element.name !== 'studio-media' || staticAttributeOf(element, 'kind')?.value.trim() === 'video') return;
-    if (element.inputs.some(({ name }) => name === 'asset') || staticAttributeOf(element, 'field')) return;
+    if (element.inputs.some(({ name }) => name === 'asset')) return;
     const asset = staticAttributeOf(element, 'asset')?.value.trim();
     if (!asset) lines.add('<studio-media>: ein Bild braucht "asset" (eine id) oder "[asset]"');
     else if (!isAssetId(asset)) lines.add(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
   });
-
-  return [...lines];
-};
-
-/** @typedef {{ fields: Record<string, string>; images: string[] }} DataSetShape */
-
-/** @param {unknown[]} nodes @param {Record<string, DataSetShape> | null} sets */
-const repeatRefusalsOf = (nodes, sets) => {
-  const lines = new Set();
-  /** @param {TmplAstElement} element @param {string} field @param {{ set: string; shape?: DataSetShape } | null} repeat @param {boolean} image */
-  const readField = (element, field, repeat, image) => {
-    if (!repeat)
-      return lines.add(`<${element.name} ${image ? 'field' : 'name'}="${field}"> steht nur in einem <${REPEAT_TAG}>`);
-    if (!FIELD_NAME.test(field)) return lines.add(`<${element.name}>: "${field}" ist kein Feldname (a-z, A-Z, 0-9)`);
-    if (!repeat.shape) return;
-    if (!Object.hasOwn(repeat.shape.fields, field)) {
-      lines.add(`<${REPEAT_TAG} set="${repeat.set}"> liest das Feld "${field}", data/${repeat.set}.json hat es nicht`);
-    } else if (image && !repeat.shape.images.includes(field)) {
-      lines.add(
-        `<${REPEAT_TAG} set="${repeat.set}"> zeigt das Feld "${field}" als Bild, data/${repeat.set}.json führt es nicht unter "images"`,
-      );
-    }
-  };
-  /** @param {unknown[]} list @param {{ set: string; shape?: DataSetShape } | null} repeat */
-  const visitAll = (list, repeat) =>
-    tmplAstVisitAll(
-      new (class extends TmplAstRecursiveVisitor {
-        /** @override @param {TmplAstElement} element */
-        visitElement(element) {
-          if (element.name === REPEAT_TAG) {
-            const set = staticAttributeOf(element, 'set')?.value.trim() ?? '';
-            if (repeat) lines.add(`<${REPEAT_TAG}> darf nicht in einem <${REPEAT_TAG}> stehen`);
-            else if (!isAssetId(set)) lines.add(`<${REPEAT_TAG}>: set "${set}" ist keine id (a-z, 0-9, -)`);
-            else if (!element.endSourceSpan) lines.add(`<${REPEAT_TAG} set="${set}"> braucht ein schließendes Tag`);
-            else if (sets && !Object.hasOwn(sets, set)) {
-              lines.add(`<${REPEAT_TAG}> wiederholt den Datensatz "${set}", es fehlt data/${set}.json`);
-            }
-            const here = { set, shape: sets && Object.hasOwn(sets, set) ? sets[set] : undefined };
-            for (const name of repeat ? [] : ['by', 'label']) {
-              const field = staticAttributeOf(element, name)?.value.trim();
-              if (field) readField(element, field, here, false);
-            }
-            visitAll(element.children, repeat ?? here);
-
-            return;
-          }
-          if (element.name === FIELD_TAG) {
-            const name = staticAttributeOf(element, 'name')?.value.trim() ?? '';
-            if (element.children.length)
-              lines.add(`<${FIELD_TAG} name="${name}"> bleibt leer: ${FIELD_TAG} zeigt den Wert der Zeile`);
-            else readField(element, name, repeat, false);
-
-            return;
-          }
-          const field = element.name === 'studio-media' ? staticAttributeOf(element, 'field')?.value.trim() : '';
-          if (field) readField(element, field, repeat, true);
-          super.visitElement(element);
-        }
-      })(),
-      /** @type {any} */ (list),
-    );
-  visitAll(nodes, null);
 
   return [...lines];
 };
@@ -282,16 +216,11 @@ const bausteinRefusalsOf = (nodes, bausteine) => {
  * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
  * selector matches, SDK directives and inputs the generated list does not hold, `studio-*` tags Studio does not handle, and, with `kindOf` (see `partKindsOf`), `studio-part`s with
  * an unknown ref, a part `expanded` (the template after `expandStudioParts`) still holds because its row breaks, and,
- * with `free`, a part outside every `data-section`; a picture without an asset; a `studio-repeat` or `studio-field` Studio cannot expand and, with
- * `sets` (the product's data sets by id), a repeat over a missing set or a field its set lacks. With
+ * with `free`, a part outside every `data-section`; a picture without an asset. With
  * `bausteine` (see `bausteineIn`), a Baustein attribute without a folder or on another tag. Empty when `html` does
  * not parse: the parse error is its own line.
  */
-export function designRefusalsOf(
-  html,
-  file,
-  { kindOf = null, expanded = html, free = false, sets = null, bausteine = null } = {},
-) {
+export function designRefusalsOf(html, file, { kindOf = null, expanded = html, free = false, bausteine = null } = {}) {
   const original = nodesOf(html, file);
   const rendered = expanded === html ? original : nodesOf(expanded, file);
   if (!original || !rendered) return [];
@@ -332,7 +261,6 @@ export function designRefusalsOf(
   }
   if (bausteine) refusals.push(...bausteinRefusalsOf(rendered, bausteine));
   refusals.push(...pictureRefusalsOf(original));
-  refusals.push(...repeatRefusalsOf(rendered, sets));
 
   return refusals;
 }
