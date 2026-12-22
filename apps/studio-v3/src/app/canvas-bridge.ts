@@ -73,6 +73,8 @@ export type CanvasBridge = {
   onUnsettled(callback: () => void): () => void;
   /** Calls `callback` with the design files an edit changed, after the canvas recorded the change. */
   onDesignChange(callback: (paths: string[]) => void): () => void;
+  /** Calls `callback` when a frame shows its part's hover or focus on a new button element, on which nothing is forced yet. */
+  onStateButtons(callback: () => void): () => void;
 };
 
 /**
@@ -176,6 +178,8 @@ type CanvasListeners = {
   /** `scope` is the one the content of this measure was sent with. */
   measure: (measure: CanvasMeasure, scope: string) => void;
   hung: (unsettled: string[]) => void;
+  /** A frame shows its part's hover or focus on a new button element, on which nothing is forced yet. */
+  stateButtons: () => void;
   designChanged: (paths: string[]) => void;
 };
 
@@ -237,6 +241,7 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
       }
       if (message?.kind === 'answer') answers$.next(message);
       if (message?.kind === 'design-changed') listeners.designChanged(message.paths);
+      if (message?.kind === 'state-buttons') listeners.stateButtons();
       if (message?.kind === 'beat') {
         unsettled = message.unsettled;
         awaitingBeat = false;
@@ -319,6 +324,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   const sendBeat = () => send({ kind: 'beat', revision, unsettled: bridge.unsettled() });
   const stopUnsettled = bridge.onUnsettled(sendBeat);
   const stopDesignChange = bridge.onDesignChange((paths) => send({ kind: 'design-changed', revision, paths }));
+  const stopStateButtons = bridge.onStateButtons(() => send({ kind: 'state-buttons', revision }));
   port.onmessage = (event: MessageEvent) => {
     const data = carriesPorts(event, 0) ? shellMessageOf(event.data) : null;
     if (!data) return;
@@ -352,6 +358,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     stopMeasure();
     stopUnsettled();
     stopDesignChange();
+    stopStateButtons();
     port.onmessage = null;
   };
 };

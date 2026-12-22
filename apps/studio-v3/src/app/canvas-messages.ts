@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { CanvasFrame, PartSize, SectionReach } from './canvas-layout';
+import type { CanvasFrame, PartSize, PartState, SectionReach } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type { PartRecord, ProductDataSet } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -85,6 +85,7 @@ export type CanvasMessage =
   | { kind: 'answer'; revision: number; id: number; answer: unknown }
   | { kind: 'beat'; revision: number; unsettled: string[] }
   | { kind: 'design-changed'; revision: number; paths: string[] }
+  | { kind: 'state-buttons'; revision: number }
   | { kind: 'ready'; document: string };
 
 export const CANVAS_HELLO = 'hello';
@@ -102,6 +103,7 @@ const MAX_EXTENT = 1_000_000;
 const CURSORS: readonly string[] = ['grabbing', 'crosshair', 'default'];
 const ROUND_KINDS: readonly string[] = ['section', 'part', 'new'];
 const DEVICES: readonly string[] = ['desktop', 'phone'];
+const PART_STATES: readonly string[] = ['hover', 'focus', 'disabled'];
 const POINTER_TYPES: readonly string[] = [
   'pointerdown',
   'pointermove',
@@ -316,6 +318,7 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
 
     return paths && revision !== null ? { kind: 'design-changed', revision, paths } : null;
   }
+  if (message['kind'] === 'state-buttons') return revision !== null ? { kind: 'state-buttons', revision } : null;
   if (message['kind'] === 'ready') {
     const document = documentIdOf(message['document']);
 
@@ -494,6 +497,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     minH: number('minH'),
     contentH: number('contentH'),
     fit: flag('fit'),
+    ...(frame['state'] === undefined ? {} : { state: oneOf<PartState>(frame['state'], PART_STATES) ?? undefined }),
   };
 
   return Object.values(fields).includes(undefined) ? null : (fields as CanvasFrame);

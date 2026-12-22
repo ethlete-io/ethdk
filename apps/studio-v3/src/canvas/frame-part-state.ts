@@ -1,5 +1,5 @@
 /* eslint-disable ethlete/no-dom-query -- the shown part is placed by the agent's own markup; no Angular query sees it */
-import { computed, DestroyRef, Directive, effect, ElementRef, inject, input } from '@angular/core';
+import { computed, DestroyRef, Directive, effect, ElementRef, inject, input, signal } from '@angular/core';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { PartState } from '../app/canvas-layout';
 
@@ -16,12 +16,15 @@ export class FramePartStateDirective {
   private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private renderer = injectRenderer();
   public etFramePartState = input.required<PartState | null>();
-  private isDisabled = computed(() => this.etFramePartState() === 'disabled');
+  private isMarked = computed(() => this.etFramePartState() !== null);
+  private button = signal<HTMLElement | null>(null);
+  /** The button whose hover or focus must be forced from outside. */
+  public forcedButton = computed(() => (this.etFramePartState() === 'disabled' ? null : this.button()));
   private disabled: { button: HTMLElement; restore: () => void } | null = null;
 
   public constructor() {
     const mutations = signalElementMutations(
-      computed(() => (this.isDisabled() ? this.elementRef : null)),
+      computed(() => (this.isMarked() ? this.elementRef : null)),
       {
         subtree: true,
         childList: true,
@@ -30,7 +33,10 @@ export class FramePartStateDirective {
     );
     effect(() => {
       mutations();
-      this.disable(this.isDisabled() ? this.elementRef.nativeElement.querySelector<HTMLElement>(SHOWN_BUTTON) : null);
+      const state = this.etFramePartState();
+      const button = state ? this.elementRef.nativeElement.querySelector<HTMLElement>(SHOWN_BUTTON) : null;
+      this.button.set(button);
+      this.disable(state === 'disabled' ? button : null);
     });
     inject(DestroyRef).onDestroy(() => this.disable(null));
   }

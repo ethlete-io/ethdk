@@ -103,6 +103,7 @@ import {
   ExplorerSection,
   START_PAGE_ID,
   withRenderedSectionsOf,
+  statesOf,
 } from './explorer-tree';
 import {
   AgentSettings,
@@ -650,6 +651,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             (heights)="measured($event)"
             (partSizes)="partsMeasured($event)"
             (filesChange)="askPartsAgain()"
+            (stateButtonsChange)="forcePartStates()"
             (renderedSections)="rendered($event)"
           >
             @if (onCanvasBoard()) {
@@ -1085,13 +1087,14 @@ export class StudioShellComponent {
       const usedOn = pages.filter(({ id }) => used.has(id));
       const newest = chat.partRounds.filter((round) => round.partId === entry.id).at(-1);
 
-      return entry.appearances.map(({ id, label, appearance, proposed }) => {
+      return entry.appearances.flatMap(({ id, label, appearance, proposed }) => {
         const alternative = proposed ? newest?.alternatives.find((candidate) => candidate.id === id) : null;
         const parts = chat.parts.map((part) => (part.id === entry.id ? { ...part, appearance } : part));
 
-        return {
-          key: `${entry.id}:${id}`,
+        return statesOf(entry.kind).map((state) => ({
+          key: `${entry.id}:${id}:${state}`,
           partId: entry.id,
+          ...(state === 'default' ? {} : { state }),
           round: proposed ? (newest?.number ?? null) : null,
           options: usedOn.map(({ page }) => ({
             id,
@@ -1103,7 +1106,7 @@ export class StudioShellComponent {
             page,
             parts,
           })),
-        };
+        }));
       });
     });
   });
@@ -1779,6 +1782,10 @@ export class StudioShellComponent {
 
   protected partsMeasured({ scope, sizes }: { scope: string; sizes: Record<string, PartSize | null> }) {
     if (scope === this.boardScope()) this.partSizes.update((current) => ({ ...current, ...sizes }));
+  }
+
+  protected forcePartStates() {
+    if (this.onCanvasBoard()) this.bridge.forceBoardStates();
   }
 
   protected askPartsAgain() {

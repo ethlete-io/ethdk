@@ -15,3 +15,6 @@ export const naturalCellWidthOf = (cell: HTMLElement, setStyle: StyleSetter) => 
 
 /** Grid columns for one row of state cells: as many as fit at `width`, wrapping to fewer rather than overflowing. */
 export const cellColumnsOf = (width: number) => `repeat(auto-fit, minmax(min(100%, max(8rem, ${width}px)), 1fr))`;
+
+/** Grid columns for the cells the canvas draws: one column per state in one row, all as wide as the widest cell. */
+export const liveColumnsOf = (count: number, width: number) => `repeat(${count}, max(6rem, ${width}px))`;

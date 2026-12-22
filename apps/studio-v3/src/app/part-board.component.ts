@@ -15,7 +15,7 @@ import {
 import { BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementDimensions } from '@ethlete/core';
 import { BoardPlaces, PartSize } from './canvas-layout';
-import { cellColumnsOf, naturalCellWidthOf } from './board-cells';
+import { cellColumnsOf, liveColumnsOf, naturalCellWidthOf } from './board-cells';
 import {
   aspectRatioOf,
   placeholderStyleOf,
@@ -101,15 +101,19 @@ const STATE_LABELS: Record<BoardState, string> = {
             </div>
             <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
               @for (appearance of entry.appearances; track appearance.id) {
-                <span class="pt-6 text-sm">{{ appearance.label }}{{ appearance.proposed ? ' (Vorschlag)' : '' }}</span>
+                <span [class.pt-6]="labelsStates(entry, appearance)" class="text-sm"
+                  >{{ appearance.label }}{{ appearance.proposed ? ' (Vorschlag)' : '' }}</span
+                >
                 <div [style.grid-template-columns]="cellColumns(entry)" class="grid gap-4">
                   @for (state of states(entry); track state) {
                     <div class="flex min-w-0 flex-col gap-2">
-                      <span class="text-xs text-et-surface-text-muted">{{ label(state) }}</span>
-                      @if (state === 'default' && liveSizes()?.[entry.id + ':' + appearance.id]; as size) {
+                      @if (labelsStates(entry, appearance)) {
+                        <span class="self-start text-xs text-et-surface-text-muted">{{ label(state) }}</span>
+                      }
+                      @if (liveSizes()?.[liveKeyOf(entry, { appearance, state })]; as size) {
                         <div
                           #live
-                          [attr.data-live-cell]="entry.id + ':' + appearance.id"
+                          [attr.data-live-cell]="liveKeyOf(entry, { appearance, state })"
                           [style.width.px]="size.width"
                           [style.height.px]="size.height"
                         ></div>
@@ -367,7 +371,7 @@ export class PartBoardComponent {
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
   public principles = input<readonly string[]>([]);
-  /** Set while the board lies over the canvas: the size of each default cell the canvas draws, by `<part>:<appearance>`. */
+  /** Set while the board lies over the canvas: the size of each cell the canvas draws, by `<part>:<appearance>:<state>`. */
   public liveSizes = input<Readonly<Record<string, PartSize>> | null>(null);
   public places = output<BoardPlaces>();
   public jump = output<string>();
@@ -432,7 +436,7 @@ export class PartBoardComponent {
     });
     afterRenderEffect(() => {
       this.entries();
-      this.bridge.forceBoardStates();
+      if (this.cells().length) this.bridge.forceBoardStates();
     });
     afterRenderEffect(() => {
       this.previews();
@@ -496,9 +500,25 @@ export class PartBoardComponent {
   }
 
   protected cellColumns(entry: BoardEntry) {
-    const live = entry.appearances.map(({ id }) => this.liveSizes()?.[`${entry.id}:${id}`]?.width ?? 0);
+    const states = statesOf(entry.kind);
+    const live = entry.appearances.flatMap((appearance) =>
+      states.map((state) => this.liveSizes()?.[this.liveKeyOf(entry, { appearance, state })]?.width ?? 0),
+    );
+    const width = Math.max(...live);
 
-    return cellColumnsOf(Math.max(this.cellWidths()[entry.id] ?? 0, ...live));
+    return width ? liveColumnsOf(states.length, width) : cellColumnsOf(this.cellWidths()[entry.id] ?? 0);
+  }
+
+  protected liveKeyOf(entry: BoardEntry, { appearance, state }: { appearance: BoardAppearance; state: BoardState }) {
+    return `${entry.id}:${appearance.id}:${state}`;
+  }
+
+  /** On the canvas the columns of a part line up, so only its first row names the states. */
+  protected labelsStates(entry: BoardEntry, appearance: BoardAppearance) {
+    return (
+      !this.liveSizes()?.[this.liveKeyOf(entry, { appearance, state: 'default' })] ||
+      appearance === entry.appearances[0]
+    );
   }
 
   protected value(appearance: BoardAppearance, key: string) {

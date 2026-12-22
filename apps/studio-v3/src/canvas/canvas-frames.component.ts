@@ -243,6 +243,7 @@ export class CanvasFramesComponent {
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
   private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
   private sites = viewChildren<FrameSite>('site');
+  private partStates = viewChildren(FramePartStateDirective);
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected frameTops = signal<Readonly<Record<string, number>>>(
@@ -260,6 +261,7 @@ export class CanvasFramesComponent {
   private scale = 1;
   private measured: ((measure: CanvasMeasure) => void) | null = null;
   private input: ((input: CanvasInput) => void) | null = null;
+  private stateButtonsChanged: (() => void) | null = null;
   private pointerHeld = false;
   /** The sites a measure counts: a frame that still shows the file before has none. */
   private shownSites = computed(() => {
@@ -314,11 +316,25 @@ export class CanvasFramesComponent {
     unsettled: () => this.designFrames.unsettled(),
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
     onDesignChange: (callback) => this.designFrames.watchChanges(callback),
+    onStateButtons: (callback) => {
+      this.stateButtonsChanged = callback;
+
+      return () => {
+        if (this.stateButtonsChanged === callback) this.stateButtonsChanged = null;
+      };
+    },
   };
 
   public constructor() {
     const document = inject(DOCUMENT);
     const win = document.defaultView;
+    let forced = new Set<HTMLElement>();
+    effect(() => {
+      const buttons = new Set(this.partStates().flatMap((state) => state.forcedButton() ?? []));
+      const isNew = !buttons.isSubsetOf(forced);
+      forced = buttons;
+      if (isNew) this.stateButtonsChanged?.();
+    });
     afterNextRender(() => {
       if (!win) return;
       publishRoundRender(win, this.bridge);

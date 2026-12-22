@@ -516,6 +516,7 @@ export class CanvasComponent {
   public heights = output<PageHeights>();
   public partSizes = output<{ scope: string; sizes: Record<string, PartSize | null> }>();
   public filesChange = output();
+  public stateButtonsChange = output();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
@@ -780,6 +781,7 @@ export class CanvasComponent {
         listeners: {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
+          stateButtons: () => this.stateButtonsChange.emit(),
           designChanged: (paths) => {
             this.readmitChangedFrames(paths);
             this.filesChange.emit();

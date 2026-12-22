@@ -190,6 +190,7 @@ const shellOf = (t, beat) => {
   const inputs = [];
   const measures = [];
   const hangs = [];
+  const stateButtons = [];
   const designChanges = [];
   const subscription = canvasRemotes$({
     shell,
@@ -199,6 +200,7 @@ const shellOf = (t, beat) => {
       input: (input) => inputs.push(input),
       measure: (measure) => measures.push(measure),
       hung: (ids) => hangs.push(ids),
+      stateButtons: () => stateButtons.push(1),
       designChanged: (paths) => designChanges.push(paths),
     },
     beat,
@@ -212,7 +214,7 @@ const shellOf = (t, beat) => {
       messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN, ports }),
     );
 
-  return { offers, remotes, inputs, measures, hangs, designChanges, hello };
+  return { offers, remotes, inputs, measures, hangs, stateButtons, designChanges, hello };
 };
 
 test('the shell publishes no remote for a hello until the canvas acknowledges the port with its document', async (t) => {
@@ -266,6 +268,7 @@ const canvasOf = (t) => {
   const calls = [];
   const unsettled = { ids: [], changed: () => undefined };
   const designChange = { changed: () => undefined };
+  const stateChange = { changed: () => undefined };
   const bridge = {
     unsettled: () => unsettled.ids,
     onUnsettled: (callback) => {
@@ -277,6 +280,11 @@ const canvasOf = (t) => {
       designChange.changed = callback;
 
       return () => (designChange.changed = () => undefined);
+    },
+    onStateButtons: (callback) => {
+      stateChange.changed = callback;
+
+      return () => (stateChange.changed = () => undefined);
     },
     setView: (view) => calls.push({ view }),
     setContent: (content) => calls.push({ content }),
@@ -300,7 +308,7 @@ const canvasOf = (t) => {
     return channel.port1;
   };
 
-  return { hellos, registered, calls, unsettled, designChange, connect, connectWith };
+  return { hellos, registered, calls, unsettled, designChange, stateChange, connect, connectWith };
 };
 
 test('the canvas serves only a connect that names its own document, and acknowledges it', async (t) => {
@@ -923,4 +931,32 @@ test('the canvas forwards a design edit to the shell, which hands its paths to i
   offers[0].port.postMessage({ kind: 'design-changed', revision: 0, paths: ['/design/variante-b/page.component.ts'] });
   await settle();
   assert.deepEqual(designChanges, [['/design/variante-b/page.component.ts']]);
+});
+
+test('the canvas tells the shell of new buttons to force a state on', async (t) => {
+  const { hellos, stateChange, connect } = canvasOf(t);
+  const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
+  await nextMessage(port);
+  port.postMessage({ kind: 'view', revision: 0, view: { tx: 0, ty: 0, scale: 1 } });
+  port.postMessage({ kind: 'content', revision: 1, content: CONTENT });
+  await settle();
+  const pushed = nextMessage(port);
+  stateChange.changed();
+  assert.deepEqual(await pushed, { kind: 'state-buttons', revision: 1 });
+
+  const { offers, stateButtons, hello } = shellOf(t);
+  hello();
+  offers[0].port.postMessage({ kind: 'ready', document: DOCUMENT });
+  offers[0].port.postMessage({ kind: 'state-buttons', revision: 0 });
+  offers[0].port.postMessage({ kind: 'state-buttons' });
+  await settle();
+  assert.equal(stateButtons.length, 1);
+});
+
+test('a frame carries the state of its part to the canvas, and an unknown state is refused', () => {
+  const sent = (state) =>
+    shellMessageOf({ kind: 'content', revision: 0, content: { ...CONTENT, frames: [{ ...FRAME, state }] } });
+  for (const state of ['hover', 'focus', 'disabled']) assert.equal(sent(state).content.frames[0].state, state);
+  assert.equal('state' in sent(undefined).content.frames[0], false);
+  assert.equal(sent('pressed'), null);
 });

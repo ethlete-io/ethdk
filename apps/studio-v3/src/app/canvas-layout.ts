@@ -429,10 +429,11 @@ export const partFrameOf = ({
   return { ...frame, w: width, minH: 0, device };
 };
 
-/** One default cell of the board: the pages that use the part, in the order to try them, and the proposal it shows. */
+/** One cell of the board: the pages that use the part, in the order to try them, the proposal it shows and the state it shows it in. */
 export type BoardCell = {
   key: string;
   partId: string;
+  state?: PartState;
   round: number | null;
   options: (CanvasOption & { page: StartPage })[];
 };
@@ -453,7 +454,7 @@ export const boardFramesOf = (
   { places, partSizes }: { places: BoardPlaces; partSizes: Readonly<Record<string, PartSize | null>> },
 ): Record<string, CanvasFrame> =>
   Object.fromEntries(
-    cells.flatMap(({ key, partId, round, options }) => {
+    cells.flatMap(({ key, partId, state, round, options }) => {
       for (const option of options) {
         const frame = partFrameOf({
           option,
@@ -464,7 +465,7 @@ export const boardFramesOf = (
           ...(places.cells[key] ?? { x: 0, y: 0 }),
           partSizes,
         });
-        if (frame) return [[key, { ...frame, label: '' }]];
+        if (frame) return [[key, { ...frame, ...(state ? { state } : {}), label: '' }]];
       }
 
       return [];

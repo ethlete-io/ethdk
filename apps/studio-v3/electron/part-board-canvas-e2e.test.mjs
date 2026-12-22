@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
@@ -7,6 +7,7 @@ import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const part = (id, inner) => `<studio-part ref="${id}">${inner}</studio-part>`;
+const STATES = ['default', 'hover', 'focus', 'disabled'];
 const PANELS = '<div aria-label="Eins">Erster Text</div><div aria-label="Zwei">Zweiter Text</div>';
 
 const CASES = [
@@ -25,6 +26,7 @@ const CASES = [
     texts: { filtern: 'Filtern', neu: 'Frisch', reiter: 'Erster Text' },
     proposed: 'filtern',
     section: 'filter',
+    file: 'elements/filter/filter.html',
     widest: 'reiter',
   },
   {
@@ -43,12 +45,13 @@ const CASES = [
     texts: { fragen: 'Eins', karten: 'Karten kaufen', mehr: 'Mehr' },
     proposed: 'karten',
     section: 'verein',
+    file: 'elements/spieltag/spieltag.html',
     usage: 'fragen',
     widest: 'fragen',
   },
 ];
 
-for (const { name, files, parts, texts, proposed, section, usage = proposed, widest } of CASES) {
+for (const { name, files, parts, texts, proposed, section, file, usage = proposed, widest } of CASES) {
   test(`the parts board shows each part as the page draws it (${name})`, { timeout: 280_000 }, async (t) => {
     const { page, product, canvas, pick, errors } = await openProduct(t, {
       ...files,
@@ -108,7 +111,36 @@ for (const { name, files, parts, texts, proposed, section, usage = proposed, wid
       await page.waitForTimeout(1500);
       await shot('before');
     }
-    const keys = [...Object.keys(texts).map((id) => `${id}:current`), `${proposed}:a`, `${proposed}:b`];
+    const rows = [...Object.keys(texts).map((id) => `${id}:current`), `${proposed}:a`, `${proposed}:b`];
+    const isButton = (row) => parts[row.split(':')[0]].kind === 'button';
+    const keys = rows.flatMap((row) => (isButton(row) ? STATES : ['default']).map((state) => `${row}:${state}`));
+    const lookOf = (key) =>
+      frameOf(key)
+        .locator('[data-part-id][et-button]:not([data-studio-part-beside])')
+        .first()
+        .evaluate((button) => {
+          const styles = [button, ...button.querySelectorAll('*')].flatMap((element) =>
+            [null, '::before', '::after'].map((pseudo) => getComputedStyle(element, pseudo)),
+          );
+
+          return styles.map(({ backgroundColor, color, outline, borderColor, opacity, boxShadow }) =>
+            [backgroundColor, color, outline, borderColor, opacity, boxShadow].join(),
+          );
+        });
+    /** Whether each hover and focus cell, and no other cell, has a button with the wanted text in its state. */
+    const statesForced = (wanted) => () =>
+      canvas().evaluate(
+        ({ keys, wanted }) =>
+          keys.every((key) => {
+            const [id, , state] = key.split(':');
+            const box = document.querySelector(`[data-frame-box^="board:${key}:"]`);
+            if (!box?.querySelector('[data-ready]') || !box.textContent.includes(wanted[id])) return false;
+            const has = (selector) => !!box.querySelector(`[data-part-id="${id}"]${selector}`);
+
+            return has(':hover') === (state === 'hover') && has(':focus-visible') === (state === 'focus');
+          }),
+        { keys, wanted },
+      );
     const frameOf = (key) => canvas().locator(`[data-frame-box^="board:${key}:"]`);
     for (const key of keys) {
       await waitFor(
@@ -146,9 +178,38 @@ for (const { name, files, parts, texts, proposed, section, usage = proposed, wid
         `a state column ends inside the view: ${await locator.boundingBox().then(JSON.stringify)}`,
       );
     }
-    const wide = frameOf(`${widest}:current`);
+    const wide = frameOf(`${widest}:current:default`);
     assert.equal(await endsInView(wide), false, 'the wide part runs out to the right');
+    await waitFor(statesForced(texts), 'every hover and focus cell shows its state', 20_000);
+    t.diagnostic(`all states after ${Date.now() - started} ms`);
+    await page.waitForTimeout(500);
     await shot('open');
+    for (const row of rows.filter(isButton)) {
+      const looks = await Promise.all(STATES.map((state) => lookOf(`${row}:${state}`)));
+      for (const [index, state] of STATES.entries()) {
+        if (index) assert.notDeepEqual(looks[index], looks[0], `${row} ${state} differs from rest`);
+      }
+      const boxes = await Promise.all(
+        STATES.map((state) => page.locator(`[data-live-cell="${row}:${state}"]`).boundingBox()),
+      );
+      assert.equal(new Set(boxes.map(({ y }) => y)).size, 1, `${row} is one row`);
+      const steps = boxes.slice(1).map(({ x }, index) => Math.round(x - boxes[index].x));
+      assert.ok(Math.max(...steps) - Math.min(...steps) <= 1, `${row} has even gaps: ${steps}`);
+    }
+    for (const id of Object.keys(texts)) {
+      const names = page.locator(`[data-board-part="${id}"]`).getByText(/^(Standard|Hover|Fokus|Deaktiviert)$/u);
+      assert.equal(await names.count(), isButton(`${id}:`) ? 4 : 1, `${id} names each state once`);
+    }
+
+    const label = texts[proposed];
+    const edited = [...label].reverse().join('');
+    const sizeOfCells = () =>
+      page.locator('[data-live-cell]').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('style')));
+    const sizes = await sizeOfCells();
+    const source = join(product, file);
+    await writeFile(source, (await readFile(source, 'utf8')).replaceAll(label, edited));
+    await waitFor(statesForced({ ...texts, [proposed]: edited }), 'the states again after an edit of the page', 30_000);
+    assert.deepEqual(await sizeOfCells(), sizes, 'the edit kept every size');
 
     const reaches = async (how, scroll) => {
       await page.mouse.move(...middle);
@@ -182,21 +243,59 @@ for (const { name, files, parts, texts, proposed, section, usage = proposed, wid
     await page.waitForTimeout(1500);
     assert.deepEqual(await savedZooms(), pageZooms, 'the saved zoom of the page');
     assert.deepEqual(await viewOf(), pageView, 'the view of the page');
+    const hits = (pseudo) =>
+      canvas().evaluate((selector) => document.querySelectorAll(`[et-button]${selector}`).length, pseudo);
+    assert.deepEqual([await hits(':hover'), await hits(':focus-visible')], [0, 0], 'no state stays on the page');
+    const onPage = canvas().locator(`[data-frame-box="page:desktop"] [data-part-id="${proposed}"]`).first();
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await waitFor(async () => (await onPage.boundingBox()).y > room.y, 'the button in view', 10_000);
+    const at = await onPage.boundingBox();
+    const hoversAt = async (x, y) => {
+      await page.mouse.move(x, y);
+      await page.waitForTimeout(200);
+
+      return onPage.evaluate((button) => button.matches(':hover'));
+    };
+    await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2);
+    await page.waitForTimeout(300);
+    assert.equal(await hoversAt(at.x + at.width / 2, at.y + at.height / 2), true, 'the page takes the mouse');
+    assert.equal(await hoversAt(at.x + at.width / 2, at.y + at.height + 60), false, 'and lets it go');
+    await page.keyboard.press('Escape');
+
     await page.locator('[data-board-group="teile"]').click();
-    await waitFor(async () => (await frameOf(`${proposed}:b`).locator('[data-ready]').count()) > 0, 'the board again');
+    await waitFor(
+      async () => (await frameOf(`${proposed}:b:default`).locator('[data-ready]').count()) > 0,
+      'the board again',
+    );
     await waitFor(async () => (await viewOf()).scale === 1, 'the board opens at 100 % again', 10_000);
     await page.waitForTimeout(500);
 
     await page.mouse.move(...middle);
-    await page.mouse.wheel(0, (await frameOf(`${proposed}:b`).boundingBox()).y - middle[1]);
+    await page.mouse.wheel(0, (await frameOf(`${proposed}:b:hover`).boundingBox()).y - middle[1]);
     await page.waitForTimeout(300);
-    const box = await frameOf(`${proposed}:b`).boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const pickedOn = async (state) => {
+      const box = await frameOf(`${proposed}:b:${state}`).boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(200);
+
+      return page.evaluate(() => {
+        const { variant } = window.ng.getComponent(document.querySelector('et-studio-shell')).selection() ?? {};
+
+        return variant && { id: variant.id, round: variant.round, targetId: variant.targetId };
+      });
+    };
+    for (const state of STATES) {
+      assert.deepEqual(await pickedOn(state), { id: 'b', round: 1, targetId: proposed }, `a click on ${state}`);
+    }
+    await shot('picked');
+    const beforePick = await viewOf();
     await page.getByRole('button', { name: 'Übernehmen' }).click();
     await waitFor(
-      async () => (await page.locator(`[data-live-cell^="${proposed}:"]`).count()) === 1,
+      async () => (await page.locator(`[data-live-cell^="${proposed}:"]`).count()) === 4,
       'the board without proposals',
     );
+    await page.waitForTimeout(500);
+    assert.deepEqual(await viewOf(), beforePick, 'the board stays where it was');
     assert.equal(await page.locator('[data-board-group="teile"]').count(), 1);
 
     await page.mouse.move(...middle);
