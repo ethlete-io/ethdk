@@ -1,8 +1,28 @@
 import { inject, InjectionToken, Injector, Provider } from '@angular/core';
-import { injectOverlayManager, OverlayManager, provideOverlayManager } from '@ethlete/components';
+import {
+  injectOverlayManager,
+  OverlayManager,
+  OverlayStrategyBreakpoint,
+  provideOverlayManager,
+} from '@ethlete/components';
+import { injectBreakpointObserver } from '@ethlete/core';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 
 const OVERLAY_MANAGER_PROVIDERS = provideOverlayManager() as { provide: InjectionToken<OverlayManager> }[];
+
+/** The one entry of `entries` that holds at the frame's width: the SDK itself would ask the width of the Studio window. */
+const frameStrategyOf = (
+  entries: OverlayStrategyBreakpoint[],
+  frame: NonNullable<ReturnType<typeof injectBreakpointObserver>>,
+): OverlayStrategyBreakpoint[] => {
+  const sizeOf = ({ breakpoint }: OverlayStrategyBreakpoint) =>
+    typeof breakpoint === 'number' ? breakpoint : breakpoint ? frame.getBreakpointSize(breakpoint, 'min') : 0;
+  const sorted = [...entries].sort((a, b) => sizeOf(b) - sizeOf(a));
+  const held = sorted.find(({ breakpoint }) => !breakpoint || frame.isBreakpointMatched({ min: breakpoint }));
+  const entry = held ?? sorted.at(-1);
+
+  return entry ? [{ strategy: entry.strategy }] : [];
+};
 
 /** Opens every SDK overlay of the design code below `host` inside the canvas frame `host` sits in, on the canvas's own overlay manager and with the themes of the page `pageInjector` returns. */
 export const provideFrameOverlays = (host: Element, pageInjector: () => Injector | undefined): Provider => ({
@@ -10,15 +30,20 @@ export const provideFrameOverlays = (host: Element, pageInjector: () => Injector
   useFactory: (): OverlayManager => {
     const manager = injectOverlayManager({ skipSelf: true });
     const frameInjector = inject(Injector);
+    const breakpoints = injectBreakpointObserver();
 
     return {
       ...manager,
-      open: (component, config) =>
-        manager.open(component, {
+      open: (component, config) => {
+        const strategies = config?.strategies;
+
+        return manager.open(component, {
           ...config,
+          ...(strategies && breakpoints ? { strategies: () => frameStrategyOf(strategies(), breakpoints) } : {}),
           container: config?.container ?? frameBoxOf(host),
           injector: config?.injector ?? config?.viewContainerRef?.injector ?? pageInjector() ?? frameInjector,
-        }),
+        });
+      },
     };
   },
 });

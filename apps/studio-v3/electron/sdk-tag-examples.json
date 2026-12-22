@@ -1,0 +1,80 @@
+{
+  "button": {
+    "about": "Starts an action, or is a link that looks like one.",
+    "html": "<button et-button type=\"button\" variant=\"tonal\" size=\"lg\">Save</button>"
+  },
+  "card": {
+    "about": "A box around content that belongs together.",
+    "html": "<et-card variant=\"elevated\"><h3>Heading</h3><p>Short text</p></et-card>"
+  },
+  "scrollable": {
+    "about": "A row wider than its place, moved by touch, drag or its buttons.",
+    "html": "<et-scrollable etScrollableButtons etScrollableSnap etScrollableDrag itemSize=\"half\" scrollableClass=\"gap-3\"><et-card>First</et-card><et-card>Second</et-card><et-card>Third</et-card></et-scrollable>"
+  },
+  "carousel": {
+    "about": "Slides one after the other, with buttons and dots. The template gets the whole list and draws one slide per row, no `@for` around it.",
+    "html": "<et-carousel itemSize=\"full\"><ng-template [etCarouselSlide]=\"['First', 'Second']\" let-one><et-card>{{ one }}</et-card></ng-template></et-carousel>"
+  },
+  "carousel-headless": {
+    "about": "The behaviour of a carousel with your own controls and anatomy.",
+    "html": "<div etCarousel><et-scrollable etScrollableSnap etScrollableDrag itemSize=\"full\" renderMasks=\"false\" scrollMode=\"element\"><div etCarouselItem><p>First</p></div><div etCarouselItem><p>Second</p></div></et-scrollable><button etCarouselPrevious type=\"button\">Back</button><button etCarouselNext type=\"button\">Next</button></div>"
+  },
+  "tabs": {
+    "about": "Several views in one place, one visible at a time.",
+    "html": "<et-tab-group size=\"lg\"><et-tab label=\"Open\"><p>Three open</p></et-tab><et-tab label=\"Done\"><p>Nine done</p></et-tab></et-tab-group>"
+  },
+  "accordion": {
+    "about": "Headings that open their text below.",
+    "html": "<et-accordion-group><et-accordion label=\"Question one\"><p>Answer one</p></et-accordion><et-accordion label=\"Question two\"><p>Answer two</p></et-accordion></et-accordion-group>"
+  },
+  "chip": {
+    "about": "A tag, a filter or a chosen value.",
+    "html": "<et-chip>Label</et-chip>"
+  },
+  "badge": {
+    "about": "A status word or a count, not clickable.",
+    "html": "<et-badge variant=\"filled\" size=\"lg\">New</et-badge>"
+  },
+  "avatar": {
+    "about": "A person or a team as a picture, initials or an icon.",
+    "html": "<et-avatar shape=\"square\" size=\"lg\">AB</et-avatar>"
+  },
+  "divider": {
+    "about": "A thin line between two groups.",
+    "html": "<et-divider orientation=\"horizontal\" />"
+  },
+  "breadcrumb": {
+    "about": "The way back to the pages above.",
+    "html": "<et-breadcrumb><ng-template etBreadcrumbItemTemplate><a etBreadcrumbItem href=\"#\">Home</a></ng-template><ng-template etBreadcrumbItemTemplate><span etBreadcrumbItem>This page</span></ng-template></et-breadcrumb>"
+  },
+  "pagination": {
+    "about": "The page numbers of a long list.",
+    "html": "<et-pagination totalPages=\"12\" size=\"sm\" />"
+  },
+  "menu": {
+    "about": "A short list of actions or links below its button; over a list, put `@for` around the entry.",
+    "html": "<div etMenu><button et-button etMenuTrigger type=\"button\">More</button><ng-template etMenuSurface><et-menu><a et-menu-item href=\"#\">First</a><a et-menu-item href=\"#\">Second</a></et-menu></ng-template></div>"
+  },
+  "navigation-sheet": {
+    "about": "The navigation behind a button: a sheet from below on the phone, from the side on the desktop. Its content is a component of its own above the page's class.",
+    "html": "<button et-button type=\"button\" (click)=\"navigation.open()\">Menu</button>",
+    "source": [
+      "import { Component } from '@angular/core';",
+      "import { BUTTON_IMPORTS, createOverlayOpener, defineOverlay, injectBottomSheetStrategy, injectRightSheetStrategy, OVERLAY_CONTENT_IMPORTS } from '@ethlete/components';",
+      "",
+      "@Component({",
+      "  selector: 'app-navigation',",
+      "  template: '<et-overlay-main><et-overlay-body><nav class=\"flex flex-col items-stretch gap-1 p-4\"><a et-button variant=\"transparent\" href=\"#\">First</a><a et-button variant=\"transparent\" href=\"#\">Second</a></nav></et-overlay-body></et-overlay-main>',",
+      "  imports: [BUTTON_IMPORTS, OVERLAY_CONTENT_IMPORTS],",
+      "})",
+      "class Navigation {}",
+      "",
+      "export class Page {",
+      "  protected navigation = createOverlayOpener(defineOverlay({",
+      "    component: Navigation,",
+      "    strategies: () => [{ strategy: injectBottomSheetStrategy().build() }, { breakpoint: 'md', strategy: injectRightSheetStrategy().build() }],",
+      "  }));",
+      "}"
+    ]
+  }
+}
