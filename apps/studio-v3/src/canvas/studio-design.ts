@@ -4,9 +4,10 @@ import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { PartRecord } from '../app/studio-bridge';
 
 export { SheetTriggerDirective } from '../app/sheet-trigger.directive';
-export { AssetUrlPipe, injectStudioAssets, StudioMediaPipe, StudioRowsPipe } from './design-assets';
+export { AssetUrlPipe, injectStudioAssets, StudioRowsPipe } from './design-assets';
 export { StudioIconComponent, StudioLogoComponent } from './design-brand';
 export { injectStudioData, injectStudioFrame } from './design-data';
+export { StudioMediaComponent } from './design-media';
 
 /** The product's part records a design component's `studioPart` pipe reads, provided by the canvas site that mounts it. */
 export const STUDIO_PARTS = new InjectionToken<Signal<readonly PartRecord[]>>('STUDIO_PARTS');

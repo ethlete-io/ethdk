@@ -82,20 +82,17 @@ export function templateImportsOf(html, file = 'page.html', { kindOf = null, bau
 
       return;
     }
+    if (name === 'studio-media') {
+      elements.add('StudioMediaComponent');
+
+      return;
+    }
     let hit = false;
     matcher.match(createCssSelectorFromNode(node), (_, group) => {
       groups.add(group);
       hit = true;
     });
-    const isVideoPlaceholder = name === 'studio-media' && node.attributes.some((a) => a.name === 'data-media');
-    if (
-      !hit &&
-      !isVideoPlaceholder &&
-      name.includes('-') &&
-      name !== 'ng-template' &&
-      name !== 'ng-container' &&
-      name !== 'ng-content'
-    ) {
+    if (!hit && name.includes('-') && name !== 'ng-template' && name !== 'ng-container' && name !== 'ng-content') {
       unknown.add(name);
     }
   };
@@ -119,7 +116,6 @@ export function templateImportsOf(html, file = 'page.html', { kindOf = null, bau
   const studioImports = [
     ...expansion.studioImports,
     ...(pipes.includes('assetUrl') ? ['AssetUrlPipe'] : []),
-    ...(media.media ? ['StudioMediaPipe'] : []),
     ...(media.rows ? ['StudioRowsPipe'] : []),
     ...[...elements].sort(),
   ];
@@ -150,7 +146,7 @@ const componentClassOf = (source, declarations, className) => {
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
 const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
-const STUDIO_HELPERS = new Set([...STUDIO_HELPER_NAMES, 'AssetUrlPipe', 'StudioMediaPipe', 'StudioRowsPipe']);
+const STUDIO_HELPERS = new Set([...STUDIO_HELPER_NAMES, 'AssetUrlPipe', 'StudioMediaComponent', 'StudioRowsPipe']);
 
 const BAUSTEIN_IMPORT =
   /^import\s+\{\s*Design\w+\s*\}\s+from\s+['"]\.\.?\/(?:[^'"]*\/)?([a-z0-9-]+)\/\1\.component['"]/u;

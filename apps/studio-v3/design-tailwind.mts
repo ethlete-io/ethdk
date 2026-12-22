@@ -27,19 +27,6 @@ const scopeUtilities = (layer: AtRule) => {
   });
 };
 
-const INNER_PICTURE = /\s*(?:>|\s)\s*img$/u;
-
-/** `[&_img]:object-contain` on a `studio-media` also reaches the picture itself, which the tag becomes; its box stays with the tag's own classes. */
-const reachPictureItself = (layer: AtRule) => {
-  layer.walkRules((rule) => {
-    const placesPicture = rule.nodes.every((node) => node.type === 'decl' && node.prop.startsWith('object-'));
-    if (!placesPicture) return;
-    rule.selectors = rule.selectors.flatMap((selector) =>
-      INNER_PICTURE.test(selector) ? [selector, selector.replace(INNER_PICTURE, ':is(img)')] : [selector],
-    );
-  });
-};
-
 const REM_PX = 16;
 
 const minWidthPxOf = (media: AtRule) => {
@@ -79,7 +66,6 @@ export const designTailwindCssOf = (css: string) => {
     else if (layer.params === 'theme') scopeTheme(layer);
     else if (layer.params === 'utilities') {
       sortedByMinWidth(layer);
-      reachPictureItself(layer);
       scopeUtilities(layer);
       layer.params = 'design-utilities';
     }

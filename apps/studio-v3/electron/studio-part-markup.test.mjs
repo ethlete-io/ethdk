@@ -372,7 +372,7 @@ test('the rows of a repeat are the direct items of a scrollable part, by and dat
       '<studio-part ref="titelreihe"><studio-repeat set="serien" by="titel" data-only="phone"><studio-part ref="los">Los</studio-part><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat></studio-part>',
       parts,
     ),
-    /\{<et-chip \[attr\.data-row\]="studioRow\.titel" data-only="phone" [^]*<img \[attr\.data-row\]="studioRow\.titel" data-only="phone" /u,
+    /\{<et-chip \[attr\.data-row\]="studioRow\.titel" data-only="phone" [^]*<studio-media \[attr\.data-row\]="studioRow\.titel" data-only="phone" /u,
   );
 });
 

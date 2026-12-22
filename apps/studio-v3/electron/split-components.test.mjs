@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { filledTemplateOf } from './baustein-inputs.mjs';
 import { joinedCssOf, splitComponentFilesOf, splitComponentsOf } from './split-components.mjs';
-import { expandStudioMedia } from './studio-media-markup.mjs';
 
 const pageOf = (body) => `<section data-section="list" data-name="List">${body}</section>`;
 const cell = (title, extra = '') => `<li class="cell"><h3>${title}</h3><p>Text ${title}</p>${extra}</li>`;
@@ -117,10 +116,17 @@ test('an image, its label and an icon that differ are inputs, a place in a repea
   );
   assert.match(html, /<studio-icon \[name\]="\w+\(\)">/u);
   assert.match(split.elements[0].html, /studio-component-tile bild="two"/u);
-  const { html: expanded, media: found } = expandStudioMedia(html, 'tile.html');
-  assert.equal(found, true);
-  assert.match(expanded, /@if \(\(bild\(\)\) \| studioMedia/u);
-  assert.match(expanded, /\[alt\]="\(alternativtext\(\)\) \?\? ''"/u);
+});
+
+test('a picture whose asset is bound in the page is cut into a component with an input', () => {
+  const tile = (film) =>
+    `<li class="tile"><studio-media kind="image" [asset]="${film}.poster" purpose="Cover" aspect="2:3"></studio-media><b>A</b><i>x</i></li>`;
+  const split = splitComponentsOf({ html: pageOf(`${tile('film')}${tile('other')}`), css: '' });
+  assert.deepEqual(split.refused, []);
+  assert.match(
+    split.components[0].html,
+    /<studio-media kind="image" purpose="Cover" aspect="2:3" \[asset\]="posterwert\(\)">/u,
+  );
 });
 
 test('a void tag written with a slash gets no end tag inside a component', () => {

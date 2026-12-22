@@ -7,43 +7,22 @@ import { expandStudioMedia } from './studio-media-markup.mjs';
 
 const expand = (html) => expandStudioMedia(html, 'page.html').html;
 
-test('a video becomes a placeholder on its own tag, with class, data-only and the given ratio', () => {
-  const { html, media } = expandStudioMedia(
-    '<studio-media kind="video" label="Probe" class="clip" data-only="phone" aspect="21:9"></studio-media>',
-    'page.html',
+test('the tag stays as written; in a repeat its field becomes the bound asset of the row', () => {
+  const page = '<studio-media kind="video" label="Probe" class="clip"></studio-media>';
+  assert.equal(expand(page), page);
+  assert.match(
+    expand(
+      '<studio-repeat set="neu"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat>',
+    ),
+    /<studio-media kind="image" \[asset\]="studioRow\.poster\?\.trim\(\)" purpose="Poster"/u,
   );
-
-  assert.equal(media, true);
-  assert.match(html, /<studio-media class="clip" data-only="phone" data-media="video" /u);
-  assert.match(html, / aria-label="Probe" title="Probe" style="--studio-media-ratio: 21 \/ 9" /u);
-  assert.match(html, /"" \| studioMedia: \{ label: "Probe", aspect: "21:9" \}/u);
-  assert.match(html, /\[style\.background-image\]="[^"]*studioImage\.url/u);
-});
-
-test('a video without a valid ratio leaves the ratio to the 16:9 default, never a blank', () => {
-  for (const aspect of ['', ' aspect="wide"', ' aspect="0:9"']) {
-    const html = expand(`<studio-media kind="video" label="Probe"${aspect}></studio-media>`);
-    assert.match(html, /data-media="video"/u, aspect);
-    assert.match(html, /aspect: "16:9"/u, aspect);
-    assert.doesNotMatch(html, /style="--studio-media-ratio/u, aspect);
-  }
-});
-
-test('a video with a bound label and a video in a repeat are placeholders too', () => {
-  const bound = expand('<studio-media kind="video" [label]="titel()"></studio-media>');
-  assert.match(bound, /label: \(titel\(\)\) \?\? ''/u);
-  assert.match(bound, /\[attr\.aria-label\]="\(titel\(\)\) \|\| null"/u);
-
-  const row = expand(
-    '<studio-repeat set="clips" by="art" studio-rows="items"><studio-media kind="video" label="Probe"></studio-media></studio-repeat>',
-  );
-  assert.match(row, /<studio-media \[attr\.data-row\]="studioRow\.art" data-media="video"/u);
 });
 
 test('the placeholder is no unknown element of the template', () => {
   const read = templateImportsOf('<studio-media kind="video" label="Probe"></studio-media>', 'page.html');
 
   assert.deepEqual(read.unknownElements, []);
+  assert.deepEqual(read.studioImports, ['StudioMediaComponent']);
 });
 
 test('the split css keeps a rule on the video tag beside the video', () => {

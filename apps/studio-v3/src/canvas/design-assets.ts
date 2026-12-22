@@ -47,11 +47,6 @@ export class AssetUrlPipe implements PipeTransform {
 const assetUrlOf = (resolve: ResolveAsset) => (ref: string | null | undefined, placeholder?: Placeholder) =>
   resolve(ref, placeholder).url;
 
-@Pipe({ name: 'studioMedia', pure: false })
-export class StudioMediaPipe implements PipeTransform {
-  public transform = injectStudioAssets();
-}
-
 const NO_ROWS: StudioData[string] = [];
 
 const studioRowsOf = (data: Signal<StudioData>) => (set: string) => data()[set] ?? NO_ROWS;

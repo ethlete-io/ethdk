@@ -766,6 +766,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
       return `${start}{{ ${slotOf(spread(at, values), hintOf(owner, 'text'), scope).read} }}${end}`;
     }
     const isStudio = first.tag.startsWith('studio-');
+    const takesBindings = Object.hasOwn(STUDIO_INPUTS, first.tag);
     if (first.tag === 'studio-repeat') throw new Refused('a repeat inside a component');
     const names = [...new Set(all.flatMap(({ attributes }) => attributes.map(({ name }) => name)))];
     const attributes = names.map((name) => {
@@ -782,7 +783,8 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
         return ` [${name}]="${slotOf(spread(at, values), studioInput, scope, 'studio').read}"`;
       }
       const isEvent = given.every((one) => one?.event);
-      if (!isEvent && (isStudio || name.startsWith('#') || first.isHost)) throw new Refused(`${first.tag} ${name}`);
+      if (!isEvent && ((isStudio && (!takesBindings || name === 'field')) || name.startsWith('#') || first.isHost))
+        throw new Refused(`${first.tag} ${name}`);
       const bound = values.some((value) => value && !isStatic(value));
       if (bound && values.some((value) => isStatic(value) || !value))
         throw new Refused(`${name} bound in one place only`);

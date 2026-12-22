@@ -349,7 +349,7 @@ test(
     const before = await Promise.all(
       variants.map((variant) =>
         waitFor(async () => {
-          const pictures = await picturesOf(variant, 'img.poster');
+          const pictures = await picturesOf(variant, 'studio-media.poster img');
 
           return pictures.length === 3 && pictures.every(Boolean) ? pictures : null;
         }, 'three rendered row pictures'),
@@ -385,11 +385,14 @@ test(
       assert.match(first.src, /\/@fs\/.*\/assets\/images\/koralle\.png\?v=/u);
       assert.deepEqual([first.state, missing.state], ['real', 'placeholder']);
       assert.match(missing.src, /^data:image\/svg\+xml/u);
-      assert.equal(await variant.locator('img.poster').last().getAttribute('alt'), 'Vorschau');
+      assert.equal(await variant.locator('studio-media.poster img').last().getAttribute('alt'), 'Vorschau');
       assert.deepEqual(await variant.locator('[data-row] h2').allTextContents(), ['Koralle', 'Moos', 'Offen']);
       const bound = await waitFor(async () => (await picturesOf(variant, 'img.gebunden'))[0], 'bound asset');
       assert.deepEqual(bound.pixel, detail);
-      const direct = await waitFor(async () => (await picturesOf(variant, 'img.direkt'))[0], 'image by asset ID');
+      const direct = await waitFor(
+        async () => (await picturesOf(variant, 'studio-media.direkt img'))[0],
+        'image by asset ID',
+      );
       assert.deepEqual(direct.pixel, detail);
       assert.match(
         await variant.locator('.hintergrund').evaluate((element) => getComputedStyle(element).backgroundImage),
@@ -424,7 +427,7 @@ test(
     );
     for (const [index, variant] of adopted.entries()) {
       const after = await waitFor(async () => {
-        const [first, second] = await picturesOf(variant, 'img.poster');
+        const [first, second] = await picturesOf(variant, 'studio-media.poster img');
 
         return first?.pixel.join() === swapped.join() ? [first, second] : null;
       }, 'same-file swap reaches the open frame');
