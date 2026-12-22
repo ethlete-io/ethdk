@@ -49,7 +49,8 @@ const valueOf = (node) => {
   return value;
 };
 
-const classOf = (file) => {
+/** The component class of a source file, else its first class. */
+export const classOf = (file) => {
   const classes = file.statements.filter(ts.isClassDeclaration);
   const isComponent = (node) =>
     (ts.getDecorators(node) ?? []).some(({ expression }) => calleeOf(expression) === 'Component');

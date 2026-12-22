@@ -2,6 +2,7 @@ import { splitComponentFilesOf } from './split-components.mjs';
 import { knownFilesOf } from './split-known.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
 import { bausteineOf, givenOn, renamedSplitOf, spanTextOf } from './split-rename.mjs';
+import { signalStateOf } from './split-state.mjs';
 
 const listsOf = (files) => {
   const bausteine = bausteineOf(files);
@@ -135,7 +136,8 @@ const joinedSplitOf = ({ source, options, plain }, same) => {
  * `elements` and `components` list what is in them, `prompt` asks an agent for `{ names, same }` (null when there is nothing
  * to name). The answer goes to `finishedSplitOf`, with this result. `options` are those of `splitComponentFilesOf`.
  */
-export function splitOf(source, options = {}) {
+export function splitOf(page, options = {}) {
+  const source = signalStateOf(page);
   const plain = splitWithClassOf(source, options);
   const files = { ...plain.files, ...knownFilesOf(recordsOf(plain)) };
 

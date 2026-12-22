@@ -185,7 +185,7 @@ const classTailOf = (source, className) => {
   return after.includes('{') ? after : null;
 };
 
-/** The component source text for a template's imports (no `styleUrl` when not `styled`), keeping the class body (from the `{` after the class name) of `source`; one that `isBaustein` is checked with the page around it; `null` when `source` holds no class declaration to keep. */
+/** The component source text for a template's imports (no `styleUrl` when not `styled`), keeping the class body (from the `{` after the class name) of `source`; one that `isCheckedWithPage` has no signal for all it shows, so Angular checks it whenever its page is; `null` when `source` holds no class declaration to keep. */
 export function designSourceOf({
   className,
   selector,
@@ -196,6 +196,7 @@ export function designSourceOf({
   styled = true,
   bausteine = [],
   isBaustein = false,
+  isCheckedWithPage = false,
 }) {
   const tail = classTailOf(source, className);
   if (tail === null) return null;
@@ -206,7 +207,7 @@ export function designSourceOf({
   const generated = studioImports.filter((name) => !authored.has(name));
 
   return [
-    `import { ${[...(isBaustein ? ['ChangeDetectionStrategy'] : []), 'Component', ...core].join(', ')} } from '@angular/core';`,
+    `import { ${[...(isCheckedWithPage ? ['ChangeDetectionStrategy'] : []), 'Component', ...core].join(', ')} } from '@angular/core';`,
     ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
     ...(generated.length ? [`import { ${generated.join(', ')} } from '${DESIGN_MODULE}';`] : []),
     ...bausteine.map(({ className: name, from }) => `import { ${name} } from '${from}';`),
@@ -214,7 +215,7 @@ export function designSourceOf({
     '',
     '@Component({',
     `  selector: '${selector}',`,
-    ...(isBaustein ? ['  changeDetection: ChangeDetectionStrategy.Eager,'] : []),
+    ...(isCheckedWithPage ? ['  changeDetection: ChangeDetectionStrategy.Eager,'] : []),
     `  templateUrl: './${files.template}',`,
     ...(styled ? [`  styleUrl: './${files.style}',`] : []),
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
@@ -264,7 +265,16 @@ const WRITE_ATTEMPTS = 5;
 export function scaffoldDesignComponent(
   dir,
   names,
-  { root = null, beforeWrite = null, files, kindOf = null, bausteine = [], selector = null, body = null } = {},
+  {
+    root = null,
+    beforeWrite = null,
+    files,
+    kindOf = null,
+    bausteine = [],
+    selector = null,
+    body = null,
+    isCheckedWithPage = false,
+  } = {},
 ) {
   const { template: TEMPLATE, style: STYLE, source: SOURCE } = files;
   try {
@@ -297,6 +307,7 @@ export function scaffoldDesignComponent(
         files,
         studioImports: read.studioImports,
         styled: Boolean(style),
+        isCheckedWithPage,
       });
       if (next === null)
         return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };

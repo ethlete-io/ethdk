@@ -6,7 +6,8 @@ import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { filledTemplateOf } from './baustein-inputs.mjs';
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
-import { pageFilesOf } from './page.mjs';
+import { ownFilesOf, pageFilesOf } from './page.mjs';
+import { hasPlainState } from './split-state.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
 const KINDS = [
@@ -64,18 +65,49 @@ export const isGeneratedPage = (folder, path) =>
   /^pages\/[^/]+\/[^/]+-round-\d+\/[^/]+\.page\.html$/u.test(path) ||
   (/^pages\/[^/]+\/page\.html$/u.test(path) && existsSync(join(folder, dirname(path), 'content.html')));
 
+const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+
+/** The Bausteine that stand on a page whose state is not all in signals. */
+const checkedWithPage = (folder, bausteine, { kindOf, markups }) => {
+  const checked = new Set();
+  const pages = bausteine.length ? join(folder, 'pages') : '';
+  for (const id of existsSync(pages) ? readdirSync(pages).filter((name) => isSplit(folder, name)) : []) {
+    const html = textOf(join(folder, pageFilesOf(id).html));
+    if (html === null) continue;
+    const placed = new Set(templateImportsOf(html, 'page.html', { kindOf, bausteine }).used);
+    // A Set also visits what is added while it is walked.
+    for (const baustein of placed) for (const child of markups.get(baustein).used) placed.add(child);
+    const files = [...placed].map((baustein) => ({
+      html: markups.get(baustein).markup,
+      source: textOf(join(baustein.dir, `${baustein.id}.component.ts`)),
+    }));
+    if (hasPlainState([{ html, source: textOf(join(folder, ownFilesOf(id).source)) }, ...files]))
+      for (const baustein of placed) checked.add(baustein);
+  }
+
+  return checked;
+};
+
 /** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */
 export function scaffoldBausteine(html, bausteine, { root, kindOf, sets }) {
   const read = new Map();
+  const markups = new Map(
+    bausteine.map((baustein) => {
+      const file = `${baustein.id}.html`;
+      const markup = readFileSync(join(baustein.dir, file), 'utf8');
+
+      return [baustein, { file, markup, used: templateImportsOf(markup, file, { kindOf, bausteine }).used ?? [] }];
+    }),
+  );
+  const withPage = checkedWithPage(root, bausteine, { kindOf, markups });
   for (const baustein of bausteine) {
-    const file = `${baustein.id}.html`;
-    const markup = readFileSync(join(baustein.dir, file), 'utf8');
-    const { used = [] } = templateImportsOf(markup, file, { kindOf, bausteine });
+    const { file, markup, used } = markups.get(baustein);
     const scaffold = scaffoldDesignComponent(baustein.dir, baustein.names, {
       root,
       kindOf,
       bausteine,
       selector: baustein.selector,
+      isCheckedWithPage: withPage.has(baustein),
       files: { template: file, style: `${baustein.id}.css`, source: `${baustein.id}.component.ts`, free: false },
     });
     const errors = scaffold.error
