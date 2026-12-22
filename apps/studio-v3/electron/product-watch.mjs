@@ -72,6 +72,7 @@ export const productWatchOf = ({
   const shownPages = new Map();
   const latestReads = new Map();
   const announcedVariants = new Map();
+  const announceWanted = new Set();
   const renames = new Map();
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
@@ -107,14 +108,16 @@ export const productWatchOf = ({
   const emitStart = (key, productId, options) => {
     const read = { shown: null };
     latestReads.set(shownPageKeyOf(key, productId), read);
-    read.shown = tracked(() => readAndEmit(key, productId, read, options));
+    // Held outside the read: a newer call that overtakes this one must still announce.
+    if (options?.announce) announceWanted.add(shownPageKeyOf(key, productId));
+    read.shown = tracked(() => readAndEmit(key, productId, read));
 
     return read.shown;
   };
   /** `emitStart` for a caller that does not await it: a failure shows in the chat of `key`. */
   const refresh = (key, productId) =>
     emitStart(key, productId).catch((error) => emit({ key, type: 'error', text: error.message }));
-  const readAndEmit = async (key, productId, read, { announce = false } = {}) => {
+  const readAndEmit = async (key, productId, read) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
     const shownBefore = shownPages.get(shownKey);
@@ -155,7 +158,7 @@ export const productWatchOf = ({
     if (watcher.shown.get(key) === shown) return;
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...checked, errors: undefined });
-    announceMissingVariants(key, shownKey, state, announce);
+    announceMissingVariants(key, shownKey, state, announceWanted.delete(shownKey));
   };
   const releasedFindings = new Map();
   /**
@@ -289,6 +292,7 @@ export const productWatchOf = ({
     shownPages.clear();
     latestReads.clear();
     announcedVariants.clear();
+    announceWanted.clear();
     releasedFindings.clear();
     lockedProducts.clear();
     for (const watcher of watchers.values()) watcher.close();

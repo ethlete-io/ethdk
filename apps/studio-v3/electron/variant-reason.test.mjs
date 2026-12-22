@@ -23,9 +23,10 @@ const projectWithoutVariantCss = async (t) => {
   return { project, round, folder: join(project, '.ethlete', 'design', 'tomflix') };
 };
 
-const watchOf = (t, project) => {
+const watchOf = (t, project, options = {}) => {
   const emitted = [];
   const watch = productWatchOf({
+    ...options,
     run: { project, generation: 0 },
     emit: (event) => emitted.push(event),
     productFolderOf: (productId) => join(project, '.ethlete', 'design', productId),
@@ -46,6 +47,23 @@ test('showing a product names the free-page variant Studio cannot load, and why,
 
   await watch.watchProduct('chat', 'tomflix');
   await watch.emitStart('chat', 'tomflix');
+  assert.deepEqual(errorsOf(emitted), [REASON]);
+});
+
+test('a file change read that overtakes showing the product still names the reason in the chat', async (t) => {
+  const { project } = await projectWithoutVariantCss(t);
+  let reads = 0;
+  const { watch, emitted } = watchOf(t, project, {
+    stateOf: async (...args) => {
+      const state = await startStateOf(...args);
+      if (++reads === 1) void watch.refresh('chat', 'tomflix');
+
+      return state;
+    },
+  });
+
+  await watch.watchProduct('chat', 'tomflix');
+
   assert.deepEqual(errorsOf(emitted), [REASON]);
 });
 
