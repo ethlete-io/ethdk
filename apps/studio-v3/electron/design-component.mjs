@@ -196,6 +196,7 @@ export function designSourceOf({
   studioImports = [],
   styled = true,
   bausteine = [],
+  sharedSelector = false,
 }) {
   const tail = classTailOf(source, className);
   if (tail === null) return null;
@@ -217,6 +218,8 @@ export function designSourceOf({
     `  templateUrl: './${files.template}',`,
     ...(styled ? [`  styleUrl: './${files.style}',`] : []),
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
+    // Angular's component id skips styles: equal Bausteine of two products would paint each other's css.
+    ...(sharedSelector ? [`  host: { 'data-studio-class': '${className}' },`] : []),
     `  imports: [${[...imports, ...studioImports, ...bausteine.map(({ className: name }) => name)].join(', ')}],`,
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,
@@ -284,7 +287,7 @@ export function scaffoldDesignComponent(
       const source = existing ? readFileSync(target, 'utf8') : null;
       const next = designSourceOf({
         ...designClassOf(names),
-        ...(selector ? { selector } : {}),
+        ...(selector ? { selector, sharedSelector: true } : {}),
         bausteine: (read.used ?? []).map((baustein) => ({
           className: baustein.className,
           from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
