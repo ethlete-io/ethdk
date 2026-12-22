@@ -2,230 +2,303 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
-import { splitPixelsOf } from './fixtures/split-pixels.mjs';
+import { designClassOf, freePageNamesOf } from './design-component.mjs';
+import { bitmapDiffOf } from './extract.mjs';
 import { splitFilesOf } from './split-page.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_V3_SPLIT_SHOTS'];
 const DEVICES = ['desktop', 'phone'];
+const SIDES = ['whole', 'split'];
+const GROWTH = 600;
 
-const projectOf = async (dir, ids) => {
+const press = (selector) => async (page, host) => host.locator(selector).first().click({ timeout: 5000 });
+const keys =
+  (...all) =>
+  async (page) => {
+    for (const key of all) await page.keyboard.press(key);
+  };
+const typed = (text) => async (page) => page.keyboard.type(text, { delay: 20 });
+const choose = (selector, value) => async (page, host) => host.locator(selector).first().selectOption(value);
+
+/** `[name, action, selector, text]`: after the action the whole page shows `text` at `selector`; `desktop` is a step only the wide page has. */
+const STEPS = {
+  'kaffee-shop': [
+    ['button in a row', press('.karte:nth-child(1) button'), '.zaehler', /^1$/u],
+    ['button in another row', press('.karte:nth-child(4) button'), '.korbzeile p', /2 × Kaffee für 30,40 €/u],
+    ['focus in another section', press('.kopf .rund'), '.treffer', /6 von 6/u],
+    ['typed value', typed('ken'), '.treffer', /1 von 6/u],
+    ['value typed away', keys('Backspace', 'Backspace', 'Backspace'), '.regal small', /\(6\)/u],
+    ['radio another section shows', press('.wahl:has-text("Gemahlen")'), '.karte .preis', /gemahlen/u],
+    ['radio of a list', press('.wahl:has-text("Hell")'), '.treffer', /2 von 6/u],
+    ['keys on a range', keys('Tab', 'Tab', ...Array(8).fill('ArrowLeft')), '.leer', /Keine Sorte/u],
+    ['native details', press('.mehr summary'), '.mehr summary', /Preis und Mahlgrad/u],
+    ['button that disables itself', press('.korbzeile button'), '.korbzeile p', /Noch nichts drin/u],
+  ],
+  tischlerei: [
+    { desktop: ['link of the page', press('.kopf a[href="#fragen"]'), '.kopf [aria-current="true"]', /Fragen/u] },
+    ['label of a radio on the page', press('label[for="w-kueche"]'), '.hinweis-kueche', /Grundriss/u],
+    ['button in a row', press('.angebot:nth-child(3) button'), '.gewaehlt h3', /Treppen/u],
+    ['choice another section shows', choose('select', 'moebel'), '.gewaehlt h3', /Einzelmöbel/u],
+    ['button after the choice', press('.angebot:nth-child(1) button'), '.gewaehlt h3', /Küchen/u],
+    [
+      'submit of an empty form, typed into the field it focuses',
+      async (page, host) => (await press('button[type="submit"]')(page, host), await typed('Mira Haas')(page)),
+      '.gewaehlt h3',
+      /Küchen/u,
+    ],
+    [
+      'typed address',
+      async (page) => (await keys('Tab')(page), await typed('mira@example.org')(page)),
+      '.anfrage',
+      /./u,
+    ],
+    ['submit', press('button[type="submit"]'), '.danke', /zu Küchen/u],
+    ['choice after the submit', choose('select', 'treppe'), '.gewaehlt h3', /Treppen/u],
+    ['native details', press('.frage:nth-of-type(2) summary'), '.frage:nth-of-type(2) p', /trocken gelagert/u],
+    { desktop: ['focus in another section', press('.kopf button.knopf'), '.gewaehlt h3', /Treppen/u] },
+  ],
+  sportverein: [
+    ['button in a list', press('.mannschaften button:nth-child(2)'), '.platz-kachel strong', /^4\.$/u],
+    ['label of a radio on the page', press('label[for="o-heim"]'), '.spiel.heim', /TSV Lindach II/u],
+    ['native details', press('.gruppe:nth-of-type(3) summary'), '.gruppe:nth-of-type(3) p', /17:30/u],
+    ['button after the details', press('.mannschaften button:nth-child(3)'), '.fuss', /Sa, 9\. Januar, 11:00/u],
+    ['bound details closed by hand', press('.gruppe:nth-of-type(3) summary'), '.gruppe:nth-of-type(3) summary', /./u],
+    {
+      desktop: [
+        'pointer on a table row',
+        async (page, host) => host.locator('.tabelle tbody tr').nth(1).hover(),
+        '.tabelle',
+        /./u,
+      ],
+    },
+    ['another label', press('label[for="o-aus"]'), '.spiel.auswaerts', /TSG Ahorn/u],
+    ['back to the first', press('.mannschaften button:nth-child(1)'), '.platz-kachel strong', /^2\.$/u],
+  ],
+  lagerleitstand: [
+    ['button in a row', press('button.nr:text-is("A-4714")'), '.einzelheit h2', /A-4714/u],
+    ['button of a list', press('.leiste nav button:nth-child(4)'), '.stand p', /2 Aufträge angezeigt/u],
+    { desktop: ['focus in another section', press('.suchknopf'), 'h1', /Verspätet/u] },
+    { phone: ['focus by hand', press('.filterfeld'), 'h1', /Verspätet/u] },
+    ['typed value', typed('Haas'), '.stand p', /1 Aufträge angezeigt/u],
+    ['typed on to nothing', typed('x'), 'tbody', /Kein Auftrag passt zu „Haasx“/u],
+    ['value typed away', keys('Control+a', 'Backspace'), '.stand p', /2 Aufträge/u],
+    ['radio a rule of another section reads', press('.dichte label:nth-of-type(2)'), '.auftraege', /./u],
+    ['row of the filtered list', press('button.nr:text-is("A-4715")'), '.einzelheit', /90 % gepackt/u],
+  ],
+};
+
+const writeFiles = async (product, files) => {
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(product, path)), { recursive: true });
+    await writeFile(join(product, path), text);
+  }
+};
+
+/** A project with the fixture `id` as two products: its page whole, and cut into its own files. */
+const projectOf = async (dir, id) => {
   const design = join(dir, 'project/.ethlete/design');
   const source = join(checkedInCase, '.ethlete/design/tomflix');
-  for (const id of ids) {
-    await cp(join(PAGES, id), join(design, id), { recursive: true });
-    // A round with one variant counts as unfinished, and Studio refuses every action on its frames.
-    const round = join(design, id, 'pages/start/layouts-round-1');
-    for (const extension of ['html', 'css', 'component.ts'])
-      await cp(join(round, `seite.${extension}`), join(round, `zweite.${extension}`));
-    await writeFile(join(round, 'zweite.json'), JSON.stringify({ name: 'Zweite', why: 'Eine Kopie.' }));
-    await cp(join(source, 'start'), join(design, id, 'start'), { recursive: true });
-    await cp(join(source, 'assets/fonts'), join(design, id, 'assets/fonts'), { recursive: true });
+  const kindOf = partKindsOf(join(PAGES, id));
+  const file = join(PAGES, id, 'pages/start/layouts-round-1/seite');
+  const [html, css, component] = await Promise.all(
+    ['html', 'css', 'component.ts'].map((extension) => readFile(`${file}.${extension}`, 'utf8')),
+  );
+  const cut = splitFilesOf({ html, css, source: component }, { kindOf });
+  assert.deepEqual([cut.reasons, cut.crossing], [[], []], id);
+  const own = { 'pages/start/page.component.ts': component };
+  const files = {
+    whole: {
+      ...own,
+      'pages/start/page.json': '{ "free": true }',
+      'pages/start/page.html': html,
+      'pages/start/page.css': css,
+    },
+    split: { ...own, ...cut.files },
+  };
+  for (const side of SIDES) {
+    const product = join(design, side);
+    await cp(join(PAGES, id), product, { recursive: true });
+    await rm(join(product, 'pages'), { recursive: true });
+    for (const shared of ['start', 'assets/fonts'])
+      await cp(join(source, shared), join(product, shared), { recursive: true });
+    await writeFiles(product, { ...files[side], 'product.json': JSON.stringify({ name: side }) });
   }
-  const products = Object.fromEntries(ids.map((id) => [id, { base: '@ethlete/components' }]));
+  const products = Object.fromEntries(SIDES.map((side) => [side, { base: '@ethlete/components' }]));
   await writeFile(join(design, 'config.json'), JSON.stringify({ products }));
 
   return join(dir, 'project');
 };
 
-const click = (locator) => locator.first().evaluate((element) => element.click());
-const type = (locator, value) =>
-  locator.first().evaluate((element, value) => {
-    element.value = value;
-    element.dispatchEvent(new Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
-  }, value);
-const textOf = async (locator) => (await locator.first().innerText()).replace(/\s+/gu, ' ').trim();
-const visible = (locator) => locator.filter({ visible: true }).count();
+const stateOf = (host) =>
+  host.evaluate((element) => {
+    const { activeElement } = element.getRootNode();
+    const controls = [...element.querySelectorAll('input, select, textarea, button, details, a')].map((control) =>
+      [
+        control.localName,
+        control.value,
+        control.checked && 'checked',
+        control.open && 'open',
+        control.disabled && 'disabled',
+        control === activeElement && 'focus',
+        control.getAttribute('aria-current') ?? control.getAttribute('aria-pressed'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
 
-const INTERACTIONS = {
-  'kaffee-shop': async (at) => {
-    assert.equal(await at('.karte').count(), 6);
-    await click(at('.karte studio-part button, .karte button'));
-    await waitFor(async () => (await textOf(at('.zaehler'))) === '1', 'the header counts the added coffee');
-    assert.match(await textOf(at('.korbzeile p')), /1 × Kaffee für 12,90 €/u);
-    await click(at('input[value="hell"]'));
-    await waitFor(async () => (await at('.karte').count()) === 2, 'the roast radio filters the grid');
-    assert.match(await textOf(at('.treffer')), /2 von 6/u);
-    await type(at('input[type="search"]'), 'zzz');
-    await waitFor(() => at('.leer').count(), 'the empty state');
-  },
-  tischlerei: async (at, device) => {
-    assert.equal(await visible(at('.werk')), 4);
-    await click(at('#w-kueche'));
-    await waitFor(async () => (await visible(at('.werk'))) === 1, 'the page radio filters the works');
-    assert.equal(await visible(at('.hinweis-kueche')), 1);
-    await click(at('.angebot:nth-child(3) button'));
-    await waitFor(async () => (await at('select').inputValue()) === 'treppe', 'the request takes the service');
-    await type(at('input[autocomplete="name"]'), 'Mira Haas');
-    await type(at('input[autocomplete="email"]'), 'mira@example.org');
-    await click(at('button[type="submit"]'));
-    await waitFor(async () => (await textOf(at('.danke'))).includes('Treppen'), 'the thanks line');
-    if (device === 'desktop') {
-      await click(at('.kopf button.knopf'));
-      assert.ok(await at('input[autocomplete="name"]').evaluate((input) => input.matches(':focus')));
-    }
-  },
-  sportverein: async (at) => {
-    assert.match(await textOf(at('.platz-kachel strong')), /^2\./u);
-    await click(at('.mannschaften button:nth-child(2)'));
-    await waitFor(async () => (await textOf(at('.platz-kachel strong'))) === '4.', 'the other team');
-    assert.equal(await at('details[open]').count(), 1);
-    assert.match(await textOf(at('.fuss')), /Nächster Anstoß: So, 10. Januar, 12:30/u);
-    await click(at('#o-heim'));
-    await waitFor(async () => (await visible(at('.spiel'))) === 1, 'the home radio filters the fixtures');
-    assert.equal(await at('.meldung').count(), 3);
-  },
-  lagerleitstand: async (at, device) => {
-    assert.equal(await at('tbody tr').count(), 6);
-    await click(at('button.nr:text-is("A-4714")'));
-    await waitFor(async () => (await textOf(at('.einzelheit h2'))).includes('A-4714'), 'the detail');
-    await click(at('.leiste nav button:nth-child(4)'));
-    await waitFor(async () => (await at('tbody tr').count()) === 2, 'the view filters the orders');
-    assert.match(await textOf(at('.stand p')), /2 Aufträge angezeigt · 58 Positionen/u);
-    await type(at('.filterfeld'), 'Haas');
-    await waitFor(async () => (await at('tbody tr').count()) === 1, 'the search');
-    const padding = () =>
-      at('.auftraege td')
-        .first()
-        .evaluate((cell) => getComputedStyle(cell).paddingTop);
-    const wide = await padding();
-    await click(at('input.eng'));
-    await waitFor(async () => (await padding()) !== wide, 'the density radio reaches the table');
-    if (device === 'desktop') {
-      await click(at('.suchknopf'));
-      assert.ok(await at('.filterfeld').evaluate((input) => input.matches(':focus')));
-    }
-  },
+    const hovered = [...element.querySelectorAll(':hover')].map(
+      (each) => `hover ${each.localName} ${getComputedStyle(each).backgroundColor}`,
+    );
+
+    return { text: element.innerText.replace(/\s+/gu, ' ').trim(), controls: [...controls, ...hovered] };
+  });
+
+const bitmapOf = async (png) => {
+  // The outermost pixels belong to the outline Studio draws around the frame.
+  const { width, height } = await sharp(png).metadata();
+  const inner = { left: 2, top: 2, width: width - 4, height: height - 4 };
+  const { data, info } = await sharp(png).extract(inner).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+
+  return { width: info.width, height: info.height, bitmap: data };
 };
 
-test('the four split fixtures render on the Angular path and work at 1280 and 390', { timeout: 600_000 }, async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-split-fixtures-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  if (shotDir) await mkdir(shotDir, { recursive: true });
-  const ids = Object.keys(INTERACTIONS);
-  const project = await projectOf(dir, ids);
+/** Opens the start page of `product` afresh, its `device` frame alone at scale 1 and in operate mode, and yields it after every step. */
+async function* walkOf(page, product, device, steps, height) {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.reload();
+  const option = page.locator('et-select-option').filter({ hasText: product }).first();
+  await waitFor(async () => {
+    if (!(await option.isVisible())) await page.locator('et-select').first().click({ timeout: 5000 });
+    await option.click({ timeout: 5000 });
 
-  for (const id of ids) {
-    await t.test(id, async (t) => {
-      const { page, stop } = await launchCanvasApp(t, { dir: join(dir, `app-${id}`), project });
-      const { name } = JSON.parse(await readFile(join(PAGES, id, 'product.json'), 'utf8'));
-      await page.locator('et-select').first().click({ timeout: 90_000 });
-      await page.locator('et-select-option').filter({ hasText: name }).first().click();
-      await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-      const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
-      await waitFor(() => canvas()?.locator('[data-frame-box]').count(), 'the canvas frames');
-      const fill = () =>
-        page.locator('iframe[src*="canvas.html"]').evaluate((iframe) => {
-          iframe.popover = 'manual';
-          iframe.showPopover();
-          iframe.style.cssText =
-            'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;border:0;margin:0;padding:0';
-        });
-      const unfill = () =>
-        page.locator('iframe[src*="canvas.html"]').evaluate((iframe) => {
-          iframe.hidePopover();
-          iframe.removeAttribute('popover');
-          iframe.style.cssText = '';
-        });
+    return true;
+  }, `the product ${product} in the list`);
+  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+  const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+  const { selector } = designClassOf(freePageNamesOf(product, 'start'));
+  const frame = () => canvas().locator(`[data-frame-id="page:${device}"][data-ready] ${selector}`);
+  await waitFor(() => frame().count(), `${product} ${device} painted`, 60_000);
+  assert.equal(await canvas().locator('[data-design-error], [data-section-error]').count(), 0, `${product} error`);
+  const box = canvas().locator(`[data-frame-box="page:${device}"]`);
+  await waitFor(
+    async () => {
+      const { x, y, width, height } = await box.boundingBox();
+      await page.mouse.dblclick(x + width / 2, y + Math.min(height * 0.75, 450));
+      await new Promise((resolve) => setTimeout(resolve, 500));
 
-      for (const device of DEVICES) {
-        const frameId = `r1:seite:${device}`;
-        const site = canvas().locator(`[data-frame-id="${frameId}"]`);
-        const host = site.locator(`[data-design-host="${frameId}"]`);
-        await waitFor(() => canvas().locator(`[data-frame-id="${frameId}"][data-ready]`).count(), frameId).catch(
-          async (error) => {
-            const errors = await canvas().locator('[data-design-error], [data-section-error]').allInnerTexts();
-            if (shotDir) await page.screenshot({ path: join(shotDir, `${id}-failed.png`) });
-            const boxes = await canvas()
-              .locator('[data-frame-box]')
-              .evaluateAll((all) => all.map((e) => e.dataset.frameBox));
-            const html = `boxes=${boxes} canvas=${await canvas().locator('body').innerText()} app=${await page.locator('body').innerText()}`;
-            throw new Error(`${error.message}: ${errors.join(' | ')} ${html}`);
-          },
-        );
-        await waitFor(() => host.locator('[data-section]').count(), `${frameId} painted`);
-        if (shotDir) {
-          const size = page.viewportSize();
-          await page.setViewportSize({ width: 1400, height: 4000 });
-          await fill();
-          const box = canvas().locator(`[data-frame-box="${frameId}"]`);
-          await box.evaluate(async (element) => {
-            await document.fonts.ready;
-            const moved = [element.parentElement, ...element.parentElement.querySelectorAll('[data-frame-box]')];
-            window.restoreBoxes = moved.map((each) => [each, each.getAttribute('style') ?? '']);
-            element.parentElement.style.setProperty('transform', 'none', 'important');
-            for (const other of element.parentElement.querySelectorAll('[data-frame-box]'))
-              other.style.visibility = other === element ? 'visible' : 'hidden';
-            for (const [key, value] of [
-              ['left', '0px'],
-              ['top', '0px'],
-              ['transform', 'none'],
-            ])
-              element.style.setProperty(key, value, 'important');
-            const full = element.querySelector('[data-design-host]').scrollHeight;
-            element.style.setProperty('height', `${full}px`, 'important');
-          });
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          await box.screenshot({ path: join(shotDir, `${id}-${device}.png`), animations: 'disabled' });
-          await box.evaluate(() => {
-            for (const [each, style] of window.restoreBoxes) each.setAttribute('style', style);
-          });
-          await unfill();
-          await page.setViewportSize(size);
-        }
-        assert.equal(await site.locator('[data-design-error], [data-section-error]').count(), 0, `${frameId} error`);
-        const images = await host
-          .locator('img')
-          .evaluateAll((all) =>
-            all.filter((image) => !image.complete || !image.naturalWidth).map((image) => image.getAttribute('src')),
-          );
-        assert.deepEqual(images, [], `${frameId} images`);
-        const frameBox = canvas().locator(`[data-frame-box="${frameId}"]`);
-        // The canvas refits after the shot's resize, so a first double click can land beside the frame.
-        await waitFor(
-          async () => {
-            const { x, y, width, height } = await frameBox.boundingBox();
-            await page.mouse.dblclick(x + width / 2, y + height * 0.75);
-            await new Promise((resolve) => setTimeout(resolve, 500));
+      return (await box.getAttribute('data-operating')) !== null;
+    },
+    `${product} ${device} operating`,
+    20_000,
+  );
+  const full =
+    height ??
+    GROWTH +
+      (await box.evaluate((element) =>
+        Math.max(
+          element.offsetHeight,
+          ...[...element.querySelectorAll('[data-frame-scroll]')].map((each) => each.scrollHeight),
+        ),
+      ));
+  await page.locator('iframe[src*="canvas.html"]').evaluate((iframe) => {
+    iframe.popover = 'manual';
+    iframe.showPopover();
+    iframe.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;border:0;margin:0;padding:0';
+  });
+  await page.setViewportSize({ width: 1400, height: full + 100 });
+  await box.evaluate(async (element, full) => {
+    await document.fonts.ready;
+    element.parentElement.setAttribute('data-shot-stage', '');
+    element.setAttribute('data-shot', '');
+    document.head.appendChild(document.createElement('style')).textContent =
+      `[data-shot-stage] { transform: none !important; }
+[data-shot-stage] [data-frame-box]:not([data-shot]) { display: none !important; }
+[data-shot] { left: 0 !important; top: 0 !important; transform: none !important; height: ${full}px !important; }`;
+  }, full);
+  const seen = async (name) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.notEqual(await box.getAttribute('data-operating'), null, `${product} ${device} ${name}: still operating`);
+    const state = await stateOf(frame());
+    // Chromium drops the hover at some point while it takes a picture, so the pointer leaves the page before it.
+    await page.mouse.move(5, full + 90);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const png = await box.screenshot({ animations: 'disabled' });
 
-            return (await frameBox.getAttribute('data-operating')) !== null;
-          },
-          `${frameId} operating`,
-          20_000,
-        );
-        await INTERACTIONS[id]((selector) => host.locator(selector), device);
-      }
-      await stop();
-    });
-  }
-});
-
-test('the four fixtures, cut with the class of their page, look the same as whole', { timeout: 600_000 }, async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-split-fixtures-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const ids = Object.keys(INTERACTIONS);
-  const project = await projectOf(dir, ids);
-  const pages = [];
-  const cut = {};
-  for (const id of ids) {
-    const product = join(project, '.ethlete/design', id);
-    const file = join(product, 'pages/start/layouts-round-1/seite');
-    const [html, css, source] = await Promise.all(
-      ['html', 'css', 'component.ts'].map((extension) => readFile(`${file}.${extension}`, 'utf8')),
+    return { name, height: full, png, ...state, bitmap: await bitmapOf(png) };
+  };
+  yield await seen('start');
+  for (const [name, act, at, text] of steps) {
+    const failed = await act(page, frame()).then(
+      () => null,
+      (error) => error.message.split('\n')[0],
     );
-    cut[id] = splitFilesOf({ html, css, source }, { kindOf: partKindsOf(product) });
-    assert.deepEqual([cut[id].reasons, cut[id].crossing], [[], []], id);
-    pages.push({ id, product, html: `${file}.html` });
+    const state = await seen(name);
+    const shown = await frame()
+      .locator(at)
+      .first()
+      .innerText({ timeout: 5000 })
+      .catch(() => '(nothing)');
+    yield { ...state, failed, shown: shown.replace(/\s+/gu, ' ').trim(), expected: text };
   }
-  const change = (_, { id }) => cut[id].files;
-  for await (const { id, error, devices } of splitPixelsOf(pages, { shotDir, change })) {
-    assert.equal(error, undefined, id);
-    assert.deepEqual([devices.desktop.pixels, devices.phone.pixels], [0, 0], id);
-  }
-});
+}
+
+const differenceOf = (whole, split) => {
+  const { pixels, size, box } = bitmapDiffOf(whole.bitmap, split.bitmap);
+
+  return [
+    split.failed && `failed: ${split.failed}`,
+    whole.text !== split.text && 'text',
+    whole.controls.length !== split.controls.length && 'number of controls and hovered elements',
+    ...whole.controls.flatMap((control, index) =>
+      control === split.controls[index] ? [] : [`${control} <> ${split.controls[index]}`],
+    ),
+    size && `size ${size}`,
+    pixels && `${pixels} px at ${[box.left, box.top, box.right, box.bottom]}`,
+  ].filter(Boolean);
+};
+
+for (const [id, all] of Object.entries(STEPS))
+  test(`${id} does the same in every step, whole and cut into its sections`, { timeout: 300_000 }, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-v3-split-fixtures-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    if (shotDir) await mkdir(shotDir, { recursive: true });
+    const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, id) });
+    await page.locator('et-select').first().waitFor({ timeout: 90_000 });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    const found = [];
+    const idle = [];
+    for (const device of DEVICES) {
+      const steps = all.flatMap((step) => (Array.isArray(step) ? [step] : device in step ? [step[device]] : []));
+      const seen = { whole: [], split: [] };
+      for (const side of SIDES)
+        for await (const step of walkOf(page, side, device, steps, seen.whole[0]?.height)) {
+          seen[side].push(step);
+          if (shotDir) await writeFile(join(shotDir, `${id}-${device}-${seen[side].length - 1}-${side}.png`), step.png);
+        }
+      for (const [index, whole] of seen.whole.entries()) {
+        const at = `${device} ${whole.name}`;
+        const before = seen.whole[index - 1];
+        if (before) {
+          if (whole.failed || !whole.expected.test(whole.shown)) idle.push([at, whole.failed, whole.shown]);
+          const isChanged =
+            whole.text !== before.text ||
+            whole.controls.join() !== before.controls.join() ||
+            bitmapDiffOf(before.bitmap, whole.bitmap).pixels > 0;
+          if (!isChanged) idle.push([at, 'the whole page did not change']);
+        }
+        const difference = differenceOf(whole, seen.split[index]);
+        t.diagnostic(`${at}: ${difference.join(' | ') || '0 px'}`);
+        if (difference.length) found.push([at, ...difference]);
+      }
+    }
+    assert.deepEqual({ idle, found, errors }, { idle: [], found: [], errors: [] });
+  });
