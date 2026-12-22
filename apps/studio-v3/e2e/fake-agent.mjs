@@ -9,6 +9,7 @@ const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 const EXTRACT_MARKER = 'Studio zerlegt die gewählte Seite in Bausteine.';
 const EXTRACT_REPAIR = 'Studio hat die Bausteine nicht übernommen';
+const NAMES_MARKER = 'Give names to the building blocks of one web page';
 const PRODUCT_ID = 'fake-produkt';
 let created = null;
 let counter = 0;
@@ -124,6 +125,7 @@ const turn = (text) => {
 
     return reply('Bausteine angelegt.');
   }
+  if (text.includes(NAMES_MARKER)) return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
   if (text.includes(EXTRACT_REPAIR)) return reply('Nichts zu korrigieren.');
   const root = join(process.env.FAKE_AGENT_PROJECT, '.ethlete', 'design');
   if (text.includes(KICKOFF)) return reply('Was möchtest du gestalten?');

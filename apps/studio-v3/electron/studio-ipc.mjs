@@ -43,6 +43,8 @@ import {
   restoreUnfinishedSwap,
 } from './extract.mjs';
 import { withAgentText } from './chat-log.mjs';
+import { namesAfterPickOf } from './names-after-pick.mjs';
+import { namesAgentOf } from './split-names-turn.mjs';
 import { randomUUID } from 'node:crypto';
 
 const confirmedIn = async (start, answers) => {
@@ -116,7 +118,12 @@ export function registerStudioIpc({
     emit,
     productFolderOf,
     fanOutOf: () => fanOut,
-    startedOf: (productId, state) => starts.marked(productId, state, chat.liveSession),
+    startedOf: (productId, state) => {
+      const marked = starts.marked(productId, state, chat.liveSession);
+      names.seen(productFolderOf(productId), marked);
+
+      return marked;
+    },
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const chat = chatSessionsOf({
@@ -167,6 +174,19 @@ export function registerStudioIpc({
   };
 
   const lifts = new Set();
+  const names = namesAfterPickOf({
+    spawnOf: () => namesAgentOf(readAgentSettingsSync(agentSettingsPath)),
+    running: lifts,
+    tracked: watch.tracked,
+    onRenamed: (productId, renamed) => watch.renamed?.(productId, renamed),
+  });
+  const isTurnOpenIn = async (productId) => {
+    const sessionsOf = () =>
+      chat.sessionList().filter((session) => (session.productId ?? session.written) === productId);
+    await Promise.all(sessionsOf().map(({ binding }) => binding));
+
+    return sessionsOf().some(({ openTurns, busyHeld }) => openTurns.open || busyHeld);
+  };
   const busyHolds = new Set();
   const extracting = new Map();
   const openSplits = new Set();
@@ -413,7 +433,7 @@ export function registerStudioIpc({
             candidate.section === section && candidate.number === round && Boolean(candidate.after) === after,
         )
         ?.alternatives.find((candidate) => candidate.id === id);
-      const { replyRepeatsEvent } = await adoptOption(folder, {
+      const { replyRepeatsEvent, picked } = await adoptOption(folder, {
         step,
         round,
         id,
@@ -423,22 +443,38 @@ export function registerStudioIpc({
         after,
         pageId,
       });
-      await settleQuestions(key, productId);
-      await emitStart(key, productId);
       const pickedStartPage = step === 'startseite' && !section && !partId && pageId === START_PAGE_ID;
-      if (pickedStartPage && !(await isDrawnAsAngular(folder))) extractAfterPick(key, productId, at, folder);
-      const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
-      const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
-      if (foundation) starts.open(key, productId, { kind: foundation });
-      opened(key, productId, firstRound);
-      await send(key, productId, text, {
-        event: true,
-        settles: true,
-        quiet: replyRepeatsEvent,
-        step: again ? step : null,
-        ...firstRound,
-        at,
-      });
+      if (pickedStartPage) names.stop(folder);
+      const handed = Promise.withResolvers();
+      if (picked && isCurrent(at)) {
+        names.start(folder, {
+          productId,
+          picked,
+          handed: handed.promise,
+          isTurnOpen: () => isTurnOpenIn(productId),
+          onWritten: () => emitStart(key, productId),
+        });
+      }
+      try {
+        await settleQuestions(key, productId);
+        await emitStart(key, productId);
+        if (pickedStartPage && !picked && !(await isDrawnAsAngular(folder)))
+          extractAfterPick(key, productId, at, folder);
+        const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
+        const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
+        if (foundation) starts.open(key, productId, { kind: foundation });
+        opened(key, productId, firstRound);
+        await send(key, productId, text, {
+          event: true,
+          settles: true,
+          quiet: replyRepeatsEvent,
+          step: again ? step : null,
+          ...firstRound,
+          at,
+        });
+      } finally {
+        handed.resolve();
+      }
     },
     'principle:remove': async (_event, { key, productId, text }) => {
       await removePrinciple(productFolderOf(productId), text);
