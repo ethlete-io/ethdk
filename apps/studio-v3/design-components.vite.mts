@@ -366,8 +366,14 @@ export function designComponents(): Plugin {
               data: { file, at: Date.now(), importers },
             });
           }
+          // Vite takes a deleted component off its template's importers before this hook, and reloads the window for a
+          // module that nothing imports.
+          const orphaned = modules.filter((module) => !module.isSelfAccepting && module.importers?.size === 0);
+          for (const module of orphaned) {
+            this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+          }
           const reachable = [
-            ...modules.filter((module) => !imported.includes(module)),
+            ...modules.filter((module) => !imported.includes(module) && !orphaned.includes(module)),
             ...(this.environment.moduleGraph.getModulesByFile(entry) ?? []),
           ];
 

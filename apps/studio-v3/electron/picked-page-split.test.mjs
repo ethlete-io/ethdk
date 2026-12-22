@@ -7,6 +7,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import sharp from 'sharp';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { freePort } from './fixtures/free-port.mjs';
@@ -44,6 +45,15 @@ const CASES = [
   },
 ];
 
+const SHOTS_AFTER_PICK_MS = [0, 250, 500, 1000, 2000, 5000];
+
+const luminanceOf = async (png, box) => {
+  const [left, top, width, height] = [box.x, box.y, box.width, box.height].map(Math.round);
+  const { channels } = await sharp(png).removeAlpha().extract({ left, top, width, height }).greyscale().stats();
+
+  return channels[0];
+};
+
 const writeAll = async (folder, files) => {
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(folder, path)), { recursive: true });
@@ -74,6 +84,7 @@ const projectOf = async ({ split, files, title, element, component, componentNam
     [`components/${component}/${component}.json`]: JSON.stringify({ name: componentName, tag: 'div' }),
     'start/adopted.json': JSON.stringify({ startseite: 1 }),
     ...variantFiles(1, 'alt', split['pages/start/page.html']),
+    'pages/start/changes.json': JSON.stringify({ settledAt: { [element]: 1 } }),
     [`pages/start/${element}-round-1/a.json`]: '{}',
   });
 
@@ -183,16 +194,49 @@ for (const product of CASES) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       const variant = await canvas().locator('[data-frame-box="r2:neu:desktop"]').boundingBox();
       await page.mouse.click(variant.x + variant.width / 2, variant.y + Math.min(variant.height / 2, 200));
+      const zoom = () =>
+        page
+          .getByText(/^\d+%$/u)
+          .first()
+          .textContent();
+      const chat = page.getByText('Die Startseite ist fertig.', { exact: true });
+      const fitted = await zoom();
+      await page.getByRole('button', { name: 'Verkleinern' }).click();
+      await waitFor(async () => (await zoom()) !== fitted, 'the zoom of the person');
+      const zoomBefore = await zoom();
+      assert.equal(await chat.count(), 1);
+      let navigations = 0;
+      page.on('framenavigated', () => (navigations += 1));
+      await page.evaluate(() => (window.keptByThePick = true));
+      const canvasBox = await page.locator('iframe').boundingBox();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+      const pickedAt = Date.now();
+      const brightness = [];
+      for (const after of SHOTS_AFTER_PICK_MS) {
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, pickedAt + after - Date.now())));
+        const png = await page.screenshot();
+        if (shotDir) await writeFile(join(shotDir, `${title.toLowerCase()}-pick-${after}ms.png`), png);
+        brightness.push(Math.round((await luminanceOf(png, canvasBox)).mean));
+      }
       await waitFor(
         async () => (await readFile(join(folder, 'pages/start/page.html'), 'utf8')) === next,
         'the new page on disk',
       );
       for (const device of DEVICES)
         await waitFor(() => frame(`page:${device}`).locator('li').count(), `the new page on the canvas (${device})`);
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      t.diagnostic(`shell reloaded by the pick: ${await page.evaluate(() => window.pickEvents === undefined)}`);
       await windowShot('3-picked');
+      assert.equal(navigations, 0, 'neither the window nor the canvas loads again');
+      assert.equal(await page.evaluate(() => window.keptByThePick), true, 'the pick keeps the window');
+      assert.deepEqual([await chat.count(), await zoom()], [1, zoomBefore], 'the pick keeps the chat and the zoom');
+      assert.ok(Math.max(...brightness) < 80, `the canvas stays dark after the pick: ${brightness}`);
+      const wholeWindow = await page.screenshot();
+      for (const device of DEVICES) {
+        const { mean, max } = await luminanceOf(
+          wholeWindow,
+          await canvas().locator(`[data-frame-box="page:${device}"]`).boundingBox(),
+        );
+        assert.ok(mean < 80 && max > 200, `the window shows the new page (${device}): ${mean}, ${max}`);
+      }
 
       const left = async (dir) => readdir(join(folder, dir)).catch(() => []);
       assert.deepEqual([await left('elements'), await left('components')], [[], []]);

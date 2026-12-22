@@ -339,6 +339,27 @@ test('a design html file a component imports via ?raw updates that canvas module
   assert.equal(changed?.data.file, file);
 });
 
+test('a deleted design component whose template lost its last importer never reloads the window', () => {
+  const design = designComponents();
+  const file = '/p/.ethlete/design/x/components/a/a.html';
+  const entry = { url: '/src/canvas/design-tailwind.css', type: 'js', importers: new Set() };
+  const template = { url: `/@fs${file}`, type: 'js', file, importers: new Set() };
+  const invalidated = [];
+  const context = {
+    environment: {
+      name: 'client',
+      config: { root: '/studio' },
+      moduleGraph: { getModulesByFile: () => [entry], invalidateModule: (module) => invalidated.push(module) },
+      hot: { send: () => undefined },
+    },
+  };
+
+  const updated = design.hotUpdate.handler.call(context, { file, modules: [template], timestamp: 1, type: 'delete' });
+
+  assert.deepEqual(updated, [entry]);
+  assert.deepEqual(invalidated, [template]);
+});
+
 test('a design component template replaced by delete and create reaches the Angular hot update', async () => {
   const calls = [];
   const angular = { name: 'angular', handleHotUpdate: (context) => calls.push(context.file) };
