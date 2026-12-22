@@ -18,8 +18,22 @@ import {
   ViewEncapsulation,
   ɵINTERNAL_APPLICATION_ERROR_HANDLER as INTERNAL_APPLICATION_ERROR_HANDLER,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { animationFrames, catchError, defer, map, of, skip, Subject, switchMap, take, tap } from 'rxjs';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import {
+  animationFrames,
+  catchError,
+  defer,
+  filter,
+  map,
+  of,
+  race,
+  skip,
+  Subject,
+  switchMap,
+  take,
+  tap,
+  timer,
+} from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
 import { markCurrentPage, pageIdOfPath } from '../app/current-page';
@@ -83,6 +97,15 @@ const bausteinFoldersIn = (file: string, type: Type<unknown>) => {
 
   return [...folders];
 };
+
+const isPlacedIn = (attribute: string, { file, type }: { file: string; type: Type<unknown> }) => {
+  const folder = bausteinFolderOf(file, attribute);
+
+  return !!folder && bausteinFoldersIn(file, type).includes(folder);
+};
+
+/** How long a renamed Baustein may wait for the other half of its new name, the page or the attribute. */
+const RENAME_WAIT_MS = 2_000;
 
 const firstLineOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
 
@@ -186,6 +209,9 @@ export class DesignComponentSiteComponent {
   protected cropBox = computed(() => (this.crop() && !this.error() ? this.cropped() : null));
   protected cropShift = computed(() => (this.crop() ? `translateY(${-(this.cropBox()?.top ?? 0)}px)` : null));
   private stopCropWatch: (() => void) | null = null;
+  private alone$ = toObservable(this.alone);
+  private lateAlone$ = new Subject<void>();
+  private shownAlone: string | null = null;
   private layoutCount = signal(0);
   public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
   protected sectionError = computed(() => {
@@ -239,7 +265,8 @@ export class DesignComponentSiteComponent {
               ? (import(/* @vite-ignore */ source) as Promise<Record<string, unknown>>)
               : Promise.reject(new Error(refusal)),
           ).pipe(
-            map((module) => this.create(componentOf(module), file)),
+            map(componentOf),
+            switchMap((type) => this.renamedAlone$({ file, type }).pipe(map(() => this.create(type, file)))),
             catchError((error: unknown) => {
               this.unmount();
               this.fail(error, false);
@@ -253,6 +280,13 @@ export class DesignComponentSiteComponent {
           this.ready.set(true);
           this.frames.settle(this.frameId(), true);
         }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+    this.lateAlone$
+      .pipe(
+        switchMap(() => timer(RENAME_WAIT_MS)),
+        tap(() => this.showAlone({ isLate: true })),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -308,10 +342,26 @@ export class DesignComponentSiteComponent {
     markCurrentPage(this.host().nativeElement, { pageId, name: this.page()?.name ?? '', renderer: this.renderer });
   }
 
-  private showAlone() {
+  /** Emits once `next` may replace the page: at once, or when it only lacks the Baustein shown now, with its new attribute. */
+  private renamedAlone$(next: { file: string; type: Type<unknown> }) {
+    const shown = this.shownAlone;
+    if (!shown || shown !== this.alone() || isPlacedIn(shown, next)) return of(null);
+
+    return race(this.alone$.pipe(filter((alone) => alone !== shown)), timer(RENAME_WAIT_MS)).pipe(take(1));
+  }
+
+  private showAlone({ isLate }: { isLate: boolean } = { isLate: false }) {
     const alone = this.alone();
-    if (!alone || !this.ref) return;
-    this.aloneMissing.set(!showBausteinAlone(this.host().nativeElement, { attribute: alone, renderer: this.renderer }));
+    if (!alone || !this.ref || !this.type) return;
+    const isRenamed = !!this.shownAlone && this.shownAlone !== alone;
+    if (isRenamed && !isLate && !isPlacedIn(alone, { file: this.file(), type: this.type })) {
+      this.lateAlone$.next();
+
+      return;
+    }
+    const isShown = showBausteinAlone(this.host().nativeElement, { attribute: alone, renderer: this.renderer });
+    this.shownAlone = isShown ? alone : null;
+    this.aloneMissing.set(!isShown);
   }
 
   private showCrop() {
@@ -332,6 +382,7 @@ export class DesignComponentSiteComponent {
 
   private unmount() {
     this.aloneMissing.set(false);
+    this.shownAlone = null;
     this.stopCropWatch?.();
     this.stopCropWatch = null;
     this.cropped.set(null);
