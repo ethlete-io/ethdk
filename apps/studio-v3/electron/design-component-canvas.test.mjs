@@ -941,7 +941,7 @@ test(
       async () => {
         const at = root.locator('[data-frame-id="page:desktop"][data-ready] [data-design-host="page:desktop"]');
 
-        return (await at.locator('[data-free-body] h1.held').count()) === 1 ? at : null;
+        return (await at.locator('[data-free-body] h1', { hasText: 'Held' }).count()) === 1 ? at : null;
       },
       'the adopted page renders on the Angular path with the hero of its @if',
       60_000,

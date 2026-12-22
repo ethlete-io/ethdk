@@ -6,6 +6,9 @@ import { test } from 'node:test';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { dataSetOf, dataSetsOf } from './data-sets.mjs';
 import { freeDesignFilesOf, scaffoldDesignComponent } from './design-component.mjs';
+import { imagesOf } from './images.mjs';
+import { freePageErrorsOf } from './page.mjs';
+import { usedByOf } from './parts.mjs';
 
 const SET = {
   name: 'Offene Aufträge',
@@ -63,4 +66,40 @@ test('a loop counts as a use of its set, a field the set lacks is reported', () 
   dataSetsOf(pageOf(LOOP.replace('{{ one.titel }}', '{{ one.preis }}')), sets, errors);
   assert.equal(errors.length, 1);
   assert.match(errors[0], /"preis"/u);
+});
+
+const TWO_ROWS = { 'offene-auftraege': [...SET.rows, { titel: 'Zaun', bild: 'zaun' }] };
+const PICTURE =
+  '<section data-section="liste"><ul>@for (one of offeneAuftraege(); track $index) {<li><studio-part ref="karte">{{ one.titel }}</studio-part><studio-media kind="image" [asset]="one.bild" [label]="one.titel" purpose="Foto" aspect="4:3" /></li>} @empty {<li>Keine</li>}</ul></section>';
+
+test('a picture bound to the row is allowed and listed once per row with its label', () => {
+  assert.deepEqual(freePageErrorsOf(PICTURE), []);
+  const found = imagesOf([{ id: 'start', name: 'Start', page: { free: { html: PICTURE } } }], {}, TWO_ROWS);
+  assert.deepEqual(
+    found.map(({ id, label, aspect }) => [id, label, aspect]),
+    [
+      ['dach', 'Dach', '4:3'],
+      ['zaun', 'Zaun', '4:3'],
+    ],
+  );
+});
+
+test('a part inside a loop counts once per row', () => {
+  assert.equal(usedByOf({ free: { html: PICTURE } }, 'karte', TWO_ROWS).length, 2);
+});
+
+test('a loop over a member without a data set is refused unless the class or the template declares it', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'data-loops-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const files = freeDesignFilesOf('page');
+  const errorOf = (html, source = null) => {
+    writeFileSync(join(root, files.template), html);
+    if (source) writeFileSync(join(root, files.source), source);
+
+    return scaffoldDesignComponent(root, ['werkstatt', 'start'], { root, files }).error;
+  };
+  const html = '@for (one of alteTermine(); track $index) {<p>{{ one.titel }}</p>}';
+  assert.match(errorOf(html), /"alteTermine\(\)".*data\/alte-termine\.json/u);
+  assert.equal(errorOf(`@let alteTermine = quelle;${html}`), undefined);
+  assert.equal(errorOf(html, 'export class DesignWerkstattStartPage {\n  alteTermine = signal([]);\n}\n'), undefined);
 });

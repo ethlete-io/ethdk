@@ -3,13 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { JSDOM } from 'jsdom';
-import { freePageErrorsOf, freeRefsOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { freeRefsOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
 import { pagesWithBausteine } from './bausteine.mjs';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
-import { freePageTreeOf } from './page.mjs';
+import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-data-'));
@@ -29,7 +28,7 @@ const MATCHES = {
 };
 const LIST =
   '<ul class="list"><studio-repeat set="spiele-heute" class="rows"><li class="match"><strong><studio-field name="home"></studio-field> – <studio-field name="away"></studio-field></strong><time datetime="18:30"><studio-field name="kickoff"></studio-field></time></li></studio-repeat></ul>';
-const errorsOf = (html) => freePageErrorsOf(new JSDOM(html).window.document.body).join('\n');
+const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 const textOf = (nodes) =>
   nodes.map((node) => (node.kind === 'text' ? node.text : textOf(node.children ?? []))).join('');
 

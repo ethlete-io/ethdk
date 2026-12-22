@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { JSDOM } from 'jsdom';
-import { freePageErrorsOf, freeRefsOf, partChildErrorsOf, triggerChildrenOf } from '../src/app/free-section.ts';
+import { freeRefsOf, partChildErrorsOf, triggerChildrenOf } from '../src/app/free-section.ts';
 import { instructionsOf } from './agent-process.mjs';
-import { freePageTreeOf } from './page.mjs';
+import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
 
-const errorsOf = (html) => freePageErrorsOf(new JSDOM(html).window.document.body).join('\n');
+const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 
 test('page markup becomes a tree of elements and Studio references', () => {
   const [nav, part, logo, video] = freePageTreeOf(

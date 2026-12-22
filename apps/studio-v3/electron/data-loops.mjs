@@ -2,14 +2,13 @@ import {
   CombinedRecursiveAstVisitor,
   ImplicitReceiver,
   parseTemplate,
+  Call,
   PropertyRead,
   TmplAstElement,
 } from '@angular/compiler';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-
-/** The class member that holds the rows of data set `id`: `film-liste` is `filmListe`. */
-export const dataMemberOf = (id) => id.replace(/-([a-z0-9])/gu, (_, letter) => letter.toUpperCase());
+import { dataMemberOf } from '../src/app/free-section.ts';
 
 /** The ids of the data sets under `<productDir>/data`; none without the folder. */
 export const dataSetIdsIn = (productDir) => {
@@ -37,15 +36,18 @@ const rowElementsOf = (nodes) =>
 
 /**
  * What a template reads from the data sets `ids` through their members: `sets`, the ids it calls anywhere, and `loops`, each `@for`
- * over one as `{ set, sectionId, fields, imageFields, elements }`, `elements` the outermost elements of a row. Empty when `html`
+ * over one as `{ set, sectionId, fields, imageFields, elements }`, `elements` the outermost elements of a row; `foreign`, the
+ * members a `@for` calls that are neither a set nor declared in the template. Empty when `html`
  * does not parse.
  */
 export function dataReadsOf(html, ids) {
   const byMember = new Map(ids.map((id) => [dataMemberOf(id), id]));
   const sets = new Set();
   const loops = [];
+  const foreign = new Set();
+  const lets = new Set();
   const { nodes, errors } = parseTemplate(html, 'data.html', { preserveWhitespaces: true });
-  if (!byMember.size || errors?.length) return { sets, loops };
+  if (errors?.length) return { sets, loops, foreign };
   const setOf = ({ receiver }) =>
     receiver instanceof PropertyRead && isOwn(receiver.receiver) ? byMember.get(receiver.name) : undefined;
   const firstSetIn = (expression) => {
@@ -86,9 +88,17 @@ export function dataReadsOf(html, ids) {
       const elements = rowElementsOf(block.children);
       const loop = set && { set, sectionId, fields: new Set(), imageFields: new Set(), elements };
       if (loop) loops.push(loop);
+      const called = block.expression.ast instanceof Call ? block.expression.ast.receiver : null;
+      if (called instanceof PropertyRead && isOwn(called.receiver) && !byMember.has(called.name)) {
+        if (!items.some((item) => item.name === called.name)) foreign.add(called.name);
+      }
       items.push({ name: block.item.name, loop });
       super.visitForLoopBlock(block);
       items.pop();
+    }
+    visitLetDeclaration(declaration) {
+      lets.add(declaration.name);
+      super.visitLetDeclaration(declaration);
     }
     visitCall(call, context) {
       const set = setOf(call);
@@ -108,6 +118,7 @@ export function dataReadsOf(html, ids) {
 
   return {
     sets,
+    foreign: foreign.difference(lets),
     loops: loops.map((loop) => ({ ...loop, fields: [...loop.fields], imageFields: [...loop.imageFields] })),
   };
 }

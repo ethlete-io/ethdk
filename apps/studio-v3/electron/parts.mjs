@@ -28,7 +28,8 @@ const freeSectionBodiesOf = (nodes) => {
 
         return [];
       }
-      const inner = node.kind === 'repeat' ? (child) => wrap({ ...node, children: [child] }) : wrap;
+      const inner =
+        node.kind === 'repeat' || node.kind === 'loop' ? (child) => wrap({ ...node, children: [child] }) : wrap;
       const children = childrenOf(node);
 
       return [children.length ? { ...node, children: cut(children, inner) } : node];

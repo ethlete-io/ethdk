@@ -271,6 +271,12 @@ export function writeIfUnchanged(file, expected, next) {
   return true;
 }
 
+/** The first of `members` that the class in `source` neither names nor can inherit. */
+const loopMemberMissingIn = (members, source) =>
+  /\bextends\b/u.test(source ?? '')
+    ? null
+    : [...members].find((name) => !(source ?? '').split(/[^\w$]+/u).includes(name));
+
 const WRITE_ATTEMPTS = 5;
 
 /** Writes the Studio-owned head of `<dir>/<files.source>` (see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content); a variant it cannot read or keep comes back as `error`. */
@@ -305,11 +311,18 @@ export function scaffoldDesignComponent(
     if (read.error) return { ...read, written: false };
     const target = join(dir, SOURCE);
     const ids = root ? dataSetIdsIn(root) : [];
-    const dataSets = { ids, read: dataReadsOf(html, ids).sets };
+    const reads = dataReadsOf(html, ids);
+    const dataSets = { ids, read: reads.sets };
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const existing = lstatSync(target, { throwIfNoEntry: false });
       if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
       const source = existing ? readFileSync(target, 'utf8') : null;
+      const missing = root ? loopMemberMissingIn(reads.foreign, body ?? source) : null;
+      if (missing)
+        return {
+          error: `@for liest "${missing}()": dafür fehlt der Datensatz data/${missing.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)}.json, und die Klasse hat kein "${missing}"`,
+          written: false,
+        };
       const next = designSourceOf({
         ...designClassOf(names),
         ...(selector ? { selector, isBaustein: true } : {}),

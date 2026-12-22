@@ -3,13 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { JSDOM } from 'jsdom';
-import { freeImagesOf, freePageErrorsOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { freeImagesOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { swapImage } from './images.mjs';
-import { freePageTreeOf } from './page.mjs';
+import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-row-images-'));
@@ -33,7 +32,7 @@ const TITLES = {
 const ROW =
   '<ul class="row"><studio-repeat set="neu" class="cards"><li class="card"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3" label="Poster des Titels" class="poster"></studio-media><h3><studio-field name="titel"></studio-field></h3></li></studio-repeat></ul>';
 
-const errorsOf = (html) => freePageErrorsOf(new JSDOM(html).window.document.body).join('\n');
+const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 
 const splitProduct = (name, data = TITLES) => {
   const folder = join(root, name);

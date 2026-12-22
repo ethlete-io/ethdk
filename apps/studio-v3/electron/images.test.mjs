@@ -3,10 +3,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { JSDOM } from 'jsdom';
-import { freePageErrorsOf } from '../src/app/free-section.ts';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
-import { freePageTreeOf } from './page.mjs';
+import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-images-'));
@@ -20,7 +18,7 @@ const poster = (asset, label) =>
   `<studio-media kind="image" asset="${asset}" purpose="Poster" aspect="2:3" label="${label}" class="poster"></studio-media>`;
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-const errorsOf = (html) => freePageErrorsOf(new JSDOM(html).window.document.body).join('\n');
+const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 
 const splitProductWithPosters = (name) => {
   const folder = join(root, name);

@@ -71,15 +71,26 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
 
       return element ? localRectOf(element) : null;
     },
-    /** The `data-set` blocks of a section, each with its rect in the coordinates of `host`. */
-    dataBlocksOf: (id: string | null) =>
-      [...(sectionElementOf(id)?.querySelectorAll<HTMLElement>('[data-set]') ?? [])]
-        .filter(isShown)
-        .flatMap((block) => {
-          const rect = localRectOf(block);
+    /** The data blocks of a section, the rows of one list joined, each with its rect in the coordinates of `host`. */
+    dataBlocksOf: (id: string | null) => {
+      const blocks = new Map<string, { set: string; rect: LocalRect }>();
+      const parents: (Element | null)[] = [];
+      for (const row of sectionElementOf(id)?.querySelectorAll<HTMLElement>('[data-set]') ?? []) {
+        const rect = isShown(row) && localRectOf(row);
+        if (!rect) continue;
+        const set = row.dataset['set'] ?? '';
+        if (!parents.includes(row.parentElement)) parents.push(row.parentElement);
+        const key = `${parents.indexOf(row.parentElement)} ${set}`;
+        const joined = blocks.get(key)?.rect ?? rect;
+        const left = Math.min(joined.left, rect.left);
+        const top = Math.min(joined.top, rect.top);
+        const right = Math.max(joined.left + joined.width, rect.left + rect.width);
+        const bottom = Math.max(joined.top + joined.height, rect.top + rect.height);
+        blocks.set(key, { set, rect: { left, top, width: right - left, height: bottom - top } });
+      }
 
-          return rect ? [{ set: block.dataset['set'] ?? '', rect }] : [];
-        }),
+      return [...blocks.values()];
+    },
   };
 };
 

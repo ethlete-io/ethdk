@@ -1,6 +1,6 @@
 import { aspectRatioOf, isAssetId } from './studio-image.ts';
 
-type FreeNode =
+export type FreeNode =
   | { kind: 'text'; text: string }
   | {
       kind: 'element';
@@ -28,6 +28,7 @@ type FreeNode =
       rows?: number;
     }
   | { kind: 'row'; value: string; children: FreeNode[] }
+  | { kind: 'loop'; member: string; item: string; children: FreeNode[] }
   | { kind: 'field'; name: string }
   | {
       kind: 'media';
@@ -37,10 +38,14 @@ type FreeNode =
       only?: 'phone' | 'desktop';
       asset?: string;
       field?: string;
+      bound?: { asset?: RowField; label?: RowField };
       purpose?: string;
       aspect?: string;
       fit?: 'contain';
     };
+
+/** A field of a loop's row, as `item.field` reads it. */
+type RowField = { item: string; field: string };
 
 const YEAR = '\\d{4,}';
 const MONTH = '(?:0[1-9]|1[0-2])';
@@ -79,7 +84,7 @@ export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
     'studio-part': ['ref', 'class', 'data-page', 'aria-current'],
     'studio-logo': ['class'],
     'studio-icon': ['name', 'class'],
-    'studio-media': ['kind', 'label', 'class', 'asset', 'field', 'purpose', 'aspect', 'fit'],
+    'studio-media': ['kind', 'label', '[label]', 'class', 'asset', '[asset]', 'field', 'purpose', 'aspect', 'fit'],
     'studio-repeat': ['set', 'by', 'label', 'class'],
     'studio-field': ['name'],
   }).map(([tag, names]) => [tag, [...names, 'data-only']]),
@@ -103,7 +108,23 @@ const required = (open: Open, name: string) => {
   return value;
 };
 
-const imageSourceOf = (open: Open): { asset: string } | { field: string } => {
+const ROW_FIELD = /^\s*([\w$]+)\??\.([\w$]+)\s*$/u;
+
+const rowFieldOf = (open: Open, name: string): RowField | undefined => {
+  const [, item, field] = ROW_FIELD.exec(open.attributes.get(`[${name}]`) ?? '') ?? [];
+
+  return item && field ? { item, field } : undefined;
+};
+
+const boundOf = (open: Open) => {
+  const asset = rowFieldOf(open, 'asset');
+  const label = rowFieldOf(open, 'label');
+
+  return asset || label ? { bound: { ...(asset ? { asset } : {}), ...(label ? { label } : {}) } } : {};
+};
+
+const imageSourceOf = (open: Open): { asset?: string; field?: string } => {
+  if (open.attributes.has('[asset]')) return {};
   if (!open.attributes.has('field')) {
     const asset = required(open, 'asset');
     if (!isAssetId(asset)) throw new Error(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
@@ -143,7 +164,8 @@ export const childrenOf = (node: FreeNode): FreeNode[] =>
   node.kind === 'raw' ||
   node.kind === 'role' ||
   node.kind === 'repeat' ||
-  node.kind === 'row'
+  node.kind === 'row' ||
+  node.kind === 'loop'
     ? node.children
     : [];
 
@@ -188,7 +210,8 @@ export const partChildErrorsOf = (nodes: readonly FreeNode[], kindOf: (ref: stri
 const fieldsIn = (nodes: readonly FreeNode[]): string[] =>
   nodes.flatMap((node) => (node.kind === 'field' ? [node.name] : fieldsIn(childrenOf(node))));
 
-const nodeOf = (open: Open): FreeNode => {
+/** The node of a `studio-*` element; throws the reason when Studio cannot show it. */
+export const studioNodeOf = (open: Open): FreeNode => {
   const allowed = ALLOWED_ATTRIBUTES[open.name] ?? PLAIN_ATTRIBUTES;
   for (const name of open.attributes.keys()) {
     if (!allowed.includes(name)) throw new Error(`<${open.name}>: Attribut "${name}" ist nicht erlaubt`);
@@ -226,7 +249,7 @@ const nodeOf = (open: Open): FreeNode => {
     const label = open.attributes.get('label')?.trim() ?? '';
     const only = onlyOf(open);
     if (media === 'video') {
-      for (const name of ['asset', 'field', 'fit']) {
+      for (const name of ['asset', '[asset]', 'field', 'fit']) {
         if (open.attributes.has(name)) throw new Error(`<studio-media>: "${name}" gibt es nur bei kind="image"`);
       }
 
@@ -237,13 +260,13 @@ const nodeOf = (open: Open): FreeNode => {
 
       return { kind: 'media', media, label, className, ...only, aspect };
     }
-    if (!open.attributes.has('asset') && !open.attributes.has('field')) {
+    if (!['asset', '[asset]', 'field'].some((name) => open.attributes.has(name))) {
       throw new Error(
         '<studio-media>: ein Bild braucht "asset", "purpose" und "aspect", z. B. asset="bild-1" purpose="<Zweck>" aspect="4:3"; in einem <studio-repeat> field="<Bildfeld>" statt "asset"',
       );
     }
 
-    return { kind: 'media', media, label, className, ...only, ...imageAssetOf(open) };
+    return { kind: 'media', media, label, className, ...only, ...boundOf(open), ...imageAssetOf(open) };
   }
 
   const only = onlyOf(open);
@@ -294,7 +317,29 @@ export const freeDataUsesOf = (nodes: readonly FreeNode[]): FreeDataUse[] =>
 
 type FreeDataRows = Readonly<Record<string, readonly Readonly<Record<string, string>>[]>>;
 
-/** `nodes` with each `studio-repeat` holding its children once per row of its data set, every `studio-field` replaced by the row's text and every `studio-media field` given the row's image id as `asset`; a set without rows repeats nothing. A repeat with `by` wraps each row in a `row` node carrying that field's text. */
+/** The class member that holds the rows of data set `id`: `film-liste` is `filmListe`. */
+export const dataMemberOf = (id: string) => id.replace(/-([a-z0-9])/gu, (_, letter: string) => letter.toUpperCase());
+
+const loopRowsOf = (member: string, data: FreeDataRows) =>
+  data[Object.keys(data).find((id) => dataMemberOf(id) === member) ?? ''];
+
+type LoopRow = { item: string; row: Readonly<Record<string, string>> };
+
+const withLoopRowOf = (node: FreeNode, at: LoopRow): FreeNode => {
+  const { item, row } = at;
+  if (node.kind === 'media' && node.bound) {
+    const { bound, ...media } = node;
+    const valueOf = (read?: RowField) => (read?.item === item ? row[read.field]?.trim() : undefined);
+    const asset = valueOf(bound.asset);
+    const label = valueOf(bound.label);
+
+    return { ...media, bound, ...(asset && isAssetId(asset) ? { asset } : {}), ...(label ? { label } : {}) };
+  }
+
+  return 'children' in node ? { ...node, children: node.children.map((child) => withLoopRowOf(child, at)) } : node;
+};
+
+/** `nodes` with each `studio-repeat` holding its children once per row of its data set, every `studio-field` replaced by the row's text and every `studio-media field` given the row's image id as `asset`; a set without rows repeats nothing. A repeat with `by` wraps each row in a `row` node carrying that field's text. A `@for` over a data set holds its children once per row, the pictures that read the row with its image id and label. */
 export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): FreeNode[] => {
   const filled = (children: readonly FreeNode[], row: Readonly<Record<string, string>>): FreeNode[] =>
     children.map((node): FreeNode => {
@@ -316,6 +361,14 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
     return node.by ? [{ kind: 'row', value: row[node.by] ?? '', children }] : children;
   };
   const walk = (node: FreeNode): FreeNode => {
+    if (node.kind === 'loop') {
+      const rows = loopRowsOf(node.member, data);
+      const children = rows
+        ? rows.flatMap((row) => node.children.map((child) => withLoopRowOf(child, { item: node.item, row })))
+        : node.children;
+
+      return { ...node, children: children.map(walk) };
+    }
     if (node.kind === 'repeat') {
       const rows = Object.hasOwn(data, node.set) ? (data[node.set] ?? []) : [];
 
@@ -330,14 +383,20 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
   return nodes.map(walk);
 };
 
-/** The part refs (one count per rendered occurrence, nested parts counted on their own) and icon names a tree uses. With `data`, a `studio-repeat` counts once per row of its set; without it, or for a set it lacks, once. */
+/** The part refs (one count per rendered occurrence, nested parts counted on their own) and icon names a tree uses. With `data`, a `studio-repeat` or a `@for` over a set counts once per row of its set; without it, or for a set it lacks, once. */
 export const freeRefsOf = (nodes: readonly FreeNode[], data?: FreeDataRows) => {
   const parts = new Map<string, number>();
   const icons: string[] = [];
   const visit = (node: FreeNode, times: number) => {
     if (node.kind === 'part') parts.set(node.ref, (parts.get(node.ref) ?? 0) + times);
     if (node.kind === 'icon' && !icons.includes(node.name)) icons.push(node.name);
-    const inner = node.kind === 'repeat' ? times * (data?.[node.set]?.length ?? 1) : times;
+    const rows =
+      node.kind === 'repeat'
+        ? data?.[node.set]
+        : node.kind === 'loop'
+          ? data && loopRowsOf(node.member, data)
+          : undefined;
+    const inner = times * (rows?.length ?? 1);
     childrenOf(node).forEach((child) => visit(child, inner));
   };
   nodes.forEach((node) => visit(node, 1));
@@ -371,7 +430,8 @@ const PART_STYLE = /^--et-[a-z0-9-]+$/u;
 export const partStyleOf = (appearance: Record<string, string>) =>
   Object.fromEntries(Object.entries(appearance).filter(([key]) => PART_STYLE.test(key)));
 
-const DROPPED_TAGS = new Set([
+/** The tags the canvas drops with all they hold. */
+export const DROPPED_TAGS = new Set([
   'script',
   'style',
   'link',
@@ -388,58 +448,8 @@ const DROPPED_TAGS = new Set([
   'slot',
   'portal',
 ]);
-const NAMESPACES: Readonly<Record<string, 'svg' | 'math'>> = {
-  'http://www.w3.org/2000/svg': 'svg',
-  'http://www.w3.org/1998/Math/MathML': 'math',
-};
 const SCRIPT_URL = /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/iu;
 
-const keptAttributesOf = (element: Element): [string, string][] =>
-  [...element.attributes]
-    .filter(({ name, value }) => !/^on/iu.test(name) && name !== 'srcdoc' && !SCRIPT_URL.test(value))
-    .map(({ name, value }) => [name, value]);
-
-const pageNodeOf = (node: Node, errors: string[]): FreeNode[] => {
-  if (node.nodeType === 3) return [{ kind: 'text', text: node.nodeValue ?? '' }];
-  if (node.nodeType !== 1) return [];
-  const element = node as Element;
-  const tag = element.localName;
-  if (DROPPED_TAGS.has(tag)) return [];
-  const children = [...element.childNodes].flatMap((child) => pageNodeOf(child, errors));
-  if (tag.startsWith('studio-')) {
-    try {
-      return [nodeOf({ name: tag, attributes: new Map(keptAttributesOf(element)), children })];
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
-
-      return children;
-    }
-  }
-
-  return [
-    {
-      kind: 'raw',
-      tag,
-      namespace: NAMESPACES[element.namespaceURI ?? ''] ?? null,
-      attributes: keptAttributesOf(element),
-      children,
-    },
-  ];
-};
-
-/** The tree the canvas renders a free page's parsed `<body>` as: each element as itself, `studio-*` elements as their Studio nodes, scripts, styles, frames and event-handler attributes dropped. A `studio-*` element Studio cannot show is skipped (its children stay) and its error goes to `onError`. */
-export const freePageNodesOf = (body: Element, onError?: (message: string) => void): FreeNode[] => {
-  const errors: string[] = [];
-  const nodes = [...body.childNodes].flatMap((child) => pageNodeOf(child, errors));
-  for (const message of errors) onError?.(message);
-
-  return nodes;
-};
-
-/** The errors of every `studio-*` element of a free page's parsed `<body>` that Studio cannot show: the ones the canvas skips. */
-export const freePageErrorsOf = (body: Element): string[] => {
-  const errors: string[] = [];
-  freePageNodesOf(body, (message) => errors.push(message));
-
-  return errors;
-};
+/** `attributes` without event handlers, `srcdoc` and script addresses. */
+export const keptAttributesOf = (attributes: readonly [string, string][]) =>
+  attributes.filter(([name, value]) => !/^on/iu.test(name) && name !== 'srcdoc' && !SCRIPT_URL.test(value));

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { JSDOM } from 'jsdom';
-import { freePageErrorsOf } from '../src/app/free-section.ts';
+import { freePageErrorsOf } from './page.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
@@ -91,7 +90,7 @@ test('a repeat takes a known field as the label of its rows and refuses an unkno
     '<studio-repeat set="titel"> liest das Feld "nr", data/titel.json hat es nicht',
   ]);
   const written = '<studio-repeat set="titel" label="name"><studio-field name="name"></studio-field></studio-repeat>';
-  assert.deepEqual(freePageErrorsOf(new JSDOM(written).window.document.body), [], 'the page takes the attribute too');
+  assert.deepEqual(freePageErrorsOf(written), [], 'the page takes the attribute too');
 });
 
 test('a repeat over a missing set, an unknown field and a field shown as an undeclared image are refused', () => {

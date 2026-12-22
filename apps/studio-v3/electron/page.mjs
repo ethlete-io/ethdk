@@ -1,5 +1,21 @@
+import {
+  Call,
+  parseTemplate,
+  PropertyRead,
+  TmplAstBoundText,
+  TmplAstElement,
+  TmplAstForLoopBlock,
+  TmplAstTemplate,
+  TmplAstText,
+} from '@angular/compiler';
 import { JSDOM } from 'jsdom';
-import { freePageErrorsOf, freePageNodesOf, freeRefsOf, partChildErrorsOf } from '../src/app/free-section.ts';
+import {
+  DROPPED_TAGS,
+  freeRefsOf,
+  keptAttributesOf,
+  partChildErrorsOf,
+  studioNodeOf,
+} from '../src/app/free-section.ts';
 import { sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { freeSectionsOf, outermostSectionsOf } from '../src/canvas/free-page-frame.ts';
 import { repliesOf } from './replies.mjs';
@@ -8,8 +24,67 @@ export const PAGE_FILE = 'pages/start/page.json';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
-/** The parsed nodes of a free page's html, read with the free-page parser that Studio renders it with. */
-export const freePageTreeOf = (html) => freePageNodesOf(new JSDOM(html).window.document.body);
+const BOUND_INPUTS = new Set(['asset', 'label']);
+
+const attributesOf = (element) =>
+  keptAttributesOf([
+    ...element.attributes.map(({ name, value }) => [name, value]),
+    ...[...element.inputs, ...element.outputs].map(({ name, sourceSpan, valueSpan }) => [
+      BOUND_INPUTS.has(name) && element.name === 'studio-media' ? `[${name}]` : sourceSpan.toString().split('=')[0],
+      (valueSpan?.toString() ?? '').replace(/^\s*\{\{([^{}]*)\}\}\s*$/u, '$1'),
+    ]),
+  ]);
+
+const blockNodesOf = (node, errors) =>
+  [...(node.branches ?? node.groups ?? node.children ?? []), node.empty].flatMap((child) =>
+    child ? pageNodesOf(child, errors) : [],
+  );
+
+const pageNodesOf = (node, errors) => {
+  if (node instanceof TmplAstText) return [{ kind: 'text', text: node.value }];
+  if (node instanceof TmplAstBoundText) return [{ kind: 'text', text: node.sourceSpan.toString() }];
+  if (node instanceof TmplAstForLoopBlock) {
+    const source = node.expression.ast;
+    const read = source instanceof Call ? source.receiver : source;
+    const children = node.children.flatMap((child) => pageNodesOf(child, errors));
+    const member = read instanceof PropertyRead ? read.name : '';
+
+    return [
+      { kind: 'loop', member, item: node.item.name, children },
+      ...(node.empty ? pageNodesOf(node.empty, errors) : []),
+    ];
+  }
+  const name = node instanceof TmplAstElement ? node.name : node instanceof TmplAstTemplate ? node.tagName : null;
+  if (name === null || (node instanceof TmplAstTemplate && name !== 'ng-template')) return blockNodesOf(node, errors);
+  const [, namespace = null, tag] = /^(?::(svg|math):)?(.+)$/u.exec(name) ?? [null, null, name];
+  if (DROPPED_TAGS.has(tag) || tag === 'head') return [];
+  const children = blockNodesOf(node, errors);
+  if (tag === 'html' || tag === 'body') return children;
+  const attributes = attributesOf(node);
+  if (!tag.startsWith('studio-')) return [{ kind: 'raw', tag, namespace, attributes, children }];
+  try {
+    return [studioNodeOf({ name: tag, attributes: new Map(attributes), children })];
+  } catch (error) {
+    errors.push(error.message);
+
+    return children;
+  }
+};
+
+/** The nodes of a free page's html, read from its Angular template: control flow is no text, a `@for` is a node of its own. A `studio-*` element Studio cannot show is skipped (its children stay) and its error joins `errors`. */
+export const freePageTreeOf = (html, errors = []) =>
+  parseTemplate(html, 'page.html', {
+    preserveWhitespaces: true,
+    alwaysAttemptToParseHtmlToR3Ast: true,
+  }).nodes.flatMap((node) => pageNodesOf(node, errors));
+
+/** The errors of every `studio-*` element of a free page's html that Studio cannot show. */
+export const freePageErrorsOf = (html) => {
+  const errors = [];
+  freePageTreeOf(html, errors);
+
+  return errors;
+};
 
 /** The part refs the html of a parsed page uses, each once. */
 export const partRefsOf = (page) =>
@@ -23,12 +98,11 @@ export const pageRoleErrorsOf = (page, stored = null) => {
 
     return kind && sdkPartRowOf(kind)?.shape === 'trigger' ? kind : undefined;
   };
-  const body = new JSDOM(page.free.html).window.document.body;
 
   return [
     ...new Set([
-      ...partChildErrorsOf(freePageNodesOf(body), triggerKindOf),
-      ...freePageErrorsOf(body).map((error) => `Seite "${START_PAGE_ID}": ${error}`),
+      ...partChildErrorsOf(freePageTreeOf(page.free.html), triggerKindOf),
+      ...freePageErrorsOf(page.free.html).map((error) => `Seite "${START_PAGE_ID}": ${error}`),
     ]),
   ];
 };
