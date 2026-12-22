@@ -100,6 +100,7 @@ test('the design root of a project switch replaces the old one and is acknowledg
     config,
     environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
     httpServer: { once: () => undefined },
+    middlewares: { use: () => undefined },
   };
   const onProcess = process.on;
   const send = process.send;
@@ -126,6 +127,7 @@ const switchTo = (root) => {
     config,
     environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
     httpServer: { once: () => undefined },
+    middlewares: { use: () => undefined },
     watcher: Object.assign(new EventEmitter(), { add: () => undefined, unwatch: () => undefined }),
   };
   const handlers = [];
@@ -391,6 +393,7 @@ test('a file of a project that is no longer open triggers no watcher event', () 
     config,
     environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
     httpServer: { once: () => undefined },
+    middlewares: { use: () => undefined },
     watcher,
   };
   const handlers = [];

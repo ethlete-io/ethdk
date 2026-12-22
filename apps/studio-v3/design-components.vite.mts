@@ -390,7 +390,7 @@ export function designComponents(): Plugin {
   return {
     name: 'studio-design-components',
     configureServer(server) {
-      if (server.middlewares) serveDesignFailures(server);
+      serveDesignFailures(server);
       const project = process.env['STUDIO_V3_PROJECT'];
       let allowed = project ? allowDesignRoot(server, project, null) : null;
       if (server.watcher) {
