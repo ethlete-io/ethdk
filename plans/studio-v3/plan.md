@@ -604,6 +604,9 @@ the render, the shot round within the worker's own turn).
 - Tom 22.12. (Q2 ok): a new whole-page round may replace the picked start page; the previous page stays saved.
 - Tom 22.12. (Q3 ok): header, footer and phone bar of the start page stand on every further page, changed in one place. Some pages may
   want a different header later; not built now, but the page keeps its own list of Bausteine so it stays possible.
+- Doc 22.12. (slice 9 cut, agent-results/b2022k-result.md): five runs: 9-1 pins and whole-page rounds, 9-2 a section round is shown,
+  9-3 pick, new, move, drop, 9-4 a further page in the start page's frame, 9-5 draw and pick a further page. Deleting a section another
+  one depends on is allowed; one chat sentence says what no longer works. No refusal, no extra dialog.
 - Doc 22.12.: product Tailwind utilities apply on every free page, except class names the page's own CSS declares. No guess by
   content, no flag.
 - Q2 ok (Tom 21.12.): the SDK registry (sdk-parts.ts, 4 families) grows to the families of ordinary pages, after
