@@ -162,7 +162,7 @@ try {
   const frames = Number(args.frames);
   await waitFor(
     async () =>
-      (await canvas()?.locator('[data-frame-box] [data-section-id]').count()) > 0 &&
+      (await canvas()?.locator('[data-frame-box] [data-section]').count()) > 0 &&
       (await canvas().locator('[data-frame-box]').count()) >= frames,
     `${frames} frames on the canvas`,
   );

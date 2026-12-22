@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
+import { splitStartPage } from './fixtures/split-case.mjs';
 
 const source = caseDir('STUDIO_V3_CAROUSEL_EDGE_CASE');
 const shot = process.env['STUDIO_V3_CAROUSEL_EDGE_SHOT'];
@@ -70,6 +71,7 @@ test(
     const project = join(dir, 'project');
     await cp(source, project, { recursive: true });
     await withEdgeRow(join(project, '.ethlete/design/tomflix'));
+    await splitStartPage(join(project, '.ethlete/design/tomflix'));
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,
@@ -107,13 +109,13 @@ test(
     const root = await waitFor(async () => {
       const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
-      return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section-id="edge-news"]').count())
+      return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section="edge-news"]').count())
         ? frame
         : null;
     }, 'page frames');
 
     for (const device of ['desktop', 'phone']) {
-      const section = root.locator(`[data-frame-box="page:${device}"] [data-section-id="edge-news"]`);
+      const section = root.locator(`[data-frame-box="page:${device}"] [data-section="edge-news"]`);
       const carousel = section.locator('et-carousel[data-part-id="karussell-news"]');
       await carousel.waitFor({ timeout: 30_000 });
       await section.locator('.edge-item').first().waitFor({ timeout: 30_000 });
@@ -140,7 +142,7 @@ test(
       if (device === 'phone') assert.ok(scrolls, 'phone: the row scrolls sideways');
     }
     if (shot) {
-      const sectionOf = (device) => root.locator(`[data-frame-box="page:${device}"] [data-section-id="edge-news"]`);
+      const sectionOf = (device) => root.locator(`[data-frame-box="page:${device}"] [data-section="edge-news"]`);
       await sectionOf('desktop').evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center' }));
       await page.setViewportSize({ width: 1440, height: 2600 });
       await page.waitForTimeout(1500);

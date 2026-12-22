@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
+import { splitStartPage } from './fixtures/split-case.mjs';
 
 const source = caseDir('STUDIO_V3_OPERATE_CASE');
 const shots = process.env['STUDIO_V3_OPERATE_SHOTS'];
@@ -40,6 +41,7 @@ test(
     const dir = await mkdtemp(join(tmpdir(), 'studio-operate-'));
     const project = join(dir, 'project');
     await cp(source, project, { recursive: true });
+    await splitStartPage(join(project, '.ethlete/design/tomflix'));
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,
@@ -77,17 +79,24 @@ test(
     const root = await waitFor(async () => {
       const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
-      return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section-id]').count()) > 3
-        ? frame
-        : null;
+      return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section]').count()) > 3 ? frame : null;
     }, 'page frames');
     await page.waitForTimeout(1500);
 
     const desktop = root.locator('[data-frame-box="page:desktop"]');
     const phone = root.locator('[data-frame-box="page:phone"]');
-    const section = (id) => desktop.locator(`[data-section-id="${id}"]`);
+    const section = (id) => desktop.locator(`[data-section="${id}"]`);
     const picked = (id) =>
-      waitFor(async () => /outline-4/.test((await section(id).getAttribute('class')) ?? ''), `${id} picked`, 10_000);
+      waitFor(
+        async () => {
+          const outline = await desktop.locator('.outline-4').boundingBox({ timeout: 1000 });
+          const box = await section(id).boundingBox();
+
+          return ['x', 'y', 'width', 'height'].every((side) => Math.abs(outline[side] - box[side]) < 1);
+        },
+        `${id} picked`,
+        10_000,
+      );
     const zoom = async () => (await desktop.boundingBox()).width;
 
     const button = section('hero').locator('[data-part-id="button-haupt"]').first();

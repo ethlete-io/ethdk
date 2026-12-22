@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
-import { after, test } from 'node:test';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
-import { copyOfCase } from './fixtures/case-dir.mjs';
+import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
 
-const project = copyOfCase('STUDIO_V3_LOGO_CASE', 'studio-v3-logo-header-');
-after(() => rmSync(project, { recursive: true, force: true }));
 const shot = process.env['STUDIO_V3_LOGO_SHOT'];
 const port = await appPort('STUDIO_V3_LOGO_PORT');
 const cdpPort = await freePort();
@@ -25,14 +24,60 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-test('the real page: the logo has a size in the header and in the footer', { timeout: 240_000 }, async () => {
-  const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
-    env: { ...process.env, STUDIO_V3_PROJECT: project, STUDIO_V3_PORT: String(port) },
-    stdio: 'ignore',
-    detached: true,
-  });
-  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
-  try {
+const projectWithLogoClass = async (className) => {
+  const project = await splitCopyOfCase('STUDIO_V3_LOGO_CASE', 'studio-v3-logo-header-');
+  for (const id of ['kopf', 'fuss']) {
+    const file = join(project, '.ethlete/design/tomflix/elements', id, `${id}.html`);
+    const html = readFileSync(file, 'utf8');
+    assert.ok(html.includes('<studio-logo></studio-logo>'), `${id} holds a logo`);
+    if (className) writeFileSync(file, html.replace('<studio-logo>', `<studio-logo class="${className}">`));
+  }
+
+  return project;
+};
+
+const logosOf = (root, device) =>
+  root.evaluate((frameId) => {
+    const frame = document.querySelector(`[data-frame-box="${frameId}"]`);
+    const scale = frame.getBoundingClientRect().width / frame.offsetWidth;
+
+    return Object.fromEntries(
+      ['header', 'footer'].map((tag) => {
+        const image = frame.querySelector(`${tag} studio-logo img`);
+        const rect = image?.getBoundingClientRect();
+        const holder = image?.parentElement;
+
+        return [
+          tag,
+          image && {
+            width: rect.width / scale,
+            height: rect.height / scale,
+            holder: holder.className,
+            holderHeight: holder.getBoundingClientRect().height / scale,
+            natural: [image.naturalWidth, image.naturalHeight],
+          },
+        ];
+      }),
+    );
+  }, `page:${device}`);
+
+for (const [name, className] of [
+  ['without a class', ''],
+  ['with a height class', 'inline-flex h-10 items-center'],
+]) {
+  test(`the real page: a logo ${name} has a size in the header and in the footer`, { timeout: 240_000 }, async (t) => {
+    const project = await projectWithLogoClass(className);
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+      env: { ...process.env, STUDIO_V3_PROJECT: project, STUDIO_V3_PORT: String(port) },
+      stdio: 'ignore',
+      detached: true,
+    });
+    t.after(async () => {
+      await stopApp(app);
+      rmSync(project, { recursive: true, force: true });
+    });
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+    t.after(() => browser.close().catch(() => undefined));
     const page = await waitFor(
       async () =>
         browser
@@ -51,49 +96,36 @@ test('the real page: the logo has a size in the header and in the footer', { tim
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
     const root = await waitFor(async () => {
       const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+      const ready = await Promise.all(
+        ['desktop', 'phone'].map((device) =>
+          frame.locator(`[data-frame-box="page:${device}"] studio-logo img`).count(),
+        ),
+      );
 
-      return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section-id]').count()) > 3
-        ? frame
-        : null;
+      return ready.every((count) => count === 2) ? frame : null;
     }, 'page frames');
     await page.waitForTimeout(1500);
 
-    const logos = await root.evaluate(() =>
-      [...document.querySelectorAll('[data-frame-id="page:desktop"] [data-section-id]')]
-        .map((section) => {
-          const image = section.querySelector('img');
-          const rect = image?.getBoundingClientRect();
-          const holder = image?.parentElement;
-
-          return image
-            ? {
-                section: section.querySelector('header, footer')?.tagName ?? section.tagName,
-                width: rect.width,
-                height: rect.height,
-                holder: holder.className,
-                holderDisplay: getComputedStyle(holder).display,
-                holderHeight: holder.getBoundingClientRect().height,
-                natural: [image.naturalWidth, image.naturalHeight],
-              }
-            : null;
-        })
-        .filter(Boolean),
-    );
-    console.log(JSON.stringify(logos));
-    const header = logos.find((logo) => logo.section === 'HEADER');
-    const footer = logos.find((logo) => logo.section === 'FOOTER');
-    assert.ok(header && footer, `a header and a footer logo: ${JSON.stringify(logos)}`);
-    assert.ok(header.width > 20 && header.height > 8, `header logo is visible: ${header.width}x${header.height}`);
-    assert.ok(footer.width > 20 && footer.height > 8, `footer logo is visible: ${footer.width}x${footer.height}`);
-    assert.ok(Math.abs(header.width / header.height - 4) < 0.05, 'the header logo keeps the 160:40 ratio');
+    for (const device of ['desktop', 'phone']) {
+      const logos = await logosOf(root, device);
+      console.log(JSON.stringify({ device, className, logos }));
+      for (const [place, logo] of Object.entries(logos)) {
+        assert.ok(logo, `${device}: a ${place} logo`);
+        assert.ok(
+          logo.width > 20 && logo.height > 8,
+          `${device}: ${place} logo is visible: ${logo.width}x${logo.height}`,
+        );
+      }
+      assert.ok(
+        Math.abs(logos.header.width / logos.header.height - 4) < 0.05,
+        `${device}: the header logo keeps the 160:40 ratio: ${logos.header.width}x${logos.header.height}`,
+      );
+    }
 
     if (shot) {
       await page.keyboard.press('Shift+Digit1');
       await page.waitForTimeout(800);
-      await page.screenshot({ path: `${shot}-full.png` });
+      await page.screenshot({ path: `${shot}-${className ? 'class' : 'plain'}.png` });
     }
-  } finally {
-    await browser.close().catch(() => undefined);
-    await stopApp(app);
-  }
-});
+  });
+}
