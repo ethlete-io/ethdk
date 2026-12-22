@@ -99,6 +99,7 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
       }
       if (pageId === START_PAGE_ID) continue;
       for (const variant of round.variants) {
+        if (variant.page.free) continue;
         const page = { sections: variant.page.sections.filter((section) => !section.area) };
         checked.push({ tag, file: `${dir}/${variant.id}.json`, variant, page, refs: true });
       }

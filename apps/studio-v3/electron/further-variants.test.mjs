@@ -9,6 +9,7 @@ import { adoptOption } from './adopt.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { startStateOf } from './product-state.mjs';
+import { roundFindingsOf } from './round-check.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const ROUND = 'pages/team/layouts-round-1';
@@ -56,6 +57,10 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     assert.deepEqual([shown.errors, shown.refusals, shown.page], [[], [], null]);
     assert.deepEqual([shown.pageId, shown.pages.at(-1).name], ['team', 'Team']);
     assert.ok(!(shown.adoptedUpTo.startseite >= 1));
+    assert.deepEqual(
+      roundFindingsOf({ state: shown, knownEtVars: new Set() }).map(({ rule }) => rule),
+      ['round-recommended'],
+    );
     const [{ variants }] = shown.layoutRounds;
     for (const [at, own] of ['leute', 'ueber'].entries()) {
       const { page } = variants[at];
