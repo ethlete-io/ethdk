@@ -135,6 +135,15 @@ test('the rows an SDK template gives out by let- are a loop over the set', (t) =
   }
 });
 
+test('a page that only hands its set on to a section keeps the member', (t) => {
+  const { scaffold } = productWith(t, LOOP);
+  const member = /offeneAuftraege = injectStudioRows\('offene-auftraege'\)/u;
+  assert.match(scaffold(LOOP), member);
+  assert.match(scaffold('<section studio-element-liste [offeneAuftraegeIn]="offeneAuftraege"></section>'), member);
+  assert.doesNotMatch(scaffold('@let offeneAuftraege = 3;<p [title]="offeneAuftraege">x</p>'), member);
+  assert.doesNotMatch(scaffold('<input #offeneAuftraege /><p [title]="offeneAuftraege.value">x</p>'), member);
+});
+
 test('a loop over a member without a data set is refused unless the class or the template declares it', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'data-loops-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

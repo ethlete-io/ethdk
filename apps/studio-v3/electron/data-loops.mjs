@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { sdkRowsOf } from './sdk-hosts.mjs';
 
-/** @import { AST, ASTWithSource, SafePropertyRead, TmplAstForLoopBlock, TmplAstLetDeclaration, TmplAstNode, TmplAstTemplate } from '@angular/compiler' */
+/** @import { AST, ASTWithSource, SafePropertyRead, TmplAstForLoopBlock, TmplAstLetDeclaration, TmplAstNode, TmplAstReference, TmplAstTemplate, TmplAstVariable } from '@angular/compiler' */
 /** @typedef {{ set: string; sectionId: string; fields: Set<string>; imageFields: Set<string>; elements: TmplAstElement[] }} Loop */
 
 /**
@@ -60,7 +60,7 @@ const rowElementsOf = (nodes) =>
   );
 
 /**
- * What a template reads from the data sets `ids` through their members: `sets`, the ids it calls anywhere, and `loops`, each `@for`
+ * What a template reads from the data sets `ids` through their members: `sets`, the ids it calls or hands on anywhere, and `loops`, each `@for`
  * or SDK row template over one as `{ set, sectionId, fields, imageFields, elements }`, `elements` the outermost elements of a row; `foreign`, the
  * members such a loop calls that are neither a set nor declared in the template. Empty when `html`
  * does not parse.
@@ -77,6 +77,10 @@ export function dataReadsOf(html, ids) {
   const foreign = new Set();
   /** @type {Set<string>} */
   const lets = new Set();
+  /** @type {Set<string>} */
+  const declared = new Set();
+  /** @type {Set<string>} */
+  const read = new Set();
   const { nodes, errors } = parseTemplate(html, 'data.html', { preserveWhitespaces: true });
   if (errors?.length) return { sets, loops: [], foreign };
   /** @param {Call} call */
@@ -158,10 +162,10 @@ export function dataReadsOf(html, ids) {
      */
     visitTemplate(template) {
       const outer = items.length;
-      const read = sdkRowsOf(template);
-      if (read) {
-        const loop = loopOf(read.rows, template.children);
-        items.push(...read.items.map((name) => ({ name, loop })));
+      const rows = sdkRowsOf(template);
+      if (rows) {
+        const loop = loopOf(rows.rows, template.children);
+        items.push(...rows.items.map((name) => ({ name, loop })));
       }
       super.visitTemplate(template);
       items.length = outer;
@@ -176,6 +180,20 @@ export function dataReadsOf(html, ids) {
     }
     /**
      * @override
+     * @param {TmplAstReference} reference
+     */
+    visitReference({ name }) {
+      declared.add(name);
+    }
+    /**
+     * @override
+     * @param {TmplAstVariable} variable
+     */
+    visitVariable({ name }) {
+      declared.add(name);
+    }
+    /**
+     * @override
      * @param {Call} call
      * @param {unknown} context
      */
@@ -186,12 +204,13 @@ export function dataReadsOf(html, ids) {
     }
     /**
      * @override
-     * @param {PropertyRead} read
+     * @param {PropertyRead} property
      * @param {unknown} context
      */
-    visitPropertyRead(read, context) {
-      addField(read);
-      super.visitPropertyRead(read, context);
+    visitPropertyRead(property, context) {
+      addField(property);
+      if (isOwn(property.receiver)) read.add(property.name);
+      super.visitPropertyRead(property, context);
     }
     /**
      * @override
@@ -204,6 +223,10 @@ export function dataReadsOf(html, ids) {
     }
   })();
   for (const node of nodes) visitor.visit(node);
+  for (const name of read) {
+    const set = byMember.get(name);
+    if (set && !declared.has(name) && !lets.has(name)) sets.add(set);
+  }
 
   return {
     sets,
