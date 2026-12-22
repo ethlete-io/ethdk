@@ -39,19 +39,24 @@ const writeHero = async (product, { html, css }) => {
   await writeFile(heroFile(product, 'css'), css);
 };
 
-const withSdkHosts = async (product) => {
-  const partsFile = join(product, 'parts.json');
-  const parts = JSON.parse(await readFile(partsFile, 'utf8'));
-  parts.parts['karussell-highlights'] = { name: 'Highlights', kind: 'carousel', appearance: { itemSize: 'full' } };
-  await writeFile(partsFile, JSON.stringify(parts, null, 2));
+const LOOP_OPEN = '<div class="slides">@for (one of highlights(); track $index) {';
+const LOOP_CLOSE = '}</div>';
+const PADDING = '.slides { padding: var(--space-6) var(--space-7); }';
+
+const staticSlidesOf = (html) => {
+  const [before, rest] = html.split(LOOP_OPEN);
+  const at = rest.lastIndexOf(LOOP_CLOSE);
+  const slide = rest.slice(0, at).replace(/\{\{ one\.(\w+) \}\}/gu, '$1');
+
+  return { before, slides: slide + slide, after: rest.slice(at + LOOP_CLOSE.length) };
+};
+
+const withSdkCarousel = async (product) => {
   const hero = await readHero(product);
   hero.html = hero.html
-    .replace(
-      '<studio-repeat set="highlights" class="slides">',
-      '<studio-part ref="karussell-highlights" class="slides"><studio-repeat set="highlights">',
-    )
-    .replace('</studio-repeat>', '</studio-repeat></studio-part>');
-  hero.css = hero.css.replace(/\.slides \{[^}]*\}/gu, '.slides { padding: var(--space-6) var(--space-7); }');
+    .replace(LOOP_OPEN, '<et-carousel class="slides"><ng-template [etCarouselSlide]="highlights()" let-one>')
+    .replace(`</article>${LOOP_CLOSE}`, '</article></ng-template></et-carousel>');
+  hero.css = hero.css.replace(/\.slides \{[^}]*\}/gu, PADDING);
   await writeHero(product, hero);
 };
 
@@ -129,13 +134,13 @@ const openStart = async (t, mutate) => {
 };
 
 test(
-  'a carousel part renders et-carousel with arrows and dots, every image without a file its placeholder',
+  'an et-carousel over a data set renders arrows and dots, every image without a file its placeholder',
   { timeout: 240_000 },
   async (t) => {
-    const { page, root } = await openStart(t, withSdkHosts);
+    const { page, root } = await openStart(t, withSdkCarousel);
     for (const device of ['desktop', 'phone']) {
       const hero = root.locator(`[data-frame-box="page:${device}"] [data-section="hero"]`);
-      const carousel = hero.locator('et-carousel[data-part-id="karussell-highlights"]');
+      const carousel = hero.locator('et-carousel.slides');
       await carousel.waitFor({ timeout: 30_000 });
       assert.equal((await carousel.locator('[etCarouselItem], .et-carousel-slide-content').count()) > 0, true);
       assert.equal(await carousel.locator('.et-carousel-control').count(), 2, `${device}: arrows`);
@@ -154,7 +159,6 @@ test(
         0,
         `${device}: studio-media`,
       );
-      assert.equal(await hero.locator('[data-part-id="karussell-highlights"][et-button]').count(), 0);
       assert.ok(await carousel.locator('.et-carousel-control').first().isVisible(), `${device}: arrow visible`);
     }
     if (shot) await shotOfHero(page, root, shot);
@@ -179,15 +183,8 @@ const withHeadlessCarousel = async (product) => {
   };
   await writeFile(partsFile, JSON.stringify(parts, null, 2));
   const hero = await readHero(product);
-  hero.html = hero.html
-    .replace(
-      '<studio-repeat set="highlights" class="slides">',
-      '<studio-part ref="karussell-buehne" class="buehne"><div studio-role="track" class="slides"><studio-repeat set="highlights">',
-    )
-    .replace(
-      '</studio-repeat>',
-      '</studio-repeat></div><div class="pfeile"><div class="pfeil" studio-role="previous">‹</div><div class="pfeil" studio-role="next">›</div></div></studio-part>',
-    );
+  const { before, slides, after } = staticSlidesOf(hero.html);
+  hero.html = `${before}<studio-part ref="karussell-buehne" class="buehne"><div studio-role="track" class="slides">${slides}</div><div class="pfeile"><div class="pfeil" studio-role="previous">‹</div><div class="pfeil" studio-role="next">›</div></div></studio-part>${after}`;
   hero.css = `${hero.css.replace(/\.slides \{[^}]*\}/gu, '')}\n${HEADLESS_CSS}`;
   await writeHero(product, hero);
 };
