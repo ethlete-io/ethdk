@@ -720,6 +720,7 @@ export function splitComponentsOf({ html, css }, { agent = {}, taken = [], ...op
       css: joinedCssOf(places.map((node) => styled(sheets.get(`${PLACE}${marks.indexOf(node)}`)))),
     })),
     refused,
+    uncut: split.uncut.filter((id) => !id.startsWith(PLACE)),
   };
 }
 
@@ -731,10 +732,11 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     [`pages/${page}/page.html`]: split.html,
     [`pages/${page}/page.css`]: split.css,
   };
-  for (const { id, name, tag, html, css } of split.elements) {
+  for (const { id, name, tag, html, css, source: code } of split.elements) {
     files[`elements/${id}/${id}.json`] = JSON.stringify({ name, page, tag });
     files[`elements/${id}/${id}.html`] = html;
     files[`elements/${id}/${id}.css`] = css;
+    if (code) files[`elements/${id}/${id}.component.ts`] = code;
   }
   for (const { id, name, tag, html, css, source: code } of split.components) {
     files[`components/${id}/${id}.json`] = JSON.stringify({ name, tag });
@@ -747,6 +749,7 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     files,
     components: split.components,
     refused: split.refused,
+    uncut: split.uncut,
     crossing: split.elements.filter(({ crossing }) => crossing.length).map(({ id }) => id),
   };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { joinedCssOf, splitComponentsOf } from './split-components.mjs';
+import { joinedCssOf, splitComponentFilesOf, splitComponentsOf } from './split-components.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 
 const pageOf = (body) => `<section data-section="list" data-name="List">${body}</section>`;
@@ -125,4 +125,14 @@ test('an image, its label and an icon that differ are inputs, a place in a repea
 test('a void tag written with a slash gets no end tag inside a component', () => {
   const split = splitComponentsOf({ html: pageOf(`${cell('One', '<br />')}${cell('Two', '<br />')}`), css: '' });
   assert.match(split.components[0].html, /<br>$/u);
+});
+
+test('the class of a connected element is one of the files, and a section that stays markup is named', () => {
+  const html =
+    '<section data-section="search"><input #field><p>A</p></section>' +
+    '<section data-section="go"><button (click)="field.focus()">Go</button></section>' +
+    '<section data-section="stays" #own><p>B</p></section>';
+  const { files, uncut } = splitComponentFilesOf({ html, css: '' });
+  assert.match(files['elements/search/search.component.ts'], /^export class Element \{/u);
+  assert.deepEqual(uncut, ['stays']);
 });
