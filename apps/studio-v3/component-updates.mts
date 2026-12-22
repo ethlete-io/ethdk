@@ -40,6 +40,21 @@ const FIRST_LOAD = /(_HmrLoad\()Date\.now\(\)\)/gu;
 export const withCompileTime = (code: string, compiledAt: number) =>
   code.replace(FIRST_LOAD, `$1Date.now() + '-${compiledAt}')`);
 
+const UPDATE_LISTENER =
+  /import\.meta\.hot\.on\("angular:component-update",\s*\(d\)\s*=>\s*\(\(d\.id === id\) && (\w+_HmrLoad)\(d\.timestamp\)\)\)/gu;
+
+/**
+ * Makes an update reach every class of a component in compiled `code`, also a mounted one whose file ran again.
+ * Workaround: a file that runs under a second URL (`?import`, `?t=`) makes a second class, and Vite's client then drops
+ * the listeners of the first (`ctxToListenersMap` in vite/dist/client/client.mjs).
+ */
+export const withUpdatesForEveryClass = (code: string) =>
+  code.replace(
+    UPDATE_LISTENER,
+    (_listener, load: string) =>
+      `((loads) => { loads.push(${load}); import.meta.hot.on("${UPDATE_EVENT}", (d) => { if (d.id === id) for (const load of loads) load(d.timestamp); }); })((globalThis.studioComponentLoads ??= {})[id] ??= [])`,
+  );
+
 /** When the compile of the class that asks started; 0 for a class that asks for an update it was told of. */
 const compiledAtOf = (stamp: string | null) => Number(stamp?.split('-')[1] ?? 0);
 

@@ -173,7 +173,13 @@ for (const [name, files, id] of EDITED) {
         );
         assert.equal(squeezed(a.text), 'Dazu schmal');
         assert.equal(squeezed(b.text), 'Dazu breit Mit Text');
-        assert.ok(b.box.height > a.box.height * 1.5, `b has its own css on ${device}`);
+        // Timing: a frame is ready before the canvas reports its height; until then its box has the placeholder's.
+        await waitFor(async () => {
+          const drawn = await app.framesOf();
+          const [aNow, bNow] = [a, b].map(({ id }) => drawn.find((frame) => frame.id === id));
+
+          return bNow.box.height > aNow.box.height * 1.5;
+        }, `b has its own css on ${device}`);
         assert.equal(squeezed(c.text), `c.json ist ungültig: Abschnitt "${id}" gibt es auf der Seite schon`);
       }
       const chipOf = (option) =>
