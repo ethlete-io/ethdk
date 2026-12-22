@@ -12,8 +12,19 @@ import { registerStudioIpc } from './studio-ipc.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const CASES = [
-  { id: 'lagerleitstand', component: 'kennzahl', section: 'kennzahlen' },
-  { id: 'tischlerei', component: 'frage', section: 'fragen' },
+  {
+    id: 'lagerleitstand',
+    component: 'kennzahl',
+    section: 'kennzahlen',
+    further:
+      '<main><section data-section="team" data-name="Team"><h1>Schicht</h1><p>Früh und spät</p></section></main>',
+  },
+  {
+    id: 'tischlerei',
+    component: 'frage',
+    section: 'fragen',
+    further: '<section data-section="team" data-name="Team"><h1>Werkstatt</h1><p>Sechs Leute</p></section>',
+  },
 ];
 const ROUND = 'pages/start/layouts-round-';
 
@@ -117,7 +128,9 @@ const studioWith = async (t, { id, component, section, answer }) => {
     asked: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && !end),
     ended: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && end),
     chats: async () => (await lines()).filter(({ kind, end }) => kind === 'chat' && !end),
-    pick: (round) => call('option:adopt', { step: 'startseite', round, id: 'seite', text: 'Seite gewählt.' }),
+    call,
+    pick: (round, more = {}) =>
+      call('option:adopt', { step: 'startseite', round, id: 'seite', text: 'Seite gewählt.', ...more }),
     ids: async () => ({ elements: await ids('elements'), components: await ids('components') }),
     isNamed: async () =>
       (await ids('components')).includes('neuer-name') && (await ids('elements')).includes('neuer-bereich'),
@@ -189,6 +202,45 @@ for (const one of CASES) {
 
     await until(async () => (await studio.ended()).length === 1, 'the turn stopped');
     assert.ok((await studio.ids()).components.includes(one.component));
+  });
+
+  test(`${one.id}: the pick and the reading of a further page leave the names turn of the start page alone`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    await studio.pick(1);
+    await until(async () => (await studio.asked()).length === 1, 'the question');
+    for (const round of [1, 2]) {
+      const dir = join(studio.folder, `pages/team/layouts-round-${round}`);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'seite.html'), one.further);
+      await writeFile(join(dir, 'seite.css'), 'h1 { margin: 0; }');
+      await writeFile(
+        join(dir, 'seite.json'),
+        JSON.stringify({ name: 'Team', why: 'Weil.', recommended: true, page: { name: 'Team' } }),
+      );
+      await studio.call('page:show', { pageId: 'team' });
+      await until(
+        () =>
+          studio.events.some(
+            ({ type, pageId, layoutRounds }) =>
+              type === 'start' && pageId === 'team' && layoutRounds.some(({ number }) => number === round),
+          ),
+        'the round of the further page in a start event',
+      );
+      await studio.pick(round, { pageId: 'team' });
+    }
+    await delay(500);
+
+    assert.deepEqual(await studio.ended(), []);
+    assert.equal((await studio.asked()).length, 1);
+    assert.match(await readFile(join(studio.folder, 'pages/team/content.html'), 'utf8'), /data-section="team"/u);
+    await studio.open('names');
+    await until(studio.isNamed, 'the names of the start page');
+    assert.equal((await studio.asked()).length, 1);
+    assert.deepEqual(
+      studio.logged.filter((line) => line.includes('extraction of')),
+      [],
+    );
   });
 
   test(`${one.id}: an answer without names keeps the names of Studio, the reason only in the log`, async (t) => {
