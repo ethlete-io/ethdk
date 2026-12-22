@@ -855,7 +855,7 @@ test(
         30_000,
       );
       assert.equal(
-        (await root.locator(`${host(frameId)} [data-row] .titel-zeile`).allTextContents())
+        (await root.locator(`${host(frameId)} .titel-zeile[data-row]`).allTextContents())
           .map((line) => line.trim())
           .join('|'),
         threeTitles.join('|'),
@@ -889,12 +889,12 @@ test(
       menu.toggle({ source: 'click' });
     });
     await waitFor(
-      async () => (await root.locator('[data-row] a.menue-link').count()) === 3,
+      async () => (await root.locator('a.menue-link[data-row]').count()) === 3,
       'the open menu lists one link per row of the repeat',
       30_000,
     );
     assert.equal(
-      (await root.locator('[data-row] a.menue-link').allTextContents()).map((line) => line.trim()).join('|'),
+      (await root.locator('a.menue-link[data-row]').allTextContents()).map((line) => line.trim()).join('|'),
       threeTitles.join('|'),
     );
     const menuShot = process.env['STUDIO_V3_MENU_REPEAT_SHOT'];
