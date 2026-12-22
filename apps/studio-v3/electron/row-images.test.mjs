@@ -3,10 +3,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { JSDOM } from 'jsdom';
+import { freeImagesOf, freePageErrorsOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
+import { designRefusalsOf } from './design-refusals.mjs';
 import { swapImage } from './images.mjs';
+import { freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-row-images-'));
@@ -28,12 +31,13 @@ const TITLES = {
   ],
 };
 const ROW =
-  '<ul class="row"><studio-repeat set="neu" class="cards"><li class="card"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3" label="Poster des Titels" class="poster"></studio-media><h3><studio-field name="titel"></h3></li></studio-repeat></ul>';
+  '<ul class="row"><studio-repeat set="neu" class="cards"><li class="card"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3" label="Poster des Titels" class="poster"></studio-media><h3><studio-field name="titel"></studio-field></h3></li></studio-repeat></ul>';
+
+const errorsOf = (html) => freePageErrorsOf(new JSDOM(html).window.document.body).join('\n');
 
 const splitProduct = (name, data = TITLES) => {
   const folder = join(root, name);
-  const html = ROW.replace('<studio-field name="titel">', '<studio-field name="titel"></studio-field>');
-  writeSplitSections(folder, [{ id: 'neu', name: 'Neu hinzugefügt', html, css: '' }]);
+  writeSplitSections(folder, [{ id: 'neu', name: 'Neu hinzugefügt', html: ROW, css: '' }]);
   mkdirSync(join(folder, 'data'), { recursive: true });
   writeFileSync(join(folder, 'data', 'neu.json'), json(data));
 
@@ -41,7 +45,7 @@ const splitProduct = (name, data = TITLES) => {
 };
 
 test('an image inside a repeat takes its asset id from the row, so every row shows its own picture', () => {
-  const tree = withDataRowsOf(freeTreeOf(ROW), { neu: TITLES.rows });
+  const tree = withDataRowsOf(freePageTreeOf(ROW), { neu: TITLES.rows });
 
   assert.deepEqual(
     freeImagesOf(tree).map((image) => [image.asset, image.purpose, image.aspect]),
@@ -62,26 +66,27 @@ test('an image inside a repeat takes its asset id from the row, so every row sho
 });
 
 test('a row image is refused outside a repeat, next to an asset, on a video or with a bad field name', () => {
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="image" field="poster" purpose="Poster" aspect="2:3"></studio-media>'),
+  assert.match(
+    designRefusalsOf(
+      '<studio-media kind="image" field="poster" purpose="Poster" aspect="2:3"></studio-media>',
+      'v.html',
+    ).join('\n'),
     /field="poster"> steht nur in einem <studio-repeat>/,
   );
-  assert.throws(
-    () =>
-      freeTreeOf(
-        '<studio-repeat set="neu"><studio-field name="titel"><studio-media kind="image" asset="a" field="poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat>',
-      ),
+  assert.match(
+    errorsOf(
+      '<studio-repeat set="neu"><studio-field name="titel"></studio-field><studio-media kind="image" asset="a" field="poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat>',
+    ),
     /"asset" oder "field", nicht beides/,
   );
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="video" field="clip"></studio-media>'),
+  assert.match(
+    errorsOf('<studio-media kind="video" field="clip"></studio-media>'),
     /"field" gibt es nur bei kind="image"/,
   );
-  assert.throws(
-    () =>
-      freeTreeOf(
-        '<studio-repeat set="neu"><studio-field name="titel"><studio-media kind="image" field="das-poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat>',
-      ),
+  assert.match(
+    errorsOf(
+      '<studio-repeat set="neu"><studio-field name="titel"></studio-field><studio-media kind="image" field="das-poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat>',
+    ),
     /field "das-poster" ist kein Feldname/,
   );
 });
@@ -157,19 +162,19 @@ test('the agent prompt asks for a row image by field for titles, posters and cov
 
 test('title art keeps its whole picture with fit="contain", other fits are refused', () => {
   const art =
-    '<studio-repeat set="neu"><studio-media kind="image" field="titelart" fit="contain" purpose="Titel-Art" aspect="3:1" label="Titel-Art"></studio-media><studio-field name="titel"></studio-repeat>';
-  const tree = withDataRowsOf(freeTreeOf(art), { neu: [{ titelart: 'titelart-kleine-riesen' }] });
+    '<studio-repeat set="neu"><studio-media kind="image" field="titelart" fit="contain" purpose="Titel-Art" aspect="3:1" label="Titel-Art"></studio-media><studio-field name="titel"></studio-field></studio-repeat>';
+  const tree = withDataRowsOf(freePageTreeOf(art), { neu: [{ titelart: 'titelart-kleine-riesen' }] });
 
   assert.deepEqual(freeImagesOf(tree), [
     { asset: 'titelart-kleine-riesen', purpose: 'Titel-Art', aspect: '3:1', label: 'Titel-Art', fit: 'contain' },
   ]);
-  assert.equal(freeImagesOf(withDataRowsOf(freeTreeOf(ROW), { neu: TITLES.rows }))[0].fit, undefined);
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="image" asset="a" fit="fill" purpose="Logo" aspect="3:1"></studio-media>'),
+  assert.equal(freeImagesOf(withDataRowsOf(freePageTreeOf(ROW), { neu: TITLES.rows }))[0].fit, undefined);
+  assert.match(
+    errorsOf('<studio-media kind="image" asset="a" fit="fill" purpose="Logo" aspect="3:1"></studio-media>'),
     /fit "fill" gibt es nicht/,
   );
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="video" fit="contain"></studio-media>'),
+  assert.match(
+    errorsOf('<studio-media kind="video" fit="contain"></studio-media>'),
     /"fit" gibt es nur bei kind="image"/,
   );
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');

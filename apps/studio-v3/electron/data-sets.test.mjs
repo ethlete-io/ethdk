@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { freeRefsOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { JSDOM } from 'jsdom';
+import { freePageErrorsOf, freeRefsOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
 import { pagesWithBausteine } from './bausteine.mjs';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
@@ -27,7 +28,8 @@ const MATCHES = {
   ],
 };
 const LIST =
-  '<ul class="list"><studio-repeat set="spiele-heute" class="rows"><li class="match"><strong><studio-field name="home"> – <studio-field name="away"></strong><time datetime="18:30"><studio-field name="kickoff"></time></li></studio-repeat></ul>';
+  '<ul class="list"><studio-repeat set="spiele-heute" class="rows"><li class="match"><strong><studio-field name="home"></studio-field> – <studio-field name="away"></studio-field></strong><time datetime="18:30"><studio-field name="kickoff"></studio-field></time></li></studio-repeat></ul>';
+const errorsOf = (html) => freePageErrorsOf(new JSDOM(html).window.document.body).join('\n');
 const textOf = (nodes) =>
   nodes.map((node) => (node.kind === 'text' ? node.text : textOf(node.children ?? []))).join('');
 
@@ -52,7 +54,7 @@ const splitProduct = (name, sections) => {
 };
 
 test('a repeat over a data set is parsed with its set id and the fields it reads', () => {
-  const [list] = freeTreeOf(LIST);
+  const [list] = freePageTreeOf(LIST);
   const [repeat] = list.children;
   assert.equal(repeat.kind, 'repeat');
   assert.equal(repeat.set, 'spiele-heute');
@@ -60,30 +62,21 @@ test('a repeat over a data set is parsed with its set id and the fields it reads
   assert.deepEqual(repeat.children[0].children[0].children[0], { kind: 'field', name: 'home' });
 });
 
-test('a field outside a repeat, a nested repeat, a repeat without field or an invented set id is refused', () => {
-  assert.throws(() => freeTreeOf('<p><studio-field name="home"></p>'), /nur in einem <studio-repeat>/);
-  assert.throws(
-    () =>
-      freeTreeOf(
-        '<studio-repeat set="a"><studio-repeat set="b"><studio-field name="x"></studio-repeat></studio-repeat>',
-      ),
-    /nicht in einem <studio-repeat>/,
-  );
-  assert.throws(() => freeTreeOf('<studio-repeat set="a"><p>FC Nord</p></studio-repeat>'), /mindestens ein/);
-  assert.throws(
-    () => freeTreeOf('<studio-repeat set="https://api"><studio-field name="x"></studio-repeat>'),
+test('a repeat without field or with an invented set id is refused', () => {
+  assert.match(errorsOf('<studio-repeat set="a"><p>FC Nord</p></studio-repeat>'), /mindestens ein/);
+  assert.match(
+    errorsOf('<studio-repeat set="https://api"><studio-field name="x"></studio-field></studio-repeat>'),
     /keine id/,
   );
-  assert.throws(() => freeTreeOf('<template></template>'), /<studio-repeat set=/);
 });
 
 test('a repeat renders its block once per row with each row’s text', () => {
-  const [list] = withDataRowsOf(freeTreeOf(LIST), { 'spiele-heute': MATCHES.rows });
+  const [list] = withDataRowsOf(freePageTreeOf(LIST), { 'spiele-heute': MATCHES.rows });
   const [repeat] = list.children;
   assert.equal(repeat.rows, 4);
   assert.equal(repeat.children.length, 4);
   assert.equal(textOf([repeat.children[2]]), 'Hafen 09 – Eintracht Berg20:15');
-  assert.equal(withDataRowsOf(freeTreeOf(LIST), {})[0].children[0].children.length, 0);
+  assert.equal(withDataRowsOf(freePageTreeOf(LIST), {})[0].children[0].children.length, 0);
 });
 
 test('a data set file is checked: name, fields with labels, rows with only known fields', () => {
@@ -103,13 +96,17 @@ test('Studio lists each data set as dummy server data with its uses and reports 
     section(
       'kurz',
       'Kurzliste',
-      '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></span></studio-repeat></div>',
+      '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></studio-field></span></studio-repeat></div>',
     ),
-    section('news', 'News', '<div><studio-repeat set="news"><p><studio-field name="title"></p></studio-repeat></div>'),
+    section(
+      'news',
+      'News',
+      '<div><studio-repeat set="news"><p><studio-field name="title"></studio-field></p></studio-repeat></div>',
+    ),
     section(
       'falsch',
       'Falsch',
-      '<div><studio-repeat set="spiele-heute"><p><studio-field name="score"></p></studio-repeat></div>',
+      '<div><studio-repeat set="spiele-heute"><p><studio-field name="score"></studio-field></p></studio-repeat></div>',
     ),
   ]);
   const state = await startStateOf(folder);
@@ -139,7 +136,9 @@ test('a free page that repeats over a missing constructor data set still refresh
   assert.ok(state.errors.some((error) => /Datensatz "constructor", es fehlt data\/constructor\.json/u.test(error)));
   assert.equal(Object.hasOwn(state.dataRows, 'constructor'), false);
   const ownRows = { ...state.dataRows, constructor: [{ title: 'Eins' }] };
-  const repeat = freeTreeOf('<studio-repeat set="constructor"><studio-field name="title"></studio-repeat>');
+  const repeat = freePageTreeOf(
+    '<studio-repeat set="constructor"><studio-field name="title"></studio-field></studio-repeat>',
+  );
   assert.equal(textOf(withDataRowsOf(repeat, state.dataRows)), '');
   assert.equal(textOf(withDataRowsOf(repeat, ownRows)), 'Eins');
 });
@@ -150,7 +149,7 @@ test('editing the rows of a data set updates every section that repeats over it'
     section(
       'kurz',
       'Kurzliste',
-      '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></span></studio-repeat></div>',
+      '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></studio-field></span></studio-repeat></div>',
     ),
   ]);
   const rows = MATCHES.rows.map((row, index) => (index === 1 ? { ...row, home: 'Werder Mitte' } : row));
@@ -189,9 +188,9 @@ test('the data table uses SDK inputs, and a data entry names its dummy status on
 
 test('a repeat with "by" wraps each row in a row node carrying that field, so one row can look different', () => {
   const html =
-    '<ul><studio-repeat set="spiele-heute" by="status" class="rows"><li><studio-field name="home"></li></studio-repeat></ul>';
+    '<ul><studio-repeat set="spiele-heute" by="status" class="rows"><li><studio-field name="home"></studio-field></li></studio-repeat></ul>';
   const rows = MATCHES.rows.map((row, index) => ({ ...row, status: index === 0 ? 'live' : '' }));
-  const [list] = withDataRowsOf(freeTreeOf(html), { 'spiele-heute': rows });
+  const [list] = withDataRowsOf(freePageTreeOf(html), { 'spiele-heute': rows });
   const [repeat] = list.children;
   assert.deepEqual(
     repeat.children.map((row) => [row.kind, row.value]),
@@ -203,15 +202,15 @@ test('a repeat with "by" wraps each row in a row node carrying that field, so on
     ],
   );
   assert.equal(textOf([repeat.children[0]]), 'FC Nord');
-  assert.throws(
-    () => freeTreeOf('<studio-repeat set="a" by="x y"><studio-field name="x"></studio-repeat>'),
+  assert.match(
+    errorsOf('<studio-repeat set="a" by="x y"><studio-field name="x"></studio-field></studio-repeat>'),
     /Feldname/,
   );
 });
 
 test('a part inside a repeat counts once per row of its data set', () => {
-  const tree = freeTreeOf(
-    '<studio-repeat set="spiele-heute"><studio-part ref="match-card"><studio-field name="home"></studio-part></studio-repeat><studio-part ref="match-card">x</studio-part>',
+  const tree = freePageTreeOf(
+    '<studio-repeat set="spiele-heute"><studio-part ref="match-card"><studio-field name="home"></studio-field></studio-part></studio-repeat><studio-part ref="match-card">x</studio-part>',
   );
   assert.deepEqual(freeRefsOf(tree, { 'spiele-heute': MATCHES.rows }).parts, { 'match-card': 5 });
   assert.deepEqual(freeRefsOf(tree).parts, { 'match-card': 2 });

@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { materialVarsOf, siteStyleOf } from '../src/app/direction-theme.ts';
-import { scopedCssOf } from '../src/app/free-section.ts';
 import { adoptedPaletteOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptOption } from './adopt.mjs';
 
@@ -42,12 +41,6 @@ test('a material outside its range is refused with a readable reason', () => {
 test('the prompt asks for the material with Farben and lets sections use it', () => {
   assert.match(prompt, /"material": \{ "alpha": [\d.]+, "blur": \d+, "edge": [\d.]+ \}/u);
   assert.match(prompt, /`var\(--material-surface\)`, `var\(--material-blur\)`/u);
-  assert.doesNotThrow(() =>
-    scopedCssOf(
-      '.leiste { background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge); }',
-      { scope: '[data-s]' },
-    ),
-  );
 });
 
 test('a fake agent run of the Farben step: the adopted glass palette writes the material into colors.css', async () => {

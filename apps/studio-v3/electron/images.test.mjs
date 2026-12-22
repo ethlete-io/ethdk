@@ -3,8 +3,10 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { freeTreeOf } from '../src/app/free-section.ts';
+import { JSDOM } from 'jsdom';
+import { freePageErrorsOf } from '../src/app/free-section.ts';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
+import { freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-images-'));
@@ -17,6 +19,8 @@ const PNG = Buffer.from(
 const poster = (asset, label) =>
   `<studio-media kind="image" asset="${asset}" purpose="Poster" aspect="2:3" label="${label}" class="poster"></studio-media>`;
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+const errorsOf = (html) => freePageErrorsOf(new JSDOM(html).window.document.body).join('\n');
 
 const splitProductWithPosters = (name) => {
   const folder = join(root, name);
@@ -39,7 +43,7 @@ const splitProductWithPosters = (name) => {
 };
 
 test('a placeholder image is parsed with its asset id, purpose and aspect', () => {
-  assert.deepEqual(freeTreeOf(poster('poster-nordlicht', 'Nordlicht')), [
+  assert.deepEqual(freePageTreeOf(poster('poster-nordlicht', 'Nordlicht')), [
     {
       kind: 'media',
       media: 'image',
@@ -53,30 +57,30 @@ test('a placeholder image is parsed with its asset id, purpose and aspect', () =
 });
 
 test('a placeholder image without purpose or with an invented aspect or id is refused', () => {
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="image" asset="poster-a" aspect="2:3"></studio-media>'),
+  assert.match(
+    errorsOf('<studio-media kind="image" asset="poster-a" aspect="2:3"></studio-media>'),
     /braucht "purpose"/,
   );
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="image" asset="poster-a" purpose="Poster" aspect="hoch"></studio-media>'),
+  assert.match(
+    errorsOf('<studio-media kind="image" asset="poster-a" purpose="Poster" aspect="hoch"></studio-media>'),
     /aspect "hoch" ist kein Seitenverhältnis/,
   );
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="image" asset="https://x.y/a.png" purpose="Poster" aspect="2:3">'),
+  assert.match(
+    errorsOf('<studio-media kind="image" asset="https://x.y/a.png" purpose="Poster" aspect="2:3">'),
     /ist keine id/,
   );
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="video" asset="clip" purpose="Clip" aspect="16:9">'),
+  assert.match(
+    errorsOf('<studio-media kind="video" asset="clip" purpose="Clip" aspect="16:9">'),
     /nur bei kind="image"/,
   );
 });
 
 test('an image without an asset id is refused, a video needs none', () => {
-  assert.throws(
-    () => freeTreeOf('<studio-media kind="image" label="Flutlicht" class="cup-media"></studio-media>'),
+  assert.match(
+    errorsOf('<studio-media kind="image" label="Flutlicht" class="cup-media"></studio-media>'),
     /braucht "asset"/,
   );
-  assert.deepEqual(freeTreeOf('<studio-media kind="video" label="Trailer"></studio-media>'), [
+  assert.deepEqual(freePageTreeOf('<studio-media kind="video" label="Trailer"></studio-media>'), [
     { kind: 'media', media: 'video', label: 'Trailer', className: '' },
   ]);
 });

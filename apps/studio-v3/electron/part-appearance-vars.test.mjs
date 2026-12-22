@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { freeTreeOf, partStyleOf, withPartIconsOf } from '../src/app/free-section.ts';
-import { pageOf } from './page.mjs';
+import { partStyleOf } from '../src/app/free-section.ts';
+import { writeSplitPartsPage } from './fixtures/split-parts-page.mjs';
 import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-b1840-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
-const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
+const splitProduct = (name) => {
+  const folder = join(project, name);
+  writeSplitPartsPage(folder);
+
+  return folder;
+};
+const { page } = await startStateOf(splitProduct('records'));
 const primary = partRecordsOf(storedPartsOf(readFileSync(fixture('page-parts.json'), 'utf8')), page).find(
   (record) => record.id === 'primary-button',
 );
@@ -93,33 +99,9 @@ test('the SDK variables of an appearance become the host style', () => {
   assert.deepEqual(partStyleOf({ variant: 'filled', size: 'md' }), {});
 });
 
-test('the icon appearance drops or swaps the icons inside the part, nowhere else', () => {
-  const nodes = freeTreeOf(
-    '<section><studio-icon name="star"></studio-icon><studio-part ref="go">Los <studio-icon name="arrow-right"></studio-icon></studio-part><studio-part ref="other">Mehr <studio-icon name="arrow-right"></studio-icon></studio-part></section>',
-  );
-  const names = (tree) =>
-    JSON.stringify(tree)
-      .match(/"name":"[a-z-]+"/g)
-      ?.map((entry) => entry.slice(8, -1)) ?? [];
-
-  assert.deepEqual(names(withPartIconsOf(nodes, (ref) => (ref === 'go' ? 'none' : undefined))), [
-    'star',
-    'arrow-right',
-  ]);
-  assert.deepEqual(names(withPartIconsOf(nodes, (ref) => (ref === 'go' ? 'check' : undefined))), [
-    'star',
-    'check',
-    'arrow-right',
-  ]);
-  assert.deepEqual(names(withPartIconsOf(nodes, () => undefined)), ['star', 'arrow-right', 'arrow-right']);
-});
-
 test('adopting the framed alternative stores radius, border and icon on the record and the page keeps them', async () => {
-  const folder = join(project, 'frischling');
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
+  const folder = splitProduct('frischling');
   mkdirSync(join(folder, 'parts', 'primary-button'), { recursive: true });
-  copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
-  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   writeFileSync(join(folder, 'parts', 'primary-button', 'round-1.json'), roundText(FRAMED));
   const before = await startStateOf(folder);
   assert.deepEqual(before.errors, []);

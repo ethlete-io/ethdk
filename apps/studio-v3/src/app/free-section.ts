@@ -1,12 +1,10 @@
 import { aspectRatioOf, isAssetId } from './studio-image.ts';
 
-export type FreeTag = (typeof FREE_TAGS)[number];
-
 export type FreeNode =
   | { kind: 'text'; text: string }
   | {
       kind: 'element';
-      tag: FreeTag;
+      tag: string;
       className: string;
       label: string;
       href?: string;
@@ -15,7 +13,7 @@ export type FreeNode =
       only?: 'phone' | 'desktop';
       children: FreeNode[];
     }
-  | { kind: 'role'; roleKey: string; tag: FreeTag; className: string; label: string; children: FreeNode[] }
+  | { kind: 'role'; roleKey: string; tag: string; className: string; label: string; children: FreeNode[] }
   | { kind: 'part'; ref: string; className: string; only?: 'phone' | 'desktop'; children: FreeNode[] }
   | { kind: 'raw'; tag: string; namespace: 'svg' | 'math' | null; attributes: [string, string][]; children: FreeNode[] }
   | { kind: 'logo'; className: string; only?: 'phone' | 'desktop' }
@@ -44,84 +42,6 @@ export type FreeNode =
       fit?: 'contain';
     };
 
-export const FREE_TAGS = [
-  'div',
-  'section',
-  'header',
-  'footer',
-  'nav',
-  'main',
-  'article',
-  'aside',
-  'ul',
-  'ol',
-  'li',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'p',
-  'span',
-  'strong',
-  'em',
-  'small',
-  'figure',
-  'figcaption',
-  'blockquote',
-  'time',
-  'a',
-  'br',
-  'hr',
-] as const;
-
-const VOID_TAGS = new Set(['br', 'hr', 'studio-logo', 'studio-icon', 'studio-media', 'studio-field']);
-
-const HINTS: Record<string, string> = {
-  button: 'ein Button ist <studio-part ref="…">',
-  template: 'eine Liste aus Serverdaten ist <studio-repeat set="…">',
-  img: 'ein Bild ist <studio-media kind="image" asset="…" purpose="…" aspect="4:3" label="…">',
-  video: 'ein Video ist <studio-media kind="video" label="…">',
-  svg: 'ein Icon ist <studio-icon name="…">',
-  style: 'CSS gehört in "css"',
-};
-
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
-
-const decoded = (text: string) =>
-  text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
-    if (name[0] !== '#') return ENTITIES[name.toLowerCase()] ?? whole;
-    const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
-
-    return Number.isSafeInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-  });
-
-const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/y;
-
-type Open = { name: string; attributes: Map<string, string>; children: FreeNode[] };
-
-const attributesOf = (source: string, tag: string) => {
-  const attributes = new Map<string, string>();
-  let at = 0;
-  for (;;) {
-    while (at < source.length && /[\s/]/.test(source[at] ?? '')) at++;
-    if (at >= source.length) return attributes;
-    ATTRIBUTE.lastIndex = at;
-    const match = ATTRIBUTE.exec(source);
-    if (!match) throw new Error(`<${tag}>: Attribut nicht lesbar`);
-    const name = (match[1] ?? '').toLowerCase();
-    const value = decoded(match[2] ?? match[3] ?? match[4] ?? '');
-    if (name.startsWith('on')) throw new Error(`<${tag}>: Ereignis-Attribut "${name}" ist nicht erlaubt`);
-    if (name === 'style') throw new Error(`<${tag}>: "style" ist nicht erlaubt, CSS gehört in "css"`);
-    if (['src', 'srcset', 'href', 'action', 'formaction', 'poster', 'xlink:href', 'data'].includes(name)) {
-      if (!(name === 'href' && tag === 'a' && value === '#')) {
-        throw new Error(`<${tag}>: Adresse "${name}" ist nicht erlaubt, Bilder und Videos kommen über <studio-media>`);
-      }
-    }
-    attributes.set(name, value);
-    at = ATTRIBUTE.lastIndex;
-  }
-};
-
 const YEAR = '\\d{4,}';
 const MONTH = '(?:0[1-9]|1[0-2])';
 const DAY = '(?:0[1-9]|[12]\\d|3[01])';
@@ -141,7 +61,7 @@ const DATETIME_FORMS = [
 ];
 const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 
-/** The attributes every plain element of `FREE_TAGS` takes. */
+/** The attributes a plain element takes. */
 export const PLAIN_ATTRIBUTES = [
   'class',
   'aria-label',
@@ -164,6 +84,8 @@ export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
     'studio-field': ['name'],
   }).map(([tag, names]) => [tag, [...names, 'data-only']]),
 );
+
+type Open = { name: string; attributes: Map<string, string>; children: FreeNode[] };
 
 const onlyOf = (open: Open): { only?: 'phone' | 'desktop' } => {
   const only = open.attributes.get('data-only');
@@ -232,14 +154,6 @@ const isLink = (node: FreeNode): node is FreeLink =>
 
 const holdsLink = (node: FreeNode): boolean =>
   isLink(node) || (node.kind !== 'part' && childrenOf(node).some(holdsLink));
-
-/** The `href` of a link node, `#` when it has none. */
-export const linkHrefOf = (node: FreeNode) =>
-  (node.kind === 'element'
-    ? node.href
-    : node.kind === 'raw'
-      ? node.attributes.find(([name]) => name === 'href')?.[1]
-      : undefined) ?? '#';
 
 /** A trigger part's children split into the label of its button (text, icons) and its links, each `<a>` one entry, also inside a `studio-repeat` or a list. */
 export const triggerChildrenOf = (children: readonly FreeNode[]): { label: FreeNode[]; links: FreeLink[] } => {
@@ -347,7 +261,7 @@ const nodeOf = (open: Open): FreeNode => {
 
   return {
     kind: 'element',
-    tag: open.name as FreeTag,
+    tag: open.name,
     className,
     label: open.attributes.get('aria-label') ?? '',
     ...only,
@@ -356,88 +270,6 @@ const nodeOf = (open: Open): FreeNode => {
     ...(role === undefined ? {} : { role }),
     children: open.children,
   };
-};
-
-const checkedTag = (name: string) => {
-  if ((FREE_TAGS as readonly string[]).includes(name) || name in ALLOWED_ATTRIBUTES) return name;
-  const hint = HINTS[name];
-  throw new Error(`<${name}> ist nicht erlaubt${hint ? `: ${hint}` : ''}`);
-};
-
-const textNodeOf = (raw: string): FreeNode | null => {
-  if (raw.trim() === '' && raw.includes('\n')) return null;
-  const text = decoded(raw.replace(/\s+/g, ' '));
-
-  return text === '' ? null : { kind: 'text', text };
-};
-
-/** Parses a free section's markup into the tree Studio renders; throws on a refused tag, attribute or address. */
-export const freeTreeOf = (html: string): FreeNode[] => {
-  const root: Open = { name: '#root', attributes: new Map(), children: [] };
-  const stack: Open[] = [root];
-  const top = () => stack[stack.length - 1] as Open;
-  let at = 0;
-  while (at < html.length) {
-    const lt = html.indexOf('<', at);
-    if (lt === -1 || lt > at) {
-      const text = textNodeOf(html.slice(at, lt === -1 ? html.length : lt));
-      if (text) top().children.push(text);
-      if (lt === -1) break;
-    }
-    if (html.startsWith('<!--', lt)) {
-      const end = html.indexOf('-->', lt + 4);
-      if (end === -1) throw new Error('Kommentar ohne Ende');
-      at = end + 3;
-      continue;
-    }
-    const gt = html.indexOf('>', lt);
-    if (gt === -1) throw new Error('Tag ohne ">"');
-    const inner = html.slice(lt + 1, gt);
-    at = gt + 1;
-    if (inner.startsWith('/')) {
-      const name = inner.slice(1).trim().toLowerCase();
-      if (VOID_TAGS.has(name)) continue;
-      const open = top();
-      if (open.name !== name) throw new Error(`</${name}> schließt nichts, offen ist <${open.name}>`);
-      stack.pop();
-      top().children.push(nodeOf(open));
-      continue;
-    }
-    const nameMatch = /^([a-zA-Z][a-zA-Z0-9-]*)/.exec(inner);
-    if (!nameMatch) throw new Error(`"<${inner.slice(0, 20)}" ist kein erlaubtes Tag`);
-    const name = checkedTag((nameMatch[1] ?? '').toLowerCase());
-    const open: Open = { name, attributes: attributesOf(inner.slice(name.length), name), children: [] };
-    if (VOID_TAGS.has(name) || inner.trimEnd().endsWith('/')) top().children.push(nodeOf(open));
-    else stack.push(open);
-  }
-  if (stack.length > 1) throw new Error(`<${top().name}> ist nicht geschlossen`);
-  checkedRepeats(root.children, false);
-  checkedRoles(root.children, false);
-
-  return root.children;
-};
-
-const checkedRoles = (nodes: readonly FreeNode[], inPart: boolean) => {
-  for (const node of nodes) {
-    if (node.kind === 'element' && node.role && !inPart) {
-      throw new Error(`<${node.tag} studio-role="${node.role}"> steht nur in einem <studio-part>`);
-    }
-    checkedRoles(childrenOf(node), inPart || node.kind === 'part');
-  }
-};
-
-const checkedRepeats = (nodes: readonly FreeNode[], inRepeat: boolean) => {
-  for (const node of nodes) {
-    if (node.kind === 'field' && !inRepeat) {
-      throw new Error(`<studio-field name="${node.name}"> steht nur in einem <studio-repeat>`);
-    }
-    if (node.kind === 'media' && node.field && !inRepeat) {
-      throw new Error(`<studio-media field="${node.field}"> steht nur in einem <studio-repeat>`);
-    }
-    if (node.kind === 'repeat' && inRepeat)
-      throw new Error('<studio-repeat> darf nicht in einem <studio-repeat> stehen');
-    checkedRepeats(childrenOf(node), inRepeat || node.kind === 'repeat');
-  }
 };
 
 export type FreeDataUse = { set: string; fields: string[]; imageFields: string[] };
@@ -533,205 +365,11 @@ export const freeImagesOf = (nodes: readonly FreeNode[]): FreeImage[] =>
     return freeImagesOf(childrenOf(node));
   });
 
-/** The first `studio-part` node with `ref` in document order, nested parts included; null when there is none. */
-export const firstPartOf = (nodes: readonly FreeNode[], ref: string): Extract<FreeNode, { kind: 'part' }> | null => {
-  for (const node of nodes) {
-    if (node.kind === 'part' && node.ref === ref) return node;
-    const found = firstPartOf(childrenOf(node), ref);
-    if (found) return found;
-  }
-
-  return null;
-};
-
-/** The CSS at-rules a section may use. */
-export const ALLOWED_AT_RULES = ['media', 'container', 'supports'];
-
-export type FreeHeading = { font: string | null; weight: number | null };
-
-const SAFE_FONT_STACK = /^[\w\s"',.-]+$/;
-
-const headingRuleOf = ({ font, weight }: FreeHeading) => {
-  const declarations = [
-    font && SAFE_FONT_STACK.test(font) ? `font-family: ${font};` : '',
-    weight !== null && Number.isFinite(weight) ? `font-weight: ${weight};` : '',
-  ].filter(Boolean);
-
-  return declarations.length ? `:where(h1, h2, h3, h4) { ${declarations.join(' ')} }\n` : '';
-};
-
-const OUTWARD_SELECTOR =
-  'CSS: ein Selektor darf nicht mit + oder ~ beginnen und kein & enthalten, er würde den Abschnitt verlassen';
-
-const checkedPrelude = (prelude: string) => {
-  const selectors: string[] = [];
-  let parens = 0;
-  let brackets = 0;
-  let quote: string | null = null;
-  let from = 0;
-  let nesting = false;
-  for (let at = 0; at < prelude.length; at++) {
-    const char = prelude[at];
-    if (quote) {
-      if (char === quote) quote = null;
-    } else if (char === '"' || char === "'") quote = char;
-    else if (char === '[') brackets++;
-    else if (char === ']') brackets--;
-    else if (brackets > 0) continue;
-    else if (char === '(') parens++;
-    else if (char === ')') parens--;
-    else if (char === '&') nesting = true;
-    else if (char === ',' && parens === 0) {
-      selectors.push(prelude.slice(from, at));
-      from = at + 1;
-    }
-  }
-  selectors.push(prelude.slice(from));
-  if (nesting || selectors.some((selector) => /^[+~]/.test(selector.trim()))) throw new Error(OUTWARD_SELECTOR);
-};
-
-/** The section CSS nested under `scope`, so it styles only that section instance; throws on a refused at-rule, address, outward selector or unbalanced brace. `heading` sets the product heading font on h1 to h4 below the section's own rules. */
-export const scopedCssOf = (css: string, { scope, heading }: { scope: string; heading?: FreeHeading }) => {
-  const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  if (source.includes('\\')) throw new Error('CSS: "\\" ist nicht erlaubt');
-  if (/url\s*\(|image-set\s*\(|expression\s*\(|javascript:|-moz-binding|behavior\s*:/i.test(source)) {
-    throw new Error('CSS: Adressen (url, image-set) sind nicht erlaubt, Medien kommen über <studio-media>');
-  }
-  for (const [, name] of source.matchAll(/@([a-z-]+)/gi)) {
-    if (!ALLOWED_AT_RULES.includes((name ?? '').toLowerCase())) {
-      throw new Error(
-        `CSS: @${name} ist nicht erlaubt, erlaubt sind ${ALLOWED_AT_RULES.map((n) => `@${n}`).join(', ')}`,
-      );
-    }
-  }
-  const scopes: boolean[] = [true];
-  let quote: string | null = null;
-  let preludeFrom = 0;
-  for (let at = 0; at < source.length; at++) {
-    const char = source[at] as string;
-    if (quote) {
-      if (char === quote || char === '\n' || char === '\r' || char === '\f') quote = null;
-    } else if (char === '"' || char === "'") quote = char;
-    else if (char === '{') {
-      const prelude = source.slice(preludeFrom, at).trim();
-      const isAtRule = prelude.startsWith('@');
-      const inScope = scopes[scopes.length - 1] === true;
-      if (inScope && !isAtRule) checkedPrelude(prelude);
-      scopes.push(inScope && isAtRule);
-      preludeFrom = at + 1;
-    } else if (char === '}') {
-      scopes.pop();
-      if (scopes.length === 0) throw new Error('CSS: "}" ohne öffnende Klammer');
-      preludeFrom = at + 1;
-    } else if (char === ';') preludeFrom = at + 1;
-  }
-  if (quote || scopes.length !== 1) throw new Error('CSS: Klammern oder Anführungszeichen sind nicht geschlossen');
-
-  return `${scope} {\n${headingRuleOf(heading ?? { font: null, weight: null })}${source}\n}`;
-};
-
 const PART_STYLE = /^--et-[a-z0-9-]+$/u;
 
 /** The `--et-*` entries of a part's appearance: the SDK variables its host gets as inline style. */
 export const partStyleOf = (appearance: Record<string, string>) =>
   Object.fromEntries(Object.entries(appearance).filter(([key]) => PART_STYLE.test(key)));
-
-/** `nodes` with the icons inside each part swapped for the part's `icon` appearance (`none` drops them); nested parts follow their own record. */
-export const withPartIconsOf = (
-  nodes: readonly FreeNode[],
-  iconOf: (ref: string) => string | undefined,
-): FreeNode[] => {
-  const swap = (children: readonly FreeNode[], icon: string): FreeNode[] =>
-    children.flatMap((node): FreeNode[] => {
-      if (node.kind === 'icon') return icon === 'none' ? [] : [{ ...node, name: icon }];
-      if (node.kind === 'element' || node.kind === 'raw' || node.kind === 'repeat' || node.kind === 'row')
-        return [{ ...node, children: swap(node.children, icon) }];
-
-      return [walk(node)];
-    });
-  const walk = (node: FreeNode): FreeNode => {
-    if (node.kind === 'element' || node.kind === 'raw' || node.kind === 'repeat' || node.kind === 'row')
-      return { ...node, children: node.children.map(walk) };
-    if (node.kind !== 'part') return node;
-    const icon = iconOf(node.ref);
-
-    return { ...node, children: icon ? swap(node.children, icon) : node.children.map(walk) };
-  };
-
-  return nodes.map(walk);
-};
-
-type HeadlessRoles = {
-  readonly roles: Readonly<
-    Record<
-      string,
-      {
-        readonly place: 'host' | 'anywhere';
-        readonly required?: boolean;
-        readonly tag?: string;
-        readonly about?: string;
-      }
-    >
-  >;
-};
-
-/** The errors of the `studio-role` elements under every part of `nodes`; `partOf` gives a ref's kind and tier. */
-export const headlessRoleErrorsOf = (
-  nodes: readonly FreeNode[],
-  partOf: (ref: string) => { kind: string; headless?: HeadlessRoles } | undefined,
-): string[] => {
-  const errors: string[] = [];
-  const rolesUnder = (children: readonly FreeNode[], depth: number): { role: string; tag: string; depth: number }[] =>
-    children.flatMap((child) => {
-      if (child.kind === 'part') return [];
-      const own = child.kind === 'element' && child.role ? [{ role: child.role, tag: child.tag, depth }] : [];
-
-      return [...own, ...rolesUnder(childrenOf(child), depth + 1)];
-    });
-  const walk = (list: readonly FreeNode[]) => {
-    for (const node of list) {
-      if (node.kind === 'part') {
-        const part = partOf(node.ref);
-        const found = rolesUnder(node.children, 0);
-        const headless = part?.headless;
-        if (part && !headless && found.length) {
-          errors.push(
-            `Teil "${node.ref}": studio-role "${found[0]?.role}" gibt es nur in einem Teil mit "tier": "headless"`,
-          );
-        }
-        if (part && headless) {
-          const names = Object.keys(headless.roles);
-          const notes = Object.entries(headless.roles)
-            .filter(([, row]) => row.about)
-            .map(
-              ([name, row]) =>
-                `${name}: ${row.about} (${[row.tag, row.place === 'host' ? 'direkt im Teil' : 'irgendwo im Teil', row.required ? 'genau einmal' : ''].filter(Boolean).join(', ')})`,
-            );
-          const list = `Rollen von ${part.kind}: ${names.join(', ')}${notes.length ? ` (${notes.join('; ')})` : ''}`;
-          for (const { role, depth } of found) {
-            const row = headless.roles[role];
-            if (!row) errors.push(`Teil "${node.ref}": studio-role "${role}" gibt es nicht; ${list}`);
-            else if (row.place === 'host' && depth > 0) {
-              errors.push(`Teil "${node.ref}": studio-role "${role}" steht direkt im <studio-part>; ${list}`);
-            }
-          }
-          for (const [name, row] of Object.entries(headless.roles)) {
-            const count = found.filter(({ role }) => role === name).length;
-            if (row.required && count !== 1) {
-              errors.push(
-                `Teil "${node.ref}": studio-role "${name}" steht genau einmal im Teil, nicht ${count}; ${list}`,
-              );
-            }
-          }
-        }
-      }
-      walk(childrenOf(node));
-    }
-  };
-  walk(nodes);
-
-  return errors;
-};
 
 const DROPPED_TAGS = new Set([
   'script',
@@ -789,7 +427,7 @@ const pageNodeOf = (node: Node, errors: string[]): FreeNode[] => {
   ];
 };
 
-/** The tree the canvas renders a free page's parsed `<body>` as: each element as itself, `studio-*` elements as in a free section, scripts, styles, frames and event-handler attributes dropped. A `studio-*` element Studio cannot show is skipped (its children stay) and its error goes to `onError`. */
+/** The tree the canvas renders a free page's parsed `<body>` as: each element as itself, `studio-*` elements as their Studio nodes, scripts, styles, frames and event-handler attributes dropped. A `studio-*` element Studio cannot show is skipped (its children stay) and its error goes to `onError`. */
 export const freePageNodesOf = (body: Element, onError?: (message: string) => void): FreeNode[] => {
   const errors: string[] = [];
   const nodes = [...body.childNodes].flatMap((child) => pageNodeOf(child, errors));
