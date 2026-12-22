@@ -29,7 +29,12 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-/** The fixture draws its card rows with the carousel itself; a row part takes them as fixed cards. */
+const rowTagOf = (card) =>
+  rowKind === 'scrollable'
+    ? `<et-scrollable etScrollableButtons etScrollableSnap etScrollableDrag itemSize="auto" scrollableClass="gap-[var(--track-gap,var(--space-3,1.6rem))] px-(--track-inset) scroll-px-(--track-inset)" class="track">${card.repeat(8)}</et-scrollable>`
+    : `<et-carousel itemSize="auto" class="track"><ng-template [etCarouselSlide]="[0, 1, 2, 3, 4, 5, 6, 7]">${card}</ng-template></et-carousel>`;
+
+/** The fixture draws its card rows with data-bound carousel slides; the test takes them as fixed cards in a row of `rowKind`. */
 const withFixedCardRows = async (product) => {
   for (const id of ROWS) {
     const file = join(product, 'elements', id, `${id}.html`);
@@ -38,21 +43,10 @@ const withFixedCardRows = async (product) => {
     assert.match(html, row, id);
     await writeFile(
       file,
-      html.replace(row, (_, card) => {
-        const fixed = card.replace(/\{\{[^}]*\}\}/gu, 'Titel');
-
-        return `<studio-part ref="cover-row" class="track">${fixed.repeat(8)}</studio-part>`;
-      }),
+      html.replace(row, (_, card) => rowTagOf(card.replace(/\{\{[^}]*\}\}/gu, 'Titel'))),
     );
   }
-};
-
-const withCardRowsAs = async (product, kind) => {
-  const partsFile = join(product, 'parts.json');
-  const parts = JSON.parse(await readFile(partsFile, 'utf8'));
-  parts.parts['cover-row'].kind = kind;
-  await writeFile(partsFile, JSON.stringify(parts, null, 2));
-  if (kind !== 'scrollable') return;
+  if (rowKind !== 'scrollable') return;
   const elements = join(product, 'elements');
   const files = (await readdir(elements, { recursive: true })).filter((name) => name.endsWith('.css'));
   for (const name of files) {
@@ -64,7 +58,7 @@ const withCardRowsAs = async (product, kind) => {
 
 const visibleRowOf = (section) => {
   const heading = section.querySelector('h2').getBoundingClientRect();
-  const host = section.querySelector('[data-part-id="cover-row"]');
+  const host = section.querySelector('.track');
   const clip = host.getBoundingClientRect();
   const items = [...host.querySelectorAll('.item, .still')]
     .map((item) => item.getBoundingClientRect())
@@ -78,7 +72,7 @@ const visibleRowOf = (section) => {
 };
 
 test(
-  'the r2 Tomflix card rows as `scrollable` parts start with a whole card under the heading, no card rest at the left edge',
+  'the r2 Tomflix card rows in an `et-scrollable` start with a whole card under the heading, no card rest at the left edge',
   { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-scrollable-row-'));
@@ -86,7 +80,6 @@ test(
     await cp(r2Case, project, { recursive: true });
     await splitStartPage(join(project, '.ethlete/design/tomflix'));
     await withFixedCardRows(join(project, '.ethlete/design/tomflix'));
-    await withCardRowsAs(join(project, '.ethlete/design/tomflix'), rowKind);
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,

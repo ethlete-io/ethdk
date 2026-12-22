@@ -36,21 +36,15 @@ const ITEMS = [
   ['So, 4. Januar', 'Jugendcup lockt 400 Teams'],
 ];
 
+const SLIDES = `[${ITEMS.map(([date, title]) => `{ date: '${date}', title: '${title}' }`).join(', ')}]`;
+
 const withEdgeRow = async (product) => {
-  const partsFile = join(product, 'parts.json');
-  const parts = JSON.parse(await readFile(partsFile, 'utf8'));
-  parts.parts['karussell-news'] = { name: 'News', kind: 'carousel', appearance: { itemSize: 'auto' } };
-  await writeFile(partsFile, JSON.stringify(parts, null, 2));
   const element = join(product, 'elements/edge-news');
   await mkdir(element, { recursive: true });
   await writeFile(join(element, 'edge-news.json'), JSON.stringify({ name: 'News', page: 'start', tag: 'div' }));
   await writeFile(
     join(element, 'edge-news.html'),
-    '<section class="edge"><h2 class="edge-title">News</h2><studio-part ref="karussell-news" class="edge-row">' +
-      ITEMS.map(([date, title]) => `<article class="edge-item"><small>${date}</small><h3>${title}</h3></article>`).join(
-        '',
-      ) +
-      '</studio-part></section>',
+    `<section class="edge"><h2 class="edge-title">News</h2><et-carousel itemSize="auto" class="edge-row"><ng-template [etCarouselSlide]="${SLIDES}" let-news><article class="edge-item"><small>{{ news.date }}</small><h3>{{ news.title }}</h3></article></ng-template></et-carousel></section>`,
   );
   await writeFile(
     join(element, 'edge-news.css'),
@@ -116,7 +110,7 @@ test(
 
     for (const device of ['desktop', 'phone']) {
       const section = root.locator(`[data-frame-box="page:${device}"] [data-section="edge-news"]`);
-      const carousel = section.locator('et-carousel[data-part-id="karussell-news"]');
+      const carousel = section.locator('et-carousel.edge-row');
       await carousel.waitFor({ timeout: 30_000 });
       await section.locator('.edge-item').first().waitFor({ timeout: 30_000 });
       await page.waitForTimeout(500);
