@@ -116,12 +116,37 @@ const textRectsOf = (node: Text) => {
   return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
 };
 
+const isVisuallyHidden = (element: Element, site: Element) => {
+  for (let at: Element | null = element; at && at !== site; at = at.parentElement) {
+    const style = getComputedStyle(at);
+    const outOfFlow = style.position === 'absolute' || style.position === 'fixed';
+    if (outOfFlow && (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clipPath === 'inset(50%)')) return true;
+    const { width, height } = at.getBoundingClientRect();
+    if (width <= 1 && height <= 1 && clips(style.overflowX) && clips(style.overflowY)) return true;
+  }
+
+  return false;
+};
+
+/** How far a text rect reaches above and below its line, or its em box where that is taller: the font's own room around the glyphs, where a clipping box hides nothing. */
+const fontRoomOf = (rect: DOMRect, style: CSSStyleDeclaration) => {
+  const line = Math.max(parseFloat(style.lineHeight), parseFloat(style.fontSize));
+
+  return Number.isNaN(line) ? 0 : Math.max(0, rect.height - line) / 2;
+};
+
 const textNodesOf = (root: Element) => {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
-    if (node.textContent?.trim() && parent && !parent.closest('[data-placeholder-label]') && isShown(parent, root)) {
+    if (
+      node.textContent?.trim() &&
+      parent &&
+      !parent.closest('[data-placeholder-label]') &&
+      isShown(parent, root) &&
+      !isVisuallyHidden(parent, root)
+    ) {
       nodes.push(node as Text);
     }
   }
@@ -294,11 +319,16 @@ const findingsOfFrame = (
     const rects = textRectsOf(node);
     if (!rects.length) continue;
     const owner = node.parentElement as Element;
+    const ownerStyle = getComputedStyle(owner);
     for (let at: Element | null = owner; at && at !== site; at = at.parentElement) {
       const style = getComputedStyle(at);
       const box = at.getBoundingClientRect();
       const beyondX = rects.some((rect) => rect.right > box.right + SLACK || rect.left < box.left - SLACK);
-      const beyondY = rects.some((rect) => rect.bottom > box.bottom + SLACK || rect.top < box.top - SLACK);
+      const beyondY = rects.some((rect) => {
+        const room = fontRoomOf(rect, ownerStyle) + SLACK;
+
+        return rect.bottom > box.bottom + room || rect.top < box.top - room;
+      });
       if ((clips(style.overflowX) && beyondX) || (clips(style.overflowY) && beyondY)) {
         add(
           {
@@ -412,6 +442,10 @@ const onlyNameOf = (element: Element) =>
   element.getAttribute('data-name')?.trim() ||
   [element.localName, [...element.classList].find((name) => !STUDIO_CLASS.test(name))].filter(Boolean).join('.');
 
+const isClosedContent = (element: Element, site: Element) =>
+  (!!element.closest('details:not([open])') && !element.closest('summary')) ||
+  (!!element.parentElement && !isShown(element.parentElement, site));
+
 /** Which elements of a free page frame are shown: a `data-only` element that disagrees with the frame's device, the outermost hidden elements no `data-only` covers that are big enough for a Baustein, and the selectors of every shown element. */
 const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null => {
   const placed = siteOf(box);
@@ -434,7 +468,10 @@ const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null
     const only = element.getAttribute('data-only');
     if (only === 'phone' || only === 'desktop') {
       presence.only[only].push(onlyNameOf(element));
-      if (visible !== (only === device)) presence.declared.push(finding('only-mismatch'));
+      const otherOnly = only === 'phone' ? 'desktop' : 'phone';
+      const closed =
+        only === device && !element.closest(`[data-only="${otherOnly}"]`) && isClosedContent(element, site);
+      if (visible !== (only === device) && !closed) presence.declared.push(finding('only-mismatch'));
       continue;
     }
     const parent = element.parentElement;

@@ -49,16 +49,21 @@ const KIND_TEXT = {
 const DEVICE_TEXT = { phone: 'Mobil', desktop: 'Desktop' };
 const OTHER_DEVICE = { phone: 'desktop', desktop: 'phone' };
 
-/** The repair lines for the findings of a rendered variant, in the shape of the markup findings: device, section, element, measured numbers. */
+const causeOf = ({ device, kind, sectionId, element, text, numbers }) =>
+  JSON.stringify([device, kind, sectionId, element, kind === 'not-drawn' ? text : numbers?.shown]);
+
+/** The repair lines for the findings of a rendered variant, in the shape of the markup findings: device, section, element, measured numbers. Findings with the same cause share the line of the first one. */
 export const renderedFindingLinesOf = (findings) =>
-  findings.map((finding) => {
+  [...Map.groupBy(findings, causeOf).values()].map(([finding, ...more]) => {
+    const count = more.length ? ` (${more.length + 1}-mal gleich, hier die erste Stelle)` : '';
+
     if (finding.kind === 'not-drawn') {
       return finding.text
         ? `Die Seite wird nicht gezeichnet, sie zeigt nur diesen Fehler: ${finding.text}`
         : 'Die Seite wird nicht gezeichnet: sie ist auch nach 10 s noch nicht fertig';
     }
 
-    return `${DEVICE_TEXT[finding.device] ?? finding.device}, Abschnitt „${finding.sectionId ?? 'Seite'}“, ${finding.element}: ${KIND_TEXT[finding.kind](finding)}${finding.text ? ` – „${finding.text}“` : ''}`;
+    return `${DEVICE_TEXT[finding.device] ?? finding.device}, Abschnitt „${finding.sectionId ?? 'Seite'}“, ${finding.element}: ${KIND_TEXT[finding.kind](finding)}${finding.text ? ` – „${finding.text}“` : ''}${count}`;
   });
 
 const withTimeout = (promise, ms, what) => {

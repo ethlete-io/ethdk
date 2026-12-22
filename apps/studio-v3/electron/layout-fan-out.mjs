@@ -490,7 +490,7 @@ export function layoutFanOutOf({
 
       const notDrawn = findings.some(({ kind }) => kind === 'not-drawn');
 
-      return { lines: renderedFindingLinesOf(findings), shots, only, notDrawn };
+      return { lines: renderedFindingLinesOf(findings), faults: findings.length, shots, only, notDrawn };
     } catch (error) {
       console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
       worker.renderError = error.message;
@@ -543,8 +543,8 @@ export function layoutFanOutOf({
     // Before `best` and `renderedKey`: either would let a page that is not drawn survive the round.
     if (rendered.notDrawn) return refuse(round, worker, rendered.lines);
     worker.renderedKey = key;
-    if (!worker.best || rendered.lines.length <= worker.best.findings) {
-      worker.best = { files, records, findings: rendered.lines.length };
+    if (!worker.best || rendered.faults <= worker.best.findings) {
+      worker.best = { files, records, findings: rendered.faults };
     }
     if (worker.looks >= MAX_LOOKS || !(rendered.lines.length || rendered.shots.length)) {
       return finishWorker(round, worker, 'settled');
