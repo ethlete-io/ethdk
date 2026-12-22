@@ -63,7 +63,7 @@ test('an alternative that names one size is refused when the page differs on the
   assert.deepEqual(found.get(fileOf('gut')), []);
   const [leak] = found.get(fileOf('leck'));
   assert.equal(leak.round, 'section:oben:1');
-  assert.equal(leak.blocksPick, true);
+  assert.ok(!leak.blocksPick, 'the person can still take it');
   assert.match(leak.text, /pages\/start\/oben-round-1\/leck\..*auch Desktop: Abschnitt „unten“ .*4×1 px ab x 0, y 1/u);
   assert.match(found.get(fileOf('hoch'))[0].text, /Abschnitt „unten“ ist 2 statt 1 px hoch/u);
   assert.ok(calls.every(([, device]) => device === 'desktop'));
@@ -92,4 +92,27 @@ test('an alternative of the start page shown in the frame of another page waits 
   assert.equal(needsStartPage({ folder: FOLDER, state }), true);
   assert.equal((await sizeFindingsOf({ folder: FOLDER, state, renderBitmaps })).size, 0);
   assert.deepEqual(calls, []);
+});
+
+test('a render that fails gets one more try, then the change passes and the log names the reason', async (t) => {
+  const { renderBitmaps } = rendererOf({ [PAGE]: now, [fileOf('leck')]: { ...now, desktop: [50, 90] } });
+  const log = t.mock.method(console, 'error', () => undefined);
+  const failing = (times) => {
+    let left = times;
+
+    return (...args) => (left-- > 0 ? Promise.reject(new Error('kein Bild')) : renderBitmaps(...args));
+  };
+  const foundWith = async (render) =>
+    (
+      await sizeFindingsOf({
+        folder: FOLDER,
+        state: stateOf([{ id: 'leck', only: 'phone' }]),
+        renderBitmaps: render,
+      })
+    ).get(fileOf('leck'));
+
+  assert.equal((await foundWith(failing(1))).length, 1);
+  assert.equal(log.mock.callCount(), 0);
+  assert.deepEqual(await foundWith(failing(2)), []);
+  assert.match(log.mock.calls[0].arguments[0], /leck: the other size is not checked: kein Bild/u);
 });

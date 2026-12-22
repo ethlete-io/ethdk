@@ -53,7 +53,15 @@ const undoneInstructionOf = ({ direct }) =>
   `Studio hat diese Änderung zurückgenommen: die Dateien stehen wieder wie davor${direct ? '' : ', und die Alternativen ihrer Runde sind wieder offen'}. Zeichne jetzt nichts. Lies die Dateien neu, bevor du an der Seite weiterarbeitest.`;
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
-export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {}, onProject = () => undefined }) {
+export function registerStudioIpc({
+  ipcMain,
+  dialog,
+  app,
+  window,
+  layoutFanOut = {},
+  renderBitmaps = null,
+  onProject = () => undefined,
+}) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const run = { project: fixedProject, generation: 0, closed: false, switching: false };
@@ -101,6 +109,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       return marked;
     },
     isWorkedOn: (productId) => isWorkedOn(productId),
+    renderBitmaps,
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const chat = chatSessionsOf({

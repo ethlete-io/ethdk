@@ -571,6 +571,9 @@ A wish with one clear result is a direct change: a section round with a single a
 `"direct": true`, without `recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows
 its `name` as the line in the chat: name what changed („Button entfernt“), not the look. Change only what the wish names,
 from the section as it stands. Reply only when the change adds or removes something on one frame width: say which.
+A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
+or `"only": "desktop"`, and Studio refuses it when the page looks different on the other size. Leave `only` out for a wish
+that names no size.
 Write a round to pick from when the wish leaves a real choice, or the person asks for alternatives or for something else in its place.
 
 A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change an older round, unless

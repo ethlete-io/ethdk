@@ -602,7 +602,17 @@ const sectionBoxesOf = (box: HTMLElement): RenderedSection[] => {
   return freeSectionsOf(box).sections.flatMap(({ id }) => {
     const rect = box.querySelector(`[data-section="${id}"]`)?.getBoundingClientRect();
 
-    return rect ? [{ id, x: rect.x - left, y: rect.y - top, width: rect.width, height: rect.height }] : [];
+    return rect
+      ? [
+          {
+            id,
+            x: rect.x - left - box.clientLeft,
+            y: rect.y - top - box.clientTop,
+            width: rect.width,
+            height: rect.height,
+          },
+        ]
+      : [];
   });
 };
 

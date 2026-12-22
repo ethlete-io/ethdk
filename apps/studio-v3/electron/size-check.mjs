@@ -17,6 +17,9 @@ const shotOf = async ({ state, component, device, renderBitmaps }) => {
   return { ...shots[0], data: shots[0].bitmap, sections: shots[0].sections ?? [] };
 };
 
+/** A render that fails gets one more try; the second failure reaches the caller. */
+const twice = (render) => render().catch(render);
+
 const placeOf = (diff, before, after) => {
   if (diff.size) {
     const height = ({ sections }, id) => Math.round(sections.find((section) => section.id === id)?.height ?? 0);
@@ -50,7 +53,10 @@ export const sizeFindingsOf = async ({ folder, state, renderBitmaps }) => {
   const pageNow = new Map();
   const shownNow = (device) => {
     if (!pageNow.has(device)) {
-      pageNow.set(device, shotOf({ state, component: state.page.component, device, renderBitmaps }));
+      pageNow.set(
+        device,
+        twice(() => shotOf({ state, component: state.page.component, device, renderBitmaps })),
+      );
     }
 
     return pageNow.get(device);
@@ -64,14 +70,13 @@ export const sizeFindingsOf = async ({ folder, state, renderBitmaps }) => {
       const device = OTHER_SIZE[only];
       try {
         const before = await shownNow(device);
-        const after = await shotOf({ state, component, device, renderBitmaps });
+        const after = await twice(() => shotOf({ state, component, device, renderBitmaps }));
         const diff = frameDiffOf(before, after);
         if (!diff) continue;
         const file = join(dirname(relative(folder, component.file)), id);
         found.set(component.file, [
           {
             ...(round.direct ? { direct: true } : {}),
-            blocksPick: true,
             rule: 'other-size',
             reason: `sie ändert auch ${SIZE_TEXT[device]}`,
             key: `round:${file}:other-size`,
