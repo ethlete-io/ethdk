@@ -12,7 +12,6 @@ import { chromium } from 'playwright';
 import { adoptOption } from './adopt.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
-import { slugOf } from './seed-images.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
 const splitPage = fileURLToPath(new URL('./fixtures/row-images-split', import.meta.url));
@@ -43,6 +42,15 @@ const NEW_TITLES = {
     { titel: 'Der letzte Zug nach Görlitz', art: 'Film', jahr: '2019' },
   ],
 };
+
+const slugOf = (title) =>
+  title
+    .toLowerCase()
+    .replaceAll('ø', 'o')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
 
 const chunkOf = (type, data) => {
   const length = Buffer.alloc(4);
