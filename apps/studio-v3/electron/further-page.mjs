@@ -132,12 +132,42 @@ const withoutNames = (html, gone) => {
   return { html: cut(html, spans), reads };
 };
 
-const PSEUDO = /::?[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?/gu;
+const SELECTOR_TOKEN = /\\[\da-f]{1,6}\s?|\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|::?[\w-]+|\s*[>+~]\s*|\s+|./gisu;
+const CLOSED_ELEMENT = /<([a-z][\w.]*-[\w.-]*)((?:"[^"]*"|'[^']*'|[^<>"'])*?)\s*\/>/giu;
 const ROOT = /^(?::root|:host|html|body)\b/u;
+
+/** `selector` without its pseudo parts, with `*` where that or the selector itself leaves a compound empty. */
+const matchableOf = (selector) => {
+  const parts = [''];
+  let depth = 0;
+  let isPseudo = false;
+  for (const [token] of selector.trim().matchAll(SELECTOR_TOKEN)) {
+    if (!depth && /^[\s>+~]/u.test(token)) {
+      parts.push(token, '');
+      isPseudo = false;
+      continue;
+    }
+    if (!depth) isPseudo = token.startsWith(':') || (isPseudo && token === '(');
+    if (!isPseudo) parts[parts.length - 1] += token;
+    if (token === '(' || token === '[') depth++;
+    if (token === ')' || token === ']') depth--;
+  }
+
+  return parts.map((part) => part || '*').join('');
+};
+
+/** The body of `html` as it renders: a closed component element holds nothing, a container is no element. */
+const renderedOf = (html) => {
+  const { document } = new JSDOM(html.replace(CLOSED_ELEMENT, '<$1$2></$1>')).window;
+  for (let box; (box = document.body.querySelector('ng-container, ng-template'));)
+    box.replaceWith(...(box.content ?? box).childNodes);
+
+  return document;
+};
 
 /** The rules of `css` that an element of `html` can match, at-rules included; a bound class counts as set. */
 const cssOn = (css, html) => {
-  const { document } = new JSDOM(html).window;
+  const document = renderedOf(html);
   for (const element of document.body.querySelectorAll('*'))
     for (const name of element.getAttributeNames())
       if (name.startsWith('[class.')) element.classList.add(name.slice(7, -1));
@@ -147,13 +177,14 @@ const cssOn = (css, html) => {
     if (ROOT.test(selector.trim()) && !/[\s>]/u.test(selector.trim())) return true;
     if (bindsClass && selector.includes('.')) return true;
     try {
-      return document.querySelector(selector.replace(PSEUDO, '').replace(/(^|[\s>+~])(?=[\s>+~]|$)/gu, '$1*')) !== null;
+      return document.querySelector(matchableOf(selector)) !== null;
     } catch {
       return true;
     }
   };
+  const isNested = (node) => node.type !== 'root' && (node.type === 'rule' || isNested(node.parent));
   root.walkRules((rule) => {
-    if (/keyframes$/iu.test(rule.parent.name ?? '') || rule.parent.type === 'rule') return;
+    if (/keyframes$/iu.test(rule.parent.name ?? '') || isNested(rule.parent)) return;
     const kept = rule.selectors.filter(canMatch);
     if (!kept.length) rule.remove();
     else if (kept.length < rule.selectors.length) rule.selectors = kept;
@@ -201,9 +232,11 @@ export function furtherPageFilesOf({ start, content, without = [], bausteine = [
   const missing = missingMembersOf(start.source, (name) => goneRefs.includes(name) || goneClasses.includes(name));
   const frame = withoutNames(skeleton, new Set([...goneRefs, ...missing]));
 
+  const html = frame.html.replace(MARK, () => content.html.trim());
+
   return {
-    html: frame.html.replace(MARK, () => content.html.trim()),
-    css: [cssOn(start.css, frame.html), content.css.trim()].filter(Boolean).join('\n'),
+    html,
+    css: [cssOn(start.css, html), content.css.trim()].filter(Boolean).join('\n'),
     source: furtherClassOf({ frame: start.source, content: content.source, needed: frame.reads, missing }),
   };
 }

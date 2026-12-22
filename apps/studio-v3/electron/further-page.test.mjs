@@ -72,3 +72,67 @@ test('the content brings its own class; a name the frame already has is refused'
   );
   assert.throws(() => furtherPageFilesOf({ start: SHOP, content: content('offen = 3;') }), /"offen" gibt es schon/u);
 });
+
+const keptOn = (body, css) =>
+  furtherPageFilesOf({
+    start: {
+      html: '<header data-section="top"></header>\n<main><section data-section="old"></section></main>',
+      css,
+      source: 'export class Seite {}',
+    },
+    content: { html: body, css: '', source: null },
+  }).css;
+
+const BODY = `<section class="a" data-section="one" data-rule="a > b + c"><h2>Titel</h2><p>Text</p></section>
+<section data-section="two"></section>`;
+
+test('a rule of the start page stays for every way a combinator is written', () => {
+  for (const selector of [
+    'main > section',
+    'main>section',
+    'main >section',
+    'header + *',
+    'header+*',
+    'header + main',
+    'header ~ main',
+    'header~main',
+    'main section h2',
+    'main > section > h2 + p',
+    'h2~p',
+    'main > :not(.b)',
+    'header + *::after',
+    'main > ::before',
+    ':is(main > section) > h2',
+    'main:has(> section)',
+    'main:has(>section) h2',
+    'main:not(:has(> aside)) > section',
+    '[data-rule="a > b + c"] > h2',
+    "[data-rule='a > b + c']>h2",
+    '[data-rule~=">"] > p',
+    'main >\n  section',
+  ]) {
+    const css = `${selector} { gap: 0; }`;
+    assert.equal(keptOn(BODY, css), css);
+  }
+});
+
+test('a rule with a combinator that matches nothing on the further page is left out', () => {
+  for (const selector of ['main > h2', 'section + header', 'h2 ~ section', 'p+h2', '[data-rule="x > y"] > h2']) {
+    assert.equal(keptOn(BODY, `${selector} { gap: 0; }`), '', selector);
+  }
+});
+
+test('a selector list, a media rule and a nested rule keep what can match', () => {
+  assert.equal(keptOn(BODY, 'main > h2, header + main { gap: 0; }'), 'header + main { gap: 0; }');
+  const media = '@media (max-width: 600px) { main > section { gap: 0; } }';
+  assert.equal(keptOn(BODY, media), media);
+  const nested = 'main > section { & + section { gap: 0; } @media print { & > h2 { gap: 0; } } }';
+  assert.equal(keptOn(BODY, nested), nested);
+});
+
+test('a component element written as closed, or a container that renders no element, does not hide a rule', () => {
+  const css = 'main > section { gap: 0; }';
+  assert.equal(keptOn('<app-mark [name]="a > b" /><section data-section="one"></section>', css), css);
+  assert.equal(keptOn('<ng-container><section data-section="one"></section></ng-container>', css), css);
+  assert.equal(keptOn('<ng-template><section data-section="one"></section></ng-template>', css), css);
+});
