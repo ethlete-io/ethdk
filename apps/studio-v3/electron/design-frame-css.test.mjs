@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
+import sharp from 'sharp';
 import { compile } from 'tailwindcss';
 import { designTailwindCssOf } from '../design-tailwind.mts';
 import { SCROLLABLE_PART } from '../src/app/sdk-parts/scrollable.ts';
 import { sizedLogoOf } from '../src/canvas/logo-url.ts';
-import { expandStudioMedia } from './studio-media-markup.mjs';
 
 const { scrollableClass } = SCROLLABLE_PART.attrs;
 
@@ -51,16 +51,57 @@ test('a scrollable on a plain page has a gap from the product spacing, its page 
   );
 });
 
-test('a picture fills its box at its ratio, a class of the page or a utility sets another width', async (t) => {
-  const picture = (id, classes = '') =>
-    `<div style="width: 320px"><img id="${id}" class="${classes}" data-free-el data-image-state="real" alt="" style="--studio-media-ratio: 16 / 9; --studio-media-fit: cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='900'/%3E" /></div>`;
-  const page = await pageOf(t, picture('plain') + picture('own', 'mini'), '.mini { width: 160px; }');
-  const sizeOf = (id) => page.locator(`#${id}`).evaluate((image) => [image.offsetWidth, image.offsetHeight]);
+const SOURCE =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='900'%3E%3Crect width='1000' height='900'/%3E%3C/svg%3E";
 
-  assert.deepEqual(await sizeOf('plain'), [320, 180]);
-  assert.deepEqual(await sizeOf('own'), [160, 90]);
-  await page.locator('#plain').evaluate((image) => image.classList.add('w-20'));
-  assert.deepEqual(await sizeOf('plain'), [80, 45]);
+/** The DOM `<studio-media>` renders for an image. */
+const mediaHostOf = ({ id = '', classes = '', aspect = '16 / 9', fit = 'cover' }) =>
+  `<studio-media id="${id}" class="${classes}" data-free-el style="--studio-media-ratio: ${aspect}; --studio-media-fit: ${fit}"><img data-image-state="real" alt="" src="${SOURCE}" /></studio-media>`;
+
+test('a picture fills its box at its ratio, a class of the page or a utility sets another width', async (t) => {
+  const picture = (id, classes) => `<div style="width: 320px">${mediaHostOf({ id, classes })}</div>`;
+  const page = await pageOf(t, picture('plain') + picture('own', 'mini'), '.mini { width: 160px; }');
+  const sizeOf = (id) =>
+    page
+      .locator(`#${id}`)
+      .evaluate((host) => [host, host.firstElementChild].map((part) => [part.offsetWidth, part.offsetHeight]));
+  const both = (size) => [size, size];
+
+  assert.deepEqual(await sizeOf('plain'), both([320, 180]));
+  assert.deepEqual(await sizeOf('own'), both([160, 90]));
+  await page.locator('#plain').evaluate((host) => host.classList.add('w-20'));
+  assert.deepEqual(await sizeOf('plain'), both([80, 45]));
+});
+
+test('a bordered picture in a grid or a row takes no more room than its column', async (t) => {
+  const framed = mediaHostOf({ id: 'framed', classes: 'framed' });
+  const page = await pageOf(
+    t,
+    `<div style="display: grid; width: 320px">${framed}<div style="width: 100%"></div></div>` +
+      `<div style="display: flex; width: 320px">${mediaHostOf({ id: 'shared' })}<div style="flex: none; width: 100px"></div></div>`,
+    '.framed { border: 6px solid; }',
+  );
+  const widthOf = (id) => page.locator(`#${id}`).evaluate((host) => host.offsetWidth);
+
+  assert.equal(await widthOf('framed'), 332);
+  assert.equal(await widthOf('shared'), 220);
+});
+
+test('a rounded picture with its own border fills the frame into its corners', async (t) => {
+  const page = await pageOf(
+    t,
+    `<div style="width: 320px">${mediaHostOf({ id: 'framed', classes: 'framed' })}</div>`,
+    '.framed { border: 6px solid rgb(255 0 0); border-radius: 32px; }',
+  );
+  const { x, y } = await page.locator('#framed').boundingBox();
+  const colourAt = async (offset) => {
+    const shot = await page.screenshot({ clip: { x: x + offset, y: y + offset, width: 1, height: 1 } });
+
+    return [...(await sharp(shot).removeAlpha().raw().toBuffer())];
+  };
+
+  assert.deepEqual(await colourAt(15), [0, 0, 0], 'no gap between the border and the picture');
+  assert.deepEqual(await colourAt(12), [255, 0, 0], 'the picture is rounded inside the border');
 });
 
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 50"><rect width="250" height="50"/></svg>';
@@ -146,22 +187,18 @@ test('an icon takes a size class of its tag', async (t) => {
 });
 
 test('a class on a picture or video wins over the fit and ratio Studio gives it', async (t) => {
-  const mediaOf = (kind, classes, rest = '') => {
-    const what = kind === 'image' ? 'asset="a" purpose="Titel"' : '';
-    const { html } = expandStudioMedia(
-      `<studio-media kind="${kind}" ${what} aspect="4:3" label="x" ${rest} class="${classes}"></studio-media>`,
-      'a.html',
-    );
+  const mediaOf = (kind, classes, fit) => {
+    const host = mediaHostOf({ classes, aspect: '4 / 3', fit });
 
-    return html
-      .slice(html.search(/<(?:img|studio-media)/u), html.lastIndexOf('}'))
-      .replace('[attr.data-image-state]="studioImage.state"', 'data-image-state="real"');
+    return kind === 'image'
+      ? host
+      : host.replace(/<img[^>]*>/u, '').replace('<studio-media', '<studio-media data-media="video"');
   };
   const page = await taggedPageOf(
     t,
     [
       mediaOf('image', 'w-[160px]'),
-      mediaOf('image', 'w-[160px]', 'fit="contain"'),
+      mediaOf('image', 'w-[160px]', 'contain'),
       mediaOf('image', 'aspect-[16/9] w-[160px] object-contain'),
       mediaOf('image', 'h-[64px] w-[192px] [&_img]:h-full! [&_img]:object-contain! [&>img]:object-left'),
       mediaOf('video', 'w-[160px]'),
@@ -170,7 +207,7 @@ test('a class on a picture or video wins over the fit and ratio Studio gives it'
       .map((html) => `<div>${html}</div>`)
       .join(''),
   );
-  const drawn = await page.locator('img, studio-media').evaluateAll((all) =>
+  const drawn = await page.locator('studio-media[data-media], img').evaluateAll((all) =>
     all.map((media) => {
       const { objectFit, objectPosition } = getComputedStyle(media);
 

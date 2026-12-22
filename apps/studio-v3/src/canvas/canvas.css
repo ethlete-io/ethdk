@@ -224,6 +224,8 @@ div:where([data-free-body]) {
   [data-design-host] studio-media {
     display: block;
     width: 100%;
+    min-width: 0;
+    overflow: clip;
     aspect-ratio: var(--studio-media-ratio);
     object-fit: var(--studio-media-fit);
   }
@@ -234,7 +236,6 @@ div:where([data-free-body]) {
     height: 100%;
     object-fit: inherit;
     object-position: inherit;
-    border-radius: inherit;
   }
 
   [data-design-host] studio-media[data-media] {
