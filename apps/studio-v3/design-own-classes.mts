@@ -5,6 +5,12 @@ import { parse, type AtRule, type Root } from 'postcss';
 /** Lists, on an element of a design template, the classes that the template's own stylesheet declares. */
 export const OWN_CLASSES_ATTRIBUTE = 'data-own-classes';
 
+/** The attribute on the outermost elements of a further page's content that the start page's css does not reach. */
+export const CONTENT_MARK = 'data-page-content';
+
+const FRAME_ONLY = `:not(:where([${CONTENT_MARK}]`;
+const CONTENT_ONLY = `:where([${CONTENT_MARK}]`;
+
 const CLASS_NAME = /\.((?:\\[\da-f]{1,6}\s?|\\[^\da-f]|[\w-]|[^\p{ASCII}])+)/giu;
 const LEADING_CLASS = new RegExp(`^${CLASS_NAME.source}`, 'iu');
 const STRINGS_AND_ATTRIBUTES = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[^\]]*\]/gu;
@@ -16,8 +22,8 @@ const unescaped = (name: string) =>
     hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : (char ?? ''),
   );
 
-/** The class names the selectors of a stylesheet declare. A name only inside `:not()` is a reference, not a declaration. */
-export const declaredClassesOf = (css: string) => {
+/** The class names the selectors of a stylesheet declare, of those `isCounted` takes. A name only inside `:not()` is a reference, not a declaration. */
+export const declaredClassesOf = (css: string, isCounted: (selector: string) => boolean = () => true) => {
   const names = new Set<string>();
   let root: Root;
   try {
@@ -26,7 +32,9 @@ export const declaredClassesOf = (css: string) => {
     return names;
   }
   root.walkRules((rule) => {
-    const selector = rule.selector
+    const selector = rule.selectors
+      .filter(isCounted)
+      .join(',')
       .replace(/\\./gu, (escape) => (/["'[\]()]/u.test(escape) ? `\\${escape.charCodeAt(1).toString(16)} ` : escape))
       .replace(STRINGS_AND_ATTRIBUTES, '')
       .replace(NEGATION, '');
@@ -45,18 +53,27 @@ const stylesheetOf = (template: string) =>
     ? template.replace(NEW_SECTION_PAGE, '/page.css')
     : template.replace(/\.html$/u, '.css');
 
-const ownClassesOf = (template: string) => {
+type OwnClasses = { frame: ReadonlySet<string>; content: ReadonlySet<string> };
+
+const ownClassesOf = (template: string): OwnClasses => {
   try {
-    return declaredClassesOf(readFileSync(stylesheetOf(template), 'utf8'));
+    const css = readFileSync(stylesheetOf(template), 'utf8');
+
+    return {
+      frame: declaredClassesOf(css, (selector) => !selector.replaceAll(FRAME_ONLY, '').includes(CONTENT_ONLY)),
+      content: declaredClassesOf(css, (selector) => !selector.includes(FRAME_ONLY)),
+    };
   } catch {
-    return new Set<string>();
+    return { frame: new Set(), content: new Set() };
   }
 };
 
-/** The classes the stylesheet next to a design template declares, remembered for `staleTemplateOf`. */
+const textOf = ({ frame, content }: OwnClasses) => [frame, content].map((own) => [...own].sort().join(' ')).join('|');
+
+/** The classes the stylesheet next to a design template declares for its elements inside marked content and for all others, remembered for `staleTemplateOf`. */
 export const templateOwnClassesOf = (template: string) => {
   const own = ownClassesOf(template);
-  ownClassesByTemplate.set(template, [...own].sort().join(' '));
+  ownClassesByTemplate.set(template, textOf(own));
 
   return own;
 };
@@ -67,7 +84,7 @@ export const staleTemplateOf = (file: string) => {
   const template = file.replace(/\.css$/u, '.html');
   const marked = ownClassesByTemplate.get(template);
 
-  return marked === undefined || marked === [...ownClassesOf(template)].sort().join(' ') ? null : template;
+  return marked === undefined || marked === textOf(ownClassesOf(template)) ? null : template;
 };
 
 /** The own classes an element can carry: those in its static `class` and `[class.x]`, all of them when a binding computes its classes. */

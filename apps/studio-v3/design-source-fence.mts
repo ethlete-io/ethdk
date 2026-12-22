@@ -13,7 +13,12 @@ import ts from 'typescript';
 import { isSdkHost } from './electron/sdk-hosts.mjs';
 import { expandStudioMedia } from './electron/studio-media-markup.mjs';
 import { expandStudioParts, partKindsOf } from './electron/studio-part-markup.mjs';
-import { elementOwnClassesOf, OWN_CLASSES_ATTRIBUTE, templateOwnClassesOf } from './design-own-classes.mts';
+import {
+  CONTENT_MARK,
+  elementOwnClassesOf,
+  OWN_CLASSES_ATTRIBUTE,
+  templateOwnClassesOf,
+} from './design-own-classes.mts';
 import { DESIGN_MODULE } from './src/canvas/design-provided.ts';
 import { freeAssetPathOf, withFrameLengthsOf } from './src/app/free-page.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
@@ -917,17 +922,20 @@ export function designTemplateMarkupOf(content: string, file: string, product: s
   }
 
   const own = templateOwnClassesOf(file);
+  let isInContent = false;
   const edits: TemplateEdit[] = [];
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
       override visitElement(element: TmplAstElement) {
+        const wasInContent = isInContent;
+        isInContent ||= element.attributes.some(({ name }) => name === CONTENT_MARK);
         for (const attribute of element.attributes) {
           const edit = attributeEditOf(attribute, product, content);
           if (edit) edits.push(edit);
         }
         const start = element.startSourceSpan.start.offset;
         const tag = OPEN_TAG.exec(content.slice(start));
-        const names = elementOwnClassesOf(element, own);
+        const names = elementOwnClassesOf(element, isInContent ? own.content : own.frame);
         const text = [
           isFreePageFile(file) && !isSdkHost(element) ? ' data-free-el' : '',
           names.length
@@ -936,6 +944,7 @@ export function designTemplateMarkupOf(content: string, file: string, product: s
         ].join('');
         if (tag && text) edits.push({ from: start + tag[0].length, to: start + tag[0].length, text });
         super.visitElement(element);
+        isInContent = wasInContent;
       }
     })(),
     nodes,

@@ -1,15 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
-import { declaredClassesOf } from '../design-own-classes.mts';
+import { CONTENT_MARK, declaredClassesOf } from '../design-own-classes.mts';
 import { ownFilesOf, START_PAGE_ID } from './page.mjs';
 import { renderedOf } from './rendered-markup.mjs';
 import { compoundsOf, ROOT_SUBJECT, splitCssOf } from './split-css.mjs';
 
 const CLASS_BINDINGS = ['[class]', '[classname]', '[ngclass]'];
 
-/** The attribute on the outermost elements of a further page's content that the start page's css does not reach. */
-export const CONTENT_MARK = 'data-page-content';
+export { CONTENT_MARK };
 
 const IN_CONTENT = `:where([${CONTENT_MARK}], [${CONTENT_MARK}] *)`;
 const PSEUDO_ELEMENT = /::|:(?:before|after|first-line|first-letter)(?![\w-])/iu;
