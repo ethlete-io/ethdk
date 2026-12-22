@@ -1,5 +1,48 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasFrame, CanvasLayout, SectionReach } from './canvas-layout.ts';
+import { measuredHeightsOf } from './canvas-layout.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { CanvasMeasure } from './canvas-messages.ts';
+
+export type PageHeights = { scope: string; heights: Readonly<Record<string, number>> };
+
+export type PageMeasure = PageHeights &
+  Pick<CanvasMeasure, 'sectionTops' | 'pinned'> & {
+    reach: NonNullable<CanvasMeasure['reach']>;
+  };
+
+const NO_HEIGHTS = {};
+
+export const pageHeightsWith = (current: PageHeights, next: PageHeights): PageHeights => ({
+  scope: next.scope,
+  heights: measuredHeightsOf(heightsOfPage(current, next.scope), next.heights),
+});
+
+export const heightsOfPage = (measured: PageHeights, scope: string) =>
+  measured.scope === scope ? measured.heights : NO_HEIGHTS;
+
+export const unmeasuredPage = (scope: string): PageMeasure => ({
+  scope,
+  heights: {},
+  sectionTops: {},
+  reach: {},
+  pinned: {},
+});
+
+export const pageMeasureWith = (
+  current: PageMeasure,
+  { scope, measure }: { scope: string; measure: Pick<CanvasMeasure, 'heights' | 'sectionTops' | 'reach' | 'pinned'> },
+): PageMeasure => {
+  const { heights, reach } = current.scope === scope ? current : unmeasuredPage(scope);
+
+  return {
+    scope,
+    heights: measuredHeightsOf(heights, measure.heights ?? {}),
+    sectionTops: measure.sectionTops,
+    reach: measure.reach ?? reach,
+    pinned: measure.pinned,
+  };
+};
 
 /** A section the view is to show. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round. */
 export type RevealRequest = { section: string; onlyIfHidden?: boolean; roundOnly?: boolean };
@@ -22,10 +65,12 @@ export const revealPlanOf = (
   {
     section,
     roundOnly = false,
+    heights,
     sectionTops,
     reach,
     scrolls,
   }: RevealRequest & {
+    heights: Readonly<Record<string, number>>;
     sectionTops: Readonly<Record<string, Readonly<Record<string, number>>>>;
     reach: Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
     scrolls: (frame: CanvasFrame) => boolean;
@@ -37,11 +82,15 @@ export const revealPlanOf = (
   const pages = layout.frames.filter((frame) => !frame.variant && !frame.inWork);
   const measured = pages.every(
     (frame) =>
-      Object.keys(sectionTops[frame.id] ?? {}).length > 0 && (!scrolls(frame) || reach[frame.id] !== undefined),
+      heights[frame.id] !== undefined &&
+      Object.keys(sectionTops[frame.id] ?? {}).length > 0 &&
+      (!scrolls(frame) || reach[frame.id] !== undefined),
   );
   if (!pages.length || !measured) return null;
   if (round.length) {
-    return round.every((frame) => frame.inWork || sectionTops[frame.id] !== undefined)
+    return round.every(
+      (frame) => frame.inWork || (heights[frame.id] !== undefined && sectionTops[frame.id] !== undefined),
+    )
       ? { kind: 'round' as const, frames: round }
       : null;
   }

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { BOTH, CLUB, copyOf, openProduct, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
@@ -110,6 +112,113 @@ for (const { name, files, round } of CASES) {
     await atTop(desktopSection, 'b: the section of the shown page is at the top');
     await app.shot(`reveal-${name}-b`);
 
+    assert.deepEqual(app.errors, []);
+  });
+}
+
+for (const { name, files, round } of CASES) {
+  const pageName = JSON.parse(files['pages/team/page.json']).name;
+  const section = files['pages/team/content.html'].match(/data-section="ziel" data-name="([^"]+)"/u)[1];
+
+  test(`the canvas takes no measure of the page shown before (${name})`, { timeout: 420_000 }, async (t) => {
+    const app = await openProduct(t, files);
+    const { page } = app;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const measured = () =>
+      page.evaluate(() => {
+        const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+
+        return {
+          page: canvas.fitKey().includes(':team:') ? 'team' : 'start',
+          sections: Object.keys(canvas.sectionTops()['page:desktop'] ?? {}),
+          height: canvas.layout().frames.find(({ id }) => id === 'page:desktop')?.h,
+        };
+      });
+    const pageOf = (id) => async () => {
+      const now = await measured();
+
+      return now.page === id && now.sections.includes(id === 'team' ? 'ziel' : round) ? now : null;
+    };
+    const watchPins = () =>
+      page.evaluate(() => {
+        window.pinWatch?.disconnect();
+        window.pinsSeen = [];
+        const element = document.querySelector('et-canvas');
+        const canvas = window.ng.getComponent(element);
+        const see = () => {
+          const pins = canvas.pinsOnScreen().map(({ y }) => Math.round(y));
+          const seen = `${canvas.fitKey().includes(':team:') ? 'team' : 'start'} ${pins.join()}`.trim();
+          if (window.pinsSeen.at(-1) !== seen) window.pinsSeen.push(seen);
+        };
+        window.pinWatch = new MutationObserver(see);
+        window.pinWatch.observe(element, { subtree: true, childList: true, attributes: true });
+        see();
+      });
+    const pinsSeen = () => page.evaluate(() => window.pinsSeen);
+
+    const openTeam = async () => {
+      await page.getByRole('button', { name: 'Daten' }).first().click();
+      await page
+        .getByRole('button', { name: `${pageName} · ${section}` })
+        .first()
+        .click();
+    };
+
+    await app.pick(rowOf(round));
+    const start = await waitFor(pageOf('start'), 'the start page is measured');
+
+    await page.evaluate(() => {
+      const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+      window.measures = [];
+      canvas.heights.subscribe(() => {
+        if (!canvas.fitKey().includes(':team:')) return;
+        const height = canvas.layout().frames.find(({ id }) => id === 'page:desktop')?.h;
+        window.measures.push({ height, sections: Object.keys(canvas.sectionTops()['page:desktop'] ?? {}) });
+      });
+    });
+    await openTeam();
+    const team = await waitFor(pageOf('team'), 'the other page is measured');
+    const measures = await page.evaluate(() => window.measures);
+    assert.ok(measures.length > 0, 'the switch is recorded');
+    assert.deepEqual(
+      measures.filter(({ height, sections }) => height === start.height || sections.includes(round)),
+      [],
+      'no height and no section of the page before',
+    );
+    assert.ok(team.height > 2500, `the layout has the height of the other page (${team.height})`);
+
+    await page.waitForTimeout(1500);
+    const spot = await app.canvas().locator('[data-frame-box="page:desktop"] [data-section="ziel"]').boundingBox();
+    await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+    await page.mouse.click(spot.x + spot.width / 2, spot.y + 40);
+    await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Am Abschnitt');
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.locator('[data-pin][title="Am Abschnitt"]').waitFor({ timeout: 10_000 });
+    await watchPins();
+    const [placed] = await pinsSeen();
+    assert.match(placed, /^team \d+$/u);
+
+    await app.pick(rowOf(round));
+    await waitFor(pageOf('start'), 'the start page is back');
+    await watchPins();
+    await openTeam();
+    await waitFor(pageOf('team'), 'the other page is back');
+    await page.waitForTimeout(1000);
+    const back = (await pinsSeen()).filter((seen) => /\d/u.test(seen));
+    assert.deepEqual(back, [placed], 'the pin comes with its page and does not jump');
+
+    await watchPins();
+    await writeFile(
+      join(app.product, 'pages/team/content.html'),
+      files['pages/team/content.html'].replace('Dazwischen', 'Mittendrin'),
+    );
+    await waitFor(
+      () => app.canvas().locator('[data-frame-box="page:desktop"]').getByText('Mittendrin').count(),
+      'the edit is drawn',
+    );
+    await page.waitForTimeout(1000);
+    assert.deepEqual(await pinsSeen(), [placed], 'the pin stays in place while the page is edited');
+    await app.shot(`page-switch-${name}`);
     assert.deepEqual(app.errors, []);
   });
 }

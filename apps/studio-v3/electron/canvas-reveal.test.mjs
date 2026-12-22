@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { desktopBoxesOf, revealPlanOf, roundBoxOf } from '../src/app/canvas-reveal.ts';
+import {
+  desktopBoxesOf,
+  heightsOfPage,
+  pageHeightsWith,
+  pageMeasureWith,
+  revealPlanOf,
+  roundBoxOf,
+  unmeasuredPage,
+} from '../src/app/canvas-reveal.ts';
 
 const frame = (id, device, at) => ({ id, device, variant: false, inWork: false, x: 0, y: 0, w: 1000, h: 800, ...at });
 const variant = (id, round, at) =>
@@ -9,7 +17,8 @@ const PAGES = [frame('page:desktop', 'desktop'), frame('page:phone', 'phone', { 
 const ROUND = [variant('old', 1, { y: 900 }), variant('new', 2, { y: 2000 })];
 const layoutOf = (frames) => ({ frames, rows: [{ y: 0 }, { y: 1900 }] });
 const tops = { 'page:desktop': { kopf: 0, regal: 400 }, 'page:phone': { regal: 300 }, new: {} };
-const asked = { section: 'regal', sectionTops: tops, reach: {}, scrolls: () => false };
+const heights = { 'page:desktop': 800, 'page:phone': 900, new: 800 };
+const asked = { section: 'regal', heights, sectionTops: tops, reach: {}, scrolls: () => false };
 
 test('a section waits until every page frame is measured and one of them has it', () => {
   const layout = layoutOf(PAGES);
@@ -18,6 +27,7 @@ test('a section waits until every page frame is measured and one of them has it'
   assert.equal(revealPlanOf(layout, { ...asked, section: 'fuss' }), null);
   assert.equal(revealPlanOf(layoutOf([]), asked), null);
   assert.equal(revealPlanOf(layout, { ...asked, scrolls: ({ device }) => device === 'phone' }), null);
+  assert.equal(revealPlanOf(layout, { ...asked, heights: {} }), null);
   assert.deepEqual(revealPlanOf(layout, asked), { kind: 'section' });
 });
 
@@ -26,6 +36,7 @@ test('the newest open round of a section is what is revealed, and a round only r
 
   assert.deepEqual(revealPlanOf(layout, asked), { kind: 'round', frames: [ROUND[1]] });
   assert.equal(revealPlanOf(layout, { ...asked, sectionTops: { ...tops, new: undefined } }), null);
+  assert.equal(revealPlanOf(layout, { ...asked, heights: { ...heights, new: undefined } }), null);
   assert.deepEqual(revealPlanOf(layout, { ...asked, section: 'kopf', roundOnly: true }), { kind: 'none' });
 });
 
@@ -48,4 +59,37 @@ test('only the boxes on the desktop page count, unless no desktop page shows the
 
   assert.deepEqual(desktopBoxesOf([phone, desktop], { layout: layoutOf(PAGES), view }), [desktop]);
   assert.deepEqual(desktopBoxesOf([phone], { layout: layoutOf(PAGES), view }), [phone]);
+});
+
+const measureOf = (heights, sectionTops, reach = null) => ({ heights, sectionTops, reach, pinned: {} });
+
+test('a measure of another page keeps nothing of the page before', () => {
+  const REACH = { 'page:phone': { regal: { top: 300, height: 100, above: 0, below: 0 } } };
+  const start = pageMeasureWith(unmeasuredPage(''), {
+    scope: 'start',
+    measure: measureOf({ 'page:desktop': 872, 'page:phone': 916 }, { 'page:desktop': { regal: 400 } }, REACH),
+  });
+  const zoomed = pageMeasureWith(start, {
+    scope: 'start',
+    measure: measureOf(null, { 'page:desktop': { regal: 401 } }),
+  });
+
+  assert.deepEqual(zoomed.heights, { 'page:desktop': 872, 'page:phone': 916 });
+  assert.deepEqual(zoomed.reach, REACH);
+  assert.deepEqual(zoomed.sectionTops, { 'page:desktop': { regal: 401 } });
+  assert.deepEqual(pageMeasureWith(zoomed, { scope: 'team', measure: measureOf(null, {}) }), unmeasuredPage('team'));
+});
+
+test('the layout reads only heights measured on its own page', () => {
+  const start = pageHeightsWith(
+    { scope: 'start', heights: { 'page:phone': 916 } },
+    { scope: 'start', heights: { 'page:desktop': 872 } },
+  );
+
+  assert.deepEqual(heightsOfPage(start, 'start'), { 'page:phone': 916, 'page:desktop': 872 });
+  assert.deepEqual(heightsOfPage(start, 'team'), {});
+  assert.deepEqual(pageHeightsWith(start, { scope: 'team', heights: { 'page:desktop': 2857 } }), {
+    scope: 'team',
+    heights: { 'page:desktop': 2857 },
+  });
 });

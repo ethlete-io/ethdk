@@ -73,6 +73,9 @@ const isPageSite = (
 const sectionsOfSite = (site: PageSiteComponent | FreePageSiteComponent | DesignComponentSiteComponent) =>
   site instanceof PageSiteComponent ? site : site.sectionDom;
 
+const showsItsFile = (site: FrameSite) =>
+  !(site instanceof DesignComponentSiteComponent) || site.shownFile() === site.file();
+
 const freeSectionsEntryOf = (
   frameId: string,
   site: FreePageSiteComponent | DesignComponentSiteComponent,
@@ -255,15 +258,19 @@ export class CanvasFramesComponent {
   private measured: ((measure: CanvasMeasure) => void) | null = null;
   private input: ((input: CanvasInput) => void) | null = null;
   private pointerHeld = false;
-  private pageSites = computed(() => {
+  /** The sites a measure counts: a frame that still shows the file before has none. */
+  private shownSites = computed(() => {
     const elements = this.siteElements();
 
     return this.sites().flatMap((site, index) => {
       const element = elements[index]?.nativeElement;
 
-      return isPageSite(site) && element ? [{ site, element }] : [];
+      return element && showsItsFile(site) ? [{ site, element }] : [];
     });
   });
+  private pageSites = computed(() =>
+    this.shownSites().flatMap(({ site, element }) => (isPageSite(site) ? [{ site, element }] : [])),
+  );
 
   public readonly bridge: CanvasBridge = {
     setView: (view) => this.setView(view),
@@ -361,7 +368,7 @@ export class CanvasFramesComponent {
       untracked(() => this.measured?.(this.measureOf({ includeHeights: true })));
     });
     effect((onCleanup) => {
-      const elements = this.siteElements().map((ref) => ref.nativeElement);
+      const elements = this.shownSites().map(({ element }) => element);
       const sections = this.pageSites().flatMap(({ site }) =>
         site instanceof PageSiteComponent
           ? site.sectionElements()
@@ -490,7 +497,7 @@ export class CanvasFramesComponent {
     return {
       heights: includeHeights
         ? Object.fromEntries(
-            this.siteElements().map(({ nativeElement: element }) => [
+            this.shownSites().map(({ element }) => [
               element.dataset['frameId'] ?? '',
               Math.max(element.offsetHeight, element.scrollHeight),
             ]),

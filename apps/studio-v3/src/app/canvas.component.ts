@@ -45,7 +45,7 @@ import {
   studioRectOf,
 } from './canvas-bridge';
 import { GuideStep, injectStudioBridge, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
-import { zoomKeyOf } from './view-key';
+import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   CHIP_H,
   commentBoxPlacementOf,
@@ -67,7 +67,6 @@ import {
   wheelOutcomeOf,
   editDraftAtOf,
   scrollToSectionOf,
-  SectionReach,
   viewShowsFrame,
   zoomAnchorOf,
   anchorYOf,
@@ -81,7 +80,15 @@ import {
   layoutChangeNeedsFit,
   resizeNeedsFit,
 } from './canvas-layout';
-import { desktopBoxesOf, RevealRequest, revealPlanOf, roundBoxOf } from './canvas-reveal';
+import {
+  desktopBoxesOf,
+  PageHeights,
+  pageMeasureWith,
+  RevealRequest,
+  revealPlanOf,
+  roundBoxOf,
+  unmeasuredPage,
+} from './canvas-reveal';
 
 export type ViewTarget = { productId: string; step: GuideStep; pageId?: string | null };
 
@@ -493,7 +500,7 @@ export class CanvasComponent {
   public sectionMove = output<-1 | 1>();
   public sectionDrop = output();
   public sectionReplace = output();
-  public heights = output<Record<string, number>>();
+  public heights = output<PageHeights>();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
@@ -505,18 +512,16 @@ export class CanvasComponent {
   private bridge = signal<CanvasRemote | null>(null);
   protected canvasLoad = signal(0);
   private hungFrames = signal<ReadonlySet<string>>(new Set());
-  private sectionTops = signal<Record<string, Record<string, number>>>(
-    {},
-    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
-  );
-  private sectionReach = signal<Record<string, Record<string, SectionReach>>>({});
-  private pinnedSections = signal<Record<string, string[]>>({});
   private scrollStore = signal<ScrollStore>({});
-  private scrollScope = computed(() => {
-    const target = this.viewTarget();
+  private scrollScope = computed(() => canvasScopeOf(this.viewTarget(), this.step()));
+  private lastMeasure = signal(unmeasuredPage(''), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  private measure = computed(() => {
+    const scope = this.scrollScope();
+    const measure = this.lastMeasure();
 
-    return target ? zoomKeyOf(target) : this.step();
+    return measure.scope === scope ? measure : unmeasuredPage(scope);
   });
+  private sectionTops = computed(() => this.measure().sectionTops);
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
   private commentBoxSize = signalElementDimensions(this.commentBox);
@@ -536,7 +541,6 @@ export class CanvasComponent {
   private viewMoved = false;
   private fitRun = 0;
   private fittedKey = signal('');
-  private measuredScope = signal('');
   private settledReveal: RevealRequest | null = null;
   private fitGeometry = '';
   private restoredKey: string | null = null;
@@ -575,8 +579,21 @@ export class CanvasComponent {
         width: ((frame.labelW ?? frame.w) * this.scale()) / this.labelScale(),
       })),
   );
+  /** The layout without the page frames not measured yet: a pin there has no section to stand on and would jump. */
+  private pinLayout = computed(() => {
+    const layout = this.layout();
+    const { heights } = this.measure();
+    const hung = this.hungFrames();
+
+    return {
+      ...layout,
+      frames: layout.frames.filter(
+        ({ id, page, drawing }) => !page?.component || drawing || hung.has(id) || heights[id] !== undefined,
+      ),
+    };
+  });
   protected pinsOnScreen = computed(() =>
-    pinsOnCanvasOf(this.layout(), {
+    pinsOnCanvasOf(this.pinLayout(), {
       pins: this.pins(),
       parts: this.parts(),
       sectionTops: this.sectionTops(),
@@ -733,14 +750,11 @@ export class CanvasComponent {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
           designChanged: (paths) => this.readmitChangedFrames(paths),
-          measure: ({ heights, sectionTops, reach, pinned, sections }) => {
-            this.sectionTops.set(sectionTops);
-            if (heights) this.measuredScope.set(untracked(this.scrollScope));
-            if (reach) this.sectionReach.set(reach);
-            this.pinnedSections.set(pinned);
-            const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, sections);
+          measure: (measure, scope) => {
+            this.lastMeasure.update((current) => pageMeasureWith(current, { scope, measure }));
+            const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, measure.sections);
             if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
-            if (heights) this.heights.emit(heights);
+            if (measure.heights) this.heights.emit({ scope, heights: measure.heights });
           },
         },
       })
@@ -1136,8 +1150,7 @@ export class CanvasComponent {
   }
 
   private scrollPhonesTo(section: string) {
-    const reach = this.sectionReach();
-    const pinned = this.pinnedSections();
+    const { reach, pinned } = this.measure();
     this.scrollStore.update((store) =>
       scrollStoreWith(store, {
         scope: this.scrollScope(),
@@ -1215,13 +1228,11 @@ export class CanvasComponent {
     const request = this.reveal();
     const bridge = this.bridge();
     if (!request || request === this.settledReveal || !bridge || this.fittedKey() !== this.fitKey()) return;
-    if (this.measuredScope() !== this.scrollScope()) return;
 
     const layout = this.layout();
     const plan = revealPlanOf(layout, {
       ...request,
-      sectionTops: this.sectionTops(),
-      reach: this.sectionReach(),
+      ...this.measure(),
       scrolls: (frame) => scrollMaxOf(frame) > 0,
     });
     if (!plan) return;

@@ -32,7 +32,6 @@ import {
   CanvasOption,
   CanvasRound,
   CanvasSelection,
-  measuredHeightsOf,
   openPinsOf,
   pinsOffCanvasOf,
   pinLabelOf,
@@ -43,7 +42,7 @@ import {
   selectionHeldBy,
   shownRoundsOf,
 } from './canvas-layout';
-import { RevealRequest } from './canvas-reveal';
+import { heightsOfPage, PageHeights, pageHeightsWith, RevealRequest } from './canvas-reveal';
 import {
   answeredTargetOf,
   changePartRepliesOf,
@@ -100,7 +99,7 @@ import {
   Product,
   ViewZoom,
 } from './studio-bridge';
-import { zoomKeyOf } from './view-key';
+import { canvasScopeOf, zoomKeyOf } from './view-key';
 import { DeviceMarkComponent } from './device-mark.component';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
@@ -380,6 +379,8 @@ const canvasOf = (
     adoptedRound: adopted?.round ?? null,
   };
 };
+
+const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 
 @Component({
   selector: 'et-studio-shell',
@@ -709,7 +710,7 @@ export class StudioShellComponent {
   protected openForm = openNewProductForm;
   protected selection = signal<CanvasSelection | null>(null);
   protected expanded = signal<ReadonlySet<number>>(new Set());
-  private heights = signal<Record<string, number>>({}, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  private measuredHeights = signal(NO_HEIGHTS, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   private renderedSections = signal<Record<string, FreeSectionMeta[]>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -1025,6 +1026,14 @@ export class StudioShellComponent {
     return this.chat()?.adoptedUpTo[this.step()] ?? adoptedRound;
   });
   private shownRounds = computed(() => shownRoundsOf(this.canvasState().rounds, this.adoptedUpTo()));
+  protected viewTarget = computed<ViewTarget | null>(() => {
+    const productId = this.chat()?.productId;
+
+    return productId ? { productId, step: this.step(), pageId: this.chat()?.pageId ?? null } : null;
+  });
+  private heights = computed(() =>
+    heightsOfPage(this.measuredHeights(), canvasScopeOf(this.viewTarget(), this.step())),
+  );
   protected layoutAt = computed(() => {
     const current = this.canvasState().current;
     const page = current?.page;
@@ -1091,11 +1100,6 @@ export class StudioShellComponent {
     () =>
       `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? ''}`,
   );
-  protected viewTarget = computed<ViewTarget | null>(() => {
-    const productId = this.chat()?.productId;
-
-    return productId ? { productId, step: this.step(), pageId: this.chat()?.pageId ?? null } : null;
-  });
   protected savedView = computed(() => {
     const target = this.viewTarget();
 
@@ -1235,7 +1239,7 @@ export class StudioShellComponent {
         this.sectionPick.set(null);
         this.partPick.set(null);
         this.expanded.set(new Set());
-        this.heights.set({});
+        this.measuredHeights.set(NO_HEIGHTS);
         if (!project) return;
         const product =
           project.products.find((candidate) => candidate.id === project.view.productId) ?? project.products[0];
@@ -1671,8 +1675,8 @@ export class StudioShellComponent {
     if (section && chat.page) this.replacing.set({ key: chat.key, section: section.id });
   }
 
-  protected measured(heights: Record<string, number>) {
-    this.heights.update((current) => measuredHeightsOf(current, heights));
+  protected measured(heights: PageHeights) {
+    this.measuredHeights.update((current) => pageHeightsWith(current, heights));
   }
 
   protected rendered(sections: Record<string, FreeSectionMeta[]>) {

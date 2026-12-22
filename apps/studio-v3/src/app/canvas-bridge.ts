@@ -160,6 +160,7 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     remote,
     beat: () => send({ kind: 'beat', revision }),
     isCurrentContent: (eventRevision: number) => eventRevision >= contentRevision && eventRevision <= revision,
+    contentScope: () => scrollScope,
     acceptsFrameScroll: (frameId: string, eventRevision: number) => {
       const firstRevision = firstFrameRevisions.get(frameId);
 
@@ -172,7 +173,8 @@ const HANDSHAKE_TIMEOUT_MS = 2000;
 
 type CanvasListeners = {
   input: (input: CanvasInput) => void;
-  measure: (measure: CanvasMeasure) => void;
+  /** `scope` is the one the content of this measure was sent with. */
+  measure: (measure: CanvasMeasure, scope: string) => void;
   hung: (unsettled: string[]) => void;
   designChanged: (paths: string[]) => void;
 };
@@ -221,7 +223,7 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
     let unsettled: string[] = [];
     let awaitingBeat = false;
     let missed = 0;
-    const { remote, beat: askBeat, isCurrentContent, acceptsFrameScroll } = remoteOf(port, answers$);
+    const { remote, beat: askBeat, isCurrentContent, contentScope, acceptsFrameScroll } = remoteOf(port, answers$);
     port.onmessage = (event: MessageEvent) => {
       const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
       if (
@@ -230,7 +232,9 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
       ) {
         listeners.input(message.input);
       }
-      if (message?.kind === 'measure' && isCurrentContent(message.revision)) listeners.measure(message.measure);
+      if (message?.kind === 'measure' && isCurrentContent(message.revision)) {
+        listeners.measure(message.measure, contentScope());
+      }
       if (message?.kind === 'answer') answers$.next(message);
       if (message?.kind === 'design-changed') listeners.designChanged(message.paths);
       if (message?.kind === 'beat') {

@@ -224,6 +224,8 @@ export class DesignComponentSiteComponent {
   private type: Type<unknown> | null = null;
   /** The file of the component mounted now; it trails `file` while the next one loads. */
   public mountedFile: string | null = null;
+  /** The file this frame shows, drawn or as its error; it trails `file` while the next one loads. */
+  public shownFile = signal<string | null>(null);
   private mounts$ = new Subject<{ file: string; source: string; refusal: string | null }>();
   protected error = signal<string | null>(null);
   protected ready = signal(false);
@@ -320,6 +322,7 @@ export class DesignComponentSiteComponent {
             catchError((error: unknown) => {
               this.unmount();
               this.fail(error, false);
+              this.shownFile.set(file);
 
               return of(null);
             }),
@@ -568,5 +571,6 @@ export class DesignComponentSiteComponent {
     this.showCurrentPage();
     this.showAlone();
     this.showCrop();
+    this.shownFile.set(file);
   }
 }
