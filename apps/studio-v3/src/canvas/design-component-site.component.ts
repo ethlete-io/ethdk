@@ -228,8 +228,9 @@ export class DesignComponentSiteComponent {
   protected isPart = computed(() => isPartAlone(this.alone()));
   /** The width the page is laid out at: a part's frame is only as wide as the part. */
   protected pageWidth = computed(() => (this.isPart() ? DESIGN_DEVICES[this.device()].width : this.width()));
-  private data = computed<StudioData>(() =>
-    Object.assign(Object.create(null), Object.fromEntries(this.dataSets().map(({ id, rows }) => [id, rows]))),
+  private data = computed<StudioData>(
+    () => Object.assign(Object.create(null), Object.fromEntries(this.dataSets().map(({ id, rows }) => [id, rows]))),
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
   private themes = computed(() => (this.sdkBase() ? productThemesOf(this.direction(), this.palette()) : null), {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
@@ -377,6 +378,7 @@ export class DesignComponentSiteComponent {
       .pipe(
         tap(() => {
           this.mountingSince = Date.now();
+          if (this.error() !== null) this.ready.set(false);
           this.frames.settle(this.frameId(), false);
         }),
         switchMap(({ file, source, refusal }) =>

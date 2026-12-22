@@ -111,6 +111,10 @@ test(
       return frame && (await frame.locator('[data-ready] [data-design-host] .karte').count()) === 4 ? frame : null;
     }, 'both frames paint the Bausteine');
     const errors = canvas.locator('[data-design-error]');
+    const template = join(dirname(karte), 'karte.html');
+    const drawn = `${await readFile(template, 'utf8')}<i class="neu"></i>`;
+    await writeFile(template, drawn);
+    await waitFor(async () => (await canvas.locator('.neu').count()) === 4, 'the update in place', 15_000);
     const fire = async (type) => {
       await canvas.locator('[data-design-host] .karte').first().dispatchEvent(type);
       await errors.first().waitFor({ timeout: 15_000 });
@@ -141,10 +145,23 @@ test(
       'the creation error of the Baustein on both frames',
       15_000,
     );
-    const template = join(dirname(karte), 'karte.html');
-    const drawn = await readFile(template, 'utf8');
     await writeFile(karte, source);
     await waitFor(async () => (await errors.count()) === 0, 'the page paints again', 15_000);
+    await writeFile(template, `${drawn}\n<i>{{ $any(name()).verein.ort }}</i>`);
+    await waitFor(
+      async () => {
+        const texts = await errors.allTextContents();
+
+        return (
+          texts.length === 2 &&
+          texts.every((text) => /^components\/karte\/karte\..*undefined \(reading 'ort'\)/u.test(text))
+        );
+      },
+      'the file name of the Baustein an update in place broke',
+      15_000,
+    );
+    await writeFile(template, drawn);
+    await waitFor(async () => (await errors.count()) === 0, 'the page paints once its Baustein is repaired', 15_000);
     await canvas.evaluate(() => {
       const shown = (globalThis.shownErrors = new Set());
       new MutationObserver(() => {
