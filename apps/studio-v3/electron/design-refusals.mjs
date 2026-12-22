@@ -14,8 +14,8 @@ import { STUDIO_ELEMENT_HELPERS } from './studio-part-markup.mjs';
 const PART_TAG = 'studio-part';
 const ANGULAR_TAGS = new Set(['ng-template', 'ng-container', 'ng-content']);
 
-/** The `studio-*` elements Studio renders on some path today (the free page site, the composed page); any other `studio-*` tag is unknown. */
-export const HANDLED_STUDIO_TAGS = [...Object.keys(ALLOWED_ATTRIBUTES), 'studio-use', 'studio-prop'];
+/** The `studio-*` elements Studio renders; any other `studio-*` tag is unknown. */
+export const HANDLED_STUDIO_TAGS = Object.keys(ALLOWED_ATTRIBUTES);
 
 const REPEAT_TAG = 'studio-repeat';
 const FIELD_TAG = 'studio-field';

@@ -23,6 +23,14 @@ test('an unknown custom tag and an unknown studio tag are refused, SDK hosts are
   assert.match(refusals[1], /<studio-gibts> ist kein Studio-Element/u);
 });
 
+test('a studio-use or studio-prop tag is no Studio element', () => {
+  for (const tag of ['studio-use', 'studio-prop'])
+    assert.match(
+      refusalsOf(`<section data-section="a"><${tag}></${tag}></section>`).join(),
+      /ist kein Studio-Element/u,
+    );
+});
+
 test('an unknown ref is refused instead of rendering the fallback button', () => {
   assert.deepEqual(refusalsOf('<section data-section="a"><studio-part ref="gibts-nicht">x</studio-part></section>'), [
     'parts.json braucht einen Eintrag für das Teil "gibts-nicht"',
