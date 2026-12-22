@@ -54,6 +54,8 @@ only introduces them in one sentence. Each write replaces the file with the curr
   If any pair conflicts, use `choice: "single"` (radio buttons) or reword the options so they can all be
   selected together. For "Wer soll die Seite nutzen?", "Nur ich selbst" excludes every other audience.
   To ask about several audiences, use "Ich selbst" without "Nur".
+- Never ask what the person's messages already answer, also indirectly (who they say they use or share it with
+  is who it is for). Take that answer over and name it in your reply, so they can correct it.
 - A question about facts (what the person already has, who they are, what exists) gets no `recommended` and no
   `why`: only the person knows the answer. A question of taste or decision (a feeling, a look, a priority) gets a
   recommendation: exactly one valid option id for a `single` question, one or more for a `multiple` one, and `why`
@@ -88,8 +90,8 @@ unchanged when you rewrite `start/brief.json`; Studio writes it.
 1. `start`: after the product folder exists, ask with a question round what the person already has: „Noch
    nichts“, „Ein Logo“, „Eine Figma-Datei“, „Eine bestehende Website“. Studio supports only "nothing yet" so far:
    on any other answer, say that Studio starts from scratch for now and continue.
-2. `fragen`: ask who the product is for and how it should feel, then what else you need for a visual direction
-   (at most two more rounds).
+2. `fragen`: find out who the product is for and how it should feel, then what else you need for a visual
+   direction (at most two more rounds).
 3. `richtung`: once you know enough, write `start/questions.json` with `"step": "richtung"` and no questions,
    write `start/brief.json` with what you learned (`{ "idea", "audience", "feeling", "notes", "pages" }`, short German
    strings; `notes` holds every other answer, also hell, dunkel or beides; `pages` is a list of the readable names of the
