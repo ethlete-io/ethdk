@@ -1,12 +1,16 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { CLUB as CLUB_PAGE, openProduct as openSplit, SHOP as SHOP_PAGE } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
+const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
 const baustein = (dir, id, { name, tag, html, css = '', source, ...rest }) => ({
   [`${dir}/${id}/${id}.json`]: JSON.stringify({ name, tag, ...rest }),
@@ -274,3 +278,176 @@ test(
     assert.equal(await errors.first().textContent(), 'components/sorte/sorte.component.ts: Sorte lädt nicht');
   },
 );
+
+const overflowing = (files, { component, before = '', after = '' }) => ({
+  ...files,
+  'pages/start/page.html': files['pages/start/page.html'].replace(before, after),
+  'pages/start/page.css': `${files['pages/start/page.css']} body { overflow-x: hidden; }`,
+  [`components/${component}/${component}.html`]: `${files[`components/${component}/${component}.html`]}<i class="licht"></i>`,
+  [`components/${component}/${component}.css`]: `${files[`components/${component}/${component}.css`]} :host { position: relative; } .licht { position: absolute; inset: 40px 0 -80px; pointer-events: none; }`,
+});
+
+const SPLIT_CASES = [
+  {
+    name: 'shop',
+    files: overflowing(SHOP_PAGE, {
+      component: 'sorte',
+      before: 'data-name="Fuss"',
+      after: 'data-name="Fuss" data-only="desktop"',
+    }),
+    oneDevice: { row: 'Fuss', device: 'desktop' },
+    component: { id: 'sorte', row: 'Sorte' },
+    marked: { id: 'regal', row: 'Regal' },
+  },
+  {
+    name: 'club',
+    files: overflowing(CLUB_PAGE, { component: 'spiel' }),
+    oneDevice: { row: 'Leiste', device: 'phone' },
+    component: { id: 'spiel', row: 'Spiel' },
+    marked: { id: 'verein', row: 'Verein' },
+  },
+];
+
+const fakeClaude = async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'studio-bausteine-agent-'));
+  const claude = join(work, 'claude');
+  await writeFile(claude, `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
+  await chmod(claude, 0o755);
+  const turns = join(work, 'turns.log');
+  const before = { ...process.env };
+  t.after(async () => {
+    process.env.PATH = before.PATH;
+    delete process.env.FAKE_AGENT_PROJECT;
+    delete process.env.FAKE_AGENT_TURN_LOG;
+    await rm(work, { recursive: true, force: true });
+  });
+  process.env.PATH = `${work}${delimiter}${before.PATH}`;
+  process.env.FAKE_AGENT_PROJECT = work;
+  process.env.FAKE_AGENT_TURN_LOG = turns;
+
+  return turns;
+};
+
+const measured = ({ canvas }) =>
+  canvas()
+    .locator('[data-frame-box]')
+    .evaluateAll((frames) =>
+      frames.map((frame) => {
+        const scroller = frame.querySelector('[data-frame-scroll]');
+        const body = frame.querySelector('[data-free-body]');
+        const light = [...frame.querySelectorAll('.licht')].find((element) => element.getClientRects().length);
+        const box = frame.getBoundingClientRect();
+
+        return {
+          frame: frame.dataset.frameBox,
+          lit: !!light,
+          frameHidden: [scroller.scrollWidth - scroller.clientWidth, scroller.scrollHeight - scroller.clientHeight].map(
+            (hidden) => Math.max(0, hidden),
+          ),
+          frameBar: scroller.offsetWidth - scroller.clientWidth,
+          bodyScrolls: body
+            ? [getComputedStyle(body).overflowX, getComputedStyle(body).overflowY].some((value) => value !== 'visible')
+            : null,
+          bodyBar: body ? body.offsetWidth - body.clientWidth : null,
+          lightCut: light
+            ? Math.max(
+                0,
+                Math.round((light.getBoundingClientRect().bottom - box.bottom) / (box.width / frame.offsetWidth)),
+              )
+            : null,
+        };
+      }),
+    );
+
+const settledFrames = async (split, ids) => {
+  await waitFor(
+    async () => {
+      const found = await measured(split);
+
+      return JSON.stringify(found.map(({ frame }) => frame)) === JSON.stringify(ids) && found.every(({ lit }) => lit);
+    },
+    ids.join(' and '),
+    30_000,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 800));
+
+  return measured(split);
+};
+
+for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
+  test(
+    `the split ${name} page whose body clips overflow-x shows no second scrollbar, on the page and with a component alone, marks its one-device section and cuts no tree label`,
+    { timeout: 300_000 },
+    async (t) => {
+      const split = await openSplit(t, files);
+      const { page, pick, shot } = split;
+      const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+      const markOf = (row) =>
+        tree
+          .locator('.et-tree-node-label')
+          .filter({ has: page.locator(`[title="${row}"]`) })
+          .first()
+          .locator('[data-only]')
+          .evaluateAll((marks) => marks.map((mark) => mark.dataset.only));
+      await tree.locator(`[title="${oneDevice.row}"]`).first().waitFor({ timeout: 60_000 });
+      assert.deepEqual(await markOf(oneDevice.row), [oneDevice.device]);
+      assert.deepEqual(await markOf(marked.row), []);
+      const cut = await tree
+        .locator('.et-tree-node-label span')
+        .evaluateAll((spans) =>
+          spans.filter((span) => span.scrollWidth > span.clientWidth).map((span) => span.textContent.trim()),
+        );
+      assert.deepEqual(cut, [], 'every explorer label fits the panel');
+
+      const onPage = await settledFrames(
+        split,
+        BOTH.map((device) => `page:${device}`),
+      );
+      await shot(`body-overflow-${name}-page`);
+      assert.deepEqual(
+        onPage.map(({ bodyScrolls, bodyBar, frameBar }) => ({ bodyScrolls, bodyBar, frameBar })),
+        BOTH.map(() => ({ bodyScrolls: false, bodyBar: 0, frameBar: 0 })),
+      );
+
+      await pick(component.row);
+      const frames = BOTH.map((device) => `component-${component.id}:${device}`);
+      const alone = await settledFrames(split, frames);
+      await shot(`body-overflow-${name}-${component.id}`);
+      assert.deepEqual(
+        alone,
+        frames.map((frame) => ({
+          frame,
+          lit: true,
+          frameHidden: [0, 0],
+          frameBar: 0,
+          bodyScrolls: false,
+          bodyBar: 0,
+          lightCut: 0,
+        })),
+      );
+    },
+  );
+
+  test(
+    `a message sent with a section of the split ${name} page marked reaches the agent with that section's id`,
+    { timeout: 300_000 },
+    async (t) => {
+      const turns = await fakeClaude(t);
+      const { page, pick } = await openSplit(t, files);
+      await pick(marked.row);
+      await page
+        .getByText(/^Im Kontext:/u)
+        .filter({ hasText: `Startseite › ${marked.row}` })
+        .waitFor({ timeout: 30_000 });
+      const wish = `Mach ${marked.row} luftiger`;
+      await page.getByLabel('Nachricht an den Agent').fill(wish);
+      await page.keyboard.press('Enter');
+      const sent = await waitFor(
+        async () => (await readFile(turns, 'utf8')).split('\n').find((line) => line.includes(wish)),
+        'the turn reached the agent',
+        30_000,
+      );
+      assert.ok(sent.includes(`(Abschnitt ${marked.id})`), sent);
+    },
+  );
+}
