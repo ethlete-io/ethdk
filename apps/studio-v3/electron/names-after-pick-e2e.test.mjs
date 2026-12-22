@@ -161,3 +161,89 @@ for (const one of CASES) {
     },
   );
 }
+
+for (const one of CASES) {
+  const { id, section, component } = one;
+
+  test(
+    `${id}: a section round, its pick, a move and a leave-out work on a page with its better names`,
+    { timeout: 300_000 },
+    async (t) => {
+      const studio = await studioOf(t, one);
+      const { page, product, canvas, frame, row, read, shot } = studio;
+      await studio.answerNames();
+      await studio.pickVariant('r1:seite');
+      await studio.open();
+      await row(component.next).first().waitFor({ timeout: 30_000 });
+      await waitFor(() => frame('page:desktop').count(), 'the page paints with its better names');
+      await page.setViewportSize({ width: 1280, height: 1400 });
+      const [, element] = (await read('pages/start/page.html'))
+        .split('studio-element-')
+        .map((tag) => [tag.includes(`data-section="${section.id}"`), /^[\w-]+/u.exec(tag)?.[0]])
+        .find(([isSection]) => isSection);
+      const folder = `elements/${element}`;
+      assert.notEqual(folder, `elements/${section.id}`);
+      const file = `${folder}/${element}`;
+      const source = {
+        html: await read(`${file}.html`),
+        css: await read(`${file}.css`),
+        ts: await read(`${file}.component.ts`).catch(() => null),
+      };
+
+      await row(section.next).first().click();
+      const replace = page.getByRole('button', { name: 'Durch etwas anderes ersetzen' });
+      await replace.click();
+      await page.locator('textarea').last().fill('Etwas Ruhigeres.');
+      await page.getByRole('button', { name: 'Senden', exact: true }).click();
+      await page.getByText('Etwas Ruhigeres.').first().waitFor();
+      await waitFor(() => replace.isEnabled(), 'the agent is idle');
+      const round = join(product, `pages/start/${section.id}-round-1`);
+      await mkdir(round, { recursive: true });
+      for (const key of ['a', 'b']) {
+        await writeFile(join(round, `${key}.html`), key === 'b' ? `${source.html}<p>Neue Zeile</p>` : source.html);
+        await writeFile(join(round, `${key}.css`), source.css);
+        if (source.ts) await writeFile(join(round, `${key}.component.ts`), source.ts);
+        await writeFile(
+          join(round, `${key}.json`),
+          JSON.stringify({ name: key, why: 'Weil.', recommended: key === 'a' }),
+        );
+      }
+      const drawn = (key, device) => canvas.locator(`[data-frame-box="section:${section.id}:r1:${key}:${device}"]`);
+      await row(section.next).first().click();
+      await waitFor(() => drawn('b', 'desktop').count(), 'the round is on the canvas');
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await page.waitForTimeout(1_000);
+      for (const device of ['desktop', 'phone']) {
+        await waitFor(
+          () => drawn('b', device).getByText('Neue Zeile').isVisible(),
+          `alternative b paints (${device})`,
+          30_000,
+        );
+        assert.equal(await drawn('b', device).locator('[data-alone-missing]').count(), 0);
+      }
+      await shot('8-section-round');
+      await page.locator(`[data-chip="section:${section.id}:r1:b:desktop"] [role="button"]`).click();
+      await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+      await waitFor(async () => (await read(`${file}.html`)).includes('Neue Zeile'), 'the pick is written');
+      await waitFor(() => frame('page:desktop').getByText('Neue Zeile').isVisible(), 'the page shows the pick');
+      await shot('9-section-picked');
+
+      const order = async () =>
+        [...(await read('pages/start/page.html')).matchAll(/data-section="([^"]*)"/gu)].map((one) => one[1]);
+      const before = await order();
+      const at = before.indexOf(section.id);
+      await row(section.next).first().click();
+      await page.getByRole('button', { name: 'Nach oben' }).click();
+      await waitFor(async () => (await order()).indexOf(section.id) === at - 1, 'the section moved up');
+      await shot('10-moved');
+      await page.getByRole('button', { name: 'Weglassen' }).click();
+      await waitFor(async () => !(await order()).includes(section.id), 'the section is left out');
+      assert.deepEqual(
+        await order(),
+        before.filter((other) => other !== section.id),
+      );
+      await waitFor(async () => (await row(section.next).count()) === 0, 'its row is gone');
+      await shot('11-left-out');
+    },
+  );
+}

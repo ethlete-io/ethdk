@@ -13,7 +13,8 @@ export const croppedSectionOf = (
   for (const element of host.querySelectorAll<HTMLElement>(`[${HIDDEN_ATTRIBUTE}]`)) {
     renderer.removeAttribute(element, HIDDEN_ATTRIBUTE);
   }
-  const placed = [...host.querySelectorAll<HTMLElement>(`[studio-element-${section}]`)];
+  const named = [...host.querySelectorAll<HTMLElement>(`[data-section="${section}"]`)];
+  const placed = named.length ? named : [...host.querySelectorAll<HTMLElement>(`[studio-element-${section}]`)];
   const target = placed.find((element) => element.getClientRects().length) ?? null;
   if (!target) return null;
   for (const element of host.querySelectorAll<HTMLElement>('*')) {
