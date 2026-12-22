@@ -123,10 +123,13 @@ test('the variants of a round sit side by side, each as a desktop and a phone fr
     desktops.map((frame) => frame.label),
     ['Kopfleiste', 'Schwebende Pille', 'Seitenleiste'],
   );
-  assert.equal(new Set(layout.frames.map((frame) => frame.y)).size, 1);
-  for (let index = 1; index < layout.frames.length; index++) {
-    const before = layout.frames[index - 1];
-    assert.ok(layout.frames[index].x >= before.x + before.w, 'no frame overlaps the one on its left');
+  for (const [index, desktop] of desktops.entries()) {
+    const phone = layout.frames[index * 2 + 1];
+    assert.deepEqual([desktop.x, phone.y], [0, desktop.y], 'each variant is one line of desktop and phone');
+    assert.ok(phone.x >= desktop.x + desktop.w);
+    assert.equal(layout.bounds.width, phone.x + phone.w, 'the fit goes by the width of one pair');
+    const next = desktops[index + 1];
+    if (next) assert.ok(next.y > Math.max(desktop.y + desktop.h, phone.y + phone.h), 'the next variant stands below');
   }
   assert.ok(desktops.every((frame) => frame.variant && frame.round === 1));
 });

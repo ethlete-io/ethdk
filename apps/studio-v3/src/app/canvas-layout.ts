@@ -662,9 +662,8 @@ export const pageLayoutOf = ({
 };
 
 const PAGE_PAIR_W = PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W;
-const PAGE_VARIANT_GAP = 400;
 
-/** Lays out rounds of whole-page variants newest first (a phone frame is at most one phone screen high unless `capPhone` is false), the variants of a round side by side, each as a desktop and a phone frame; older rounds are collapsed unless `expanded`. */
+/** Lays out rounds of whole-page variants newest first (a phone frame is at most one phone screen high unless `capPhone` is false), the variants of a round below each other, each as a desktop and a phone frame side by side; older rounds are collapsed unless `expanded`. */
 export const pageVariantsLayoutOf = ({
   rounds,
   heights = {},
@@ -682,7 +681,6 @@ export const pageVariantsLayoutOf = ({
   const rows: CanvasRow[] = [];
   const frames: CanvasFrame[] = [];
   let y = 0;
-  let width = PAGE_PAIR_W;
   const newest = rounds.at(-1);
   for (const round of [...rounds].reverse()) {
     const isNewest = round === newest;
@@ -700,26 +698,26 @@ export const pageVariantsLayoutOf = ({
       y += ROW_LABEL_H * unit;
       continue;
     }
-    y += (ROW_LABEL_H + ROW_LABEL_GAP + CHIP_H) * unit;
-    const pairs = round.options.map((option, index) =>
-      pairOf({
+    y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
+    round.options.forEach((option, index) => {
+      if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
+      y += CHIP_H * unit;
+      const pair = pairOf({
         option,
         ...roundIdsOf(round, option.id),
         round: round.number,
-        x: index * (PAGE_PAIR_W + PAGE_VARIANT_GAP),
         y,
         heights,
         marked: null,
         shows: 'page',
         capPhone,
-      }),
-    );
-    frames.push(...pairs.flat());
-    width = Math.max(width, round.options.length * (PAGE_PAIR_W + PAGE_VARIANT_GAP) - PAGE_VARIANT_GAP);
-    y += Math.max(...pairs.flat().map((frame) => frame.h));
+      });
+      frames.push(...pair);
+      y += Math.max(...pair.map((frame) => frame.h));
+    });
   }
 
-  return { rows, frames, bounds: { width, height: y }, zoom };
+  return { rows, frames, bounds: { width: PAGE_PAIR_W, height: y }, zoom };
 };
 
 type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };
