@@ -12,7 +12,7 @@ import { writeSplitSectionRound, writeSplitSections } from './fixtures/split-par
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-free-change-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
-const replaceRound = (number) => sectionRoundFixture(`free-turnier-replace-round-${number}`);
+const replaceRound = (number, rounds = 'free-turnier-replace-round') => sectionRoundFixture(`${rounds}-${number}`);
 
 after(() => rmSync(project, { recursive: true, force: true }));
 
@@ -25,8 +25,8 @@ const splitFreePage = (name, page = 'free-page.json') => {
   return folder;
 };
 
-const addSplitRound = (folder, number) => {
-  writeSplitSectionRound(join(folder, 'pages', 'start', `turnier-round-${number}`), replaceRound(number));
+const addSplitRound = (folder, number, rounds) => {
+  writeSplitSectionRound(join(folder, 'pages', 'start', `turnier-round-${number}`), replaceRound(number, rounds));
   askAbout(folder, ['turnier']);
 };
 
@@ -98,8 +98,8 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
 
 test('the part records follow the adopted section', async () => {
   const folder = splitFreePage('adopt-records', 'free-page-studio-parts.json');
-  addSplitRound(folder, 1);
-  addSplitRound(folder, 2);
+  addSplitRound(folder, 1, 'free-turnier-replace-studio-parts-round');
+  addSplitRound(folder, 2, 'free-turnier-replace-studio-parts-round');
   await adoptOption(folder, { step: 'startseite', section: 'turnier', round: 2, id: 'a' });
   const after = await startStateOf(folder);
 

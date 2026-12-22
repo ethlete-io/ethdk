@@ -5,7 +5,7 @@
   "section": {
     "name": "Einladung zum Shop",
     "purpose": "Bühne als full",
-    "html": "<section class=\"full\"><h1>Bereit für frische Morgen</h1><p>Im Shop findest du alles von Frischling.</p><studio-part ref=\"primary-button\">Zum Shop</studio-part></section>",
+    "html": "<section class=\"full\"><h1>Bereit für frische Morgen</h1><p>Im Shop findest du alles von Frischling.</p><button et-button type=\"button\" variant=\"filled\" size=\"md\">Zum Shop</button></section>",
     "css": ".full { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
   },
   "replace": true

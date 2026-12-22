@@ -67,7 +67,7 @@ test('a dropped section leaves usedBy by itself', async () => {
 test('a replaced section (C2 replace adoption) follows its new body in usedBy', async () => {
   const folder = productWith('replace');
   const start = join(folder, 'pages', 'start');
-  writeSplitSectionRound(join(start, 'sorten-round-1'), sectionRoundFixture('c2-replace-round'));
+  writeSplitSectionRound(join(start, 'sorten-round-1'), sectionRoundFixture('c2-replace-round-studio-parts'));
   askAbout(folder, ['sorten']);
   await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'b' });
 

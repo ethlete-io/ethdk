@@ -5,7 +5,7 @@
   "section": {
     "name": "Bühne",
     "purpose": "Bühne als split",
-    "html": "<section class=\"split\"><small>Schön, dass du da bist</small><h1>Gut für dein Lächeln</h1><p>Natürliche Zahnpasta für deinen Tag.</p><studio-part ref=\"primary-button\">Jetzt kaufen</studio-part></section>",
+    "html": "<section class=\"split\"><small>Schön, dass du da bist</small><h1>Gut für dein Lächeln</h1><p>Natürliche Zahnpasta für deinen Tag.</p><button et-button type=\"button\" variant=\"filled\" size=\"md\">Jetzt kaufen</button></section>",
     "css": ".split { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
   }
 }

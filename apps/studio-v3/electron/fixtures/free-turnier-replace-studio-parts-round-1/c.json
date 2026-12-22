@@ -1,0 +1,12 @@
+{
+  "name": "Drei Pokale",
+  "why": "Mehrere Pokale nebeneinander zeigen, wie viel los ist.",
+  "recommended": false,
+  "section": {
+    "name": "Pokale im Überblick",
+    "purpose": "Drei Pokale als Karten in einer Reihe, jede mit ihrer Runde",
+    "html": "<section class=\"cups\">\n  <h2 class=\"cups-title\">Pokale</h2>\n  <div class=\"cups-row\">\n    <studio-part ref=\"card\" class=\"cups-card\"><h3>Winterpokal</h3><small>Achtelfinale</small></studio-part>\n    <studio-part ref=\"card\" class=\"cups-card\"><h3>Hallencup</h3><small>Gruppenphase</small></studio-part>\n    <studio-part ref=\"card\" class=\"cups-card\"><h3>Nachtturnier</h3><small>Anmeldung offen</small></studio-part>\n  </div>\n</section>",
+    "css": ".cups { padding: 0 var(--space-5) var(--space-6); }\n.cups-title { margin: 0 0 var(--space-3); font-size: 2rem; }\n.cups-row { display: grid; gap: var(--space-3); }\n.cups-card h3 { margin: 0; font-size: 1.8rem; }\n.cups-card small { color: var(--et-surface-text-muted); }\n@container (min-width: 720px) { .cups-row { grid-template-columns: repeat(3, 1fr); } }"
+  },
+  "replace": true
+}

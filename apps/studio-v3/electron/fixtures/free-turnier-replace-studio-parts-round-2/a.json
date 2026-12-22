@@ -1,0 +1,14 @@
+{
+  "name": "Spielplan der Woche",
+  "why": "Wer am Wochenende spielt, sieht seine Spiele ohne einen Klick.",
+  "recommended": true,
+  "section": {
+    "name": "Spielplan der Woche",
+    "purpose": "Die nächsten Spiele aller Wettbewerbe nach Tag, mit dem Weg zur Anmeldung",
+    "html": "<section class=\"week\">\n  <h2 class=\"week-title\">Diese Woche</h2>\n  <ul class=\"week-list\">\n    <li><studio-part ref=\"match-card\" class=\"week-game\"><span class=\"state\">Fr 19:00</span><strong>Elf Rabe</strong><span class=\"score\">–</span><strong>Bergfalken</strong></studio-part></li>\n    <li><studio-part ref=\"match-card\" class=\"week-game\"><span class=\"state\">Sa 18:00</span><strong>Nordlicht</strong><span class=\"score\">–</span><strong>Union Ost</strong></studio-part></li>\n    <li><studio-part ref=\"match-card\" class=\"week-game\"><span class=\"state\">So 15:00</span><strong>Hafenkicker</strong><span class=\"score\">–</span><strong>Sturmvögel</strong></studio-part></li>\n  </ul>\n  <studio-part ref=\"primary-button\">Team anmelden <studio-icon name=\"arrow-right\"></studio-icon></studio-part>\n</section>",
+    "css": ".week { padding: 0 var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; }\n.week-title { margin: 0; font-size: 2rem; }\n.week-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); width: 100%; }\n.week-game { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); white-space: nowrap; }\n.state { font-size: 1.2rem; color: var(--et-surface-text-muted); }\n@container (min-width: 720px) { .week-list { grid-template-columns: repeat(3, 1fr); } }"
+  },
+  "replace": true,
+  "note": "Weniger Sendung, mehr Spiele: jede Alternative zeigt die nächsten Spiele selbst.",
+  "replies": ["Kompakter"]
+}

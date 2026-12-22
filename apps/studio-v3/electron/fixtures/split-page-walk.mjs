@@ -47,7 +47,6 @@ export const writeSplitWalkPage = async (product) => {
     'pages/start/page.css': '',
     'pages/start/page.component.ts': 'export class Seite {}',
     'pages/start/changes.json': JSON.stringify({ asked: ['header'] }),
-    'parts.json': await readFile(new URL('./page-parts.json', import.meta.url), 'utf8'),
     ...Object.fromEntries(elements),
   });
   await writeSplitWalkRound(product, 'header-round-1', sectionRoundFixture('header-round-1'));
