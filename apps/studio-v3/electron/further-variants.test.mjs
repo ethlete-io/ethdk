@@ -106,6 +106,39 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     assert.deepEqual((await state()).errors, []);
   });
 
+  test(`${id}: a variant read again follows every file its page is made of`, async (t) => {
+    const { state, read, write, variant } = await productOf(t, id);
+    const pageOf = async () => {
+      assert.deepEqual((await state()).errors, []);
+      const [html, css, source] = await Promise.all(
+        ['html', 'css', 'component.ts'].map((type) => read(`${ROUND}/a.page.${type}`)),
+      );
+
+      return { html, css, source };
+    };
+    const first = await pageOf();
+    assert.deepEqual(await pageOf(), first);
+
+    await write({ [`${ROUND}/a.page.html`]: 'kaputt', [`${ROUND}/a.page.css`]: 'kaputt' });
+    assert.deepEqual(await pageOf(), first, 'an overwritten page is written again');
+
+    const start = await read('pages/start/page.html');
+    await write({ 'pages/start/page.html': `${start}\n<div id="neu">Neu</div>` });
+    assert.match((await pageOf()).html, /id="neu"/u);
+    await write({ 'pages/start/page.css': `${await read('pages/start/page.css')}\n#neu { color: blue; }` });
+    assert.match((await pageOf()).css, /#neu/u);
+    await write(variant('a', LIST.replace('<h1>Team</h1>', '<h1>Wir</h1>'), SOURCE.replace("'Jo'", "'Mia'")));
+    const changed = await pageOf();
+    assert.match(changed.html, /<h1>Wir<\/h1>/u);
+    assert.match(changed.source, /'Mia'/u);
+    const source = await read('pages/start/page.component.ts');
+    await write({
+      'pages/start/page.component.ts': source.replace(/class \w+ \{/u, '$&\n  protected readonly neu = 7;'),
+    });
+    await write({ 'pages/start/page.html': `${start}\n<div id="neu">{{ neu }}</div>` });
+    assert.match((await pageOf()).source, /neu = 7/u);
+  });
+
   test(`${id}: the css of the start page and of a variant each style their own part of the page`, async (t) => {
     const { state, read, write, variant } = await productOf(t, id);
     const html = await read('pages/start/page.html');

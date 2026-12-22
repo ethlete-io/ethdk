@@ -49,7 +49,37 @@ const writeGenerated = (dir, base, { html, css }) => {
 export const writeGeneratedPage = (folder, id, files) =>
   writeGenerated(join(folder, pageFilesOf(id).dir), 'page', files);
 
+const framedVariants = new Map();
+
+const framedOnce = (path, input, frame) => {
+  const key = JSON.stringify(input);
+  const known = framedVariants.get(path);
+  if (known?.key === key) return { ...known.framed };
+  const framed = frame();
+  framedVariants.set(path, { key, framed });
+
+  return { ...framed };
+};
+
 const START_IMPORT = /(\b(?:from|import)\s*\(?\s*['"])(\.{1,2})\//gu;
+
+const framedVariantOf = (id, { start, content, bausteine }) => {
+  checkContentOf({ start, content, id });
+  const fromRound = start.source?.replace(
+    START_IMPORT,
+    (_, head, dots) => `${head}../../${dots === '.' ? 'start/' : ''}`,
+  );
+  try {
+    return furtherPageFilesOf({
+      start: { ...start, source: fromRound ?? null },
+      content,
+      bausteine,
+      isReplaced: true,
+    });
+  } catch (error) {
+    throw new Error(error.message.replace(/\bcontent\.(html|component\.ts)/gu, `${id}.$1`), { cause: error });
+  }
+};
 
 /**
  * The variant `id` (`html`, `css` and its `<id>.component.ts`) of a round for a further page, `roundDir` in the product
@@ -60,19 +90,8 @@ export function writeFramedVariant(folder, { roundDir, id, html, css, start }) {
   const dir = join(folder, roundDir);
   const content = { html, css, source: textOf(join(dir, `${id}.component.ts`)) };
   const source = textOf(join(folder, pageFilesOf(START_PAGE_ID).dir, 'page.component.ts'));
-  checkContentOf({ start: { ...start, source }, content, id });
-  const fromRound = source?.replace(START_IMPORT, (_, head, dots) => `${head}../../${dots === '.' ? 'start/' : ''}`);
-  let framed;
-  try {
-    framed = furtherPageFilesOf({
-      start: { ...start, source: fromRound ?? null },
-      content,
-      bausteine: bausteineIn(folder, basename(folder)),
-      isReplaced: true,
-    });
-  } catch (error) {
-    throw new Error(error.message.replace(/\bcontent\.(html|component\.ts)/gu, `${id}.$1`), { cause: error });
-  }
+  const input = { start: { ...start, source }, content, bausteine: bausteineIn(folder, basename(folder)) };
+  const framed = framedOnce(join(dir, id), input, () => framedVariantOf(id, input));
   writeGenerated(dir, `${id}.page`, framed);
 
   return framed;
