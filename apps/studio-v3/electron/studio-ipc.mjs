@@ -33,7 +33,7 @@ import { instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { openedFoundationOf, roundStartsOf } from './round-starts.mjs';
-import { withAgentText } from './chat-log.mjs';
+import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
@@ -132,7 +132,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     if (firstRound.fanOut) starts.open(key, productId, { kind: 'layout', pageId: START_PAGE_ID, held: true });
   };
   const turn = turnAfterOf({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut });
-  const { send, recordEvent, settleQuestions } = chat;
+  const { send, recordEvent, settleQuestions, answerNextPages } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
     repairs.clear();
@@ -320,7 +320,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
         if (foundation) starts.open(key, productId, { kind: foundation });
         opened(key, productId, firstRound);
+        const finishedPage = step === 'startseite' && !section && !partId && !component;
         await send(key, productId, text, {
+          asks: finishedPage ? nextPagesSetOf((await startStateOf(folder)).missingPages) : null,
           event: true,
           settles: true,
           quiet: replyRepeatsEvent,
@@ -332,6 +334,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         handed.resolve();
       }
     },
+    'chat:next-page': (_event, { key, productId, answers }) => answerNextPages(key, productId, answers),
     'principle:remove': async (_event, { key, productId, text }) => {
       await removePrinciple(productFolderOf(productId), text);
       await recordEvent(key, productId, `Grundsatz entfernt: „${text}“`);

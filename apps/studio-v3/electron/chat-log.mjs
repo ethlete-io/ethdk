@@ -11,7 +11,7 @@ const upsert = (items, item) => {
 };
 
 const normalizedItemOf = (item) => {
-  if (item?.kind !== 'questions') return item;
+  if (item?.kind !== 'questions' || item.next) return item;
   try {
     return { ...item, set: questionSetOf(JSON.stringify(item.set)) };
   } catch {
@@ -77,3 +77,32 @@ export function withAnswers(items, answers) {
 
   return index === -1 ? items : items.map((item, at) => (at === index ? { ...item, answered: answers } : item));
 }
+
+/** Studio's own question after a finished page: which of the pages the brief still names comes next. */
+export const nextPagesSetOf = (pages) =>
+  pages.length
+    ? {
+        step: 'startseite',
+        questions: [
+          {
+            id: 'next-page',
+            text: 'Womit wollen wir weitermachen?',
+            options: [
+              ...pages.map((name) => ({ id: `page:${name}`, label: name })),
+              { id: 'pause', label: 'Erstmal Pause machen' },
+            ],
+            recommended: [],
+            why: '',
+            choice: 'single',
+            freeText: false,
+          },
+        ],
+      }
+    : null;
+
+export const withoutNextPages = (items) => items.filter((item) => !(item.next && !item.answered));
+
+export const withNextPages = (items, set) => [
+  ...withoutNextPages(items),
+  { kind: 'questions', id: randomUUID(), set, next: true, answered: null },
+];

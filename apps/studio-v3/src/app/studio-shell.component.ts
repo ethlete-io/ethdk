@@ -60,6 +60,7 @@ import {
 import { heightsOfPage, PageHeights, pageHeightsWith, RevealRequest } from './canvas-reveal';
 import {
   answeredTargetOf,
+  buildPageMessageOf,
   changePartRepliesOf,
   changeRepliesOf,
   BoardSelection,
@@ -114,6 +115,7 @@ import {
   injectStudioBridge,
   Product,
   ViewZoom,
+  Answers,
 } from './studio-bridge';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import { DeviceMarkComponent } from './device-mark.component';
@@ -692,7 +694,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
           (draftDelete)="bridge.deleteComment(current, $event)"
           (reply)="reply(current, $event)"
           (noteSend)="sendNote(current, $event)"
-          (answer)="bridge.answer(current, $event)"
+          (answer)="answer(current, $event)"
         />
       </aside>
     }
@@ -1220,7 +1222,9 @@ export class StudioShellComponent {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
     const marked = this.markedPageSection();
-    const missing = this.chat()?.missingPages ?? [];
+    // The open question already offers these pages.
+    const asked = this.chat()?.items.some((item) => item.kind === 'questions' && item.next && !item.answered);
+    const missing = asked ? [] : (this.chat()?.missingPages ?? []);
     const turn = this.chat()?.items.length ?? 0;
     if (key && page && marked && this.changeMode()) {
       return withPageChipsOf(
@@ -1696,6 +1700,18 @@ export class StudioShellComponent {
 
   protected reply(chat: Chat, text: string) {
     this.deliver(chat, { text, typed: false });
+  }
+
+  protected answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {
+    const item = chat.items.find((candidate) => candidate.id === input.itemId);
+    if (item?.kind !== 'questions' || !item.next) {
+      this.bridge.answer(chat, input);
+
+      return;
+    }
+    const [picked] = Object.values(input.answers)[0] ?? [];
+    this.bridge.answerNextPage(chat, input);
+    if (picked?.startsWith('page:')) this.reply(chat, buildPageMessageOf(picked.slice('page:'.length)));
   }
 
   protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {

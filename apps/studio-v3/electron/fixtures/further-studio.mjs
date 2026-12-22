@@ -156,14 +156,13 @@ export const studioOf = async (t, one) => {
     .first()
     .click();
   await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-  const canvas = await waitFor(
-    async () => page.frames().find((frame) => frame.url().includes('canvas.html')),
-    'the canvas',
-  );
+  // Read at each use: a reload replaces the frame.
+  const canvasFrame = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+  await waitFor(async () => canvasFrame(), 'the canvas');
   const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
   const labels = () => tree.locator('.et-tree-node-label');
   const row = (name) => labels().filter({ has: page.locator(`[title="${name}"]`) });
-  const box = (id) => canvas.locator(`[data-frame-box="${id}"]`);
+  const box = (id) => canvasFrame().locator(`[data-frame-box="${id}"]`);
   const button = (name) => page.getByRole('button', { name, exact: true });
   const fit = async () => {
     await button('Einpassen').click();
@@ -187,7 +186,7 @@ export const studioOf = async (t, one) => {
     row,
     box,
     boxes: () =>
-      canvas.locator('[data-frame-box]').evaluateAll((all) => all.map((one) => one.getAttribute('data-frame-box'))),
+      canvasFrame().locator('[data-frame-box]').evaluateAll((all) => all.map((one) => one.getAttribute('data-frame-box'))),
     button,
     fit,
     shows,
@@ -233,6 +232,18 @@ export const studioOf = async (t, one) => {
       await page.locator('textarea').last().fill(text);
       await button('Senden').click();
       await page.getByText(text).first().waitFor();
+    },
+    /** Asks for the further page `name`: by the open next-page question, else by its chip. */
+    build: async (name) => {
+      const option = page.locator('et-chat-panel').getByRole('radio', { name, exact: true }).last();
+      await waitFor(
+        async () => (await option.isEnabled()) || (await button(`${name} bauen`).isVisible()),
+        `the offer of ${name}`,
+        60_000,
+      );
+      if (await button(`${name} bauen`).isVisible()) return button(`${name} bauen`).click();
+      await option.click();
+      await button('Antworten').last().click();
     },
     take: async (prefix) => {
       await fit();

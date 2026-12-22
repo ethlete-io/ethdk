@@ -20,7 +20,7 @@ for (const one of CASES) {
         assert.ok(chosen.length === 1 && [name, section.name].includes(chosen[0]), `${step}: chosen ${chosen.join()}`);
       };
       const build = async (further, step) => {
-        await button(`${further.name} bauen`).click({ timeout: 60_000 });
+        await studio.build(further.name);
         for (const id of ['a', 'b']) for (const device of BOTH) await shows(`r1:${id}:${device}`, further.text);
         await shot(`${step}-round`);
         await studio.take('r1:b');

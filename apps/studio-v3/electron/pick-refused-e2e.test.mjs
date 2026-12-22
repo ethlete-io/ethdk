@@ -97,7 +97,7 @@ CASES.forEach((one, index) => {
       const drawn = turn.files[`${dir}/b.html`];
       turn.files[`${dir}/b.html`] = flawed(drawn);
       await studio.script([turn]);
-      await button(`${further.name} bauen`).click({ timeout: 60_000 });
+      await studio.build(further.name);
       for (const id of ['a', 'b']) for (const device of BOTH) await shows(`r1:${id}:${device}`, further.text);
       lines = await refusedPick(studio, {
         prefix: 'r1:b',

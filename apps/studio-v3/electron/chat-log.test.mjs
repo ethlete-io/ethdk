@@ -3,7 +3,7 @@ import { mkdtemp, open, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readChatLog, writeChatLog } from './chat-log.mjs';
+import { nextPagesSetOf, readChatLog, withNextPages, writeChatLog } from './chat-log.mjs';
 
 test('writeChatLog replaces the file instead of rewriting it in place', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'studio-v3-chat-log-'));
@@ -24,4 +24,23 @@ test('writeChatLog replaces the file instead of rewriting it in place', async ()
   } finally {
     await rm(folder, { recursive: true });
   }
+});
+
+test('the next-page question survives a reread as Studio wrote it and is gone once a later one replaces it', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-next-page-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'chat.json');
+  writeChatLog(
+    path,
+    withNextPages(withNextPages([], nextPagesSetOf(['Sortiment', 'Anfahrt'])), nextPagesSetOf(['Anfahrt'])),
+  );
+
+  const [item, ...rest] = await readChatLog(path);
+  assert.equal(rest.length, 0);
+  assert.equal(item.set.questions[0].freeText, false);
+  assert.deepEqual(
+    item.set.questions[0].options.map(({ label }) => label),
+    ['Anfahrt', 'Erstmal Pause machen'],
+  );
+  assert.equal(nextPagesSetOf([]), null);
 });

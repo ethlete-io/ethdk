@@ -351,12 +351,14 @@ export type NoteChip = {
 
 export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[]; sends?: Record<string, string> };
 
+export const buildPageMessageOf = (name: string) => `Bau die Seite ${name}.`;
+
 export const withPageChipsOf = (
   replies: ChangeReplies,
   { missingPages, turn }: { missingPages: string[]; turn: number },
 ): ChangeReplies => {
   if (!missingPages.length) return replies;
-  const sends = Object.fromEntries(missingPages.map((name) => [`${name} bauen`, `Bau die Seite ${name}.`]));
+  const sends = Object.fromEntries(missingPages.map((name) => [`${name} bauen`, buildPageMessageOf(name)]));
 
   return {
     key: `${replies.key}:pages:${missingPages.join('|')}:${turn}`,

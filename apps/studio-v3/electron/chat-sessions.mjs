@@ -9,6 +9,8 @@ import {
   withAgentText,
   withAnswers,
   withEventText,
+  withNextPages,
+  withoutNextPages,
   withoutOpenQuestions,
   withUserText,
   writeChatLog,
@@ -117,6 +119,14 @@ export const chatSessionsOf = ({
       if (session) return record(session, (items) => withEventText(items, text));
       const path = chatLogPathOf(productFolderOf(productId));
       writeChatLog(path, withEventText(await readChatLog(path), text));
+    });
+
+  const answerNextPages = (key, productId, answers) =>
+    eventQueue.run(async () => {
+      const session = sessions.get(key);
+      if (session) return record(session, (items) => withAnswers(items, answers));
+      const path = chatLogPathOf(productFolderOf(productId));
+      writeChatLog(path, withAnswers(await readChatLog(path), answers));
     });
 
   const settleQuestions = async (key, productId) => {
@@ -316,6 +326,11 @@ export const chatSessionsOf = ({
           }
           session.heldText = null;
           onTurnEnd(session);
+          // A message the person sent meanwhile is their answer already.
+          if (answered?.asks && !session.waiting.some(({ silent }) => !silent)) {
+            recordInBackground(session, (items) => withNextPages(items, answered.asks));
+            emit({ key, type: 'questions', set: answered.asks, next: true });
+          }
           if (!session.busyHeld) {
             session.clock.end();
             session.status = null;
@@ -396,6 +411,7 @@ export const chatSessionsOf = ({
       waits = false,
       instruction = null,
       fanOut = null,
+      asks = null,
       at = run.generation,
     } = {},
   ) => {
@@ -410,25 +426,25 @@ export const chatSessionsOf = ({
         ? (items) => withAnswers(items, answers)
         : event
           ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
-          : (items) => withUserText(items, text, comments);
+          : (items) => withUserText(withoutNextPages(items), text, comments);
       if (!silent) record(session, recorded);
       emit({ key, type: 'busy', busy: true });
       const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
       const message = instruction ? `${shown}\n\n${instruction}` : shown;
-      const turn = { message, silent, quiet, event, before, fanOut: fanOut && { ...fanOut, request: shown } };
+      const turn = { message, silent, quiet, event, before, asks, fanOut: fanOut && { ...fanOut, request: shown } };
       // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.
       if (session.openTurns.open) session.waiting.push(turn);
       else dispatch(session, turn);
     });
   };
 
-  const dispatch = (session, { message, silent, quiet, event, before, fanOut }) => {
+  const dispatch = (session, { message, silent, quiet, event, before, asks, fanOut }) => {
     if (!session.busyHeld) {
       session.clock.begin();
       session.status = null;
     }
     session.openTurns.sent(quiet);
-    session.unanswered.push({ message, quiet, before, fanOut });
+    session.unanswered.push({ message, quiet, before, asks, fanOut });
     deliver(session, message, { silent, quiet, event });
   };
 
@@ -469,9 +485,9 @@ export const chatSessionsOf = ({
       });
       if (!session) return;
       session.userTurns = failed.userTurns;
-      for (const { message, quiet, before, fanOut } of failed.unanswered) {
+      for (const { message, quiet, before, asks, fanOut } of failed.unanswered) {
         session.openTurns.sent(quiet);
-        session.unanswered.push({ message, quiet, before, fanOut });
+        session.unanswered.push({ message, quiet, before, asks, fanOut });
         deliver(session, message, { quiet, retried: true });
       }
       session.waiting.push(...failed.waiting);
@@ -535,6 +551,7 @@ export const chatSessionsOf = ({
     send,
     record,
     recordEvent,
+    answerNextPages,
     settleQuestions,
     flushChats,
     stopAgents,

@@ -395,7 +395,7 @@ type AdoptRequest = {
 export type ChatItem =
   | { kind: 'user'; id: string; text: string; comments?: StudioComment[] }
   | { kind: 'agent' | 'event' | 'error' | 'thinking'; id: string; text: string }
-  | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
+  | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null; next?: boolean };
 
 type RoundVariantStatus = {
   id: string;
@@ -463,7 +463,7 @@ type StudioEvent =
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'noted'; text: string }
   | { key: string; type: 'product'; productId: string }
-  | { key: string; type: 'questions'; set: QuestionSet }
+  | { key: string; type: 'questions'; set: QuestionSet; next?: boolean }
   | ({ key: string; type: 'start' } & StartState);
 
 export type AgentSettings = {
@@ -505,6 +505,7 @@ type StudioApi = {
     commentIds: string[];
   }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
+  answerNextPage: (request: { key: string; productId: string; answers: Answers }) => Promise<void>;
   agentSettings: (claudeConfigDir?: string) => Promise<AgentSettingsView>;
   setAgentSettings: (settings: AgentSettings) => Promise<AgentSettings>;
   rememberView: (change: ViewChange) => Promise<void>;
@@ -535,7 +536,8 @@ type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
   | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string; comments?: StudioComment[]; settles?: boolean }
-  | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string };
+  | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string }
+  | { key: string; type: 'next-page-answered'; itemId: string; answers: Answers };
 
 type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
 
@@ -552,6 +554,9 @@ const upsert = (items: ChatItem[], item: ChatItem) => {
 };
 
 const sameSet = (a: QuestionSet, b: QuestionSet) => JSON.stringify(a) === JSON.stringify(b);
+
+const withoutNextPages = (items: ChatItem[]) =>
+  items.filter((item) => !(item.kind === 'questions' && item.next && !item.answered));
 
 const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
@@ -586,7 +591,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ...chat,
         step: laterStepOf(chat.step, action.set.step),
         items: action.set.questions.length
-          ? [...chat.items, { kind: 'questions', id: nextId(), set: action.set, answered: null }]
+          ? [...chat.items, { kind: 'questions', id: nextId(), set: action.set, answered: null, next: action.next }]
           : chat.items,
       };
     case 'start':
@@ -634,7 +639,11 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         status: chat.busy ? chat.status : null,
         round: chat.busy ? chat.round : null,
         items: [
-          ...(action.settles ? withoutOpenQuestions(chat.items) : chat.items),
+          ...(action.settles
+            ? withoutOpenQuestions(chat.items)
+            : action.kind === 'user'
+              ? withoutNextPages(chat.items)
+              : chat.items),
           action.kind === 'user' && action.comments?.length
             ? { kind: 'user', id: nextId(), text: action.text, comments: action.comments }
             : { kind: action.kind, id: nextId(), text: action.text },
@@ -642,6 +651,13 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       };
     case 'noted':
       return { ...chat, items: [...chat.items, { kind: 'event', id: nextId(), text: action.text }] };
+    case 'next-page-answered':
+      return {
+        ...chat,
+        items: chat.items.map((item) =>
+          item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
+        ),
+      };
     case 'answered':
       return {
         ...chat,
@@ -915,6 +931,14 @@ class StudioBridge {
     const { itemId, answers, text } = input;
     this.local$.next({ key: chat.key, type: 'answered', itemId, answers, text });
     this.call(chat.key, (api) => api.answer({ key: chat.key, productId: chat.productId, answers, text }));
+  }
+
+  public answerNextPage(chat: Chat, { itemId, answers }: { itemId: string; answers: Answers }) {
+    const productId = chat.productId;
+    if (!productId) return;
+
+    this.local$.next({ key: chat.key, type: 'next-page-answered', itemId, answers });
+    this.call(chat.key, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
   }
 
   private call(key: string, request: (api: StudioApi) => Promise<void>) {
