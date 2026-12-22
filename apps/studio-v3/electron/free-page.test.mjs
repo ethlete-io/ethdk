@@ -335,7 +335,8 @@ test('an adopted free page Angular cannot parse names its parse error; one with 
   await writeFile(join(start, 'page.html'), html.replace('</header>', '<p>{ offen</p></header>'));
   const broken = (await startStateOf(folder)).page.component;
   assert.equal(broken.file, join(start, 'page.component.ts'));
-  assert.match(broken.error, /\{/u);
+  assert.match(broken.error, /^Die Vorlage ist fehlerhaft/u);
+  assert.match(broken.refusals.join('\n'), /\{/u);
 
   await writeFile(join(start, 'page.html'), html.replace('</header>', '<studio-part ref="x">X</studio-part></header>'));
   const unknownRef = (await startStateOf(folder)).page.component;
@@ -348,7 +349,7 @@ test('an adopted free page Angular cannot parse names its parse error; one with 
   assert.match((await startStateOf(folder)).page.component.error, /Teil "x"/u);
 });
 
-test('a free start page from before the scaffold with literal braces Angular cannot parse stays on the free page site', async (t) => {
+test('a free start page from before the scaffold with literal braces Angular cannot parse shows its error instead of the free page site', async (t) => {
   const { readFile, rm, writeFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { dir, folder, start } = await adoptedFreeProductOf({ before: true });
@@ -358,7 +359,7 @@ test('a free start page from before the scaffold with literal braces Angular can
   await writeFile(join(start, 'page.html'), html);
 
   const state = await startStateOf(folder);
-  assert.equal(state.page.component, undefined);
+  assert.match(state.page.component.error, /^Die Vorlage ist fehlerhaft/u);
   assert.equal(state.page.free.html, html);
 });
 

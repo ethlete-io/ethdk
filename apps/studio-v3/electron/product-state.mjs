@@ -243,7 +243,12 @@ export const shownPageOf = (folder, page) => {
   return page ?? lastValidPages.get(folder) ?? null;
 };
 
-const STUDIO_ELEMENT = /<studio-/iu;
+const brokenComponentOf = (file, sentence, reason) => ({
+  file,
+  unknownElements: [],
+  error: sentence,
+  refusals: [`${sentence} Grund: ${reason.replace(/\s+/gu, ' ').trim()}`],
+});
 
 const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split = false, body = null } = {}) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
@@ -255,9 +260,11 @@ const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split =
   const parsed = templateImportsOf(html, `${id}.html`, { kindOf });
   const files = freeDesignFilesOf(id);
   if (parsed.error) {
-    return STUDIO_ELEMENT.test(html) || !existsSync(join(dir, files.source))
-      ? null
-      : { file: join(dir, files.source), unknownElements: [], error: parsed.error };
+    return brokenComponentOf(
+      join(dir, files.source),
+      'Die Vorlage ist fehlerhaft: ein Tag oder eine Klammer passt nicht.',
+      parsed.error,
+    );
   }
   const expanded = expandStudioParts(html, `${id}.html`, kindOf).html;
   const refusals = [
@@ -270,9 +277,18 @@ const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split =
     }),
     ...scaffoldBausteine(html, bausteine, { root, kindOf, sets }),
   ];
-  if (!refusals.length && parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
+  const undrawn = parsed.unknownElements.filter((name) => name.startsWith('studio-'));
+  if (!refusals.length && undrawn.length) {
+    return brokenComponentOf(
+      join(dir, files.source),
+      'Studio kann ein Element dieser Seite nicht zeichnen.',
+      `${undrawn.map((name) => `<${name}>`).join(', ')} kann Studio an dieser Stelle nicht zeichnen, zum Beispiel in einem <studio-part>; setz es außerhalb des Teils oder schreib die Stelle ohne dieses Element`,
+    );
+  }
   const read = scaffoldDesignComponent(dir, names, { root, files, kindOf, bausteine, body });
-  if (read.error) return null;
+  if (read.error) {
+    return brokenComponentOf(join(dir, files.source), 'Studio kann diese Seite nicht aufbauen.', read.error);
+  }
 
   return {
     file: join(dir, files.source),
@@ -437,7 +453,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         { split: true, body: page.source },
       );
 
-      return { content, html: page.html, css: page.css, ...(component ? { component } : {}) };
+      return { content, html: page.html, css: page.css, component };
     } catch (error) {
       return { content, error: error.message };
     }
@@ -501,7 +517,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         continue;
       }
       const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder, await designSets);
-      roundFiles.push({ id, text, html, css, ...(component ? { component } : {}) });
+      roundFiles.push({ id, text, html, css, component });
     }
 
     return roundFiles;
@@ -601,8 +617,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         await designSets,
         { split: stored?.split === true, body: generated?.source ?? null },
       );
-      if (component) page.component = component;
-      else delete page.component;
+      page.component = component;
+      for (const reason of component.refusals ?? []) {
+        const line = `${files.dir}/page.html ist ungültig: ${reason}`;
+        errors.push(line);
+        quietErrors.push(line);
+      }
     }
     if (page.split) {
       const { splitComponentsIn } = await import('./bausteine.mjs');
