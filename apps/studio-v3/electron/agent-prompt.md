@@ -448,7 +448,7 @@ No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-su
 
 Build from the SDK before your own markup: every control (button, menu, navigation, tabs, chips, a row of cards: `scrollable`,
 one current slide at a time: `carousel`) is a `<studio-part ref="<part id>">` with its record in `parts.json`; never hand-build a
-control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio's elements, each in one line:
+control an SDK part covers and write an SDK tag (`et-*`) yourself only for data-set rows (see `@for` below). Studio's elements, each in one line:
 
 - `<studio-part ref="<part id>">`: an SDK part; children are its label or items, a link `<a href>` an entry it opens.
 - `<studio-logo>`: the adopted logo.
@@ -456,13 +456,15 @@ control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio'
 - `<studio-media kind="video" label="<was es zeigt>">` (optional `aspect="<B:H>"`; without it the placeholder is 16:9) or
   `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`: a marked
   placeholder for a video or a picture the product has no file for yet.
-- `<studio-repeat set="<id>">` (optional `by="<feld>"`; `label="<feld>"` titles each tab or accordion item): one block per row of the data set
-  `data/<id>.json`; it holds the block once and never another repeat. A picture of the row is `<studio-media kind="image" field="<Bildfeld>" …>`.
-- `<studio-field name="<feld>">`: the row's text of that field, always empty inside, only in a `studio-repeat`.
+
+The rows of the data set `data/<id>.json` are a signal of the page, its id in camelCase:
+`@for (one of offeneTermine(); track one.<feld>) { … {{ one.<feld> }} … }` with a field unique per row, else `track $index`.
+A `studio-part` never holds a `@for`: write its SDK tag with the SDK's own row template, e.g.
+`<et-carousel><ng-template [etCarouselSlide]="offeneTermine()" let-one>…</ng-template></et-carousel>`.
 
 <!-- block:studio-elements -->
 
-Where the picture or its label comes from a member of the class, `studio-media` also takes `[asset]` and `[label]` as
+Where the picture or its label comes from a row or a member of the class, `studio-media` takes `[asset]` and `[label]` as
 bindings, each in place of the plain attribute, never next to it.
 
 A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
@@ -478,7 +480,7 @@ Lists that come from a server (products, dates, news) are data sets, never fixed
 "images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows
 (at most <!-- block:data-set-max-rows -->) for THIS product; reuse a data set that exists. A set id is a-z, 0-9 and -, a field name a-z, A-Z
 and 0-9. A field listed in `images` holds each row's own picture id (a-z, 0-9, -), e.g. `"<Bildfeld>": "bild-1"`. Any
-other custom element, a `studio-part` without a `parts.json` record or outside every `data-section`, and a repeat
+other custom element, a `studio-part` without a `parts.json` record or outside every `data-section`, and a loop
 over a missing set or field is a refusal: Studio shows it in the frame and sends it to you with the round check.
 A variant with a refusal or a finding is not done: fix every one before you end the turn.
 
@@ -496,18 +498,16 @@ invent a product fact (a price, a date, a certificate, an opening time).
 Rules for every page and section file:
 
 - Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in Teile under
-  „Bilder“; one without `asset`, `[asset]` or `field` is refused. One picture shown in several places keeps the same `asset` id, so
+  „Bilder“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id, so
   a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
-- A picture of a data-set row (a product's photo, a person's portrait) belongs to that row: inside the `studio-repeat`
-  write `<studio-media kind="image" field="<Bildfeld>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` instead
-  of `asset`. The data set lists that field in `fields` and in `"images": ["<Bildfeld>"]`; keep a picture id the data set
-  already has. Never one fixed `asset` inside a repeat for a picture that differs per row.
+- A picture of a data-set row (a product's photo, a person's portrait) is `[asset]="one.<Bildfeld>"`, never one fixed
+  `asset` for all rows. The data set lists that field in `fields` and in `"images": ["<Bildfeld>"]`; keep a picture id the
+  data set already has.
 - Transparent artwork (lettering, a logo, a cut-out) is never cropped: write it with `fit="contain"` and size its box to
   the artwork and the composition.
-- The `studio-repeat` is the list container: give it the layout class. A row that looks different (new, sold out) comes
-  from a field: `by="<feld>"` puts that field's text on each row's own elements as `data-row`, styled in
-  the css file with `[data-row="neu"]`. Studio renders every row. The person edits the rows in Teile under „Daten“, so every use
-  updates. Reuse one data set wherever the same list appears.
+- A row that looks different (new, sold out) comes from a field: `[attr.data-row]="one.<feld>"`, styled in the css file with
+  `[data-row="neu"]`. The person edits the rows in Teile under „Daten“, so every use updates. Reuse one data set wherever
+  the same list appears.
 - `position: fixed` pins to the frame.
 - The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
 - A row of cards people scroll is a `scrollable` part (gap: `--track-gap`); `carousel` is only for one current slide at a time.

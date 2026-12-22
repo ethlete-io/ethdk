@@ -15,9 +15,7 @@ const itemsLineOf = (rows) => {
     .map(([kind]) => `\`${kind}\``);
 
   return kinds.length
-    ? [
-        `In ${new Intl.ListFormat('en').format(kinds)} every child is one card, slide, tab, panel or crumb; a \`<studio-repeat>\` inside gives one per row.`,
-      ]
+    ? [`In ${new Intl.ListFormat('en').format(kinds)} every child is one card, slide, tab, panel or crumb.`]
     : [];
 };
 
@@ -40,7 +38,7 @@ const triggersLineOf = (rows) => {
   );
 
   return [
-    `In ${kinds} every link \`<a href>\` (also inside a \`<studio-repeat>\` or a list) is one entry of what the part opens, and the other children (text, \`<studio-icon>\`) are the label of its trigger button; ${opens}. Studio refuses one without a link.`,
+    `In ${kinds} every link \`<a href>\` (also inside a list) is one entry of what the part opens, and the other children (text, \`<studio-icon>\`) are the label of its trigger button; ${opens}. Studio refuses one without a link.`,
   ];
 };
 

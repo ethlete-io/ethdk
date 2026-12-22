@@ -102,7 +102,7 @@ test('the start page prompt draws an Angular template with Tailwind, Studio elem
   assert.match(start, /No Tailwind colour name exists/u);
   assert.doesNotMatch(start, /any CSS|\.leiste \{|your own media query/u);
   assert.match(start, /var\(--et-tone-fill-rest\)/u);
-  for (const tag of ['studio-part', 'studio-logo', 'studio-icon', 'studio-media', 'studio-repeat', 'studio-field'])
+  for (const tag of ['studio-part', 'studio-logo', 'studio-icon', 'studio-media'])
     assert.match(start, new RegExp(`^- \`<${tag}[ >]`, 'mu'));
   assert.match(start, /never hand-build a\s+control an SDK part covers/u);
   assert.match(start, /\| assetUrl/u);

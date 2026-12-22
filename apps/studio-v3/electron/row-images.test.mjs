@@ -155,7 +155,7 @@ test('editing the rows keeps the image fields and checks their ids', async () =>
 test('the agent prompt asks for a row image by field for titles, posters and covers', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
 
-  assert.match(prompt, /<studio-media kind="image" field="<Bildfeld>"/);
+  assert.match(prompt, /\[asset\]="one\.<Bildfeld>"/);
   assert.match(prompt, /"images": \["<Bildfeld>"\]/);
 });
 
