@@ -631,6 +631,21 @@ the render, the shot round within the worker's own turn).
 - Tom 21.12. (Q3 ok): acceptance criteria for Bausteine plus the tomflix Startseite reference list in
   `bausteine-acceptance.md`; every split result is compared against both.
 
+## After test 12 (Tom 22.12., "ok los gehts")
+
+Findings with Tom's words: test-12-findings.md. Order: group 1 (output is plain Angular with the SDK, B2025), then
+group 2 (Bausteine and the two trees, B2026), then group 4 (changing and talking, B2028). Group 3 (creativity, B2027)
+starts with two trials beside group 1, each on two unlike products: an open question for what the person pictures,
+and one session that draws all variants and sees every round as a picture. The doc proposals of groups 1 and 4 hold.
+
+- F24 replaces the doc decision of 22.12. that Studio's own tags stay: `@for` and `{{ }}` over the data set, real
+  imports for SDK parts; placeholder picture, icon and logo stay as real Angular components.
+- F25: state and values passed between sections are signals; no Baustein is `Eager`.
+- F23: utilities cover the whole range, CSS only for the rest; a deterministic conversion runs at the pick.
+- F26: SDK surface and colour themes only for a product with the SDK base.
+- F19, F20: a clear small wish is done directly with undo; a round only for a real choice or on request; a wish for one
+  screen size leaves the other as it is.
+
 ## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
 
 A new session knows the brief, the adopted direction and the foundations; what the person says later in a chat

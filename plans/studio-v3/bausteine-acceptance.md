@@ -18,7 +18,8 @@ Bausteine change compare against them and against the reference list below.
    product composition the SDK has no counterpart for is a product component, built from SDK pieces inside.
 5. **Sensible size:** no component that only wraps one image or one text; no giant component that is really a
    section. Nesting is allowed. A section made of clearly separate areas with their own job is split into those
-   areas, also when each occurs once (Tom 21.12., Q4 ok); single texts, links and buttons stay unsplit.
+   areas, also when each occurs once (Tom 21.12., Q4 ok); single texts, links and buttons stay unsplit, except a
+   repeated navigation item, which is a component (Tom 22.12.).
 6. **Names:** German, by role in the product, unique, no technical terms.
 7. **No visible change:** before and after are pixel-equal (already checked by the split).
 8. **Usable alone:** every Baustein looks complete and clean alone on the canvas.
@@ -27,6 +28,16 @@ Automatic checks (general, for every product, no tomflix rule): 2, 3, 5, 7 in th
 container or `cursor: pointer` outside an SDK host") belongs to the layout worker's check when the page is drawn:
 the split must stay pixel-equal and writes no CSS, so it cannot fix a hand-built row (doc 21.12.). 1, 6, 8 and the
 judgement part of 4 are Tom's.
+
+## The two trees (Tom 22.12.)
+
+- **Aufbau**, one per page: everything on the page in its order and in the words of the page, down to what one points
+  at (logo, search, slide, lettering); pure layout wrappers are left out. A shared header stands in every page. A
+  component carries an icon and leads to its entry in "Komponenten"; plain entries carry none.
+- **Komponenten**, once per product: only what is reusable, nested (header, menu, menu item), each once with the pages
+  it is on. SDK parts belong here, pictures to "Aufbau"; the lists "Teile" and "Bilder" go.
+- Repeats inside SDK parts and loops (a card in a row, a slide, a tab) count for criteria 2 and 3 like any other.
+- Changing a section keeps the components it held.
 
 ## Principles that bind this
 
