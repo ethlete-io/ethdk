@@ -68,7 +68,7 @@ import {
   sdkNameAtIn,
 } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
-import { FRAME_THEME_DIRECTIVES, frameThemeCssOf, provideFrameThemes } from './frame-themes';
+import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-themes';
 import { FrameViewportDirective } from './frame-viewport';
 import { PartCut, partAloneIn } from './part-alone';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
@@ -324,10 +324,8 @@ export class DesignComponentSiteComponent {
     });
     const document = inject(DOCUMENT);
     effect((onCleanup) => {
-      const themes = this.themes();
-      if (!themes) return;
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(frameThemeCssOf(this.frameId(), themes));
+      sheet.replaceSync(frameCssOf(this.frameId(), { themes: this.themes(), style: this.hostStyle() }));
       document.adoptedStyleSheets.push(sheet);
       onCleanup(() => {
         document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== sheet);

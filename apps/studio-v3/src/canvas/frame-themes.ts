@@ -12,9 +12,18 @@ import { productThemesOf } from '../app/direction-theme';
 
 type ProductThemes = ReturnType<typeof productThemesOf>;
 
-/** The CSS of a product's SDK themes, with the frame's content and its overlays standing for the document root. */
-export const frameThemeCssOf = (frameId: string, themes: ProductThemes) =>
-  `[data-frame-box="${CSS.escape(frameId)}"] {\n${themeCss(themes).replaceAll(':root', '> *')}\n}`;
+/** The CSS of one frame: the product's SDK themes, with the frame's content and its overlays standing for the document root, and the page's own `style` for the overlays, which open beside the page. */
+export const frameCssOf = (
+  frameId: string,
+  { themes, style }: { themes: ProductThemes | null; style: Record<string, string> },
+) => {
+  const declarations = Object.entries(style).map(([name, value]) => `${name}: ${value};`);
+
+  return `[data-frame-box="${CSS.escape(frameId)}"] {
+${themes ? themeCss(themes).replaceAll(':root', '> *') : ''}
+> .et-overlay-runtime-root { color: var(--et-surface-text); ${declarations.join(' ')} }
+}`;
+};
 
 const liveThemesOf = <T extends object>(themes: () => T[] | undefined): T[] =>
   (themes() ?? []).map((theme, index) =>
