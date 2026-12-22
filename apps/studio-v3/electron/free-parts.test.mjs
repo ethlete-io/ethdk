@@ -89,7 +89,7 @@ test('adopting a part round keeps the name the record carries', async () => {
   });
 });
 
-test('a pin on a match card inside a competition card opens a part comment, beside it a section comment', () => {
+test('a pin on a match card inside a competition card names the part, and both it and one beside it belong to the section', () => {
   const competition = { partId: 'card', rect: { left: 0, right: 600, top: 0, bottom: 400 } };
   const match = { partId: 'match-card', rect: { left: 20, right: 580, top: 120, bottom: 170 } };
   const inMatch = innermostPartOf([competition, match], { x: 300, y: 140 });
@@ -99,7 +99,7 @@ test('a pin on a match card inside a competition card opens a part comment, besi
   assert.equal(inSection, null);
   const onPart = pinPlaceOf({ frame: { w: 1280, round: null }, partId: inMatch, sectionId: 'pokale' });
   const onSection = pinPlaceOf({ frame: { w: 1280, round: null }, partId: inSection, sectionId: 'pokale' });
-  assert.deepEqual(pinTargetOf(onPart), { kind: 'part', id: 'match-card' });
+  assert.deepEqual(pinTargetOf(onPart), { kind: 'section', id: 'pokale' });
   assert.deepEqual(pinTargetOf(onSection), { kind: 'section', id: 'pokale' });
 });
 

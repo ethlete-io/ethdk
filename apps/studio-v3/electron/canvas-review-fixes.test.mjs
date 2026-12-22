@@ -122,7 +122,7 @@ test('a comment draft follows its section like a placed pin', () => {
   assert.deepEqual(at(undefined), { x: 50, y: 630 });
   assert.equal(draftAtOf(layoutOf(), draft), null);
 });
-test('a button pin is answered by the part round, not by a round of its section', () => {
+test('a button pin is answered by a round of its section', () => {
   const page = pageOf(section('hero'));
   const pin = {
     id: 'p',
@@ -137,13 +137,13 @@ test('a button pin is answered by the part round, not by a round of its section'
     ...pinPlaceOf({ frame: { w: 400, page }, partId: 'primary-button', sectionId: 'hero' }),
   };
 
-  assert.deepEqual(pinTargetOf(pin), { kind: 'part', id: 'primary-button' });
+  assert.deepEqual(pinTargetOf(pin), { kind: 'section', id: 'hero' });
   assert.equal(
-    openPinsOf([pin], { step: 'startseite', rounds: [{ kind: 'section', targetId: 'hero', number: 2 }] }).length,
+    openPinsOf([pin], { step: 'startseite', rounds: [{ kind: 'section', targetId: 'hero', number: 1 }] }).length,
     1,
   );
   assert.equal(
-    openPinsOf([pin], { step: 'startseite', rounds: [{ kind: 'part', targetId: 'primary-button', number: 2 }] }).length,
+    openPinsOf([pin], { step: 'startseite', rounds: [{ kind: 'section', targetId: 'hero', number: 2 }] }).length,
     0,
   );
 });
@@ -177,38 +177,4 @@ test('after an adopt the view pans only when the adopted section is out of view 
   assert.deepEqual(revealShiftOf({ ...options, boxes: [hidden] }), { dx: 0, dy: 364 });
   assert.equal(revealShiftOf({ ...options, boxes: [shown] }), null);
   assert.equal(revealShiftOf({ ...options, boxes: [{ ...shown, top: 790, bottom: 900 }] })?.dy, -718);
-});
-test('a pin on a part round follows its section when the section moves', () => {
-  const page = pageOf(section('hero'), section('newsletter'));
-  const frameOf = { w: 400, round: 1, kind: 'part', targetId: 'primary-button', page };
-  const place = pinPlaceOf({ frame: frameOf, partId: 'primary-button', sectionId: 'newsletter', sectionY: 30.4 });
-  assert.equal(place.sectionY, 30.4);
-  const pin = { id: 'p', step: 's', round: 1, option: 'a', x: 10, y: 530, text: 't', sentAt: 'x', ...place };
-  const layout = {
-    ...layoutOf(),
-    frames: [
-      {
-        id: 'f',
-        round: 1,
-        optionId: 'a',
-        device: 'desktop',
-        kind: 'part',
-        targetId: 'primary-button',
-        x: 0,
-        y: 0,
-        w: 400,
-        h: 2000,
-        page,
-      },
-    ],
-  };
-  const at = (top) =>
-    pinsOnCanvasOf(layout, {
-      pins: [pin],
-      parts: [{ id: 'primary-button', kind: 'button', usedBy: [{ sectionId: 'newsletter' }] }],
-      sectionTops: { f: { newsletter: top } },
-    });
-
-  assert.equal(at(500)[0].y, 530.4);
-  assert.equal(at(900)[0].y, 930.4);
 });

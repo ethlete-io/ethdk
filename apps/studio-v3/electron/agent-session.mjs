@@ -248,7 +248,7 @@ const splitEditHintOf = (id) => {
       ? ''
       : ` Ein Abschnitt ohne elements/-Ordner steht in ${dir}/content.html, .css und .component.ts. Einen Abschnitt des Rahmens änderst du als Runde in ${pageFilesOf(START_PAGE_ID).dir}/.`;
 
-  return `Einen Abschnitt änderst du nur als Runde in ${dir}/<id>-round-<n>/ mit den Dateien <alternative id>.json und .html, bei Bedarf .component.ts, und .css nur für das, was Utilities nicht sagen. Sein heutiger Stand steht in elements/<element>/: <element>.html und, wo es sie gibt, <element>.css und <element>.component.ts, dort schreibst du nie.${rest}`;
+  return `Einen Abschnitt änderst du nur als Runde in ${dir}/<id>-round-<n>/, eine Komponente in components/<id>/<id>-round-<n>/, mit den Dateien <alternative id>.json und .html, bei Bedarf .component.ts, und .css nur für das, was Utilities nicht sagen. Der heutige Stand steht in elements/<element>/ und components/<id>/, dort schreibst du sonst nie.${rest}`;
 };
 
 const pageReadHintOf = (folder, { id, name }) => {
@@ -279,6 +279,9 @@ export function freshStepTurnOf(folder, step, text, page = { id: START_PAGE_ID, 
 /** The first message of a fresh session: the summary of the chat so far, if any, before the message. */
 export const withSummaryOf = (text, summary) => (summary ? `${summary}\n\n---\n\n${text}` : text);
 
-/** The message the agent gets for a chat send: the state Studio shows in context (with the section id when it is about a section), then the person's text. */
-export const withShownContextOf = (text, context, sectionId = null) =>
-  context ? `Gezeigt in Studio: ${context}${sectionId ? ` (Abschnitt ${sectionId})` : ''}.\n\n${text}` : text;
+/** The message the agent gets for a chat send: the state Studio shows in context (with the id of the section or component it is about), then the person's text. */
+export const withShownContextOf = (text, context, { section = null, component = null } = {}) => {
+  const target = component ? ` (Komponente ${component})` : section ? ` (Abschnitt ${section})` : '';
+
+  return context ? `Gezeigt in Studio: ${context}${target}.\n\n${text}` : text;
+};

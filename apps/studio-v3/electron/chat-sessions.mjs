@@ -408,6 +408,7 @@ export const chatSessionsOf = ({
       step = null,
       context = null,
       contextSection = null,
+      contextComponent = null,
       comments = [],
       only = null,
       waits = false,
@@ -432,7 +433,10 @@ export const chatSessionsOf = ({
           : (items) => withUserText(withoutNextPages(items), text, comments);
       if (!silent) record(session, recorded);
       emit({ key, type: 'busy', busy: true });
-      const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
+      const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, {
+        section: contextSection,
+        component: contextComponent,
+      });
       const message = instruction ? `${shown}\n\n${instruction}` : shown;
       const turn = {
         message,

@@ -516,8 +516,8 @@ Rules for every page and section file:
 - A row of cards people scroll is a `scrollable` part (gap: `--track-gap`); `carousel` is only for one current slide at a time.
 - Leave out every section without real content yet and name it in the reply.
 - Unless Studio's message names other files, write only `parts.json`, files in `pages/start/` (or the folder of a further
-  page, see Further pages), data sets in `data/`, new icons in `assets/icons/`, the files of a component a pin names and,
-  for part rounds, files in `parts/` in this step.
+  page, see Further pages), data sets in `data/`, new icons in `assets/icons/`, and the round files of a component a message
+  names in this step.
 - Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
   joined with a comma, „und“ or „aber“.
 
@@ -631,30 +631,15 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 - Studio moves and drops sections itself in `page.html` (on a further page in `content.html`); always read that file fresh, never undo a move or a drop. Never write `changes.json`.
 - Studio refuses a round for a section the person did not name, and an alternative whose `"section"` holds an `area` or,
   outside a new-section round, an `id`; the refusal comes back as an invalid round file.
-- A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the id of a record in
-  `parts.json`; `Breite` is the frame width (1280 desktop, 390 phone). A pin with a `Teil` is about that part
-  everywhere it is used; a pin with only an `Abschnitt` is about that section. One round per target: answer a part
-  with one part round, a section with one section round, never both in one round and never one round for several
-  targets.
+- A pin in the message reads „Zu <Ort>, Abschnitt <id>, Breite <px>, …“ or „Zu <Ort>, Komponente <id>, …“; `Breite` is the
+  frame width (1280 desktop, 390 phone). One round per target, never one round for several.
 - „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with
   a round like a section round, in `components/<id>/<id>-round-<n>/`; keep its inputs and outputs, the pick changes every
   place that uses it. An SDK tag that belongs to no component changes with its section.
-- A part round is `parts/<id>/round-<n>.json`, `n` the next number for that part: `{ "note": "<short phrase>",
-"replies": [one to three short answers], "alternatives": [two to four of { "id", "name", "why", "recommended",
-"appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` follows „SDK parts“ above.
-  An input or variable you leave out goes back to the SDK default, so repeat what the record sets and should keep. The alternatives differ in `appearance`, not in copy.
-- A part round may also change the part's corners, border and icon; Studio renders them on every use of the part. Add to
-  `appearance` any of these optional keys: for a button `"--et-button-border-radius"` (corners: `"0"` is square,
-  `"999px"` is a pill) and `"--et-button-border-width"` (border thickness, `"0"` none, `"2px"` clear); for a card
-  `"--et-card-border-radius"`. Each value is a length: `0`, or a number with px, rem, em or %. `"icon"` swaps the icons
-  inside the part: `"none"` removes them, an icon name from `foundations/icons/icons.json` replaces them. Other `--et-*`
-  names are refused. Never answer that corners, border or icon cannot be changed: write the round with these keys.
-  Example for „Der Hauptbutton soll eckig sein“: alternative a `{ "variant": "filled", "size": "md",
-"--et-button-border-radius": "0" }`, alternative b `{ "variant": "outline", "size": "md",
-"--et-button-border-radius": "0", "--et-button-border-width": "2px", "icon": "none" }`.
-- Studio adopts the picked part alternative into `parts.json` itself and asks the user for a reason when a part
-  inherited from the SDK is overridden. Do not ask that reason yourself.
-- After „<Teil> „<Name>“ übernommen.“: reply in one sentence and write no next round.
+- `Teil <id>` in a pin names the SDK part it sits on. Another look for a part (corners, border, variant, size) is a round of that
+  section or component: each alternative refs its own new record in `parts.json`. A button also takes
+  `"--et-button-border-radius"` (`"0"` square, `"999px"` pill) and `"--et-button-border-width"`, a card
+  `"--et-card-border-radius"`.
 
 ## Further pages
 

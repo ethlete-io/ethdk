@@ -133,10 +133,8 @@ test('the prompt names one page format, files: no section markup in JSON and no 
     assert.equal(changes.split(`- \`<alternative id>.${file}\`:`).length, 2, file);
 });
 
-test('the prompt says what the checks take: a part round may leave inputs out, a picture may be bound', () => {
+test('the prompt says a picture may be bound', () => {
   const prompt = instructionsOf(false).replace(/\s+/gu, ' ');
 
-  assert.doesNotMatch(prompt, /always has both keys/u);
-  assert.match(prompt, /An input or variable you leave out goes back to the SDK default/u);
   assert.match(prompt, /`studio-media` takes `\[asset\]` and `\[label\]`/u);
 });

@@ -45,5 +45,5 @@ test('the pin fields are stored and a part pin targets its part', async () => {
   assert.equal(comment.partId, 'primary-button');
   assert.equal(comment.sectionId, 'hero');
   assert.equal(comment.width, 390);
-  assert.deepEqual(targetOf(comment), { kind: 'part', id: 'primary-button' });
+  assert.deepEqual(targetOf(comment), { kind: 'section', id: 'hero' });
 });

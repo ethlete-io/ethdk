@@ -826,7 +826,7 @@ export const pinTargetOf = (pin: {
   round?: number | null;
 }): PinTarget => {
   if (pin.componentId) return { kind: 'component', id: pin.componentId };
-  if (pin.partId) return { kind: 'part', id: pin.partId };
+  if (pin.partId && !pin.sectionId) return { kind: 'part', id: pin.partId };
   const onStepRound = pin.round !== null && pin.round !== undefined && pin.sectionY !== undefined;
 
   if (pin.sectionId && pin.newSection) return { kind: 'new', id: pin.sectionId };
@@ -853,7 +853,7 @@ export const openPinsOf = <T extends FramePin>(
     if ((pin.pageId ?? 'start') !== pageId) return false;
     const after = pin.afterRound ?? null;
     const target = pinTargetOf(pin);
-    const afterPage = pin.sectionId && !pin.partId ? (pin.afterPageRound ?? null) : after;
+    const afterPage = pin.sectionId || pin.componentId ? (pin.afterPageRound ?? null) : after;
     const isAnsweredBy = (round: RoundRef) => {
       if (round.kind === null) return target?.kind !== 'part' && afterPage !== null && round.number > afterPage;
 

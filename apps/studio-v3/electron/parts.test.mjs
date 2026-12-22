@@ -196,7 +196,7 @@ test('a pin carries part, section and width through the file and the message; ne
 
   const { comments } = await readComments(folder);
   assert.deepEqual([comments[0].partId, comments[0].sectionId, comments[0].width], ['primary-button', 'hero', 390]);
-  assert.deepEqual(targetOf(comments[0]), { kind: 'part', id: 'primary-button' });
+  assert.deepEqual(targetOf(comments[0]), { kind: 'section', id: 'hero' });
   assert.deepEqual(targetOf({ step: 'startseite', sectionId: 'hero' }), { kind: 'section', id: 'hero' });
   assert.deepEqual(targetOf({ step: 'farben' }), { kind: 'step', id: 'farben' });
   assert.match(
@@ -212,7 +212,10 @@ test('a pin carries part, section and width through the file and the message; ne
       return 4;
     },
   });
-  assert.deepEqual(seen, [['startseite', { kind: 'part', id: 'primary-button' }]]);
+  assert.deepEqual(seen, [
+    ['startseite', { kind: 'section', id: 'hero' }],
+    ['startseite', { kind: 'step', id: 'startseite' }],
+  ]);
   assert.equal(sent.afterRound, 4);
   assert.equal(sent.partId, 'primary-button');
 });

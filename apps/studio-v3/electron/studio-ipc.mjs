@@ -396,6 +396,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
             step,
             context,
             contextSection,
+            contextComponent,
             waits: true,
             round,
             ...firstRound,
@@ -414,7 +415,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         if (comment.componentId) await markComponentAsked(folder, comment.componentId);
       }
       await emitStart(key, productId);
-      await send(key, productId, text, { step, context, contextSection, comments, waits: true, ...firstRound, at });
+      await send(key, productId, text, {
+        step,
+        context,
+        contextSection,
+        contextComponent,
+        comments,
+        waits: true,
+        ...firstRound,
+        at,
+      });
     },
     'chat:answer': async (_event, { key, productId, answers, text }) => {
       const at = run.generation;

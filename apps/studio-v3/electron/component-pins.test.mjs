@@ -40,7 +40,7 @@ test('a comment on a component shown alone stores it, and the agent hears the co
   const { comments, errors } = await readComments(folder);
   assert.deepEqual(errors, []);
   assert.equal(comments[0].componentId, 'karte');
-  assert.deepEqual(targetOf(comments[0]), { kind: 'step', id: 'startseite' });
+  assert.deepEqual(targetOf(comments[0]), { kind: 'component', id: 'karte' });
   assert.match(
     messageWithCommentsOf('', comments),
     /, Seite kontaktseite, Komponente karte, Breite 1280, Bereich Karte, Punkt x 40/u,

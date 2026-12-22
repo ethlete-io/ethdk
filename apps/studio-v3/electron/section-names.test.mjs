@@ -20,10 +20,14 @@ const named = (name) => ({
 
 test('the agent message carries the section id beside the readable label', () => {
   assert.equal(
-    withShownContextOf('weiter', 'Startseite › Vorteile 2', second.id),
+    withShownContextOf('weiter', 'Startseite › Vorteile 2', { section: second.id }),
     `Gezeigt in Studio: Startseite › Vorteile 2 (Abschnitt ${second.id}).\n\nweiter`,
   );
-  assert.equal(withShownContextOf('weiter', 'Startseite', null), 'Gezeigt in Studio: Startseite.\n\nweiter');
+  assert.equal(withShownContextOf('weiter', 'Startseite'), 'Gezeigt in Studio: Startseite.\n\nweiter');
+  assert.equal(
+    withShownContextOf('weiter', 'Startseite › Karte', { component: 'karte' }),
+    'Gezeigt in Studio: Startseite › Karte (Komponente karte).\n\nweiter',
+  );
 });
 
 test('a note chip and a replace wish name the section they are about', () => {

@@ -43,13 +43,12 @@ const roundText = (second) =>
   });
 const roundOf = (text) => partRoundOf(text, { partId: 'primary-button', number: 1, record: primary });
 
-test('the agent prompt tells the agent a part round may change corners, border and icon', () => {
+test('the agent prompt names the variables for the corners and the border of a part', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
 
   for (const name of ['--et-button-border-radius', '--et-button-border-width', '--et-card-border-radius']) {
     assert.ok(prompt.includes(`"${name}"`), name);
   }
-  assert.ok(prompt.includes('"icon"'));
   assert.ok(!prompt.includes('no other key or value is allowed'));
 });
 
