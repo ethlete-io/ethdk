@@ -1,11 +1,12 @@
 import { app, BrowserWindow, nativeImage } from 'electron';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve as resolvePath } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import { allowDesignRoot } from '../design-root.mjs';
 import { gpuSwitchesOf } from '../gpu-switches.mjs';
-import { freePageOf } from '../page.mjs';
 import { startStateOf } from '../product-state.mjs';
 import { roundRenderOf } from '../round-render.mjs';
 import { localUrlOf } from '../server-ready.mjs';
@@ -43,8 +44,18 @@ const differenceOf = (before, after) => {
   return { changed: (counts[0] + counts[1]) / (width * height), upperChanged: counts[0] / area, lowerChanged: counts[1] / area };
 };
 
+const writeRound = async (variants) => {
+  const dir = join(folder, 'pages', 'start', 'layouts-round-1');
+  await mkdir(dir, { recursive: true });
+  for (const [index, { id, html, css }] of variants.entries()) {
+    await writeFile(join(dir, `${id}.html`), html);
+    await writeFile(join(dir, `${id}.css`), css);
+    await writeFile(join(dir, `${id}.json`), JSON.stringify({ name: id, why: id, recommended: index === 0 }));
+  }
+};
+
 app.whenReady().then(async () => {
-  const vite = spawn('node', [viteChild], { cwd: workspaceRoot, stdio: ['pipe', 'pipe', 'inherit'] });
+  const vite = spawn('node', [viteChild], { cwd: workspaceRoot, stdio: ['pipe', 'pipe', 'inherit', 'ipc'] });
   const url = await new Promise((resolve) => {
     createInterface({ input: vite.stdout }).on('line', (line) => {
       const local = localUrlOf(stripVTControlCharacters(line));
@@ -55,26 +66,10 @@ app.whenReady().then(async () => {
   const spec = JSON.parse(await readFile(specFile, 'utf8'));
   let code = 0;
   try {
-    const state = await startStateOf(folder, { pageId: 'start' });
+    await allowDesignRoot(vite, resolvePath(folder, '../../..'));
     const drawn = spec.variants.filter((variant) => variant.html !== undefined);
-    const rounds = drawn.length
-      ? [
-          {
-            number: 1,
-            files: drawn.length,
-            note: '',
-            replies: [],
-            variants: drawn.map(({ id, html, css }) => ({
-              id,
-              name: id,
-              why: '',
-              recommended: false,
-              layout: 'free',
-              page: freePageOf({ html, css }),
-            })),
-          },
-        ]
-      : state.layoutRounds;
+    if (drawn.length) await writeRound(drawn);
+    const state = await startStateOf(folder, { pageId: 'start' });
     const results = [];
     for (const { id } of spec.variants) {
       const {
@@ -82,9 +77,12 @@ app.whenReady().then(async () => {
         findings,
         shots = [],
         only = null,
-      } = await renderer.render({ ...state, layoutRounds: rounds }, 1, id, {
-        shotDir,
-      });
+      } = await renderer.render(state, 1, id, { shotDir });
+      const variant = state.layoutRounds.find(({ number }) => number === 1)?.variants.find((one) => one.id === id);
+      const { component } = variant?.page ?? {};
+      if (!component || component.error) {
+        throw new Error(`${id}: ${component?.error ?? (state.errors.join('\n') || 'no design component')}`);
+      }
       results.push({
         id,
         only,
