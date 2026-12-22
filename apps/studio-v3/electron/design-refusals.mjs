@@ -9,7 +9,7 @@ import {
 import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
-import { isSdkHost, sdkClasses, sdkHostOf } from './sdk-hosts.mjs';
+import { isSdkHost, sdkClasses, sdkHostOf, sdkRowTemplateOf } from './sdk-hosts.mjs';
 import { STUDIO_ELEMENT_HELPERS } from './studio-part-markup.mjs';
 
 const PART_TAG = 'studio-part';
@@ -142,6 +142,12 @@ const sdkNameRefusalsOf = (nodes) => {
       }
     }
     if (!host || isBaustein) return;
+    const rows = sdkRowTemplateOf(node)?.input;
+    if (rows && node.attributes.some((/** @type {{ name: string }} */ { name }) => name === rows)) {
+      lines.add(
+        `<${tag} ${rows}>: das Template bekommt die ganze Liste und steht in keinem @for: <${tag} [${rows}]="liste()" let-one>`,
+      );
+    }
     const isKnown = (/** @type {string} */ name) =>
       host.inputs.includes(name) ||
       (known.has(name) && SDK_ATTRIBUTE.test(name)) ||

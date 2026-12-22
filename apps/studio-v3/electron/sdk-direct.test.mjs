@@ -50,6 +50,14 @@ test('a wrong SDK tag, directive or input is refused with the name it means', ()
     refusalsOf('<et-carousel><ng-template etCarouselSlid>x</ng-template></et-carousel>')[0],
     /meinst du "etCarouselSlide"/u,
   );
+  assert.deepEqual(
+    refusalsOf(
+      '<et-carousel>@for (one of kurse(); track $index) {<ng-template etCarouselSlide>x</ng-template>}</et-carousel>',
+    ),
+    [
+      '<ng-template etCarouselSlide>: das Template bekommt die ganze Liste und steht in keinem @for: <ng-template [etCarouselSlide]="liste()" let-one>',
+    ],
+  );
 });
 
 test('the canvas marks SDK hosts and rows at compile time, the file stays as written', async () => {
