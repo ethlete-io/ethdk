@@ -220,7 +220,7 @@ export async function* splitPixelsOf(pages, { shotDir = null, change = null, act
         act,
       });
     } finally {
-      for (const done of after.reverse()) await done();
+      for (const done of after) await done();
     }
   }
 }

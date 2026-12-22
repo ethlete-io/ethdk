@@ -315,17 +315,16 @@ const fakeClaude = async (t) => {
   await chmod(claude, 0o755);
   const turns = join(work, 'turns.log');
   const before = { ...process.env };
-  t.after(async () => {
+  t.after(() => {
     process.env.PATH = before.PATH;
     delete process.env.FAKE_AGENT_PROJECT;
     delete process.env.FAKE_AGENT_TURN_LOG;
-    await rm(work, { recursive: true, force: true });
   });
   process.env.PATH = `${work}${delimiter}${before.PATH}`;
   process.env.FAKE_AGENT_PROJECT = work;
   process.env.FAKE_AGENT_TURN_LOG = turns;
 
-  return turns;
+  return { work, turns };
 };
 
 const measured = ({ canvas }) =>
@@ -432,8 +431,9 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
     `a message sent with a section of the split ${name} page marked reaches the agent with that section's id`,
     { timeout: 300_000 },
     async (t) => {
-      const turns = await fakeClaude(t);
+      const { work, turns } = await fakeClaude(t);
       const { page, pick } = await openSplit(t, files);
+      t.after(() => rm(work, { recursive: true, force: true }));
       await pick(marked.row);
       await page
         .getByText(/^Im Kontext:/u)

@@ -268,9 +268,9 @@ const differenceOf = (whole, split) => {
 for (const [id, all] of Object.entries(STEPS))
   test(`${id} does the same in every step, whole and cut into its sections`, { timeout: 300_000 }, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-v3-split-fixtures-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     if (shotDir) await mkdir(shotDir, { recursive: true });
     const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, id) });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     await page.locator('et-select').first().waitFor({ timeout: 90_000 });
     // A reload before the window has loaded aborts Studio's own `loadURL`, and Studio then exits.
     await page.waitForFunction(() => document.readyState === 'complete');

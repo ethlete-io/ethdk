@@ -176,16 +176,20 @@ test(
     const desktop = 'r1:variante-a:desktop';
     const box = root.locator(`[data-frame-box="${desktop}"]`);
     const initialHeight = await box.evaluate((element) => element.offsetHeight);
-    await root.locator(`${host(desktop)} .hoehe`).evaluate((spacer) => {
-      const postMessage = MessagePort.prototype.postMessage;
-      MessagePort.prototype.postMessage = function (message, ...rest) {
-        if (message.kind !== 'answer') return postMessage.call(this, message, ...rest);
+    await root.evaluate(
+      (spacer) => {
+        const postMessage = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (message, ...rest) {
+          if (message.kind !== 'answer') return postMessage.call(this, message, ...rest);
 
-        MessagePort.prototype.postMessage = postMessage;
-        window.releaseCommentAnswer = () => postMessage.call(this, message, ...rest);
-        spacer.style.height = '2400px';
-      };
-    });
+          MessagePort.prototype.postMessage = postMessage;
+          window.releaseCommentAnswer = () => postMessage.call(this, message, ...rest);
+          // The frame can render its component anew after an edit, so the spacer is looked up only now.
+          document.querySelector(spacer).style.height = '2400px';
+        };
+      },
+      `${host(desktop)} .hoehe`,
+    );
     await openDraftOn(desktop, async () => {
       await waitFor(
         () => box.evaluate((element, height) => element.offsetHeight > height, initialHeight),
