@@ -72,9 +72,6 @@ import {
   anchorYOf,
   zoomToFitHeight,
   draftAtOf,
-  boardScrollOf,
-  boardViewOf,
-  PartSize,
   draftHeldBy,
   layoutGeometryKey,
   revealShiftOf,
@@ -107,7 +104,6 @@ export type CommentEvent = {
   newSection?: true;
   width: number;
   text: string;
-  reason?: string;
 };
 
 type CommentBoxState = {
@@ -166,7 +162,7 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
     <div
       #viewport
       [class.cursor-grabbing]="dragging()"
-      [class.cursor-crosshair]="activeTool() === 'comment'"
+      [class.cursor-crosshair]="tool() === 'comment'"
       (pointerdown)="startPan($event)"
       (pointermove)="pan($event)"
       (pointerup)="endPan($event)"
@@ -314,20 +310,8 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
               aria-label="Kommentar"
             />
           </et-form-field>
-          @if (reasonAsked(pending.partId)) {
-            <et-form-field size="sm">
-              <et-label>Warum weicht dieses Bauteil vom SDK ab?</et-label>
-              <et-input [(value)]="reasonText" (keydown.escape)="cancelComment()" />
-            </et-form-field>
-          }
           <div class="flex gap-2">
-            <button
-              [disabled]="!commentText().trim() || (reasonAsked(pending.partId) && !reasonText().trim())"
-              (click)="submitComment()"
-              et-button
-              type="button"
-              size="sm"
-            >
+            <button [disabled]="!commentText().trim()" (click)="submitComment()" et-button type="button" size="sm">
               {{ pending.editing ? 'Speichern' : 'Hinzufügen' }}
             </button>
             <button (click)="cancelComment()" et-button type="button" size="sm" variant="transparent" color="surface">
@@ -367,20 +351,18 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
       >
         <i etIcon="studio-cursor"></i>
       </button>
-      @if (!onBoard()) {
-        <button
-          [pressed]="tool() === 'comment'"
-          (click)="tool.set('comment')"
-          et-button
-          type="button"
-          size="sm"
-          variant="transparent"
-          color="surface"
-          aria-label="Kommentar (C)"
-        >
-          <i etIcon="studio-comment"></i>
-        </button>
-      }
+      <button
+        [pressed]="tool() === 'comment'"
+        (click)="tool.set('comment')"
+        et-button
+        type="button"
+        size="sm"
+        variant="transparent"
+        color="surface"
+        aria-label="Kommentar (C)"
+      >
+        <i etIcon="studio-comment"></i>
+      </button>
       @if (selection()?.variant) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
         <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
@@ -513,9 +495,6 @@ export class CanvasComponent {
   public sectionDrop = output();
   public sectionReplace = output();
   public heights = output<PageHeights>();
-  public partSizes = output<{ scope: string; sizes: Record<string, PartSize | null> }>();
-  public filesChange = output();
-  public stateButtonsChange = output();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
@@ -541,7 +520,6 @@ export class CanvasComponent {
   private viewportSize = signalElementDimensions(this.viewport);
   private commentBoxSize = signalElementDimensions(this.commentBox);
   protected commentText = signal('');
-  protected reasonText = signal('');
   private draft = signal<CommentBoxState | null>(null);
   public scale = signal(1);
   public tx = signal(0);
@@ -560,13 +538,10 @@ export class CanvasComponent {
   private fitGeometry = '';
   private restoredKey: string | null = null;
   private pageKey = '';
-  private viewBeforeBoard: { key: string; scale: number; tx: number; ty: number; moved: boolean } | null = null;
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
   public layout = computed(() => this.layoutAt()(this.scale()));
 
-  protected onBoard = computed(() => !!this.layout().board);
-  protected activeTool = computed(() => (this.onBoard() ? 'move' : this.tool()));
   protected chromeTransform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
 
   private operated = computed(() => {
@@ -675,16 +650,7 @@ export class CanvasComponent {
         this.expanded.set(new Set());
         this.cancelComment();
         this.flushView();
-        const onBoard = !!this.layoutAt()(1).board;
-        if (onBoard) {
-          this.viewBeforeBoard ??= {
-            key: this.pageKey,
-            scale: this.scale(),
-            tx: this.tx(),
-            ty: this.ty(),
-            moved: this.viewMoved,
-          };
-        } else this.pageKey = key;
+        this.pageKey = key;
         this.viewMoved = false;
         const target = this.viewTarget();
         if (!target || this.restoredKey !== zoomKeyOf(target)) this.restoredKey = null;
@@ -692,7 +658,7 @@ export class CanvasComponent {
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
             if (run !== this.fitRun) return;
-            if (!this.leaveBoard(key) && !this.restoreView()) this.fit('width');
+            if (!this.restoreView()) this.fit('width');
             this.fittedKey.set(key);
           }),
         );
@@ -780,16 +746,12 @@ export class CanvasComponent {
         listeners: {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
-          stateButtons: () => this.stateButtonsChange.emit(),
-          designChanged: (paths) => {
-            this.readmitChangedFrames(paths);
-            this.filesChange.emit();
-          },
+          stateButtons: () => undefined,
+          designChanged: (paths) => this.readmitChangedFrames(paths),
           measure: (measure, scope) => {
             this.lastMeasure.update((current) => pageMeasureWith(current, { scope, measure }));
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, measure.sections);
             if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
-            if (Object.keys(measure.partSizes).length) this.partSizes.emit({ scope, sizes: measure.partSizes });
             if (measure.heights) this.heights.emit({ scope, heights: measure.heights });
           },
         },
@@ -803,7 +765,7 @@ export class CanvasComponent {
 
     effect(() => {
       const operating = this.operated();
-      const cursor = this.dragging() ? 'grabbing' : this.activeTool() === 'comment' ? 'crosshair' : 'default';
+      const cursor = this.dragging() ? 'grabbing' : this.tool() === 'comment' ? 'crosshair' : 'default';
       this.bridge()?.setInputMode({ operating, cursor });
       const frame = this.canvasFrame()?.nativeElement;
       if (!operating && frame && frame.ownerDocument.activeElement === frame) frame.blur();
@@ -848,15 +810,6 @@ export class CanvasComponent {
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     const width = layoutAt(1).bounds.width;
-    if (layoutAt(1).board) {
-      const view = boardViewOf(layoutAt(1), { width: element.clientWidth, min: MIN_SCALE, mode });
-      this.viewMoved = mode === 'all';
-      this.scale.set(view.scale);
-      this.tx.set(view.tx);
-      this.ty.set(view.ty);
-
-      return;
-    }
     if (!layoutAt(1).frames.length || !element.clientWidth) {
       this.scale.set(1);
       this.tx.set(element.clientWidth / 2);
@@ -901,7 +854,7 @@ export class CanvasComponent {
   }
 
   protected operateAt(event: MouseEvent) {
-    if (this.activeTool() !== 'move') return;
+    if (this.tool() !== 'move') return;
 
     const hit = this.canvasHitOf(event);
     if (hit && !hit.frame.inWork) this.operating.set(hit.frame.id);
@@ -947,13 +900,9 @@ export class CanvasComponent {
       return;
     }
 
-    const reason = this.reasonText().trim();
     if (draft.editId) this.commentEdit.emit({ id: draft.editId, text });
     else if (draft.place) {
-      const asked = this.reasonAsked(draft.place.partId);
-      if (asked && !reason) return;
-
-      this.commentAdd.emit({ ...draft.place, text, ...(asked ? { reason } : {}) });
+      this.commentAdd.emit({ ...draft.place, text });
     }
     this.cancelComment();
   }
@@ -980,20 +929,13 @@ export class CanvasComponent {
     this.cancelComment();
   }
 
-  protected reasonAsked(partId: string | undefined) {
-    const part = partId ? this.parts().find((candidate) => candidate.id === partId) : null;
-
-    return !!part && part.inherited && !part.reason;
-  }
-
   protected cancelComment() {
     this.draft.set(null);
     this.commentText.set('');
-    this.reasonText.set('');
   }
 
   protected chooseFrame(frame: CanvasFrame, event?: MouseEvent) {
-    if (this.activeTool() === 'comment' || frame.inWork) return;
+    if (this.tool() === 'comment' || frame.inWork) return;
 
     const changeMode = this.changeMode();
     const bridge = this.bridge();
@@ -1015,18 +957,6 @@ export class CanvasComponent {
   protected zoomWheel(event: WheelEvent) {
     event.preventDefault();
     const rect = this.viewport().nativeElement.getBoundingClientRect();
-    if (this.onBoard() && !event.ctrlKey) {
-      const { width, height } = this.layout().bounds;
-      const scale = this.scale();
-      this.viewMoved = true;
-      const sideways = event.shiftKey && !event.deltaX;
-      const x = sideways ? event.deltaY : event.deltaX;
-      const y = sideways ? 0 : event.deltaY;
-      this.tx.update((tx) => boardScrollOf(tx, { delta: x, length: width * scale, room: rect.width }));
-      this.ty.update((ty) => boardScrollOf(ty, { delta: y, length: height * scale, room: rect.height }));
-
-      return;
-    }
     const outcome = wheelOutcomeOf(this.layout(), {
       point: {
         x: (event.clientX - rect.left - this.tx()) / this.scale(),
@@ -1088,7 +1018,7 @@ export class CanvasComponent {
     if (!wasClick || event.type === 'pointercancel') return;
 
     this.operating.set(null);
-    if (this.activeTool() === 'comment') {
+    if (this.tool() === 'comment') {
       this.openComment(event);
     } else if (event.target === this.viewport().nativeElement) {
       const hit = this.canvasHitOf(event);
@@ -1382,7 +1312,6 @@ export class CanvasComponent {
     this.commentText.set('');
     const sectionY = sectionTop === null ? null : (point.y - sectionTop) / scale;
     const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, sectionY });
-    this.reasonText.set('');
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
       editId: null,
@@ -1400,21 +1329,6 @@ export class CanvasComponent {
 
   private partRecordOf(id: string, frame: CanvasFrame) {
     return (frame.parts ?? this.parts()).find((part) => part.id === id);
-  }
-
-  private leaveBoard(key: string) {
-    const held = this.viewBeforeBoard;
-    if (!held || this.layoutAt()(1).board) return false;
-
-    this.viewBeforeBoard = null;
-    if (held.key !== key) return false;
-
-    this.viewMoved = held.moved;
-    this.scale.set(held.scale);
-    this.tx.set(held.tx);
-    this.ty.set(held.ty);
-
-    return true;
   }
 
   private restoreView() {

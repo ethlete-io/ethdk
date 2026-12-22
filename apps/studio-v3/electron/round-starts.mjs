@@ -9,7 +9,6 @@ import {
   sectionRoundDirOf,
   START_PAGE_ID,
 } from './page.mjs';
-import { partRoundNumberOf } from './parts.mjs';
 
 const STEP_REFRESH_MS = 400;
 
@@ -64,7 +63,6 @@ const FOUNDATIONS = {
 const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
 const SECTION_FILE =
   /^(pages|components)\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts)$/u;
-const PART_FILE = /^parts\/([^/]+)\/(round-\d+\.json)$/u;
 
 /** A variant still being drawn, shown as a calm frame with its name and `drawing` state in place of its page. */
 export const placeholderOf = ({ id, name, why = '', drawing }) => ({
@@ -78,7 +76,7 @@ export const placeholderOf = ({ id, name, why = '', drawing }) => ({
   drawing,
 });
 
-/** The round a write to `path` (product-relative, `/`-separated) starts: a foundation round file, one variant file of a page's layout or section round, or a part's round file; null for any other file. */
+/** The round a write to `path` (product-relative, `/`-separated) starts: a foundation round file, or one variant file of a page's layout or section round; null for any other file. */
 export const roundOfPath = (path) => {
   const layout = LAYOUT_FILE.exec(path);
   if (layout) {
@@ -104,12 +102,6 @@ export const roundOfPath = (path) => {
           ...(component ? { component } : {}),
         }
       : null;
-  }
-  const part = PART_FILE.exec(path);
-  if (part) {
-    const number = partRoundNumberOf(part[2]);
-
-    return number === null ? null : { kind: 'part', pageId: null, number, variantId: null, target: part[1] };
   }
   for (const [kind, { file }] of Object.entries(FOUNDATIONS)) {
     const match = file.exec(path);
@@ -138,7 +130,7 @@ const plannedOf = (entry, { isDrawn, ids }) =>
 const ROUND_COUNT = 3;
 const FURTHER_LAYOUT_COUNT = 2;
 
-/** How many results the rule of a page, section or part round leads to: a new round of the whole start page has two variants, every other round usually three. */
+/** How many results the rule of a page or section round leads to: a new round of the whole start page has two variants, every other round usually three. */
 const countOf = ({ kind, number, pageId }) =>
   kind === 'layout' && number > 1 && (pageId ?? START_PAGE_ID) === START_PAGE_ID ? FURTHER_LAYOUT_COUNT : ROUND_COUNT;
 
@@ -397,26 +389,6 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
             ? rounds.map((candidate) => (candidate === landed ? round : candidate))
             : [...rounds, round].sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
         };
-        continue;
-      }
-      if (entry.kind === 'part') {
-        const rounds = shown.partRounds ?? [];
-        const record = (state.parts ?? []).find(({ id }) => id === entry.target);
-        if (!record || rounds.some(({ partId, number }) => partId === entry.target && number === entry.number)) {
-          continue;
-        }
-        const round = {
-          partId: entry.target,
-          kind: record.kind,
-          number: entry.number,
-          note: '',
-          replies: [],
-          alternatives: labelsOf('Alternative', { to: countOf(entry) }).map((option) => ({
-            ...placeholderOf({ ...option, drawing }),
-            appearance: {},
-          })),
-        };
-        shown = { ...shown, partRounds: [...rounds, round] };
         continue;
       }
       const { roundsKey, optionsKey, label, count } = FOUNDATIONS[entry.kind];

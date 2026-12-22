@@ -1,34 +1,23 @@
 import {
   afterRenderEffect,
   Component,
-  DestroyRef,
   ElementRef,
-  inject,
   input,
   output,
-  signal,
-  viewChild,
   viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
-import { BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
-import { injectRenderer, signalElementDimensions } from '@ethlete/core';
-import { BoardPlaces, PartSize } from './canvas-layout';
-import { cellColumnsOf, liveColumnsOf, naturalCellWidthOf } from './board-cells';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { placeholderStyleOf } from './picture-placeholder';
 import { rowCountLabelOf } from './row-count-label';
 import { aspectRatioOf } from './studio-image';
-import { DataRow, injectStudioBridge, ProductDataSet, ProductImage } from './studio-bridge';
+import { DataRow, ProductDataSet, ProductImage } from './studio-bridge';
 import {
-  BoardAppearance,
-  BoardEntry,
-  BoardState,
   BoardView,
   pageNodeValueOf,
   principleIdOf,
   sectionNodeValueOf,
   START_PAGE_ID,
-  statesOf,
   useLabelOf,
 } from './explorer-tree';
 
@@ -36,117 +25,10 @@ export type ImageSwap = { id: string; file: File };
 
 export type DataRowsEdit = { id: string; rows: DataRow[] };
 
-const STATE_LABELS: Record<BoardState, string> = {
-  default: 'Standard',
-  hover: 'Hover',
-  focus: 'Fokus',
-  disabled: 'Deaktiviert',
-};
-
 @Component({
   selector: 'et-part-board',
   template: `
-    <div #root class="flex flex-col gap-6 p-6" data-part-board>
-      @if (view() === 'teile') {
-        <h2 class="m-0 text-xl font-semibold">Teile</h2>
-        @for (entry of entries(); track entry.id) {
-          <section
-            #item
-            [attr.data-board-part]="entry.id"
-            [attr.aria-current]="selected() === entry.id ? 'true' : null"
-            class="flex flex-col gap-3 border-b border-et-surface-border pb-6"
-          >
-            <div class="flex flex-wrap items-baseline gap-3">
-              <h3 class="m-0 text-lg font-semibold">{{ entry.name }}</h3>
-              @if (entry.tag) {
-                <span [attr.data-tag]="entry.tag" class="text-sm text-et-surface-text-muted">{{ entry.tag }}</span>
-              }
-              @if (entry.reason) {
-                <span class="text-sm text-et-surface-text-muted">Grund: {{ entry.reason }}</span>
-              }
-            </div>
-            <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
-              <span>Verwendet auf:</span>
-              @for (page of entry.pages; track page.name) {
-                <span>{{ page.name }} ({{ page.total }})</span>
-                @for (use of page.sections; track use.sectionId) {
-                  <button
-                    [attr.data-usage]="use.sectionId"
-                    (click)="
-                      jump.emit(
-                        use.pageId === START_PAGE_ID ? SECTION_NODE_VALUE_OF(use.pageId, use.sectionId) : use.sectionId
-                      )
-                    "
-                    class="pointer-events-auto"
-                    et-button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                  >
-                    {{ use.section }}{{ use.countLabel }}
-                  </button>
-                }
-              }
-            </div>
-            <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
-              @for (appearance of entry.appearances; track appearance.id) {
-                <span [class.pt-6]="labelsStates(entry, appearance)" class="text-sm"
-                  >{{ appearance.label }}{{ appearance.proposed ? ' (Vorschlag)' : '' }}</span
-                >
-                <div [style.grid-template-columns]="cellColumns(entry)" class="grid gap-4">
-                  @for (state of states(entry); track state) {
-                    <div class="flex min-w-0 flex-col gap-2">
-                      @if (labelsStates(entry, appearance)) {
-                        <span class="self-start text-xs text-et-surface-text-muted">{{ label(state) }}</span>
-                      }
-                      @if (liveSizes()?.[liveKeyOf(entry, { appearance, state })]; as size) {
-                        <div
-                          #live
-                          [attr.data-live-cell]="liveKeyOf(entry, { appearance, state })"
-                          [style.width.px]="size.width"
-                          [style.height.px]="size.height"
-                        ></div>
-                      } @else {
-                        <div
-                          #cell
-                          [attr.data-cell-part]="entry.id"
-                          [attr.data-cell]="appearance.id + ':' + state"
-                          [style]="themeStyle()"
-                          class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
-                        >
-                          @if (entry.kind === 'button') {
-                            <button
-                              [variant]="value(appearance, 'variant')"
-                              [size]="value(appearance, 'size')"
-                              [disabled]="state === 'disabled'"
-                              et-button
-                              type="button"
-                            >
-                              Beispiel
-                            </button>
-                          } @else {
-                            <et-card [variant]="value(appearance, 'variant')" class="w-full">
-                              <span
-                                [style.font-family]="headingFont()"
-                                [style.font-weight]="headingWeight()"
-                                class="text-lg font-semibold"
-                                >Titel</span
-                              >
-                              <span class="text-sm text-et-surface-text-muted">Beispieltext</span>
-                            </et-card>
-                          }
-                        </div>
-                      }
-                    </div>
-                  }
-                </div>
-              }
-            </div>
-          </section>
-        } @empty {
-          <span class="text-sm text-et-surface-text-muted">Keine Seite verwendet bisher ein Teil.</span>
-        }
-      }
+    <div class="flex flex-col gap-6 p-6" data-part-board>
       @if (view() === 'bilder') {
         <section class="flex flex-col gap-3" data-image-list>
           <h2 class="m-0 text-xl font-semibold">Bilder</h2>
@@ -322,40 +204,24 @@ const STATE_LABELS: Record<BoardState, string> = {
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
+  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
   host: {
-    class: 'block min-h-0 flex-1 text-et-surface-text',
-    '[class.overflow-auto]': '!liveSizes()',
-    '[class.bg-et-surface-background]': '!liveSizes()',
+    class: 'block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text',
   },
 })
 export class PartBoardComponent {
-  private bridge = injectStudioBridge();
-  private renderer = injectRenderer();
-
-  public entries = input.required<readonly BoardEntry[]>();
-  public view = input<BoardView>('teile');
+  public view = input.required<BoardView>();
   public selected = input<string | null>(null);
 
-  public themeStyle = input<Record<string, string>>({});
-  public headingFont = input<string | null>(null);
-  public headingWeight = input<number | null>(null);
   public images = input<readonly ProductImage[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
   public principles = input<readonly string[]>([]);
-  /** Set while the board lies over the canvas: the size of each cell the canvas draws, by `<part>:<appearance>:<state>`. */
-  public liveSizes = input<Readonly<Record<string, PartSize>> | null>(null);
-  public places = output<BoardPlaces>();
   public jump = output<string>();
   public principleRemove = output<string>();
   public swap = output<ImageSwap>();
   public rows = output<DataRowsEdit>();
-  private cells = viewChildren('cell', { read: ElementRef<HTMLElement> });
-  private liveCells = viewChildren('live', { read: ElementRef<HTMLElement> });
-  private root = viewChild.required<ElementRef<HTMLElement>>('root');
   private items = viewChildren('item', { read: ElementRef<HTMLElement> });
-  private rootSize = signalElementDimensions(this.root);
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
@@ -363,10 +229,8 @@ export class PartBoardComponent {
   protected readonly USE_LABEL_OF = useLabelOf;
   protected readonly PAGE_NODE_VALUE_OF = pageNodeValueOf;
   protected readonly SECTION_NODE_VALUE_OF = sectionNodeValueOf;
-  protected readonly START_PAGE_ID = START_PAGE_ID;
+  public readonly START_PAGE_ID = START_PAGE_ID;
   protected readonly PRINCIPLE_ID_OF = principleIdOf;
-
-  private cellWidths = signal<Readonly<Record<string, number>>>({});
 
   private draft: { rowIndex: number; key: string; value: string } | null = null;
 
@@ -375,31 +239,11 @@ export class PartBoardComponent {
       const id = this.selected();
       this.view();
       const items = this.items();
-      if (id && !this.liveSizes())
+      if (id)
         items
           .find(({ nativeElement }) => nativeElement.ariaCurrent === 'true')
           ?.nativeElement.scrollIntoView({ block: 'start' });
     });
-    afterRenderEffect(() => {
-      this.entries();
-      if (this.cells().length) this.bridge.forceBoardStates();
-    });
-    afterRenderEffect(() => {
-      this.entries();
-      this.themeStyle();
-      this.headingFont();
-      this.cellWidths.set(this.measuredCellWidths(this.cells()));
-    });
-    afterRenderEffect({
-      read: () => {
-        if (!this.liveSizes()) return;
-        this.entries();
-        this.cellWidths();
-        this.rootSize();
-        this.places.emit(this.placesOf(this.selected()));
-      },
-    });
-    inject(DestroyRef).onDestroy(() => this.bridge.releaseBoardStates());
   }
 
   protected picked(id: string, input: HTMLInputElement) {
@@ -435,71 +279,5 @@ export class PartBoardComponent {
 
   protected removeRow(set: ProductDataSet, rowIndex: number) {
     this.rows.emit({ id: set.id, rows: set.rows.filter((_, index) => index !== rowIndex) });
-  }
-
-  protected states(entry: BoardEntry) {
-    return statesOf(entry.kind);
-  }
-
-  protected label(state: BoardState) {
-    return STATE_LABELS[state];
-  }
-
-  protected cellColumns(entry: BoardEntry) {
-    const states = statesOf(entry.kind);
-    const live = entry.appearances.flatMap((appearance) =>
-      states.map((state) => this.liveSizes()?.[this.liveKeyOf(entry, { appearance, state })]?.width ?? 0),
-    );
-    const width = Math.max(...live);
-
-    return width ? liveColumnsOf(states.length, width) : cellColumnsOf(this.cellWidths()[entry.id] ?? 0);
-  }
-
-  protected liveKeyOf(entry: BoardEntry, { appearance, state }: { appearance: BoardAppearance; state: BoardState }) {
-    return `${entry.id}:${appearance.id}:${state}`;
-  }
-
-  /** On the canvas the columns of a part line up, so only its first row names the states. */
-  protected labelsStates(entry: BoardEntry, appearance: BoardAppearance) {
-    return (
-      !this.liveSizes()?.[this.liveKeyOf(entry, { appearance, state: 'default' })] ||
-      appearance === entry.appearances[0]
-    );
-  }
-
-  protected value(appearance: BoardAppearance, key: string) {
-    return appearance.appearance[key] as never;
-  }
-
-  private placesOf(selected: string | null): BoardPlaces {
-    const root = this.root().nativeElement;
-    const box = root.getBoundingClientRect();
-    const scale = box.width / root.offsetWidth || 1;
-    const placeOf = (element: HTMLElement) => {
-      const { left, top } = element.getBoundingClientRect();
-
-      return { x: Math.round((left - box.left) / scale), y: Math.round((top - box.top) / scale) };
-    };
-    const item = this.items().find(({ nativeElement }) => nativeElement.dataset['boardPart'] === selected);
-
-    return {
-      cells: Object.fromEntries(
-        this.liveCells().map(({ nativeElement }) => [nativeElement.dataset['liveCell'] ?? '', placeOf(nativeElement)]),
-      ),
-      width: root.offsetWidth,
-      height: root.offsetHeight,
-      top: item && selected ? placeOf(item.nativeElement).y : 0,
-    };
-  }
-
-  private measuredCellWidths(cells: readonly ElementRef<HTMLElement>[]) {
-    const widths: Record<string, number> = {};
-    for (const { nativeElement: cell } of cells) {
-      const part = cell.dataset['cellPart'] ?? '';
-      const width = naturalCellWidthOf(cell, (element, style) => this.renderer.setStyle(element, style));
-      widths[part] = Math.max(widths[part] ?? 0, width);
-    }
-
-    return widths;
   }
 }

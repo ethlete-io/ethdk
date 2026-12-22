@@ -27,7 +27,7 @@ export type CanvasOption = {
 };
 
 /** `new` is a round that adds a section after `targetId`; its rounds and frame ids are apart from the rounds of that section itself. */
-type RoundKind = 'section' | 'part' | 'new' | 'component';
+type RoundKind = 'section' | 'new' | 'component';
 
 export type CanvasRound = {
   kind?: RoundKind;
@@ -101,7 +101,6 @@ export type CanvasLayout = {
   bounds: { width: number; height: number };
   zoom: number;
   /** Set on the board: its view starts at the left edge, with `top` at the top, and is not remembered. */
-  board?: { top: number } | null;
 };
 
 const ROW_LABEL_H = 32;
@@ -401,120 +400,7 @@ export type PartSize = { width: number; height: number };
 
 const PART_ALONE = 'data-part-id=';
 
-/** The `alone` of a page whose frame shows only the part `partId`. */
-const partAloneOf = (partId: string) => `${PART_ALONE}"${partId}"`;
-
 export const isPartAlone = (alone: string | null | undefined) => !!alone?.startsWith(PART_ALONE);
-
-/** The frame that shows the part `partId` of `option`'s page alone at `x`, `y`: on the desktop, or on the phone once `partSizes` (measured, by frame id) says the desktop page does not show it; 0 by 0 until it is measured, null when no device shows it. */
-export const partFrameOf = ({
-  option,
-  partId,
-  id,
-  selectId = id,
-  round = null,
-  x,
-  y,
-  partSizes,
-}: {
-  option: CanvasOption & { page: StartPage };
-  partId: string;
-  id: string;
-  selectId?: string;
-  round?: number | null;
-  x: number;
-  y: number;
-  partSizes: Readonly<Record<string, PartSize | null>>;
-}): CanvasFrame | null => {
-  const device = (['desktop', 'phone'] as const).find((name) => partSizes[`${id}:${name}`] !== null);
-  if (!device) return null;
-  const { width, height } = partSizes[`${id}:${device}`] ?? { width: 0, height: 0 };
-  const frame = frameOf(
-    { ...option, page: { ...option.page, alone: partAloneOf(partId) } },
-    { idBase: `${id}:${device}`, selectId, round, adoptedRound: null, kind: 'part', targetId: partId, x, y, h: height },
-  );
-
-  return { ...frame, w: width, minH: 0, device };
-};
-
-/** One cell of the board: the pages that use the part, in the order to try them, the proposal it shows and the state it shows it in. */
-export type BoardCell = {
-  key: string;
-  partId: string;
-  state?: PartState;
-  round: number | null;
-  options: (CanvasOption & { page: StartPage })[];
-};
-
-/** Where the board's own document has its cells, in its unscaled pixels. */
-export type BoardPlaces = {
-  cells: Readonly<Record<string, { x: number; y: number }>>;
-  width: number;
-  height: number;
-  top: number;
-};
-
-export const NO_PLACES: BoardPlaces = { cells: {}, width: 0, height: 0, top: 0 };
-
-/** The frame of each board cell by its key, from the first page that shows the part; a part no page shows has none. */
-export const boardFramesOf = (
-  cells: readonly BoardCell[],
-  { places, partSizes }: { places: BoardPlaces; partSizes: Readonly<Record<string, PartSize | null>> },
-): Record<string, CanvasFrame> =>
-  Object.fromEntries(
-    cells.flatMap(({ key, partId, state, round, options }) => {
-      for (const option of options) {
-        const frame = partFrameOf({
-          option,
-          partId,
-          id: `board:${key}:${round ?? 0}:${option.page.component?.file ?? ''}`,
-          selectId: `board:${key}`,
-          round,
-          ...(places.cells[key] ?? { x: 0, y: 0 }),
-          partSizes,
-        });
-        if (frame) return [[key, { ...frame, ...(state ? { state } : {}), label: '' }]];
-      }
-
-      return [];
-    }),
-  );
-
-export const boardLayoutOf = (
-  frames: Readonly<Record<string, CanvasFrame>>,
-  { places, zoom }: { places: BoardPlaces; zoom: number },
-): CanvasLayout => {
-  const placed = Object.entries(frames).flatMap(([key, frame]) => (places.cells[key] ? [frame] : []));
-  const width = Math.max(places.width, ...placed.map((frame) => frame.x + frame.w + BOARD_MARGIN));
-
-  return {
-    rows: [],
-    frames: placed,
-    bounds: { width, height: places.height },
-    zoom,
-    board: { top: places.top },
-  };
-};
-
-/** `current` without the parts found on no device, so an edit of a page asks for them again. */
-export const askedAgainOf = (current: Readonly<Record<string, PartSize | null>>) =>
-  Object.fromEntries(Object.entries(current).filter(([, size]) => size !== null));
-
-const BOARD_MARGIN = 24;
-
-/** The view of a board, its left edge at the left: at 100 %, or for `all` fitted to its width but never enlarged. */
-export const boardViewOf = (layout: CanvasLayout, view: { width: number; min: number; mode: 'all' | 'width' }) => {
-  const fitted = layout.bounds.width ? Math.max(view.min, Math.min(1, view.width / layout.bounds.width)) : 1;
-  const scale = view.mode === 'all' ? fitted : 1;
-
-  return { scale, tx: 0, ty: -(layout.board?.top ?? 0) * scale };
-};
-
-/** `offset` moved by the wheel's `delta`, held so the board's `length` stays in the `room` of the view. */
-export const boardScrollOf = (
-  offset: number,
-  { delta, length, room }: { delta: number; length: number; room: number },
-) => Math.min(0, Math.max(Math.min(0, room - length), offset - delta));
 
 /** `current` with the `measured` frame heights; a height of 0 is a page not drawn yet, so that frame keeps its last height. */
 export const measuredHeightsOf = (
@@ -820,7 +706,7 @@ export type RoundRef = { kind: RoundKind | null; targetId: string | null; number
 
 type PinTarget = { kind: RoundKind; id: string } | null;
 
-/** What a pin's round belongs to: its part, else its section, else nothing (the step itself). A pin placed on a step round's frame belongs to the step, whatever section it sits over. */
+/** What a pin's round belongs to: its component, its section, else nothing (the step itself). A pin placed on a step round's frame belongs to the step, whatever section it sits over. */
 export const pinTargetOf = (pin: {
   componentId?: string;
   partId?: string;
@@ -830,7 +716,6 @@ export const pinTargetOf = (pin: {
   round?: number | null;
 }): PinTarget => {
   if (pin.componentId) return { kind: 'component', id: pin.componentId };
-  if (pin.partId && !pin.sectionId) return { kind: 'part', id: pin.partId };
   const onStepRound = pin.round !== null && pin.round !== undefined && pin.sectionY !== undefined;
 
   if (pin.sectionId && pin.newSection) return { kind: 'new', id: pin.sectionId };
@@ -859,7 +744,7 @@ export const openPinsOf = <T extends FramePin>(
     const target = pinTargetOf(pin);
     const afterPage = pin.sectionId || pin.componentId ? (pin.afterPageRound ?? null) : after;
     const isAnsweredBy = (round: RoundRef) => {
-      if (round.kind === null) return target?.kind !== 'part' && afterPage !== null && round.number > afterPage;
+      if (round.kind === null) return afterPage !== null && round.number > afterPage;
 
       return round.kind === target?.kind && round.targetId === target.id && after !== null && round.number > after;
     };
@@ -1198,7 +1083,7 @@ export const pinPlaceOf = ({
 
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
   if (owned?.kind === 'component' && owned.targetId) return { componentId: owned.targetId, width: frame.w };
-  const part = owned ? (owned.kind === 'part' ? owned.targetId : null) : partId;
+  const part = owned ? null : partId;
   const ownsSection = owned?.kind === 'section' || owned?.kind === 'new';
   const section = ownsSection ? owned.targetId : sectionId;
 
@@ -1252,10 +1137,7 @@ export const draftHeldBy = (
 
 /** A key that changes only when a frame of `layout` appears, goes or moves or resizes. */
 export const layoutGeometryKey = (layout: CanvasLayout) =>
-  [
-    ...layout.frames.map((frame) => `${frame.id}:${frame.x},${frame.y},${frame.w},${frame.h}`),
-    ...(layout.board ? [`${layout.board.top},${layout.bounds.width}`] : []),
-  ].join('|');
+  [...layout.frames.map((frame) => `${frame.id}:${frame.x},${frame.y},${frame.w},${frame.h}`)].join('|');
 
 /** The vertical translation that puts the heading row `rowId` of `layout` at `padding` from the top of the viewport at `scale`, or null when the layout has no such row. */
 export const rowPanOf = (
@@ -1295,7 +1177,7 @@ export const layoutChangeNeedsFit = (
   layout: CanvasLayout,
   { moved = true, ...view }: { moved?: boolean; scale: number; tx: number; ty: number; width: number; height: number },
 ) =>
-  (layout.board ? !moved : resizeNeedsFit(layout, { moved: true, ...view })) ||
+  resizeNeedsFit(layout, { moved: true, ...view }) ||
   (!moved && view.width > 0 && view.height > 0 && layout.bounds.width * view.scale > view.width);
 
 /** Where a comment box sits next to the pin tip at `anchor`, in viewport pixels: right of the pin and below its tip, or left of it and above it where the viewport has no room, and never outside the viewport. */
@@ -1363,17 +1245,16 @@ export const revealShiftOf = ({
   return { dx, dy: viewport.top + padding - best.top };
 };
 
-/** What an adopt applies to: the target of the selected frame itself; only a selection without one falls back to the marked part or section. */
+/** What an adopt applies to: the target of the selected frame itself; only a selection without one falls back to the marked section. */
 export const adoptTargetOf = (
   variant: { kind: RoundKind | null; targetId: string | null },
-  marked: { part: string | null; section: string | null },
-): { part: string | null; section: string | null; after?: true; component?: true } =>
-  variant.kind === 'part'
-    ? { part: variant.targetId, section: null }
-    : variant.kind === 'new'
-      ? { part: null, section: variant.targetId, after: true }
-      : variant.kind === 'component'
-        ? { part: null, section: variant.targetId, component: true }
-        : variant.kind === 'section'
-          ? { part: null, section: variant.targetId }
-          : marked;
+  marked: string | null,
+): { section: string | null; after?: true; component?: true } => {
+  if (variant.kind === null) return { section: marked };
+
+  return {
+    section: variant.targetId,
+    ...(variant.kind === 'new' ? { after: true } : {}),
+    ...(variant.kind === 'component' ? { component: true } : {}),
+  };
+};

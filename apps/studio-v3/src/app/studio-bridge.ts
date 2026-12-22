@@ -238,26 +238,6 @@ export type PartRecord = {
   usedOn?: { pageId: string; sectionId: string }[];
 };
 
-type PartAlternative = {
-  id: string;
-  name: string;
-  why: string;
-  recommended: boolean;
-  appearance: Record<string, string>;
-  inWork?: boolean;
-  /** Set while the alternative is still being drawn: its frame shows this state text in place of the page. */
-  drawing?: string;
-};
-
-export type PartRound = {
-  partId: string;
-  kind: PartKind;
-  number: number;
-  note: string;
-  replies: string[];
-  alternatives: PartAlternative[];
-};
-
 export type SectionAlternative = {
   id: string;
   name: string;
@@ -344,13 +324,12 @@ export type StartState = {
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   base: 'sdk' | null;
-  partRounds: PartRound[];
   images: ProductImage[];
   imageUrls: Record<string, string>;
   designImageUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
-  settled: { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number }[];
+  settled: { kind: 'section' | 'new' | 'component'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
   undoId?: string | null;
@@ -389,7 +368,6 @@ type AdoptRequest = {
   round: number;
   id: string;
   section?: string;
-  partId?: string;
   after?: boolean;
   component?: boolean;
   text: string;
@@ -446,13 +424,12 @@ export type Chat = {
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   base: 'sdk' | null;
-  partRounds: PartRound[];
   images: ProductImage[];
   imageUrls: Record<string, string>;
   designImageUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
-  settled: { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number }[];
+  settled: { kind: 'section' | 'new' | 'component'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
   undoId: string | null;
@@ -525,7 +502,6 @@ type StudioApi = {
   addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
-  setPartReason: (request: { key: string; productId: string; partId: string; reason: string }) => Promise<void>;
   swapImage: (request: {
     key: string;
     productId: string;
@@ -535,8 +511,6 @@ type StudioApi = {
   }) => Promise<void>;
   setDataRows: (request: { key: string; productId: string; id: string; rows: DataRow[] }) => Promise<void>;
   removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;
-  forceBoardStates: () => Promise<void>;
-  releaseBoardStates: () => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };
 
@@ -630,7 +604,6 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         sectionRounds: action.sectionRounds ?? [],
         parts: action.parts ?? [],
         base: action.base ?? null,
-        partRounds: action.partRounds ?? [],
         images: action.images ?? [],
         imageUrls: action.imageUrls ?? {},
         designImageUrls: action.designImageUrls ?? {},
@@ -727,7 +700,6 @@ const reduce = (state: State, action: Action): State => {
       sectionRounds: [],
       parts: [],
       base: null,
-      partRounds: [],
       images: [],
       imageUrls: {},
       designImageUrls: {},
@@ -874,19 +846,6 @@ class StudioBridge {
   public addComment(chat: Chat, comment: CommentDraft) {
     const productId = chat.productId;
     if (productId) this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment }));
-  }
-
-  public forceBoardStates() {
-    void this.api?.forceBoardStates();
-  }
-
-  public releaseBoardStates() {
-    void this.api?.releaseBoardStates();
-  }
-
-  public setPartReason(chat: Chat, request: { partId: string; reason: string }) {
-    const productId = chat.productId;
-    if (productId) this.call(chat.key, (api) => api.setPartReason({ key: chat.key, productId, ...request }));
   }
 
   /** Replaces the placeholder image `id` with the real `file`; every use of the image shows it. */

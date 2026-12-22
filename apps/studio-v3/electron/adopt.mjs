@@ -24,7 +24,6 @@ import {
   START_PAGE_ID,
   NOT_SPLIT_REFUSAL,
 } from './page.mjs';
-import { PARTS_FILE, partsWithAlternativeOf, partsWithReasonOf } from './parts.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
 import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage } from './start-page-replace.mjs';
@@ -47,11 +46,6 @@ import {
 /** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`). A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
 export async function adoptOption(folder, request) {
   const state = await startStateOf(folder, { pageId: request.pageId ?? START_PAGE_ID });
-  if (request.partId) {
-    await adoptPartAlternative(folder, state, request);
-
-    return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ partId: request.partId }) };
-  }
   if (request.step === 'startseite' && !request.section) {
     const picked = await adoptLayoutVariant(folder, state, request);
     await forgetUndo(folder);
@@ -399,43 +393,6 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
     await (stands ? replacePage(folder, pageId, entries, removed) : writeAllAtomic(entries));
 
     return { split, round: newest };
-  });
-}
-
-async function adoptPartAlternative(folder, state, { partId, round, id, change = null }) {
-  const shown = state.partRounds.find((candidate) => candidate.partId === partId && candidate.number === round);
-  if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
-    throw new Error(`Alternative ${id} aus Runde ${round} von ${partId} nicht gefunden`);
-  }
-  await changing(folder, change, async () => {
-    const fresh = await startStateOf(folder);
-    const alternative = fresh.partRounds
-      .find((candidate) => candidate.partId === partId && candidate.number === round)
-      ?.alternatives.find((candidate) => candidate.id === id);
-    if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${partId} nicht gefunden`);
-    await writeAtomic(
-      join(folder, PARTS_FILE),
-      partsWithAlternativeOf(await readText(join(folder, PARTS_FILE)), {
-        partId,
-        alternative,
-        newest: Math.max(
-          round,
-          ...fresh.partRounds.filter((candidate) => candidate.partId === partId).map((candidate) => candidate.number),
-        ),
-        page: fresh.page,
-      }),
-    );
-  });
-}
-
-/** Stores the reason for overriding the inherited part `partId` on its record in `parts.json`. */
-export async function setPartReason(folder, { partId, reason }) {
-  const { page } = await startStateOf(folder);
-  await serialized(folder, async () => {
-    await writeAtomic(
-      join(folder, PARTS_FILE),
-      partsWithReasonOf(await readText(join(folder, PARTS_FILE)), { partId, reason, page }),
-    );
   });
 }
 

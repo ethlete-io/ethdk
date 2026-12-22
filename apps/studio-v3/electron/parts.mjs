@@ -2,7 +2,6 @@ import { freePageTreeOf } from './page.mjs';
 import { childrenOf, freeRefsOf } from '../src/app/free-section.ts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { sectionLabelOf } from '../src/app/explorer-tree.ts';
-import { repliesOf } from './replies.mjs';
 
 export const PARTS_FILE = 'parts.json';
 
@@ -165,95 +164,4 @@ export function partRecordsOf(stored, page, pages = null, data = undefined) {
     usedBy: usedByOf(page, id, data),
     ...(pages ? { usedOn: usedOnOf(pages, id, data) } : {}),
   }));
-}
-
-const storedRecordOf = (record) => {
-  const kept = { ...record };
-  delete kept.usedBy;
-  delete kept.usedOn;
-
-  return kept;
-};
-
-const PART_ROUND_FILE = /^round-([1-9]\d*)\.json$/;
-
-export const partRoundsFolderOf = (partId) => `parts/${partId}`;
-
-/** The round number of a part round file name such as `round-2.json`, else null. */
-export const partRoundNumberOf = (file) => {
-  const match = PART_ROUND_FILE.exec(file);
-
-  const number = match ? Number(match[1]) : null;
-
-  return Number.isSafeInteger(number) ? number : null;
-};
-
-export const partRoundFileOf = (partId, number) => `parts/${partId}/round-${number}.json`;
-
-/** Parses one round of a part's alternatives (2 to 4, one recommended); `record` is the part's record, `icons` the icon names the product draws (null: none adopted, any name passes). */
-export function partRoundOf(text, { partId, number, record, icons = null }) {
-  if (!record) throw new Error(`Teil "${partId}" gibt es nicht`);
-  const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.alternatives) || data.alternatives.length < 2 || data.alternatives.length > 4) {
-    throw new Error('"alternatives" braucht zwei bis vier Alternativen');
-  }
-  const alternatives = data.alternatives.map((alternative, index) => {
-    const where = `Alternative ${index + 1}`;
-    if (!alternative || !isText(alternative.id) || !isText(alternative.name)) {
-      throw new Error(`${where} braucht "id" und "name"`);
-    }
-    if (!isText(alternative.why)) throw new Error(`${where} ("${alternative.id}") braucht "why"`);
-
-    return {
-      id: alternative.id.trim(),
-      name: alternative.name.trim(),
-      why: alternative.why.trim(),
-      recommended: alternative.recommended === true,
-      appearance: appearanceOf(record.kind, alternative.appearance, `${where} ("${alternative.id}")`, icons),
-    };
-  });
-  if (new Set(alternatives.map((alternative) => alternative.id)).size !== alternatives.length) {
-    throw new Error('Jede Alternative braucht eine eigene "id"');
-  }
-  if (alternatives.filter((alternative) => alternative.recommended).length !== 1) {
-    throw new Error('Genau eine Alternative braucht "recommended": true');
-  }
-
-  return {
-    partId,
-    kind: record.kind,
-    number,
-    note: isText(data.note) ? data.note.trim() : '',
-    replies: repliesOf(data.replies),
-    alternatives,
-  };
-}
-
-/** The `parts.json` text after adopting `alternative` for `partId` (round `newest` settled): the record's appearance changes, it counts as overridden. */
-export function partsWithAlternativeOf(text, { partId, alternative, newest, page }) {
-  const stored = storedPartsOf(text);
-  const record = partRecordsOf(stored, page).find((candidate) => candidate.id === partId);
-  if (!record) throw new Error(`Teil "${partId}" gibt es nicht`);
-  const kept = storedRecordOf(record);
-  const next = {
-    parts: { ...stored.parts, [partId]: { ...kept, appearance: alternative.appearance, inherited: false } },
-    settledAt: { ...stored.settledAt, [partId]: Math.max(newest, stored.settledAt[partId] ?? 0) },
-  };
-
-  return `${JSON.stringify(next, null, 2)}\n`;
-}
-
-/** The `parts.json` text with the reason for overriding the inherited part `partId` stored on its record. */
-export function partsWithReasonOf(text, { partId, reason, page }) {
-  if (!isText(reason)) throw new Error('Der Grund fehlt');
-  const stored = storedPartsOf(text);
-  const record = partRecordsOf(stored, page).find((candidate) => candidate.id === partId);
-  if (!record) throw new Error(`Teil "${partId}" gibt es nicht`);
-  const kept = storedRecordOf(record);
-  const next = {
-    parts: { ...stored.parts, [partId]: { ...kept, reason: reason.trim(), inherited: false } },
-    settledAt: stored.settledAt,
-  };
-
-  return `${JSON.stringify(next, null, 2)}\n`;
 }

@@ -27,12 +27,9 @@ if (isShellEntry)
     addComment: (request) => ipcRenderer.invoke('comment:add', request),
     updateComment: (request) => ipcRenderer.invoke('comment:update', request),
     deleteComment: (request) => ipcRenderer.invoke('comment:delete', request),
-    setPartReason: (request) => ipcRenderer.invoke('part:reason', request),
     swapImage: (request) => ipcRenderer.invoke('image:swap', request),
     setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
     removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
-    forceBoardStates: () => ipcRenderer.invoke('board:force-states'),
-    releaseBoardStates: () => ipcRenderer.invoke('board:release-states'),
     onEvent: (listener) => {
       const handler = (_event, event) => listener(event);
       ipcRenderer.on('studio:event', handler);

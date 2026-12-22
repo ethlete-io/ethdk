@@ -71,12 +71,12 @@ export function commentOf(value) {
   };
 }
 
-/** What a pin's round belongs to: a component (`componentId`), a section (`sectionId`, `newSection` for a round that adds one after it), a part (`partId`), else its step. */
+/** What a pin's round belongs to: a component (`componentId`), a section (`sectionId`, `newSection` for a round that adds one after it), else its step. */
 export const targetOf = (comment) => {
   if (comment.componentId) return { kind: 'component', id: comment.componentId };
   if (comment.sectionId) return { kind: comment.newSection ? 'new' : 'section', id: comment.sectionId };
 
-  return comment.partId ? { kind: 'part', id: comment.partId } : { kind: 'step', id: comment.step };
+  return { kind: 'step', id: comment.step };
 };
 
 export const commentIdOf = (now, suffix = randomBytes(2).toString('hex')) =>

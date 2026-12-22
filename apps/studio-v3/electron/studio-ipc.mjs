@@ -10,7 +10,6 @@ import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
 import { isRoundOf, START_PAGE_ID } from './page.mjs';
-import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
 import {
@@ -18,7 +17,6 @@ import {
   PickRefusal,
   adoptPrinciple,
   checkedPageIdOf,
-  setPartReason,
   undoChange,
   markAsked,
   markComponentAsked,
@@ -192,7 +190,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     emit({ key, type: 'noted', text, changeId: id });
     await recordEvent(key, productId, text, id);
   };
-  releaseBoardStatesOnNavigation(window.webContents);
 
   const handlers = {
     'project:get': projectInfo,
@@ -291,7 +288,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         round,
         id,
         section,
-        partId,
         text,
         after = false,
         component = false,
@@ -315,7 +311,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         round,
         id,
         section,
-        partId,
         shown,
         after,
         component,
@@ -331,8 +326,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       }
       const { replyRepeatsEvent, picked } = adopted;
       if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
-      if (step === 'startseite' && !section && !partId) repairs.picked(key);
-      const pickedStartPage = step === 'startseite' && !section && !partId && pageId === START_PAGE_ID;
+      if (step === 'startseite' && !section) repairs.picked(key);
+      const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;
       if (pickedStartPage) names.stop(folder);
       const handed = Promise.withResolvers();
       if (picked && isCurrent(at)) {
@@ -352,7 +347,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         const drawn = foundation ? Symbol(foundation) : null;
         if (foundation) starts.open(key, productId, { kind: foundation, turn: drawn });
         opened(key, productId, firstRound);
-        const finishedPage = step === 'startseite' && !section && !partId && !component;
+        const finishedPage = step === 'startseite' && !section && !component;
         await send(key, productId, text, {
           asks: finishedPage ? nextPagesSetOf((await startStateOf(folder)).missingPages) : null,
           event: true,
@@ -376,12 +371,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     },
     'comment:add': async (_event, { key, productId, comment }) => {
       await addComment(productFolderOf(productId), comment);
-      await emitStart(key, productId);
-    },
-    'board:force-states': () => forceBoardStates(window.webContents.debugger).catch(() => undefined),
-    'board:release-states': () => releaseBoardStates(window.webContents.debugger).catch(() => undefined),
-    'part:reason': async (_event, { key, productId, partId, reason }) => {
-      await setPartReason(productFolderOf(productId), { partId, reason });
       await emitStart(key, productId);
     },
     'image:swap': async (_event, { key, productId, id, name, bytes }) => {

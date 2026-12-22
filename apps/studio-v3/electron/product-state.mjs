@@ -31,15 +31,7 @@ import {
   missingPagesOf,
   NOT_SPLIT_REFUSAL,
 } from './page.mjs';
-import {
-  PARTS_FILE,
-  partRecordsOf,
-  partRoundFileOf,
-  partRoundNumberOf,
-  partRoundOf,
-  partRoundsFolderOf,
-  storedPartsOf,
-} from './parts.mjs';
+import { PARTS_FILE, partRecordsOf, storedPartsOf } from './parts.mjs';
 import { laterStepOf } from './questions.mjs';
 import { principlesOf } from './principles.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -147,13 +139,11 @@ const adoptedUpToOf = (data) =>
 export const newestRoundIn = (state, of, target) =>
   Math.max(
     0,
-    ...(target.kind === 'part'
-      ? state.partRounds.filter((round) => round.partId === target.id).map((round) => round.number)
-      : ['section', 'new', 'component'].includes(target.kind)
-        ? state.sectionRounds
-            .filter((round) => round.section === target.id && roundKindOf(round) === target.kind)
-            .map((round) => round.number)
-        : (state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number)),
+    ...(['section', 'new', 'component'].includes(target.kind)
+      ? state.sectionRounds
+          .filter((round) => round.section === target.id && roundKindOf(round) === target.kind)
+          .map((round) => round.number)
+      : (state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number)),
     ...state.settled
       .filter((round) => round.kind === target.kind && round.targetId === target.id)
       .map((round) => round.number),
@@ -668,23 +658,7 @@ export async function startStateOf(
   const refs = new Set(readPages.flatMap((candidate) => partRefsOf(candidate.page)));
   errors.push(...missingPartErrorsOf(refs, storedParts));
   errors.push(...new Set(readPages.flatMap((candidate) => pageRoleErrorsOf(candidate.page, storedParts))));
-  const partRounds = [];
   const iconSvgs = await iconSvgsOf(folder, iconRounds, icons, errors);
-  const drawnIcons = icons ? Object.keys(iconSvgs[icons.svgKey]) : null;
-  for (const record of parts) {
-    const settledNumber = storedParts?.settledAt[record.id] ?? 0;
-    if (settledNumber > 0) settled.push({ kind: 'part', targetId: record.id, number: settledNumber });
-    for (const file of await readdir(join(folder, partRoundsFolderOf(record.id))).catch(() => [])) {
-      const number = partRoundNumberOf(file);
-      if (number === null || number <= settledNumber) continue;
-      const round = await parsed(
-        join(folder, partRoundsFolderOf(record.id), file),
-        partRoundFileOf(record.id, number),
-        (text) => partRoundOf(text, { partId: record.id, number, record, icons: drawnIcons }),
-      );
-      if (round) partRounds.push(round);
-    }
-  }
   const byNumber = (a, b) => a.number - b.number;
   const logoSvgs = {};
   const drawn = async (path, label, key) => {
@@ -767,7 +741,6 @@ export async function startStateOf(
     sectionRounds,
     parts,
     base: await baseOf(dirname(folder), basename(folder)),
-    partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
     imageUrls,
     designImageUrls: sources,

@@ -4,7 +4,6 @@ import type {
   PageEntry,
   PageSection,
   PartRecord,
-  PartRound,
   ProductDataSet,
   ProductImage,
   SectionAlternative,
@@ -28,8 +27,6 @@ export type ExplorerSection = {
   children?: ExplorerSection[];
 };
 
-export const PART_NODE_PREFIX = 'part:';
-
 export type ExplorerNode = {
   step: GuideStep;
   pageId?: string;
@@ -46,7 +43,7 @@ export type ExplorerNode = {
 type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
 
 type ExplorerResults = Pick<StartState, 'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'> &
-  Partial<Pick<StartState, 'parts' | 'partRounds' | 'pageId' | 'pages'>>;
+  Partial<Pick<StartState, 'pageId' | 'pages'>>;
 
 export const START_PAGE_ID = 'start';
 
@@ -89,13 +86,13 @@ export const componentTargetOf = (value: string) => {
   return pageId && id ? { pageId, id } : null;
 };
 
-/** The tree value of a section (or `part:<id>`) under page `pageId`. */
+/** The tree value of a section under page `pageId`. */
 export const sectionNodeValueOf = (pageId: string | null | undefined, id: string) =>
   !pageId || pageId === START_PAGE_ID ? `${SECTION_VALUE_PREFIX}${id}` : `${PAGE_VALUE_PREFIX}${pageId}/${id}`;
 
-type NodeTarget = { step: GuideStep | null; pageId: string | null; section: string | null; part: string | null };
+type NodeTarget = { step: GuideStep | null; pageId: string | null; section: string | null };
 
-/** What a tree value or board jump value points at: a page (start or further), a section or part on it, or another step. */
+/** What a tree value or board jump value points at: a page (start or further), a section on it, or another step. */
 export const nodeTargetOf = (value: string): NodeTarget => {
   const page = value.startsWith(PAGE_VALUE_PREFIX) ? value.slice(PAGE_VALUE_PREFIX.length).split('/') : null;
   const [pageId, rest] = page
@@ -105,10 +102,9 @@ export const nodeTargetOf = (value: string): NodeTarget => {
       : value.startsWith(SECTION_VALUE_PREFIX)
         ? [START_PAGE_ID, value.slice(SECTION_VALUE_PREFIX.length)]
         : [null, null];
-  if (pageId === null) return { step: value as GuideStep, pageId: null, section: null, part: null };
-  const part = rest?.startsWith(PART_NODE_PREFIX) ? rest.slice(PART_NODE_PREFIX.length) : null;
+  if (pageId === null) return { step: value as GuideStep, pageId: null, section: null };
 
-  return { step: 'startseite', pageId, section: part ? null : rest, part };
+  return { step: 'startseite', pageId, section: rest };
 };
 
 /** The name of the page a state shows: its page's name, else „Startseite“. */
@@ -149,7 +145,7 @@ const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name:
   { id: 'pages', name: 'Seiten', nodes: [{ step: 'startseite', name: 'Startseite' }] },
 ];
 
-export type BoardView = 'teile' | 'bilder' | 'daten' | 'grundsaetze';
+export type BoardView = 'bilder' | 'daten' | 'grundsaetze';
 
 type BoardGroup = { id: BoardView; name: string; items: { id: string; name: string }[] };
 
@@ -158,13 +154,12 @@ export type BoardSelection = { view: BoardView; id: string | null };
 const BOARD_VALUE_PREFIX = 'board:';
 
 const BOARD_VIEWS: Record<BoardView, string> = {
-  teile: 'Teile',
   bilder: 'Bilder',
   daten: 'Daten',
   grundsaetze: 'Grundsätze',
 };
 
-/** The name of a board view: „Teile“, „Bilder“, „Daten“ or „Grundsätze“. */
+/** The name of a board view: „Bilder“, „Daten“ or „Grundsätze“. */
 export const boardViewNameOf = (view: BoardView) => BOARD_VIEWS[view];
 
 /** The tree value of a board group (`board:<view>`) or of one of its items (`board:<view>/<id>`). */
@@ -183,21 +178,18 @@ export const boardTargetOf = (value: string): BoardSelection | null => {
 /** The id of principle number `index` (0-based) on the board: its 1-based number. */
 export const principleIdOf = (index: number) => String(index + 1);
 
-/** The groups „Teile“, „Bilder“, „Daten“ and „Grundsätze“ of a product: its parts a page uses, its images, its data sets and the person's principles, each with its items; a group without an item is left out. */
+/** The groups „Bilder“, „Daten“ and „Grundsätze“ of a product: its images, its data sets and the person's principles, each with its items; a group without an item is left out. */
 export const boardGroupsOf = ({
-  entries,
   images,
   dataSets,
   principles = [],
 }: {
-  entries: readonly Pick<BoardEntry, 'id' | 'name'>[];
   images: readonly Pick<ProductImage, 'id' | 'label'>[];
   dataSets: readonly Pick<ProductDataSet, 'id' | 'name'>[];
   principles?: readonly string[];
 }): BoardGroup[] =>
   (
     [
-      { id: 'teile', name: BOARD_VIEWS.teile, items: entries.map(({ id, name }) => ({ id, name })) },
       { id: 'bilder', name: BOARD_VIEWS.bilder, items: images.map(({ id, label }) => ({ id, name: label || id })) },
       { id: 'daten', name: BOARD_VIEWS.daten, items: dataSets.map(({ id, name }) => ({ id, name })) },
       {
@@ -257,7 +249,6 @@ const elementRowsOf = (entry: PageEntry, pages: readonly PageEntry[]): ExplorerS
 
 const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: readonly PageEntry[] }): ExplorerNode[] =>
   results.pages.map((entry) => {
-    const shown = entry.id === (results.pageId ?? START_PAGE_ID);
     const result = pageResultOf(entry.page);
     const state: ExplorerNodeState = result ? 'done' : nodeStepOf(current) === 'startseite' ? 'running' : 'open';
 
@@ -269,12 +260,12 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
       result,
       ...(entry.page?.split
         ? {
-            sections: shown ? sectionsOf({ parts: results.parts, partRounds: results.partRounds }) : [],
+            sections: [],
             elements: elementRowsOf(entry, results.pages),
             components: componentRowsOf(entry, { pages: results.pages }),
           }
         : {
-            sections: shown ? sectionsOf({ ...results, page: entry.page }) : sectionsOf({ page: entry.page }),
+            sections: sectionsOf({ page: entry.page }),
             elements: [],
           }),
     };
@@ -298,24 +289,14 @@ export const explorerOf = (current: GuideStep, results: ExplorerResults): Explor
 export const nodeValueOf = (node: Pick<ExplorerNode, 'step' | 'pageId'>) =>
   node.pageId ? pageNodeValueOf(node.pageId) : node.step;
 
-/** The parts a page shows and that have an open round: a part no section uses has nothing to preview. */
-export const pendingPartsOf = (parts: readonly PartRecord[] = [], rounds: readonly PartRound[] = []) =>
-  parts.filter((part) => part.usedBy.length > 0 && rounds.some((round) => round.partId === part.id));
-
-/** The page sections in page order, each done, then the parts with an open round. */
-const sectionsOf = ({ page, parts, partRounds }: Partial<ExplorerResults>): ExplorerSection[] => [
-  ...(page?.sections ?? []).map((section) => ({
+/** The page sections in page order, each done. */
+const sectionsOf = ({ page }: Pick<ExplorerResults, 'page'>): ExplorerSection[] =>
+  (page?.sections ?? []).map((section) => ({
     id: section.id,
     name: sectionLabelOf(page as StartPage, section),
     state: 'done' as const,
     ...(section.only ? { only: section.only } : {}),
-  })),
-  ...pendingPartsOf(parts, partRounds).map((part) => ({
-    id: `${PART_NODE_PREFIX}${part.id}`,
-    name: partNameOf(part),
-    state: 'running' as const,
-  })),
-];
+  }));
 
 /** The selected node: `requested` when it is done or running, else the running node, else the last done one. */
 export const selectedNodeOf = (groups: ExplorerGroup[], requested: GuideStep | null): GuideStep => {
@@ -549,54 +530,7 @@ export const partNameOf = (record: Pick<PartRecord, 'kind' | 'name'> | null | un
   return record?.kind === 'button' ? 'Button' : 'Bauteil';
 };
 
-/** The page cropped to the first section that uses the part, one on both devices before one on a single device; a page Studio did not split shows whole. */
-const partPageOf = (page: StartPage, record: PartRecord): StartPage => {
-  if (!page.split) return page;
-  const users = page.sections.filter(({ id }) => record.usedBy.some((use) => use.sectionId === id));
-  const crop = (users.find(({ only }) => !only) ?? users[0])?.id;
-
-  return crop ? { ...page, crop } : page;
-};
-
-/** A part's rounds with each alternative drawn on the page, with the part's appearance replaced by the alternative's. */
-export const partRoundsOf = (
-  rounds: readonly PartRound[],
-  { record, parts, page }: { record: PartRecord; parts: readonly PartRecord[]; page: StartPage },
-) => {
-  const shown = partPageOf(page, record);
-
-  return rounds
-    .filter((round) => round.partId === record.id)
-    .map((round) => ({
-      kind: 'part' as const,
-      targetId: record.id,
-      number: round.number,
-      note: round.note,
-      replies: round.replies,
-      title: round.note ? '' : partNameOf(record),
-      plural: 'Alternativen',
-      alternatives: round.alternatives.map((alternative) => ({
-        alternative,
-        page: shown,
-        parts: parts.map((part) => (part.id === record.id ? { ...part, appearance: alternative.appearance } : part)),
-      })),
-    }));
-};
-
-/** The part the canvas shows when no section is marked: `picked` while it has an open round, else the part of the last round; a part no section uses is never shown on its own. */
-export const markedPartOf = (
-  rounds: readonly PartRound[],
-  { parts, picked = null }: { parts?: readonly PartRecord[]; picked?: string | null } = {},
-) => {
-  const shown = parts ? pendingPartsOf(parts, rounds) : null;
-  const holds = (id: string) =>
-    shown ? shown.some((part) => part.id === id) : rounds.some((round) => round.partId === id);
-  if (picked && holds(picked)) return picked;
-
-  return [...rounds].reverse().find((round) => holds(round.partId))?.partId ?? null;
-};
-
-type RoundTarget = { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number };
+type RoundTarget = { kind: 'section' | 'new' | 'component'; targetId: string; number: number };
 
 /** The target of the newest round in `next` that `previous` did not have: the one an agent reply just answered. */
 export const answeredTargetOf = (previous: readonly RoundTarget[], next: readonly RoundTarget[]) => {
@@ -717,33 +651,6 @@ export const changeComponentRepliesOf = ({
     selected,
   );
 
-/** The reply chips of a part's rounds, the same as for a section: "Weiter an" the shown or recommended alternative, "Nichts davon". */
-export const changePartRepliesOf = ({
-  key,
-  page,
-  partId,
-  parts = [],
-  rounds,
-  selected,
-}: {
-  key: string;
-  page: StartPage;
-  partId: string;
-  parts?: readonly PartRecord[];
-  rounds: readonly PartRound[];
-  selected: PickedVariant | null;
-}): ChangeReplies =>
-  repliesOfTarget(
-    {
-      replyKey: `${key}:${replyScopeOf(page)}:change:part:${partId}`,
-      name: partNameOf(parts.find((part) => part.id === partId)),
-      context: `${pageNameOf(page)} › ${partNameOf(parts.find((part) => part.id === partId))}`,
-      contextSection: null,
-      rounds: rounds.filter((round) => round.partId === partId).map((round) => ({ ...round, replace: false })),
-    },
-    selected,
-  );
-
 export const noteMessageOf = (chip: NoteChip, note: string) => {
   const text = note.trim();
   if (!text) return null;
@@ -752,116 +659,9 @@ export const noteMessageOf = (chip: NoteChip, note: string) => {
   return chip.id === 'further' ? `Weiter an „${chip.alternative}“: ${text}` : `Stattdessen: ${text}`;
 };
 
-type PartBase = 'sdk' | null;
-
-type PartTag = 'geerbt' | 'überschrieben';
-
-export type BoardAppearance = { id: string; label: string; appearance: Record<string, string>; proposed: boolean };
-
-type BoardUse = { pageId: string; sectionId: string; section: string; count: number; countLabel: string };
-
-export type BoardEntry = {
-  id: string;
-  name: string;
-  kind: PartRecord['kind'];
-  appearances: BoardAppearance[];
-  pages: { name: string; total: number; sections: BoardUse[] }[];
-  tag: PartTag | null;
-  reason: string | null;
-};
-
-const BOARD_STATES = ['default', 'hover', 'focus', 'disabled'] as const;
-
-export type BoardState = (typeof BOARD_STATES)[number];
-
-/** The states a part kind has: a card has no hover, focus or disabled look of its own. */
-export const statesOf = (kind: PartRecord['kind']): readonly BoardState[] =>
-  kind === 'button' ? BOARD_STATES : ['default'];
-
-/** "geerbt" or "überschrieben" for a part of a product on the SDK base; without the base no tag. */
-export const tagOf = (record: Pick<PartRecord, 'inherited'>, base: PartBase): PartTag | null =>
-  base === 'sdk' ? (record.inherited ? 'geerbt' : 'überschrieben') : null;
-
 /** What a data-set or image use is called on a board: a free page has no sections, so its use (empty `section`) names the page. */
 export const useLabelOf = ({ pageName, section }: { pageName: string; section: string }) =>
   section ? `${pageName} · ${section}` : `Seite ${pageName}`;
-
-const countLabelOf = (count: number) => (count > 1 ? ` ${count}×` : '');
-
-const usesOf = (part: PartRecord, shownPageId: string) =>
-  part.usedOn ?? part.usedBy.map((use) => ({ pageId: shownPageId, sectionId: use.sectionId }));
-
-const boardPagesOf = (
-  pages: readonly { id: string; name: string; page: StartPage }[],
-  uses: readonly { pageId: string; sectionId: string }[],
-) =>
-  pages.flatMap(({ id, name, page }) => {
-    const sections = page.sections
-      .filter((section) => uses.some((use) => use.pageId === id && use.sectionId === section.id))
-      .map((section): BoardUse => {
-        const count = uses.filter((use) => use.pageId === id && use.sectionId === section.id).length;
-
-        return {
-          pageId: id,
-          sectionId: id === START_PAGE_ID ? section.id : sectionNodeValueOf(id, section.id),
-          section: sectionLabelOf(page, section),
-          count,
-          countLabel: countLabelOf(count),
-        };
-      });
-
-    return sections.length ? [{ name, total: sections.reduce((sum, use) => sum + use.count, 0), sections }] : [];
-  });
-
-/** The parts the product's pages really use, each with its appearances (current, then proposals of an open round), usage per page and section, and tag; a part no section of any page uses has no entry. A further page's use jumps by its tree value. */
-export const boardOf = ({
-  parts,
-  partRounds,
-  page,
-  base,
-  pageId = START_PAGE_ID,
-  pages,
-}: {
-  parts: readonly PartRecord[];
-  partRounds: readonly PartRound[];
-  page: StartPage | null;
-  base: PartBase;
-  pageId?: string | null;
-  pages?: readonly PageEntry[];
-}): BoardEntry[] => {
-  const shownId = pageId ?? START_PAGE_ID;
-  const listed = pages?.length
-    ? pages.filter((entry): entry is PageEntry & { page: StartPage } => entry.page !== null)
-    : page
-      ? [{ id: shownId, name: pageNameOf(page), page }]
-      : [];
-  if (!listed.length) return [];
-
-  return parts
-    .filter((part) => usesOf(part, shownId).length > 0)
-    .map((part) => {
-      const uses = usesOf(part, shownId);
-      const newest = partRounds.filter((round) => round.partId === part.id).at(-1);
-
-      return {
-        id: part.id,
-        name: partNameOf(part),
-        kind: part.kind,
-        appearances: [
-          { id: 'current', label: 'Aktuell', appearance: part.appearance, proposed: false },
-          ...(newest?.alternatives ?? []).map((alternative) => ({
-            id: alternative.id,
-            label: alternative.name,
-            appearance: alternative.appearance,
-            proposed: true,
-          })),
-        ],
-        pages: boardPagesOf(listed, uses),
-        tag: tagOf(part, base),
-        reason: base === 'sdk' && !part.inherited ? (part.reason ?? null) : null,
-      };
-    });
-};
 
 /** One page's rendered section lists, one per frame with the desktop frame first, as one ordered list: a section only a later frame shows follows its predecessor there. */
 export const renderedSectionsUnionOf = (lists: readonly (readonly FreeSectionMeta[])[]) => {
