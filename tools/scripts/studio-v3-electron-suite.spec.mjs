@@ -4,7 +4,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FILE_DEADLINE, electronConcurrency, splitSuite, suiteCommands } from './studio-v3-electron-suite.mjs';
+import {
+  FILE_DEADLINE,
+  electronConcurrency,
+  parseShard,
+  shardSuite,
+  splitSuite,
+  suiteCommands,
+} from './studio-v3-electron-suite.mjs';
 
 const sources = {
   'a.test.mjs': "import { startXvfb } from './xvfb-display.mjs';",
@@ -33,6 +40,28 @@ test('electron concurrency follows the core count, is capped, and can be overrid
   assert.equal(electronConcurrency(1, undefined), 1);
   assert.equal(electronConcurrency(32, undefined), 6);
   assert.equal(electronConcurrency(4, '3'), 3);
+});
+
+test('every file runs in exactly one shard, none is lost', () => {
+  const split = {
+    unit: ['u1.test.mjs', 'u2.test.mjs'],
+    electron: ['g.test.mjs', 'a.test.mjs', 'c.test.mjs', 'b.test.mjs', 'e.test.mjs', 'd.test.mjs', 'f.test.mjs'],
+  };
+  for (const total of [1, 2, 3, 9]) {
+    const shards = Array.from({ length: total }, (_, i) => shardSuite(split, { index: i + 1, total }));
+    for (const kind of ['unit', 'electron']) {
+      assert.deepEqual(shards.flatMap((shard) => shard[kind]).sort(), [...split[kind]].sort(), `${kind} of ${total}`);
+    }
+  }
+  assert.deepEqual(shardSuite(split, { index: 1, total: 3 }).electron, ['a.test.mjs', 'd.test.mjs', 'g.test.mjs']);
+});
+
+test('the shard argument is read, and a wrong one stops the run', () => {
+  assert.deepEqual(parseShard([]), { index: 1, total: 1 });
+  assert.deepEqual(parseShard(['--shard=2/3']), { index: 2, total: 3 });
+  for (const args of [['--shard=0/3'], ['--shard=4/3'], ['--shard=1'], ['--shard', '1/3']]) {
+    assert.throws(() => parseShard(args), /usage/u, args.join(' '));
+  }
 });
 
 test('a file that a leaked child keeps open ends as a failure that names the file', () => {

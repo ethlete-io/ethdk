@@ -47,6 +47,22 @@ export const splitSuite = (files, read = (file) => readFileSync(file, 'utf8')) =
   };
 };
 
+/** Reads `--shard=<index>/<total>`; no argument is the whole suite. */
+export const parseShard = (args) => {
+  if (!args.length) return { index: 1, total: 1 };
+  const [, index, total] = /^--shard=(\d+)\/(\d+)$/u.exec(args.join(' ')) ?? [];
+  if (!(Number(index) >= 1 && Number(index) <= Number(total))) {
+    throw new Error(`usage: studio-v3-electron-suite.mjs [--shard=<index>/<total>], got: ${args.join(' ')}`);
+  }
+  return { index: Number(index), total: Number(total) };
+};
+
+/** Deals the Electron files out one by one, so neighbours in the alphabet land in different shards; the first shard takes the unit files. */
+export const shardSuite = ({ unit, electron }, { index, total }) => ({
+  unit: index === 1 ? unit : [],
+  electron: [...electron].sort().filter((_, position) => position % total === index - 1),
+});
+
 export const suiteCommands = (split, concurrency = electronConcurrency()) =>
   [
     split.unit.length ? ['node', FILE_DEADLINE, '--test', ...split.unit] : undefined,
@@ -63,11 +79,12 @@ const run = ([bin, ...args]) =>
   });
 
 const main = async () => {
+  const shard = parseShard(process.argv.slice(2));
   const files = readdirSync(suiteDir)
     .filter((name) => name.endsWith('.test.mjs'))
     .map((name) => join(suiteDir, name));
   let failed = 0;
-  for (const command of suiteCommands(splitSuite(files))) {
+  for (const command of suiteCommands(shardSuite(splitSuite(files), shard))) {
     const code = await run(command);
     failed ||= code;
   }

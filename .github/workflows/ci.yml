@@ -192,7 +192,7 @@ jobs:
       - run: yarn test:e2e-helpers
 
   studio-v3-electron:
-    name: Studio v3 electron suite
+    name: Studio v3 electron suite (${{ matrix.shard }}/3)
     timeout-minutes: 40
     if: contains(format(',{0},', inputs.projects), ',studio-v3,')
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
@@ -200,6 +200,10 @@ jobs:
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f' || '' }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -225,7 +229,7 @@ jobs:
           exec "$GITHUB_WORKSPACE/node_modules/electron/dist/electron" --no-sandbox "$@"
           EOF
           chmod +x "$electron_dir/electron"
-          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node tools/scripts/studio-v3-electron-suite.mjs
+          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node tools/scripts/studio-v3-electron-suite.mjs --shard=${{ matrix.shard }}/3
 
   query-clock-edges:
     name: Query scenarios at clock edge .${{ matrix.fraction }}
