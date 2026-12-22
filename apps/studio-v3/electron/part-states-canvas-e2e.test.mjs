@@ -51,7 +51,23 @@ for (const { name, source, file, id, text, edited, appearance } of PRODUCTS) {
       content: 'et-canvas * { visibility: hidden !important; } et-canvas iframe { visibility: visible !important; }',
     });
 
-    const drawCells = async () => {
+    const partsShown = (label) =>
+      waitFor(
+        () =>
+          canvas().evaluate(
+            ({ states, id, label }) =>
+              states.every((state) => {
+                const button = document.querySelector(
+                  `[data-frame-box="teil-${state}:desktop"] [data-ready] [data-studio-part-ground] > [data-part-id="${id}"][et-button]:not([data-studio-part-ground], [data-studio-part-beside])`,
+                );
+
+                return button?.textContent.trim() === label && button.matches('[disabled]') === (state === 'disabled');
+              }),
+            { states: STATES, id, label },
+          ),
+        `every cell shows the part "${label}"`,
+      );
+    const drawCells = async (label) => {
       await waitFor(
         () => canvas().evaluate(() => !!document.querySelector('[data-frame-id="page:desktop"][data-ready]')),
         'the page',
@@ -82,6 +98,7 @@ for (const { name, source, file, id, text, edited, appearance } of PRODUCTS) {
 
         return settled;
       }, 'every cell measured');
+      await partsShown(label);
     };
 
     const shownIn = (state) =>
@@ -143,7 +160,7 @@ for (const { name, source, file, id, text, edited, appearance } of PRODUCTS) {
       });
     };
 
-    await drawCells();
+    await drawCells(text);
     await leave();
     const rest = await settledLookOf('default');
     await shownIn('default').hover();
@@ -195,19 +212,7 @@ for (const { name, source, file, id, text, edited, appearance } of PRODUCTS) {
     await setByTheSdk(false);
 
     await writeFile(join(product, file), html.replaceAll(text, edited));
-    await waitFor(
-      () =>
-        canvas().evaluate(
-          (label) =>
-            ['default', 'hover', 'focus', 'disabled'].every((state) => {
-              const box = document.querySelector(`[data-frame-box="teil-${state}:desktop"]`);
-
-              return box.querySelector('[data-ready]') && box.textContent.includes(label);
-            }),
-          edited,
-        ),
-      'every cell mounted again',
-    );
+    await partsShown(edited);
     await force();
     await assertForced(edited);
 
@@ -217,7 +222,7 @@ for (const { name, source, file, id, text, edited, appearance } of PRODUCTS) {
       setTimeout(() => location.reload());
     });
     await waitFor(() => canvas().evaluate(() => !window.__old && !!window.ng), 'the canvas reloads');
-    await drawCells();
+    await drawCells(edited);
     assert.deepEqual(await stateSelectorsHit(':hover'), []);
     await force();
     await assertForced(edited);
