@@ -670,6 +670,7 @@ export type FramePin = {
   pageId?: string;
   componentId?: string;
   sectionId?: string;
+  newSection?: boolean;
   sectionY?: number;
   device?: FrameDevice | null;
   x: number;
@@ -689,10 +690,13 @@ export const pinTargetOf = (pin: {
   partId?: string;
   sectionId?: string;
   sectionY?: number;
+  newSection?: boolean;
   round?: number | null;
 }): PinTarget => {
   if (pin.partId) return { kind: 'part', id: pin.partId };
   const onStepRound = pin.round !== null && pin.round !== undefined && pin.sectionY !== undefined;
+
+  if (pin.sectionId && pin.newSection) return { kind: 'new', id: pin.sectionId };
 
   return pin.sectionId && !onStepRound ? { kind: 'section', id: pin.sectionId } : null;
 };
@@ -1047,17 +1051,26 @@ export const pinPlaceOf = ({
   };
   partId: string | null;
   sectionId: string | null;
-}): { componentId?: string; partId?: string; sectionId?: string; sectionY?: number; width: number } => {
+}): {
+  componentId?: string;
+  partId?: string;
+  sectionId?: string;
+  sectionY?: number;
+  newSection?: true;
+  width: number;
+} => {
   if (frame.component) return { componentId: frame.component.id, width: frame.w };
 
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
   const part = owned ? (owned.kind === 'part' ? owned.targetId : null) : partId;
-  const section = owned?.kind === 'section' ? owned.targetId : sectionId;
+  const ownsSection = owned?.kind === 'section' || owned?.kind === 'new';
+  const section = ownsSection ? owned.targetId : sectionId;
 
   return {
     ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
-    ...(owned?.kind !== 'section' && sectionId && sectionY !== null ? { sectionY } : {}),
+    ...(owned?.kind === 'new' ? { newSection: true as const } : {}),
+    ...(!ownsSection && sectionId && sectionY !== null ? { sectionY } : {}),
     width: frame.w,
   };
 };

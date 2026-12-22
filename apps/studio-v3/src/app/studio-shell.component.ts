@@ -1676,7 +1676,7 @@ export class StudioShellComponent {
 
   protected addComment(
     chat: Chat,
-    { frame, x, y, section, partId, componentId, sectionId, sectionY, width, text, reason }: CommentEvent,
+    { frame, x, y, section, partId, componentId, sectionId, sectionY, newSection, width, text, reason }: CommentEvent,
   ) {
     const alone = componentId ? this.aloneComponent() : null;
     if (partId && reason) this.bridge.setPartReason(chat, { partId, reason });
@@ -1698,6 +1698,7 @@ export class StudioShellComponent {
       ...(componentId ? { componentId: alone?.id ?? componentId } : {}),
       ...(sectionId ? { sectionId } : {}),
       ...(sectionY !== undefined ? { sectionY } : {}),
+      ...(newSection ? { newSection } : {}),
       width,
       x,
       y,

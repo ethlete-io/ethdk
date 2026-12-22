@@ -65,17 +65,18 @@ export function commentOf(value) {
     ...(value.pageId !== undefined && value.pageId !== START_PAGE_ID ? { pageId: value.pageId } : {}),
     ...(isText(value.componentId) ? { componentId: value.componentId.trim() } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
+    ...(isText(value.sectionId) && value.newSection === true ? { newSection: true } : {}),
     ...(isText(value.sectionId) && Number.isFinite(value.sectionY) ? { sectionY: value.sectionY } : {}),
     ...(WIDTHS.includes(value.width) ? { width: value.width } : {}),
   };
 }
 
-/** What a pin's round belongs to: a part (`partId`), a section of the start page (`sectionId`), else its step. */
+/** What a pin's round belongs to: a part (`partId`), a section of the start page (`sectionId`, `newSection` for a round that adds one after it), else its step. */
 export const targetOf = (comment) =>
   comment.partId
     ? { kind: 'part', id: comment.partId }
     : comment.sectionId
-      ? { kind: 'section', id: comment.sectionId }
+      ? { kind: comment.newSection ? 'new' : 'section', id: comment.sectionId }
       : { kind: 'step', id: comment.step };
 
 export const commentIdOf = (now, suffix = randomBytes(2).toString('hex')) =>
@@ -123,7 +124,7 @@ export const sendDrafts = (folder, ids, { newestRoundOf, now = new Date() }) =>
           ...draft,
           sentAt: now.toISOString(),
           afterRound: newestRoundOf(draft.step, targetOf(draft)),
-          ...(targetOf(draft).kind === 'section'
+          ...(['section', 'new'].includes(targetOf(draft).kind)
             ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
             : {}),
         }),
@@ -136,7 +137,7 @@ export const sendDrafts = (folder, ids, { newestRoundOf, now = new Date() }) =>
 const placeOf = (comment) =>
   comment.round === null
     ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`
-    : `„${comment.optionName}“${comment.device === 'phone' ? ' (Mobil)' : ''} aus Runde ${comment.round}`;
+    : `„${comment.optionName}“${comment.device === 'phone' ? ' (Mobil)' : ''} aus Runde ${comment.round}${comment.newSection ? ` (neuer Abschnitt nach ${comment.sectionId})` : ''}`;
 
 const isOnWholePage = (comment) =>
   comment.step === 'startseite' && !comment.partId && !comment.componentId && !comment.sectionId;
@@ -146,7 +147,7 @@ export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 

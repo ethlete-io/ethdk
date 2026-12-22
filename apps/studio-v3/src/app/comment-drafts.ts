@@ -3,12 +3,18 @@ export const draftPlaceOf = ({
   optionName,
   round,
   section,
+  newSection,
 }: {
   optionName: string;
   round: number | null;
   section: string | null;
+  newSection?: boolean;
 }) =>
-  [`„${optionName}“`, round === null ? '' : `aus Runde ${round}`, section ? `· ${section}` : '']
+  [
+    `„${optionName}“`,
+    round === null ? '' : `aus Runde ${round}${newSection ? ' (neuer Abschnitt)' : ''}`,
+    section ? `· ${section}` : '',
+  ]
     .filter(Boolean)
     .join(' ');
 

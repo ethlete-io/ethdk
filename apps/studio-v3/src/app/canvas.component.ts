@@ -93,6 +93,7 @@ export type CommentEvent = {
   componentId?: string;
   sectionId?: string;
   sectionY?: number;
+  newSection?: true;
   width: number;
   text: string;
   reason?: string;
@@ -111,6 +112,7 @@ type CommentBoxState = {
     componentId?: string;
     sectionId?: string;
     sectionY?: number;
+    newSection?: true;
     width: number;
   } | null;
   at: { x: number; y: number };
