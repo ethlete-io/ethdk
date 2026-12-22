@@ -38,9 +38,16 @@ export const declaredClassesOf = (css: string) => {
 
 const ownClassesByTemplate = new Map<string, string>();
 
+const NEW_SECTION_PAGE = /\/new-after-[^/]+\/[^/]+\.page\.html$/u;
+
+const stylesheetOf = (template: string) =>
+  NEW_SECTION_PAGE.test(template)
+    ? template.replace(NEW_SECTION_PAGE, '/page.css')
+    : template.replace(/\.html$/u, '.css');
+
 const ownClassesOf = (template: string) => {
   try {
-    return declaredClassesOf(readFileSync(template.replace(/\.html$/u, '.css'), 'utf8'));
+    return declaredClassesOf(readFileSync(stylesheetOf(template), 'utf8'));
   } catch {
     return new Set<string>();
   }

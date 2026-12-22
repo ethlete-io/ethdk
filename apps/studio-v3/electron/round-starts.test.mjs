@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { roundStartsOf } from './round-starts.mjs';
+import { roundOfPath, roundStartsOf } from './round-starts.mjs';
 
 const root = '/design';
 const sessionOf = (key = 'chat') => ({ key, root, cwd: join(root, 'p'), layoutBrief: null });
@@ -122,6 +122,11 @@ test('a section round shows a placeholder per alternative as soon as the agent w
     state,
   );
   starts.clear();
+});
+
+test("the class file of a section alternative starts its placeholder, Studio's generated files do not", () => {
+  const of = (file) => roundOfPath(`pages/start/regal-round-2/${file}`)?.variantId ?? null;
+  assert.deepEqual(['a.component.ts', 'a.page.component.ts', 'a.page.html'].map(of), ['a', null, null]);
 });
 
 test('a part round shows one placeholder from the write into its round file until the file lands', () => {

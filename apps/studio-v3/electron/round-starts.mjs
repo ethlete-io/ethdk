@@ -38,7 +38,8 @@ const FOUNDATIONS = {
 };
 
 const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
-const SECTION_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
+const SECTION_FILE =
+  /^pages\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts)$/u;
 const PART_FILE = /^parts\/([^/]+)\/(round-\d+\.json)$/u;
 
 /** A variant still being drawn, shown as a calm frame with its name and `drawing` state in place of its page. */

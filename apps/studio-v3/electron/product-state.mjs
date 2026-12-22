@@ -197,10 +197,14 @@ export const ROUNDS_KEY_OF_STEP = {
 
 const roundWithCurrentPageOf = (round, pageId, name) => ({
   ...round,
-  alternatives: round.alternatives.map((alternative) => ({
-    ...alternative,
-    section: { ...alternative.section, html: currentPageMarkedIn(alternative.section.html, pageId, name) },
-  })),
+  alternatives: round.alternatives.map((alternative) =>
+    alternative.free
+      ? alternative
+      : {
+          ...alternative,
+          section: { ...alternative.section, html: currentPageMarkedIn(alternative.section.html, pageId, name) },
+        },
+  ),
 });
 
 const adoptedUpToOf = (data) =>
@@ -526,12 +530,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const after = newSectionRoundDirOf(dir);
       const of = after ?? sectionRoundDirOf(dir);
       if (!of) continue;
+      if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
       if (page.free && !page.split) {
         if (!refusals.includes(FREE_SECTION_REFUSAL)) refusals.push(FREE_SECTION_REFUSAL);
         continue;
       }
       if (!page.sections.some((section) => section.id === of.section)) continue;
-      if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
       const roundDir = `${files.dir}/${dir}`;
       let round = null;
       try {

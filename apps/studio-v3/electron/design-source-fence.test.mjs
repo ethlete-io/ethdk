@@ -285,6 +285,30 @@ test("a free page template marks only its own elements, never an SDK host, and a
 
 const FREE_TEMPLATE = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html';
 
+test('the html of a section alternative of a split page is a free page, its component template is not', () => {
+  const start = '/p/.ethlete/design/app/pages/start';
+  for (const file of [
+    'regal-round-1/a.html',
+    'new-after-regal-round-2/b.html',
+    'new-after-regal-round-2/b.page.html',
+  ]) {
+    assert.equal(designTemplateTransform('<p>a</p>', `${start}/${file}`), '<p data-free-el>a</p>', file);
+  }
+  assert.equal(designTemplateTransform('<p>a</p>', `${start}/regal-round-1/a.component.html`), '<p>a</p>');
+});
+
+test('the page drawn with a new section keeps the classes of the page stylesheet as its own', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-new-section-page-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const start = join(root, '.ethlete', 'design', 'app', 'pages', 'start');
+  await mkdir(start, { recursive: true });
+  await writeFile(join(start, 'page.css'), '.grid { display: block; }');
+  const html = '<p class="grid flex">a</p>';
+  const page = designTemplateTransform(html, join(start, 'page.html'));
+  assert.notEqual(page, designTemplateTransform(html, join(start, 'other', 'page.html')));
+  assert.equal(designTemplateTransform(html, join(start, 'new-after-regal-round-1', 'a.page.html')), page);
+});
+
 test('a design template resolves ./assets, ../ and /assets in src, poster, srcset and inline css url() like a free page', () => {
   const out = designTemplateTransform(
     '<img src="./assets/logo.svg"><video poster="../assets/p.webp"></video><img srcset="./assets/a.png 1x, assets/b.png 2x"><div style="background: url(./assets/c.png)"></div><div style="background: url(\'assets/d.png\')"></div>',

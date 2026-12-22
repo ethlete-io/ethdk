@@ -891,6 +891,7 @@ const OPEN_TAG = /^<[^\s/>]+/u;
 
 const LAYOUT_ROUND_DIR = /^layouts-round-[1-9]\d*$/u;
 
+const SECTION_ROUND_FILE = /\/pages\/[^/]+\/(?!layouts-round-)[a-z0-9-]+-round-[1-9]\d*\/[^/]+$/u;
 const BAUSTEIN_FILE = /\/\.ethlete\/design\/[^/]+\/(?:elements|components)\/([^/]+)\/\1\.(?:html|css)$/u;
 
 /** Whether `file` is a free page's own template or stylesheet: a layout round's `<id>.html`/`<id>.css`, a page folder's `page.html`/`page.css` or a Baustein's `<id>.html`/`<id>.css`. */
@@ -901,6 +902,7 @@ export const isFreePageFile = (file: string) => {
     (ext === '.html' || ext === '.css') &&
     !file.endsWith(`.component${ext}`) &&
     (BAUSTEIN_FILE.test(file) ||
+      SECTION_ROUND_FILE.test(file) ||
       LAYOUT_ROUND_DIR.test(posix.basename(posix.dirname(file))) ||
       (posix.basename(file) === `page${ext}` && posix.basename(posix.dirname(posix.dirname(file))) === 'pages'))
   );

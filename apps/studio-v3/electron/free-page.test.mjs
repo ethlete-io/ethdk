@@ -348,6 +348,8 @@ test('a section change and a further page on a free start page refuse with a Ger
   assert.deepEqual(state.refusals, [FREE_SECTION_REFUSAL, FREE_PAGES_REFUSAL]);
   assert.deepEqual(state.sectionRounds, []);
   assert.deepEqual(state.missingPages, []);
+  await writeFile(join(start, 'changes.json'), '{ "settledAt": { "buehne": 1 } }');
+  assert.deepEqual((await startStateOf(folder)).refusals, [FREE_PAGES_REFUSAL]);
   assert.deepEqual(
     state.pages.map((entry) => entry.id),
     ['start'],
