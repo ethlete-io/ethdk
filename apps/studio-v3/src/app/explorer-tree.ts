@@ -270,10 +270,9 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
       name: entry.name,
       state,
       result,
-      ...(entry.page?.composed || entry.page?.split
+      ...(entry.page?.split
         ? {
-            sections:
-              shown && entry.page.split ? sectionsOf({ parts: results.parts, partRounds: results.partRounds }) : [],
+            sections: shown ? sectionsOf({ parts: results.parts, partRounds: results.partRounds }) : [],
             elements: elementRowsOf(entry, results.pages),
             components: componentRowsOf(entry, { pages: results.pages }),
           }

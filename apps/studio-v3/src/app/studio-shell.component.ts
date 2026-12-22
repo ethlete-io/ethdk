@@ -874,26 +874,20 @@ export class StudioShellComponent {
     pageId: string;
     id: string;
     renamesBefore: number;
-    element?: true;
   } | null>(null);
   public aloneComponent = computed(() => {
     const chat = this.chat();
     const picked = this.componentPick();
     if (!chat || !picked || picked.key !== chat.key || this.markedSection()) return null;
     if (picked.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
-    const part = picked.element
-      ? {
-          id: picked.id,
-          name: chat.page?.sections.find((section) => section.id === picked.id)?.name ?? picked.id,
-          alone: chat.page?.elementAlone?.[picked.id],
-          element: true,
-        }
-      : pickedComponentOf(chat.page?.components, { id: picked.id, renames: chat.renames.slice(picked.renamesBefore) });
-
+    const part = pickedComponentOf(chat.page?.components, {
+      id: picked.id,
+      renames: chat.renames.slice(picked.renamesBefore),
+    });
     const shown = part?.alone;
 
-    return part && shown && (shown.desktop || shown.phone) && chat.page?.free
-      ? { id: part.id, pickedId: picked.id, name: part.name, alone: shown, element: !!picked.element }
+    return part && shown && (shown.desktop || shown.phone) && chat.page?.split
+      ? { id: part.id, pickedId: picked.id, name: part.name, alone: shown }
       : null;
   });
   private replacing = signal<{ key: string; section: string } | null>(null);
@@ -1013,9 +1007,7 @@ export class StudioShellComponent {
           ? null
           : group.nodes.some((item) => item.step === node)
             ? alone
-              ? alone.element
-                ? sectionNodeValueOf(pageId, alone.id)
-                : componentNodeValueOf(pageId, alone.id)
+              ? componentNodeValueOf(pageId, alone.id)
               : marked
                 ? sectionNodeValueOf(pageId, marked)
                 : node === 'startseite'
@@ -1132,14 +1124,13 @@ export class StudioShellComponent {
     const current = this.canvasState().current;
     const page = current?.page;
     const alone = this.aloneComponent();
-    if (current && page?.free && alone) {
-      const free = page.free;
+    if (current && page?.split && alone) {
       const devicePages = Object.fromEntries(
         (['desktop', 'phone'] as const).flatMap((device) => {
           const shown = alone.alone[device];
           if (shown === null) return [];
 
-          return [[device, page.split ? { ...page, alone: shown } : { ...page, free: { ...free, html: shown } }]];
+          return [[device, { ...page, alone: shown }]];
         }),
       );
       const options = {
@@ -1149,7 +1140,7 @@ export class StudioShellComponent {
         label: alone.name,
         idBase: `component-${alone.pickedId}`,
         fit: true,
-        ...(alone.element ? {} : { component: { id: alone.id, name: alone.name } }),
+        component: { id: alone.id, name: alone.name },
       };
 
       return (zoom: number) => pageLayoutOf({ ...options, zoom });
@@ -1273,9 +1264,8 @@ export class StudioShellComponent {
   public chatContextSection = computed(() => {
     const step = this.step();
     if (step !== 'startseite' || this.markedPart()) return null;
-    const alone = this.aloneComponent();
 
-    return this.replacingSection()?.id ?? this.markedSection() ?? (alone?.element ? alone.id : null);
+    return this.replacingSection()?.id ?? this.markedSection();
   });
   private roundRefs = computed<RoundRef[]>(() => {
     const chat = this.chat();
@@ -1557,11 +1547,11 @@ export class StudioShellComponent {
         : chat?.pages.find((candidate) => candidate.id === target.pageId)?.page;
     if (!section || !sectionPickableOf({ page, id: section })) return;
 
-    this.pickNode(value, { alone: false });
+    this.pickNode(value);
     this.requestReveal({ section }, target.pageId);
   }
 
-  protected pickNode(value: unknown, { alone = true }: { alone?: boolean } = {}) {
+  protected pickNode(value: unknown) {
     this.pendingReveal.set(null);
     const board = typeof value === 'string' ? boardTargetOf(value) : null;
     if (board) {
@@ -1591,25 +1581,6 @@ export class StudioShellComponent {
     const target = nodeTargetOf(value);
     if (target.pageId && chat.pages.length && target.pageId !== (chat.pageId ?? START_PAGE_ID)) {
       this.bridge.showPage(chat, target.pageId);
-    }
-    const elementPage =
-      target.pageId === (chat.pageId ?? START_PAGE_ID)
-        ? chat.page
-        : chat.pages.find((candidate) => candidate.id === target.pageId)?.page;
-    if (alone && target.section && elementPage?.elementAlone?.[target.section]) {
-      this.sectionPick.set(null);
-      this.partPick.set(null);
-      this.componentPick.set({
-        key,
-        pageId: target.pageId ?? START_PAGE_ID,
-        id: target.section,
-        renamesBefore: chat.renames.length,
-        element: true,
-      });
-      this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
-      this.selection.set(null);
-
-      return;
     }
     if (target.part) {
       this.sectionPick.set(null);
@@ -1935,8 +1906,7 @@ export class StudioShellComponent {
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
     if (section) return `${words.adopted} › ${section}`;
     const alone = step === 'startseite' ? this.aloneComponent() : null;
-    if (alone)
-      return `${words.adopted} › ${alone.element ? (sectionNameOf(this.chat(), alone.id) ?? alone.name) : alone.name}`;
+    if (alone) return `${words.adopted} › ${alone.name}`;
     const result = this.resultOf(step);
     if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
 

@@ -191,8 +191,6 @@ export type StartPage = {
   /** Set on a page drawn as an Angular component: its `page.component.ts` path and the custom elements its template uses that no SDK part matches; `error` when its template does not parse. */
   /** `pageId` names the page whose links are marked when the file lies in the folder of another page. */
   component?: { file: string; unknownElements: string[]; error?: string; pageId?: string };
-  /** Set on a free page Studio split into elements: one per section, composed back to `free`. */
-  composed?: boolean;
   /** Set on a free page stored as Angular Bausteine under `elements/` and `components/`. */
   split?: boolean;
   /** On a split page: whether each section, by id, can trade places with the one above and the one below it. */
@@ -201,16 +199,14 @@ export type StartPage = {
   alone?: string;
   /** Set on the page of a section alternative of a split page: the id of the section its frame is cropped to. */
   crop?: string;
-  /** On a composed page: the html that shows each element alone per device, by element id; null on a device it is not shown on. */
-  elementAlone?: Record<string, Record<'desktop' | 'phone', string | null>>;
-  /** The components of a composed or split page's product: how often each is used, on which pages and in which elements. */
+  /** The components of a split page's product: how often each is used, on which pages and in which elements. */
   components?: {
     id: string;
     name: string;
     uses: number;
     pages: string[];
     elements: string[];
-    /** The html that shows the component alone on each device, on a split page the attribute that places it; null on a device no use of it shows on. */
+    /** The attribute that places the component alone on each device; null on a device no use of it shows on. */
     alone: Record<'desktop' | 'phone', string | null>;
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';
