@@ -158,7 +158,7 @@ export function storedPartsOf(text) {
   return { parts: stored, settledAt };
 }
 
-/** The records of a product from `parts.json`, each with `usedBy` derived from `page` and, when `pages` (each `{ id, page }`) is given, `usedOn` across every page. `data` (rows by data set id) makes a `studio-repeat` count once per row. */
+/** The records of a product from `parts.json`, each with `usedBy` derived from `page` and, when `pages` (each `{ id, page }`) is given, `usedOn` across every page. `data` (rows by data set id) makes a `@for` over a set count once per row. */
 export function partRecordsOf(stored, page, pages = null, data = undefined) {
   return Object.entries(stored?.parts ?? {}).map(([id, value]) => ({
     ...recordOf({ ...value, id }),
