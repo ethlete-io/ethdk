@@ -21,15 +21,16 @@ const markIn = (
   const marker = currentClassOf(links);
   const matches = links.filter(isCurrent);
   const current = matches.find(isMarked) ?? matches[0];
-  for (const link of links) {
-    if (link === current) continue;
-    if (marker) renderer.removeClass(link, marker);
-    renderer.removeAttribute(link, 'aria-current');
-    if (!link.getAttribute('class')?.trim()) renderer.removeAttribute(link, 'class');
-  }
+  // Only real changes are written: an observer of these attributes calls this again after each write.
+  const unmark = (link: HTMLElement) => {
+    if (marker && link.classList.contains(marker)) renderer.removeClass(link, marker);
+    if (link.hasAttribute('aria-current')) renderer.removeAttribute(link, 'aria-current');
+    if (link.hasAttribute('class') && !link.className.trim()) renderer.removeAttribute(link, 'class');
+  };
+  for (const link of links) if (link !== current) unmark(link);
   if (!current) return;
-  if (marker) renderer.addClass(current, marker);
-  renderer.setAttribute(current, 'aria-current', 'page');
+  if (marker && !current.classList.contains(marker)) renderer.addClass(current, marker);
+  if (current.getAttribute('aria-current') !== 'page') renderer.setAttribute(current, 'aria-current', 'page');
 };
 
 /** Marks the link of page `pageId` in every navigation under `root` (the "current" class the page uses and `aria-current`). Links carry `data-page="<page folder>"`; without any, the nav link whose text is `name` is marked. */

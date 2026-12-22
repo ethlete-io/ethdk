@@ -219,6 +219,14 @@ export class DesignComponentSiteComponent {
         this.showCrop();
       });
     });
+    const linkStates = signalElementMutations(this.elementRef.nativeElement, {
+      subtree: true,
+      attributeFilter: ['class', 'aria-current', 'data-page'],
+    });
+    effect(() => {
+      linkStates();
+      untracked(() => this.showCurrentPage());
+    });
     this.mounts$
       .pipe(
         tap(() => this.frames.settle(this.frameId(), false)),
