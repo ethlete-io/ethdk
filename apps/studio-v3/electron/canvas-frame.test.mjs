@@ -2,17 +2,14 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
-import { caseDir } from './fixtures/case-dir.mjs';
+import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
 
-const project = caseDir('STUDIO_V3_CANVAS_CASE');
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, '');
@@ -36,7 +33,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 
 const sectionTexts = (root, section) =>
   root.evaluate((sectionId) => {
-    const box = document.querySelector(`[data-frame-id="page:desktop"] [data-section-id="${sectionId}"]`);
+    const box = document.querySelector(`[data-frame-id="page:desktop"] [data-section="${sectionId}"]`);
     const leaves = [...box.querySelectorAll('*')].filter(
       (element) =>
         [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()) &&
@@ -61,8 +58,7 @@ test(
   'the real page: section text keeps its own line-height, a frame is the viewport, zoom, section pick and pin hit the section',
   { timeout: 240_000 },
   async () => {
-    const copy = await mkdtemp(join(tmpdir(), 'studio-v3-canvas-frame-'));
-    await cp(project, copy, { recursive: true });
+    const copy = await splitCopyOfCase('STUDIO_V3_CANVAS_CASE', 'studio-v3-canvas-frame-');
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: { ...process.env, STUDIO_V3_PROJECT: copy, STUDIO_V3_PORT: String(port) },
       stdio: 'ignore',
@@ -89,11 +85,13 @@ test(
       const root = await waitFor(async () => {
         const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html')) ?? page.mainFrame();
 
-        return (await frame.locator('[data-frame-id="page:desktop"] [data-section-id]').count()) > 3 ? frame : null;
+        return (await frame.locator('[data-frame-id="page:desktop"] [data-section]').count()) > 3 ? frame : null;
       }, 'page frames');
       await page.waitForTimeout(1500);
-      const pageJson = JSON.parse(readFileSync(`${project}/.ethlete/design/tomflix/pages/start/page.json`, 'utf8'));
-      const sections = Object.fromEntries(pageJson.sections.map((section) => [section.name, section.id]));
+      const pageHtml = readFileSync(`${copy}/.ethlete/design/tomflix/pages/start/page.html`, 'utf8');
+      const sections = Object.fromEntries(
+        [...pageHtml.matchAll(/data-section="([^"]+)" data-name="([^"]+)"/gu)].map(([, id, name]) => [name, id]),
+      );
       const filmabend = Object.entries(sections).find(([name]) => /Filmabend/.test(name))?.[1];
       assert.ok(filmabend, `section Für den Filmabend in ${JSON.stringify(sections)}`);
 
@@ -102,7 +100,7 @@ test(
         const site = box.querySelector('[data-frame-id="page:phone"]');
         const fixed = document.createElement('div');
         fixed.style.cssText = 'position: fixed; right: 0; bottom: 0; width: 20px; height: 20px';
-        site.querySelector('[data-section-id]').append(fixed);
+        site.querySelector('[data-section]').append(fixed);
         const frame = box.getBoundingClientRect();
         const pinned = fixed.getBoundingClientRect();
         fixed.remove();
@@ -156,12 +154,17 @@ test(
 
       await page.keyboard.press('Shift+Digit1');
       await page.waitForTimeout(800);
-      const target = root.locator(`[data-frame-id="page:desktop"] [data-section-id="${filmabend}"] .meta`).first();
+      const target = root.locator(`[data-frame-id="page:desktop"] [data-section="${filmabend}"] .meta`).first();
       const spot = await target.boundingBox();
-      const sectionBox = root.locator(`[data-frame-id="page:desktop"] [data-section-id="${filmabend}"]`);
+      const sectionBox = root.locator(`[data-frame-id="page:desktop"] [data-section="${filmabend}"]`);
       await page.mouse.click(spot.x + 4, spot.y + spot.height / 2);
+      const outline = root.locator('[data-frame-box="page:desktop"] .outline-4');
       await waitFor(
-        async () => /outline-4/.test((await sectionBox.getAttribute('class')) ?? ''),
+        async () => {
+          const [marked, held] = [await outline.boundingBox({ timeout: 500 }), await sectionBox.boundingBox()];
+
+          return Math.abs(marked.y - held.y) < 2 && Math.abs(marked.height - held.height) < 2;
+        },
         'section picked',
         10_000,
       );
