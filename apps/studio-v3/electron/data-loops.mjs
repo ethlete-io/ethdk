@@ -10,7 +10,13 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { dataMemberOf } from '../src/app/free-section.ts';
 
-/** The ids of the data sets under `<productDir>/data`; none without the folder. */
+/** @import { AST, SafePropertyRead, TmplAstForLoopBlock, TmplAstLetDeclaration, TmplAstNode } from '@angular/compiler' */
+/** @typedef {{ set: string; sectionId: string; fields: Set<string>; imageFields: Set<string>; elements: TmplAstElement[] }} Loop */
+
+/**
+ * The ids of the data sets under `<productDir>/data`; none without the folder.
+ * @param {string} productDir
+ */
 export const dataSetIdsIn = (productDir) => {
   try {
     return readdirSync(join(productDir, 'data'))
@@ -22,16 +28,34 @@ export const dataSetIdsIn = (productDir) => {
   }
 };
 
+/** @param {AST} receiver */
 const isOwn = (receiver) => receiver instanceof ImplicitReceiver;
 
+/**
+ * @param {TmplAstElement} element
+ * @param {string} name
+ */
 const attributeOf = (element, name) => element.attributes.find((attribute) => attribute.name === name)?.value.trim();
 
-/** The outermost elements of one row, through `ng-container` and control flow blocks. */
+/**
+ * @param {TmplAstNode} node
+ * @returns {TmplAstNode[]}
+ */
+const innerNodesOf = (node) => {
+  if ('children' in node) return /** @type {TmplAstNode[]} */ (node.children);
+  if ('branches' in node) return /** @type {TmplAstNode[]} */ (node.branches);
+
+  return 'groups' in node ? /** @type {TmplAstNode[]} */ (node.groups) : [];
+};
+
+/**
+ * The outermost elements of one row, through `ng-container` and control flow blocks.
+ * @param {TmplAstNode[]} nodes
+ * @returns {TmplAstElement[]}
+ */
 const rowElementsOf = (nodes) =>
   nodes.flatMap((node) =>
-    node instanceof TmplAstElement && node.name !== 'ng-container'
-      ? [node]
-      : rowElementsOf(node.children ?? node.branches ?? node.groups ?? []),
+    node instanceof TmplAstElement && node.name !== 'ng-container' ? [node] : rowElementsOf(innerNodesOf(node)),
   );
 
 /**
@@ -39,20 +63,34 @@ const rowElementsOf = (nodes) =>
  * over one as `{ set, sectionId, fields, imageFields, elements }`, `elements` the outermost elements of a row; `foreign`, the
  * members a `@for` calls that are neither a set nor declared in the template. Empty when `html`
  * does not parse.
+ * @param {string} html
+ * @param {string[]} ids
  */
 export function dataReadsOf(html, ids) {
   const byMember = new Map(ids.map((id) => [dataMemberOf(id), id]));
+  /** @type {Set<string>} */
   const sets = new Set();
+  /** @type {Loop[]} */
   const loops = [];
+  /** @type {Set<string>} */
   const foreign = new Set();
+  /** @type {Set<string>} */
   const lets = new Set();
   const { nodes, errors } = parseTemplate(html, 'data.html', { preserveWhitespaces: true });
-  if (errors?.length) return { sets, loops, foreign };
+  if (errors?.length) return { sets, loops: [], foreign };
+  /** @param {Call} call */
   const setOf = ({ receiver }) =>
     receiver instanceof PropertyRead && isOwn(receiver.receiver) ? byMember.get(receiver.name) : undefined;
+  /** @param {AST} expression */
   const firstSetIn = (expression) => {
+    /** @type {string | undefined} */
     let found;
     new (class extends CombinedRecursiveAstVisitor {
+      /**
+       * @override
+       * @param {Call} call
+       * @param {unknown} context
+       */
       visitCall(call, context) {
         found ??= setOf(call);
         super.visitCall(call, context);
@@ -61,16 +99,22 @@ export function dataReadsOf(html, ids) {
 
     return found;
   };
+  /** @type {{ name: string; loop: Loop | undefined }[]} */
   const items = [];
   let sectionId = '';
   let kind = 'fields';
+  /** @param {PropertyRead | SafePropertyRead} read */
   const addField = ({ receiver, name }) => {
     if (!(receiver instanceof PropertyRead) || !isOwn(receiver.receiver)) return;
-    const loop = items.findLast((item) => item.name === receiver.name)?.loop;
+    const loop = items.filter((item) => item.name === receiver.name).at(-1)?.loop;
     loop?.fields.add(name);
     if (kind === 'imageFields') loop?.imageFields.add(name);
   };
   const visitor = new (class extends CombinedRecursiveAstVisitor {
+    /**
+     * @override
+     * @param {TmplAstElement} element
+     */
     visitElement(element) {
       const outer = sectionId;
       sectionId ||= attributeOf(element, 'data-section') ?? '';
@@ -83,10 +127,14 @@ export function dataReadsOf(html, ids) {
       super.visitElement(element);
       sectionId = outer;
     }
+    /**
+     * @override
+     * @param {TmplAstForLoopBlock} block
+     */
     visitForLoopBlock(block) {
       const set = firstSetIn(block.expression);
       const elements = rowElementsOf(block.children);
-      const loop = set && { set, sectionId, fields: new Set(), imageFields: new Set(), elements };
+      const loop = set ? { set, sectionId, fields: new Set(), imageFields: new Set(), elements } : undefined;
       if (loop) loops.push(loop);
       const called = block.expression.ast instanceof Call ? block.expression.ast.receiver : null;
       if (called instanceof PropertyRead && isOwn(called.receiver) && !byMember.has(called.name)) {
@@ -96,19 +144,38 @@ export function dataReadsOf(html, ids) {
       super.visitForLoopBlock(block);
       items.pop();
     }
+    /**
+     * @override
+     * @param {TmplAstLetDeclaration} declaration
+     */
     visitLetDeclaration(declaration) {
       lets.add(declaration.name);
       super.visitLetDeclaration(declaration);
     }
+    /**
+     * @override
+     * @param {Call} call
+     * @param {unknown} context
+     */
     visitCall(call, context) {
       const set = setOf(call);
       if (set) sets.add(set);
       super.visitCall(call, context);
     }
+    /**
+     * @override
+     * @param {PropertyRead} read
+     * @param {unknown} context
+     */
     visitPropertyRead(read, context) {
       addField(read);
       super.visitPropertyRead(read, context);
     }
+    /**
+     * @override
+     * @param {SafePropertyRead} read
+     * @param {unknown} context
+     */
     visitSafePropertyRead(read, context) {
       addField(read);
       super.visitSafePropertyRead(read, context);
@@ -118,16 +185,23 @@ export function dataReadsOf(html, ids) {
 
   return {
     sets,
-    foreign: foreign.difference(lets),
+    foreign: new Set([...foreign].filter((name) => !lets.has(name))),
     loops: loops.map((loop) => ({ ...loop, fields: [...loop.fields], imageFields: [...loop.imageFields] })),
   };
 }
 
 const GENERATED_MEMBER = /^ {2}protected readonly ([\w$]+) = injectStudioRows\('([a-z0-9-]+)'\);\n/gmu;
 
-/** The class `body` (from its `{`) with one member per data set of `ids` that the template (`sets`) or the body itself reads and the body does not declare; a generated member nothing reads any more is gone. */
+/**
+ * The class `body` (from its `{`) with one member per data set of `ids` that the template (`sets`) or the body itself reads and the body does not declare; a generated member nothing reads any more is gone.
+ * @param {string} body
+ * @param {Set<string>} sets
+ * @param {string[]} ids
+ */
 export function withDataMembersOf(body, sets, ids) {
-  const own = body.replace(GENERATED_MEMBER, (line, name, id) => (name === dataMemberOf(id) ? '' : line));
+  const own = body.replace(GENERATED_MEMBER, (line, /** @type {string} */ name, /** @type {string} */ id) =>
+    name === dataMemberOf(id) ? '' : line,
+  );
   const members = ids
     .filter((id) => sets.has(id) || new RegExp(`\\bthis\\.${dataMemberOf(id)}\\b`, 'u').test(own))
     .filter((id) => !new RegExp(`^ {2}(?:[a-z]+ +)*${dataMemberOf(id)}\\b *[=:(!]`, 'mu').test(own))
