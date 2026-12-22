@@ -38,7 +38,6 @@ import { FramePartStateDirective } from './frame-part-state';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { FrameSectionsRead } from './free-page-frame';
-import { FreePageSiteComponent } from './free-page-site.component';
 import { publishRoundRender } from './round-render';
 import { sectionReachIn } from './section-reach-dom';
 
@@ -61,22 +60,17 @@ const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
 ];
 const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 
-type FrameSite = DesignComponentSiteComponent | DirectionSiteComponent | FreePageSiteComponent;
+type FrameSite = DesignComponentSiteComponent | DirectionSiteComponent;
 
-const isPageSite = (site: FrameSite | null | undefined): site is FreePageSiteComponent | DesignComponentSiteComponent =>
-  site instanceof FreePageSiteComponent || site instanceof DesignComponentSiteComponent;
+const isPageSite = (site: FrameSite | null | undefined): site is DesignComponentSiteComponent =>
+  site instanceof DesignComponentSiteComponent;
 
-const showsItsFile = (site: FrameSite) =>
-  !(site instanceof DesignComponentSiteComponent) || site.shownFile() === site.file();
+const showsItsFile = (site: FrameSite) => !isPageSite(site) || site.shownFile() === site.file();
 
-const freeSectionsEntryOf = (
-  frameId: string,
-  site: FreePageSiteComponent | DesignComponentSiteComponent,
-): [string, FrameSectionsRead][] => {
+const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent): [string, FrameSectionsRead][] => {
   const read = site.sectionDom.read();
-  const file = site instanceof DesignComponentSiteComponent ? site.mountedFile : null;
 
-  return read ? [[frameId, { ...read, file }]] : [];
+  return read ? [[frameId, { ...read, file: site.mountedFile }]] : [];
 };
 
 @Component({
@@ -148,29 +142,7 @@ const freeSectionsEntryOf = (
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
               />
-            } @else if (frame.page; as page) {
-              <et-free-page-site
-                #site
-                [page]="page"
-                [direction]="frame.direction"
-                [palette]="frame.palette"
-                [typography]="frame.typography"
-                [spacing]="frame.spacing"
-                [marked]="frame.marked"
-                [assetUrls]="content().assetUrls"
-                [parts]="frame.parts ?? content().parts"
-                [icons]="frame.icons"
-                [logo]="frame.logo"
-                [images]="content().images"
-                [dataSets]="content().dataSets"
-                [device]="frame.device ?? 'desktop'"
-                [width]="frame.w"
-                [fit]="frame.fit"
-                [operating]="frame.id === inputMode().operating"
-                [style.min-height.px]="frame.minH"
-                [attr.data-frame-id]="frame.id"
-              />
-            } @else {
+            } @else if (!frame.page) {
               <et-direction-site
                 #site
                 [direction]="frame.direction"
@@ -202,7 +174,6 @@ const freeSectionsEntryOf = (
     FramePartStateDirective,
     FrameScopeDirective,
     FrameViewportDirective,
-    FreePageSiteComponent,
   ],
   host: { class: 'block' },
 })
@@ -360,9 +331,7 @@ export class CanvasFramesComponent {
     });
     effect((onCleanup) => {
       const elements = this.shownSites().map(({ element }) => element);
-      const sections = this.pageSites().flatMap(({ site }) =>
-        site instanceof DesignComponentSiteComponent ? site.sectionDom.sectionElementsOf() : [],
-      );
+      const sections = this.pageSites().flatMap(({ site }) => site.sectionDom.sectionElementsOf());
       onCleanup(
         observeBorderBoxes([...elements, ...sections], () => this.measured?.(this.measureOf({ includeHeights: true }))),
       );

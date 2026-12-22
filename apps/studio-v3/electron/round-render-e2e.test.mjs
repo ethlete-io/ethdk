@@ -222,9 +222,7 @@ test(
     const rendered = await renderPage.evaluate(async (state) => {
       const result = await window.studioRoundRender.render({ state, round: 1, variantId: 'kinosaal' });
       const pageOf = (device) => {
-        const site = document.querySelector(
-          `[data-frame-box$=":${device}"] :is(et-free-page-site, et-design-component-site)`,
-        );
+        const site = document.querySelector(`[data-frame-box$=":${device}"] et-design-component-site`);
         const body = site?.querySelector(
           '[data-free-page] [data-free-body], [data-design-host][data-free-root] > [data-free-body]',
         );

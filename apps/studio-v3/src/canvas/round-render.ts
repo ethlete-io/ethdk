@@ -1,12 +1,12 @@
 /* eslint-disable ethlete/no-dom-query, ethlete/no-direct-dom-manipulation -- the round render measures the agent's free markup inside a frame; no Angular query or renderer reaches that DOM */
 import { CanvasBridge, CanvasContent } from '../app/canvas-bridge';
 import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-layout';
+import { PAGE_PHONE_H } from '../app/design-devices';
 import { layoutCanvasOf } from '../app/logo-canvas';
 import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
 import { designRefOf } from './design-frame-urls';
 import { freeSectionIdOf, freeSectionsOf } from './free-page-frame';
-import { FREE_PAGE_VIEWPORT_H } from './free-page-site.component';
 
 export type RenderedFindingKind =
   | 'overflow'
@@ -464,9 +464,7 @@ const freePagesReady = (win: Window) => {
 
   return new Promise<void>((resolve) => {
     const check = () => {
-      const waiting = win.document.querySelector(
-        'et-free-page-site:not([data-ready]), et-design-component-site:not([data-ready])',
-      );
+      const waiting = win.document.querySelector('et-design-component-site:not([data-ready])');
       if (!waiting || Date.now() > end) resolve();
       else win.setTimeout(check, 30);
     };
@@ -493,7 +491,7 @@ const screenFrameOf = (phone: CanvasFrame, open = false): CanvasFrame => ({
   ...phone,
   id: `${phone.id}${open ? OPEN_SUFFIX : SCREEN_SUFFIX}`,
   x: phone.x + (phone.w + SCREEN_GAP) * (open ? 2 : 1),
-  h: FREE_PAGE_VIEWPORT_H.phone,
+  h: PAGE_PHONE_H,
 });
 
 const framesOf = (

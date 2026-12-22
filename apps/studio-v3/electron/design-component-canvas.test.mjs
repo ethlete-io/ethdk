@@ -861,7 +861,6 @@ test(
           .join('|'),
         threeTitles.join('|'),
       );
-      assert.equal(await root.locator(`et-free-page-site[data-frame-id="${frameId}"]`).count(), 0);
     }
     const repeatShot = process.env['STUDIO_V3_REPEAT_SHOT'];
     if (repeatShot) await shotOf(repeatShot, c2, 'r2:variante-c:phone');
@@ -884,7 +883,6 @@ test(
         `a menu part with a repeat over its links renders as the SDK menu in the ${device} frame`,
         30_000,
       );
-      assert.equal(await root.locator(`et-free-page-site[data-frame-id="${frameId}"]`).count(), 0);
       assert.equal(await root.locator(`[data-design-error="${frameId}"]`).count(), 0);
     }
     await root.evaluate(() => {
@@ -950,7 +948,6 @@ test(
       60_000,
     );
     assert.doesNotMatch(await adopted.textContent(), /@if|showHero/u, 'no control flow shows as text');
-    assert.equal(await root.locator('et-free-page-site[data-frame-id="page:desktop"]').count(), 0);
     const adoptedShot = process.env['STUDIO_V3_ADOPTED_SHOT'];
     if (adoptedShot) await shotOf(adoptedShot, 'page:desktop', 'page:phone');
   },

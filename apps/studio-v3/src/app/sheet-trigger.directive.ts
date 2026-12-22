@@ -26,7 +26,7 @@ const PHONE_FRAME_ID = /:phone(?::|$)/u;
 
 /** The frame device a canvas element sits in: a phone frame's id ends in `:phone`, a phone screen copy's id continues after it. */
 export const frameDeviceOf = (element: Element): 'phone' | 'desktop' =>
-  // eslint-disable-next-line ethlete/no-dom-query -- the canvas frame is the et-free-page-site host, which provides no device to its sections
+  // eslint-disable-next-line ethlete/no-dom-query -- the canvas frame is the et-design-component-site host, which provides no device to its sections
   PHONE_FRAME_ID.test(element.closest('[data-frame-id]')?.getAttribute('data-frame-id') ?? '') ? 'phone' : 'desktop';
 
 export const frameBoxOf = (element: Element) =>
