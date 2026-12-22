@@ -277,12 +277,16 @@ export const chatSessionsOf = ({
             return;
           }
           session.clock.end();
-          onTurnEnd(session, roundsOf(session));
+          const roundsShown = onTurnEnd(session, roundsOf(session));
           recordInBackground(session, (items) => items);
           if (sessions.get(key) === session) sessions.delete(key);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
           emit({ key, type: 'error', text: event.error });
-          emit({ key, type: 'busy', busy: false });
+          if (roundsShown) {
+            void roundsShown.then(() => {
+              if (!sessions.has(key)) emit({ key, type: 'busy', busy: false });
+            });
+          } else emit({ key, type: 'busy', busy: false });
           onWorkEnded(session);
           return;
         }
