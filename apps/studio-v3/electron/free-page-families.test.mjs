@@ -25,12 +25,12 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const PAGE_HTML = `<section data-section="familien" class="familien">
-<studio-part ref="reiter"><div aria-label="Spiele">Alle Spiele</div><div aria-label="Tabelle">Die Tabelle</div><div aria-label="Kader">Der Kader</div></studio-part>
-<studio-part ref="faq"><p aria-label="Wann geht es los?">Um acht.</p><p aria-label="Was kostet es?">Nichts.</p></studio-part>
-<div class="reihe"><studio-part ref="marke">Neu</studio-part><studio-part ref="chip">Heimspiel</studio-part><studio-part ref="avatar">TB</studio-part></div>
-<studio-part ref="trenner"></studio-part>
-<studio-part ref="pfad"><span>Start</span><span>Liga</span><span>Spieltag 14</span></studio-part>
-<studio-part ref="seiten"></studio-part>
+<et-tab-group class="reiter" size="md" variant="primary"><et-tab label="Spiele">Alle Spiele</et-tab><et-tab label="Tabelle">Die Tabelle</et-tab><et-tab label="Kader">Der Kader</et-tab></et-tab-group>
+<et-accordion-group class="faq"><et-accordion label="Wann geht es los?"><p>Um acht.</p></et-accordion><et-accordion label="Was kostet es?"><p>Nichts.</p></et-accordion></et-accordion-group>
+<div class="reihe"><et-badge class="marke" variant="filled">Neu</et-badge><et-chip class="chip">Heimspiel</et-chip><et-avatar class="avatar" size="lg">TB</et-avatar></div>
+<et-divider class="trenner" />
+<et-breadcrumb class="pfad"><ng-template etBreadcrumbItemTemplate><span etBreadcrumbItem>Start</span></ng-template><ng-template etBreadcrumbItemTemplate><span etBreadcrumbItem>Liga</span></ng-template><ng-template etBreadcrumbItemTemplate><span etBreadcrumbItem>Spieltag 14</span></ng-template></et-breadcrumb>
+<et-pagination class="seiten" totalPages="12" size="md" />
 </section>`;
 
 const PAGE_CSS = `body { background: #10131a; color: #eef2f8; padding: 24px; }
@@ -42,21 +42,6 @@ const freePageOf = async (product) => {
   await writeFile(join(start, 'page.html'), PAGE_HTML);
   await writeFile(join(start, 'page.css'), PAGE_CSS);
   await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
-  await writeFile(
-    join(product, 'parts.json'),
-    JSON.stringify({
-      parts: {
-        reiter: { name: 'Reiter', kind: 'tabs', appearance: { size: 'md', variant: 'primary' } },
-        faq: { name: 'Fragen', kind: 'accordion', appearance: {} },
-        marke: { name: 'Marke', kind: 'badge', appearance: { variant: 'filled' } },
-        chip: { name: 'Chip', kind: 'chip', appearance: {} },
-        avatar: { name: 'Avatar', kind: 'avatar', appearance: { size: 'lg' } },
-        trenner: { name: 'Trenner', kind: 'divider', appearance: {} },
-        pfad: { name: 'Pfad', kind: 'breadcrumb', appearance: {} },
-        seiten: { name: 'Seiten', kind: 'pagination', appearance: { size: 'md' } },
-      },
-    }),
-  );
   const adopted = join(product, 'start/adopted.json');
   await writeFile(adopted, JSON.stringify({ ...JSON.parse(await readFile(adopted, 'utf8')), startseite: 2 }));
 };
@@ -109,23 +94,21 @@ test(
     await waitFor(async () => (await site().count()) === 1, 'the free page on the canvas');
 
     const found = await site().evaluate((host) => {
-      const part = (id) => host.querySelector(`[data-free-body] [data-part-id="${id}"]`);
+      const part = (name) => host.querySelector(`[data-free-body] .${name}`);
 
       return {
-        tabs: [part('reiter')?.tagName, host.querySelectorAll('[data-part-id="reiter"] .et-tab-group__trigger').length],
-        accordion: [part('faq')?.tagName, host.querySelectorAll('[data-part-id="faq"] et-accordion').length],
+        tabs: [part('reiter')?.tagName, host.querySelectorAll('.reiter .et-tab-group__trigger').length],
+        accordion: [part('faq')?.tagName, host.querySelectorAll('.faq et-accordion').length],
         badge: part('marke')?.tagName,
         chip: part('chip')?.tagName,
         avatar: part('avatar')?.tagName,
         divider: part('trenner')?.tagName,
-        breadcrumb: [part('pfad')?.tagName, host.querySelectorAll('[data-part-id="pfad"] .et-breadcrumb-slot').length],
+        breadcrumb: [part('pfad')?.tagName, host.querySelectorAll('.pfad .et-breadcrumb-slot').length],
         pagination: part('seiten')?.tagName,
-        paginationPages: host.querySelectorAll('[data-part-id="seiten"] li').length > 3,
-        panel: host.querySelector('[data-part-id="reiter"] .et-tab-group__panel')?.textContent.trim(),
-        answer: host.querySelector('[data-part-id="faq"]')?.textContent.includes('Um acht.'),
-        tabLabels: [...host.querySelectorAll('[data-part-id="reiter"] .et-tab-group__trigger')].map((one) =>
-          one.textContent.trim(),
-        ),
+        paginationPages: host.querySelectorAll('.seiten li').length > 3,
+        panel: host.querySelector('.reiter .et-tab-group__panel')?.textContent.trim(),
+        answer: host.querySelector('.faq')?.textContent.includes('Um acht.'),
+        tabLabels: [...host.querySelectorAll('.reiter .et-tab-group__trigger')].map((one) => one.textContent.trim()),
       };
     });
     assert.deepEqual(found, {
