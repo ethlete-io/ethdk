@@ -1,5 +1,5 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
 import { componentUpdatesForEveryWindow } from './component-updates.mts';
@@ -333,11 +333,64 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
   return plugins;
 }
 
+const FAILURE_QUERY = 'studio-failure';
+const failedSources = new Set<string>();
+
+/** The first design source in the imports of `file` that does not compile, with its error; null when all of them do. */
+const failureOf = async (environment: DevEnvironment, file: string) => {
+  const waiting = [...(environment.moduleGraph.getModulesByFile(file) ?? [])];
+  const seen = new Set(waiting);
+  for (const module of waiting) {
+    try {
+      await environment.transformRequest(module.url);
+    } catch (error) {
+      failedSources.add(module.file ?? file);
+
+      return { file: module.file ?? file, message: error instanceof Error ? error.message : String(error) };
+    }
+    for (const imported of module.importedModules) {
+      if (seen.has(imported) || !imported.file || !isDesignModule(imported.file)) continue;
+      seen.add(imported);
+      waiting.push(imported);
+    }
+  }
+
+  return null;
+};
+
+/** Mounts the frames again whose design source did not compile, once `file` in its folder changes: no update reaches them. */
+const remountFailed = (environment: DevEnvironment, { file, at }: { file: string; at: number }) => {
+  for (const source of failedSources) {
+    if (dirname(source) !== dirname(file)) continue;
+    failedSources.delete(source);
+    const modules = environment.moduleGraph.getModulesByFile(source) ?? [];
+    const importers = [...designImportersOf(modules, isDesignModule)];
+    for (const module of modules) environment.moduleGraph.invalidateModule(module, new Set(), at, true);
+    environment.hot.send({ type: 'custom', event: 'studio:design-changed', data: { file: source, at, importers } });
+  }
+};
+
+/** Answers why a design source could not be imported: the browser itself only says that the fetch failed. */
+const serveDesignFailures = (server: ViteDevServer) =>
+  server.middlewares.use((request, response, next) => {
+    const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
+    if (!searchParams.has(FAILURE_QUERY) || !pathname.startsWith('/@fs/')) return next();
+    const path = decodeURIComponent(pathname.slice('/@fs'.length));
+    const file = /^\/[a-z]:/iu.test(path) ? path.slice(1) : path;
+    if (!isDesignModule(file)) return next();
+    failureOf(server.environments.client, file).then((failure) => {
+      response.setHeader('Content-Type', 'application/json');
+      response.setHeader('Cache-Control', 'no-store');
+      response.end(JSON.stringify(failure));
+    }, next);
+  });
+
 /** Serves design components from the open project's design folder and sends `studio:design-changed` for an edited design `.ts`. */
 export function designComponents(): Plugin {
   return {
     name: 'studio-design-components',
     configureServer(server) {
+      if (server.middlewares) serveDesignFailures(server);
       const project = process.env['STUDIO_V3_PROJECT'];
       let allowed = project ? allowDesignRoot(server, project, null) : null;
       if (server.watcher) {
@@ -371,6 +424,7 @@ export function designComponents(): Plugin {
         }
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template) designSourceRevision += 1;
+        if (!isDesignModule(file)) remountFailed(this.environment, { file, at: Date.now() });
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
           if (type === 'create') {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
@@ -141,6 +141,17 @@ test(
       'the creation error of the Baustein on both frames',
       15_000,
     );
+    const template = join(dirname(karte), 'karte.html');
+    const drawn = await readFile(template, 'utf8');
+    await writeFile(karte, source);
+    await waitFor(async () => (await errors.count()) === 0, 'the page paints again', 15_000);
+    await writeFile(template, `${drawn}<p>{ offen</p>`);
+    await errors.nth(1).waitFor({ timeout: 15_000 });
+    for (const text of await errors.allTextContents()) {
+      assert.match(text, /^components\/karte\/karte\.component\.ts: .*\{/u, 'the parse error of the Baustein');
+    }
+    await writeFile(template, drawn);
+    await waitFor(async () => (await errors.count()) === 0, 'the page paints once its Baustein parses', 15_000);
   },
 );
 

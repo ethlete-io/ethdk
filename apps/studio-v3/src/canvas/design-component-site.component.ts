@@ -22,7 +22,6 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   animationFrames,
   catchError,
-  defer,
   filter,
   map,
   of,
@@ -32,6 +31,7 @@ import {
   switchMap,
   take,
   tap,
+  throwError,
   timer,
 } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
@@ -55,6 +55,7 @@ import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
+import { DesignCompileError, importDesign$ } from './design-import';
 import { freeSectionDomOf, holdFreePageNavigation, partIdAtIn, renderedSectionAt } from './free-section-dom';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
 import { STUDIO_PARTS } from './studio-design';
@@ -260,11 +261,7 @@ export class DesignComponentSiteComponent {
       .pipe(
         tap(() => this.frames.settle(this.frameId(), false)),
         switchMap(({ file, source, refusal }) =>
-          defer(() =>
-            refusal === null
-              ? (import(/* @vite-ignore */ source) as Promise<Record<string, unknown>>)
-              : Promise.reject(new Error(refusal)),
-          ).pipe(
+          (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal))).pipe(
             map(componentOf),
             switchMap((type) => this.renamedAlone$({ file, type }).pipe(map(() => this.create(type, file)))),
             catchError((error: unknown) => {
@@ -329,9 +326,10 @@ export class DesignComponentSiteComponent {
 
   private fail(error: unknown, inChangeDetection: boolean) {
     if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);
-    const baustein = bausteinFileOf(errorTextOf(error), {
+    const compiled = error instanceof DesignCompileError ? error.file : null;
+    const baustein = bausteinFileOf(compiled ?? errorTextOf(error), {
       page: folderOf(this.file()),
-      bausteine: this.bausteinFolders(),
+      bausteine: compiled ? [folderOf(compiled)] : this.bausteinFolders(),
     });
     this.error.set(`${baustein ? `${baustein}: ` : ''}${firstLineOf(error)}`);
   }
