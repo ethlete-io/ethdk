@@ -1149,6 +1149,7 @@ export class StudioShellComponent {
     }
 
     return [
+      ...chat.layoutRounds.map((round) => ({ kind: null, targetId: null, number: round.number })),
       ...chat.sectionRounds.map((round) => ({
         kind: round.after ? ('new' as const) : ('section' as const),
         targetId: round.section,

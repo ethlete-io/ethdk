@@ -15,7 +15,7 @@ export const commentsFolderOf = (folder) => join(folder, 'comments');
 /**
  * A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option; on "Aktuell"
  * `adoptedRound` names the round the shown result came from; `device` (desktop, phone or null) is the page frame it sits on. `sentAt` null is a draft; `afterRound` is the step's newest
- * round when it was sent. `pageId` names a further page the pin sits on; a start page pin has none.
+ * round when it was sent, `afterPageRound` the newest whole-page round then, on a pin of a page section. `pageId` names a further page the pin sits on; a start page pin has none.
  */
 export function commentOf(value) {
   if (!value || typeof value !== 'object') throw new Error('Kommentar ist kein Objekt');
@@ -58,6 +58,7 @@ export function commentOf(value) {
           ? value.createdAt
           : null,
     afterRound: Number.isInteger(value.afterRound) ? value.afterRound : null,
+    ...(Number.isInteger(value.afterPageRound) ? { afterPageRound: value.afterPageRound } : {}),
     ...(isText(value.partId) ? { partId: value.partId.trim() } : {}),
     ...(value.pageId !== undefined && value.pageId !== START_PAGE_ID ? { pageId: value.pageId } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
@@ -117,6 +118,9 @@ export async function sendDrafts(folder, ids, { newestRoundOf, now = new Date() 
         ...draft,
         sentAt: now.toISOString(),
         afterRound: newestRoundOf(draft.step, targetOf(draft)),
+        ...(targetOf(draft).kind === 'section'
+          ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
+          : {}),
       }),
     );
   }

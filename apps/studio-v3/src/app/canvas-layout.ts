@@ -611,6 +611,7 @@ export type FramePin = {
   text: string;
   sentAt?: string | null;
   afterRound?: number | null;
+  afterPageRound?: number | null;
 };
 
 export type RoundRef = { kind: RoundKind | null; targetId: string | null; number: number };
@@ -630,7 +631,7 @@ export const pinTargetOf = (pin: {
   return pin.sectionId && !onStepRound ? { kind: 'section', id: pin.sectionId } : null;
 };
 
-/** The comments of `step` on page `pageId` (the start page when left out) that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
+/** The comments of `step` on page `pageId` (the start page when left out) that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet; a later whole-page round answers a section's pin too. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
   pins: readonly T[],
   {
@@ -648,19 +649,16 @@ export const openPinsOf = <T extends FramePin>(
   pins.filter((pin) => {
     if ((pin.pageId ?? 'start') !== pageId) return false;
     const after = pin.afterRound ?? null;
-    const targets = [pinTargetOf(pin)];
-    const numbers = rounds
-      ? rounds
-          .filter((round) =>
-            targets.some(
-              (target) =>
-                (round.kind ?? null) === (target?.kind ?? null) && (round.targetId ?? null) === (target?.id ?? null),
-            ),
-          )
-          .map((round) => round.number)
-      : roundNumbers;
+    const target = pinTargetOf(pin);
+    const afterPage = pin.sectionId && !pin.partId ? (pin.afterPageRound ?? null) : after;
+    const isAnsweredBy = (round: RoundRef) => {
+      if (round.kind === null) return target?.kind !== 'part' && afterPage !== null && round.number > afterPage;
 
-    return pin.step === step && (pin.sentAt === null || after === null || !numbers.some((number) => number > after));
+      return round.kind === target?.kind && round.targetId === target.id && after !== null && round.number > after;
+    };
+    const refs = rounds ?? roundNumbers.map((number) => ({ kind: null, targetId: null, number }));
+
+    return pin.step === step && (pin.sentAt === null || !refs.some(isAnsweredBy));
   });
 
 const frameHoldsTarget = (
