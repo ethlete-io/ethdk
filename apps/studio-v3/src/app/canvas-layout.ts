@@ -27,7 +27,7 @@ export type CanvasOption = {
 };
 
 /** `new` is a round that adds a section after `targetId`; its rounds and frame ids are apart from the rounds of that section itself. */
-type RoundKind = 'section' | 'part' | 'new';
+type RoundKind = 'section' | 'part' | 'new' | 'component';
 
 export type CanvasRound = {
   kind?: RoundKind;
@@ -813,12 +813,14 @@ type PinTarget = { kind: RoundKind; id: string } | null;
 
 /** What a pin's round belongs to: its part, else its section, else nothing (the step itself). A pin placed on a step round's frame belongs to the step, whatever section it sits over. */
 export const pinTargetOf = (pin: {
+  componentId?: string;
   partId?: string;
   sectionId?: string;
   sectionY?: number;
   newSection?: boolean;
   round?: number | null;
 }): PinTarget => {
+  if (pin.componentId) return { kind: 'component', id: pin.componentId };
   if (pin.partId) return { kind: 'part', id: pin.partId };
   const onStepRound = pin.round !== null && pin.round !== undefined && pin.sectionY !== undefined;
 
@@ -1186,6 +1188,7 @@ export const pinPlaceOf = ({
   if (frame.component) return { componentId: frame.component.id, width: frame.w };
 
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
+  if (owned?.kind === 'component' && owned.targetId) return { componentId: owned.targetId, width: frame.w };
   const part = owned ? (owned.kind === 'part' ? owned.targetId : null) : partId;
   const ownsSection = owned?.kind === 'section' || owned?.kind === 'new';
   const section = ownsSection ? owned.targetId : sectionId;
@@ -1355,11 +1358,13 @@ export const revealShiftOf = ({
 export const adoptTargetOf = (
   variant: { kind: RoundKind | null; targetId: string | null },
   marked: { part: string | null; section: string | null },
-): { part: string | null; section: string | null; after?: true } =>
+): { part: string | null; section: string | null; after?: true; component?: true } =>
   variant.kind === 'part'
     ? { part: variant.targetId, section: null }
     : variant.kind === 'new'
       ? { part: null, section: variant.targetId, after: true }
-      : variant.kind === 'section'
-        ? { part: null, section: variant.targetId }
-        : marked;
+      : variant.kind === 'component'
+        ? { part: null, section: variant.targetId, component: true }
+        : variant.kind === 'section'
+          ? { part: null, section: variant.targetId }
+          : marked;

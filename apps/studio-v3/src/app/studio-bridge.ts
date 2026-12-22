@@ -279,6 +279,8 @@ export type SectionRound = {
   section: string;
   replace: boolean;
   after?: boolean;
+  /** Set on a round that changes a component: `section` is then the id of the component. */
+  component?: boolean;
   number: number;
   note: string;
   replies: string[];
@@ -348,7 +350,7 @@ export type StartState = {
   designImageUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
-  settled: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
+  settled: { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -388,6 +390,7 @@ type AdoptRequest = {
   section?: string;
   partId?: string;
   after?: boolean;
+  component?: boolean;
   text: string;
   pageId?: string;
 };
@@ -447,7 +450,7 @@ export type Chat = {
   designImageUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
-  settled: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
+  settled: { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -502,6 +505,7 @@ type StudioApi = {
     step: GuideStep | null;
     context: string | null;
     contextSection: string | null;
+    contextComponent: string | null;
     commentIds: string[];
   }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
@@ -916,14 +920,24 @@ class StudioBridge {
       step: GuideStep | null;
       context: string | null;
       contextSection?: string | null;
+      contextComponent?: string | null;
       comments?: StudioComment[];
     },
   ) {
-    const { text, step, context, contextSection = null, comments = [] } = message;
+    const { text, step, context, contextSection = null, contextComponent = null, comments = [] } = message;
     const commentIds = comments.map((comment) => comment.id);
     this.local$.next({ key: chat.key, type: 'sent', kind: 'user', text, comments });
     this.call(chat.key, (api) =>
-      api.send({ key: chat.key, productId: chat.productId, text, step, context, contextSection, commentIds }),
+      api.send({
+        key: chat.key,
+        productId: chat.productId,
+        text,
+        step,
+        context,
+        contextSection,
+        contextComponent,
+        commentIds,
+      }),
     );
   }
 

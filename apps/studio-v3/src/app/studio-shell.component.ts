@@ -86,6 +86,10 @@ import {
   sectionLabelOf,
   newSectionRoundsOf,
   sectionRoundsOf,
+  changeComponentRepliesOf,
+  componentRoundsOf,
+  isRoundsOf,
+  roundKindOf,
   sectionToolsOf,
   selectedNodeOf,
   nodeTargetOf,
@@ -144,7 +148,12 @@ const partNameInOf = (chat: Chat | null, id: string | null) =>
 
 const canvasOf = (
   chat: Chat | null,
-  { step, roundSection, roundPart }: { step: GuideStep; roundSection: string | null; roundPart: string | null },
+  {
+    step,
+    roundSection,
+    roundPart,
+    roundComponent,
+  }: { step: GuideStep; roundSection: string | null; roundPart: string | null; roundComponent: string | null },
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
@@ -163,6 +172,26 @@ const canvasOf = (
         logo: chat.logoSvgs['adopted'] ?? null,
         page: chat.page,
       };
+      const component = page.components?.find((candidate) => candidate.id === roundComponent);
+      if (component) {
+        return {
+          rounds: componentRoundsOf(chat.sectionRounds, { component, page }).map(({ alternatives, ...round }) => ({
+            ...round,
+            options: alternatives.map(({ alternative, page: shown }) => ({
+              id: alternative.id,
+              name: alternative.name,
+              recommended: alternative.recommended,
+              inWork: alternative.inWork,
+              drawing: alternative.drawing,
+              ...site,
+              logo: chat.logoSvgs['adopted'] ?? null,
+              page: shown,
+            })),
+          })),
+          current: startPage,
+          adoptedRound: null,
+        };
+      }
       if (record && !section) {
         return {
           rounds: partRoundsOf(chat.partRounds, { record, parts: chat.parts, page }).map(
@@ -900,7 +929,7 @@ export class StudioShellComponent {
     const chat = this.chat();
     const picked = this.partPick();
 
-    return this.changeMode() && !this.markedSection()
+    return this.changeMode() && !this.markedSection() && !this.aloneComponent()
       ? markedPartOf(chat?.partRounds ?? [], {
           parts: chat?.parts ?? [],
           picked: picked && picked.key === chat?.key ? picked.part : null,
@@ -1050,7 +1079,12 @@ export class StudioShellComponent {
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
   );
   private canvasState = computed(() =>
-    canvasOf(this.chat(), { step: this.step(), roundSection: this.markedSection(), roundPart: this.markedPart() }),
+    canvasOf(this.chat(), {
+      step: this.step(),
+      roundSection: this.markedSection(),
+      roundPart: this.markedPart(),
+      roundComponent: this.aloneComponent()?.id ?? null,
+    }),
   );
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
@@ -1145,6 +1179,8 @@ export class StudioShellComponent {
         idBase: `component-${alone.pickedId}`,
         fit: true,
         component: { id: alone.id, name: alone.name },
+        rounds: this.canvasState().rounds,
+        expanded: this.expanded(),
       };
 
       return (zoom: number) => pageLayoutOf({ ...options, zoom });
@@ -1238,6 +1274,19 @@ export class StudioShellComponent {
         { missingPages: missing, turn },
       );
     }
+    const component = this.aloneComponent();
+    if (key && page && component && this.changeMode()) {
+      return withPageChipsOf(
+        changeComponentRepliesOf({
+          key,
+          page,
+          component,
+          rounds: this.chat()?.sectionRounds ?? [],
+          selected: this.selection()?.variant ?? null,
+        }),
+        { missingPages: missing, turn },
+      );
+    }
     const part = this.markedPart();
     if (key && page && part && this.changeMode()) {
       return withPageChipsOf(
@@ -1278,7 +1327,7 @@ export class StudioShellComponent {
     return [
       ...chat.layoutRounds.map((round) => ({ kind: null, targetId: null, number: round.number })),
       ...chat.sectionRounds.map((round) => ({
-        kind: round.after ? ('new' as const) : ('section' as const),
+        kind: roundKindOf(round),
         targetId: round.section,
         number: round.number,
       })),
@@ -1301,7 +1350,7 @@ export class StudioShellComponent {
 
   private seenRounds: {
     key: string;
-    rounds: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
+    rounds: { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number }[];
   } | null = null;
   protected onlyOfValue = computed(
     () =>
@@ -1345,7 +1394,7 @@ export class StudioShellComponent {
       const chat = this.chat();
       const rounds = [
         ...(chat?.sectionRounds ?? []).map((round) => ({
-          kind: round.after ? ('new' as const) : ('section' as const),
+          kind: roundKindOf(round),
           targetId: round.section,
           number: round.number,
         })),
@@ -1362,7 +1411,17 @@ export class StudioShellComponent {
         if (!chat || !answered) return;
 
         this.selection.set(null);
-        if (answered.kind === 'part') {
+        this.componentPick.set(null);
+        if (answered.kind === 'component') {
+          this.sectionPick.set(null);
+          this.partPick.set(null);
+          this.componentPick.set({
+            key: chat.key,
+            pageId: chat.pageId ?? START_PAGE_ID,
+            id: answered.targetId,
+            renamesBefore: chat.renames.length,
+          });
+        } else if (answered.kind === 'part') {
           this.sectionPick.set(null);
           this.partPick.set({ key: chat.key, part: answered.targetId });
         } else {
@@ -1398,9 +1457,8 @@ export class StudioShellComponent {
             )
           : (chat.sectionRounds ?? []).some(
               (round) =>
-                round.section === pending.targetId &&
                 round.number === pending.number &&
-                Boolean(round.after) === pending.after,
+                isRoundsOf(round, { section: pending.targetId, after: pending.after }),
             );
       if (open) return;
 
@@ -1661,10 +1719,24 @@ export class StudioShellComponent {
       return;
     }
     const section = target?.section ?? null;
+    if (section && target?.component) {
+      const name = chat.page?.components?.find(({ id }) => id === section)?.name ?? '';
+      this.bridge.adopt(chat, {
+        step,
+        round: variant.round,
+        id: variant.id,
+        section,
+        component: true,
+        text: `Komponente „${name}“: „${variant.label}“ übernommen.`,
+      });
+      this.selection.set(null);
+
+      return;
+    }
     if (section) {
       const after = target?.after === true;
       const inserted = chat.sectionRounds
-        .find((round) => round.section === section && round.number === variant.round && Boolean(round.after) === after)
+        .find((round) => round.number === variant.round && isRoundsOf(round, { section, after }))
         ?.alternatives.find((alternative) => alternative.id === variant.id)?.section.name;
       this.bridge.adopt(chat, {
         step,
@@ -1723,6 +1795,7 @@ export class StudioShellComponent {
         step: this.step(),
         context: chip.context,
         contextSection: chip.contextSection,
+        contextComponent: chip.contextComponent,
         comments: this.drafts(),
       });
     }
@@ -1738,6 +1811,7 @@ export class StudioShellComponent {
     const key = this.chat()?.key;
     if (!key) return;
 
+    this.componentPick.set(null);
     this.partPick.set(null);
     this.replacing.set(null);
     this.sectionPick.set({ key, section });
@@ -1905,6 +1979,7 @@ export class StudioShellComponent {
       step: this.step(),
       context: this.plainContext(),
       contextSection: this.chatContextSection(),
+      contextComponent: this.step() === 'startseite' ? (this.aloneComponent()?.id ?? null) : null,
       comments: this.drafts(),
     });
   }
@@ -1915,6 +1990,12 @@ export class StudioShellComponent {
     const variant = this.selection()?.variant;
     if (!stepWords) return null;
     const words = step === 'startseite' ? { adopted: this.shownPageName(), option: this.shownPageName() } : stepWords;
+    const component = step === 'startseite' ? this.aloneComponent() : null;
+    if (component) {
+      const name = `Komponente „${component.name}“`;
+
+      return variant ? `${name} „${variant.label}“ aus Runde ${variant.round}` : name;
+    }
     const part = step === 'startseite' ? this.markedPart() : null;
     const replacing = replaceAware ? this.replacingSection() : null;
     const page = this.chat()?.page;

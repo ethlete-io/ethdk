@@ -347,6 +347,7 @@ export type NoteChip = {
   alternative: string | null;
   context: string;
   contextSection: string | null;
+  contextComponent?: string | null;
 };
 
 export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[]; sends?: Record<string, string> };
@@ -456,6 +457,41 @@ export const replaceWishOf = ({ page, section, wish }: { page: StartPage; sectio
   contextSection: section.id,
 });
 
+type RoundOwner = { section: string; after?: boolean; component?: boolean };
+
+/** Whether `round` belongs to `owner`: a component can have the id of a section, so its id alone does not tell. */
+export const isRoundsOf = (round: RoundOwner, owner: RoundOwner) =>
+  round.section === owner.section && !!round.after === !!owner.after && !!round.component === !!owner.component;
+
+export const roundKindOf = ({ component, after }: Omit<RoundOwner, 'section'>) =>
+  component ? ('component' as const) : after ? ('new' as const) : ('section' as const);
+
+type PageComponent = NonNullable<StartPage['components']>[number];
+
+/** The rounds of `component`, each alternative on the page, cropped to the first section that uses it. */
+export const componentRoundsOf = (
+  rounds: readonly SectionRound[],
+  { component, page }: { component: PageComponent; page: StartPage },
+) => {
+  const crop = page.sections.find(({ id }) => component.elements.includes(id))?.id;
+
+  return rounds
+    .filter((round) => isRoundsOf(round, { section: component.id, component: true }))
+    .map((round) => ({
+      kind: 'component' as const,
+      targetId: component.id,
+      number: round.number,
+      note: '',
+      replies: round.replies,
+      title: component.name,
+      plural: 'Alternativen',
+      alternatives: round.alternatives.map((alternative) => ({
+        alternative,
+        page: { ...page, component: alternative.component, ...(crop ? { crop } : {}) },
+      })),
+    }));
+};
+
 export const sectionRoundsOf = (
   rounds: readonly SectionRound[],
   target: PageSection | { section: PageSection; page: StartPage },
@@ -463,7 +499,7 @@ export const sectionRoundsOf = (
   const { section, page } = 'section' in target ? target : { section: target, page: undefined };
 
   return rounds
-    .filter((round) => round.section === section.id && !round.after)
+    .filter((round) => isRoundsOf(round, { section: section.id }))
     .map((round) => ({
       number: round.number,
       note: '',
@@ -493,7 +529,7 @@ export const newSectionRoundsOf = (
   { section, page }: { section: PageSection; page: StartPage },
 ) =>
   rounds
-    .filter((round) => round.section === section.id && round.after)
+    .filter((round) => isRoundsOf(round, { section: section.id, after: true }))
     .map((round) => ({
       number: round.number,
       note: '',
@@ -560,7 +596,7 @@ export const markedPartOf = (
   return [...rounds].reverse().find((round) => holds(round.partId))?.partId ?? null;
 };
 
-type RoundTarget = { kind: 'section' | 'part' | 'new'; targetId: string; number: number };
+type RoundTarget = { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number };
 
 /** The target of the newest round in `next` that `previous` did not have: the one an agent reply just answered. */
 export const answeredTargetOf = (previous: readonly RoundTarget[], next: readonly RoundTarget[]) => {
@@ -574,6 +610,7 @@ type ChangeTarget = {
   name: string;
   context: string;
   contextSection: string | null;
+  contextComponent?: string | null;
   rounds: readonly {
     number: number;
     replace: boolean;
@@ -583,7 +620,7 @@ type ChangeTarget = {
 };
 
 const repliesOfTarget = (
-  { replyKey, name, context, contextSection, rounds }: ChangeTarget,
+  { replyKey, name, context, contextSection, contextComponent, rounds }: ChangeTarget,
   selected: PickedVariant | null,
 ) => {
   const newest = rounds.at(-1);
@@ -596,6 +633,7 @@ const repliesOfTarget = (
     alternative: null,
     context,
     contextSection,
+    contextComponent,
   };
   const key = `${replyKey}:${newest.number}`;
   if (newest.replace) {
@@ -606,6 +644,7 @@ const repliesOfTarget = (
       alternative: null,
       context,
       contextSection,
+      contextComponent,
     };
 
     return { key, notes: [instead, none], texts: newest.replies } satisfies ChangeReplies;
@@ -622,6 +661,7 @@ const repliesOfTarget = (
     alternative: target.label,
     context: `${name} „${target.label}“ aus Runde ${target.round}`,
     contextSection,
+    contextComponent,
   };
 
   return { key, notes: [further, none], texts: newest.replies } satisfies ChangeReplies;
@@ -646,7 +686,33 @@ export const changeRepliesOf = ({
       name: sectionLabelOf(page, section),
       context: sectionContextOf(page, section),
       contextSection: section.id,
-      rounds: rounds.filter((round) => round.section === section.id && !round.after),
+      rounds: rounds.filter((round) => isRoundsOf(round, { section: section.id })),
+    },
+    selected,
+  );
+
+/** The reply chips of a component's rounds, the same as for a section. */
+export const changeComponentRepliesOf = ({
+  key,
+  page,
+  component,
+  rounds,
+  selected,
+}: {
+  key: string;
+  page: StartPage;
+  component: { id: string; name: string };
+  rounds: readonly SectionRound[];
+  selected: PickedVariant | null;
+}): ChangeReplies =>
+  repliesOfTarget(
+    {
+      replyKey: `${key}:${replyScopeOf(page)}:change:component:${component.id}`,
+      name: component.name,
+      context: `Komponente „${component.name}“`,
+      contextSection: null,
+      contextComponent: component.id,
+      rounds: rounds.filter((round) => isRoundsOf(round, { section: component.id, component: true })),
     },
     selected,
   );
