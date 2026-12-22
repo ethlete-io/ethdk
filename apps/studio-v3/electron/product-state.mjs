@@ -380,10 +380,28 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       return { content, error: error.message };
     }
   };
+  const aliasedFileIn = async (roundDir, id, framed) => {
+    const root = await realpath(folder).catch(() => folder);
+    const files = [`${id}.json`, `${id}.html`, `${id}.css`, ...(framed ? [`${id}.component.ts`] : [])];
+    for (const name of files) {
+      const real = await realpath(join(folder, roundDir, name)).catch(() => null);
+      if (real !== null && real !== join(root, roundDir, name)) return name;
+    }
+
+    return null;
+  };
   const roundFilesOf = async (roundDir, { split = false, incomplete = [], start: framedBy = null } = {}) => {
     const roundFiles = [];
     for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
       const id = roundFileIdOf(file);
+      const aliased = id === null ? null : await aliasedFileIn(roundDir, id, Boolean(framedBy));
+      if (aliased) {
+        const line = `${roundDir}/${aliased} liegt hinter einem Symlink`;
+        errors.push(line);
+        quietErrors.push(line);
+        if (split) incomplete.push({ id, lines: [line] });
+        continue;
+      }
       const text = id === null ? null : await readText(join(folder, roundDir, file));
       if (text === null) continue;
       const componentDir = join(folder, roundDir, id);

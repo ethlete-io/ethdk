@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -186,4 +186,22 @@ test('a header picked from the further page leaves the open round for a new sect
   await adoptOption(folder, { step: 'startseite', section: 'kopf', round: 1, id: 'a', pageId: 'team' });
   assert.deepEqual(JSON.parse(await read('pages/start/changes.json')).asked, ['kopf']);
   assert.deepEqual(await openOf(), [['kopf', true]]);
+});
+
+test('a further page variant whose component source is a symlink is refused and never copied into the frame', async (t) => {
+  const { folder, read } = await openProduct(t, {
+    'pages/team/layouts-round-1/a.json': '{ "name": "A", "why": "Weil.", "recommended": true }',
+    'pages/team/layouts-round-1/a.html': '<section data-section="leute"><h1>Leute</h1></section>',
+    'pages/team/layouts-round-1/a.css': 'h1 { color: red; }',
+  });
+  const outside = join(dirname(folder), 'outside.ts');
+  await writeFile(outside, "export class Fremd {\n  wort = 'geheim';\n}\n");
+  await symlink(outside, join(folder, 'pages/team/layouts-round-1/a.component.ts'));
+
+  const state = await startStateOf(folder, { pageId: 'team' });
+  assert.ok(
+    state.errors.includes('pages/team/layouts-round-1/a.component.ts liegt hinter einem Symlink'),
+    state.errors.join('\n'),
+  );
+  await assert.rejects(read('pages/team/layouts-round-1/a.page.component.ts'), { code: 'ENOENT' });
 });

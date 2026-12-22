@@ -94,3 +94,28 @@ test('a folder variant with an element no SDK selector matches carries the refus
   assert.match(variant.page.component.error, /^<et-buton> ist kein SDK-Element/u);
   assert.equal(variant.page.component.refusals.length, 1);
 });
+
+test('a free variant whose files lie behind a symlink is an error and nothing outside the product is shown', async (t) => {
+  const { base, folder, start } = productWithRound(t);
+  const round = join(start, 'layouts-round-1');
+  cpSync(FIXTURE, round, { recursive: true });
+  const outside = join(base, 'outside');
+  cpSync(FIXTURE, outside, { recursive: true });
+  writeFileSync(join(outside, 'variante-c.html'), '<p data-section="a">outside</p>');
+  rmSync(join(round, 'variante-c.html'));
+  symlinkSync(join(outside, 'variante-c.html'), join(round, 'variante-c.html'));
+  symlinkSync(outside, join(start, 'layouts-round-2'));
+
+  const state = await startStateOf(folder);
+  const shown = state.layoutRounds.flatMap(({ variants }) => variants);
+  assert.equal(JSON.stringify(shown).includes('outside</p>'), false);
+  assert.equal(JSON.stringify(shown).includes('Eine freie Seite'), false);
+  assert.ok(
+    state.errors.includes('pages/start/layouts-round-1/variante-c.html liegt hinter einem Symlink'),
+    state.errors.join('\n'),
+  );
+  assert.ok(
+    state.errors.includes('pages/start/layouts-round-2/variante-c.json liegt hinter einem Symlink'),
+    state.errors.join('\n'),
+  );
+});
