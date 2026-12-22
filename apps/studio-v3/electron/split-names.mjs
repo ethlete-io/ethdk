@@ -1,6 +1,9 @@
 import {
+  Binary,
   CombinedRecursiveAstVisitor,
   ImplicitReceiver,
+  ParsedEventType,
+  PropertyRead,
   R3TargetBinder,
   SelectorMatcher,
   ThisReceiver,
@@ -22,7 +25,12 @@ const VIEW_VISITS = [
   'visitDeferredBlockError',
 ];
 
+const PARAMETERS = [...'abcdefghijklmnopqrstuvwxyz'];
+
 const contentStartOf = ({ element }) => element.startSourceSpan.end.offset;
+
+const isOwnRead = (ast) =>
+  ast instanceof PropertyRead && (ast.receiver instanceof ImplicitReceiver || ast.receiver instanceof ThisReceiver);
 
 const isAround = (outer, inner) => {
   for (let scope = inner; scope; scope = scope.parent) if (scope === outer) return true;
@@ -37,11 +45,13 @@ const sharedScopeOf = (scopes) => {
   return shared;
 };
 
-/** Every `@let`, `#ref` and block variable with the scope and view it is declared in, and every read of a name with its scope. A scope is a section, or null for the page. */
+/** Every `@let`, `#ref` and block variable with the scope and view it is declared in, every read or write of a name with its scope, and the scopes that hand `this` on. A scope is a section, or null for the page. */
 const readNames = (nodes, sections) => {
   const bound = new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
   const declarations = new Map();
   const uses = [];
+  const handing = new Set();
+  const written = new Map();
   let scope = null;
   let view = 0;
   let inLet = null;
@@ -80,8 +90,17 @@ const readNames = (nodes, sections) => {
     }
     visitBoundEvent(event) {
       isListener = true;
+      const target = event.handler.ast ?? event.handler;
+      if (event.type === ParsedEventType.TwoWay && isOwnRead(target)) written.set(target, 'two-way');
       super.visitBoundEvent(event);
       isListener = false;
+    }
+    visitBinary(ast, context) {
+      if (Binary.isAssignmentOperation(ast.operation) && isOwnRead(ast.left)) written.set(ast.left, ast.operation);
+      super.visitBinary(ast, context);
+    }
+    visitThisReceiver() {
+      handing.add(scope);
     }
     visitArrowFunction(ast, context) {
       const outer = parameters;
@@ -90,7 +109,7 @@ const readNames = (nodes, sections) => {
       parameters = outer;
     }
     visitPropertyRead(ast, context) {
-      const isOwn = ast.receiver instanceof ImplicitReceiver || ast.receiver instanceof ThisReceiver;
+      const isOwn = isOwnRead(ast);
       const isParameter = ast.receiver instanceof ImplicitReceiver && parameters.includes(ast.name);
       if (isOwn && !isParameter && !NOT_NAMES.has(ast.name))
         uses.push({
@@ -99,9 +118,10 @@ const readNames = (nodes, sections) => {
           scope,
           inLet,
           isListener,
+          write: written.get(ast) ?? null,
         });
 
-      return super.visitPropertyRead(ast, context);
+      return isOwn ? undefined : super.visitPropertyRead(ast, context);
     }
   }
   for (const visit of VIEW_VISITS)
@@ -117,7 +137,7 @@ const readNames = (nodes, sections) => {
   for (const use of uses)
     while (use.scope?.isPlace && declarations.get(use.target)?.scope !== use.scope) use.scope = use.scope.parent;
 
-  return { declarations: [...declarations.values()], uses };
+  return { declarations: [...declarations.values()], uses, handing };
 };
 
 /** Where each `@let` is evaluated once it stands above all its readers, and which of them have to move to the start of their view for that. */
@@ -145,6 +165,34 @@ const letHomesOf = (lets, uses) => {
   return { homes, moved, scopeOf };
 };
 
+/** Why a section cannot do with the member `name` what this read or write of it does, or null. */
+const refusalOf = (name, member, { isListener, write }, isTaken) => {
+  if (!member) return `the class does not declare ${name}`;
+  const { kind, parameters, isWritten } = member;
+  if (isTaken(name)) return `${name} is also a name of the template`;
+  if (isTaken(`${name}In`)) return `${name}In is already a name`;
+  if (kind === 'function') return `${name} is a function with its own this`;
+  if (kind === 'open method' || parameters >= PARAMETERS.length) return `${name} takes any number of arguments`;
+  if (kind === 'method') return write ? `${name} is a method and is written` : null;
+  if (kind === 'signal') return write && write !== 'two-way' ? `${name} is a signal and is replaced` : null;
+  if (write && (kind === 'accessor' || (kind === 'unknown' && write === 'two-way')))
+    return `${name} is written and is no plain field`;
+  const isRead = write !== '=' && write !== 'two-way';
+
+  return isListener && isRead && (kind === 'accessor' || isWritten)
+    ? `a listener reads ${name}, which the class can set just before`
+    : null;
+};
+
+const argumentOf = (name, { kind, parameters }) => {
+  if (kind !== 'method') return name;
+  const names = PARAMETERS.filter((parameter) => parameter !== name)
+    .slice(0, parameters)
+    .join(', ');
+
+  return `(${names}) => ${name}(${names})`;
+};
+
 const chainOf = (from, to) => {
   const chain = [from];
   while (chain.at(-1) !== to) chain.push(chain.at(-1).parent);
@@ -156,25 +204,58 @@ const chainOf = (from, to) => {
  * Connects the `@let`, `#ref` and block variable names that one section of a cut page reads from another. `sections` are the cut
  * sections (`{ id, element, isPlace }`), in order; one that `isPlace` only marks where a component goes. Returns the `edits` of the page's text (`{ scope, from, to, text }`, `scope`
  * null for the page), and per section its `attributes`, the `members` of its class and the names it still reads
- * without a connection (`crossing`). With a section in `uncut` the page would show another value: it has to stay as markup.
+ * without a connection (`crossing`). A section in `uncut` (with the reason) has to stay as markup: the page would show another value.
+ * With `page`, what `readClass` says of its class, a section also takes the members it reads, under their own names.
  */
-export function connectNames(nodes, html, sections) {
-  const { declarations, uses } = readNames(nodes, sections);
+export function connectNames(nodes, html, sections, page = null) {
+  const { declarations, uses, handing } = readNames(nodes, sections);
   const lets = declarations.filter(({ node }) => node instanceof TmplAstLetDeclaration);
   const refs = declarations.filter(({ node }) => node instanceof TmplAstReference);
   const variables = declarations.filter(({ node }) => node instanceof TmplAstVariable);
   const { homes, moved, scopeOf } = letHomesOf(lets, uses);
   const wires = new Map(sections.map((section) => [section, { attributes: [], members: [], crossing: new Set() }]));
+  const uncut = new Map();
+  const refuse = (scope, reason) => {
+    for (let up = scope; up; up = up.parent) if (!uncut.has(up)) uncut.set(up, reason);
+  };
+  const own = new Map();
   for (const use of uses) {
     if (declarations.some(({ node }) => node === use.target)) continue;
-    for (let scope = scopeOf(use); scope; scope = scope.parent) wires.get(scope).crossing.add(use.name);
+    if (page) own.set(use.name, [...(own.get(use.name) ?? []), { ...use, scope: scopeOf(use) }]);
+    else for (let scope = scopeOf(use); scope; scope = scope.parent) wires.get(scope).crossing.add(use.name);
   }
+  const isTaken = (name) => declarations.some((declaration) => declaration.name === name);
+  for (const [name, all] of own) {
+    const member = page.members.get(name);
+    const isNameTaken = (known) => isTaken(known) || (known !== name && (page.members.has(known) || own.has(known)));
+    const taking = new Map();
+    for (const read of all) {
+      const reason = read.scope ? refusalOf(name, member, read, isNameTaken) : null;
+      if (reason) refuse(read.scope, reason);
+      for (let up = read.scope; up; up = up.parent)
+        taking.set(up, taking.get(up) || (Boolean(read.write) && member?.kind !== 'signal'));
+    }
+    if (!member) continue;
+    for (const [scope, isWriting] of taking) {
+      const { attributes, members } = wires.get(scope);
+      attributes.push(isWriting ? `[(${name}In)]="${name}"` : `[${name}In]="${argumentOf(name, member)}"`);
+      members.push(
+        `${name}In = ${isWriting ? 'model' : 'input'}<any>();`,
+        `get ${name}() { return this.${name}In(); }`,
+      );
+      if (isWriting) members.push(`set ${name}(value) { this.${name}In.set(value); }`);
+    }
+  }
+  if (page) for (const scope of handing) refuse(scope, 'the template hands on this');
+  for (const query of page?.queries ?? [])
+    for (const { node, scope } of query === null ? sections.map((section) => ({ scope: section })) : refs)
+      if (query === null || node.name === query) refuse(scope, `the class looks for ${query ?? 'a component'} in it`);
 
   // A section is drawn after the page around it, so what a binding sets on its element comes too late for a binding outside.
-  const uncut = new Set();
   for (const { node, scope, isBound } of refs) {
     const shown = uses.filter(({ target, isListener }) => isBound && target === node && !isListener).map(scopeOf);
-    for (const giver of chainOf(scope, sharedScopeOf([scope, ...shown])).slice(0, -1)) uncut.add(giver);
+    for (const giver of chainOf(scope, sharedScopeOf([scope, ...shown])).slice(0, -1))
+      if (!uncut.has(giver)) uncut.set(giver, `another section shows what a binding sets on ${node.name}`);
   }
 
   const heads = [];

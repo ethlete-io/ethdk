@@ -8,6 +8,7 @@ import {
 import { JSDOM } from 'jsdom';
 import { declaredClassesOf } from '../design-own-classes.mts';
 import { isSdkHost, sdkMatcher } from './sdk-hosts.mjs';
+import { readClass } from './split-class.mjs';
 import { splitCssOf } from './split-css.mjs';
 import { connectNames } from './split-names.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
@@ -136,11 +137,13 @@ const documentOf = (nodes) => {
  * Cuts a free page into one element per `data-section`: the tag stays on the page (or in the section around it) with
  * the attribute that places the element, its markup and css go to the element. A `@let`, `#ref`
  * or block variable that a section reads from outside itself is connected: `source` is the class of an element that takes or gives one. `crossing` names
- * what an element still reads or gives without a connection; its files are complete only when the list is empty. No id is one of `taken`.
- * `uncut` names the sections that stay as markup of the page or of the section around them. Throws on a template that does not parse.
+ * what an element still reads or gives without a connection; its files are complete only when the list is empty. With `source`, the
+ * page's component or null, an element also takes the members of its class it reads, so `crossing` stays empty. No id is one of `taken`.
+ * `uncut` names the sections that stay as markup of the page or of the section around them, `reasons` says why. Throws on a template that does not parse.
  */
-export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken: given = [] } = {}) {
+export function splitSectionsOf({ html, css, source }, { kindOf = () => undefined, taken: given = [] } = {}) {
   const nodes = nodesOf(html);
+  const pageClass = source === undefined ? null : readClass(source);
   const all = sectionsIn(nodes, html);
   const taken = new Set(given);
   for (const section of all) {
@@ -164,13 +167,17 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
   };
   let found = all.filter(({ canCut }) => canCut);
   let rendered = renderedOf(found);
-  let names = connectNames(nodes, html, found);
+  let names = connectNames(nodes, html, found, pageClass);
   const placesOf = ({ id }) => rendered.document.querySelectorAll(`[${markOf(id)}]`);
+  const reasons = new Map(all.filter(({ canCut }) => !canCut).map((section) => [section, 'its tag has to stay']));
+  const reasonOf = (section) =>
+    placesOf(section).length === 1 ? names.uncut.get(section) : 'it does not stand on the page exactly once';
   const isCut = (section) => placesOf(section).length === 1 && !names.uncut.has(section);
   for (let kept; (kept = found.filter(isCut)).length < found.length;) {
+    for (const section of found) if (!isCut(section)) reasons.set(section, reasonOf(section));
     found = kept;
     rendered = renderedOf(found);
-    names = connectNames(nodes, html, found);
+    names = connectNames(nodes, html, found, pageClass);
   }
   const { edits, wires } = names;
   const markupOf = (scope, from, to) => {
@@ -232,10 +239,14 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
     return [sheet, names.length ? `:where(${names.join(', ')}) {}` : ''].filter(Boolean).join('\n');
   };
 
+  const uncut = all.filter((section) => !found.includes(section));
+  const nameOf = ({ element }) => staticOf(element, 'data-section');
+
   return {
     html: markupOf(null, 0, html.length),
     css: sheetOf(null),
-    uncut: all.filter((section) => !found.includes(section)).map(({ element }) => staticOf(element, 'data-section')),
+    uncut: uncut.map(nameOf),
+    reasons: uncut.map((section) => `${nameOf(section)}: ${reasons.get(section)}`),
     elements: found.map((section, index) => {
       const { element, id } = section;
       const { members, crossing } = wires[index];
@@ -259,24 +270,25 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
  * The files of a split page, each path relative to its product: `pages/<page>/page.*` and one folder per element. The
  * page's component stays as it is. `crossing` lists the elements whose files are not complete, see `splitSectionsOf`.
  */
-export function splitFilesOf({ html, css }, { page = 'start', ...options } = {}) {
-  const split = splitSectionsOf({ html, css }, options);
+export function splitFilesOf({ html, css, source }, { page = 'start', ...options } = {}) {
+  const split = splitSectionsOf({ html, css, source }, options);
   const files = {
     [`pages/${page}/page.json`]: JSON.stringify({ free: true, split: true }),
     [`pages/${page}/page.html`]: split.html,
     [`pages/${page}/page.css`]: split.css,
   };
-  for (const { id, name, tag, html: markup, css: sheet, source } of split.elements) {
+  for (const { id, name, tag, html: markup, css: sheet, source: own } of split.elements) {
     const path = `elements/${id}/${id}`;
     files[`${path}.json`] = JSON.stringify({ name, page, tag });
     files[`${path}.html`] = markup;
     files[`${path}.css`] = sheet;
-    if (source) files[`${path}.component.ts`] = source;
+    if (own) files[`${path}.component.ts`] = own;
   }
 
   return {
     files,
     uncut: split.uncut,
+    reasons: split.reasons,
     crossing: split.elements.filter(({ crossing }) => crossing.length).map(({ id }) => id),
   };
 }
