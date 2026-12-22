@@ -174,7 +174,9 @@ export class DesignComponentSiteComponent {
   );
   private ref: ComponentRef<unknown> | null = null;
   private type: Type<unknown> | null = null;
-  private mounts$ = new Subject<{ source: string; refusal: string | null }>();
+  /** The file of the component mounted now; it trails `file` while the next one loads. */
+  public mountedFile: string | null = null;
+  private mounts$ = new Subject<{ file: string; source: string; refusal: string | null }>();
   protected error = signal<string | null>(null);
   protected ready = signal(false);
   protected freePage = signal(false);
@@ -203,7 +205,7 @@ export class DesignComponentSiteComponent {
     effect(() => {
       const file = this.file();
       const refusal = this.templateError();
-      untracked(() => this.mounts$.next({ source: this.frames.moduleUrlOf(file), refusal }));
+      untracked(() => this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal }));
     });
     const mutations = signalElementMutations(this.elementRef.nativeElement, {
       subtree: true,
@@ -231,13 +233,13 @@ export class DesignComponentSiteComponent {
     this.mounts$
       .pipe(
         tap(() => this.frames.settle(this.frameId(), false)),
-        switchMap(({ source, refusal }) =>
+        switchMap(({ file, source, refusal }) =>
           defer(() =>
             refusal === null
               ? (import(/* @vite-ignore */ source) as Promise<Record<string, unknown>>)
               : Promise.reject(new Error(refusal)),
           ).pipe(
-            map((module) => this.create(componentOf(module))),
+            map((module) => this.create(componentOf(module), file)),
             catchError((error: unknown) => {
               this.unmount();
               this.fail(error, false);
@@ -259,7 +261,10 @@ export class DesignComponentSiteComponent {
       folders: () => [folderOf(this.file()), ...this.bausteinFolders()],
       contains: (node) => this.host().nativeElement.contains(node),
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
-      remount: () => this.mounts$.next({ source: this.frames.moduleUrlOf(this.file()), refusal: this.templateError() }),
+      remount: () => {
+        const file = this.file();
+        this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal: this.templateError() });
+      },
     });
     const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
       this.layoutCount.update((count) => count + 1),
@@ -333,6 +338,7 @@ export class DesignComponentSiteComponent {
     if (!this.ref) return;
     const ref = this.ref;
     this.ref = null;
+    this.mountedFile = null;
     this.appRef.detachView(ref.hostView);
     try {
       ref.destroy();
@@ -381,7 +387,7 @@ export class DesignComponentSiteComponent {
     prototype.ngOnDestroy = guarded;
   }
 
-  private create(type: Type<unknown>) {
+  private create(type: Type<unknown>, file: string) {
     this.unmount();
     this.type = type;
     this.guardDestroy(type);
@@ -409,6 +415,7 @@ export class DesignComponentSiteComponent {
       createComponent(type, { environmentInjector: this.environment, elementInjector }),
     );
     this.ref = ref;
+    this.mountedFile = file;
     const element = ref.location.nativeElement as HTMLElement;
     this.freePage.set(element.hasAttribute('data-free-body'));
     this.host().nativeElement.replaceChildren(element);

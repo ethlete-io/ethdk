@@ -36,7 +36,7 @@ import { DesignComponentSiteComponent } from './design-component-site.component'
 import { injectDesignFrames } from './design-frames';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
-import { FreeSectionsRead } from './free-page-frame';
+import { FrameSectionsRead } from './free-page-frame';
 import { FreePageSiteComponent } from './free-page-site.component';
 import { publishRoundRender } from './round-render';
 
@@ -71,8 +71,15 @@ const isPageSite = (
 const sectionsOfSite = (site: PageSiteComponent | FreePageSiteComponent | DesignComponentSiteComponent) =>
   site instanceof PageSiteComponent ? site : site.sectionDom;
 
-const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [string, FreeSectionsRead][] =>
-  read ? [[frameId, read]] : [];
+const freeSectionsEntryOf = (
+  frameId: string,
+  site: FreePageSiteComponent | DesignComponentSiteComponent,
+): [string, FrameSectionsRead][] => {
+  const read = site.sectionDom.read();
+  const file = site instanceof DesignComponentSiteComponent ? site.mountedFile : null;
+
+  return read ? [[frameId, { ...read, file }]] : [];
+};
 
 @Component({
   selector: 'et-canvas-frames',
@@ -482,9 +489,7 @@ export class CanvasFramesComponent {
       ),
       sections: Object.fromEntries(
         this.pageSites().flatMap(({ site, element }) =>
-          site instanceof PageSiteComponent
-            ? []
-            : freeSectionsEntryOf(element.dataset['frameId'] ?? '', site.sectionDom.read()),
+          site instanceof PageSiteComponent ? [] : freeSectionsEntryOf(element.dataset['frameId'] ?? '', site),
         ),
       ),
     };

@@ -3,7 +3,7 @@ import type { CanvasFrame } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type { PartRecord, ProductDataSet } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { FreeSectionDevice, FreeSectionMeta, FreeSectionsRead } from '../canvas/free-page-frame';
+import type { FreeSectionDevice, FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 
 export type CanvasPoint = { x: number; y: number };
 
@@ -15,7 +15,7 @@ export type CanvasMeasure = {
   /** Per frame, the sections pinned to its screen: marking one never scrolls the frame. */
   pinned: Record<string, string[]>;
   /** Per free page frame, its sections as rendered. */
-  sections: Record<string, FreeSectionsRead>;
+  sections: Record<string, FrameSectionsRead>;
 };
 
 export type CanvasPointerInput = {
@@ -230,13 +230,15 @@ const sectionMetaOf = (value: unknown): FreeSectionMeta | null => {
   return typeof only === 'string' && DEVICES.includes(only) ? { id, name, only: only as FreeSectionDevice } : null;
 };
 
-const sectionsReadOf = (value: unknown): FreeSectionsRead | null => {
+const sectionsReadOf = (value: unknown): FrameSectionsRead | null => {
   const read = plainOf(value);
   const sections = listOf(read?.['sections'], sectionMetaOf);
   const error = read?.['error'];
+  const file = read?.['file'] ?? null;
+  if (file !== null && textOf(file) === null) return null;
   if (!sections || (error !== null && (typeof error !== 'string' || error.length > MAX_ERROR))) return null;
 
-  return { sections, error };
+  return { file: file as string | null, sections, error };
 };
 
 const measureOf = (value: unknown): CanvasMeasure | null => {

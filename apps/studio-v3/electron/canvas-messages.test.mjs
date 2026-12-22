@@ -66,6 +66,7 @@ test('a measure message keeps finite numbers and string lists, and drops any oth
     pinned: { a: ['s'] },
     sections: {
       a: {
+        file: 'pages/start/page.component.ts',
         sections: [
           { id: 's', name: 'S' },
           { id: 't', name: 'T', only: 'phone' },
@@ -92,6 +93,7 @@ test('a measure message keeps finite numbers and string lists, and drops any oth
     { ...measure, sections: { a: { sections: [{ id: 's', name: 'S', only: 'tablet' }], error: null } } },
     { ...measure, sections: { a: { sections: [{ id: 's' }], error: null } } },
     { ...measure, sections: { a: { sections: [], error: 3 } } },
+    { ...measure, sections: { a: { file: 3, sections: [], error: null } } },
     { ...measure, heights: Object.fromEntries(Array.from({ length: 2001 }, (_, index) => [`f${index}`, 1])) },
     { ...measure, heights: JSON.parse('{"__proto__": 1}') },
     { heights: null, sectionTops: {} },

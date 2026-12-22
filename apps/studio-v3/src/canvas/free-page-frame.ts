@@ -10,6 +10,9 @@ export type FreeSectionMeta = { id: string; name: string; only?: FreeSectionDevi
 /** A free page's sections as one document or rendered frame holds them; `error` names the first broken rule, German, and `sections` is then empty. */
 export type FreeSectionsRead = { sections: FreeSectionMeta[]; error: string | null };
 
+/** The sections one canvas frame shows, with the component file mounted in it; `file` is null for a page without a component and while none is mounted. */
+export type FrameSectionsRead = FreeSectionsRead & { file: string | null };
+
 const SECTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const ONLY_DEVICES: readonly string[] = ['phone', 'desktop'];

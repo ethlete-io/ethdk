@@ -10,6 +10,7 @@ import {
   boardTargetOf,
   boardValueOf,
   explorerOf,
+  renderedSectionsByFileOf,
   renderedSectionsUnionOf,
   selectedNodeOf,
   withRenderedSectionsOf,
@@ -356,6 +357,31 @@ test('a section or element that exists on one device only carries that device to
       ['kopf', 'desktop'],
       ['liste', undefined],
     ],
+  );
+});
+
+test('a section read of the page a frame showed before is not taken for the page it shows now', () => {
+  const start = 'pages/start/page.component.ts';
+  const team = 'pages/team/page.component.ts';
+  const frames = [
+    { id: 'page:desktop', device: 'desktop', page: { component: { file: team } } },
+    { id: 'page:phone', device: 'phone', page: { component: { file: team } } },
+  ];
+  const readOf = (file, id) => ({ file, sections: [{ id, name: id }], error: null });
+
+  assert.deepEqual(
+    renderedSectionsByFileOf(frames, {
+      'page:desktop': readOf(start, 'spieltag'),
+      'page:phone': readOf(start, 'spieltag'),
+    }),
+    {},
+  );
+  assert.deepEqual(
+    renderedSectionsByFileOf(frames, {
+      'page:desktop': readOf(team, 'kader'),
+      'page:phone': readOf(start, 'spieltag'),
+    }),
+    { [team]: [{ id: 'kader', name: 'kader' }] },
   );
 });
 

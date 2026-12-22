@@ -13,7 +13,7 @@ import type {
   StartState,
 } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { FreeSectionMeta, FreeSectionsRead } from '../canvas/free-page-frame';
+import type { FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 
 export type ExplorerNodeState = 'open' | 'running' | 'done';
 
@@ -834,16 +834,16 @@ export const renderedSectionsUnionOf = (lists: readonly (readonly FreeSectionMet
   return merged;
 };
 
-/** The rendered sections of each component page on the canvas, by component file, from the reads of its frames (`reads` by frame id); a file is left out while any of its frames reads a broken section rule. */
+/** The rendered sections of each component page on the canvas, by component file, from the reads of its frames (`reads` by frame id); a read of another file, from before a page switch, does not count, and a file is left out while any of its frames reads a broken section rule. */
 export const renderedSectionsByFileOf = (
   frames: readonly { id: string; device: 'desktop' | 'phone' | null; page: StartPage | null }[],
-  reads: Readonly<Record<string, FreeSectionsRead>>,
+  reads: Readonly<Record<string, FrameSectionsRead>>,
 ) => {
-  const byFile = new Map<string, FreeSectionsRead[]>();
+  const byFile = new Map<string, FrameSectionsRead[]>();
   for (const frame of [...frames].sort((a, b) => Number(a.device === 'phone') - Number(b.device === 'phone'))) {
     const file = frame.page?.component?.file;
     const read = reads[frame.id];
-    if (file && read) byFile.set(file, [...(byFile.get(file) ?? []), read]);
+    if (file && read?.file === file) byFile.set(file, [...(byFile.get(file) ?? []), read]);
   }
 
   return Object.fromEntries(
