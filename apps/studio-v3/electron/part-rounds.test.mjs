@@ -15,6 +15,9 @@ import { partRecordsOf, partRoundOf } from './parts.mjs';
 const part = (ref, text = 'x') => `<studio-part ref="${ref}">${text}</studio-part>`;
 const body = (id, name, html) => ({ id, name, purpose: name, html, css: '', why: '' });
 const page = {
+  free: { html: '', css: '' },
+  split: true,
+  component: { file: 'pages/start/page.component.ts', unknownElements: [] },
   replies: ['Ruhiger'],
   sections: [
     body('hero', 'Bühne', `<section>${part('primary-button', 'Los')}${part('secondary-button', 'Mehr')}</section>`),
@@ -68,12 +71,9 @@ test('a part round and a section round with the same number and option never sha
   assert.equal(roundIdsOf({ number: 2 }, 'c').idBase, 'r2:c');
 });
 
-test('a part round renders every alternative on each section that uses the part', () => {
+test('a part round draws every alternative on the split page, cropped to the first section that uses the part', () => {
   const [round] = partRoundsOf([partRound], { record: primary, parts, page });
-  assert.deepEqual(
-    round.alternatives[0].page.sections.map((section) => section.id),
-    ['hero', 'newsletter'],
-  );
+  for (const alternative of round.alternatives) assert.deepEqual(alternative.page, { ...page, crop: 'hero' });
   const overridden = round.alternatives[1].parts.find((part) => part.id === 'primary-button');
   assert.equal(overridden.appearance.size, 'xl');
   assert.equal(parts.find((part) => part.id === 'primary-button').appearance.size, 'md');
@@ -94,9 +94,23 @@ test('a part round renders every alternative on each section that uses the part'
     shown.map((frame) => frame.id),
     ['part:primary-button:r1:a:desktop', 'part:primary-button:r1:b:desktop'],
   );
-  assert.equal(shown[0].page.sections.length, 2);
+  assert.equal(shown[0].page.component, page.component);
   assert.equal(shown[1].parts.find((part) => part.id === 'primary-button').appearance.variant, 'outline');
   assert.equal(layout.rows.at(-1).kind, 'part');
+});
+
+test('a part round prefers a section both devices show, and a page that is not split shows whole', () => {
+  const cropOn = (shownPage) =>
+    partRoundsOf([partRound], { record: primary, parts, page: shownPage })[0].alternatives[0].page;
+  const onlyOn = (ids) => ({
+    ...page,
+    sections: page.sections.map((section) => (ids.includes(section.id) ? { ...section, only: 'phone' } : section)),
+  });
+
+  assert.equal(cropOn(onlyOn(['hero'])).crop, 'newsletter');
+  assert.equal(cropOn(onlyOn(['hero', 'newsletter'])).crop, 'hero');
+  const whole = { ...page, split: false };
+  assert.equal(cropOn(whole), whole);
 });
 
 test('a pin matches the frame of its own target, not a same-numbered round of another one', () => {

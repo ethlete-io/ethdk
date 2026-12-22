@@ -522,15 +522,21 @@ export const partNameOf = (record: Pick<PartRecord, 'kind' | 'name'> | null | un
   return record?.kind === 'button' ? 'Button' : 'Bauteil';
 };
 
-/** A part's rounds with each alternative laid on the page: only the sections that use the part, with the part's appearance replaced by the alternative's. */
+/** The page cropped to the first section that uses the part, one on both devices before one on a single device; a page Studio did not split shows whole. */
+const partPageOf = (page: StartPage, record: PartRecord): StartPage => {
+  if (!page.split) return page;
+  const users = page.sections.filter(({ id }) => record.usedBy.some((use) => use.sectionId === id));
+  const crop = (users.find(({ only }) => !only) ?? users[0])?.id;
+
+  return crop ? { ...page, crop } : page;
+};
+
+/** A part's rounds with each alternative drawn on the page, with the part's appearance replaced by the alternative's. */
 export const partRoundsOf = (
   rounds: readonly PartRound[],
   { record, parts, page }: { record: PartRecord; parts: readonly PartRecord[]; page: StartPage },
 ) => {
-  const users = new Set(record.usedBy.map((use) => use.sectionId));
-  const sections = page.sections
-    .filter((section) => users.has(section.id))
-    .map((section) => ({ ...section, name: sectionLabelOf(page, section) }));
+  const shown = partPageOf(page, record);
 
   return rounds
     .filter((round) => round.partId === record.id)
@@ -544,7 +550,7 @@ export const partRoundsOf = (
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative) => ({
         alternative,
-        page: { sections, replies: [] } satisfies StartPage,
+        page: shown,
         parts: parts.map((part) => (part.id === record.id ? { ...part, appearance: alternative.appearance } : part)),
       })),
     }));
