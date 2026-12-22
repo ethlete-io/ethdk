@@ -29,6 +29,24 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
+/** The fixture draws its card rows with the carousel itself; a row part takes them as fixed cards. */
+const withFixedCardRows = async (product) => {
+  for (const id of ROWS) {
+    const file = join(product, 'elements', id, `${id}.html`);
+    const html = await readFile(file, 'utf8');
+    const row = /<et-carousel[^>]*><ng-template[^>]*>(.*)<\/ng-template><\/et-carousel>/su;
+    assert.match(html, row, id);
+    await writeFile(
+      file,
+      html.replace(row, (_, card) => {
+        const fixed = card.replace(/\{\{[^}]*\}\}/gu, 'Titel');
+
+        return `<studio-part ref="cover-row" class="track">${fixed.repeat(8)}</studio-part>`;
+      }),
+    );
+  }
+};
+
 const withCardRowsAs = async (product, kind) => {
   const partsFile = join(product, 'parts.json');
   const parts = JSON.parse(await readFile(partsFile, 'utf8'));
@@ -67,6 +85,7 @@ test(
     const project = join(dir, 'project');
     await cp(r2Case, project, { recursive: true });
     await splitStartPage(join(project, '.ethlete/design/tomflix'));
+    await withFixedCardRows(join(project, '.ethlete/design/tomflix'));
     await withCardRowsAs(join(project, '.ethlete/design/tomflix'), rowKind);
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
