@@ -194,6 +194,8 @@ export type StartPage = {
   composed?: boolean;
   /** Set on a free page stored as Angular Bausteine under `elements/` and `components/`. */
   split?: boolean;
+  /** On a split page: whether each section, by id, can trade places with the one above and the one below it. */
+  moves?: Record<string, { up: boolean; down: boolean }>;
   /** Set on the page of a frame that shows one component of a split page alone: the attribute that places it. */
   alone?: string;
   /** Set on the page of a section alternative of a split page: the id of the section its frame is cropped to. */

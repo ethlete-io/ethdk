@@ -86,9 +86,17 @@ const readPageOf = async (folder, id) => {
   return pageOf(text, { id, html: html ?? undefined, css: css ?? '' });
 };
 
-const refuseOnFreeStartPage = async (folder) => {
-  if ((await readPageOf(folder, START_PAGE_ID).catch(() => null))?.free) throw new Error(FREE_SECTION_REFUSAL);
+const FURTHER_PAGE_REFUSAL =
+  'Auf dieser Seite lassen sich Abschnitte noch nicht einzeln ändern, einfügen, verschieben oder weglassen.';
+
+const refuseOnFreeStartPage = async (folder, pageId) => {
+  const { free, split } = (await readPageOf(folder, START_PAGE_ID).catch(() => null)) ?? {};
+  if (free) throw new Error(split && pageId !== START_PAGE_ID ? FURTHER_PAGE_REFUSAL : FREE_SECTION_REFUSAL);
 };
+
+const isSplitPage = async (folder, pageId) =>
+  checkedPageIdOf(pageId) === START_PAGE_ID &&
+  Boolean((await readPageOf(folder, START_PAGE_ID).catch(() => null))?.split);
 
 const sectionRoundsOn = (state, pageId) => (state.pageId === pageId ? state.sectionRounds : []);
 
@@ -112,7 +120,7 @@ async function adoptSectionAlternative(
 ) {
   const files = pageFilesOf(checkedPageIdOf(pageId));
   const { free, split } = (await readPageOf(folder, START_PAGE_ID).catch(() => null)) ?? {};
-  if (free && !(split && pageId === START_PAGE_ID)) throw new Error(FREE_SECTION_REFUSAL);
+  if (free && !(split && pageId === START_PAGE_ID)) await refuseOnFreeStartPage(folder, pageId);
   const isRound = (candidate) =>
     candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
   const shown = sectionRoundsOn(state, pageId).find(isRound);
@@ -337,7 +345,7 @@ export const writesSettled = (folder) => queueFor(folder).settled();
 
 const ownerPageOfSection = async (folder, section, pageId) => {
   checkedPageIdOf(pageId);
-  await refuseOnFreeStartPage(folder);
+  await refuseOnFreeStartPage(folder, pageId);
   if (pageId === START_PAGE_ID) return pageId;
   const textOf = (id) => readFile(join(folder, pageFilesOf(id).page), 'utf8').catch(() => null);
   const text = await textOf(pageId);
@@ -350,9 +358,14 @@ const ownerPageOfSection = async (folder, section, pageId) => {
   return frame?.sections.some((candidate) => candidate.id === section) ? START_PAGE_ID : pageId;
 };
 
-/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`; a section the further page does not hold is one of the start page's frame and moves there. */
+/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`, on a split page in its `page.html`; a section the further page does not hold is one of the start page's frame and moves there. */
 export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
+    if (await isSplitPage(folder, pageId)) {
+      const { movedPageOf } = await import('./split-edit.mjs');
+      await writeAtomic(join(folder, pageFilesOf(pageId).html), movedPageOf(folder, { pageId, section, delta }));
+      return;
+    }
     const file = pageFilesOf(await ownerPageOfSection(folder, section, pageId)).page;
     const path = join(folder, file);
     await writeAtomic(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta, file));

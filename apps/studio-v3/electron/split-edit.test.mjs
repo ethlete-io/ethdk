@@ -3,9 +3,11 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptOption } from './adopt.mjs';
+import { sectionToolsOf } from '../src/app/explorer-tree.ts';
+import { adoptOption, moveSection } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
+import { sectionMovesOf } from './split-moves.mjs';
 
 const SECTIONS = { shop: 'regal', club: 'kalender' };
 const HINT = "import { HINWEIS } from './hinweis';\nexport class Neu { protected readonly hinweis = HINWEIS; }";
@@ -128,5 +130,98 @@ for (const { name, files, split } of PRODUCTS) {
     await assert.rejects(pick(product, 'b'), /Alternative „B“ lässt sich nicht übernehmen: .*"fehlt"/u);
     await assert.rejects(pick(product, 'c'), /Alternative „c“ lässt sich nicht übernehmen: c\.json ist ungültig/u);
     assert.deepEqual(await textsUnder(product), before);
+  });
+
+  test(`${name}: a section moved up and back leaves page.html byte for byte as it was`, async (t) => {
+    const product = await openWith(t, {});
+    const before = await textsUnder(product);
+    const toolsOf = async (id) => sectionToolsOf((await startStateOf(product)).page, id);
+    assert.deepEqual(await toolsOf(section), { up: false, down: true, drop: true });
+    await moveSection(product, 'fuss', -1);
+    const state = await startStateOf(product);
+    assert.deepEqual(
+      state.page.sections.map(({ id }) => id),
+      ['fuss', section],
+    );
+    assert.equal(state.page.component.error, undefined);
+    assert.deepEqual(sectionToolsOf(state.page, section), { up: true, down: false, drop: true });
+    await assert.rejects(moveSection(product, 'fuss', -1), /kann nicht weiter/u);
+    await assert.rejects(
+      moveSection(product, 'fuss', 1, 'kontakt'),
+      /Auf dieser Seite lassen sich Abschnitte noch nicht/u,
+    );
+    await assert.rejects(moveSection(product, 'fehlt', 1), /gibt es in pages\/start\/page\.html nicht/u);
+    await moveSection(product, 'fuss', 1);
+    await startStateOf(product);
+    assert.deepEqual(await textsUnder(product), before);
+  });
+}
+
+const PLACE = (id, more = '') =>
+  `<section studio-element-${id} data-section="${id}" data-name="${id}"${more}></section>`;
+const MOVES = [
+  {
+    what: 'text and an element between them stay',
+    html: `${PLACE('a')}\n<!-- b -->\n<hr>\n${PLACE('b')}`,
+    moves: true,
+  },
+  { what: 'a wrapper of both moves neither', html: `<main class="x">${PLACE('a')}${PLACE('b')}</main>`, moves: true },
+  {
+    what: 'a @let between them',
+    html: `${PLACE('a', ' #eins')}@let x = eins.x();${PLACE('b', ' [y]="x"')}`,
+    moves: false,
+  },
+  { what: 'one reads the other', html: `${PLACE('a', ' #eins')}${PLACE('b', ' [y]="eins.x()"')}`, moves: false },
+  { what: 'different parents', html: `<main>${PLACE('a')}</main>${PLACE('b')}`, moves: false },
+  { what: 'one in a block', html: `${PLACE('a')}@if (x) {${PLACE('b')}}`, moves: false },
+  { what: 'both in a block', html: `@if (x) {${PLACE('a')}${PLACE('b')}}`, moves: true },
+  {
+    what: 'a rule for the next one',
+    html: PLACE('a') + PLACE('b'),
+    css: 'section + section { color: red; }',
+    moves: false,
+  },
+  { what: 'a rule that matches the same', html: PLACE('a') + PLACE('b'), css: 'h1 + p { color: red; }', moves: true },
+  {
+    what: 'a nested rule for a bound class',
+    html: PLACE('a', ' [class.offen]="x"') + PLACE('b'),
+    css: '.offen { &:hover ~ section { color: red; } }',
+    moves: false,
+  },
+  {
+    what: 'a zebra rule',
+    html: PLACE('a') + PLACE('b'),
+    css: 'section:nth-child(2n + 1) { color: red; }',
+    moves: true,
+  },
+  {
+    what: 'a rule of an element for the one after it',
+    html: PLACE('a') + PLACE('b'),
+    own: ':host([data-name]) + section { color: red; }',
+    moves: false,
+  },
+  {
+    what: 'a utility that looks at the one before',
+    html: PLACE('a', ' class="peer"') + PLACE('b', ' class="peer-hover:p-4"'),
+    moves: false,
+  },
+];
+
+for (const { what, html, css = '', own = '', moves } of MOVES) {
+  test(`up and down of two sections, ${what}: ${moves ? 'offered' : 'not offered'}`, async (t) => {
+    const product = await mkdtemp(join(tmpdir(), 'studio-split-moves-'));
+    t.after(() => rm(product, { recursive: true, force: true }));
+    await writeSplitPage(product, {
+      'pages/start/page.html': html,
+      'pages/start/page.css': css,
+      'elements/a/a.html': '<p>A</p>',
+      'elements/a/a.css': own,
+      'elements/b/b.html': '<p>B</p>',
+      'elements/b/b.css': '',
+    });
+    assert.deepEqual(sectionMovesOf(product, 'start'), {
+      a: { up: false, down: moves },
+      b: { up: moves, down: false },
+    });
   });
 }

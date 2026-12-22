@@ -35,9 +35,11 @@ const ID_ATTRIBUTES = new Set([
 const URL_ID = /url\(\s*["']?#([^"')\s]+)/gu;
 const CSS_ID = /#((?:\\.|[\w-]|[^\p{ASCII}])+)/gu;
 
-const nodesOf = (html) => parseTemplate(html, 'section.html', { preserveWhitespaces: false }).nodes;
+/** The template nodes of `html`, without white space between them. */
+export const nodesOf = (html) => parseTemplate(html, 'section.html', { preserveWhitespaces: false }).nodes;
 
-const visitElements = (nodes, visit) =>
+/** Calls `visit` with every element under `nodes`, at any depth. */
+export const visitElements = (nodes, visit) =>
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
       visitElement(element) {
@@ -175,10 +177,12 @@ const classReadsOf = (declaration, queries) => {
   return reads;
 };
 
-const isOwnRead = (ast) =>
+/** True when `ast` reads a bare name: a member of the class or a name of the template. */
+export const isOwnRead = (ast) =>
   ast instanceof PropertyRead && (ast.receiver instanceof ImplicitReceiver || ast.receiver instanceof ThisReceiver);
 
-const visitReads = (nodes, visit) => {
+/** Calls `visit` with every property read of every expression under `nodes`. */
+export const visitReads = (nodes, visit) => {
   const reader = new (class extends CombinedRecursiveAstVisitor {
     visitPropertyRead(ast, context) {
       visit(ast);

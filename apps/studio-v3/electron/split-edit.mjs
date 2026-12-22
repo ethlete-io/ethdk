@@ -7,6 +7,7 @@ import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { pageFilesOf, sectionRoundDirOf } from './page.mjs';
 import { sectionElementOf } from './section-contract.mjs';
 import { withNewSectionOf } from './section-preview.mjs';
+import { neighbourSpansOf } from './split-moves.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 
 const elementOf = (folder, id) => {
@@ -76,4 +77,14 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
     ],
     settled: after ? { [own.id]: newestRoundOf(join(folder, files.dir), own.id) } : {},
   };
+}
+
+/** The `page.html` of the split page `pageId` with `section` and its neighbour above (`delta` -1) or below (1) in each other's place, every other character kept. */
+export function movedPageOf(folder, { pageId, section, delta }) {
+  if (delta !== -1 && delta !== 1) throw new Error('"delta" ist -1 oder 1');
+  const { html, spans } = neighbourSpansOf(folder, { pageId, section, delta });
+  if (!spans) throw new Error(`Abschnitt "${section}" kann nicht weiter dorthin`);
+  const [[from, to], [nextFrom, nextTo]] = spans;
+
+  return `${html.slice(0, from)}${html.slice(nextFrom, nextTo)}${html.slice(to, nextFrom)}${html.slice(from, to)}${html.slice(nextTo)}`;
 }

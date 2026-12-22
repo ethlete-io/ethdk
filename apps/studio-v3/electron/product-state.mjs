@@ -552,6 +552,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     if (page.split) {
       const { splitComponentsIn } = await import('./bausteine.mjs');
       page.components = splitComponentsIn(folder, id, page.free.html);
+      page.moves = (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
     }
     if (page.composed) {
       const alone = await partsAloneIn(folder, files);
