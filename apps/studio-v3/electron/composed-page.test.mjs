@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { writeAllAtomic } from './atomic-write.mjs';
-import { composedPageJsonOf, startPageFilesIn, usesOf } from './composed-page.mjs';
+import { composedPageJsonOf, usesOf } from './composed-page.mjs';
+import { startPageFilesIn } from './page-files.mjs';
 import { pageFilesOf } from './page.mjs';
 
 test('a bare flag stays true when a quoted value contains the same attribute name', () => {

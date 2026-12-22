@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
-import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './composed-page.mjs';
+import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.mjs';

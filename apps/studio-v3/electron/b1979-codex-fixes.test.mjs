@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { composedFilesOf, composedPageJsonOf, startPageFilesIn, usesOf } from './composed-page.mjs';
+import { composedFilesOf, composedPageJsonOf, usesOf } from './composed-page.mjs';
+import { startPageFilesIn } from './page-files.mjs';
 import { pageFilesOf } from './page.mjs';
 import { repeatGroupsOf } from './repeats.mjs';
 

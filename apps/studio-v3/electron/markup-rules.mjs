@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { innermostOf } from '../src/app/content-size.ts';
-import { isPureList } from './repeats.mjs';
+import { innermostOf, tooSmall } from '../src/app/content-size.ts';
 
 const ET_VAR = /--et-[a-z0-9-]+/gu;
 const WIDTH_MEDIA = /@media\b([^{]*)\{/gu;
@@ -141,6 +140,25 @@ const labelOf = (link) =>
   link.textContent.replace(/\s+/gu, ' ').trim() || link.getAttribute('aria-label')?.trim() || '';
 
 const linkOf = (item) => (item.matches('a') ? item : item.querySelector('a'));
+
+const STATE_CLASS = /^(?:is|has)-/u;
+const NUMBERED_CLASS = /-\d+$/u;
+
+export const classKeyOf = (element) => {
+  const names = [...element.classList].filter((name) => !STATE_CLASS.test(name) && !name.includes('--'));
+  const unnumbered = names.filter((name) => !NUMBERED_CLASS.test(name));
+
+  return (unnumbered.length ? unnumbered : names).sort().join('.');
+};
+
+export const headOf = (element) => `${element.localName}.${classKeyOf(element)}`;
+
+/** Whether `element` is a list: two or more entries of the same tag and classes inside its innermost wrapper, each too small for a Baustein of its own. */
+export const isPureList = (element) => {
+  const items = [...innermostOf(element).children];
+
+  return items.length >= 2 && items.every((item) => headOf(item) === headOf(items[0]) && tooSmall(item));
+};
 
 const linkListsOf = (document) => {
   const found = [];

@@ -1,17 +1,6 @@
 import { JSDOM } from 'jsdom';
-import { contentOf, innermostOf, isBareControl, tooSmall } from '../src/app/content-size.ts';
-
-const STATE_CLASS = /^(?:is|has)-/u;
-const NUMBERED_CLASS = /-\d+$/u;
-
-const classKeyOf = (element) => {
-  const names = [...element.classList].filter((name) => !STATE_CLASS.test(name) && !name.includes('--'));
-  const unnumbered = names.filter((name) => !NUMBERED_CLASS.test(name));
-
-  return (unnumbered.length ? unnumbered : names).sort().join('.');
-};
-
-export { tooSmall };
+import { contentOf, isBareControl } from '../src/app/content-size.ts';
+import { classKeyOf, headOf, isPureList } from './markup-rules.mjs';
 
 const liftable = (element) => {
   const { texts, images } = contentOf(element);
@@ -20,15 +9,6 @@ const liftable = (element) => {
 };
 
 const inControl = (element) => element.parentElement?.closest('a, button') != null;
-
-const headOf = (element) => `${element.localName}.${classKeyOf(element)}`;
-
-/** Whether `element` is a list: two or more entries of the same tag and classes inside its innermost wrapper, each too small for a Baustein of its own. */
-export const isPureList = (element) => {
-  const items = [...innermostOf(element).children];
-
-  return items.length >= 2 && items.every((item) => headOf(item) === headOf(items[0]) && tooSmall(item));
-};
 
 const sizeOf = (element) => 1 + [...element.children].reduce((sum, child) => sum + sizeOf(child), 0);
 

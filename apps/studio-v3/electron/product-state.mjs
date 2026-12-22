@@ -7,16 +7,14 @@ import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.m
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
 import {
-  COMPONENTS_DIR,
   componentsIn,
   componentUsesIn,
   composedFilesOf,
   ELEMENT_MARK,
-  ELEMENTS_DIR,
   elementsIn,
-  startPageFilesIn,
   USE_MARK,
 } from './composed-page.mjs';
+import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
 import { freeAssetUrlsOf, IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
 import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';

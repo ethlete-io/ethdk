@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
-import { COMPONENTS_DIR, ELEMENTS_DIR } from './composed-page.mjs';
+import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { filledTemplateOf } from './baustein-inputs.mjs';
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
