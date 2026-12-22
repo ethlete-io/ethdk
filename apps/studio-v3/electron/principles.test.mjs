@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { adoptPrinciple, removePrinciple } from './adopt.mjs';
+import { writeAtomic } from './atomic-write.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { workerPromptOf } from './layout-fan-out.mjs';
 import { principlesFactOf } from './agent-session.mjs';
@@ -139,7 +140,7 @@ setInterval(() => undefined, 1000);
   const call = (name, request) => handlers.get(name)({}, request);
   const request = { key: 'kino', productId: 'kino' };
   const ask = (question) =>
-    writeFile(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'richtung', questions: [question] }));
+    writeAtomic(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'richtung', questions: [question] }));
   const idle = () => events.some((event) => event.type === 'busy' && event.busy === false);
 
   try {

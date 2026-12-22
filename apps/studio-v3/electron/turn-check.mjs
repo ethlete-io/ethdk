@@ -187,6 +187,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
     const questionErrors = [];
     if (text !== null && text !== session.questions) {
+      const before = session.questions;
       session.questions = text;
       if (text !== session.settledQuestions) {
         try {
@@ -195,8 +196,12 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
           record(session, (items) => withQuestions(items, set));
           emit({ key, type: 'questions', set });
         } catch (error) {
-          questionErrors.push(`start/questions.json ist ungültig: ${error.message}`);
-          emit({ key, type: 'error', text: questionErrors[0] });
+          // An open turn may still be writing the file; its own after-turn check reads it again.
+          if (session.openTurns.open) session.questions = before;
+          else {
+            questionErrors.push(`start/questions.json ist ungültig: ${error.message}`);
+            emit({ key, type: 'error', text: questionErrors[0] });
+          }
         }
       }
     }
