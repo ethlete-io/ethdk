@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
 
@@ -86,17 +86,13 @@ const openStart = async (t, { dir, project, id }) => {
   t.after(() => rm(dir, { recursive: true, force: true }));
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page.locator('et-select-option').filter({ hasText: id }).first().click();
-  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
   // The canvas frame may be replaced while the product loads: ask the one that is there now.
   const canvas = await waitFor(async () => {
     const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
     return (await frame.locator('[data-frame-id="page:phone"][data-ready]').isVisible()) && frame;
   }, 'the page on the canvas');
-  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-  const start = tree.locator('[role="treeitem"]').first();
-  await waitFor(async () => (await start.getAttribute('aria-expanded')) !== null, 'the page row can open');
-  if ((await start.getAttribute('aria-expanded')) === 'false') await start.locator('et-tree-marker').click();
+  const tree = await startPageTreeOf(page);
   const pick = async (component, devices) => {
     const row = await waitFor(
       async () => {

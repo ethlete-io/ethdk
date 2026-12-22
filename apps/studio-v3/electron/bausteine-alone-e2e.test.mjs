@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB as CLUB_PAGE, openProduct as openSplit, SHOP as SHOP_PAGE } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
@@ -151,11 +151,7 @@ const openProduct = async (t, files) => {
     .filter({ hasText: /Produkt A/u })
     .first()
     .click();
-  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-  const start = tree.locator('[role="treeitem"]').first();
-  await waitFor(async () => (await start.getAttribute('aria-expanded')) !== null, 'the page row can open');
-  if ((await start.getAttribute('aria-expanded')) === 'false') await start.locator('et-tree-marker').click();
+  const tree = await startPageTreeOf(page);
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const pick = (row) =>
     tree

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
-import { canvasProductOf, launchCanvasApp, waitFor } from './canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './canvas-app.mjs';
 import { writeSplitPage } from './split-page.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -126,11 +126,7 @@ export const openProduct = async (t, files) => {
     .filter({ hasText: /Produkt A/u })
     .first()
     .click();
-  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-  const start = tree.locator('[role="treeitem"]').first();
-  await waitFor(async () => (await start.getAttribute('aria-expanded')) !== null, 'the page row can open');
-  if ((await start.getAttribute('aria-expanded')) === 'false') await start.locator('et-tree-marker').click();
+  const tree = await startPageTreeOf(page);
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const pick = (row) =>
     tree

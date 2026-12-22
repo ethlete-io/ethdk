@@ -81,6 +81,17 @@ export const paintedCanvasOf = async (page) => {
   return (await frame.locator(PAINTED).count()) === 1 ? frame : null;
 };
 
+/** The Explorer tree of the product just chosen, once its start page is selected and open. Studio does both by itself: a click on the page row would fold it. */
+export const startPageTreeOf = async (page) => {
+  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+  await tree
+    .locator('[role="treeitem"][aria-expanded="true"][aria-selected="true"]')
+    .filter({ has: page.getByText('Startseite', { exact: true }) })
+    .waitFor({ timeout: 60_000 });
+
+  return tree;
+};
+
 /** Opens the start page of "Produkt A" and resolves with the canvas frame once variant A paints. */
 export const openCanvas = async (page) => {
   await page.locator('et-select').first().click({ timeout: 90_000 });

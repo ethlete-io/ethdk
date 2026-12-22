@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 
 const openStartPage = async (page) => {
@@ -13,7 +13,8 @@ const openStartPage = async (page) => {
     .filter({ hasText: /Produkt A/u })
     .first()
     .click();
-  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+
+  return startPageTreeOf(page);
 };
 
 test(
@@ -196,11 +197,7 @@ for (const { name, files, split } of PRODUCTS) {
       await writeSplitPage(join(project, '.ethlete', 'design', 'produkt-a'), { ...files, ...split });
       const { page } = await launchCanvasApp(t, { dir, project });
       t.after(() => rm(dir, { recursive: true, force: true }));
-      await openStartPage(page);
-      const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-      const start = tree.locator('[role="treeitem"]').first();
-      await waitFor(async () => (await start.getAttribute('aria-expanded')) !== null, 'the page row can open');
-      if ((await start.getAttribute('aria-expanded')) === 'false') await start.locator('et-tree-marker').click();
+      const tree = await openStartPage(page);
       const element = { shop: 'Regal', club: 'Kalender' }[name];
       const rows = async () => (await tree.locator('[role="treeitem"]').allInnerTexts()).map((text) => text.trim());
       const listed = async () => {
