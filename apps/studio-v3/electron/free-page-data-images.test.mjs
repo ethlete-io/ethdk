@@ -33,7 +33,7 @@ test('a free page reports a missing data set and a field the set lacks', () => {
   assert.equal(errors.length, 1);
   const lacking = [];
   const page = freePageOf({
-    html: '<main data-section="a"><studio-repeat set="spiele"><studio-field name="nope"></studio-repeat></main>',
+    html: '<main data-section="a"><studio-repeat set="spiele"><studio-field name="nope"></studio-field></studio-repeat></main>',
   });
   dataSetsOf([{ id: 'start', name: 'Start', page }], { spiele: SET }, lacking);
   assert.match(lacking[0], /nope/);

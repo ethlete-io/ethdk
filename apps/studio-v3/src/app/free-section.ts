@@ -430,8 +430,7 @@ const PART_STYLE = /^--et-[a-z0-9-]+$/u;
 export const partStyleOf = (appearance: Record<string, string>) =>
   Object.fromEntries(Object.entries(appearance).filter(([key]) => PART_STYLE.test(key)));
 
-/** The tags the canvas drops with all they hold. */
-export const DROPPED_TAGS = new Set([
+const DROPPED_TAGS = new Set([
   'script',
   'style',
   'link',
@@ -448,6 +447,9 @@ export const DROPPED_TAGS = new Set([
   'slot',
   'portal',
 ]);
+/** Whether the canvas drops elements of `tag` with all they hold. */
+export const isDroppedTag = (tag: string) => DROPPED_TAGS.has(tag);
+
 const SCRIPT_URL = /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/iu;
 
 /** `attributes` without event handlers, `srcdoc` and script addresses. */

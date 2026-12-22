@@ -10,8 +10,8 @@ import {
 } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import {
-  DROPPED_TAGS,
   freeRefsOf,
+  isDroppedTag,
   keptAttributesOf,
   partChildErrorsOf,
   studioNodeOf,
@@ -57,7 +57,7 @@ const pageNodesOf = (node, errors) => {
   const name = node instanceof TmplAstElement ? node.name : node instanceof TmplAstTemplate ? node.tagName : null;
   if (name === null || (node instanceof TmplAstTemplate && name !== 'ng-template')) return blockNodesOf(node, errors);
   const [, namespace = null, tag] = /^(?::(svg|math):)?(.+)$/u.exec(name) ?? [null, null, name];
-  if (DROPPED_TAGS.has(tag) || tag === 'head') return [];
+  if (isDroppedTag(tag) || tag === 'head') return [];
   const children = blockNodesOf(node, errors);
   if (tag === 'html' || tag === 'body') return children;
   const attributes = attributesOf(node);
