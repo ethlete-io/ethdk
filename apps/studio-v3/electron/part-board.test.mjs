@@ -1,24 +1,25 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
 import { chromium } from 'playwright';
 import { cellColumnsOf, naturalCellWidthOf } from '../src/app/board-cells.ts';
 import { directionStyleOf, headingStyleOfChat, siteStyleOf, siteStyleOfChat } from '../src/app/direction-theme.ts';
 import { boardOf, sectionPickableOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
-import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
+import { writeSplitSections } from './fixtures/split-parts-page.mjs';
+import { partsWithReasonOf } from './parts.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const section = (id, name, html) => ({ id, name, purpose: name, html, css: '', why: '' });
 const part = (ref, text = 'x') => `<studio-part ref="${ref}">${text}</studio-part>`;
 const heroHtml = (secondary = true) =>
   `<section>${part('primary-button', 'Los')}${secondary ? part('secondary-button', 'Mehr') : ''}</section>`;
-const page = {
-  replies: [],
-  sections: [
-    section('hero', 'Bühne', heroHtml()),
-    section('benefits', 'Vorteile', `<section>${part('card')}${part('card')}${part('card')}</section>`),
-    section('faq', 'Fragen', '<section><h2>Fragen</h2></section>'),
-  ],
-};
+const sections = [
+  section('hero', 'Bühne', heroHtml()),
+  section('benefits', 'Vorteile', `<section>${part('card')}${part('card')}${part('card')}</section>`),
+  section('faq', 'Fragen', '<section><h2>Fragen</h2></section>'),
+];
 const stored = {
   parts: {
     'primary-button': { kind: 'button', appearance: { variant: 'filled', size: 'md' } },
@@ -28,10 +29,25 @@ const stored = {
   settledAt: {},
 };
 
-const board = (p, parts = partRecordsOf(stored, p), base = null) => boardOf({ parts, partRounds: [], page: p, base });
+const dir = mkdtempSync(join(tmpdir(), 'studio-v3-part-board-'));
+after(() => rmSync(dir, { recursive: true, force: true }));
 
-test('only parts a page uses get an entry, with usage per section', () => {
-  const entries = board(page);
+/** The state Studio reads from a split start page of `list` in the folder `name`, with `partsFile` as its parts.json. */
+const splitStateOf = async (name, list, partsFile = JSON.stringify(stored)) => {
+  const product = join(dir, name);
+  writeSplitSections(product, list);
+  writeFileSync(join(product, 'parts.json'), partsFile);
+  const state = await startStateOf(product);
+  assert.deepEqual(state.errors, []);
+  assert.equal(state.page.split, true);
+
+  return state;
+};
+
+const board = ({ parts, page }, base = null) => boardOf({ parts, partRounds: [], page, base });
+
+test('only parts a page uses get an entry, with usage per section', async () => {
+  const entries = board(await splitStateOf('used', sections));
   assert.deepEqual(entries.map((entry) => entry.id).sort(), ['card', 'primary-button', 'secondary-button']);
   const card = entries.find((entry) => entry.id === 'card');
   assert.deepEqual(card.pages, [
@@ -43,16 +59,19 @@ test('only parts a page uses get an entry, with usage per section', () => {
   ]);
 });
 
-test('usage counts follow a dropped or replaced section', () => {
-  const without = { ...page, sections: page.sections.filter((s) => s.id !== 'benefits') };
+test('usage counts follow a dropped or replaced section', async () => {
+  const without = await splitStateOf(
+    'dropped',
+    sections.filter((s) => s.id !== 'benefits'),
+  );
   assert.equal(
     board(without).find((entry) => entry.id === 'card'),
     undefined,
   );
-  const replaced = {
-    ...page,
-    sections: page.sections.map((s) => (s.id === 'hero' ? { ...s, html: heroHtml(false) } : s)),
-  };
+  const replaced = await splitStateOf(
+    'replaced',
+    sections.map((s) => (s.id === 'hero' ? { ...s, html: heroHtml(false) } : s)),
+  );
   assert.equal(
     board(replaced).find((entry) => entry.id === 'secondary-button'),
     undefined,
@@ -70,17 +89,17 @@ test('tags come from the records only on the SDK base', () => {
   assert.equal(tagOf({ inherited: false }, null), null);
 });
 
-test('an overridden part shows its stored reason, only with the base', () => {
-  const text = partsWithReasonOf(JSON.stringify(stored), {
-    partId: 'primary-button',
-    reason: 'Marke braucht Outline',
-    page,
-  });
-  const parts = partRecordsOf(JSON.parse(text) && { parts: JSON.parse(text).parts, settledAt: {} }, page);
-  const sdk = board(page, parts, 'sdk').find((entry) => entry.id === 'primary-button');
+test('an overridden part shows its stored reason, only with the base', async () => {
+  const { page } = await splitStateOf('reason', sections);
+  const state = await splitStateOf(
+    'reason-stored',
+    sections,
+    partsWithReasonOf(JSON.stringify(stored), { partId: 'primary-button', reason: 'Marke braucht Outline', page }),
+  );
+  const sdk = board(state, 'sdk').find((entry) => entry.id === 'primary-button');
   assert.equal(sdk.tag, 'überschrieben');
   assert.equal(sdk.reason, 'Marke braucht Outline');
-  const plain = board(page, parts, null).find((entry) => entry.id === 'primary-button');
+  const plain = board(state, null).find((entry) => entry.id === 'primary-button');
   assert.equal(plain.tag, null);
   assert.equal(plain.reason, null);
 });
@@ -90,7 +109,8 @@ test('buttons have four states, cards one', () => {
   assert.deepEqual(statesOf('card'), ['default']);
 });
 
-test('a usage jump reaches any section of the page and nothing else', () => {
+test('a usage jump reaches any section of the page and nothing else', async () => {
+  const { page } = await splitStateOf('jump', sections);
   assert.equal(sectionPickableOf({ page, id: 'hero' }), true);
   assert.equal(sectionPickableOf({ page, id: 'faq' }), true);
   assert.equal(sectionPickableOf({ page, id: 'nope' }), false);

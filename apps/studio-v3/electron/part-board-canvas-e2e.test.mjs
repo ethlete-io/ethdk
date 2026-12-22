@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { CLUB as CLUB_PAGES, SHOP as SHOP_PAGES } from './fixtures/further-canvas.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -314,4 +315,91 @@ for (const { name, files, parts, texts, proposed, section, file, usage = propose
     await shot('jump');
     assert.deepEqual(errors, []);
   });
+}
+
+const FAR_CASES = [
+  {
+    name: 'shop',
+    files: {
+      ...SHOP_PAGES,
+      'elements/fuss/fuss.html': `${SHOP_PAGES['elements/fuss/fuss.html']}<div class="mobil">${part('tasche', 'Zur Tasche')}</div>`,
+      'elements/fuss/fuss.css': `${SHOP_PAGES['elements/fuss/fuss.css']} .mobil { display: none; } @media (max-width: 600px) { .mobil { display: block; } }`,
+      'pages/team/content.html': SHOP_PAGES['pages/team/content.html'].replace(
+        '</section>',
+        `${part('mitmachen', 'Mitrösten')}</section>`,
+      ),
+    },
+    parts: {
+      tasche: { name: 'Tasche', kind: 'button', appearance: { variant: 'filled' } },
+      mitmachen: { name: 'Mitmachen', kind: 'button', appearance: { variant: 'outline' } },
+    },
+    texts: { tasche: 'Zur Tasche', mitmachen: 'Mitrösten' },
+    phone: { part: 'tasche', around: '.mobil', display: 'block' },
+    further: { part: 'mitmachen', section: 'leute', heading: 'Wir rösten' },
+  },
+  {
+    name: 'club',
+    files: {
+      ...CLUB_PAGES,
+      'elements/leiste/leiste.html': `${CLUB_PAGES['elements/leiste/leiste.html']}${part('tickets', 'Tickets')}`,
+      'pages/team/content.html': CLUB_PAGES['pages/team/content.html'].replace(
+        '</section>',
+        `${part('probe', 'Probetraining')}</section>`,
+      ),
+    },
+    parts: {
+      tickets: { name: 'Tickets', kind: 'button', appearance: { variant: 'filled' } },
+      probe: { name: 'Probe', kind: 'badge', appearance: {} },
+    },
+    texts: { tickets: 'Tickets', probe: 'Probetraining' },
+    phone: { part: 'tickets', around: 'nav', display: 'flex' },
+    further: { part: 'probe', section: 'kader', heading: 'Der Kader' },
+  },
+];
+
+for (const { name, files, parts, texts, phone, further } of FAR_CASES) {
+  test(
+    `the parts board shows a phone-only part and a part of a further page (${name})`,
+    { timeout: 280_000 },
+    async (t) => {
+      const { page, canvas, shot, errors } = await openProduct(t, {
+        ...files,
+        'parts.json': JSON.stringify({ parts, settledAt: {} }),
+      });
+      await page.locator('[data-board-group="teile"]').click();
+      const frameOf = (id) => canvas().locator(`[data-frame-box^="board:${id}:current:default:"]`);
+      for (const [id, text] of Object.entries(texts)) {
+        const device = id === phone.part ? 'phone' : 'desktop';
+        await waitFor(async () => {
+          const frame = frameOf(id);
+          if (!(await frame.locator('[data-ready]').count()) || !(await frame.innerText()).includes(text)) return false;
+          const cell = await page.locator(`[data-live-cell="${id}:current:default"]`).boundingBox();
+          const at = await frame.boundingBox();
+
+          return (
+            cell.width >= 40 && ['x', 'y', 'width', 'height'].every((side) => Math.abs(cell[side] - at[side]) <= 2.5)
+          );
+        }, `${id} stands on its cell with the text of the page`);
+        assert.ok((await frameOf(id).getAttribute('data-frame-box')).endsWith(`:${device}`), `${id} on the ${device}`);
+      }
+      const shownAs = await frameOf(phone.part)
+        .locator(`[data-part-id="${phone.part}"]`)
+        .evaluate((element, around) => getComputedStyle(element.closest(around)).display, phone.around);
+      assert.equal(shownAs, phone.display, 'the phone rules of the page apply to the cell');
+      await page.waitForTimeout(500);
+      await shot(`board-${name}-phone-and-further`);
+
+      await page.locator(`[data-board-part="${further.part}"] [data-usage]`).click();
+      await waitFor(async () => (await page.locator('et-part-board').count()) === 0, 'the board closed');
+      await waitFor(
+        () =>
+          canvas().evaluate(
+            (heading) => document.querySelector('[data-frame-box="page:desktop"]')?.innerText.includes(heading),
+            further.heading,
+          ),
+        `the further page with ${further.section}`,
+      );
+      assert.deepEqual(errors, []);
+    },
+  );
 }
