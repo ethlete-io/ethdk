@@ -170,6 +170,23 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         class="pointer-events-none absolute outline-4 -outline-offset-4 outline-et-tone-brand-fill"
       ></div>
     }
+    @for (block of dataBlocks(); track $index) {
+      <div
+        [style.left.px]="block.rect.left"
+        [style.top.px]="block.rect.top"
+        [style.width.px]="block.rect.width"
+        [style.height.px]="block.rect.height"
+        class="pointer-events-none absolute outline-2 outline-offset-4 outline-et-tone-brand-fill outline-dashed"
+        data-set-outline
+      ></div>
+      <span
+        [style.left.px]="block.rect.left"
+        [style.top.px]="block.rect.top"
+        class="pointer-events-none absolute z-10 block w-fit -translate-y-full rounded-sm bg-et-tone-brand-fill px-1.5 py-0.5 text-xs whitespace-nowrap text-et-tone-brand-on-fill"
+        data-set-badge
+        >Serverdaten · {{ block.name }}</span
+      >
+    }
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [FrameViewportDirective],
@@ -277,6 +294,14 @@ export class DesignComponentSiteComponent {
     this.layoutCount();
 
     return this.freePage() ? this.sectionDom.markedRectOf(this.marked()) : null;
+  });
+  protected dataBlocks = computed(() => {
+    this.layoutCount();
+    if (!this.freePage()) return [];
+
+    return this.sectionDom
+      .dataBlocksOf(this.marked())
+      .map((block) => ({ ...block, name: this.dataSets().find((set) => set.id === block.set)?.name ?? block.set }));
   });
 
   public constructor() {

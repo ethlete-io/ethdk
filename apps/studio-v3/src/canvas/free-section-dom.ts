@@ -25,6 +25,21 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
   const sectionElementsOf = () =>
     isRead() ? (outermostSectionsOf(host).filter((element) => freeSectionIdOf(element) !== null) as HTMLElement[]) : [];
   const shownSectionElementsOf = () => sectionElementsOf().filter(isShown);
+  const sectionElementOf = (id: string | null) =>
+    id ? shownSectionElementsOf().find((section) => freeSectionIdOf(section) === id) : undefined;
+  const localRectOf = (element: Element): LocalRect | null => {
+    const origin = host.getBoundingClientRect();
+    const scale = host.offsetWidth ? origin.width / host.offsetWidth : 0;
+    if (!scale) return null;
+    const rect = element.getBoundingClientRect();
+
+    return {
+      left: (rect.left - origin.left) / scale,
+      top: (rect.top - origin.top) / scale,
+      width: rect.width / scale,
+      height: rect.height / scale,
+    };
+  };
 
   return {
     sectionElementsOf,
@@ -52,20 +67,19 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
         .filter(isFixed)
         .map((element) => freeSectionIdOf(element) ?? ''),
     markedRectOf: (id: string | null): LocalRect | null => {
-      const element = id ? shownSectionElementsOf().find((section) => freeSectionIdOf(section) === id) : null;
-      if (!element) return null;
-      const origin = host.getBoundingClientRect();
-      const scale = host.offsetWidth ? origin.width / host.offsetWidth : 0;
-      if (!scale) return null;
-      const rect = element.getBoundingClientRect();
+      const element = sectionElementOf(id);
 
-      return {
-        left: (rect.left - origin.left) / scale,
-        top: (rect.top - origin.top) / scale,
-        width: rect.width / scale,
-        height: rect.height / scale,
-      };
+      return element ? localRectOf(element) : null;
     },
+    /** The `data-set` blocks of a section, each with its rect in the coordinates of `host`. */
+    dataBlocksOf: (id: string | null) =>
+      [...(sectionElementOf(id)?.querySelectorAll<HTMLElement>('[data-set]') ?? [])]
+        .filter(isShown)
+        .flatMap((block) => {
+          const rect = localRectOf(block);
+
+          return rect ? [{ set: block.dataset['set'] ?? '', rect }] : [];
+        }),
   };
 };
 
