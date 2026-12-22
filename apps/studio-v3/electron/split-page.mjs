@@ -67,7 +67,7 @@ const sectionsIn = (nodes, html) => {
               html.slice(nameStart, tagEnd) === element.name &&
               !isSdkHost(element),
           });
-        isClosed ||= element.name.startsWith('studio-');
+        isClosed ||= element.name === 'studio-repeat';
         super.visitElement(element);
         isClosed = outer;
       }

@@ -107,7 +107,7 @@ test('an image, its label and an icon that differ are inputs, a place in a repea
     ),
     css: '',
   });
-  assert.deepEqual(split.refused, [{ key: 'li.tile', reason: 'a place inside a studio element' }]);
+  assert.deepEqual(split.refused, [{ key: 'li.tile', reason: 'a place inside a studio-repeat' }]);
   assert.deepEqual(summaryOf(split), [['tile', 2, ['bild', 'alternativtext', 'text', 'symbol']]]);
   const [{ html }] = split.components;
   assert.match(
@@ -753,4 +753,83 @@ test('the files of a split tell what an agent joined', () => {
   assert.deepEqual(joined, [{ id: 'tile', of: ['components/tile', 'components/box'] }]);
   assert.ok(files['components/tile/tile.html'] && !files['components/box/box.html']);
   assert.ok(!('joined' in splitComponentFilesOf(TWO)));
+});
+
+const ofReason = ({ refused }) => refused.map(({ key, reason }) => `${key}: ${reason}`);
+const good = (inner) =>
+  `<article class="good"><studio-media kind="image" [asset]="one.bild" aspect="1:1"></studio-media><h3>{{ one.name }}</h3>${inner}</article>`;
+
+test('a card in a loop inside an SDK part is a component, its picture and texts are inputs', () => {
+  const split = splitComponentsOf({
+    html: pageOf(
+      `<h2>Goods</h2><studio-part ref="shelf">@for (one of goods(); track one.id) {${good('<p>{{ one.price }}</p>')}}</studio-part><p>End</p>`,
+    ),
+    css: '.good { color: red; }',
+  });
+  assert.deepEqual(ofReason(split), []);
+  assert.equal(split.components[0].inputs.length, 3);
+  assert.match(
+    split.components[0].html,
+    /^<studio-media kind="image" aspect="1:1" \[asset\]="\w+\(\)"><\/studio-media><h3>\{\{ \w+\(\) \}\}<\/h3>/u,
+  );
+  assert.match(
+    split.elements[0].html,
+    /<studio-part ref="shelf">@for \(one of goods\(\); track one\.id\) \{<article studio-component-good [^>]*\[\w+\]="one\.bild"[^>]*><\/article>\}<\/studio-part>/u,
+  );
+});
+
+test('slides written one by one in an SDK part are one component', () => {
+  const slide = (name) => `<div class="slide"><h3>${name}</h3><p>Shift ${name}</p></div>`;
+  const split = splitComponentsOf({
+    html: pageOf(`<h2>Week</h2><studio-part ref="week">${slide('Mon')}${slide('Tue')}</studio-part><p>End</p>`),
+    css: '',
+  });
+  assert.deepEqual(ofReason(split), []);
+  assert.deepEqual(summaryOf(split), [['slide', 2, ['titel', 'text']]]);
+});
+
+test('what an SDK part reads inside a place keeps that place as markup', () => {
+  const entry = (name) => `<div class="entry"><a href="#${name}">${name}</a><p>About ${name}</p></div>`;
+  const split = splitComponentsOf(
+    {
+      html: pageOf(`<h2>Menu</h2><studio-part ref="more">More${entry('a')}${entry('b')}</studio-part><p>End</p>`),
+      css: '',
+    },
+    { kindOf: () => ({ kind: 'menu' }) },
+  );
+  assert.deepEqual(split.components, []);
+  assert.deepEqual(ofReason(split), ['div.entry: the SDK part around it reads what is inside it']);
+});
+
+test('a @switch inside a component keeps its cases, what it asks is an input, and a later page takes the component', () => {
+  const order = (state) =>
+    `<li class="order"><b>{{ one.nr }}</b>@switch (${state}) {@case ('new') {<i>New</i>} @case ('done') {<i>Done</i>} @default {<i>Open</i>}}</li>`;
+  const html = pageOf(`<h2>Orders</h2><ul>@for (one of orders(); track one.nr) {${order('one.state')}}</ul><p>End</p>`);
+  const split = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(ofReason(split), []);
+  assert.match(
+    split.components[0].html,
+    /@switch \(state\(\)\) \{@case \('new'\) \{<i>New<\/i>\} @case \('done'\) \{<i>Done<\/i>\} @default \{<i>Open<\/i>\}\}$/u,
+  );
+  const later = splitComponentsOf({ html, css: '' }, { known: split.components, taken: ['list'] });
+  assert.deepEqual(later.reused, [{ id: 'order', uses: 1 }]);
+});
+
+test('two pictures bound to bare names are two values of one input', () => {
+  const tile = (name) =>
+    `<li class="tile"><studio-media kind="image" [asset]="${name}" aspect="1:1"></studio-media><b>A</b><i>x</i></li>`;
+  const [{ html }] = splitComponentsOf({ html: pageOf(tile('first') + tile('second')), css: '' }).elements;
+  assert.match(html, /="first".*="second"/u);
+});
+
+test('an expression that reads a #ref of the component stays in it, one that reads an outer name too is refused', () => {
+  const part = (test) =>
+    pageOf(
+      `<h2>Parts</h2><input #q />@for (one of parts(); track one.nr) {<div class="part"><p [class.off]="${test}">{{ one.nr }}</p><b #word>{{ one.name }}</b></div>}<p>End</p>`,
+    );
+  const own = splitComponentsOf({ html: part('!word.textContent'), css: '' });
+  assert.match(own.components[0].html, /\[class\.off\]="!word\.textContent"/u);
+  const mixed = splitComponentsOf({ html: part('word.textContent !== q.value'), css: '' });
+  assert.deepEqual(mixed.components, []);
+  assert.deepEqual(ofReason(mixed), ['div.part: an expression that reads inner and outer names']);
 });
