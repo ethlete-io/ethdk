@@ -163,7 +163,7 @@ const openStudio = async (t, dir, project) => {
   return page;
 };
 
-test('a repeat with a row image renders each row with its own picture', { timeout: 240_000 }, async (t) => {
+test('a loop with a row image renders each row with its own picture', { timeout: 240_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-row-images-'));
   const project = join(dir, 'project');
   await cp(source, project, { recursive: true });
@@ -267,10 +267,10 @@ test(
     await mkdir(join(folder, 'assets/images'), { recursive: true });
     const fixture = `<section class="bilder" data-section="bilder" data-section-name="Bilder">
     <h1>Bildauswahl</h1>
-    <studio-repeat set="bilder" by="titel" class="karten">
-      <article><studio-media kind="image" field="bild" purpose="Vorschau" aspect="2:3" label="Vorschau" class="poster"></studio-media>
-        <h2><studio-field name="titel"></studio-field></h2></article>
-    </studio-repeat>
+    <div class="karten">@for (one of bilder(); track one.titel) {
+      <article [attr.data-row]="one.titel"><studio-media kind="image" [asset]="one.bild" purpose="Vorschau" aspect="2:3" label="Vorschau" class="poster"></studio-media>
+        <h2>{{ one.titel }}</h2></article>
+    }</div>
     <studio-media kind="image" asset="direkt" purpose="Detail" aspect="3:2" label="Detail" class="direkt"></studio-media>
     <img class="gebunden" [src]="'assets/images/bound.png' | assetUrl" alt="Detail" />
     <div class="hintergrund" [style.background-image]="'url(' + ('assets/images/detail.png' | assetUrl) + ')'">Detail</div>
@@ -360,20 +360,20 @@ test(
         assert.deepEqual([second.id, second.state, second.pixel], ['moos', 'real', moss]);
       }
     });
-    await t.test('an image repeat exposes its dataset and places each article in the grid', async () => {
+    await t.test('an image loop exposes its dataset and places each article in the grid', async () => {
       for (const variant of variants) {
         const layout = await variant.locator('.karten').evaluate((grid) => {
           const rows = [...grid.querySelectorAll('[data-row]')];
           const cards = [...grid.querySelectorAll('article')].map((card) => card.getBoundingClientRect());
 
           return {
-            set: grid.getAttribute('data-set'),
+            sets: [...grid.querySelectorAll('article')].map((card) => card.getAttribute('data-set')),
             rowDisplays: rows.map((row) => getComputedStyle(row).display),
             acrossGrid: cards.every((card, index) => !index || card.left > cards[index - 1].left),
           };
         });
         assert.deepEqual(layout, {
-          set: 'bilder',
+          sets: ['bilder', 'bilder', 'bilder'],
           rowDisplays: ['block', 'block', 'block'],
           acrossGrid: true,
         });

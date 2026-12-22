@@ -178,3 +178,71 @@ test('title art keeps its whole picture with fit="contain", other fits are refus
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
   assert.match(prompt, /Transparent artwork .* is never cropped: write\s+it with `fit="contain"`/u);
 });
+
+const SHOP = {
+  name: 'Sortiment',
+  fields: { name: 'Name', foto: 'Foto', siegel: 'Siegel' },
+  images: ['foto', 'siegel'],
+  rows: [
+    { name: 'Eichenbrett', foto: 'foto-eichenbrett', siegel: 'siegel-eiche' },
+    { name: 'Nussschale', foto: 'foto-nussschale', siegel: 'siegel-nuss' },
+  ],
+};
+const BADGE =
+  '<studio-media kind="image" [asset]="bild()" [label]="titel()" purpose="Siegel" aspect="1:1"></studio-media>';
+const CARD =
+  '<studio-media kind="image" [asset]="bild()" purpose="Foto" aspect="4:3" label="Foto"></studio-media><h3 title="{{ titel() }}">{{ titel() }}</h3><div studio-component-siegel [bild]="siegel()" [titel]="titel()"></div>';
+
+const shopProduct = (name, html, data = SHOP) => {
+  const folder = join(root, name);
+  writeSplitSections(folder, [{ id: 'sortiment', name: 'Sortiment', html, css: '' }]);
+  for (const [id, markup] of [
+    ['karte', CARD],
+    ['siegel', BADGE],
+  ]) {
+    mkdirSync(join(folder, 'components', id), { recursive: true });
+    writeFileSync(join(folder, 'components', id, `${id}.html`), markup);
+  }
+  mkdirSync(join(folder, 'data'), { recursive: true });
+  writeFileSync(join(folder, 'data', 'sortiment.json'), json(data));
+
+  return folder;
+};
+
+const PLACE = '<li studio-component-karte [bild]="one.foto" [titel]="one.name" [siegel]="one.siegel"></li>';
+
+for (const [kind, html] of [
+  ['a @for row', `<ul>@for (one of sortiment(); track one.name) {${PLACE}}</ul>`],
+  [
+    'a carousel row',
+    `<div><et-carousel><ng-template [etCarouselSlide]="sortiment()" let-one>${PLACE}</ng-template></et-carousel></div>`,
+  ],
+]) {
+  test(`a row value handed into a component, also through two, counts like a read in ${kind}`, async () => {
+    const folder = shopProduct(`handed-${kind.split(' ')[1]}`, html);
+    const state = await startStateOf(folder);
+
+    assert.deepEqual(state.errors, []);
+    assert.deepEqual(state.images.map((image) => image.id).sort(), [
+      'foto-eichenbrett',
+      'foto-nussschale',
+      'siegel-eiche',
+      'siegel-nuss',
+    ]);
+    assert.deepEqual(
+      state.dataSets[0].uses.map((use) => use.sectionId),
+      ['sortiment'],
+    );
+
+    const lacking = await startStateOf(
+      shopProduct(`lacking-${kind.split(' ')[1]}`, html, {
+        ...SHOP,
+        fields: { foto: 'Foto', siegel: 'Siegel' },
+        images: ['foto'],
+        rows: [],
+      }),
+    );
+    assert.match(lacking.errors.join('\n'), /liest das Feld "name"/u);
+    assert.match(lacking.errors.join('\n'), /zeigt das Feld "siegel" als Bild/u);
+  });
+}

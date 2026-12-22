@@ -1,12 +1,14 @@
 import {
   ASTWithSource,
   Call,
+  CombinedRecursiveAstVisitor,
   ImplicitReceiver,
   LiteralArray,
   LiteralMap,
   LiteralPrimitive,
   parseTemplate,
   PropertyRead,
+  SafePropertyRead,
   TmplAstBoundText,
   TmplAstElement,
   TmplAstForLoopBlock,
@@ -122,12 +124,54 @@ const filled = (html, nodes, scope, from, to) => {
   return out + html.slice(at, to);
 };
 
+const expressionOf = (text) => {
+  const [element] = nodesOf(`<i [x]="${text.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></i>`) ?? [];
+
+  return element?.inputs?.[0]?.value;
+};
+
 /** What an expression written in a class or an attribute is, where it reads nothing: `{ value }`, or null. */
 const literalOf = (text) => {
-  const [element] = nodesOf(`<i [x]="${text.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></i>`) ?? [];
-  const input = element?.inputs?.[0];
+  const expression = expressionOf(text);
 
-  return input ? valueOf(input.value, new Map()) : null;
+  return expression ? valueOf(expression, new Map()) : null;
+};
+
+/** The name a plain property read such as `one.name` starts from, or null for any other expression. */
+const rootOf = (text) => {
+  let ast = expressionOf(text)?.ast;
+  while (ast instanceof PropertyRead || ast instanceof SafePropertyRead) {
+    if (ast.receiver instanceof ImplicitReceiver) return ast.name;
+    ast = ast.receiver;
+  }
+
+  return null;
+};
+
+/** `html` with each call of an input in `reads` replaced by the property read its place hands to it. */
+const withReads = (html, nodes, reads) => {
+  if (!reads.size) return html;
+  const found = [];
+  const loopItems = [];
+  const visitor = new (class extends CombinedRecursiveAstVisitor {
+    visitForLoopBlock(block) {
+      loopItems.push(block.item.name);
+      super.visitForLoopBlock(block);
+      loopItems.pop();
+    }
+    visitCall(call, context) {
+      const { receiver, args } = call;
+      const own = !args.length && receiver instanceof PropertyRead && receiver.receiver instanceof ImplicitReceiver;
+      const read = own && reads.get(receiver.name.toLowerCase());
+      if (read && !loopItems.includes(read.root)) found.push({ ...call.sourceSpan, text: read.text });
+      super.visitCall(call, context);
+    }
+  })();
+  for (const node of nodes) visitor.visit(node);
+
+  return found
+    .sort((a, b) => b.start - a.start)
+    .reduce((out, { start, end, text }) => out.slice(0, start) + text + out.slice(end), html);
 };
 
 /** The inputs of a component's class with the literal each has by itself, as `[name, { value }]`. */
@@ -146,20 +190,27 @@ const defaultsOf = (source) => {
 
 /**
  * The markup of a Baustein with the inputs its place gives (`[name, value]` of the tag's attributes) written in: texts,
- * attributes, `@if` and `@for` over them. With `source`, the class of the Baustein, an input the place does not give is
- * its default. What reads anything else stays as written.
+ * attributes, `@if` and `@for` over them, and a property read such as `[image]="one.photo"` in place of each call of
+ * that input. With `source`, the class of the Baustein, an input the place does not give is its default. What reads
+ * anything else stays as written.
  */
 export function filledTemplateOf(html, attributes, source = '') {
   const nodes = nodesOf(html);
   if (!nodes) return html;
   const scope = new Map(defaultsOf(source).map(([name, found]) => [`${name.toLowerCase()}()`, found]));
+  const reads = new Map();
   for (const [name, value] of attributes) {
     const [, bound] = /^\[([\w-]+)\]$/u.exec(name) ?? [];
-    const key = `${(bound ?? name).toLowerCase()}()`;
+    const input = (bound ?? name).toLowerCase();
     const found = bound ? literalOf(value) : { value };
-    if (found) scope.set(key, found);
-    else scope.delete(key);
+    if (found) scope.set(`${input}()`, found);
+    else {
+      scope.delete(`${input}()`);
+      const root = rootOf(value);
+      if (root) reads.set(input, { root, text: value });
+    }
   }
+  const read = withReads(html, nodes, reads);
 
-  return filled(html, nodes, scope, 0, html.length);
+  return filled(read, read === html ? nodes : nodesOf(read), scope, 0, read.length);
 }
