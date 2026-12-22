@@ -165,7 +165,7 @@ const canvasOf = (
 
       return {
         rounds:
-          section && !page.free
+          section && (!page.free || page.split)
             ? [
                 ...sectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
                   ...round,
@@ -188,7 +188,9 @@ const canvasOf = (
                     drawing: alternative.drawing,
                     ...site,
                     logo: chat.logoSvgs['adopted'] ?? null,
-                    page: { sections: [shown], replies: [] },
+                    page: page.split
+                      ? { ...page, component: alternative.component, crop: shown.id }
+                      : { sections: [shown], replies: [] },
                   })),
                 }))
             : page.free

@@ -130,6 +130,7 @@ const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [s
                 [page]="frame.page ?? null"
                 [marked]="frame.marked"
                 [alone]="frame.page?.alone ?? null"
+                [crop]="frame.page?.crop ?? null"
                 [parts]="frame.parts ?? content().parts"
                 [dataSets]="content().dataSets"
                 [imageUrls]="content().designImageUrls"

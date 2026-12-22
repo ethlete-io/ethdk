@@ -41,6 +41,7 @@ import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { freeSectionDomOf, holdFreePageNavigation, partIdAtIn, renderedSectionAt } from './free-section-dom';
+import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
 import { STUDIO_PARTS } from './studio-design';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
@@ -93,12 +94,19 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
       }}</pre>
     }
     <div
-      #host
-      [attr.data-design-host]="frameId()"
-      [attr.data-free-root]="freePage() ? '' : null"
-      [style]="hostStyle()"
-    ></div>
-    @if (aloneMissing()) {
+      [class.contents]="!crop()"
+      [class.overflow-clip]="crop()"
+      [style.height.px]="crop() ? (cropBox()?.height ?? 0) : null"
+    >
+      <div
+        #host
+        [attr.data-design-host]="frameId()"
+        [attr.data-free-root]="freePage() ? '' : null"
+        [style]="hostStyle()"
+        [style.transform]="cropShift()"
+      ></div>
+    </div>
+    @if (aloneMissing() || cropMissing()) {
       <p [attr.data-alone-missing]="frameId()" class="m-0 p-4 text-sm text-et-surface-text-muted">
         Die Seite zeigt diesen Baustein auf diesem Gerät gerade nicht.
       </p>
@@ -142,6 +150,8 @@ export class DesignComponentSiteComponent {
   public marked = input<string | null>(null);
   /** The attribute of the Baustein to show alone, out of the page it is placed on. */
   public alone = input<string | null>(null);
+  /** The id of the section to crop the page to: the page stays laid out as a whole, only that section's box shows. */
+  public crop = input<string | null>(null);
   public parts = input<readonly PartRecord[]>([]);
   public dataSets = input<readonly ProductDataSet[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
@@ -167,12 +177,19 @@ export class DesignComponentSiteComponent {
   protected ready = signal(false);
   protected freePage = signal(false);
   protected aloneMissing = signal(false);
+  private cropped = signal<SectionCrop | null>(null);
+  protected cropMissing = computed(() => !!this.crop() && this.ready() && !this.error() && !this.cropped());
+  protected cropBox = computed(() => (this.crop() && !this.error() ? this.cropped() : null));
+  protected cropShift = computed(() => (this.crop() ? `translateY(${-(this.cropBox()?.top ?? 0)}px)` : null));
+  private stopCropWatch: (() => void) | null = null;
   private layoutCount = signal(0);
   public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
   protected sectionError = computed(() => {
     this.layoutCount();
 
-    return this.ready() && !this.error() && !this.alone() ? (this.sectionDom.read()?.error ?? null) : null;
+    return this.ready() && !this.error() && !this.alone() && !this.crop()
+      ? (this.sectionDom.read()?.error ?? null)
+      : null;
   });
   protected markedRect = computed(() => {
     this.layoutCount();
@@ -194,7 +211,11 @@ export class DesignComponentSiteComponent {
     effect(() => {
       mutations();
       this.alone();
-      untracked(() => this.showAlone());
+      this.crop();
+      untracked(() => {
+        this.showAlone();
+        this.showCrop();
+      });
     });
     this.mounts$
       .pipe(
@@ -236,6 +257,7 @@ export class DesignComponentSiteComponent {
     this.destroyRef.onDestroy(() => {
       stopObserving();
       for (const stop of unlisten) stop();
+      this.stopCropWatch?.();
       this.frames.settle(this.frameId(), true);
       unregister();
       this.unmount();
@@ -270,12 +292,27 @@ export class DesignComponentSiteComponent {
     this.aloneMissing.set(!showBausteinAlone(this.host().nativeElement, { attribute: alone, renderer: this.renderer }));
   }
 
+  private showCrop() {
+    const section = this.crop();
+    const host = this.host().nativeElement;
+    this.stopCropWatch?.();
+    this.stopCropWatch = null;
+    if (!section || !this.ref) return;
+    const target = croppedSectionOf(host, { section, renderer: this.renderer });
+    const measure = () => this.cropped.set(target && cropOf(host, target));
+    measure();
+    this.stopCropWatch = observeBorderBoxes(target ? [host, target] : [host], measure);
+  }
+
   private bausteinFolders() {
     return this.type ? bausteinFoldersIn(this.file(), this.type) : [];
   }
 
   private unmount() {
     this.aloneMissing.set(false);
+    this.stopCropWatch?.();
+    this.stopCropWatch = null;
+    this.cropped.set(null);
     if (!this.ref) return;
     const ref = this.ref;
     this.ref = null;
@@ -361,5 +398,6 @@ export class DesignComponentSiteComponent {
     ref.changeDetectorRef.detectChanges();
     this.appRef.attachView(ref.hostView);
     this.showAlone();
+    this.showCrop();
   }
 }

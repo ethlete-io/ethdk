@@ -560,7 +560,7 @@ export class CanvasComponent {
         frame,
         left: this.tx() + frame.x * this.scale(),
         top: this.ty() + frame.y * this.scale() - CHIP_H * this.labelScale(),
-        width: (frame.w * this.scale()) / this.labelScale(),
+        width: ((frame.labelW ?? frame.w) * this.scale()) / this.labelScale(),
       })),
   );
   protected pinsOnScreen = computed(() =>

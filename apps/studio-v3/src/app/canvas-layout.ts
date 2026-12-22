@@ -69,6 +69,8 @@ export type CanvasFrame = {
   y: number;
   w: number;
   h: number;
+  /** The width the frame's label may take, when it is more than the frame's own. */
+  labelW?: number;
   minH: number;
   contentH: number;
   fit: boolean;
@@ -329,13 +331,14 @@ const pairOf = ({
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? FRAME_MIN_H));
+  const only = option.page?.crop && option.page.sections.find(({ id }) => id === option.page?.crop)?.only;
   const shown = [
-    { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, w: PAGE_DESKTOP_W },
+    { suffix: 'desktop' as const, label: 'Desktop', w: PAGE_DESKTOP_W },
     { suffix: 'phone' as const, label: 'Mobil', w: PAGE_PHONE_W },
-  ].filter(({ suffix }) => !devicePages || devicePages[suffix]);
+  ].filter(({ suffix }) => (devicePages ? devicePages[suffix] : !only || only === suffix));
   let x = left;
 
-  return shown.map(({ suffix, label, w }) => {
+  return shown.map(({ suffix, label, w }, index) => {
     const id = `${idBase}:${suffix}`;
     const contentH = contentOf(suffix);
     const page = devicePages?.[suffix];
@@ -358,12 +361,13 @@ const pairOf = ({
       contentH,
       fit,
       optionId: round === null ? suffix : option.id,
-      label,
+      label: round === null || index > 0 ? label : option.name,
       selectLabel: round === null ? label : option.name,
-      recommended: frame.recommended && suffix === 'desktop',
+      recommended: frame.recommended && index === 0,
       device: suffix,
       marked,
       w,
+      ...(round !== null && shown.length === 1 ? { labelW: PAGE_DESKTOP_W } : {}),
     };
   });
 };
@@ -545,7 +549,7 @@ export const labelBoxesOf = (layout: CanvasLayout): LabelBox[] => {
       kind: 'chip' as const,
       x: frame.x,
       y: frame.y - CHIP_H * unit,
-      w: frame.w,
+      w: frame.labelW ?? frame.w,
       h: CHIP_H * unit,
     })),
   ];

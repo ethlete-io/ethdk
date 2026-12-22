@@ -6,6 +6,8 @@ import {
   FRAME_MIN_H,
   labelBoxesOf,
   newRoundPanOf,
+  PAGE_DESKTOP_W,
+  PAGE_PHONE_W,
   pageLayoutOf,
   pinsOnCanvasOf,
   roundsLayoutOf,
@@ -331,4 +333,45 @@ test('a collapsed round with one option names it, never "1 Seiten"', () => {
     collapsedRoundLabelOf({ number: 2, plural: 'Seiten', options: [{ name: 'a' }, { name: 'b' }] }),
     'Runde 2 · 2 Seiten',
   );
+});
+
+test('the first frame of an alternative names and recommends it, also when its section exists only on the phone', () => {
+  const alternative = (only) => {
+    const sections = [{ id: 'leiste', name: 'Leiste', ...(only ? { only } : {}) }];
+
+    return { ...directionOf('a'), name: 'A', recommended: true, page: { ...page, sections, crop: 'leiste' } };
+  };
+  const framesOf = (only) =>
+    pageLayoutOf({
+      option: { ...directionOf('page'), page },
+      rounds: [{ number: 1, title: 'Leiste', plural: 'Alternativen', replies: [], options: [alternative(only)] }],
+    })
+      .frames.filter(({ round }) => round === 1)
+      .map((frame) => [frame.device, frame.label, frame.recommended]);
+
+  assert.deepEqual(framesOf('phone'), [['phone', 'A', true]]);
+  assert.deepEqual(framesOf('desktop'), [['desktop', 'A', true]]);
+  assert.deepEqual(framesOf(), [
+    ['desktop', 'A', true],
+    ['phone', 'Mobil', false],
+  ]);
+});
+
+test('the label of a phone frame alone in its row has the room of a desktop frame, beside another frame only its own', () => {
+  const labelsOf = (only) => {
+    const sections = [{ id: 'leiste', name: 'Leiste', ...(only ? { only } : {}) }];
+    const alternative = { ...directionOf('a'), page: { ...page, sections, crop: 'leiste' } };
+    const layout = pageLayoutOf({
+      option: { ...directionOf('page'), page },
+      rounds: [{ number: 1, title: 'Leiste', plural: 'Alternativen', replies: [], options: [alternative] }],
+    });
+    const round = layout.frames.filter((frame) => frame.round === 1).map(({ id }) => id);
+
+    return labelBoxesOf(layout)
+      .filter(({ id }) => round.includes(id))
+      .map(({ w }) => w);
+  };
+
+  assert.deepEqual(labelsOf('phone'), [PAGE_DESKTOP_W]);
+  assert.deepEqual(labelsOf(), [PAGE_DESKTOP_W, PAGE_PHONE_W]);
 });

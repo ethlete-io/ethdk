@@ -196,6 +196,8 @@ export type StartPage = {
   split?: boolean;
   /** Set on the page of a frame that shows one component of a split page alone: the attribute that places it. */
   alone?: string;
+  /** Set on the page of a section alternative of a split page: the id of the section its frame is cropped to. */
+  crop?: string;
   /** On a composed page: the html that shows each element alone per device, by element id; null on a device it is not shown on. */
   elementAlone?: Record<string, Record<'desktop' | 'phone', string | null>>;
   /** The components of a composed or split page's product: how often each is used, on which pages and in which elements. */
@@ -267,7 +269,10 @@ export type SectionAlternative = {
   name: string;
   why: string;
   recommended: boolean;
+  /** Of a split page only `name`, and `id` of a new section: `component` then shows it. */
   section: FreeSectionBody;
+  /** Set on an alternative of a split page: the page drawn with the alternative in the section's place. */
+  component?: StartPage['component'];
   /** Set while Studio's check of the round has an open finding: shown marked "in Arbeit", every action refused. */
   inWork?: boolean;
   /** Set while the alternative is still being drawn: its frame shows this state text in place of the page. */

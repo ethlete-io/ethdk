@@ -1,0 +1,274 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
+
+const shotDir = process.env['STUDIO_SHOT_DIR'];
+
+const baustein = (dir, id, { html, css, source, ...meta }) => ({
+  [`${dir}/${id}/${id}.json`]: JSON.stringify(meta),
+  [`${dir}/${id}/${id}.html`]: html,
+  [`${dir}/${id}/${id}.css`]: css,
+  ...(source ? { [`${dir}/${id}/${id}.component.ts`]: source } : {}),
+});
+const element = (id, meta) => baustein('elements', id, { page: 'start', ...meta });
+
+const SHOP = {
+  'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-name="Kopf" [laden]="laden"></header>
+<main class="spalten"><aside studio-element-filter data-section="filter" data-name="Filter" [sorten]="sorten"></aside>
+<section studio-element-regal data-section="regal" data-name="Regal" [titel]="titel" [sorten]="sorten" (gewaehlt)="merke($event)"></section></main>
+<footer studio-element-fuss data-section="fuss" data-name="Fuss"></footer>`,
+  'pages/start/page.css':
+    'body { font-family: Georgia, serif; background: rgb(250, 244, 232); color: rgb(38, 30, 24); padding-top: 72px; } .spalten { display: grid; grid-template-columns: 300px 1fr; } @media (max-width: 600px) { .spalten { grid-template-columns: 1fr; } }',
+  'pages/start/page.component.ts':
+    "export class Seite { protected readonly laden = 'Rösterei Nord'; protected readonly titel = 'Frisch geröstet'; protected readonly sorten = [{ name: 'Huila', preis: 14 }, { name: 'Nyeri', preis: 17 }]; protected merke(name: string) { console.info(name); } }",
+  ...element('kopf', {
+    name: 'Kopf',
+    tag: 'header',
+    html: '<strong>{{ laden() }}</strong><nav>Kaffee Zubehör</nav>',
+    css: ':host { position: fixed; inset: 0 0 auto; z-index: 5; height: 72px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: rgb(38, 30, 24); color: rgb(250, 240, 225); font-size: 20px; }',
+    source: 'export class Kopf { public laden = input.required<string>(); }',
+  }),
+  ...element('filter', {
+    name: 'Filter',
+    tag: 'aside',
+    html: '<h2>Sorten</h2>@for (sorte of sorten(); track sorte.name) {<p>{{ sorte.name }}</p>}',
+    css: ':host { display: block; padding: 40px 24px; background: rgb(226, 206, 170); } h2 { margin: 0 0 16px; font-size: 24px; } p { margin: 0 0 12px; font-size: 18px; }',
+    source: 'export class Filter { public sorten = input.required<{ name: string; preis: number }[]>(); }',
+  }),
+  ...element('regal', {
+    name: 'Regal',
+    tag: 'section',
+    html: `<h2>{{ titel() }}</h2>
+<ul>@for (sorte of sorten(); track sorte.name) {<li studio-component-sorte [name]="sorte.name" [preis]="sorte.preis" (click)="gewaehlt.emit(sorte.name)"></li>}</ul>`,
+    css: ':host { display: block; padding: 40px 32px; } h2 { font-size: 40px; margin: 0 0 24px; } ul { list-style: none; margin: 0; padding: 0; } li { border-top: 3px solid rgb(214, 140, 60); }',
+    source:
+      'export class Regal { public titel = input.required<string>(); public sorten = input.required<{ name: string; preis: number }[]>(); public gewaehlt = output<string>(); }',
+  }),
+  ...element('fuss', {
+    name: 'Fuss',
+    tag: 'footer',
+    html: '<p>Versand ab 39 Euro frei</p>',
+    css: ':host { display: block; padding: 32px; background: rgb(60, 48, 38); color: rgb(250, 240, 225); } p { margin: 0; font-size: 18px; }',
+  }),
+  ...baustein('components', 'sorte', {
+    name: 'Sorte',
+    tag: 'li',
+    html: '<b>{{ name() }}</b><span>{{ preis() }} Euro</span>',
+    css: ':host { display: flex; justify-content: space-between; padding: 20px 0; font-size: 22px; }',
+    source: 'export class Sorte { public name = input.required<string>(); public preis = input.required<number>(); }',
+  }),
+};
+
+const CLUB = {
+  'pages/start/page.html': `<section studio-element-spieltag data-section="spieltag" data-name="Spieltag" [spiele]="spiele"></section>
+<section studio-element-verein data-section="verein" data-name="Verein"></section>
+<nav studio-element-leiste data-section="leiste" data-name="Leiste" data-only="phone" [aktiv]="1"></nav>`,
+  'pages/start/page.css':
+    'body { font-family: Arial, sans-serif; background: rgb(255, 255, 255); color: rgb(20, 40, 90); }',
+  'pages/start/page.component.ts':
+    "export class Seite { protected readonly spiele = [{ gast: 'Nord', heim: true }, { gast: 'Süd', heim: false }]; }",
+  ...element('spieltag', {
+    name: 'Spieltag',
+    tag: 'section',
+    html: '<h1>Spieltag</h1>@for (spiel of spiele(); track spiel.gast) {<article studio-component-spiel [gast]="spiel.gast" [heim]="spiel.heim"></article>}',
+    css: ':host { display: block; padding: 32px; } h1 { font-size: 48px; margin: 0 0 24px; }',
+    source: 'export class Spieltag { public spiele = input.required<{ gast: string; heim: boolean }[]>(); }',
+  }),
+  ...element('verein', {
+    name: 'Verein',
+    tag: 'section',
+    html: '<h2>Kommt vorbei</h2><p>Training am Dienstag um 18 Uhr</p>',
+    css: ':host { display: block; padding: 32px; background: rgb(240, 243, 250); min-height: 700px; } h2 { margin: 0 0 12px; font-size: 32px; } p { margin: 0; font-size: 18px; }',
+  }),
+  ...element('leiste', {
+    name: 'Leiste',
+    tag: 'nav',
+    html: '@for (ziel of ziele; track ziel; let i = $index) {<a [class.aktiv]="i === aktiv()">{{ ziel }}</a>}',
+    css: ':host { display: none; } .aktiv { color: rgb(255, 210, 60); } @media (max-width: 600px) { :host { display: flex; justify-content: space-around; position: fixed; inset: auto 0 0; padding: 18px 0; background: rgb(20, 40, 90); color: white; font-size: 18px; } }',
+    source:
+      "export class Leiste { public aktiv = input.required<number>(); protected readonly ziele = ['Start', 'Spiele', 'Team']; }",
+  }),
+  ...baustein('components', 'spiel', {
+    name: 'Spiel',
+    tag: 'article',
+    html: '<b>Gegen {{ gast() }}</b>@if (heim()) {<span>Heimspiel</span>}',
+    css: ':host { display: flex; gap: 16px; align-items: center; padding: 20px; margin-bottom: 12px; border-left: 6px solid rgb(200, 30, 40); background: rgb(240, 243, 250); font-size: 22px; } span { color: rgb(200, 30, 40); }',
+    source: 'export class Spiel { public gast = input.required<string>(); public heim = input.required<boolean>(); }',
+  }),
+};
+
+const BOTH = ['desktop', 'phone'];
+const squeezed = (text) => text.replace(/\s+/gu, ' ').trim();
+
+const openProduct = async (t, files) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-section-round-'));
+  const { project } = await canvasProductOf(dir);
+  const product = join(project, '.ethlete', 'design', 'produkt-a');
+  const sections = Object.keys(files).flatMap((path) => path.match(/^elements\/([^/]+)\/[^/]+\.html$/u)?.[1] ?? []);
+  await writeSplitPage(product, { ...files, 'pages/start/changes.json': JSON.stringify({ asked: sections }) });
+  await Promise.all(
+    ['elements/liste', 'components/karte'].map((unused) => rm(join(product, unused), { recursive: true })),
+  );
+  const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await page.locator('et-select').first().click({ timeout: 90_000 });
+  await page
+    .locator('et-select-option')
+    .filter({ hasText: /Produkt A/u })
+    .first()
+    .click();
+  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+  const start = tree.locator('[role="treeitem"]').first();
+  await waitFor(async () => (await start.getAttribute('aria-expanded')) !== null, 'the page row can open');
+  if ((await start.getAttribute('aria-expanded')) === 'false') await start.locator('et-tree-marker').click();
+  const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+  const pick = (row) =>
+    tree
+      .locator('.et-tree-node-label')
+      .filter({ has: page.locator(`[title="${row}"]`) })
+      .first()
+      .click({ timeout: 60_000 });
+  const framesOf = () =>
+    canvas()
+      .locator('[data-frame-box]')
+      .evaluateAll((frames) =>
+        frames.map((frame) => ({
+          id: frame.dataset.frameBox,
+          text: frame.innerText,
+          ready: !!frame.querySelector('[data-ready]'),
+          box: frame.getBoundingClientRect().toJSON(),
+        })),
+      );
+  const shot = async (name) => {
+    if (shotDir) await page.screenshot({ path: join(shotDir, `${name}.png`) });
+  };
+
+  return { page, product, canvas, pick, framesOf, shot };
+};
+
+/** Writes files the way an agent does: the whole round at once, the alternative's json last. */
+const writeRound = async (product, dir, alternatives) => {
+  const folder = join(product, 'pages', 'start', dir);
+  await mkdir(folder, { recursive: true });
+  for (const [id, { files, ...json }] of Object.entries(alternatives)) {
+    for (const [ending, text] of Object.entries(files)) await writeFile(join(folder, `${id}.${ending}`), text);
+    await writeFile(join(folder, `${id}.json`), JSON.stringify({ name: id.toUpperCase(), why: 'Weil.', ...json }));
+  }
+
+  return folder;
+};
+
+const copyOf = (files, id) => ({
+  files: Object.fromEntries(
+    ['html', 'css', 'component.ts'].flatMap((ending) => {
+      const text = files[`elements/${id}/${id}.${ending}`];
+
+      return text ? [[ending, text]] : [];
+    }),
+  ),
+});
+
+const CHECKED = [
+  ['shop', SHOP, { regal: BOTH, filter: BOTH, kopf: BOTH }],
+  ['club', CLUB, { spieltag: BOTH, leiste: ['phone'] }],
+];
+
+/** Per device the box of the real section on the page, and per frame of the round what it shows. */
+const seenIn = (canvas, id) =>
+  canvas.locator('body').evaluate((body, section) => {
+    const boxOf = (element) => element.getBoundingClientRect().toJSON();
+    const shownIn = (frame) =>
+      [...frame.querySelectorAll('[data-section]')]
+        .filter((element) => element.getClientRects().length && getComputedStyle(element).visibility === 'visible')
+        .map((element) => element.dataset.section);
+    const pages = [...body.querySelectorAll('[data-frame-box^="page:"]')].map((frame) => {
+      const real = frame.querySelector(`[studio-element-${section}]`);
+
+      return [frame.dataset.frameBox.slice('page:'.length), { bottom: boxOf(frame).bottom, real: boxOf(real) }];
+    });
+    const frames = [...body.querySelectorAll('[data-frame-box^="section:"]')].map((frame) => [
+      frame.dataset.frameBox,
+      { box: boxOf(frame), shown: shownIn(frame), text: frame.innerText },
+    ]);
+
+    return { pages: Object.fromEntries(pages), frames: Object.fromEntries(frames) };
+  }, id);
+
+const roundIds = (id, alternatives, devices) =>
+  alternatives.flatMap((alternative) => devices.map((device) => `section:${id}:r1:${alternative}:${device}`));
+
+const roundShown = ({ framesOf }, { id, alternatives, devices }) => {
+  const ids = roundIds(id, alternatives, devices);
+
+  return waitFor(
+    async () => {
+      const frames = (await framesOf()).filter((frame) => frame.id.startsWith(`section:${id}:`));
+
+      return ids.every((wanted) => frames.some((frame) => frame.id === wanted && frame.ready && frame.box.height > 0));
+    },
+    `the round of ${id} paints on ${devices.join(' and ')}`,
+  );
+};
+
+const near = (actual, expected, what) =>
+  assert.ok(Math.abs(actual - expected) <= 1, `${what}: ${actual} instead of ${expected}`);
+
+for (const [name, files, sections] of CHECKED) {
+  test(
+    `the alternatives of a split page's section stand below the page, cropped to the section (${name})`,
+    { timeout: 300_000 },
+    async (t) => {
+      const app = await openProduct(t, files);
+      for (const [id, devices] of Object.entries(sections)) {
+        const copy = copyOf(files, id);
+        await writeRound(app.product, `${id}-round-1`, {
+          a: { ...copy, recommended: true },
+          b: { files: { ...copy.files, html: `<h3>Andere Fassung</h3>${copy.files.html}` } },
+          c: { files: { ...copy.files, html: '<p>{{ fehlt }}</p>' } },
+        });
+        await app.pick(id[0].toUpperCase() + id.slice(1));
+        await roundShown(app, { id, alternatives: ['a', 'b', 'c'], devices });
+        const seen = await waitFor(async () => {
+          const read = await seenIn(app.canvas(), id);
+          const settled = devices.every(
+            (device) =>
+              Math.abs(read.frames[`section:${id}:r1:a:${device}`].box.height - read.pages[device].real.height) <= 1,
+          );
+
+          return settled ? read : null;
+        }, `the copy of ${id} is as tall as the section on the page`);
+        await app.shot(`${name}-${id}`);
+
+        assert.deepEqual(Object.keys(seen.frames).sort(), roundIds(id, ['a', 'b', 'c'], devices).sort());
+        const lowestPage = Math.max(...Object.values(seen.pages).map(({ bottom }) => bottom));
+        for (const [frameId, { box }] of Object.entries(seen.frames)) {
+          assert.ok(box.top >= lowestPage, `${frameId} stands below the page`);
+        }
+        for (const device of devices) {
+          const [a, b, c] = ['a', 'b', 'c'].map((option) => seen.frames[`section:${id}:r1:${option}:${device}`]);
+          near(a.box.height, seen.pages[device].real.height, `height of ${id} on ${device}`);
+          assert.deepEqual(a.shown, [id], `only ${id} shows on ${device}`);
+          assert.deepEqual(b.shown, [id]);
+          assert.match(b.text, /Andere Fassung/u);
+          assert.doesNotMatch(a.text, /Andere Fassung/u);
+          assert.match(squeezed(c.text), /c\.html: "fehlt" gibt es weder in der Klasse noch in der Vorlage/u);
+        }
+        const chipOf = (option) =>
+          app.page.locator(`[data-chip="section:${id}:r1:${option}:${devices[0]}"]`).evaluate((chip) => {
+            const { bottom } = chip.getBoundingClientRect();
+            const seen = [...chip.children].filter((label) => label.getBoundingClientRect().bottom <= bottom + 1);
+
+            return seen.map((label) => label.textContent.trim()).join(' ');
+          });
+        assert.match(await chipOf('a'), /^A .*Empfehlung$/u);
+        assert.match(await chipOf('b'), /^B\b(?!.*Empfehlung)/u);
+        assert.match(await chipOf('c'), /^C\b(?!.*Empfehlung)/u);
+      }
+    },
+  );
+}
