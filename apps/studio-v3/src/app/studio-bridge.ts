@@ -371,6 +371,7 @@ export type StudioComment = CommentDraft & {
   createdAt: string | null;
   sentAt: string | null;
   afterRound: number | null;
+  afterPageRound?: number;
 };
 
 export type AdoptRequest = {
