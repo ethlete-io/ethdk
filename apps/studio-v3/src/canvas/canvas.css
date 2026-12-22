@@ -186,17 +186,56 @@ div:where([data-free-body]) {
   }
 }
 
-/* A page's picture fills its box at the asked ratio; any utility or css of the page wins. */
+/* What Studio gives its own tags is a default: any utility or css of the page wins. */
 @layer design-pictures {
+  studio-icon {
+    display: inline-block;
+    flex-shrink: 0;
+    width: var(--studio-icon-size, 1.2em);
+    height: var(--studio-icon-size, 1.2em);
+    background-color: currentColor;
+  }
+
+  /* `fit-content` instead of `auto` keeps a flex or grid parent from stretching the logo. */
+  studio-logo {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    width: fit-content;
+    height: fit-content;
+  }
+
+  /* `width: 100%` would let a crowded row squeeze the logo to 0. */
+  studio-logo > img {
+    display: block;
+    width: -webkit-fill-available;
+    min-width: 0;
+    height: 100%;
+    max-height: inherit;
+    object-fit: contain;
+    object-position: left;
+  }
+
+  studio-logo:has(> span) {
+    height: 40px;
+    font-family: var(--studio-logo-font, inherit);
+    font-size: var(--text-xl, 2rem);
+    line-height: var(--text-xl--line-height, 1.4);
+    font-weight: var(--studio-logo-weight, 700);
+    color: var(--et-tone-text);
+  }
+
   [data-design-host] img[data-image-state] {
     display: block;
     width: 100%;
+    aspect-ratio: var(--studio-media-ratio);
+    object-fit: var(--studio-media-fit);
   }
 
   [data-design-host] studio-media[data-media] {
     display: block;
     width: 100%;
-    aspect-ratio: 16 / 9;
+    aspect-ratio: var(--studio-media-ratio, 16 / 9);
     background-size: cover;
   }
 }

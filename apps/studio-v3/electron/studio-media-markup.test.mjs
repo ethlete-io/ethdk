@@ -15,7 +15,7 @@ test('a video becomes a placeholder on its own tag, with class, data-only and th
 
   assert.equal(media, true);
   assert.match(html, /<studio-media class="clip" data-only="phone" data-media="video" /u);
-  assert.match(html, / aria-label="Probe" title="Probe" style="aspect-ratio: 21 \/ 9" /u);
+  assert.match(html, / aria-label="Probe" title="Probe" style="--studio-media-ratio: 21 \/ 9" /u);
   assert.match(html, /"" \| studioMedia: \{ label: "Probe", aspect: "21:9" \}/u);
   assert.match(html, /\[style\.background-image\]="[^"]*studioImage\.url/u);
 });
@@ -25,7 +25,7 @@ test('a video without a valid ratio leaves the ratio to the 16:9 default, never 
     const html = expand(`<studio-media kind="video" label="Probe"${aspect}></studio-media>`);
     assert.match(html, /data-media="video"/u, aspect);
     assert.match(html, /aspect: "16:9"/u, aspect);
-    assert.doesNotMatch(html, /style="aspect-ratio/u, aspect);
+    assert.doesNotMatch(html, /style="--studio-media-ratio/u, aspect);
   }
 });
 

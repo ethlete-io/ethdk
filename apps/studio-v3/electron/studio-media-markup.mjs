@@ -63,7 +63,7 @@ const pictureOf = (element, inRepeat, rowHooks) => {
   return (
     `@if (${lookup}; as studioImage) {` +
     `<img${classAndDeviceOf(element)}${rowHooks}${texts}` +
-    ` style="aspect-ratio: ${ratio}; object-fit: ${fit}"${attr('[attr.data-image]', `${ref} || null`)}` +
+    ` style="--studio-media-ratio: ${ratio}; --studio-media-fit: ${fit}"${attr('[attr.data-image]', `${ref} || null`)}` +
     ' [src]="studioImage.url" [attr.data-image-state]="studioImage.state" /> }'
   );
 };
@@ -83,7 +83,7 @@ const videoOf = (element, rowHooks) => {
   return (
     `@if (${lookup}; as studioImage) {` +
     `<studio-media${classAndDeviceOf(element)}${rowHooks} data-media="video" role="img"${texts}` +
-    (ratio ? ` style="aspect-ratio: ${ratio}"` : '') +
+    (ratio ? ` style="--studio-media-ratio: ${ratio}"` : '') +
     ` [style.background-image]="'url(\\'' + studioImage.url + '\\')'"></studio-media> }`
   );
 };

@@ -2,6 +2,7 @@ import { Component, computed, inject, InjectionToken, input, Signal, ViewEncapsu
 import { fontStackOf, headingFontOf } from '../app/direction-theme';
 import { maskOf } from '../app/direction-site.component';
 import { Direction, Pairing, SiteIcons } from '../app/studio-bridge';
+import { sizedLogoOf } from './logo-url';
 
 type StudioBrand = {
   readonly icons: Signal<SiteIcons | null>;
@@ -22,15 +23,6 @@ const injectStudioBrand = () => inject(STUDIO_BRAND, { optional: true });
   template: '',
   encapsulation: ViewEncapsulation.None,
   host: { '[style]': 'mask()' },
-  styles: `
-    :where(studio-icon) {
-      display: inline-block;
-      flex-shrink: 0;
-      width: var(--studio-icon-size, 1.2em);
-      height: var(--studio-icon-size, 1.2em);
-      background-color: currentColor;
-    }
-  `,
 })
 export class StudioIconComponent {
   private brand = injectStudioBrand();
@@ -46,30 +38,14 @@ export class StudioIconComponent {
     @if (brand?.logoUrl(); as url) {
       <img [src]="url" [alt]="brand?.name() ?? ''" />
     } @else {
-      <span [style.font-family]="brand?.headingFont()" [style.font-weight]="brand?.headingWeight()">{{
-        brand?.name()
-      }}</span>
+      <span>{{ brand?.name() }}</span>
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  styles: `
-    :where(studio-logo) {
-      display: inline-flex;
-      align-items: center;
-      height: calc(var(--spacing, 0.4rem) * 10);
-    }
-    :where(studio-logo > img) {
-      height: 100%;
-      width: auto;
-      max-width: none;
-    }
-    :where(studio-logo > span) {
-      font-size: var(--text-xl, 2rem);
-      line-height: var(--text-xl--line-height, 1.4);
-      font-weight: 700;
-      color: var(--et-tone-text);
-    }
-  `,
+  host: {
+    '[style.--studio-logo-font]': 'brand?.headingFont()',
+    '[style.--studio-logo-weight]': 'brand?.headingWeight()',
+  },
 })
 export class StudioLogoComponent {
   protected brand = injectStudioBrand();
@@ -86,7 +62,7 @@ export const studioBrandOf = (frame: {
   logoUrl: computed(() => {
     const svg = frame.logo();
 
-    return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
+    return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(sizedLogoOf(svg))}` : null;
   }),
   name: computed(() => frame.direction().sample.brand),
   headingFont: computed(() => {

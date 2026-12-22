@@ -20,7 +20,7 @@ const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const canvasCss = readFileSync(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
 
 test('the canvas document takes no Studio body text style', () => {
-  assert.doesNotMatch(canvasCss, /line-height/);
+  assert.doesNotMatch(canvasCss, /^(?:html|body)\b[^{]*\{[^}]*line-height/mu);
   assert.match(canvasCss, /html \{\s*font-size: 62\.5%/);
 });
 
