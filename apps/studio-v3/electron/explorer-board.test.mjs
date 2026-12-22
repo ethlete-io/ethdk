@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
-import { copyOfCase } from './fixtures/case-dir.mjs';
 import { launchCanvasApp } from './fixtures/canvas-app.mjs';
+import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
+import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 
-const project = copyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-board-');
+const project = await splitCopyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-board-');
 after(() => rmSync(project, { recursive: true, force: true }));
 const shotDir = process.env['STUDIO_V3_EXPLORER_SHOTS'];
 const port = await appPort('STUDIO_V3_PORT');
@@ -126,21 +127,23 @@ test(
   },
 );
 
-test('a free-page data usage opens its page from the data board', { timeout: 240_000 }, async (t) => {
+test('a split-page data usage opens its page from the data board', { timeout: 240_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-data-usage-'));
   const project = join(dir, 'project');
   await cp(new URL('./fixtures/video-logo-project', import.meta.url), project, { recursive: true });
   const product = join(project, '.ethlete', 'design', 'product-a');
   const start = join(product, 'pages', 'start');
   const data = join(product, 'data');
-  await mkdir(start, { recursive: true });
   await mkdir(data, { recursive: true });
-  await writeFile(join(start, 'page.json'), JSON.stringify({ free: true }));
-  await writeFile(join(start, 'page.css'), '');
-  await writeFile(
-    join(start, 'page.html'),
-    '<main data-section="list"><h1>Titelliste</h1><studio-repeat set="titles"><p><studio-field name="title"></studio-field></p></studio-repeat></main>',
-  );
+  writeSplitSections(product, [
+    {
+      id: 'list',
+      name: 'list',
+      html: '<main><h1>Titelliste</h1><studio-repeat set="titles"><p><studio-field name="title"></studio-field></p></studio-repeat></main>',
+      css: '',
+    },
+  ]);
+  await writeFile(join(start, 'page.component.ts'), 'export class Seite {}');
   await writeFile(
     join(data, 'titles.json'),
     JSON.stringify({ name: 'Titel', fields: { title: 'Titel' }, rows: [{ title: 'Erster Titel' }] }),
@@ -151,7 +154,7 @@ test('a free-page data usage opens its page from the data board', { timeout: 240
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page.getByRole('option', { name: 'Product A' }).click();
   await page.getByRole('navigation', { name: 'Explorer' }).locator('[data-board-group="daten"]').click();
-  await page.getByRole('button', { name: 'Seite Startseite' }).click();
+  await page.getByRole('button', { name: 'Startseite · list' }).click();
 
   await page.locator('[data-part-board]').waitFor({ state: 'detached', timeout: 5_000 });
   const header = page.locator('[data-canvas-header]');

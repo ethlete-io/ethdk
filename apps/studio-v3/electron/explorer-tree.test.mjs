@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { caseDir } from './fixtures/case-dir.mjs';
+import { splitCopyOfCase } from './fixtures/split-explorer-case.mjs';
+import { writeSplitPartsPage } from './fixtures/split-parts-page.mjs';
 import {
   boardGroupsOf,
   boardOf,
@@ -18,6 +19,7 @@ import {
 } from '../src/app/explorer-tree.ts';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf, stepOf } from './product-state.mjs';
+import { splitOf } from './split-start-page.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-explorer-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -128,9 +130,7 @@ test('after Icons the Startseite node under Seiten runs', async () => {
 
 test('the written start page draft fills the Startseite node', async () => {
   const folder = join(project, 'fertig');
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
-  copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
-  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
+  writeSplitPartsPage(folder);
 
   const state = await startStateOf(folder);
   const groups = explorerOf(await stepOf(folder), state);
@@ -138,15 +138,16 @@ test('the written start page draft fills the Startseite node', async () => {
   assert.deepEqual(state.errors, []);
   assert.equal(state.page.sections[0].id, 'header');
   assert.deepEqual(
-    { ...groups[2].nodes[0], sections: groups[2].nodes[0].sections.map((section) => section.state) },
+    { ...groups[2].nodes[0], components: [], elements: groups[2].nodes[0].elements.map((element) => element.state) },
     {
       step: 'startseite',
       pageId: 'start',
       name: 'Startseite',
       state: 'done',
       result: 'Fertig',
-      sections: ['done', 'done', 'done', 'done', 'done', 'done', 'done'],
-      elements: [],
+      sections: [],
+      elements: ['done', 'done', 'done', 'done', 'done', 'done', 'done'],
+      components: [],
     },
   );
   assert.equal(selectedNodeOf(groups, null), 'startseite');
@@ -227,7 +228,9 @@ test('a board tree value round-trips to its view and item, other values are no b
 });
 
 test('the real case lists its parts, images and data sets in the tree groups', async () => {
-  const state = await startStateOf(join(caseDir('STUDIO_V3_EXPLORER_CASE'), '.ethlete', 'design', 'tomflix'));
+  const copy = await splitCopyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-case-');
+  after(() => rmSync(copy, { recursive: true, force: true }));
+  const state = await startStateOf(join(copy, '.ethlete', 'design', 'tomflix'));
   const entries = boardOf({
     parts: state.parts,
     partRounds: state.partRounds,
@@ -252,20 +255,20 @@ test('the real case lists its parts, images and data sets in the tree groups', a
   );
 });
 
-test('a composed page lists its components after the elements with their use count, a further page only when used there too', () => {
-  const composed = {
+test('a split page lists its components after the elements with their use count, a further page only when used there too', () => {
+  const split = {
     sections: [{ id: 'titelbild', name: 'Titelbild' }],
     replies: [],
-    composed: true,
+    split: true,
     components: [
       { id: 'poster', name: 'Poster', uses: 15, pages: ['start'] },
       { id: 'kachel', name: 'Kachel', uses: 3, pages: ['start', 'sammlung'] },
     ],
   };
   const [, , pages] = explorerOf('startseite', {
-    page: composed,
+    page: split,
     pages: [
-      { id: 'start', name: 'Startseite', page: composed },
+      { id: 'start', name: 'Startseite', page: split },
       { id: 'sammlung', name: 'Sammlung', page: null },
     ],
   });
@@ -285,13 +288,13 @@ test('a composed page lists its components after the elements with their use cou
 });
 
 test('a component used once in one element is listed under that element, not after the elements', () => {
-  const composed = {
+  const split = {
     sections: [
       { id: 'kopf', name: 'Kopf' },
       { id: 'liste', name: 'Liste' },
     ],
     replies: [],
-    composed: true,
+    split: true,
     components: [
       { id: 'menue', name: 'Menü', uses: 1, pages: ['start'], elements: ['kopf'] },
       { id: 'karte', name: 'Karte', uses: 4, pages: ['start'], elements: ['liste'] },
@@ -299,8 +302,8 @@ test('a component used once in one element is listed under that element, not aft
     ],
   };
   const [, , pages] = explorerOf('startseite', {
-    page: composed,
-    pages: [{ id: 'start', name: 'Startseite', page: composed }],
+    page: split,
+    pages: [{ id: 'start', name: 'Startseite', page: split }],
   });
   const start = pages.nodes[0];
 
@@ -320,15 +323,20 @@ test('a component used once in one element is listed under that element, not aft
 test('a section or element that exists on one device only carries that device to its row', async () => {
   const folder = join(project, 'nur-ein-geraet');
   cpSync(fixture('b1979-ref-startseite/.ethlete/design/tomflix'), folder, { recursive: true });
-  for (const file of ['page.html', 'page.css']) {
-    copyFileSync(fixture(`b1989-per-breakpoint/${file}`), join(folder, 'pages', 'start', file));
+  const [html, css] = ['page.html', 'page.css'].map((file) =>
+    readFileSync(fixture(`b1989-per-breakpoint/${file}`), 'utf8'),
+  );
+  rmSync(join(folder, 'pages', 'start'), { recursive: true });
+  for (const [path, text] of Object.entries(splitOf({ html, css, source: null }, {}).files)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
   }
   const state = await startStateOf(folder);
   const [, , pages] = explorerOf(await stepOf(folder), state);
 
   assert.deepEqual(state.errors, []);
   assert.deepEqual(
-    pages.nodes[0].sections.map(({ id, only }) => [id, only]),
+    pages.nodes[0].elements.map(({ id, only }) => [id, only]),
     [
       ['kopfzeile', undefined],
       ['buehne', undefined],
@@ -339,21 +347,21 @@ test('a section or element that exists on one device only carries that device to
     ],
   );
 
-  const composed = {
+  const split = {
     sections: [
       { id: 'kopf', name: 'Kopf', only: 'desktop' },
       { id: 'liste', name: 'Liste' },
     ],
     replies: [],
-    composed: true,
+    split: true,
     components: [],
   };
-  const [, , split] = explorerOf('startseite', {
-    page: composed,
-    pages: [{ id: 'start', name: 'Startseite', page: composed }],
+  const [, , devices] = explorerOf('startseite', {
+    page: split,
+    pages: [{ id: 'start', name: 'Startseite', page: split }],
   });
   assert.deepEqual(
-    split.nodes[0].elements.map(({ id, only }) => [id, only]),
+    devices.nodes[0].elements.map(({ id, only }) => [id, only]),
     [
       ['kopf', 'desktop'],
       ['liste', undefined],
