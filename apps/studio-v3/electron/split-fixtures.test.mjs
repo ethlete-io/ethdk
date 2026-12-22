@@ -272,6 +272,8 @@ for (const [id, all] of Object.entries(STEPS))
     if (shotDir) await mkdir(shotDir, { recursive: true });
     const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, id) });
     await page.locator('et-select').first().waitFor({ timeout: 90_000 });
+    // A reload before the window has loaded aborts Studio's own `loadURL`, and Studio then exits.
+    await page.waitForFunction(() => document.readyState === 'complete');
     const errors = [];
     page.on('pageerror', (error) => errors.push(String(error)));
     const found = [];
