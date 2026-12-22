@@ -491,16 +491,36 @@ variant, Studio stores its files as `pages/start/page.html` and `page.css` (with
 sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
 fertig.“) and write no round.
 
-A picked free start page changes only by a new round of whole pages. When the person asks for a change (in the chat or in a
-comment, about the page or one section), write the next `pages/start/layouts-round-<n>/` with two variants: each is a full
-copy of `pages/start/page.html` and `page.css` that carries out the wish in its own way and keeps everything the person did
-not name; when the class in `page.component.ts` has a body, copy that file as `<id>.component.ts`. Never edit `page.html`, `page.css` or `page.component.ts` and write no section round: the person picks a variant
-and Studio replaces the page. Reply in one sentence what the variants change. `pages/start/previous/` is Studio's copy of
-the replaced page: never read or write it.
+After the pick Studio splits the free start page: `page.html` then holds one empty tag per section
+(`<section studio-element-<id> data-section="<id>" …>`) and the section itself is `elements/<id>/<id>.html`, `.css` and
+`.component.ts`. A page is split when `page.html` holds such tags. On a split page a section the person names changes by a
+section round, and a new section comes by a new-section round: follow „Changes to the page“ below for the folders, the
+number of alternatives, `note`, `replies`, `"replace"` and the replies in the chat, but write each alternative as files, never as
+`section.html` and `section.css` in the JSON:
+
+- `<alternative id>.json`: `name`, `why`, `recommended` and, as there, `note`, `replies`, `replace`. A new section adds
+  `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>" }`; all alternatives of that round may share one id.
+- `<alternative id>.html`: the inside of the section, without its own tag, under the rules for a free page. Keep every `id`
+  another part of the page points to.
+- `<alternative id>.css`: required, may be empty; `:host` is the section's own tag.
+- `<alternative id>.component.ts`: only when the section needs members of its own; start from the class in
+  `elements/<id>/<id>.component.ts` and keep every member the page passes in or reads. Studio writes the imports and
+  the decorator. Files with a longer ending (`.page.html`, `.page.component.ts`) are Studio's.
+
+Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
+`elements/<id>/`. Never edit `page.html`, `page.css`, `page.component.ts` or a file in `elements/` yourself.
+
+A free start page that is not split, and a wish about the whole page, change only by a new round of whole pages: write the next
+`pages/start/layouts-round-<n>/` with two variants. Each is a full copy of `pages/start/page.html` and `page.css` (of a split
+page with every section's markup in its tag) that carries out the wish in its own way and keeps everything the person did
+not name; when the class in `page.component.ts` has a body, copy that file as `<id>.component.ts`. On a page that is not split,
+write no section round. The person picks a variant and Studio replaces the page. Reply in one sentence what the variants
+change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
 
 Studio refuses a further page on a free start page. When the person asks for one, answer only „Weitere Seiten auf
-einer freien Startseite kommen später.“. Write no file for it. The sections „Changes to the page“ and „Further
-pages“ below apply only to a start page stored as sections in `page.json`.
+einer freien Startseite kommen später.“. Write no file for it. „Further pages“ below applies only to a start page
+stored as sections in `page.json`, „Changes to the page“ also to a split page, with the files above in place of the JSON markup
+and `page.html` in place of `page.json`.
 
 ### Section format
 
