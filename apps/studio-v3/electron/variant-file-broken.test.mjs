@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -26,6 +26,24 @@ const waitFor = async (check, what, ms = 90_000) => {
     if (Date.now() > end) throw new Error(`timed out: ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
+};
+
+const wholeMarkupOf = async (product, html) => {
+  let whole = html;
+  for (const [host, tag, name, attributes] of html.matchAll(/<([a-z]+) studio-element-([\w-]+)([^>]*)><\/\1>/g)) {
+    const inner = await readFile(join(product, 'elements', name, `${name}.html`), 'utf8');
+    whole = whole.replace(host, `<${tag}${attributes}>${await wholeMarkupOf(product, inner)}</${tag}>`);
+  }
+  return whole;
+};
+
+const unindented = (markup) => markup.replace(/>\s+</g, '><').trim();
+
+const declarationsOf = (css) => [...css.matchAll(/[\w-]+:\s[^;{}]+(?=;)/g)].map(([declaration]) => declaration).sort();
+
+const elementCssOf = async (product) => {
+  const names = await readdir(join(product, 'elements'));
+  return Promise.all(names.map((name) => readFile(join(product, 'elements', name, `${name}.css`), 'utf8')));
 };
 
 const fakeAgentOf = ({ start }) => `#!/usr/bin/env node
@@ -117,14 +135,22 @@ test(
     const pilleBox = await root.locator('[data-frame-box="r1:pille:desktop"]').boundingBox();
     await page.mouse.click(pilleBox.x + pilleBox.width / 2, pilleBox.y + Math.min(pilleBox.height / 2, 200));
     await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
+    const product = join(start, '..', '..');
     await waitFor(
-      async () => (await readFile(join(start, 'page.json'), 'utf8')).length > 0,
+      async () => JSON.parse(await readFile(join(product, 'start', 'adopted.json'), 'utf8')).startseite === 1,
       'the picked variant becomes the start page',
     );
+    const picked = (file) => readFile(join(fixtures, 'tomflix-free-round', file), 'utf8');
     assert.equal(
-      await readFile(join(start, 'page.html'), 'utf8'),
-      await readFile(join(fixtures, 'tomflix-free-round', 'pille.html'), 'utf8'),
-      'the start page is the free page of the picked variant',
+      unindented(await wholeMarkupOf(product, await readFile(join(start, 'page.html'), 'utf8'))),
+      unindented(await picked('pille.html')),
+      'the start page and its elements together are the markup of the picked variant',
+    );
+    const css = [await readFile(join(start, 'page.css'), 'utf8'), ...(await elementCssOf(product))].join('\n');
+    assert.deepEqual(
+      declarationsOf(css),
+      declarationsOf(await picked('pille.css')),
+      'the start page and its elements carry the css of the picked variant and no other',
     );
   },
 );
