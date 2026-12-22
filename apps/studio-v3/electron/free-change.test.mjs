@@ -45,7 +45,6 @@ const addSplitRound = (folder, number) => {
   askAbout(folder, ['turnier']);
 };
 
-const writtenPage = (folder) => JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8'));
 const usesOf = (state, partId) =>
   boardOf({ parts: state.parts, partRounds: [], page: state.page, base: 'sdk' })
     .find((entry) => entry.id === partId)

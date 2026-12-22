@@ -7,7 +7,6 @@ import { pageOf, sectionRoundOf } from './page.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { boardOf, explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
-import { partRecordsOf, storedPartsOf } from './parts.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import {
   copySectionRound,
@@ -20,7 +19,6 @@ import { writeSplitPartsPage, writeSplitSectionRound, writeSplitSections } from 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
 const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
-const stored = storedPartsOf(readFileSync(fixture('page-parts.json'), 'utf8'));
 
 after(() => rmSync(project, { recursive: true, force: true }));
 

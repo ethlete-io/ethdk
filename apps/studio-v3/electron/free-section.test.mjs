@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   firstPartOf,
@@ -12,17 +12,8 @@ import {
 } from '../src/app/free-section.ts';
 import { headlessOf } from '../src/app/sdk-parts.ts';
 import { instructionsOf } from './agent-process.mjs';
-import { dataSetOf } from './data-sets.mjs';
 import { pageIconsOf, pageOf } from './page.mjs';
 
-const dataDir = new URL('./fixtures/free-data/', import.meta.url);
-const freeData = Object.fromEntries(
-  readdirSync(dataDir).map((file) => {
-    const id = file.replace(/\.json$/u, '');
-
-    return [id, dataSetOf(readFileSync(new URL(file, dataDir), 'utf8'), id)];
-  }),
-);
 const page = pageOf(readFileSync(new URL('./fixtures/free-page.json', import.meta.url), 'utf8'));
 
 test('section markup becomes a tree of allowed elements and Studio references', () => {
