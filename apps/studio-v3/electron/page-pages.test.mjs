@@ -7,6 +7,7 @@ import { after, test } from 'node:test';
 import { freshStepTurnOf } from './agent-session.mjs';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { pageOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { gaveUpLineOf } from './turn-check.mjs';
 import { askAbout } from './fixtures/ask.mjs';
@@ -234,4 +235,24 @@ test('page:show switches the shown page, a new page becomes the shown one, and a
     if (previous === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous;
   }
+});
+
+test('a further page is a free split page with its own name', () => {
+  const html = '<header data-section="kopf"></header><main><section data-section="liste"></section></main>';
+  const json = (data) => JSON.stringify(data);
+  const read = pageOf(json({ free: true, split: true, name: ' Sammlung ' }), { id: 'sammlung', html, css: 'a{}' });
+
+  assert.equal(read.name, 'Sammlung');
+  assert.equal(read.split, true);
+  assert.deepEqual(read.free, { html, css: 'a{}' });
+  assert.deepEqual(
+    read.sections.map((section) => section.id),
+    ['kopf', 'liste'],
+  );
+  assert.throws(() => pageOf(json({ free: true, split: true }), { id: 'sammlung', html }), /braucht "name"/u);
+  assert.throws(() => pageOf(json({ free: true, name: 'Sammlung' }), { id: 'sammlung', html }), /Nur die Startseite/u);
+  assert.throws(
+    () => pageOf(json({ free: true, split: true, composed: true, name: 'Sammlung' }), { id: 'sammlung', html }),
+    /Nur die Startseite/u,
+  );
 });
