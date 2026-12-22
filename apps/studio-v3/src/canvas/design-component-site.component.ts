@@ -30,14 +30,12 @@ import {
   map,
   merge,
   of,
-  race,
   skip,
   Subject,
   switchMap,
   take,
   tap,
   throwError,
-  timer,
 } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, isPartAlone, observeBorderBoxes, PART_RIM, PartSize } from '../app/canvas-layout';
@@ -112,9 +110,6 @@ const isPlacedIn = (attribute: string, { file, type }: { file: string; type: Typ
 
   return !!folder && bausteinFoldersIn(file, type).includes(folder);
 };
-
-/** How long a renamed Baustein may wait for the other half of its new name, the page or the attribute. */
-const RENAME_WAIT_MS = 2_000;
 
 const firstLineOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
 
@@ -279,7 +274,6 @@ export class DesignComponentSiteComponent {
   private stopPartWatch: (() => void) | null = null;
   private stopCropWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
-  private lateAlone$ = new Subject<void>();
   private shownAlone: string | null = null;
   private layoutCount = signal(0);
   public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
@@ -361,13 +355,6 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
-    this.lateAlone$
-      .pipe(
-        switchMap(() => timer(RENAME_WAIT_MS)),
-        tap(() => this.showAlone({ isLate: true })),
-        takeUntilDestroyed(),
-      )
-      .subscribe();
     const unregister = this.frames.register({
       file: () => this.file(),
       folders: () => [folderOf(this.file()), ...this.bausteinFolders()],
@@ -439,15 +426,18 @@ export class DesignComponentSiteComponent {
     markCurrentPage(this.host().nativeElement, { pageId, name: this.page()?.name ?? '', renderer: this.renderer });
   }
 
-  /** Emits once `next` may replace the page: at once, or when it only lacks the Baustein shown now, with its new attribute. */
+  /** Emits once `next` may replace the page: at once, or when it lacks the Baustein shown now, with its new attribute; a page that places it no more takes this frame away instead. */
   private renamedAlone$(next: { file: string; type: Type<unknown> }) {
     const shown = this.shownAlone;
     if (!shown || shown !== this.alone() || isPlacedIn(shown, next)) return of(null);
 
-    return race(this.alone$.pipe(filter((alone) => alone !== shown)), timer(RENAME_WAIT_MS)).pipe(take(1));
+    return this.alone$.pipe(
+      filter((alone) => alone !== shown),
+      take(1),
+    );
   }
 
-  private showAlone({ isLate }: { isLate: boolean } = { isLate: false }) {
+  private showAlone() {
     const alone = this.alone();
     if (!alone || !this.ref || !this.type) return;
     if (this.isPart()) {
@@ -456,11 +446,8 @@ export class DesignComponentSiteComponent {
       return;
     }
     const isRenamed = !!this.shownAlone && this.shownAlone !== alone;
-    if (isRenamed && !isLate && !isPlacedIn(alone, { file: this.file(), type: this.type })) {
-      this.lateAlone$.next();
-
-      return;
-    }
+    // The page with the new name is still on its way: until it mounts, the old page keeps the Baustein on the canvas.
+    if (isRenamed && !isPlacedIn(alone, { file: this.file(), type: this.type })) return;
     const isShown = showBausteinAlone(this.host().nativeElement, { attribute: alone, renderer: this.renderer });
     this.shownAlone = isShown ? alone : null;
     this.aloneMissing.set(!isShown);

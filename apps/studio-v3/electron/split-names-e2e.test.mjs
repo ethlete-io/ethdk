@@ -279,6 +279,25 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
   return { answer: () => writeFile(gate, '') };
 };
 
+const LATE_MS = 3_000;
+/** What reaches the canvas `LATE_MS` later than the rest of a new name: nothing or the name itself. */
+const LATE = {
+  '': async () => () => 0,
+  ', also when the name comes late': async ({ page }) => {
+    await page.evaluate((ms) => {
+      const post = MessagePort.prototype.postMessage;
+      window.__held = 0;
+      MessagePort.prototype.postMessage = function (message, ...rest) {
+        if (message?.kind !== 'content' && message?.kind !== 'view') return post.call(this, message, ...rest);
+        window.__held += 1;
+        setTimeout(() => post.call(this, message, ...rest), ms);
+      };
+    }, LATE_MS);
+
+    return () => page.evaluate(() => window.__held);
+  },
+};
+
 for (const [id, { names, section, component }] of Object.entries(CASES)) {
   test(
     `${id}: the names of a split land on the open page without a flicker, a chosen section stays chosen`,
@@ -303,28 +322,37 @@ for (const [id, { names, section, component }] of Object.entries(CASES)) {
     },
   );
 
-  test(
-    `${id}: a component chosen after the pick stays chosen, in the same view, when its better name lands`,
-    { timeout: 300_000 },
-    async (t) => {
-      const dir = await mkdtemp(join(tmpdir(), 'studio-split-names-'));
-      const { project, product } = await productOf(dir, id);
-      await addSecondVariant(product);
-      const agent = await heldAgentOf(t, { dir, names });
-      const studio = await studioOf(t, { dir, project });
-      t.after(() => rm(dir, { recursive: true, force: true }));
-      const { page, canvas } = studio;
-      await waitFor(async () => (await studio.readyIds()).includes('r1:seite:desktop'), 'the round paints');
-      await page.getByRole('button', { name: 'Einpassen' }).click();
-      await page.waitForTimeout(1_000);
-      const variant = await canvas.locator('[data-frame-box="r1:seite:desktop"]').boundingBox();
-      await page.mouse.click(variant.x + variant.width / 2, variant.y + Math.min(variant.height / 2, 200));
-      await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-      await waitFor(async () => (await studio.readyIds()).includes('page:desktop'), 'the picked page paints');
-      await choose(studio, component, 'component-');
-      await assertStays(studio, { shot: `${id}-component`, chosen: component, land: agent.answer });
-      const kept = await readFile(join(product, 'pages/start/page.html'), 'utf8');
-      assert.ok(!kept.includes(`studio-component-${component.id}>`), 'the old id left the page');
-    },
-  );
+  for (const [late, delayOn] of Object.entries(LATE))
+    test(
+      `${id}: a component chosen after the pick stays chosen, in the same view, when its better name lands${late}`,
+      {
+        timeout: 300_000,
+      },
+      async (t) => {
+        const dir = await mkdtemp(join(tmpdir(), 'studio-split-names-'));
+        const { project, product } = await productOf(dir, id);
+        await addSecondVariant(product);
+        const agent = await heldAgentOf(t, { dir, names });
+        const studio = await studioOf(t, { dir, project });
+        t.after(() => rm(dir, { recursive: true, force: true }));
+        const { page, canvas } = studio;
+        await waitFor(async () => (await studio.readyIds()).includes('r1:seite:desktop'), 'the round paints');
+        await page.getByRole('button', { name: 'Einpassen' }).click();
+        await page.waitForTimeout(1_000);
+        const variant = await canvas.locator('[data-frame-box="r1:seite:desktop"]').boundingBox();
+        await page.mouse.click(variant.x + variant.width / 2, variant.y + Math.min(variant.height / 2, 200));
+        await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+        await waitFor(async () => (await studio.readyIds()).includes('page:desktop'), 'the picked page paints');
+        await choose(studio, component, 'component-');
+        const heldCount = await delayOn(studio);
+        await assertStays(studio, {
+          shot: `${id}-component${late.replace(/\W+/gu, '-')}`,
+          chosen: component,
+          land: agent.answer,
+        });
+        if (late) assert.ok((await heldCount()) > 0, 'something came late');
+        const kept = await readFile(join(product, 'pages/start/page.html'), 'utf8');
+        assert.ok(!kept.includes(`studio-component-${component.id}>`), 'the old id left the page');
+      },
+    );
 }
