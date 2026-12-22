@@ -316,6 +316,14 @@ export class DesignComponentSiteComponent {
       childList: true,
       characterData: true,
     });
+    // An update of the page's template rebuilds it without the alone marks, which hides it all; the effect below would
+    // set them again only after a frame was painted.
+    // eslint-disable-next-line ethlete/no-native-observers -- the signal utility reports in an effect, a frame too late
+    const rebuilds = new MutationObserver(() => {
+      if (!this.isPart()) this.showAlone();
+    });
+    rebuilds.observe(this.elementRef.nativeElement, { subtree: true, childList: true });
+    this.destroyRef.onDestroy(() => rebuilds.disconnect());
     effect(() => {
       mutations();
       this.alone();
