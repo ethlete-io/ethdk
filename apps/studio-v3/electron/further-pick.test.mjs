@@ -427,3 +427,17 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     }
   });
 }
+
+for (const id of ['lagerleitstand', 'tischlerei'])
+  test(`${id}: a further page that cannot be split changes nothing and can be picked again`, async (t) => {
+    const made = await productOf(t, id);
+    await made.round('team', 1, { ...team, html: `${TEAM}<section data-section="lose"><p>{{ fehlt }}</p></section>` });
+    await made.state('team');
+    const before = await made.tree();
+
+    await assert.rejects(made.pick('team', 1), /lose/u);
+    assert.deepEqual(await made.tree(), before);
+    await made.round('team', 1, team);
+    await made.pick('team', 1);
+    assert.ok(made.has('pages/team/page.json'));
+  });

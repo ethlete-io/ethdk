@@ -10,7 +10,6 @@ import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.m
 import { adoptedLogoJsonOf } from './logo.mjs';
 import {
   isPageId,
-  FREE_PAGE_JSON,
   FREE_PAGES_REFUSAL,
   FREE_SECTION_REFUSAL,
   frameOf,
@@ -234,45 +233,55 @@ const takenIdsOf = async (folder, removed) => {
   return ids.flat();
 };
 
-const splitOfPick = async (folder, page, removed) => {
+/** Studio cannot turn the picked variant into a page of sections and components; nothing is written. `message` is the reason for the agent. */
+export class PickRefusal extends Error {}
+
+const refusingPick = async (task) => {
   try {
-    const { splitOf } = await import('./split-start-page.mjs');
-    const { partKindsOf } = await import('./studio-part-markup.mjs');
-    const split = splitOf(page, { kindOf: partKindsOf(folder), taken: await takenIdsOf(folder, removed) });
-
-    if (split.elements.length) return split;
-    throw new Error(`no section to split ${JSON.stringify(split.plain.refused)}`);
+    return await task();
   } catch (error) {
-    console.error(`Studio v3: the start page of ${basename(folder)} is not split: ${error.message}`);
-
-    return null;
+    throw new PickRefusal(error.message, { cause: error });
   }
+};
+
+/** Throws unless every section of the drawn `html` is an element of its own in `files`. */
+const checkWhole = (html, files, pageHtml) => {
+  const { sections } = freePageOf({ html });
+  const elements = Object.keys(files).filter((path) => path.startsWith(`${ELEMENTS_DIR}/`) && path.endsWith('.json'));
+  if (elements.length >= sections.length) return;
+  const left = pageHtml
+    .split('<')
+    .filter((tag) => !tag.includes('studio-element-'))
+    .flatMap((tag) => /\sdata-section="([^"]+)"/u.exec(tag)?.[1] ?? []);
+  throw new Error(
+    `Diese Bereiche lassen sich nicht herauslösen: ${left.join(', ')}. Ihr Markup liest Werte, die es in der Klasse der Seite nicht gibt, oder hängt an Markup außerhalb des Bereichs.`,
+  );
+};
+
+const splitOfPick = async (folder, page, removed) => {
+  const { splitOf } = await import('./split-start-page.mjs');
+  const { partKindsOf } = await import('./studio-part-markup.mjs');
+  const split = splitOf(page, { kindOf: partKindsOf(folder), taken: await takenIdsOf(folder, removed) });
+  checkWhole(page.html, split.files, split.files[pageFilesOf(START_PAGE_ID).html]);
+
+  return split;
 };
 
 const furtherSplitOf = async (folder, pageId, content, removed) => {
-  try {
-    const { contentSplitOf } = await import('./split-content.mjs');
-    const { partKindsOf } = await import('./studio-part-markup.mjs');
+  const { contentSplitOf } = await import('./split-content.mjs');
+  const { partKindsOf } = await import('./studio-part-markup.mjs');
+  const files = await contentSplitOf(folder, pageId, content, {
+    kindOf: partKindsOf(folder),
+    taken: await takenIdsOf(folder, removed),
+    removed,
+  });
+  checkWhole(content.html, files, files[ownFilesOf(pageId).html]);
 
-    return await contentSplitOf(folder, pageId, content, {
-      kindOf: partKindsOf(folder),
-      taken: await takenIdsOf(folder, removed),
-      removed,
-    });
-  } catch (error) {
-    console.error(`Studio v3: the page ${pageId} of ${basename(folder)} is not split: ${error.message}`);
-    const own = ownFilesOf(pageId);
-
-    return {
-      [own.html]: content.html,
-      [own.css]: content.css,
-      ...(content.source === null ? {} : { [own.source]: content.source }),
-    };
-  }
+  return files;
 };
 
 /** Writes the picked variant of a round for a further page of a split product: its content alone, split; the frame stays with the start page. */
-const adoptFurtherVariant = async (folder, { pageId, round, id }) => {
+const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
   const { layoutRounds } = await startStateOf(folder, { pageId });
   const variant = layoutRounds.find(({ number }) => number === round)?.variants.find((one) => one.id === id);
   if (!variant) throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
@@ -285,10 +294,11 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }) => {
   const { source, copies } =
     drawnSource === null
       ? { source: null, copies: [] }
-      : await relocatedSourceOf({ source: drawnSource, fromDir: roundDir, toDir, roundDir });
+      : await refusingPick(() => relocatedSourceOf({ source: drawnSource, fromDir: roundDir, toDir, roundDir }));
   const stands = existsSync(join(folder, files.page));
   const removed = stands ? await ownBausteineOf(folder, pageId, html) : [];
-  const split = await furtherSplitOf(folder, pageId, { html, css: css ?? '', source }, removed);
+  const split = await refusingPick(() => furtherSplitOf(folder, pageId, { html, css: css ?? '', source }, removed));
+  if (dry) return null;
   const page = {
     free: true,
     split: true,
@@ -313,7 +323,18 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }) => {
   return null;
 };
 
-async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }) {
+/** The reason a pick of variant `id` would be refused now, or null; writes no page. */
+export const pickErrorOf = async (folder, { round, id, pageId = START_PAGE_ID }) => {
+  try {
+    await adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true });
+
+    return null;
+  } catch (error) {
+    return error.message;
+  }
+};
+
+async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }, { dry = false } = {}) {
   if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
     throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
   }
@@ -322,7 +343,7 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
     const adoptedPath = join(folder, 'start', 'adopted.json');
     await finishReplaceFiles(folder);
     if (pageId !== START_PAGE_ID && (await readPageOf(folder, START_PAGE_ID))?.split)
-      return adoptFurtherVariant(folder, { pageId, round, id });
+      return adoptFurtherVariant(folder, { pageId, round, id }, dry);
     const stands = existsSync(join(folder, files.page));
     if (stands && !(pageId === START_PAGE_ID && (await isReplacedBy(folder, round, adoptedPath)))) {
       throw new Error(pageId === START_PAGE_ID ? 'Die Startseite steht schon' : `Die Seite ${pageId} steht schon`);
@@ -336,43 +357,36 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
       layoutVariantOf(text, id, { html: html ?? undefined, css });
       const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
       const variantSource = await readText(join(roundDir, freeDesignFilesOf(id).source));
-      const relocated =
-        variantSource === null
-          ? null
-          : await relocatedSourceOf({
-              source: variantSource,
-              fromDir: roundDir,
-              toDir: join(folder, files.dir),
-              roundDir,
-            });
-      const pageSource =
-        relocated === null || html === null
-          ? null
-          : adoptedFreePageSourceOf({
-              names: freePageNamesOf(basename(folder), pageId),
-              html,
-              source: relocated.source,
-            });
       const removed = stands ? await ownBausteineOf(folder, pageId) : [];
-      const split = html === null ? null : await splitOfPick(folder, { html, css, source: pageSource }, removed);
+      const { split, copies } = await refusingPick(async () => {
+        const { source, copies } =
+          variantSource === null
+            ? { source: null, copies: [] }
+            : await relocatedSourceOf({
+                source: variantSource,
+                fromDir: roundDir,
+                toDir: join(folder, files.dir),
+                roundDir,
+              });
+        const pageSource =
+          source === null
+            ? null
+            : adoptedFreePageSourceOf({ names: freePageNamesOf(basename(folder), pageId), html, source });
+
+        return { split: await splitOfPick(folder, { html, css, source: pageSource }, removed), copies };
+      });
+      if (dry) return null;
       const entries = [
-        ...(split
-          ? Object.entries(split.files)
-              .map(([path, text]) => [join(folder, path), text])
-              .reverse()
-          : [
-              [join(folder, files.html), html],
-              [join(folder, files.css), css],
-              ...(pageSource === null ? [] : [[join(folder, files.dir, freeDesignFilesOf('page').source), pageSource]]),
-              [join(folder, files.page), FREE_PAGE_JSON],
-            ]),
-        ...(pageSource === null ? [] : relocated.copies),
+        ...Object.entries(split.files)
+          .map(([path, text]) => [join(folder, path), text])
+          .reverse(),
+        ...copies,
         [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
       ];
       for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
       await (stands ? replacePage(folder, pageId, entries, removed) : writeAllAtomic(entries));
 
-      return split && { split, round: newest };
+      return { split, round: newest };
     }
     const startPage = await readPageOf(folder, START_PAGE_ID);
     if (startPage?.free) throw new Error(FREE_PAGES_REFUSAL);

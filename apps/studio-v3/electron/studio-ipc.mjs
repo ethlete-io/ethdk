@@ -14,6 +14,7 @@ import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
 import {
   adoptOption,
+  PickRefusal,
   adoptPrinciple,
   checkedPageIdOf,
   setPartReason,
@@ -21,29 +22,18 @@ import {
   moveSection,
   dropSection,
   removePrinciple,
-  serialized,
 } from './adopt.mjs';
 import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
-import { agentOf, instructionsOf } from './agent-process.mjs';
-import { turnClockOf } from './agent-status.mjs';
+import { instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { openedFoundationOf, roundStartsOf } from './round-starts.mjs';
-import {
-  extractElements,
-  EXTRACT_DONE_TEXT,
-  extractRefusalOf,
-  isAngularPageIn,
-  LIFT_TOOLS,
-  liftSessionOf,
-  renderedLookOf,
-  restoreUnfinishedSwap,
-} from './extract.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
+import { pickRepairsOf } from './pick-repair.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -56,19 +46,8 @@ const confirmedIn = async (start, answers) => {
 };
 
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
-const EXTRACT_STATUS = 'Zerlegt die Seite in Bausteine';
-const EXTRACT_TURN_TIMEOUT_MS = 5 * 60_000;
-
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
-export function registerStudioIpc({
-  ipcMain,
-  dialog,
-  app,
-  window,
-  layoutFanOut = {},
-  renderBitmaps = null,
-  onProject = () => undefined,
-}) {
+export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {}, onProject = () => undefined }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const run = { project: fixedProject, generation: 0, closed: false, switching: false };
@@ -103,16 +82,6 @@ export function registerStudioIpc({
     return { path: current, name: basename(current), products, view };
   };
   const productFolderOf = (productId) => join(designRootOf(run.project), productId);
-  let recovered = Promise.resolve();
-  const recoverSplits = async (project) => {
-    for (const { id } of await productsOf(project).catch(() => [])) {
-      const folder = join(designRootOf(project), id);
-      await serialized(folder, () => restoreUnfinishedSwap(folder)).catch((error) =>
-        console.error(`Studio v3: unfinished split of ${id}: ${error.message}`),
-      );
-    }
-  };
-
   const watch = productWatchOf({
     run,
     emit,
@@ -133,8 +102,10 @@ export function registerStudioIpc({
     productFolderOf,
     agentSettingsPath,
     shownPageOf: watch.shownPage,
-    afterTurn: (key, session, bound) => turn.afterTurn(key, session, bound),
-    busyHeldFor: (key, productId) => [...busyHolds].some((hold) => hold.key === key && hold.productId === productId),
+    afterTurn: async (key, session, bound) => {
+      await turn.afterTurn(key, session, bound);
+      if (chat.liveSession(key) === session) await repairs.turnEnded(key);
+    },
     recorder,
     onAgentEvent: (session, event) => starts.event(session, event),
     onTurnEnd: (session) => starts.turnEnded(session),
@@ -157,7 +128,7 @@ export function registerStudioIpc({
   const { send, recordEvent, settleQuestions } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
-    openSplits.clear();
+    repairs.clear();
     fanOut.stop();
     starts.clear();
     for (const lift of [...lifts]) lift.stop();
@@ -187,162 +158,25 @@ export function registerStudioIpc({
 
     return sessionsOf().some(({ openTurns, busyHeld }) => openTurns.open || busyHeld);
   };
-  const busyHolds = new Set();
-  const extracting = new Map();
-  const openSplits = new Set();
-  const extractionSettled = (productId) =>
-    productId ? (extracting.get(productFolderOf(productId)) ?? Promise.resolve()) : Promise.resolve();
-  const busyHoldOf = (key, productId) => {
-    let held = null;
-    let statusTimer = null;
-    const acquire = () => {
-      const session = chat.liveSession(key);
-      if (session === held || session?.productId !== productId) return;
-      held = session;
-      held.busyHeld = true;
-      if (!held.openTurns.open) {
-        held.clock.begin();
-        emit({ key, type: 'busy', busy: true });
-      }
-    };
-    const showStatus = () => {
-      acquire();
-      if (held && !held.openTurns.open) chat.setStatus(held, EXTRACT_STATUS);
-    };
-    showStatus();
-    statusTimer = setInterval(showStatus, 1000);
-    const hold = {
-      key,
-      productId,
-      show: () => {
-        acquire();
-        if (held) chat.setStatus(held, EXTRACT_STATUS);
-      },
-      stop: () => {
-        lifts.delete(hold);
-        busyHolds.delete(hold);
-        clearInterval(statusTimer);
-        acquire();
-        if (held) chat.releaseBusy(held);
-        held = null;
-      },
-    };
-    lifts.add(hold);
-    busyHolds.add(hold);
-
-    return hold;
-  };
-  const detachedHoldOf = (key) => {
-    const clock = turnClockOf({ emit: (text) => emit({ key, type: 'status', text }) });
-    emit({ key, type: 'busy', busy: true });
-    clock.set(EXTRACT_STATUS);
-    const hold = {
-      show: () => clock.set(EXTRACT_STATUS),
-      stop: () => {
-        lifts.delete(hold);
-        clock.end();
-        emit({ key, type: 'busy', busy: false });
-      },
-    };
-    lifts.add(hold);
-
-    return hold;
-  };
-  const liftOf = (hold) => (staging) => {
-    const settings = readAgentSettingsSync(agentSettingsPath);
-    const lift = liftSessionOf(
-      (onEvent) =>
-        agentOf({
-          cwd: staging,
-          settings,
-          sessionId: randomUUID(),
-          resume: false,
-          freePage: true,
-          tools: LIFT_TOOLS,
-          onEvent,
-        }),
-      { timeoutMs: EXTRACT_TURN_TIMEOUT_MS },
-    );
-    const session = {
-      send: (text) => {
-        hold.show();
-
-        return lift.send(text);
-      },
-      stop: () => {
-        lifts.delete(session);
-        lift.stop();
-      },
-    };
-    lifts.add(session);
-
-    return session;
-  };
-
-  // The state read scaffolds the component of a free page: checked before it, a page without a scaffold yet would be split.
-  const isDrawnAsAngular = async (folder) => {
-    await startStateOf(folder, { pageId: START_PAGE_ID });
-
-    return isAngularPageIn(folder);
-  };
-
-  const extractAfterPick = (key, productId, at, folder, { detached = false } = {}) => {
-    if (!renderBitmaps || !isCurrent(at)) return;
-    const look = renderedLookOf({ renderBitmaps, stateOf: () => startStateOf(folder, { pageId: START_PAGE_ID }) });
-    const say = (text) => {
-      const session = chat.liveSession(key);
-      const id = randomUUID();
-      if (session?.productId !== productId) {
-        emit({ key, type: 'text', id, text });
-
-        return recordEvent(key, productId, text);
-      }
-      chat.record(session, (items) => withAgentText(items, id, text));
-      emit({ key, type: 'text', id, text });
-    };
-    const refused = (reason) => say(extractRefusalOf(reason));
-    const hold = detached ? detachedHoldOf(key) : busyHoldOf(key, productId);
-    const done = extractElements(folder, { look, lift: liftOf(hold) })
-      .then(async ({ state, reason, turnMs = [] }) => {
-        if (turnMs.length)
-          console.info(`Studio v3: extraction of ${productId}: ${state}, turns ${turnMs.join(' + ')} ms`);
-        if (!isCurrent(at) || state === 'skipped') return;
-        if (state === 'refused') refused(reason);
-        if (state === 'extracted') say(EXTRACT_DONE_TEXT);
-        await emitStart(key, productId);
-      })
-      .catch((error) => {
-        console.error(`Studio v3: extraction of ${productId}: ${error.message}`);
-        if (isCurrent(at)) refused(`Studio konnte sie nicht in Bausteine zerlegen (${error.message})`);
-      })
-      .finally(() => {
-        hold.stop();
-        if (extracting.get(folder) === done) extracting.delete(folder);
-      });
-    extracting.set(folder, done);
-  };
-
-  const extractOnOpen = async (key, productId) => {
-    const at = run.generation;
-    if (!renderBitmaps || !productId || !run.project) return;
-    const folder = productFolderOf(productId);
-    if (openSplits.has(folder) || extracting.has(folder)) return;
-    openSplits.add(folder);
-    await recovered;
-    const page = await readJson(join(folder, 'pages', START_PAGE_ID, 'page.json'));
-    const adopted = (await readJson(join(folder, 'start', 'adopted.json')))?.startseite;
-    if (page?.free !== true || page.split === true || adopted === undefined) return;
-    if ((await isDrawnAsAngular(folder)) || !isCurrent(at) || extracting.has(folder)) return;
+  const say = (key, productId, text) => {
     const session = chat.liveSession(key);
-    extractAfterPick(key, productId, at, folder, { detached: session?.productId !== productId });
+    const id = randomUUID();
+    emit({ key, type: 'text', id, text });
+    if (session?.productId === productId) chat.record(session, (items) => withAgentText(items, id, text));
+    else void recordEvent(key, productId, text);
   };
+  const repairs = pickRepairsOf({
+    say,
+    send,
+    isTurnOpen: (key) => chat.liveSession(key)?.openTurns.open ?? false,
+  });
 
   const actedPageIdOf = (key, productId, pageId) =>
     checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
   releaseBoardStatesOnNavigation(window.webContents);
 
   const handlers = {
-    'project:get': () => recovered.then(projectInfo),
+    'project:get': projectInfo,
     'project:open': async () => {
       if (run.switching) throw new Error('Das Projekt wird gerade gewechselt.');
       const picked = await dialog.showOpenDialog(window, {
@@ -368,7 +202,6 @@ export function registerStudioIpc({
       run.switching = true;
       try {
         await onProject(run.project);
-        await recoverSplits(run.project);
         await writeFile(settingsPath, JSON.stringify({ project: run.project }));
       } catch (error) {
         run.project = previous;
@@ -390,13 +223,7 @@ export function registerStudioIpc({
 
       return viewWrites;
     },
-    'product:watch': (_event, { key, productId }) => {
-      void extractOnOpen(key, productId).catch((error) =>
-        console.error(`Studio v3: split on open of ${productId}: ${error.message}`),
-      );
-
-      return watchProduct(key, productId);
-    },
+    'product:watch': (_event, { key, productId }) => watchProduct(key, productId),
     'page:show': async (_event, { key, productId, pageId }) => {
       const id = checkedPageIdOf(pageId);
       watch.showPage(key, productId, id);
@@ -433,7 +260,7 @@ export function registerStudioIpc({
             candidate.section === section && candidate.number === round && Boolean(candidate.after) === after,
         )
         ?.alternatives.find((candidate) => candidate.id === id);
-      const { replyRepeatsEvent, picked } = await adoptOption(folder, {
+      const adopted = await adoptOption(folder, {
         step,
         round,
         id,
@@ -442,7 +269,18 @@ export function registerStudioIpc({
         shown,
         after,
         pageId,
+      }).catch((error) => {
+        if (error instanceof PickRefusal) return { refusal: error.message };
+        throw error;
       });
+      if (adopted.refusal) {
+        console.error(`Studio v3: the pick ${id} of ${productId} is refused: ${adopted.refusal}`);
+        await recordEvent(key, productId, text);
+
+        return repairs.refused(key, { productId, folder, pick: { pageId, round, id }, reason: adopted.refusal, at });
+      }
+      const { replyRepeatsEvent, picked } = adopted;
+      if (step === 'startseite' && !section && !partId) repairs.picked(key);
       const pickedStartPage = step === 'startseite' && !section && !partId && pageId === START_PAGE_ID;
       if (pickedStartPage) names.stop(folder);
       const handed = Promise.withResolvers();
@@ -458,8 +296,6 @@ export function registerStudioIpc({
       try {
         await settleQuestions(key, productId);
         await emitStart(key, productId);
-        if (pickedStartPage && !picked && !(await isDrawnAsAngular(folder)))
-          extractAfterPick(key, productId, at, folder);
         const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
         const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
         if (foundation) starts.open(key, productId, { kind: foundation });
@@ -516,8 +352,6 @@ export function registerStudioIpc({
     },
     'chat:send': async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
       const at = run.generation;
-      await extractionSettled(productId);
-      if (!isCurrent(at)) return;
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
@@ -539,8 +373,6 @@ export function registerStudioIpc({
       const at = run.generation;
       const session = chat.liveSession(key);
       const id = session?.productId ?? productId;
-      await extractionSettled(id);
-      if (!isCurrent(at)) return;
       let step = null;
       if (id) {
         const start = join(productFolderOf(id), 'start');
@@ -604,7 +436,6 @@ export function registerStudioIpc({
   }
   if (run.project) {
     void Promise.resolve(onProject(run.project)).catch((error) => console.error(`Studio v3: ${error.message}`));
-    recovered = recoverSplits(run.project);
   }
 
   return () => {

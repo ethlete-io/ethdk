@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { adoptOption } from './adopt.mjs';
+import { adoptOption, PickRefusal } from './adopt.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { startStateOf } from './product-state.mjs';
 import { writeNames } from './split-names-write.mjs';
@@ -30,6 +30,12 @@ const productOf = async (t, id) => {
     write: (path, text) => writeFile(join(folder, path), text),
     ids: async () => ({ elements: await ids('elements'), components: await ids('components') }),
     pick: async (round) => (await adoptOption(folder, { step: 'startseite', round, id: 'seite' })).picked,
+    tree: async () => {
+      const files = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((one) => one.isFile());
+      const paths = files.map((one) => join(one.parentPath, one.name)).sort();
+
+      return Promise.all(paths.map(async (path) => [path, await readFile(path, 'base64')]));
+    },
     errors: async () => (await startStateOf(folder, { pageId: 'start' })).errors,
   };
 };
@@ -80,30 +86,33 @@ for (const { id, component, section } of CASES) {
   });
 }
 
-test('a page the splitter throws on is picked as one free page, with the reason in the log', async (t) => {
-  const made = await productOf(t, 'tischlerei');
-  const html = '<main data-section="kopf" data-name="Kopf"><p>{ offen</p></main>\n';
-  await made.write(`${ROUND}1/seite.html`, html);
-  const log = t.mock.method(console, 'error', () => undefined);
+const BROKEN = [
+  ['the splitter throws on', '<main data-section="kopf" data-name="Kopf"><p>{ offen</p></main>\n', /EOF/u],
+  [
+    'whose only section cannot be cut out',
+    '<main data-section="kopf" data-name="Kopf"><p>{{ fehlt }}</p></main>\n',
+    /kopf/u,
+  ],
+  [
+    'with one of two sections that cannot be cut out',
+    '<main><section data-section="gut" data-name="Gut"><p>Ja</p></section><section data-section="lose" data-name="Lose"><p>{{ fehlt }}</p></section></main>\n',
+    /lose/u,
+  ],
+];
+for (const { id } of CASES)
+  for (const [what, html, reason] of BROKEN)
+    test(`${id}: the pick of a page ${what} changes nothing and can be made again`, async (t) => {
+      const made = await productOf(t, id);
+      const whole = await made.read(`${ROUND}1/seite.html`);
+      await made.write(`${ROUND}1/seite.html`, html);
+      await made.errors();
+      const before = await made.tree();
 
-  assert.equal(await made.pick(1), undefined);
-  assert.equal(await made.read('pages/start/page.html'), html);
-  assert.deepEqual(JSON.parse(await made.read('pages/start/page.json')), { free: true });
-  assert.deepEqual(await made.ids(), { elements: [], components: [] });
-  assert.match(log.mock.calls[0].arguments[0], /is not split: Unexpected character "EOF"/u);
-});
-
-test('a page whose only section cannot be cut out is picked as one free page, with the reason in the log', async (t) => {
-  const made = await productOf(t, 'lagerleitstand');
-  const html = '<main data-section="kopf" data-name="Kopf"><p>{{ fehlt }}</p></main>\n';
-  await made.write(`${ROUND}1/seite.html`, html);
-  const log = t.mock.method(console, 'error', () => undefined);
-
-  assert.equal(await made.pick(1), undefined);
-  assert.equal(await made.read('pages/start/page.html'), html);
-  assert.deepEqual(await made.ids(), { elements: [], components: [] });
-  assert.match(log.mock.calls[0].arguments[0], /is not split: no section to split/u);
-});
+      await assert.rejects(made.pick(1), (error) => error instanceof PickRefusal && reason.test(error.message));
+      assert.deepEqual(await made.tree(), before);
+      await made.write(`${ROUND}1/seite.html`, whole);
+      assert.ok((await made.pick(1)).split.elements.length);
+    });
 
 test('a round with a page without a section is refused before the pick', async (t) => {
   const made = await productOf(t, 'tischlerei');
