@@ -8,7 +8,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { watch } from 'chokidar';
 import { holdDesignWrites } from '../design-write-hold.mts';
-import { adoptOption, serialized } from './adopt.mjs';
+import { JSDOM } from 'jsdom';
+import { adoptOption, dropSection, markAsked, moveSection, serialized } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { restoreUnfinishedSwap } from './extract.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
@@ -93,6 +94,12 @@ const team = {
 const ROW = (name, text) => `<div class="zeile"><strong>${name}</strong><em>${text}</em><i>Neu</i></div>`;
 const ROWS = `<section data-section="zeilen" data-name="Zeilen"><div>${ROW('A', 'Ein')}${ROW('B', 'Zwei')}${ROW('C', 'Drei')}</div></section>`;
 const ROWS_CSS = '.zeile { display: flex; gap: 4px; } .zeile em { margin: 2px; }';
+const alternative = (dir, id, html, more = {}) => ({
+  [`${dir}/${id}.html`]: html,
+  [`${dir}/${id}.css`]: 'h2 { left: 9px; }',
+  [`${dir}/${id}.component.ts`]: 'export class Neu {}',
+  [`${dir}/${id}.json`]: JSON.stringify({ name: id, why: 'Weil.', recommended: id === 'a', ...more }),
+});
 const PRICES = {
   html: `<main><section data-section="preise" data-name="Preise"><h2>Preise</h2>${CARDS}</section></main>`,
   css: TEAM_CSS,
@@ -295,5 +302,128 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
       design.filter(([, stood]) => !stood),
       [],
     );
+  });
+
+  test(`${id}: the sections of a picked further page take rounds, move and go, and follow the start page's header`, async (t) => {
+    const { folder, round, read, state, pick, write } = await productOf(t, id);
+    await round('team', 1, team);
+    await pick('team', 1);
+    const start = await read('pages/start/page.html');
+    const opened = async () => {
+      const shown = await state('team');
+      assert.deepEqual([shown.errors, shown.refusals, shown.page.component.error], [[], [], undefined]);
+
+      return shown;
+    };
+    const ownIds = async () =>
+      (await opened()).page.sections.map((one) => one.id).filter((one) => !frameIdsOf(start).includes(one));
+    const errorsOf = ({ sectionRounds }) =>
+      sectionRounds.flatMap(({ alternatives }) => alternatives.map(({ component }) => component.error));
+    const request = { step: 'startseite', round: 1, id: 'b', pageId: 'team' };
+
+    const own = 'pages/team/karten-round-1';
+    await markAsked(folder, 'team', ['karten']);
+    await write({ ...alternative(own, 'a', '<h2>Eins</h2>'), ...alternative(own, 'b', '<h2>Zwei</h2>') });
+    assert.deepEqual(errorsOf(await opened()), [undefined, undefined]);
+    await adoptOption(folder, { ...request, section: 'karten' });
+    assert.equal(await read('elements/karten/karten.html'), '<h2>Zwei</h2>');
+
+    const after = 'pages/team/new-after-leute-round-1';
+    const its = { section: { id: 'dazu', name: 'Dazu' } };
+    await markAsked(folder, 'team', ['leute']);
+    await write({ ...alternative(after, 'a', '<h2>A</h2>', its), ...alternative(after, 'b', '<h2>B</h2>', its) });
+    assert.deepEqual(errorsOf(await opened()), [undefined, undefined]);
+    const preview = new JSDOM(await read(`${after}/b.page.html`)).window.document;
+    const isOwn = (section) => Boolean(section.closest('[data-page-content]'));
+    const marks = [...preview.querySelectorAll('[data-section]')].map((one) => [one.dataset.section, isOwn(one)]);
+    assert.deepEqual(
+      marks.filter(([, isContent]) => isContent).map(([one]) => one),
+      ['leute', 'dazu', 'karten'],
+    );
+    await adoptOption(folder, { ...request, section: 'leute', after: true });
+    assert.deepEqual(await ownIds(), ['leute', 'dazu', 'karten']);
+
+    await moveSection(folder, 'karten', -1, 'team');
+    assert.deepEqual(await ownIds(), ['leute', 'karten', 'dazu']);
+    await dropSection(folder, 'dazu', 'team');
+    assert.deepEqual(await ownIds(), ['leute', 'karten']);
+    assert.equal(await read('pages/start/page.html'), start);
+
+    const [header] = frameIdsOf(start);
+    const headerOf = (html) => new JSDOM(html).window.document.querySelector(`[data-section="${header}"]`);
+    const element = headerOf(start)
+      .getAttributeNames()
+      .find((one) => one.startsWith('studio-element-'))
+      .slice('studio-element-'.length);
+    await write({ [`elements/${element}/${element}.html`]: '<b>Neuer Kopf</b>' });
+    await write({ 'pages/start/page.html': start.replace(`data-section="${header}"`, `$& title="neu"`) });
+    await opened();
+    const shownHeader = headerOf(await read('pages/team/page.html'));
+    assert.deepEqual([shownHeader.title, shownHeader.hasAttribute(`studio-element-${element}`)], ['neu', true]);
+    assert.ok(!shownHeader.closest('[data-page-content]'));
+    assert.equal(JSON.parse(await read('pages/team/page.json')).replaced, true);
+  });
+
+  test(`${id}: rounds on a picked page without own markup around its sections keep the css of the frame out`, async (t) => {
+    const { folder, round, read, has, state, pick, write } = await productOf(t, id);
+    const css = `${await read('pages/start/page.css')}\nh2 { margin-top: 41px; }`;
+    await write({ 'pages/start/page.css': css });
+    await round('team', 1, {
+      html: '<section data-section="eins"><h2>Eins</h2></section>\n<section data-section="zwei"><h2>Zwei</h2></section>',
+    });
+    await pick('team', 1);
+    await write({
+      'pages/team/content.html': (await read('pages/team/content.html')).replace(
+        /<section [^>]*data-section="zwei"[^>]*><\/section>/u,
+        '<section data-section="zwei"><h2>Zwei</h2></section>',
+      ),
+      'pages/team/content.css': '[data-section="zwei"] h2 { left: 5px; }',
+    });
+    const look = async (path, section) => {
+      const sheet = has(`${path}.css`) ? `${path}.css` : 'pages/team/page.css';
+      const text = `<style>${await read(sheet)}</style>${await read(`${path}.html`)}`;
+      const { window } = new JSDOM(text);
+      const element = window.document.querySelector(`[data-section="${section}"]`);
+      element.innerHTML = '<h2>Neu</h2>';
+
+      return [element.hasAttribute('data-page-content'), window.getComputedStyle(element.firstChild).marginTop];
+    };
+    const added = 'pages/team/new-after-eins-round-1';
+    const plain = 'pages/team/zwei-round-1';
+    const its = { section: { id: 'dazu', name: 'Dazu' } };
+    const frameIds = frameIdsOf(await read('pages/start/page.html'));
+    const [first, last] = [frameIds[0], frameIds.at(-1)];
+    const atFrame = (section) => `pages/team/new-after-${section}-round-1`;
+    await markAsked(folder, 'team', ['eins', 'zwei', first, last]);
+    const near = (section) => ({ section: { id: `bei-${section}`, name: 'Dazu' } });
+    await write({
+      ...alternative(atFrame(first), 'a', '<h2>A</h2>', near(first)),
+      ...alternative(atFrame(first), 'b', '<h2>B</h2>', near(first)),
+      ...alternative(atFrame(last), 'a', '<h2>A</h2>', near(last)),
+      ...alternative(atFrame(last), 'b', '<h2>B</h2>', near(last)),
+      ...alternative(added, 'a', '<h2>A</h2>', its),
+      ...alternative(added, 'b', '<h2>B</h2>', its),
+      ...alternative(plain, 'a', '<h2>A</h2>', { replace: true }),
+      ...alternative(plain, 'b', '<h2>B</h2>', { replace: true }),
+    });
+    const shown = await state('team');
+    assert.deepEqual(shown.errors, []);
+    assert.equal(shown.sectionRounds.length, 4);
+    for (const [section, order] of [
+      [first, [`bei-${first}`, 'eins', 'zwei']],
+      [last, ['eins', 'zwei', `bei-${last}`]],
+    ]) {
+      const { window } = new JSDOM(await read(`${atFrame(section)}/a.page.html`));
+      const own = [...window.document.querySelectorAll('[data-page-content]')].map((one) => one.dataset.section);
+      assert.deepEqual(own, order);
+    }
+    for (const [path, section] of [
+      [`${added}/a.page`, 'dazu'],
+      [`${plain}/a.page`, 'zwei'],
+      ['pages/team/page', 'eins'],
+    ]) {
+      const [isMarked, marginTop] = await look(path, section);
+      assert.deepEqual([isMarked, marginTop === '41px'], [true, false], path);
+    }
   });
 }
