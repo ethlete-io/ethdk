@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { DATA_DIR } from './data-sets.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
-import { PARTS_FILE } from './parts.mjs';
 
 const UNDO_DIR = join('start', 'undo');
 const PAGES_DIR = 'pages';
@@ -22,9 +21,7 @@ const filesIn = async (folder) => {
     }
   };
   await Promise.all([PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR, DATA_DIR].map(walk));
-  const texts = await Promise.all(
-    [...paths, PARTS_FILE].map(async (path) => [path, await readText(join(folder, path))]),
-  );
+  const texts = await Promise.all(paths.map(async (path) => [path, await readText(join(folder, path))]));
 
   return new Map(texts.filter(([, text]) => text !== null));
 };

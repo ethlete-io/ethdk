@@ -746,7 +746,6 @@ export class CanvasComponent {
         listeners: {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
-          stateButtons: () => undefined,
           designChanged: (paths) => this.readmitChangedFrames(paths),
           measure: (measure, scope) => {
             this.lastMeasure.update((current) => pageMeasureWith(current, { scope, measure }));

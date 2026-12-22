@@ -75,7 +75,6 @@ test('a measure message keeps finite numbers and string lists, and drops any oth
         error: null,
       },
     },
-    partSizes: { a: { width: 120, height: 72 }, b: null },
   };
 
   assert.deepEqual(canvasMessageOf({ kind: 'measure', revision: 0, measure }), {
@@ -95,9 +94,6 @@ test('a measure message keeps finite numbers and string lists, and drops any oth
     { ...measure, reach: { a: { s: { top: 3, height: 90, coverTop: 72 } } } },
     { ...measure, reach: { a: { s: { top: 3, height: -1, coverTop: 0, coverBottom: 0 } } } },
     { ...measure, pinned: { a: [1] } },
-    { ...measure, partSizes: undefined },
-    { ...measure, partSizes: { a: { width: 120 } } },
-    { ...measure, partSizes: { a: { width: -1, height: 4 } } },
     { ...measure, pinned: { a: 's' } },
     { ...measure, sections: { a: { sections: [{ id: 's', name: 'S', only: 'tablet' }], error: null } } },
     { ...measure, sections: { a: { sections: [{ id: 's' }], error: null } } },
@@ -190,7 +186,6 @@ const shellOf = (t, beat) => {
   const inputs = [];
   const measures = [];
   const hangs = [];
-  const stateButtons = [];
   const designChanges = [];
   const subscription = canvasRemotes$({
     shell,
@@ -200,7 +195,6 @@ const shellOf = (t, beat) => {
       input: (input) => inputs.push(input),
       measure: (measure) => measures.push(measure),
       hung: (ids) => hangs.push(ids),
-      stateButtons: () => stateButtons.push(1),
       designChanged: (paths) => designChanges.push(paths),
     },
     beat,
@@ -214,7 +208,7 @@ const shellOf = (t, beat) => {
       messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN, ports }),
     );
 
-  return { offers, remotes, inputs, measures, hangs, stateButtons, designChanges, hello };
+  return { offers, remotes, inputs, measures, hangs, designChanges, hello };
 };
 
 test('the shell publishes no remote for a hello until the canvas acknowledges the port with its document', async (t) => {
@@ -268,7 +262,6 @@ const canvasOf = (t) => {
   const calls = [];
   const unsettled = { ids: [], changed: () => undefined };
   const designChange = { changed: () => undefined };
-  const stateChange = { changed: () => undefined };
   const bridge = {
     unsettled: () => unsettled.ids,
     onUnsettled: (callback) => {
@@ -280,11 +273,6 @@ const canvasOf = (t) => {
       designChange.changed = callback;
 
       return () => (designChange.changed = () => undefined);
-    },
-    onStateButtons: (callback) => {
-      stateChange.changed = callback;
-
-      return () => (stateChange.changed = () => undefined);
     },
     setView: (view) => calls.push({ view }),
     setContent: (content) => calls.push({ content }),
@@ -308,7 +296,7 @@ const canvasOf = (t) => {
     return channel.port1;
   };
 
-  return { hellos, registered, calls, unsettled, designChange, stateChange, connect, connectWith };
+  return { hellos, registered, calls, unsettled, designChange, connect, connectWith };
 };
 
 test('the canvas serves only a connect that names its own document, and acknowledges it', async (t) => {
@@ -361,7 +349,7 @@ test('after ready the canvas waits for both the first view and first content bef
   const forward = () => {
     for (const callback of registered.input) callback({ type: 'escape' });
     for (const callback of registered.measure)
-      callback({ heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {}, partSizes: {} });
+      callback({ heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {} });
     unsettled.changed();
     designChange.changed(['/a.ts']);
   };
@@ -706,7 +694,6 @@ test('the shell refuses canvas geometry out of range: negative sizes and huge of
         reach: null,
         pinned: {},
         sections: {},
-        partSizes: {},
         ...fields,
       },
     });
@@ -743,7 +730,7 @@ test('every bridge message needs a whole, non-negative revision', () => {
     canvasMessageOf({
       kind: 'measure',
       revision: 0.5,
-      measure: { heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {}, partSizes: {} },
+      measure: { heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {} },
     }),
     null,
   );
@@ -788,7 +775,7 @@ test('the canvas tags its answers, inputs and measures with the latest view or c
   assert.deepEqual(await input, { kind: 'input', revision: 3, input: { type: 'escape' } });
   const measure = nextMessage(port);
   for (const callback of registered.measure)
-    callback({ heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {}, partSizes: {} });
+    callback({ heights: null, sectionTops: {}, reach: null, pinned: {}, sections: {} });
   assert.equal((await measure).revision, 3);
 });
 
@@ -822,7 +809,6 @@ test('a content refresh keeps queued scrolls for a surviving frame and drops sta
     reach: null,
     pinned: {},
     sections: {},
-    partSizes: {},
   });
   const input = (top) => ({ type: 'frame-scroll', frameId: 'f', top });
   canvasPort.postMessage({ kind: 'measure', revision: 1, measure: measure(90) });
@@ -930,32 +916,4 @@ test('the canvas forwards a design edit to the shell, which hands its paths to i
   offers[0].port.postMessage({ kind: 'design-changed', revision: 0, paths: ['/design/variante-b/page.component.ts'] });
   await settle();
   assert.deepEqual(designChanges, [['/design/variante-b/page.component.ts']]);
-});
-
-test('the canvas tells the shell of new buttons to force a state on', async (t) => {
-  const { hellos, stateChange, connect } = canvasOf(t);
-  const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
-  await nextMessage(port);
-  port.postMessage({ kind: 'view', revision: 0, view: { tx: 0, ty: 0, scale: 1 } });
-  port.postMessage({ kind: 'content', revision: 1, content: CONTENT });
-  await settle();
-  const pushed = nextMessage(port);
-  stateChange.changed();
-  assert.deepEqual(await pushed, { kind: 'state-buttons', revision: 1 });
-
-  const { offers, stateButtons, hello } = shellOf(t);
-  hello();
-  offers[0].port.postMessage({ kind: 'ready', document: DOCUMENT });
-  offers[0].port.postMessage({ kind: 'state-buttons', revision: 0 });
-  offers[0].port.postMessage({ kind: 'state-buttons' });
-  await settle();
-  assert.equal(stateButtons.length, 1);
-});
-
-test('a frame carries the state of its part to the canvas, and an unknown state is refused', () => {
-  const sent = (state) =>
-    shellMessageOf({ kind: 'content', revision: 0, content: { ...CONTENT, frames: [{ ...FRAME, state }] } });
-  for (const state of ['hover', 'focus', 'disabled']) assert.equal(sent(state).content.frames[0].state, state);
-  assert.equal('state' in sent(undefined).content.frames[0], false);
-  assert.equal(sent('pressed'), null);
 });

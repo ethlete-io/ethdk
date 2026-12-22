@@ -9,7 +9,6 @@ import {
   ElementRef,
   inject,
   signal,
-  untracked,
   viewChild,
   viewChildren,
   ViewEncapsulation,
@@ -34,7 +33,6 @@ import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
-import { FramePartStateDirective } from './frame-part-state';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { FrameSectionsRead } from './free-page-frame';
@@ -93,7 +91,6 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
           [style.--studio-vh.px]="designVhOf(frame.device)"
           [style.--studio-vw.px]="designVwOf(frame.device)"
           [attr.data-operating]="frame.id === inputMode().operating || null"
-          [etFramePartState]="frame.state ?? null"
           class="@container absolute box-content overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
         >
@@ -171,13 +168,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
     ></div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [
-    DesignComponentSiteComponent,
-    DirectionSiteComponent,
-    FramePartStateDirective,
-    FrameScopeDirective,
-    FrameViewportDirective,
-  ],
+  imports: [DesignComponentSiteComponent, DirectionSiteComponent, FrameScopeDirective, FrameViewportDirective],
   host: { class: 'block' },
 })
 export class CanvasFramesComponent {
@@ -191,7 +182,6 @@ export class CanvasFramesComponent {
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
   private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
   private sites = viewChildren<FrameSite>('site');
-  private partStates = viewChildren(FramePartStateDirective);
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected frameTops = signal<Readonly<Record<string, number>>>(
@@ -209,7 +199,6 @@ export class CanvasFramesComponent {
   private scale = 1;
   private measured: ((measure: CanvasMeasure) => void) | null = null;
   private input: ((input: CanvasInput) => void) | null = null;
-  private stateButtonsChanged: (() => void) | null = null;
   private pointerHeld = false;
   /** The sites a measure counts: a frame that still shows the file before has none. */
   private shownSites = computed(() => {
@@ -262,25 +251,11 @@ export class CanvasFramesComponent {
     unsettled: () => this.designFrames.unsettled(),
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
     onDesignChange: (callback) => this.designFrames.watchChanges(callback),
-    onStateButtons: (callback) => {
-      this.stateButtonsChanged = callback;
-
-      return () => {
-        if (this.stateButtonsChanged === callback) this.stateButtonsChanged = null;
-      };
-    },
   };
 
   public constructor() {
     const document = inject(DOCUMENT);
     const win = document.defaultView;
-    let forced = new Set<HTMLElement>();
-    effect(() => {
-      const buttons = new Set(this.partStates().flatMap((state) => state.forcedButton() ?? []));
-      const isNew = [...buttons].some((button) => !forced.has(button));
-      forced = buttons;
-      if (isNew) this.stateButtonsChanged?.();
-    });
     afterNextRender(() => {
       if (!win) return;
       publishRoundRender(win, this.bridge);
@@ -336,11 +311,6 @@ export class CanvasFramesComponent {
         .subscribe();
     }
 
-    // A part no device shows has no box, so no resize reports it.
-    effect(() => {
-      if (!Object.keys(this.partSizes()).length) return;
-      untracked(() => this.measured?.(this.measureOf({ includeHeights: true })));
-    });
     effect((onCleanup) => {
       const elements = this.shownSites().map(({ element }) => element);
       const sections = this.pageSites().flatMap(({ site }) => site.sectionDom.sectionElementsOf());
@@ -362,16 +332,6 @@ export class CanvasFramesComponent {
     if (frameId !== this.inputMode().operating || !(event.target instanceof HTMLElement)) return;
 
     this.input?.({ type: 'frame-scroll', frameId, top: event.target.scrollTop });
-  }
-
-  private partSizes() {
-    return Object.fromEntries(
-      this.pageSites().flatMap(({ site, element }) => {
-        const size = site instanceof DesignComponentSiteComponent ? site.partSize() : undefined;
-
-        return size === undefined ? [] : [[element.dataset['frameId'] ?? '', size]];
-      }),
-    );
   }
 
   private setView({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
@@ -472,7 +432,6 @@ export class CanvasFramesComponent {
             ...this.sectionHeights(),
           ])
         : null,
-      partSizes: this.partSizes(),
       sectionTops: this.sectionTops(),
       reach: includeHeights || includeReach ? this.sectionReach() : null,
       pinned: Object.fromEntries(
