@@ -74,7 +74,7 @@ test('a section that cannot be cut stays as markup where it is, and the rest of 
 <div ngNonBindable><section data-section="raw"><p class="price">{{ a }}</p></section></div>
 <button et-button data-section="order"><b class="price">x</b></button>
 <svg><g data-section="chart"><path d="M0 0" /></g></svg>
-<studio-repeat count="3"><section data-section="row"><p class="price">2</p></section></studio-repeat></main>`;
+@for (row of rows(); track $index) {<section data-section="row"><p class="price">2</p></section>}</main>`;
   const {
     html: page,
     css,
@@ -83,15 +83,17 @@ test('a section that cannot be cut stays as markup where it is, and the rest of 
   } = splitSectionsOf({ html, css: 'section { gap: 1px; } .price { top: 0; }' });
   assert.deepEqual(
     elements.map(({ id }) => id),
-    ['offers'],
+    ['offers', 'row'],
   );
-  assert.deepEqual(uncut, ['raw', 'order', 'chart', 'row']);
+  assert.deepEqual(uncut, ['raw', 'order', 'chart']);
   assert.equal(
     page,
-    html.replace(
-      '<section data-section="offers"><p class="price">1</p>',
-      '<section studio-element-offers data-section="offers">',
-    ),
+    html
+      .replace(
+        '<section data-section="offers"><p class="price">1</p>',
+        '<section studio-element-offers data-section="offers">',
+      )
+      .replace('<section data-section="row"><p class="price">2</p>', '<section studio-element-row data-section="row">'),
   );
   assert.match(css, /\.price/u);
   assert.doesNotMatch(css, /:where\(\[data-section\]\)/u);

@@ -11,7 +11,6 @@ import { isSdkHost, sdkMatcher } from './sdk-hosts.mjs';
 import { readClass } from './split-class.mjs';
 import { splitCssOf } from './split-css.mjs';
 import { connectNames } from './split-names.mjs';
-import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
 const FILE = 'page.html';
@@ -67,7 +66,6 @@ const sectionsIn = (nodes, html) => {
               html.slice(nameStart, tagEnd) === element.name &&
               !isSdkHost(element),
           });
-        isClosed ||= element.name === 'studio-repeat';
         super.visitElement(element);
         isClosed = outer;
       }
@@ -163,7 +161,7 @@ export function splitSectionsOf({ html, css, source }, { kindOf = () => undefine
     }
     marked += html.slice(at);
 
-    return documentOf(nodesOf(expandStudioMedia(expandStudioParts(marked, FILE, kindOf).html, FILE).html));
+    return documentOf(nodesOf(expandStudioParts(marked, FILE, kindOf).html));
   };
   let found = all.filter(({ canCut }) => canCut);
   let rendered = renderedOf(found);
