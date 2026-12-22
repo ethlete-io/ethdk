@@ -45,24 +45,72 @@ export const frameIdsOf = (html) => {
   return nodesOf(html, 'page.html').flatMap(read);
 };
 
-/** Where a new section after the frame section `section` of the start page's html `start` stands in the `content` of a further page: `{ at, isBefore }`, before its first own section when the frame section is above the content, else after its last one. Null when the start page's frame has no such section. */
-export const placeInContentOf = (start, content, section) => {
+/** Where a new section after the frame section `section` of the start page's html `start` stands in the `content` of a further page: `{ at, isBefore }`, before its first own section when the frame section is above the content, else after its last one, and after it for a bottom bar. Null when the start page's frame has no such section. */
+export const placeInContentOf = (start, content, section, isBottomBar = false) => {
   if (!frameIdsOf(start).includes(section)) return null;
   const sectionsOf = (node) => (isSection(node) ? [node] : childrenOf(node).flatMap(sectionsOf));
   const sections = nodesOf(start, 'page.html').flatMap(sectionsOf);
   const target = sections.findIndex((node) => staticOf(node, 'data-section') === section);
-  const isBefore = sections[target].name !== 'footer' && !sections.slice(0, target).some(isContent);
+  const isBefore = !isBottomBar && sections[target].name !== 'footer' && !sections.slice(0, target).some(isContent);
+  const isOwn = start === content ? isContent : () => true;
 
   const holdersOf = (node) =>
     node instanceof TmplAstElement && !isSection(node)
       ? childrenOf(node).flatMap(holdersOf)
-      : has(node, () => true)
+      : has(node, isOwn)
         ? [node]
         : [];
   const holders = nodesOf(content, 'content.html').flatMap(holdersOf);
   if (!holders.length) return { at: isBefore ? content.search(/\S/u) : content.trimEnd().length, isBefore };
 
   return { at: isBefore ? spanOf(holders[0])[0] : spanOf(holders.at(-1))[1], isBefore };
+};
+
+const CSS_VALUES = /(?:[^\s(]|\((?:[^()]|\([^()]*\))*\))+/gu;
+const HOST_SELECTOR = /^:host(?:\(([^()]*)\))?([.[#:][^\s>+~]*)?$/u;
+
+const edgesOf = ({ prop, value }) => {
+  const [top, , bottom = top] = value.match(CSS_VALUES) ?? [];
+
+  return prop === 'inset' ? { top, bottom } : { [prop]: value };
+};
+
+const isInMedia = (node) => Boolean(node) && (node.name === 'media' || isInMedia(node.parent));
+
+/** Whether the page's `css` or the `:host` rules of `hostCss` fix the section of `html` to the bottom, on a phone at least. */
+export const isBottomBarOf = ({ html, section, css, hostCss }) => {
+  const element = renderedOf(html).querySelector(`[data-section="${section}"]`);
+  const matches = (selector) => {
+    try {
+      return element.matches(selector);
+    } catch {
+      return false;
+    }
+  };
+  const hosted = (selector) => {
+    const found = HOST_SELECTOR.exec(selector);
+
+    return found ? `${found[1] ?? ''}${found[2] ?? ''}` || '*' : '';
+  };
+  const declarations = [];
+  for (const [text, selectorOf] of [[css, (selector) => selector], ...hostCss.map((host) => [host, hosted])])
+    postcss.parse(text).walkRules((rule) => {
+      if (!rule.selectors.some((selector) => matches(selectorOf(selector)))) return;
+      const isMedia = isInMedia(rule.parent);
+      for (const node of rule.nodes)
+        if (node.type === 'decl') declarations.push({ ...node, ...edgesOf(node), isMedia });
+    });
+  const isSet = (edge) => Boolean(edge) && edge !== 'auto';
+  const fixed = declarations.filter(({ prop, value }) => prop === 'position' && value === 'fixed');
+
+  return (
+    fixed.length > 0 &&
+    declarations.some(({ bottom }) => isSet(bottom)) &&
+    !declarations.some(({ top }) => isSet(top)) &&
+    (fixed.some(({ isMedia }) => !isMedia) ||
+      element.hasAttribute('data-only') ||
+      declarations.some(({ prop, value }) => prop === 'display' && value === 'none'))
+  );
 };
 
 const spanOf = ({ sourceSpan, endSourceSpan }) => [

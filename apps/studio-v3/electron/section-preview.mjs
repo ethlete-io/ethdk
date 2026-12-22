@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { BAUSTEIN_ID, bausteineIn, scaffoldBausteine } from './bausteine.mjs';
 import {
@@ -11,7 +11,7 @@ import {
   writeIfUnchanged,
 } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
-import { placeInContentOf } from './further-page.mjs';
+import { isBottomBarOf, placeInContentOf } from './further-page.mjs';
 import { ownFilesOf, START_PAGE_ID } from './page.mjs';
 import { replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
 import { sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
@@ -54,11 +54,20 @@ export const withNewSectionOf = (html, afterId, { id, name }, place = null) => {
   return `${html.slice(0, at)}${place?.isBefore ? `${tag}\n` : `\n${tag}`}${html.slice(at)}`;
 };
 
-/** Where a new section after the frame section `section` stands in the content of the further page `pageId`; null for a section the page itself holds. */
+/** Where a new section after the frame section `section` stands in the content of page `pageId`; null for a section the page itself holds, on the start page for one that is no bottom bar. */
 export const framePlaceOf = (folder, { pageId, section }) => {
-  if (pageId === START_PAGE_ID) return null;
   const [start, content] = [START_PAGE_ID, pageId].map((id) => textOf(join(folder, ownFilesOf(id).html)));
-  const place = sectionElementOf(content, section) ? null : placeInContentOf(start, content, section);
+  if (pageId !== START_PAGE_ID && sectionElementOf(content, section)) return null;
+  const element = sectionElementOf(start, section);
+  if (!element) return null;
+  const attributes = element.attributes.map(({ name }) => name);
+  const hostCss = bausteineIn(folder, basename(folder))
+    .filter(({ attribute }) => attributes.includes(attribute))
+    .map(cssOf);
+  const css = textOf(join(folder, ownFilesOf(START_PAGE_ID).css));
+  const isBottomBar = isBottomBarOf({ html: start, section, css, hostCss });
+  if (pageId === START_PAGE_ID && !isBottomBar) return null;
+  const place = placeInContentOf(start, content, section, isBottomBar);
 
   return place && { ...place, inTrimmed: place.at - content.search(/\S/u) };
 };

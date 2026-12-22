@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import ts from 'typescript';
 import { designSourceRefusalOf } from '../design-source-fence.mts';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
+import { framePlaceOf, withNewSectionOf } from './section-preview.mjs';
 
 const MODULES = fileURLToPath(new URL('../../../node_modules', import.meta.url));
 
@@ -181,5 +182,92 @@ for (const page of PAGES) {
     const before = await times();
     await read();
     assert.deepEqual(await times(), before);
+  });
+}
+
+const phone = (css) => `@media (max-width: 600px) { ${css} }`;
+const BARS = [
+  {
+    product: 'shop, a tab nav the page css fixes to the bottom and hides on desktop',
+    bar: 'tabs',
+    top: '<header data-section="kopf">Laden</header>\n<nav class="tabs" data-section="tabs">Start</nav>',
+    css: `${phone('.tabs { position: fixed; left: 0; bottom: 0; }')} @media (min-width: 601px) { .tabs { display: none; } }`,
+    elements: {},
+    own: '<main>\n<section data-section="angebot">Angebot</section>\n</main>',
+  },
+  {
+    product: 'club, a phone-only aside its element fixes with inset',
+    bar: 'leiste',
+    top: '<aside studio-element-leiste data-section="leiste" data-only="phone"></aside>',
+    css: '',
+    elements: { leiste: phone(':host { position: fixed; inset: auto 0 calc(1px + 2px) 0; }') },
+    own: '<section data-section="spiele">Spiele</section>\n<section data-section="tabelle">Tabelle</section>',
+  },
+];
+
+const barFolderOf = async (t, { top, css, elements, own }) => {
+  const folder = await mkdtemp(join(tmpdir(), 'bottom-bar-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const files = {
+    'pages/start/page.html': `${top}\n${own}\n`,
+    'pages/start/page.css': css,
+    'pages/mehr/content.html':
+      '<section data-section="eins">Eins</section>\n<section data-section="zwei">Zwei</section>\n',
+    ...Object.fromEntries(
+      Object.entries(elements).flatMap(([id, style]) => [
+        [`elements/${id}/${id}.html`, '<p>x</p>'],
+        [`elements/${id}/${id}.css`, style],
+      ]),
+    ),
+  };
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), text);
+  }
+
+  return folder;
+};
+
+const orderAfter = async (folder, pageId, section) => {
+  const file = join(folder, pageId === 'start' ? 'pages/start/page.html' : `pages/${pageId}/content.html`);
+  const html = withNewSectionOf(
+    await readFile(file, 'utf8'),
+    section,
+    { id: 'neu', name: 'Neu' },
+    framePlaceOf(folder, { pageId, section }),
+  );
+
+  return [...html.matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
+};
+
+for (const bar of BARS) {
+  test(`${bar.product}: a new section at the bar follows the last own section`, async (t) => {
+    const folder = await barFolderOf(t, bar);
+    const start = await orderAfter(folder, 'start', bar.bar);
+
+    assert.equal(start.at(-1), 'neu', String(start));
+    assert.deepEqual(await orderAfter(folder, 'mehr', bar.bar), ['eins', 'zwei', 'neu']);
+  });
+}
+
+const TOP_HEADERS = {
+  'static on every width': '',
+  'fixed to the top': '.kopf { position: fixed; top: 0; }',
+  'static on desktop, fixed on phone without an edge': phone('.kopf { position: fixed; }'),
+  'static on desktop, fixed to the top on phone': phone('.kopf { position: fixed; inset: 0 0 auto; }'),
+  'static on desktop, fixed to the bottom on phone': phone('.kopf { position: fixed; bottom: 0; }'),
+};
+
+for (const [name, css] of Object.entries(TOP_HEADERS)) {
+  test(`a header ${name} keeps the new section before the own ones`, async (t) => {
+    const folder = await barFolderOf(t, {
+      top: '<header class="kopf" data-section="kopf">Kopf</header>',
+      css,
+      elements: {},
+      own: '<section data-section="angebot">Angebot</section>',
+    });
+
+    assert.deepEqual(await orderAfter(folder, 'start', 'kopf'), ['kopf', 'neu', 'angebot']);
+    assert.deepEqual(await orderAfter(folder, 'mehr', 'kopf'), ['neu', 'eins', 'zwei']);
   });
 }
