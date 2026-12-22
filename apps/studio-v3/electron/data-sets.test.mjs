@@ -109,7 +109,9 @@ test('Studio lists each data set as dummy server data with its uses and reports 
     ['heute', 'kurz', 'falsch'],
   );
   assert.equal(state.dataRows['spiele-heute'].length, 4);
-  assert.ok(state.errors.some((error) => /"news\(\)": dafür fehlt der Datensatz data\/news\.json/.test(error)));
+  assert.ok(
+    state.errors.some((error) => /"news\(\)": dafür fehlt der Datensatz "news" \(data\/news\.json\)/.test(error)),
+  );
   assert.ok(state.errors.some((error) => /liest das Feld "score"/.test(error)));
 });
 
@@ -225,10 +227,25 @@ test('a free page that repeats over a missing set or reads an unknown field is r
     ),
   );
   assert.deepEqual(state.page.component.refusals, [
-    'Studio kann diese Seite nicht aufbauen. Grund: Eine Schleife liest "weg()": dafür fehlt der Datensatz data/weg.json, und die Klasse hat kein "weg"',
+    'Studio kann diese Seite nicht aufbauen. Der Datensatz "weg" fehlt (data/weg.json). Grund: Eine Schleife liest "weg()": dafür fehlt der Datensatz "weg" (data/weg.json), und die Klasse hat kein "weg"',
   ]);
   assert.ok(
     state.errors.includes('Seite "Startseite" liest das Feld "score", data/titel.json hat es nicht'),
     state.errors.join('\n'),
   );
+});
+
+test('a row template over a set without a file names the set, on an unsplit and on a split page', async () => {
+  const carousel =
+    '<et-carousel><ng-template [etCarouselSlide]="offeneKurse()" let-one><p>{{ one.titel }}</p></ng-template></et-carousel>';
+  const unsplit = await startStateOf(freeStart('rows-missing', `<main data-section="list">${carousel}</main>`));
+  const split = await startStateOf(
+    splitProduct('split-rows-missing', [
+      section('kurse', 'Kurse', `<section>${carousel}</section>`),
+    ]),
+  );
+  for (const state of [unsplit, split]) {
+    assert.match(state.page.component.refusals.join('\n'), /Datensatz "offene-kurse"/u);
+    assert.match(state.page.component.error, /Datensatz "offene-kurse"/u);
+  }
 });

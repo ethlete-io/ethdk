@@ -9,7 +9,8 @@ import {
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
-import { dataReadsOf, dataSetIdsIn, withDataMembersOf } from './data-loops.mjs';
+import { dataMemberOf } from '../src/app/free-section.ts';
+import { dataReadsOf, dataSetIdsIn, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
 import { sdkImportsOf, sdkMatcher } from './sdk-hosts.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 import {
@@ -329,11 +330,18 @@ export function writeIfUnchanged(file, expected, next) {
   return true;
 }
 
-/** The first of `members` that the class in `source` neither names nor can inherit. */
-const loopMemberMissingIn = (members, source) =>
-  /\bextends\b/u.test(source ?? '')
-    ? null
-    : [...members].find((name) => !(source ?? '').split(/[^\w$]+/u).includes(name));
+/** The `members` that the class in `source` neither names nor can inherit, each with the data set id it stands for. */
+const missingSetsIn = (members, source) => {
+  if (/\bextends\b/u.test(source ?? '')) return [];
+  const named = withoutDataMembers(source ?? '').split(/[^\w$]+/u);
+
+  return [...members]
+    .filter((member) => !named.includes(member))
+    .map((member) => ({ member, id: member.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`) }));
+};
+
+const missingSetErrorOf = ({ member, id }) =>
+  `Eine Schleife liest "${member}()": dafür fehlt der Datensatz "${id}" (data/${id}.json), und die Klasse hat kein "${member}"`;
 
 const WRITE_ATTEMPTS = 5;
 
@@ -370,17 +378,18 @@ export function scaffoldDesignComponent(
     const target = join(dir, SOURCE);
     const ids = root ? dataSetIdsIn(root) : [];
     const reads = dataReadsOf(html, ids);
-    const dataSets = { ids, read: reads.sets };
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const existing = lstatSync(target, { throwIfNoEntry: false });
       if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
       const source = existing ? readFileSync(target, 'utf8') : null;
-      const missing = root ? loopMemberMissingIn(reads.foreign, body ?? source) : null;
-      if (missing)
-        return {
-          error: `Eine Schleife liest "${missing}()": dafür fehlt der Datensatz data/${missing.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)}.json, und die Klasse hat kein "${missing}"`,
-          written: false,
-        };
+      const missing = root ? missingSetsIn(reads.foreign, body ?? source) : [];
+      // The member is written all the same: template HMR draws the new loop with this class, which would throw without it.
+      const stubbed = missing.filter(({ member, id }) => /^[a-z][a-z0-9-]*$/u.test(id) && dataMemberOf(id) === member);
+      const stubIds = stubbed.map(({ id }) => id);
+      const dataSets = { ids: [...ids, ...stubIds], read: new Set([...reads.sets, ...stubIds]) };
+      const failed = missing.length
+        ? { error: missing.map(missingSetErrorOf).join('. '), missingSets: missing.map(({ id }) => id) }
+        : {};
       const next = designSourceOf({
         ...designClassOf(names),
         ...(selector ? { selector, isBaustein: true } : {}),
@@ -398,10 +407,11 @@ export function scaffoldDesignComponent(
       });
       if (next === null)
         return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
-      if (next === source) return { imports: read.imports, unknownElements: read.unknownElements, written: false };
+      if (next === source)
+        return { imports: read.imports, unknownElements: read.unknownElements, written: false, ...failed };
       beforeWrite?.();
       if (writeIfUnchanged(target, source, next)) {
-        return { imports: read.imports, unknownElements: read.unknownElements, written: true };
+        return { imports: read.imports, unknownElements: read.unknownElements, written: true, ...failed };
       }
     }
 

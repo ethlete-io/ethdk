@@ -237,6 +237,9 @@ export function dataReadsOf(html, ids) {
 
 const GENERATED_MEMBER = /^ {2}protected readonly ([\w$]+) = injectStudioRows\('([a-z0-9-]+)'\);\n/gmu;
 
+/** `source` without the data set members Studio writes: those name a member, they do not declare that the set exists. */
+export const withoutDataMembers = (/** @type {string} */ source) => source.replace(GENERATED_MEMBER, '');
+
 /**
  * The class `body` (from its `{`) with one member per data set of `ids` that the template (`sets`) or the body itself reads and the body does not declare; a generated member nothing reads any more is gone.
  * @param {string} body

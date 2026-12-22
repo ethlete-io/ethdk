@@ -900,18 +900,35 @@ test(
     const menuShot = process.env['STUDIO_V3_MENU_REPEAT_SHOT'];
     if (menuShot) await shotOf(menuShot, c2, 'r2:variante-c:phone');
     await writeFile(partsFile, partsBefore);
+    await writeFile(html2, parseable);
+    await waitFor(
+      async () => (await root.locator(`[data-design-error="${c2}"]`).count()) === 0,
+      'the free variant mounts again after the menu repeat',
+      30_000,
+    );
+    const errorsBefore = await root
+      .locator('[data-design-error]')
+      .evaluateAll((list) => list.map((node) => [node.dataset['designError'], node.textContent]));
     await writeFile(
       html2,
-      parseable.replace(
-        '</section>',
-        '<studio-repeat set="gibts-nicht"><p><studio-field name="titel" /></p></studio-repeat></section>',
-      ),
+      parseable.replace('</section>', '@for (one of gibtsNicht(); track $index) {<p>{{ one.titel }}</p>}</section>'),
     );
     await waitFor(
       async () => /Datensatz "gibts-nicht"/u.test(await root.locator(`[data-design-error="${c2}"]`).textContent()),
-      'a repeat over a missing set is refused in its frame',
+      'a loop over a missing set is refused in its frame',
       30_000,
     );
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    const errors = await root
+      .locator('[data-design-error]')
+      .evaluateAll((list) => list.map((node) => [node.dataset['designError'], node.textContent]));
+    assert.deepEqual(
+      errors.filter(([, text]) => !/Datensatz "gibts-nicht"/u.test(text)),
+      errorsBefore,
+      `no frame shows an error of the missing set's page under another name: ${JSON.stringify(errors)}`,
+    );
+    const missingShot = process.env['STUDIO_V3_MISSING_SET_SHOT'];
+    if (missingShot) await shotOf(missingShot, c2, 'r2:variante-c:phone');
     const missingSet = roundFindingsOf({ state: await startStateOf(productDir, { pageId: 'start' }) });
     assert.ok(
       missingSet.some(

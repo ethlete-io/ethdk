@@ -206,7 +206,9 @@ const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split =
   }
   const read = scaffoldDesignComponent(dir, names, { root, files, kindOf, bausteine, body });
   if (read.error) {
-    return brokenComponentOf(join(dir, files.source), 'Studio kann diese Seite nicht aufbauen.', read.error);
+    const missing = (read.missingSets ?? []).map((set) => ` Der Datensatz "${set}" fehlt (data/${set}.json).`).join('');
+
+    return brokenComponentOf(join(dir, files.source), `Studio kann diese Seite nicht aufbauen.${missing}`, read.error);
   }
 
   return {

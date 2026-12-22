@@ -999,7 +999,7 @@ test(
     const { turns, rendered, final } = await lookedRoundOf([refused, drawn]);
 
     assert.equal(turns.length, 3);
-    assert.match(turns[1], /fehlt der Datensatz data\/fehlt\.json/u);
+    assert.match(turns[1], /fehlt der Datensatz "fehlt" \(data\/fehlt\.json\)/u);
     assert.doesNotMatch(turns[1], /\.png/u, 'the error line is no picture');
     assert.match(turns[2], /als Gestalter gegen die Richtung/u);
     assert.match(turns[2], /pille-desktop\.png/u);
