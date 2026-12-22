@@ -563,3 +563,82 @@ test(
     t.diagnostic(await app.page.getByText(sentence).innerText());
   },
 );
+
+for (const [name, files, { id, others, wider }] of [
+  ['shop', SHOP, { id: 'filter', others: ['kopf', 'fuss'], wider: 'regal' }],
+  ['club', CLUB, { id: 'spieltag', others: ['verein'] }],
+]) {
+  test(`a section left out leaves the others as they were (${name})`, { timeout: 300_000 }, async (t) => {
+    const app = await openProduct(t, files);
+    await app.page.setViewportSize({ width: 2400, height: 1200 });
+    const frameOf = (device) => app.canvas().locator(`[data-frame-box="page:${device}"]`);
+    const widthOf = (one) =>
+      frameOf('desktop')
+        .locator(`[studio-element-${one}]`)
+        .evaluate((part) => part.offsetWidth);
+    const visible = (device, one) =>
+      frameOf(device).evaluate((frame, target) => {
+        const { top, height } = frame.querySelector(`[studio-element-${target}]`).getBoundingClientRect();
+        const bar = frame.querySelector('[studio-element-leiste]')?.getBoundingClientRect();
+        const end = Math.min(frame.getBoundingClientRect().bottom, bar?.height ? bar.top : Infinity);
+
+        return Math.min(height, end - top) / height;
+      }, one);
+    const pixels = async () => {
+      await app.canvas().addStyleTag({ content: STUDIO_CHROME_OFF });
+      const read = {};
+      for (const device of BOTH) {
+        for (const one of others) {
+          const { image } = await sectionPixels(app, { frameId: `page:${device}`, id: one });
+          read[`${one} ${device}`] = { image, rows: Math.floor((await visible(device, one)) * image.height) };
+        }
+      }
+
+      return read;
+    };
+    const shoot = async (state) => {
+      await app.page.evaluate(() => {
+        const canvasView = window.ng.getComponent(document.querySelector('et-canvas'));
+        canvasView.scale.set(0.35);
+        canvasView.tx.set(60);
+        canvasView.ty.set(80);
+      });
+      await app.shot(`drop-${name}-${state}`);
+    };
+    await waitFor(
+      async () => (await frameOf('phone').locator(`[studio-element-${id}]`).count()) === 1,
+      'the page paints',
+    );
+    const before = await pixels();
+    const width = wider && (await widthOf(wider));
+    await app.pick(id[0].toUpperCase() + id.slice(1));
+    await shoot('before');
+    await app.page.getByRole('button', { name: 'Weglassen' }).click({ timeout: 30_000 });
+    for (const device of BOTH) {
+      await waitFor(
+        async () =>
+          (await frameOf(device).locator(`[studio-element-${id}]`).count()) === 0 &&
+          (await frameOf(device).locator(`[studio-element-${others[0]}]`).count()) === 1,
+        `the section is gone on ${device}`,
+      );
+    }
+    const after = await pixels();
+    for (const key of Object.keys(before)) {
+      const rows = Math.min(before[key].rows, after[key].rows);
+      assert.ok(rows > 40, `${key} can be seen`);
+      assert.equal(before[key].image.height, after[key].image.height, `height of ${key}`);
+      const [one, other] = [before[key].image, after[key].image].map((image) => ({
+        ...image,
+        height: rows,
+        data: image.data.subarray(0, rows * image.width * 4),
+      }));
+      assert.equal(differentPixels(one, other), 0, key);
+      t.diagnostic(`${key}: 0 px differ over ${rows} rows`);
+    }
+    if (wider)
+      t.diagnostic(`${wider} follows the grid, not compared: ${width} px before, ${await widthOf(wider)} px after`);
+    await shoot('after');
+    assert.deepEqual(app.errors, []);
+    assert.equal(await app.page.getByText('funktioniert das nicht mehr').count(), 0);
+  });
+}
