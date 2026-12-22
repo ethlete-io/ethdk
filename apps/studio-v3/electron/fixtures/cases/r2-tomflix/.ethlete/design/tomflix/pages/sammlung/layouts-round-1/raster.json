@@ -3,7 +3,11 @@
   "why": "Alle Cover in einem großen Raster laden zum Stöbern ein wie ein Blick ins Regal.",
   "recommended": true,
   "note": "Drei Aufbauten der Sammlung",
-  "replies": ["Als Liste", "Nach Art getrennt", "Mit Filterspalte"],
+  "replies": [
+    "Als Liste",
+    "Nach Art getrennt",
+    "Mit Filterspalte"
+  ],
   "page": {
     "name": "Sammlung",
     "sections": [
@@ -20,10 +24,13 @@
         "name": "Alle Titel",
         "purpose": "Zeigt jeden Titel der Sammlung als Cover im Raster.",
         "why": "Cover erkennt man schneller als Titel, deshalb tragen sie das Stöbern.",
-        "html": "<div class=\"wrap\"><studio-repeat set=\"sammlung\" by=\"kind\" class=\"grid\"><article class=\"item\"><div class=\"poster\"><studio-media class=\"cover\" kind=\"image\" asset=\"cover-sammlung\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover des Titels\"></studio-media><span class=\"badge\"><studio-field name=\"kind\"></studio-field></span></div><h3 class=\"title\"><studio-field name=\"title\"></studio-field></h3><p class=\"meta\"><studio-field name=\"genre\"></studio-field> · <studio-field name=\"year\"></studio-field></p></article></studio-repeat></div>",
+        "html": "<div class=\"wrap\"><div class=\"grid\">@for (one of sammlung(); track $index) {<article [attr.data-row]=\"one.kind\" class=\"item\"><div class=\"poster\"><studio-media class=\"cover\" kind=\"image\" asset=\"cover-sammlung\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover des Titels\"></studio-media><span class=\"badge\">{{ one.kind }}</span></div><h3 class=\"title\">{{ one.title }}</h3><p class=\"meta\">{{ one.genre }} · {{ one.year }}</p></article>}</div></div>",
         "css": ".wrap{padding:var(--space-2) var(--space-7) var(--space-5)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:var(--space-5) var(--space-4)}.item{display:flex;flex-direction:column;gap:var(--space-1);min-width:0}.poster{position:relative;border-radius:var(--et-radius-md);overflow:hidden;border:1px solid var(--et-surface-border);transition:transform .2s ease}.item:hover .poster{transform:scale(1.03)}.cover{display:block;width:100%}.badge{display:none;position:absolute;top:var(--space-2);left:var(--space-2);padding:.2rem var(--space-2);border-radius:999px;font-size:var(--font-size-xs);font-weight:600;background:var(--material-surface);backdrop-filter:blur(var(--material-blur));border:1px solid var(--material-edge)}[data-row=\"Serie\"] .badge{display:block}.title{margin:var(--space-1) 0 0;font-size:var(--font-size-sm);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meta{margin:0;font-size:var(--font-size-xs);color:var(--et-surface-text-muted)}@container (max-width: 600px){.wrap{padding-inline:var(--space-4)}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-4) var(--space-2)}}"
       }
     ],
-    "replies": ["Größere Cover", "Mit Sortierung"]
+    "replies": [
+      "Größere Cover",
+      "Mit Sortierung"
+    ]
   }
 }

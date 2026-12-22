@@ -1,5 +1,6 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { dataMemberOf } from '../../src/app/free-section.ts';
 
 const FILES = {
   'pages/start/page.json': '{ "free": true, "split": true }',
@@ -31,7 +32,7 @@ export const writeSplitPage = async (product, files = {}) => {
 const media = (asset, purpose) =>
   `<studio-media kind="image" asset="${asset}" purpose="${purpose}" aspect="4:3"></studio-media>`;
 const rows = (set) =>
-  `<studio-repeat set="${set}"><article><studio-field name="titel"></studio-field><studio-media kind="image" field="bild" purpose="Zeile" aspect="1:1"></studio-media></article></studio-repeat>`;
+  `<div>@for (one of ${dataMemberOf(set)}(); track $index) {<article>{{ one.titel }}<studio-media kind="image" [asset]="one.bild" purpose="Zeile" aspect="1:1"></studio-media></article>}</div>`;
 const dataSet = (name, bild) =>
   JSON.stringify({ name, fields: { titel: 'Titel', bild: 'Bild' }, images: ['bild'], rows: [{ titel: name, bild }] });
 const partsFile = (id) => JSON.stringify({ parts: { [id]: { kind: 'button', appearance: { variant: 'filled' } } } });
