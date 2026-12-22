@@ -172,12 +172,6 @@ const briefWithoutPrinciplesOf = (text) => {
 /** The prompt line of the person's principles in `start/brief.json`; null when there is none. */
 export const principlesFactOf = (folder) => principlesLineOf(principlesOf(jsonAt(folder, BRIEF_FILE)));
 
-const sectionIdsOf = (page) =>
-  (Array.isArray(page?.sections) ? page.sections : [])
-    .filter((section) => typeof section?.id === 'string')
-    .map((section) => (section.area ? `${section.id} (${section.area})` : section.id))
-    .join(', ');
-
 const isSplitPage = (folder, id) => jsonAt(folder, pageFilesOf(id).page)?.split === true;
 
 const splitSectionsAt = (html) => {
@@ -210,7 +204,7 @@ const splitSectionFactsOf = (folder, id) => {
   return facts;
 };
 
-/** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the part ids with kind, the data sets with their fields and the section ids of the shown page (`{ id }`). */
+/** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the part ids with kind, the data sets with their fields and the sections of the shown split page (`{ id }`). */
 export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   const facts = [];
   for (const file of ADOPTED_FILES) {
@@ -243,16 +237,6 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
     }
   }
   if (step === 'startseite' && isSplitPage(folder, page.id)) facts.push(...splitSectionFactsOf(folder, page.id));
-  else if (step === 'startseite') {
-    const shown = pageFilesOf(page.id).page;
-    const sections = sectionIdsOf(jsonAt(folder, shown));
-    if (sections) facts.push(`- Abschnitte in ${shown}: ${sections}`);
-    if (page.id !== START_PAGE_ID) {
-      const start = pageFilesOf(START_PAGE_ID).page;
-      const frame = sectionIdsOf({ sections: jsonAt(folder, start)?.sections?.filter((section) => section?.area) });
-      if (frame) facts.push(`- Rahmen aus ${start}: ${frame}`);
-    }
-  }
 
   return facts;
 }
@@ -268,13 +252,11 @@ const splitEditHintOf = (id) => {
 };
 
 const pageReadHintOf = (folder, { id, name }) => {
-  const { dir, page } = pageFilesOf(id);
+  const { dir } = pageFilesOf(id);
   const shown = id === START_PAGE_ID ? '' : `Gezeigt ist die ${name} (Ordner ${dir}/). `;
   const read = `${shown}Lies dann die Runden in ${dir}/ und die Kommentare in comments/, falls es sie gibt`;
 
-  return isSplitPage(folder, id)
-    ? `${read}. ${splitEditHintOf(id)}`
-    : `${read}; ${page} nur, wenn du einen Abschnitt änderst.`;
+  return isSplitPage(folder, id) ? `${read}. ${splitEditHintOf(id)}` : `${read}.`;
 };
 
 /** The first message of a fresh step session: the step, what Studio knows of the product (`stepFactsOf`), the files still to read (those of the shown `page`, `{ id, name }`, the start page by default), then the person's message. */

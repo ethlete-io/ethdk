@@ -63,3 +63,18 @@ test('the phone bar belongs to the frame and the sections keep the order of the 
     /^- Rahmen aus pages\/start\/page\.html: kopf \(elements\/kopf\/\), fuss \(elements\/fuss\/\), leiste \(elements\/leiste\/\)$/mu,
   );
 });
+
+test('a page without sections names no page.json and no section change', async (t) => {
+  const empty = await productOf(t, { 'start/brief.json': '{}' });
+  const whole = await productOf(t, {
+    'pages/start/page.json': '{ "free": true }',
+    'pages/start/page.html': '<main data-section="kopf">Hallo</main>',
+  });
+
+  for (const folder of [empty, whole]) {
+    for (const message of [turnOf(folder), turnOf(folder, TEAM)]) {
+      assert.doesNotMatch(message, /page\.json|Abschnitt/u);
+      assert.match(message, /Kommentare in comments\/, falls es sie gibt\.$/mu);
+    }
+  }
+});

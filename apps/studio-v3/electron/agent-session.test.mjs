@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { freshStepTurnOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
 import { useTextWriter } from './atomic-write.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 
@@ -315,7 +316,7 @@ test('the first message of a step carries the product facts, so the agent need n
   await put('assets/logo.svg', '<svg viewBox="0 0 10 10"/>');
   await put('parts.json', { parts: { 'button-haupt': { kind: 'button' }, 'karte-tipp': { kind: 'card' } } });
   await put('data/serien.json', { name: 'Serien', fields: { titel: 'Titel', umfang: 'Umfang' }, rows: [] });
-  await put('pages/start/page.json', { sections: [{ id: 'kopf', area: 'top' }, { id: 'hero' }] });
+  await writeSplitPage(folder);
 
   const message = freshStepTurnOf(folder, 'startseite', 'Zeichne die Startseite');
 
@@ -325,7 +326,8 @@ test('the first message of a step carries the product facts, so the agent need n
   assert.match(message, /assets\/logo\.svg: <svg viewBox="0 0 10 10"\/>/u);
   assert.match(message, /Teile in parts\.json: button-haupt \(button\), karte-tipp \(card\)/u);
   assert.match(message, /Datensatz data\/serien\.json: Felder titel, umfang/u);
-  assert.match(message, /Abschnitte in pages\/start\/page\.json: kopf \(top\), hero/u);
+  assert.match(message, /^- Abschnitte in pages\/start\/page\.html: liste \(elements\/liste\/\)$/mu);
+  assert.doesNotMatch(message, /page\.json/u);
   assert.doesNotMatch(message, /Lies zuerst/u);
   assert.ok(message.endsWith('\n\nZeichne die Startseite'));
   await rm(folder, { recursive: true, force: true });
