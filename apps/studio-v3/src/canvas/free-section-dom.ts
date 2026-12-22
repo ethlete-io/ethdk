@@ -1,5 +1,5 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
-import { AngularRenderer, signalElementMutations } from '@ethlete/core';
+import { signalElementMutations } from '@ethlete/core';
 import { innermostPartOf, rectHolds, shownRectOf } from '../app/canvas-layout';
 import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermostSectionsOf } from './free-page-frame';
 
@@ -130,15 +130,6 @@ export const sdkNameAtIn = (host: HTMLElement, point: { x: number; y: number }) 
     partHitsIn(host, '[data-part-id]').map(({ element, rect }) => ({ partId: element.dataset['sdk'] ?? '', rect })),
     point,
   ) || null;
-
-/** Holds a link or form in a free page from navigating the canvas document; returns the listener teardown. */
-export const holdFreePageNavigation = (host: HTMLElement, renderer: AngularRenderer) => [
-  renderer.listen(host, 'click', (event) => {
-    const target = event.target as Partial<Element> | null;
-    if (target?.closest?.('a[href]')) event.preventDefault();
-  }),
-  renderer.listen(host, 'submit', (event) => event.preventDefault()),
-];
 
 /** The rendered section under a canvas point, with its `data-name`. */
 export const renderedSectionAt = (dom: ReturnType<typeof freeSectionDomOf>, point: { x: number; y: number }) => {

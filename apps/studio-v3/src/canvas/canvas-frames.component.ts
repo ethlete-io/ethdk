@@ -289,6 +289,15 @@ export class CanvasFramesComponent {
         .subscribe();
     });
     if (win) {
+      // Every link, form and script of a page would load over the canvas. A reload must go on: Vite asks for it.
+      fromEvent<NavigateEvent>(win.navigation, 'navigate')
+        .pipe(
+          filter((event) => event.navigationType !== 'reload'),
+          tap((event) => event.preventDefault()),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+
       // eslint-disable-next-line ethlete/prefer-scroll-state -- the canvas document must never scroll: Studio's chips and pins assume its origin
       fromEvent(win, 'scroll')
         .pipe(

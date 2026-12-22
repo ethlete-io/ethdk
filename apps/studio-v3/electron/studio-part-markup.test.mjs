@@ -55,7 +55,7 @@ test('a menu becomes its trigger anatomy: label in the button, each link in the 
   assert.equal(expanded, 1);
   assert.equal(
     html,
-    `<div etMenu #studioMenuHost0 [container]="(studioMenuHost0 | studioFrameBox)" data-part-id="mehr" [style]="('mehr' | studioPart).style"  class="mehr"><button etMenuTrigger et-button type="button" tabindex="-1">Mehr </button><ng-template etMenuSurface><et-menu><a et-menu-item (click)="$event.preventDefault()" href="/spiele" class="l">Spiele</a><a et-menu-item (click)="$event.preventDefault()" href="/tabelle">Tabelle</a></et-menu></ng-template></div>`,
+    `<div etMenu #studioMenuHost0 [container]="(studioMenuHost0 | studioFrameBox)" data-part-id="mehr" [style]="('mehr' | studioPart).style"  class="mehr"><button etMenuTrigger et-button type="button" tabindex="-1">Mehr </button><ng-template etMenuSurface><et-menu><a et-menu-item href="/spiele" class="l">Spiele</a><a et-menu-item href="/tabelle">Tabelle</a></et-menu></ng-template></div>`,
   );
   assert.deepEqual(studioImports, ['StudioFrameBoxPipe', 'StudioPartPipe']);
 });
@@ -68,8 +68,8 @@ test('a navigation sheet opens its surface through the sheet trigger; two trigge
   assert.equal(expanded, 2);
   assert.equal(
     html,
-    `<div data-part-id="navi" [style]="('navi' | studioPart).style"  data-only="phone"><button [etSheetTrigger]="studioSurface0" et-button type="button" tabindex="-1">Menü</button><ng-template #studioSurface0><et-overlay-main><et-overlay-body><nav class="flex flex-col items-stretch gap-1 p-4"><a et-button variant="transparent" (click)="$event.preventDefault()" href="/start">Start</a></nav></et-overlay-body></et-overlay-main></ng-template></div>` +
-      `<div data-part-id="navi" [style]="('navi' | studioPart).style"><button [etSheetTrigger]="studioSurface1" et-button type="button" tabindex="-1">Mehr</button><ng-template #studioSurface1><et-overlay-main><et-overlay-body><nav class="flex flex-col items-stretch gap-1 p-4"><a et-button (click)="$event.preventDefault()" href="/kader" variant="filled">Kader</a></nav></et-overlay-body></et-overlay-main></ng-template></div>`,
+    `<div data-part-id="navi" [style]="('navi' | studioPart).style"  data-only="phone"><button [etSheetTrigger]="studioSurface0" et-button type="button" tabindex="-1">Menü</button><ng-template #studioSurface0><et-overlay-main><et-overlay-body><nav class="flex flex-col items-stretch gap-1 p-4"><a et-button variant="transparent" href="/start">Start</a></nav></et-overlay-body></et-overlay-main></ng-template></div>` +
+      `<div data-part-id="navi" [style]="('navi' | studioPart).style"><button [etSheetTrigger]="studioSurface1" et-button type="button" tabindex="-1">Mehr</button><ng-template #studioSurface1><et-overlay-main><et-overlay-body><nav class="flex flex-col items-stretch gap-1 p-4"><a et-button href="/kader" variant="filled">Kader</a></nav></et-overlay-body></et-overlay-main></ng-template></div>`,
   );
   assert.deepEqual(studioImports, ['SheetTriggerDirective', 'StudioPartPipe']);
 });

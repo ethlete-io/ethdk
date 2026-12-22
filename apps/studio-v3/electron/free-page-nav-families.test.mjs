@@ -28,10 +28,28 @@ const waitFor = async (check, what, ms = 90_000) => {
 const PAGE_HTML = `<section data-section="kopf" class="kopf">
 <strong class="marke">Liga</strong>
 <studio-logo class="logo"></studio-logo>
-<studio-part ref="mehr">Mehr<a href="/spiele">Spiele</a><a href="/tabelle">Tabelle</a></studio-part>
-<studio-part ref="navi"><studio-icon name="home"></studio-icon>Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part>
+<div etMenu class="mehr"><button et-button etMenuTrigger type="button">Mehr</button><ng-template etMenuSurface><et-menu><a et-menu-item href="/spiele">Spiele</a><a et-menu-item href="/tabelle">Tabelle</a></et-menu></ng-template></div>
+<button et-button type="button" class="navi" (click)="navigation.open()"><studio-icon name="home"></studio-icon>Menü</button>
 </section>
 <section data-section="inhalt" class="inhalt"><h1>Spieltag 14</h1><p>Alle Spiele des Wochenendes.</p></section>`;
+
+const PAGE_SOURCE = `import { Component } from '@angular/core';
+import { BUTTON_IMPORTS, createOverlayOpener, defineOverlay, injectBottomSheetStrategy, injectRightSheetStrategy, OVERLAY_CONTENT_IMPORTS } from '@ethlete/components';
+
+@Component({
+  selector: 'app-navigation',
+  template: '<et-overlay-main><et-overlay-body><nav><a et-button variant="transparent" href="/start">Start</a><a et-button variant="transparent" href="/kader">Kader</a><a et-button variant="transparent" href="/tickets">Tickets</a></nav></et-overlay-body></et-overlay-main>',
+  imports: [BUTTON_IMPORTS, OVERLAY_CONTENT_IMPORTS],
+})
+class Navigation {}
+
+export class Page {
+  protected navigation = createOverlayOpener(defineOverlay({
+    component: Navigation,
+    strategies: () => [{ strategy: injectBottomSheetStrategy().build() }, { breakpoint: 'md', strategy: injectRightSheetStrategy().build() }],
+  }));
+}
+`;
 
 const PAGE_CSS = `body { margin: 0; background: #10131a; color: #eef2f8; font-family: sans-serif; }
 .kopf { display: flex; align-items: center; gap: 12px; padding: 16px 24px; }
@@ -57,16 +75,8 @@ const freePageOf = async (product) => {
   const start = join(product, 'pages/start');
   await writeFile(join(start, 'page.html'), PAGE_HTML);
   await writeFile(join(start, 'page.css'), PAGE_CSS);
+  await writeFile(join(start, 'page.component.ts'), PAGE_SOURCE);
   await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
-  await writeFile(
-    join(product, 'parts.json'),
-    JSON.stringify({
-      parts: {
-        mehr: { name: 'Mehr', kind: 'menu', appearance: {} },
-        navi: { name: 'Navigation', kind: 'navigation-sheet', appearance: {} },
-      },
-    }),
-  );
   const adopted = join(product, 'start/adopted.json');
   await writeFile(adopted, JSON.stringify({ ...JSON.parse(await readFile(adopted, 'utf8')), startseite: 2 }));
 };
@@ -139,12 +149,10 @@ test(
 
     for (const device of ['desktop', 'phone']) {
       const box = canvas().locator(`[data-frame-box="page:${device}"]`);
-      const part = (ref) => site(device).locator(`[data-part-id="${ref}"]`);
-      await waitFor(
-        async () => (await part('mehr').locator('button[et-button]').count()) === 1,
-        `${device}: the menu trigger is an SDK button`,
-      );
-      const icon = part('navi').locator('button studio-icon');
+      const menuButton = site(device).locator('.mehr button[et-button]');
+      const sheetButton = site(device).locator('button.navi[et-button]');
+      await waitFor(async () => (await menuButton.count()) === 1, `${device}: the menu trigger is an SDK button`);
+      const icon = sheetButton.locator('studio-icon');
       assert.match(
         (await icon.getAttribute('style')) ?? '',
         /mask-image: url\("data:image\/svg\+xml/u,
@@ -158,7 +166,7 @@ test(
       await page.mouse.dblclick(...(await centerOf(site(device).locator('.marke'))));
       await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `${device}: operate mode`);
 
-      await page.mouse.click(...(await centerOf(part('mehr').locator('button'))));
+      await page.mouse.click(...(await centerOf(menuButton)));
       const items = canvas().locator('et-menu a[et-menu-item]');
       await waitFor(
         async () => (await items.count()) === 2 && (await items.first().isVisible()),
@@ -175,7 +183,7 @@ test(
         `${device}: Escape on the menu keeps operate mode`,
       );
 
-      await page.mouse.click(...(await centerOf(part('mehr').locator('button'))));
+      await page.mouse.click(...(await centerOf(menuButton)));
       await waitFor(
         async () => (await items.count()) === 2 && (await items.first().isVisible()),
         `${device}: the menu again`,
@@ -183,12 +191,9 @@ test(
       await page.mouse.click(...(await centerOf(items.nth(1))));
       await page.waitForTimeout(500);
       assert.deepEqual(await urls(), before, `${device}: a menu link does not navigate`);
-      if ((await items.count()) > 0) {
-        await page.keyboard.press('Escape');
-        await waitFor(async () => (await items.count()) === 0, `${device}: the menu closes`);
-      }
+      await waitFor(async () => (await items.count()) === 0, `${device}: a click on a link closes its menu`, 10_000);
 
-      await page.mouse.click(...(await centerOf(part('navi').locator('button'))));
+      await page.mouse.click(...(await centerOf(sheetButton)));
       const sheet = canvas().locator(`.et-overlay--${device === 'phone' ? 'bottom' : 'right'}-sheet`);
       const links = sheet.locator('et-overlay-body a');
       await waitFor(

@@ -309,7 +309,7 @@ const freeRefNameOf = (name, taken) => {
   return `${base}${n}`;
 };
 
-/** A trigger part as its row's wrapper, button and surface: the label in the button, each link in the surface panel with its item attributes and without navigation. Its template refs get names not yet in `taken`. */
+/** A trigger part as its row's wrapper, button and surface: the label in the button, each link in the surface panel with its item attributes. Its template refs get names not yet in `taken`. */
 /** @param {string} html @param {TmplAstElement} element @param {Required<Pick<PartPlan, 'ref' | 'row' | 'split'>>} plan @param {Set<string>} taken @returns {MarkupEdit[]} */
 const triggerEditsOf = (html, element, { ref, row, split }, taken) => {
   const id = ref.value;
@@ -330,7 +330,7 @@ const triggerEditsOf = (html, element, { ref, row, split }, taken) => {
   ];
   const button = [...attrsOf(studioAttrsOf(trigger.button, names)), 'et-button', 'type="button"', 'tabindex="-1"'];
   const linkOf = (/** @type {TmplAstElement} */ link) => {
-    const own = [...unsetAttrsOf(trigger.item, ownNamesOf(link)), '(click)="$event.preventDefault()"'];
+    const own = unsetAttrsOf(trigger.item, ownNamesOf(link));
 
     return `<a ${own.join(' ')}${sourceOf(link).slice(2)}`;
   };

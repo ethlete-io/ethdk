@@ -61,13 +61,7 @@ import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
-import {
-  freeSectionDomOf,
-  holdFreePageNavigation,
-  partIdAtIn,
-  renderedSectionAt,
-  sdkNameAtIn,
-} from './free-section-dom';
+import { freeSectionDomOf, partIdAtIn, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
 import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-themes';
 import { FrameViewportDirective } from './frame-viewport';
@@ -450,10 +444,8 @@ export class DesignComponentSiteComponent {
     const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
       this.layoutCount.update((count) => count + 1),
     );
-    const unlisten = holdFreePageNavigation(this.elementRef.nativeElement, this.renderer);
     this.destroyRef.onDestroy(() => {
       stopObserving();
-      for (const stop of unlisten) stop();
       this.stopCropWatch?.();
       this.stopPartWatch?.();
       this.frames.settle(this.frameId(), true);

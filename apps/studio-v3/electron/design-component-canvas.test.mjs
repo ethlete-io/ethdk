@@ -426,15 +426,13 @@ test(
         },
         `the page's own classes keep their meaning only, handlers and script urls are dropped (${id})`,
       );
-      const away = await root.locator(`${host(id)} a.weg`).evaluate((element) => {
-        let prevented = null;
-        window.addEventListener('click', (event) => (prevented = event.defaultPrevented), { once: true });
+      await root.locator(`${host(id)} a.weg`).evaluate((element, frameId) => {
+        window.sameDocument = frameId;
         element.click();
-
-        return { prevented, path: location.pathname };
-      });
-      assert.equal(away.prevented, true, `in the mode an ordinary link does not navigate the canvas (${id})`);
-      assert.match(away.path, /canvas\.html$/u, `the canvas document stays (${id})`);
+      }, id);
+      await page.waitForTimeout(500);
+      assert.equal(await root.evaluate(() => window.sameDocument), id, `the canvas document stays (${id})`);
+      assert.match(root.url(), /canvas\.html$/u, `in the mode an ordinary link does not navigate the canvas (${id})`);
     }
     await page.keyboard.press('Escape');
     await waitFor(
