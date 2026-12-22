@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
-import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
 import { repairPromptOf, workerPromptOf } from './layout-fan-out.mjs';
 
@@ -25,7 +24,7 @@ test('the worker brief and the looks hold no list of taste rules, and a look fin
   assert.doesNotMatch(look, /einhändig|Hierarchie/u);
 });
 
-test('every rule for page files and the SDK part list stand under „Start page“, and none contradicts the free page', () => {
+test('every rule for page files stands under „Start page“, and none contradicts the free page', () => {
   const prompt = instructionsOf(false);
   const start = prompt
     .slice(prompt.indexOf('## Start page'), prompt.indexOf('### Changes to the page'))
@@ -34,8 +33,8 @@ test('every rule for page files and the SDK part list stand under „Start page�
 
   assert.doesNotMatch(prompt, /### Section format/u);
   assert.equal(more.length, 0);
-  for (const kind of Object.keys(SDK_PARTS)) assert.match(parts, new RegExp(`- \`${kind}\` \\(`, 'u'), kind);
-  for (const [tag, attributes] of Object.entries(ALLOWED_ATTRIBUTES))
+  assert.match(parts, /no SDK base: build its controls from native HTML/u);
+  for (const [tag, attributes] of Object.entries(ALLOWED_ATTRIBUTES).filter(([name]) => name !== 'studio-part'))
     assert.ok(rules.includes(`\`${tag}\` (${attributes.join(', ')})`), tag);
   for (const rule of [
     /two parts never share one name/u,
@@ -51,9 +50,8 @@ test('every rule for page files and the SDK part list stand under „Start page�
     /The person edits the rows in Teile under „Daten“/u,
     /`position: fixed` pins to the frame/u,
     /`var\(--material-surface\)`, `var\(--material-blur\)`, `var\(--material-edge\)`/u,
-    /A `scrollable` part takes its gap from `--track-gap`/u,
     /never invent a product fact \(a price, a date, a certificate\)/u,
-    /write only `parts\.json`, files in `pages\/start\/`/u,
+    /write only files in `pages\/start\/`/u,
   ])
     assert.match(rules, rule);
   for (const refused of [
@@ -94,25 +92,22 @@ test('the start page prompt draws an Angular template with Tailwind, Studio elem
   assert.match(start, /No Tailwind colour name exists/u);
   assert.doesNotMatch(start, /any CSS|\.leiste \{|your own media query/u);
   assert.match(start, /var\(--et-tone-fill-rest\)/u);
-  for (const tag of ['studio-part', 'studio-logo', 'studio-icon', 'studio-media'])
+  for (const tag of ['studio-logo', 'studio-icon', 'studio-media'])
     assert.match(start, new RegExp(`^- \`<${tag}[ >]`, 'mu'));
-  assert.match(start, /Use an SDK part wherever one fits/u);
   assert.match(start, /\| assetUrl/u);
   assert.match(start, /fix every one before you end the turn/u);
 });
 
-test('a variant session knows the record of an SDK part and may write it, and no sentence prefers its own markup', () => {
+test('a variant session may write its data sets, and no sentence prefers its own markup', () => {
   const brief = [{ id: 'a', name: 'A', direction: 'd', recommended: true }];
   const worker = workerPromptOf(brief[0], brief, '/nonexistent');
-  assert.match(worker, /`pages\/start\/layouts-round-1\/parts\/a\.json`/u);
   assert.match(worker, /`pages\/start\/layouts-round-1\/data\/a\.json`/u);
   const prompt = instructionsOf(false);
-  assert.equal(prompt.split('{ "parts": { "<id>": { "name"').length, 2, 'the record format stands once');
   assert.equal(prompt.split('"rows": [{ "<feld>": "<Text>" }]').length, 2, 'the data set format stands once');
   assert.match(prompt, /A field listed in `images` holds each row's own picture id/u);
   assert.match(prompt, /at most 100\) for THIS/u);
   assert.doesNotMatch(prompt, /plain markup is fine too|may build its own anatomy/u);
-  assert.equal(prompt.split(/SDK part wherever one\s+fits/u).length, 2, 'the SDK part line stands once');
+  assert.equal(instructionsOf(true).split(/SDK part wherever one\s+fits/u).length, 2, 'the SDK part line stands once');
 });
 
 test('the prompt names one page format, files: no section markup in JSON and no page.json to read sections from', () => {

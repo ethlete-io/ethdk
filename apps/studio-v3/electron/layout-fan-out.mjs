@@ -10,7 +10,6 @@ import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { DATA_DIR, dataSetOf } from './data-sets.mjs';
-import { PARTS_FILE, partRecordsOf, storedPartsOf } from './parts.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
@@ -92,27 +91,6 @@ const layoutBriefOf = (text) => {
 /** The `<id>.json` text Studio writes for a worker's free page: the name and `why` of the brief and its recommendation. */
 const variantMetaTextOf = ({ name, why }, recommended) => `${JSON.stringify({ name, why, recommended }, null, 2)}\n`;
 
-const plannedPartsOf = (text) => {
-  const { parts } = storedPartsOf(text);
-  partRecordsOf({ parts }, null);
-
-  return parts;
-};
-
-/** Replaces the records `ids` names in `parts.json` with `parts` and returns the ids added; a record the product already had stays. */
-const storePartsOf = async (folder, ids, parts) => {
-  if (!Object.keys(parts).length && !ids.size) return ids;
-  const path = join(folder, PARTS_FILE);
-  const text = await readText(path);
-  const data = text === null ? {} : JSON.parse(text);
-  const kept = Object.entries(data.parts ?? {}).filter(([id]) => !ids.has(id));
-  const taken = new Set(kept.map(([id]) => id));
-  const added = Object.entries(parts).filter(([id]) => !taken.has(id));
-  await writeAtomic(path, `${JSON.stringify({ ...data, parts: Object.fromEntries([...kept, ...added]) }, null, 2)}\n`);
-
-  return new Set(added.map(([id]) => id));
-};
-
 const plannedDataSetsOf = (text) => {
   if (text === null) return {};
   const sets = JSON.parse(text)?.sets;
@@ -142,16 +120,10 @@ const storeDataSetsOf = async (folder, ids, sets) => {
   return addedIds;
 };
 
-/** What a variant worker hands over in a file of its own, for Studio to check and merge into the product. */
-const WORKER_RECORDS = [
-  { kind: 'parts', target: PARTS_FILE, plannedOf: plannedPartsOf, store: storePartsOf },
-  { kind: 'data', target: `${DATA_DIR}/`, plannedOf: plannedDataSetsOf, store: storeDataSetsOf },
-];
-
-const recordsFileOf = (dir, kind, id) => `${dir}/${kind}/${id}.json`;
+const setsFileOf = (dir, id) => `${dir}/${DATA_DIR}/${id}.json`;
 
 /** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings'. */
-export const workerPromptOf = (variant, brief, folder, request = null, sdkBase = false) => {
+export const workerPromptOf = (variant, brief, folder, request = null) => {
   const siblings = brief
     .filter(({ id }) => id !== variant.id)
     .map(({ name, direction }) => `- „${name}“: ${direction}`)
@@ -164,7 +136,7 @@ ${facts.length ? `What Studio knows of the product (do not read these files agai
 The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
-Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), ${sdkBase ? '' : `\`${recordsFileOf(dir, 'parts', variant.id)}\` `}and, when your page repeats over a new data set, \`${recordsFileOf(dir, 'data', variant.id)}\`.${sdkBase ? '' : ` The parts file holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself.`} The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
+Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), and, when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
@@ -365,7 +337,6 @@ export function layoutFanOutOf({
       id: variant.id,
       name: variant.name,
       variant,
-      sdkBase,
       sessionId: randomUUID(),
       state: 'running',
       startedAt: now(),
@@ -376,11 +347,11 @@ export function layoutFanOutOf({
       renderedKey: null,
       best: null,
       published: false,
-      addedIds: {},
+      addedSets: new Set(),
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
       steps: agentStepsOf({ folder: round.folder, now }),
     };
-    const message = workerPromptOf(variant, brief, round.folder, request, sdkBase);
+    const message = workerPromptOf(variant, brief, round.folder, request);
     worker.agent = spawnAgent({
       cwd: round.folder,
       settings,
@@ -427,49 +398,35 @@ export function layoutFanOutOf({
   const removeFilesOf = async (round, worker) => {
     await Promise.all([
       ...['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
-      ...WORKER_RECORDS.map(({ kind }) =>
-        rm(join(round.folder, recordsFileOf(round.dir, kind, worker.id)), { force: true }),
-      ),
-      storeRecords(round, worker, {}),
+      rm(join(round.folder, setsFileOf(round.dir, worker.id)), { force: true }),
+      storeSets(round, worker, {}),
     ]);
   };
 
   const filesNamedOf = (round, worker) =>
-    `\`${round.dir}/${worker.id}.html\`, \`${round.dir}/${worker.id}.css\`${worker.sdkBase ? '' : `, für Teile \`${recordsFileOf(round.dir, 'parts', worker.id)}\``} und für Datensätze \`${recordsFileOf(round.dir, 'data', worker.id)}\``;
+    `\`${round.dir}/${worker.id}.html\`, \`${round.dir}/${worker.id}.css\` und für Datensätze \`${setsFileOf(round.dir, worker.id)}\``;
 
-  const plannedRecordsOf = async (round, worker) => {
-    const records = {};
-    const errors = [];
-    for (const { kind, plannedOf } of WORKER_RECORDS) {
-      const file = recordsFileOf(round.dir, kind, worker.id);
-      try {
-        records[kind] = plannedOf(await readText(join(round.folder, file)));
-      } catch (error) {
-        errors.push(`${file}: ${error.message}`);
-      }
+  const plannedSetsOf = async (round, worker) => {
+    const file = setsFileOf(round.dir, worker.id);
+    try {
+      return { sets: plannedDataSetsOf(await readText(join(round.folder, file))), errors: [] };
+    } catch (error) {
+      return { sets: {}, errors: [`${file}: ${error.message}`] };
     }
-
-    return { records, errors };
   };
 
-  const storeRecords = (round, worker, records) => {
+  const storeSets = (round, worker, sets) => {
     const store = async () => {
-      for (const { kind, target, store: storeKind } of WORKER_RECORDS) {
-        try {
-          worker.addedIds[kind] = await storeKind(
-            round.folder,
-            worker.addedIds[kind] ?? new Set(),
-            records[kind] ?? {},
-          );
-        } catch (error) {
-          throw new Error(`${target}: ${error.message}`, { cause: error });
-        }
+      try {
+        worker.addedSets = await storeDataSetsOf(round.folder, worker.addedSets, sets);
+      } catch (error) {
+        throw new Error(`${DATA_DIR}/: ${error.message}`, { cause: error });
       }
     };
-    // The workers of a round end at the same time: unordered, one write would lose the other's records.
-    round.recordsWrite = (round.recordsWrite ?? Promise.resolve()).catch(() => undefined).then(store);
+    // The workers of a round end at the same time: unordered, one write would lose the other's sets.
+    round.setsWrite = (round.setsWrite ?? Promise.resolve()).catch(() => undefined).then(store);
 
-    return round.recordsWrite;
+    return round.setsWrite;
   };
 
   const freeFilesOf = async (round, worker) => ({
@@ -503,10 +460,10 @@ export function layoutFanOutOf({
 
   const active = (round, worker) => live(round) && !worker.ending;
 
-  const contentKeyOf = ({ files, records }, state) => {
+  const contentKeyOf = ({ files, sets }, state) => {
     const svgs = Object.entries(state.iconSvgs?.[state.icons?.svgKey] ?? {});
 
-    return JSON.stringify([files, records, svgs.filter(([name]) => files.html.includes(name))]);
+    return JSON.stringify([files, sets, svgs.filter(([name]) => files.html.includes(name))]);
   };
 
   const replyOf = async (round, worker, event) => {
@@ -519,11 +476,11 @@ export function layoutFanOutOf({
     } catch (error) {
       return refuse(round, worker, [`${round.dir}/${error.message}`]);
     }
-    const { records, errors } = await plannedRecordsOf(round, worker);
+    const { sets, errors } = await plannedSetsOf(round, worker);
     if (errors.length) return refuse(round, worker, errors);
     if (!active(round, worker)) return;
     try {
-      await storeRecords(round, worker, records);
+      await storeSets(round, worker, sets);
     } catch (error) {
       return refuse(round, worker, [error.message]);
     }
@@ -535,7 +492,7 @@ export function layoutFanOutOf({
     if (!active(round, worker)) return;
     const refusals = refusalsOf(round, worker, state);
     if (refusals.length) return refuse(round, worker, refusals, 'settled');
-    const key = contentKeyOf({ files, records }, state);
+    const key = contentKeyOf({ files, sets }, state);
     if (key === worker.renderedKey) return finishWorker(round, worker, 'settled');
     const rendered = await renderedOf(round, worker, state);
     if (!active(round, worker)) return;
@@ -544,7 +501,7 @@ export function layoutFanOutOf({
     if (rendered.notDrawn) return refuse(round, worker, rendered.lines);
     worker.renderedKey = key;
     if (!worker.best || rendered.faults <= worker.best.findings) {
-      worker.best = { files, records, findings: rendered.faults };
+      worker.best = { files, sets, findings: rendered.faults };
     }
     if (worker.looks >= MAX_LOOKS || !(rendered.lines.length || rendered.shots.length)) {
       return finishWorker(round, worker, 'settled');
@@ -582,11 +539,11 @@ export function layoutFanOutOf({
   };
 
   const restoreBestOf = async (round, worker) => {
-    const { files, records } = worker.best;
+    const { files, sets } = worker.best;
     await Promise.all([
       writeAtomic(fileOf(round, worker, 'html'), files.html),
       writeAtomic(fileOf(round, worker, 'css'), files.css),
-      storeRecords(round, worker, records),
+      storeSets(round, worker, sets),
     ]);
   };
 
@@ -649,9 +606,7 @@ export function layoutFanOutOf({
     const leftovers = await releaseLeftoversOf(round);
     if (!live(round)) return;
     round.closed = true;
-    await Promise.all(
-      WORKER_RECORDS.map(({ kind }) => rm(join(round.folder, round.dir, kind), { recursive: true, force: true })),
-    );
+    await rm(join(round.folder, round.dir, DATA_DIR), { recursive: true, force: true });
     clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);

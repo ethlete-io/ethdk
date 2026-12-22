@@ -34,7 +34,7 @@ const filledOf = (raw, sdkBase) => {
     Object.entries(PROMPT_BLOCKS).filter(([name]) => text.includes(`<!-- block:${name} -->`)),
   );
 
-  return filledPromptOf(text, blocks, sdkBase);
+  return filledPromptOf(text, blocks);
 };
 
 /** The agent's system prompt: `agent-prompt.md` with every block marker filled, plus the SDK rules when `sdkBase`. */

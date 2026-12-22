@@ -38,11 +38,11 @@ const themeTokensPrompt = () => {
   ].join('\n  ');
 };
 
-const studioElementsPrompt = (sdkBase) => {
-  const taken = Object.entries(ALLOWED_ATTRIBUTES).filter(([tag]) => !sdkBase || tag !== 'studio-part');
+const studioElementsPrompt = () => {
+  const taken = Object.entries(ALLOWED_ATTRIBUTES).filter(([tag]) => tag !== 'studio-part');
   const studio = taken.map(([tag, attributes]) => `\`${tag}\` (${attributes.join(', ')})`);
 
-  return `The only attributes each of Studio's elements takes: ${studio.join(', ')}.${sdkBase ? '' : ' `studio-role` stands only inside a `<studio-part>`.'}`;
+  return `The only attributes each of Studio's elements takes: ${studio.join(', ')}.`;
 };
 
 /** The blocks of the closed lists the checks read, keyed by the marker name `agent-prompt.md` uses. */

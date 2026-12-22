@@ -5,7 +5,6 @@ import { writeAtomic } from './atomic-write.mjs';
 import { dataSetOf } from './data-sets.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { freePageOf, ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
-import { PARTS_FILE } from './parts.mjs';
 import { principlesLineOf, principlesOf } from './principles.mjs';
 
 const STEP_NAMES = {
@@ -216,7 +215,7 @@ const splitSectionFactsOf = (folder, id) => {
   return facts;
 };
 
-/** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the part ids with kind, the data sets with their fields and the sections of the shown split page (`{ id }`). */
+/** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the data sets with their fields and the sections of the shown split page (`{ id }`). */
 export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   const facts = [];
   const drafting = step === 'startseite' && !isSplitPage(folder, page.id);
@@ -233,10 +232,6 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   if (icons.length) facts.push(`- Icons in ${ICONS_ASSETS}/ (studio-icon names): ${icons.join(', ')}`);
   const principles = principlesFactOf(folder);
   if (principles) facts.push(`- ${principles}`);
-  const parts = Object.entries(jsonAt(folder, PARTS_FILE)?.parts ?? {});
-  if (parts.length) {
-    facts.push(`- Teile in ${PARTS_FILE}: ${parts.map(([id, part]) => `${id} (${part?.kind ?? '?'})`).join(', ')}`);
-  }
   let dataFiles;
   try {
     dataFiles = readdirSync(join(folder, DATA_DIR))

@@ -121,7 +121,6 @@ test('the agent prompt makes server lists data sets, never fixed copy', () => {
   assert.match(prompt, /`data\/<id>\.json`/);
   assert.match(prompt, /@for \(one of offeneTermine\(\); track one\.<feld>\)/);
   assert.match(prompt, /\{\{ one\.<feld> \}\}/);
-  assert.match(prompt, /\[etCarouselSlide\]="offeneTermine\(\)" let-one/);
   assert.match(prompt, /„Daten“/);
 });
 

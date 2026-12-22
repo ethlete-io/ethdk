@@ -62,7 +62,9 @@ test('every exported constant the checks read is a prompt block or listed as non
 test('the filled prompt holds every value of the closed lists the checks read', () => {
   const prompt = instructionsOf(false);
   const values = [
-    ...Object.entries(ALLOWED_ATTRIBUTES).flatMap(([tag, attributes]) => [`\`${tag}\` (`, ...attributes]),
+    ...Object.entries(ALLOWED_ATTRIBUTES)
+      .filter(([tag]) => tag !== 'studio-part')
+      .flatMap(([tag, attributes]) => [`\`${tag}\` (`, ...attributes]),
     ...ICON_NAMES.map((name) => `\`${name}\``),
     ...themeVarsOf().map((name) => `\`${name}\``),
     `over ${REPLY_MAX_LENGTH}`,

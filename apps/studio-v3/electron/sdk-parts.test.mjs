@@ -16,7 +16,6 @@ import { workerPromptOf } from './layout-fan-out.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
 import { generatedOf } from './sdk-part-hosts.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
-import { sdkPartsPromptOf } from './sdk-parts-prompt.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
@@ -156,37 +155,21 @@ test('input values and defaults are read from the SDK component, through its hos
   );
 });
 
-test('the prompt names every registry kind in one line, without inputs, values or variables', () => {
-  const prompt = instructionsOf(false);
-
-  assert.doesNotMatch(prompt, /<!-- block:/u);
-  assert.doesNotMatch(readFileSyncOf('agent-prompt.md'), /"button" \| "card"/u);
-  for (const [kind, row] of Object.entries(SDK_PARTS)) {
-    const line = prompt.split('\n').find((candidate) => candidate.startsWith(`- \`${kind}\` (\`${row.host}\``));
-    assert.ok(line, kind);
-    assert.equal(line.replace(/\b(e\.g|i\.e)\./gu, '').match(/\.(?=\s|$)/gu)?.length, 1, line);
-    for (const name of Object.keys(row.inputs)) assert.ok(!line.includes(`\`${name}\``), `${kind}.${name}`);
-  }
-  assert.ok(!prompt.includes('quarter (four cards fill the width)'));
-  assert.match(prompt, /- `carousel` \(`et-carousel`, headless too\)/u);
-});
-
-test('a product on the SDK gets one example per kind and no record, tier or studio-part', () => {
+test('a product on the SDK gets one example per kind, one without it none, and neither a record, tier or studio-part', () => {
   const prompt = instructionsOf(true);
   const examples = JSON.parse(readFileSyncOf('sdk-tag-examples.json'));
 
-  for (const text of [prompt, pageInstructionsOf(true), workerPromptOf(VARIANT, [VARIANT], '/nonexistent', null, true)])
+  for (const text of [
+    prompt,
+    pageInstructionsOf(true),
+    instructionsOf(false),
+    pageInstructionsOf(false),
+    workerPromptOf(VARIANT, [VARIANT], '/nonexistent'),
+  ])
     assert.doesNotMatch(text, /studio-part|studio-role|parts\.json|appearance` as|headless too|<!-- /u);
   for (const [kind, { html }] of Object.entries(examples)) assert.equal(prompt.split(html).length, 2, kind);
+  for (const { html } of Object.values(examples)) assert.ok(!instructionsOf(false).includes(html), html);
   assert.match(prompt, /- button: .*`size` xs\|sm\|md\|lg\|xl/u);
-});
-
-test('a product without the SDK base keeps the records of its parts', () => {
-  for (const text of [instructionsOf(false), pageInstructionsOf(false)]) {
-    assert.match(text, /with its record in `parts\.json`/u);
-    assert.doesNotMatch(text, /<!-- |These examples are all the docs/u);
-  }
-  assert.match(workerPromptOf(VARIANT, [VARIANT], '/nonexistent'), /The parts file holds/u);
 });
 
 test('the check names a wrong input, value or variable with the ones the part takes, and fills a missing input', () => {
@@ -270,13 +253,6 @@ test(
     assert.equal(result.ok, true, result.out);
   },
 );
-
-test('the prompt says a trigger family opens its links in the SDK menu or sheet', () => {
-  const prompt = sdkPartsPromptOf();
-  assert.match(prompt, /In `menu` and `navigation-sheet` every link `<a href>`/u);
-  assert.match(prompt, /`navigation-sheet` opens a bottom sheet in the phone frame/u);
-  assert.doesNotMatch(prompt.split('\n').find((line) => line.includes('every child is one card')) ?? '', /`menu`/u);
-});
 
 test('a test-only trigger row compiles against the real SDK menu and overlay', { timeout: 360_000 }, async () => {
   const menu = await compiles('menu2', SDK_PARTS.menu);

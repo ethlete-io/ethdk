@@ -12,7 +12,6 @@ import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { repairPromptOf } from './layout-fan-out.mjs';
-import { storeBase } from './sdk-base.mjs';
 
 const BRIEF = {
   variants: [
@@ -87,11 +86,6 @@ const variantReply = () => {
   const drafts = fs.existsSync(path.join(dir, 'drafts.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'drafts.json'), 'utf8'))[variant] : null;
   fs.writeFileSync(path.join(process.cwd(), files.html), drafts ? (drafts[n - 1] ?? drafts.at(-1)) : freeHtmlOf(variant, n > bad));
   fs.writeFileSync(path.join(process.cwd(), files.css), freeCssOf(variant));
-  const records = fs.existsSync(path.join(dir, 'parts.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'parts.json'), 'utf8'))[variant] : null;
-  if (records && files.parts) {
-    fs.mkdirSync(path.dirname(path.join(process.cwd(), files.parts)), { recursive: true });
-    fs.writeFileSync(path.join(process.cwd(), files.parts), JSON.stringify({ parts: records[n - 1] ?? records.at(-1) }));
-  }
   const sets = fs.existsSync(path.join(dir, 'data.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'))[variant] : null;
   if (sets && files.data) {
     fs.mkdirSync(path.dirname(path.join(process.cwd(), files.data)), { recursive: true });
@@ -103,7 +97,7 @@ const answer = async (text) => {
   n++;
   if (role === 'worker' && !variant) {
     variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
-    files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1], parts: /\`([^\`]+\\/parts\\/[^\`]+\\.json)\`/.exec(text)?.[1], data: /\`([^\`]+\\/data\\/[^\`]+\\.json)\`/.exec(text)?.[1] };
+    files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1], data: /\`([^\`]+\\/data\\/[^\`]+\\.json)\`/.exec(text)?.[1] };
   }
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n, text }) + '\\n');
   if (role === 'parent' && n > 1) return reply('Gut, die Startseite steht.');
@@ -138,10 +132,9 @@ const hashesOf = async (folder) => {
       .digest('hex');
   const data = (await readdir(join(folder, 'data'))).sort();
 
-  return {
-    'parts.json': await hash(join(folder, 'parts.json')),
-    ...Object.fromEntries(await Promise.all(data.map(async (name) => [name, await hash(join(folder, 'data', name))]))),
-  };
+  return Object.fromEntries(
+    await Promise.all(data.map(async (name) => [name, await hash(join(folder, 'data', name))])),
+  );
 };
 
 const copyOfFixture = async (fixture) => {
@@ -443,7 +436,7 @@ test(
         { id: 'kopf', name: 'kopf' },
         { id: 'regal', name: 'regal' },
       ]);
-      assert.deepEqual(await hashesOf(studio.folder), hashes, 'workers leave parts.json and data/ alone');
+      assert.deepEqual(await hashesOf(studio.folder), hashes, 'workers leave data/ alone');
       assert.equal(announcements(studio.events).length, 1);
       assert.match(announcements(studio.events)[0].text, /Empfohlen: „Familiensofa“/u);
       assert.equal(busyEnds(studio.events), busyBefore + 1, 'one busy:false when the round closes');
@@ -784,55 +777,6 @@ test(
         assert.match(turns[1].text, /wenn du sie besser machen kannst/u);
       }
       assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(['kopfleiste', 'pille', 'seitenleiste']));
-    } finally {
-      await studio.close();
-    }
-  },
-);
-
-test(
-  'the records each variant session plans land in parts.json together, a refused one comes back to it, a dropped variant leaves none',
-  { timeout: 60_000 },
-  async () => {
-    const studio = await studioWith({
-      bad: { seitenleiste: 9 },
-      fixture: fileURLToPath(new URL('./fixtures/b1958-test-5/', import.meta.url)),
-    });
-    await storeBase(join(studio.folder, '..'), studio.request.productId, null);
-    const button = (variant) => ({ name: 'Ansehen', kind: 'button', appearance: { variant } });
-    const partsOf = async () =>
-      JSON.parse(await readFile(join(studio.folder, 'parts.json'), 'utf8').catch(() => '{}')).parts ?? {};
-    try {
-      const before = await partsOf();
-      await writeFile(
-        join(studio.dir, 'parts.json'),
-        JSON.stringify({
-          kopfleiste: [{ 'kopfleiste-ansehen': button('filled') }],
-          pille: [{ 'pille-ansehen': button('gibt-es-nicht') }, { 'pille-ansehen': button('tonal') }],
-          seitenleiste: [{ 'seitenleiste-ansehen': button('filled') }],
-        }),
-      );
-      await studio.call('product:watch', studio.request);
-      await studio.call('chat:send', {
-        ...studio.request,
-        text: 'lass uns nun die startseite gestalten',
-        step: 'startseite',
-        context: null,
-        contextSection: null,
-        commentIds: [],
-      });
-      const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`]);
-      await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
-      await until(() => announcements(studio.events).length === 1, 'the announcement');
-
-      assert.deepEqual(await partsOf(), {
-        ...before,
-        'kopfleiste-ansehen': button('filled'),
-        'pille-ansehen': button('tonal'),
-      });
-      const repair = (await studio.turns()).find(({ variant, n }) => variant === 'pille' && n === 2);
-      assert.match(repair.text, /layouts-round-1\/parts\/pille\.json: .*gibt-es-nicht/u);
-      assert.equal((await readdir(studio.roundDir)).includes('parts'), false);
     } finally {
       await studio.close();
     }
