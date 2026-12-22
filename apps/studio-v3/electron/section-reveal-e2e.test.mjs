@@ -257,12 +257,16 @@ for (const { name, files, round } of CASES) {
           page: canvas.fitKey().includes(':team:') ? 'team' : 'start',
           sections: Object.keys(canvas.sectionTops()['page:desktop'] ?? {}),
           height: canvas.layout().frames.find(({ id }) => id === 'page:desktop')?.h,
+          measuredHeight: canvas.measure().heights['page:desktop'],
         };
       });
+    // A measure reaches the layout with the next change detection, before the next paint: until then `height` is the one before.
     const pageOf = (id) => async () => {
       const now = await measured();
 
-      return now.page === id && now.sections.includes(id === 'team' ? 'ziel' : round) ? now : null;
+      const known = now.sections.includes(id === 'team' ? 'ziel' : round);
+
+      return now.page === id && known && now.height === now.measuredHeight ? now : null;
     };
     const watchPins = () =>
       page.evaluate(() => {
