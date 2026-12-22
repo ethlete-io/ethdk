@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { commentOf, messageWithCommentsOf } from './comments.mjs';
-import { answeredTargetOf, explorerOf, markedPartOf, pendingPartsOf } from '../src/app/explorer-tree.ts';
+import { answeredTargetOf } from '../src/app/explorer-tree.ts';
 import {
   innermostPartOf,
   pinAnchorHeld,
@@ -18,8 +18,6 @@ const button = {
   appearance: {},
   usedBy: [{ sectionId: 'hero' }],
 };
-const unused = { id: 'old-card', kind: 'card', appearance: {}, usedBy: [] };
-const roundOf = (partId, number = 1) => ({ partId, number, note: '', replies: [], alternatives: [] });
 const section = (id) => ({
   id,
   name: id === 'hero' ? 'Bühne' : id,
@@ -29,43 +27,10 @@ const section = (id) => ({
   why: '',
 });
 const page = (...ids) => ({ sections: ids.map(section), replies: [] });
-const results = { page: page('hero') };
-
-test('the explorer lists a part with an open round under the page, by its German name', () => {
-  const tree = explorerOf('startseite', { ...results, parts: [button], partRounds: [roundOf('primary-button')] });
-  const sections = tree[2].nodes[0].sections;
-
-  assert.deepEqual(
-    sections.map((entry) => [entry.id, entry.name]),
-    [
-      ['hero', 'Bühne'],
-      ['part:primary-button', 'Hauptbutton'],
-    ],
-  );
-});
-
-test('a part without uses is not listed and never auto-previewed', () => {
-  const rounds = [roundOf('primary-button'), roundOf('old-card')];
-
-  assert.deepEqual(
-    pendingPartsOf([button, unused], rounds).map((part) => part.id),
-    ['primary-button'],
-  );
-  assert.equal(markedPartOf(rounds, { parts: [button, unused] }), 'primary-button');
-  assert.equal(markedPartOf([roundOf('old-card')], { parts: [button, unused] }), null);
-});
-
-test('a picked part with an open round is the marked one', () => {
-  const card = { id: 'tile', kind: 'card', appearance: {}, usedBy: [{ sectionId: 'hero' }] };
-  const rounds = [roundOf('primary-button'), roundOf('tile')];
-
-  assert.equal(markedPartOf(rounds, { parts: [button, card], picked: 'primary-button' }), 'primary-button');
-  assert.equal(markedPartOf(rounds, { parts: [button, card], picked: 'gone' }), 'tile');
-});
 
 test('the target an agent reply just answered is the newest round the previous list lacked', () => {
   const before = [{ kind: 'section', targetId: 'hero', number: 1 }];
-  const after = [...before, { kind: 'part', targetId: 'primary-button', number: 1 }];
+  const after = [...before, { kind: 'component', targetId: 'karte', number: 1 }];
 
   assert.deepEqual(answeredTargetOf(before, after), after[1]);
   assert.equal(answeredTargetOf(after, after), null);

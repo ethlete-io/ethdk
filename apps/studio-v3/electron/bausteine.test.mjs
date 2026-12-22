@@ -190,17 +190,6 @@ test('a component of a split page shows alone on each device where a place of it
   );
 });
 
-test('the open part round of a split page keeps its row beside the Bausteine', async (t) => {
-  const [{ files, split }] = PRODUCTS;
-  const { product } = await splitOf(t, { ...files, ...split });
-  const { page, pages, parts } = await startStateOf(product);
-  const [, , seiten] = explorerOf('startseite', { page, pages, parts, partRounds: [{ partId: 'kaufen' }] });
-  assert.deepEqual(
-    seiten.nodes[0].sections.map(({ id }) => id),
-    ['part:kaufen'],
-  );
-});
-
 test('an image a Baustein takes as input, also in rows, is found with its label', async (t) => {
   const media =
     '<studio-media kind="image" [asset]="ASSET" purpose="Cover" aspect="2:3" [label]="titel()"></studio-media>';

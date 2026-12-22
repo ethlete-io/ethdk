@@ -177,9 +177,6 @@ test(
       const comment = 'Pin-Test';
       const commentField = page.getByRole('textbox', { name: 'Kommentar', exact: true });
       await commentField.fill(comment);
-      await page
-        .getByRole('textbox', { name: 'Warum weicht dieses Bauteil vom SDK ab?', exact: true })
-        .fill('Die Metadaten stehen kompakt unter dem Filmtitel.');
       const addComment = page.getByRole('button', { name: 'Hinzufügen', exact: true });
       await waitFor(() => addComment.isEnabled(), 'comment is ready to add', 5_000);
       await commentField.press('Enter');

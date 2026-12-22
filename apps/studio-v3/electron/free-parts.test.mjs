@@ -1,92 +1,11 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { after, test } from 'node:test';
-import { boardOf, partNameOf } from '../src/app/explorer-tree.ts';
+import { test } from 'node:test';
+import { partNameOf } from '../src/app/explorer-tree.ts';
 import { innermostPartOf, pinPlaceOf, pinTargetOf } from '../src/app/canvas-layout.ts';
-import { partRecordsOf, partsWithAlternativeOf } from './parts.mjs';
-import { startStateOf } from './product-state.mjs';
-import { writeSplitSections } from './fixtures/split-parts-page.mjs';
-
-const project = mkdtempSync(join(tmpdir(), 'studio-v3-free-parts-'));
-const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
-
-after(() => rmSync(project, { recursive: true, force: true }));
-
-const freeProduct = (name) => {
-  const folder = join(project, name);
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
-  copyFileSync(fixture('free-page.json'), join(folder, 'pages', 'start', 'page.json'));
-  cpSync(fixture('free-data'), join(folder, 'data'), { recursive: true });
-  copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
-
-  return folder;
-};
-
-const splitProduct = (name) => {
-  const folder = join(project, name);
-  writeSplitSections(folder, JSON.parse(readFileSync(fixture('free-page.json'), 'utf8')).sections);
-  cpSync(fixture('free-data'), join(folder, 'data'), { recursive: true });
-  copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
-
-  return folder;
-};
-
-const usesOf = (entry) => entry.pages[0].sections.map((use) => [use.section, use.count, use.countLabel]);
-
-test('a part shared by two free sections is one board entry with its name and one use per rendered occurrence', async () => {
-  const state = await startStateOf(splitProduct('board'));
-  assert.deepEqual(state.errors, []);
-  const entries = boardOf({ parts: state.parts, partRounds: [], page: state.page, base: 'sdk' });
-
-  assert.equal(entries.filter((entry) => entry.id === 'match-card').length, 1);
-  const matchCard = entries.find((entry) => entry.id === 'match-card');
-  assert.equal(matchCard.name, 'Spielkarte');
-  assert.equal(matchCard.pages[0].total, 7);
-  assert.deepEqual(usesOf(matchCard), [
-    ['Spiele heute', 4, ' 4×'],
-    ['Wettbewerbe', 3, ' 3×'],
-  ]);
-  const card = entries.find((entry) => entry.id === 'card');
-  assert.equal(card.name, 'Wettbewerbskarte');
-  assert.deepEqual(usesOf(card), [
-    ['Nächstes Turnier', 1, ''],
-    ['Wettbewerbe', 2, ' 2×'],
-  ]);
-  assert.deepEqual(
-    entries.map((entry) => entry.name),
-    ['Hauptbutton', 'Kopfbutton', 'Spielkarte', 'Wettbewerbskarte', 'Zweitbutton', 'News-Reihe'],
-  );
-});
 
 test('a part without a stored name keeps the name from its kind', () => {
   assert.equal(partNameOf({ kind: 'card', usedBy: [] }), 'Karte');
   assert.equal(partNameOf({ kind: 'card', name: 'Spielkarte', usedBy: [] }), 'Spielkarte');
-});
-
-test('adopting a part round keeps the name the record carries', async () => {
-  const state = await startStateOf(freeProduct('adopt'));
-  const text = partsWithAlternativeOf(
-    JSON.stringify({
-      parts: { 'match-card': { name: 'Spielkarte', kind: 'card', appearance: { variant: 'filled' } } },
-    }),
-    {
-      partId: 'match-card',
-      alternative: { appearance: { variant: 'elevated' } },
-      newest: 1,
-      page: state.page,
-    },
-  );
-
-  assert.deepEqual(JSON.parse(text).parts['match-card'], {
-    id: 'match-card',
-    name: 'Spielkarte',
-    kind: 'card',
-    appearance: { variant: 'elevated' },
-    inherited: false,
-    planned: [],
-  });
 });
 
 test('a pin on a match card inside a competition card names the part, and both it and one beside it belong to the section', () => {
@@ -101,16 +20,4 @@ test('a pin on a match card inside a competition card names the part, and both i
   const onSection = pinPlaceOf({ frame: { w: 1280, round: null }, partId: inSection, sectionId: 'pokale' });
   assert.deepEqual(pinTargetOf(onPart), { kind: 'section', id: 'pokale' });
   assert.deepEqual(pinTargetOf(onSection), { kind: 'section', id: 'pokale' });
-});
-
-test('no board entry for a stored part no section of a split page uses', async () => {
-  const state = await startStateOf(splitProduct('unused'));
-  const unused = {
-    parts: { spare: { name: 'Reserve', kind: 'button', appearance: { variant: 'filled', size: 'md' } } },
-  };
-
-  assert.deepEqual(
-    boardOf({ parts: partRecordsOf(unused, state.page), partRounds: [], page: state.page, base: null }),
-    [],
-  );
 });

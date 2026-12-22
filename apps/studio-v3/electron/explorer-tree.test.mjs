@@ -7,13 +7,13 @@ import { copyOfCase } from './fixtures/case-dir.mjs';
 import { writeSplitPartsPage } from './fixtures/split-parts-page.mjs';
 import {
   boardGroupsOf,
-  boardOf,
   boardTargetOf,
   boardValueOf,
   explorerOf,
   pickedComponentOf,
   renderedSectionsByFileOf,
   renderedSectionsUnionOf,
+  sectionPickableOf,
   selectedNodeOf,
   withRenderedSectionsOf,
 } from '../src/app/explorer-tree.ts';
@@ -153,9 +153,8 @@ test('the written start page draft fills the Startseite node', async () => {
   assert.equal(selectedNodeOf(groups, null), 'startseite');
 });
 
-test('the board groups list Teile, Bilder and Daten with their items', () => {
+test('the board groups list Bilder and Daten with their items', () => {
   const groups = boardGroupsOf({
-    entries: [{ id: 'button-haupt', name: 'Hauptbutton' }],
     images: [
       { id: 'cover', label: 'Cover' },
       { id: 'ohne-label', label: '' },
@@ -164,7 +163,6 @@ test('the board groups list Teile, Bilder and Daten with their items', () => {
   });
 
   assert.deepEqual(groups, [
-    { id: 'teile', name: 'Teile', items: [{ id: 'button-haupt', name: 'Hauptbutton' }] },
     {
       id: 'bilder',
       name: 'Bilder',
@@ -177,47 +175,14 @@ test('the board groups list Teile, Bilder and Daten with their items', () => {
   ]);
 });
 
-test('Teile stays in the explorer while a new page shows only its variants', () => {
-  const part = {
-    id: 'karte',
-    kind: 'card',
-    appearance: {},
-    inherited: false,
-    planned: [],
-    usedBy: [],
-    usedOn: [{ pageId: 'start', sectionId: 'hero' }],
-  };
-  const start = { sections: [{ id: 'hero', name: 'Hero' }], replies: [] };
-  const entries = boardOf({
-    parts: [part],
-    partRounds: [],
-    page: null,
-    base: 'own',
-    pageId: 'bibliothek',
-    pages: [
-      { id: 'start', name: 'Startseite', page: start },
-      { id: 'bibliothek', name: 'Bibliothek', page: null },
-    ],
-  });
-
-  assert.deepEqual(
-    entries.map((entry) => entry.id),
-    ['karte'],
-  );
-  assert.deepEqual(
-    boardGroupsOf({ entries, images: [], dataSets: [] }).map((group) => group.id),
-    ['teile'],
-  );
-});
-
 test('a board group without an item is left out', () => {
-  const groups = boardGroupsOf({ entries: [], images: [{ id: 'cover', label: 'Cover' }], dataSets: [] });
+  const groups = boardGroupsOf({ images: [{ id: 'cover', label: 'Cover' }], dataSets: [] });
 
   assert.deepEqual(
     groups.map((group) => group.id),
     ['bilder'],
   );
-  assert.deepEqual(boardGroupsOf({ entries: [], images: [], dataSets: [] }), []);
+  assert.deepEqual(boardGroupsOf({ images: [], dataSets: [] }), []);
 });
 
 test('a board tree value round-trips to its view and item, other values are no board target', () => {
@@ -227,32 +192,37 @@ test('a board tree value round-trips to its view and item, other values are no b
   assert.equal(boardTargetOf('board:unbekannt'), null);
 });
 
-test('the real case lists its parts, images and data sets in the tree groups', async () => {
+test('the real case lists its images and data sets in the tree groups', async () => {
   const copy = copyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-case-');
   after(() => rmSync(copy, { recursive: true, force: true }));
   const state = await startStateOf(join(copy, '.ethlete', 'design', 'tomflix'));
-  const entries = boardOf({
-    parts: state.parts,
-    partRounds: state.partRounds,
-    page: state.page,
-    base: state.base,
-    pageId: state.pageId,
-    pages: state.pages,
-  });
-  const groups = boardGroupsOf({ entries, images: state.images, dataSets: state.dataSets });
+  const groups = boardGroupsOf({ images: state.images, dataSets: state.dataSets });
 
   assert.deepEqual(
     groups.map((group) => [group.id, group.items.length]),
     [
-      ['teile', 5],
       ['bilder', 7],
       ['daten', 5],
     ],
   );
   assert.deepEqual(
-    groups[2].items.map((item) => item.id),
+    groups[1].items.map((item) => item.id),
     ['filmabend', 'highlights', 'lieblingsfilme', 'neu-im-regal', 'serien'],
   );
+});
+
+test('a usage jump reaches any section of the page and nothing else', () => {
+  const page = {
+    sections: [
+      { id: 'angebot', name: 'Angebot' },
+      { id: 'fragen', name: 'Fragen' },
+    ],
+  };
+
+  assert.equal(sectionPickableOf({ page, id: 'angebot' }), true);
+  assert.equal(sectionPickableOf({ page, id: 'fragen' }), true);
+  assert.equal(sectionPickableOf({ page, id: 'nope' }), false);
+  assert.equal(sectionPickableOf({ page: null, id: 'angebot' }), false);
 });
 
 test('a split page lists its components after the elements with their use count, a further page only when used there too', () => {

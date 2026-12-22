@@ -14,7 +14,6 @@ const project = mkdtempSync(join(tmpdir(), 'studio-v3-rest-'));
 after(() => rmSync(project, { recursive: true, force: true }));
 
 test('an adopt reply that only repeats the event line is hidden', () => {
-  assert.equal(adoptReplyRepeatsEventOf({ partId: 'primary-button' }), true);
   assert.equal(adoptReplyRepeatsEventOf({ section: 'hero' }), true);
   assert.equal(adoptReplyRepeatsEventOf({}), false);
 });

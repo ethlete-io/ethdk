@@ -3,7 +3,7 @@ import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { boardOf, sectionRoundsOf, sectionToolsOf } from '../src/app/explorer-tree.ts';
+import { sectionRoundsOf, sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
@@ -30,10 +30,13 @@ const addSplitRound = (folder, number) => {
   askAbout(folder, ['turnier']);
 };
 
-const usesOf = (state, partId) =>
-  boardOf({ parts: state.parts, partRounds: [], page: state.page, base: 'sdk' })
-    .find((entry) => entry.id === partId)
-    ?.pages[0].sections.map((use) => [use.section, use.count]) ?? [];
+const usesOf = (state, partId) => {
+  const sectionIds = (state.parts.find((part) => part.id === partId)?.usedBy ?? []).map((use) => use.sectionId);
+
+  return state.page.sections
+    .map((section) => [section.name, sectionIds.filter((id) => id === section.id).length])
+    .filter(([, count]) => count);
+};
 
 test('a replace round on a free page carries three whole free section bodies', async () => {
   const folder = splitFreePage('round');
@@ -128,10 +131,4 @@ test('dropping a free section takes its part uses with it', async () => {
   assert.deepEqual(usesOf(dropped, 'match-card'), [['Spiele heute', 4]]);
   assert.deepEqual(usesOf(dropped, 'card'), [['Nächstes Turnier', 1]]);
   assert.deepEqual(usesOf(dropped, 'secondary-button'), []);
-  assert.equal(
-    boardOf({ parts: dropped.parts, partRounds: [], page: dropped.page, base: 'sdk' }).some(
-      (entry) => entry.id === 'secondary-button',
-    ),
-    false,
-  );
 });

@@ -32,7 +32,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 test(
-  'the explorer lists Teile, Bilder and Daten: a group click opens its board view, an item click selects it',
+  'the explorer lists Bilder and Daten: a group click opens its board view, an item click selects it',
   { timeout: 240_000 },
   async () => {
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
@@ -66,12 +66,7 @@ test(
         await explorer
           .locator('[data-board-group]')
           .evaluateAll((nodes) => nodes.map((node) => node.textContent.trim())),
-        ['Teile', 'Bilder', 'Daten'],
-      );
-      assert.equal(
-        await page.getByRole('button', { name: 'Teile', exact: true }).count(),
-        1,
-        'only the group head is left',
+        ['Bilder', 'Daten'],
       );
       assert.equal(await page.locator('[data-part-board]').count(), 0);
       if (shotDir) {
@@ -88,7 +83,6 @@ test(
       await explorer.locator('[data-board-group="bilder"]').click();
       await page.locator('[data-image-list]').waitFor();
       assert.equal(await header(), 'Tomflix / Bilder');
-      assert.equal(await page.locator('[data-board-part]').count(), 0);
       assert.equal(await page.locator('[data-image-entry]').count(), 7);
       if (shotDir) await page.screenshot({ path: `${shotDir}/v3-b1875-bilder.png` });
 
@@ -104,12 +98,6 @@ test(
       await explorer.getByRole('tree', { name: 'Daten' }).getByText('Highlights', { exact: true }).click();
       await page.locator('[data-data-entry="highlights"][aria-current="true"]').waitFor();
       assert.equal(await header(), 'Tomflix / Daten / Highlights');
-
-      await explorer.locator('[data-board-group="teile"]').click();
-      await page.locator('[data-board-part]').first().waitFor();
-      await explorer.getByRole('tree', { name: 'Teile' }).getByText('Cover-Karte', { exact: true }).click();
-      await page.locator('[data-board-part="karte-cover"][aria-current="true"]').waitFor();
-      assert.equal(await header(), 'Tomflix / Teile / Cover-Karte');
 
       await explorer.getByText('Startseite', { exact: true }).first().click();
       await page.locator('[data-part-board]').waitFor({ state: 'detached' });

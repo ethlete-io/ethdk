@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  boardFramesOf,
   collapsedRoundLabelOf,
   FRAME_MIN_H,
   labelBoxesOf,
@@ -396,22 +395,4 @@ test('the label of a phone frame alone in its row has the room of a desktop fram
 
   assert.deepEqual(labelsOf('phone'), [PAGE_DESKTOP_W]);
   assert.deepEqual(labelsOf(), [PAGE_DESKTOP_W, PAGE_PHONE_W]);
-});
-
-test('each state of a part on the board has its own frame, and a cell at rest names no state', () => {
-  const option = { id: 'a', name: 'A', recommended: false, page: { component: { file: '/seite.ts' } } };
-  const cells = [undefined, 'hover'].map((state) => ({
-    key: `knopf:a:${state ?? 'default'}`,
-    partId: 'knopf',
-    ...(state ? { state } : {}),
-    round: 1,
-    options: [option],
-  }));
-  const places = { cells: { 'knopf:a:hover': { x: 40, y: 8 } }, width: 0, height: 0, top: 0 };
-  const { 'knopf:a:default': rest, 'knopf:a:hover': hover } = boardFramesOf(cells, { places, partSizes: {} });
-  assert.equal('state' in rest, false);
-  assert.equal(hover.state, 'hover');
-  assert.notEqual(rest.id, hover.id);
-  assert.deepEqual([hover.selectId, hover.x, hover.y], ['board:knopf:a:hover', 40, 8]);
-  assert.deepEqual([hover.optionId, hover.targetId, hover.round], ['a', 'knopf', 1]);
 });

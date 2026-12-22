@@ -156,28 +156,6 @@ test("the class file of a section alternative starts its placeholder, Studio's g
   assert.deepEqual(['a.component.ts', 'a.page.component.ts', 'a.page.html'].map(of), ['a', null, null]);
 });
 
-test('a part round shows one placeholder from the write into its round file until the file lands', () => {
-  const { starts } = trackerOf();
-  const session = sessionOf();
-  const state = { parts: [{ id: 'button-haupt', kind: 'button' }], partRounds: [] };
-  starts.event(session, write('parts/button-haupt/round-1.json'));
-  starts.event(session, write('parts/gibt-es-nicht/round-1.json'));
-  const [round, ...rest] = starts.marked('p', state, () => session).partRounds;
-  assert.deepEqual(rest, []);
-  assert.deepEqual([round.partId, round.kind, round.number], ['button-haupt', 'button', 1]);
-  assert.deepEqual(shownOf(round, 'alternatives'), [
-    ['plant-1', 'Alternative 1', 'Wird gezeichnet\nZeichnet Alternativen'],
-    ['plant-2', 'Alternative 2', 'Wird gezeichnet\nZeichnet Alternativen'],
-    ['plant-3', 'Alternative 3', 'Wird gezeichnet\nZeichnet Alternativen'],
-  ]);
-  const landed = { ...state, partRounds: [{ partId: 'button-haupt', number: 1, alternatives: [{ id: 'a' }] }] };
-  assert.deepEqual(
-    starts.marked('p', landed, () => session),
-    landed,
-  );
-  starts.clear();
-});
-
 test('a further page is listed from the message that asks for it, under its own name, until the turn ends', () => {
   const { starts } = trackerOf();
   const session = sessionOf();

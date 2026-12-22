@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { sectionRoundOf } from './page.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
-import { boardOf, explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
+import { explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
 import { askAbout } from './fixtures/ask.mjs';
 import { sectionRoundFixture } from './fixtures/section-round.mjs';
 import { splitRoundFilesOf } from './fixtures/split-page-walk.mjs';
@@ -90,12 +90,6 @@ test('adopting a real replace alternative replaces the section and records the r
     settledAt: { sorten: 1 },
   });
   assert.deepEqual((await startStateOf(folder)).sectionRounds, []);
-
-  const labels = boardOf({ parts: after.parts, partRounds: [], page: after.page, base: null })
-    .flatMap((entry) => entry.pages)
-    .flatMap((entryPage) => entryPage.sections)
-    .map((use) => use.section);
-  assert.ok(labels.includes('Einladung zum Shop'));
 });
 
 test('previewing a replacement shows the alternative own name, not the previous one', async () => {
@@ -172,7 +166,7 @@ test('a replacement round is headed by the target own name, with or without a no
   assert.equal(sectionRoundsOf(state.sectionRounds, { section: sorten, page })[0].title, 'Einladung zum Shop');
 });
 
-test('two sections of one name never show an id; the chip count reads 4x only above one', async () => {
+test('two sections of one name are numbered and never show an id', async () => {
   const folder = join(project, 'twin-names');
   writeSplitSections(folder, JSON.parse(readFileSync(fixture('teetime-page.json'), 'utf8')).sections);
   copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
@@ -187,10 +181,4 @@ test('two sections of one name never show an id; the chip count reads 4x only ab
   for (const [index, section] of teetime.sections.entries()) {
     assert.ok(!labels[index].includes(`(${section.id})`));
   }
-  const uses = boardOf({ parts: state.parts, partRounds: [], page: teetime, base: null })
-    .flatMap((entry) => entry.pages)
-    .flatMap((entryPage) => entryPage.sections);
-
-  assert.ok(uses.some((use) => use.count > 1 && use.countLabel === ` ${use.count}×`));
-  assert.ok(uses.some((use) => use.count === 1 && use.countLabel === ''));
 });

@@ -108,7 +108,6 @@ test(
     const text = 'Pin am Knopf';
     const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
     await field.fill(text);
-    await page.locator('et-canvas .w-80 et-input input').fill('Eigene Marke');
     await waitFor(
       () => page.getByRole('button', { name: 'Hinzufügen', exact: true }).isEnabled(),
       'comment is ready to add',

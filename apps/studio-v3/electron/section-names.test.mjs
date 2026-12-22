@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import {
   changeRepliesOf,
   noteMessageOf,
-  partRoundsOf,
   replaceWishOf,
   sectionLabelOf,
   sectionRoundsOf,
@@ -55,19 +54,6 @@ test('a round without a note is headed by the section name, not the catalog labe
   const round = { section: first.id, number: 1, note: '', replace: false, replies: [], alternatives: [] };
 
   assert.equal(sectionRoundsOf([round], { section, page })[0].title, 'Erwartungen');
-});
-
-test('a part round preview keeps the section numbers of the live page', () => {
-  const record = { id: 'card', kind: 'card', usedBy: [{ sectionId: second.id }] };
-  const alternative = { id: 'a', name: 'x', why: '', recommended: true, appearance: { variant: 'outlined' } };
-  const round = { partId: 'card', number: 1, note: '', replies: [], alternatives: [alternative] };
-  const [shown] = partRoundsOf([round], { record, parts: [record], page: { ...teetime, split: true } });
-  const { crop, sections } = shown.alternatives[0].page;
-  const preview = sections.find((section) => section.id === crop);
-
-  assert.equal(preview.id, second.id);
-  assert.equal(sectionLabelOf(shown.alternatives[0].page, preview), sectionLabelOf(teetime, second));
-  assert.notEqual(sectionLabelOf(teetime, second), sectionLabelOf(teetime, first));
 });
 
 test('a generated number skips a name an agent already gave another section', () => {
