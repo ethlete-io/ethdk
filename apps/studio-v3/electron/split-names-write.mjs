@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import ts from 'typescript';
 import { serialized } from './adopt.mjs';
 import { writeAllAtomic } from './atomic-write.mjs';
 import { isGeneratedPage } from './bausteine.mjs';
@@ -72,12 +73,40 @@ const isNamedIn = (keys, path, text) => {
   });
 };
 
+/** The source of a component without what Studio writes around it when the page is opened: its imports, decorator and class name. */
+const ownSourceOf = (path, text) => {
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+
+  return source.statements
+    .filter((one) => !ts.isImportDeclaration(one))
+    .map((one) =>
+      ts.isClassDeclaration(one)
+        ? `class {${one.members.map((member) => member.getFullText().trim()).join('\n')}}`
+        : one.getFullText().trim(),
+    )
+    .join('\n');
+};
+
+const EMPTY_SOURCE = 'class {}';
+const isComponentSource = (path) => path.endsWith('.component.ts');
+
+/** True when the file at `path` says what the split wrote there; a component Studio completed or added itself counts as that. */
+const isAsWritten = (path, text, written) => {
+  if (text === undefined) return false;
+  if (text === written) return true;
+  if (!isComponentSource(path)) return false;
+
+  return ownSourceOf(path, text) === (written === undefined ? EMPTY_SOURCE : ownSourceOf(path, written));
+};
+
 /** True while the split stands as it was written and nothing beside it names, or stands in the way of, what `finished` renames. */
 const isUntouched = ({ texts, paths }, { split, finished }) => {
-  if (Object.entries(split.files).some(([path, text]) => texts[path] !== text)) return false;
-  const others = [...paths].filter((path) => !(path in split.files));
+  if (Object.entries(split.files).some(([path, text]) => !isAsWritten(path, texts[path], text))) return false;
   const dirsOf = (files) => new Set(Object.keys(files).map(dirname));
   const [before, after] = [dirsOf(split.files), dirsOf(finished.files)];
+  const others = [...paths].filter(
+    (path) => !(path in split.files) && !(before.has(dirname(path)) && isAsWritten(path, texts[path], undefined)),
+  );
   const moved = [...before, ...after].filter((dir) => !before.has(dir) || !after.has(dir));
   if (others.some((path) => moved.some((dir) => path.startsWith(`${dir}/`)))) return false;
   const keys = [...new Set(Object.keys(finished.renamed).map((key) => key.split('.')[0]))];

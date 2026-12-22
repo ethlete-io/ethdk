@@ -1,14 +1,19 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { serialized } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
+import { checkedInCase } from './fixtures/case-dir.mjs';
+import { startStateOf } from './product-state.mjs';
 import { writeNames } from './split-names-write.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 import { finishReplaceFiles } from './start-page-replace.mjs';
+import { partKindsOf } from './studio-part-markup.mjs';
 
 const card = (name, text) => `<li class="${name}"><h3>${text}</h3><p>${text} it</p></li>`;
 const sectionOf = (name, body) => `<section data-section="${name}" data-name="${name}">${body}</section>`;
@@ -180,3 +185,43 @@ test('an act of the person that is queued first counts', async (t) => {
   assert.equal((await product.named()).state, 'labels');
   await act;
 });
+
+const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
+const REAL_NAMES = {
+  lagerleitstand: { 'components/kennzahl': 'Tageswert', 'components/kennzahl.text': 'Bezeichnung' },
+  tischlerei: { 'components/frage': 'Häufige Frage', 'components/frage.text': 'Frage' },
+};
+
+for (const [id, names] of Object.entries(REAL_NAMES))
+  test(`${id}: the names land whole on a page that was opened, not on one whose code somebody changed`, async (t) => {
+    const folder = await mkdtemp(join(tmpdir(), 'studio-names-open-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    await cp(join(PAGES, id), folder, { recursive: true });
+    await cp(join(checkedInCase, '.ethlete/design/tomflix/start'), join(folder, 'start'), { recursive: true });
+    const read = (type) => readFile(join(folder, `pages/start/layouts-round-1/seite.${type}`), 'utf8');
+    const page = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
+    const split = splitOf(page, { kindOf: partKindsOf(folder) });
+    await writeFile(join(folder, 'start/adopted.json'), JSON.stringify({ startseite: 1 }));
+    const open = async () => {
+      for (const [path, text] of Object.entries(split.files)) {
+        await mkdir(dirname(join(folder, path)), { recursive: true });
+        await writeFile(join(folder, path), text);
+      }
+      assert.deepEqual((await startStateOf(folder, { pageId: 'start' })).errors, []);
+    };
+    const [key] = Object.keys(names);
+    const source = join(folder, key, `${key.split('/')[1]}.component.ts`);
+    const write = () => writeNames(folder, { split, answer: { names }, round: 1 });
+
+    await open();
+    const opened = await readFile(source, 'utf8');
+    assert.match(opened, /@Component/u);
+    await writeFile(source, opened.replace(/\}\s*$/u, '  readonly mine = 1;\n}\n'));
+    assert.equal((await write()).state, 'labels');
+
+    await open();
+    await writeFile(source, opened);
+    assert.equal((await write()).state, 'named');
+    assert.ok(!existsSync(join(folder, key)));
+    assert.deepEqual((await startStateOf(folder, { pageId: 'start' })).errors, []);
+  });
