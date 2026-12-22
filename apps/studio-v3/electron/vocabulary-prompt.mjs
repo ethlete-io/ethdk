@@ -34,6 +34,7 @@ const themeTokensPrompt = () => {
   return [
     `Tokens Studio sets on every frame: spacing ${names([spaces[0]])} to ${names([spaces.at(-1)])} (every step in between), text sizes ${names(sizes)}, and ${names(rest)}; 1rem = 10px. Any other \`--et-*\` name must exist in the SDK.`,
     `The product's primary colour (brand fills, kicker, dots, accent text) is ${requiredVar(vars, '--et-tone-fill-rest')}, text on it ${requiredVar(vars, '--et-tone-on-fill-rest')}; ${requiredVar(vars, '--et-surface-text')} is ink, never the brand colour.`,
+    'The accent colour: `etProvideColor="accent"` on an element makes these tone variables the accent there and below it; an SDK control takes `color="accent"` instead.',
   ].join('\n  ');
 };
 
