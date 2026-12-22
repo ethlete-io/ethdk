@@ -90,12 +90,12 @@ const relativesOf = (element, combinator) => {
   return [...new Set([element, ...(element.parentElement?.children ?? []), ...(row.parentElement?.children ?? [])])];
 };
 
-const matchesOf = (parts, element) => {
+const matchesOf = (parts, element, canMatch) => {
   const found = [];
   const visit = (index, current, path) => {
     let hit;
     try {
-      hit = current.matches(withoutPseudosOf(parts[index].text));
+      hit = canMatch(current, withoutPseudosOf(parts[index].text));
     } catch {
       hit = true;
     }
@@ -128,14 +128,14 @@ const rootlessOf = (parts) => {
 };
 
 /** The places of one selector: the owners whose stylesheet needs it, each with the selector as that owner's view scopes it. */
-const selectorsOf = (selector, { elements, ownerOf, hostOf }) => {
+const selectorsOf = (selector, { elements, ownerOf, hostOf, canMatch }) => {
   const given = compoundsOf(selector);
   const found = new Map();
   const add = (owner, text) => found.set(owner, (found.get(owner) ?? new Set()).add(text));
   if (ROOT.test(withoutPseudosOf(given.at(-1).text))) return new Map([[null, new Set([selector])]]);
   const parts = rootlessOf(given);
   for (const element of elements) {
-    for (const path of matchesOf(parts, element)) {
+    for (const path of matchesOf(parts, element, canMatch)) {
       const owner = ownerOf(element);
       if (owner === null) add(null, selector);
       else {
@@ -176,11 +176,15 @@ const sameHost = (a, b, hostOf) => hostElementOf(a, hostOf) === hostElementOf(b,
  * holds an element it can match, so all rules of one element stay in one sheet and keep their cascade. `ownerOf` gives
  * the Baustein whose template an element stands in and `hostOf` the Baustein it is the host of (null: the page, none).
  * A compound outside the Baustein stays in the selector before its `:host(...)` or in a `:host-context(...)`; a rule
- * for the host alone goes to the page or parent and to the Baustein. Returns `owner -> css`, `null` for the page.
+ * for the host alone goes to the page or parent and to the Baustein. `canMatch(element, compound)` says whether an
+ * element can match a compound without its pseudo-classes at some time, by default whether it does now. Returns `owner -> css`, `null` for the page.
  */
-export function splitCssOf(css, { document, ownerOf, hostOf }) {
+export function splitCssOf(
+  css,
+  { document, ownerOf, hostOf, canMatch = (element, compound) => element.matches(compound) },
+) {
   const root = postcss.parse(css);
-  const context = { elements: [...document.body.querySelectorAll('*')], ownerOf, hostOf };
+  const context = { elements: [...document.body.querySelectorAll('*')], ownerOf, hostOf, canMatch };
   const sheets = new Map([[null, postcss.root()]]);
   const sheetOf = (owner) => sheets.get(owner) ?? sheets.set(owner, postcss.root()).get(owner);
   const wrapperOf = (owner, chain) =>

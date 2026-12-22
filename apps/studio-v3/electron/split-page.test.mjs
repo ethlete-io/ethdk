@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { splitSectionsOf } from './split-page.mjs';
+import { splitFilesOf, splitSectionsOf } from './split-page.mjs';
 
 const HTML = `<header data-section="Übersicht" class="top"><p class="grid">A</p></header>
 <main>@if (open()) {<section data-section="orders" data-name="Orders" class="box">@let rows = [1, 2];
@@ -42,4 +42,29 @@ test('a class bound on an element keeps its rule, a class only the page declares
   const { elements } = splitSectionsOf({ html: HTML, css: CSS });
   assert.match(elements[1].css, /\.wide \{ width: 2px; \}/u);
   assert.match(elements[0].css, /:where\(\.grid\) \{\}/u);
+});
+
+test('a rule for what a binding, the browser or an SDK host sets on an element goes to the section of that element', () => {
+  const { css, elements } = splitSectionsOf({
+    html: `<nav data-section="a"><a [attr.aria-current]="page">x</a><i [class]="kind">y</i></nav>
+<main data-section="b"><details><p>x</p></details><button et-button class="go">y</button></main>`,
+    css: `[aria-current="page"] { color: red; } .kind-a { top: 0; } details[open] p { left: 0; } .go.et-button { right: 0; } .none p { bottom: 0; }`,
+  });
+  assert.equal(css, '.none p { bottom: 0; }');
+  assert.match(elements[0].css, /^\[aria-current="page"\] \{ color: red; \} \.kind-a \{ top: 0; \}/u);
+  assert.match(elements[1].css, /details\[open\] p \{ left: 0; \} \.go\.et-button \{ right: 0; \}$/u);
+});
+
+test('the split files name the page and tag of each element, and no element takes the folder of another page', () => {
+  const { files, crossing } = splitFilesOf({ html: HTML, css: CSS }, { page: 'home', taken: ['orders'] });
+  assert.deepEqual(JSON.parse(files['pages/home/page.json']), { free: true, split: true });
+  assert.deepEqual(JSON.parse(files['elements/orders-2/orders-2.json']), {
+    name: 'Orders',
+    page: 'home',
+    tag: 'section',
+  });
+  assert.match(files['pages/home/page.html'], /studio-element-orders-2/u);
+  assert.match(files['elements/orders-2/orders-2.css'], /\.cell/u);
+  assert.ok(!Object.keys(files).some((path) => path.startsWith('elements/orders/')));
+  assert.deepEqual(crossing, ['orders-2', 'orders-3', 'inner']);
 });

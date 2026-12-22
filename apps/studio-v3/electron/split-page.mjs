@@ -1,6 +1,7 @@
 import {
   BindingType,
   CombinedRecursiveAstVisitor,
+  createCssSelectorFromNode,
   ImplicitReceiver,
   parseTemplate,
   R3TargetBinder,
@@ -12,12 +13,18 @@ import {
 } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import { declaredClassesOf } from '../design-own-classes.mts';
+import { sdkMatcher } from './sdk-hosts.mjs';
 import { splitCssOf } from './split-css.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
 const FILE = 'page.html';
 const SVG = /^:svg:(.+)$/u;
+
+const CLASS_BINDINGS = new Set(['class', 'classname', 'ngclass']);
+const STATE_ATTRIBUTES = { details: ['open'], dialog: ['open'] };
+const SDK_CLASS = /^et-/u;
+const SIMPLE_SELECTOR = /\[\s*([\w-]+)[^\]]*\]|([.#])((?:\\[^\n]|[\w-]|[^\p{ASCII}])+)|\\[^\n]/gu;
 
 const nodesOf = (html) => {
   const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
@@ -38,9 +45,29 @@ const slugOf = (text) =>
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-|-$/gu, '') || 'abschnitt';
 
-/** The elements a template can render as a document, control flow blocks left out, and its section elements in order. */
+/** The elements a template can render as a document, control flow blocks left out, its section elements in order, and `canMatch` for `splitCssOf`: what a binding, the browser or an SDK host can set on an element counts as set. */
 const documentOf = (nodes) => {
   const { document } = new JSDOM('').window;
+  const changing = new Map();
+  const written = new Set();
+  const sdk = sdkMatcher();
+  const canMatch = (element, compound) => {
+    const { names, isSdkHost } = changing.get(element) ?? { names: new Set(), isSdkHost: false };
+    const anyClass = [...CLASS_BINDINGS].some((name) => names.has(name));
+    const rest = compound.replace(SIMPLE_SELECTOR, (text, attribute, mark, name) => {
+      if (attribute) {
+        const known = attribute.toLowerCase();
+
+        return names.has(known) || (isSdkHost && !written.has(`[${known}`)) ? '' : text;
+      }
+      if (mark === '#') return names.has('id') ? '' : text;
+      if (mark !== '.') return text;
+
+      return anyClass || (isSdkHost && (SDK_CLASS.test(name) || !written.has(name.replaceAll('\\', '')))) ? '' : text;
+    });
+
+    return element.matches(rest || '*');
+  };
   const sections = [];
   let parent = document.body;
   tmplAstVisitAll(
@@ -52,6 +79,15 @@ const documentOf = (nodes) => {
           : document.createElement(element.name.replace(/^:\w+:/u, ''));
         for (const { name, value } of element.attributes) if (/^[\w-]+$/u.test(name)) node.setAttribute(name, value);
         for (const { name, type } of element.inputs) if (type === BindingType.Class) node.classList.add(name);
+        for (const { name } of element.attributes) written.add(`[${name.toLowerCase()}`);
+        for (const name of node.classList) written.add(name);
+        let isSdkHost = false;
+        sdk.match(createCssSelectorFromNode(element), () => void (isSdkHost = true));
+        const bound = element.inputs.filter(({ type }) => type !== BindingType.Class && type !== BindingType.Style);
+        changing.set(node, {
+          names: new Set([...bound.map(({ name }) => name.toLowerCase()), ...(STATE_ATTRIBUTES[element.name] ?? [])]),
+          isSdkHost,
+        });
         parent.append(node);
         if (isSection(element)) sections.push(node);
         const outer = parent;
@@ -63,7 +99,7 @@ const documentOf = (nodes) => {
     nodes,
   );
 
-  return { document, sections };
+  return { document, sections, canMatch };
 };
 
 /** The names each section reads from outside its own markup: page class members, template variables, references. */
@@ -101,9 +137,9 @@ const crossingNamesOf = (nodes, sections) => {
 /**
  * Cuts a free page into one element per `data-section`: the tag stays on the page (or in the section around it) with
  * the attribute that places the element, its markup and css go to the element. `crossing` names what an element still
- * reads from outside itself; its files are complete only when the list is empty. Throws on a template that does not parse.
+ * reads from outside itself; its files are complete only when the list is empty. No id is one of `taken`. Throws on a template that does not parse.
  */
-export function splitSectionsOf({ html, css }, { kindOf = () => undefined } = {}) {
+export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken: given = [] } = {}) {
   const nodes = nodesOf(html);
   const found = [];
   tmplAstVisitAll(
@@ -115,7 +151,7 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined } = {}
     })(),
     nodes,
   );
-  const taken = new Set();
+  const taken = new Set(given);
   for (const section of found) {
     const base = slugOf(staticOf(section.element, 'data-section'));
     section.id = base;
@@ -146,7 +182,7 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined } = {}
 
     return hostOf(up);
   };
-  const sheets = splitCssOf(css, { document: rendered.document, ownerOf, hostOf });
+  const sheets = splitCssOf(css, { document: rendered.document, ownerOf, hostOf, canMatch: rendered.canMatch });
   const declared = declaredClassesOf(css);
   // Tailwind stays off an element only while the sheet beside its template declares the class (`withoutOwnClasses`).
   const sheetOf = (owner) => {
@@ -176,4 +212,25 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined } = {}
       crossing: crossing[index],
     })),
   };
+}
+
+/**
+ * The files of a split page, each path relative to its product: `pages/<page>/page.*` and one folder per element. The
+ * page's component stays as it is. `crossing` lists the elements whose files are not complete, see `splitSectionsOf`.
+ */
+export function splitFilesOf({ html, css }, { page = 'start', ...options } = {}) {
+  const split = splitSectionsOf({ html, css }, options);
+  const files = {
+    [`pages/${page}/page.json`]: JSON.stringify({ free: true, split: true }),
+    [`pages/${page}/page.html`]: split.html,
+    [`pages/${page}/page.css`]: split.css,
+  };
+  for (const { id, name, tag, html: markup, css: sheet } of split.elements) {
+    const path = `elements/${id}/${id}`;
+    files[`${path}.json`] = JSON.stringify({ name, page, tag });
+    files[`${path}.html`] = markup;
+    files[`${path}.css`] = sheet;
+  }
+
+  return { files, crossing: split.elements.filter(({ crossing }) => crossing.length).map(({ id }) => id) };
 }
