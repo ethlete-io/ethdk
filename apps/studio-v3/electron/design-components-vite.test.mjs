@@ -564,7 +564,12 @@ test('an allowed package a project shadows still resolves from the workspace, a 
     for (const name of ['rxjs', 'rxjs/operators', '@angular/cdk/a11y']) {
       const resolved = await resolve(name);
       assert.ok(resolved, name);
-      assert.ok(realpathSync(resolved.id.split('?')[0]).startsWith(`${WORKSPACE_MODULES}/`), `${name}: ${resolved.id}`);
+      const packageName = name
+        .split('/')
+        .slice(0, name.startsWith('@') ? 2 : 1)
+        .join('/');
+      const installed = realpathSync(join(WORKSPACE_MODULES, packageName));
+      assert.ok(realpathSync(resolved.id.split('?')[0]).startsWith(`${installed}/`), `${name}: ${resolved.id}`);
     }
     const local = await resolve('./lib');
     assert.ok(local?.id.startsWith('\0'), local?.id);
