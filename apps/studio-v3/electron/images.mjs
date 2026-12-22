@@ -6,6 +6,7 @@ import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-sectio
 import { isAssetId } from '../src/app/studio-image.ts';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { freePageTreeOf } from './page.mjs';
+import { splitBodiesOf } from './parts.mjs';
 
 export const IMAGES_FILE = 'assets/images.json';
 
@@ -46,13 +47,16 @@ export function imageRecordOf(text) {
 export function imagesOf(pages, record = {}, data = {}) {
   const images = new Map();
   for (const { id: pageId, name: pageName, page } of pages) {
-    const bodies = page?.free
-      ? [{ id: pageId, name: '', tree: () => freePageTreeOf(page.free.html) }]
-      : (page?.sections ?? []).map((section) => ({ ...section, tree: () => freeTreeOf(section.html) }));
+    const rowsIn = (nodes) => withDataRowsOf(nodes, data);
+    const bodies = !page?.free
+      ? (page?.sections ?? []).map((section) => ({ ...section, tree: () => rowsIn(freeTreeOf(section.html)) }))
+      : page.split
+        ? splitBodiesOf(page, () => rowsIn(freePageTreeOf(page.free.html)))
+        : [{ id: pageId, name: '', tree: () => rowsIn(freePageTreeOf(page.free.html)) }];
     for (const section of bodies) {
       let found;
       try {
-        found = freeImagesOf(withDataRowsOf(section.tree(), data));
+        found = freeImagesOf(section.tree());
       } catch {
         continue;
       }

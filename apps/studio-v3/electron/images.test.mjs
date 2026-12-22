@@ -18,37 +18,6 @@ const poster = (asset, label) =>
   `<studio-media kind="image" asset="${asset}" purpose="Poster" aspect="2:3" label="${label}" class="poster"></studio-media>`;
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-const productWithPosters = (name) => {
-  const folder = join(root, name);
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
-  writeFileSync(
-    join(folder, 'pages', 'start', 'page.json'),
-    json({
-      sections: [
-        {
-          id: 'neu',
-          name: 'Neu',
-          purpose: 'Neue Filme',
-          why: 'Wer kommt, sucht Neues.',
-          html: `<section><ul><li>${poster('poster-nordlicht', 'Nordlicht')}</li><li>${poster('poster-hafen', 'Hafen')}</li></ul></section>`,
-          css: '',
-        },
-        {
-          id: 'tipp',
-          name: 'Tipp',
-          purpose: 'Ein Film im Fokus',
-          why: 'Ein Tipp macht neugierig.',
-          html: `<article>${poster('poster-nordlicht', 'Nordlicht')}<h2>Nordlicht</h2></article>`,
-          css: '',
-        },
-      ],
-      replies: ['Mehr Filme'],
-    }),
-  );
-
-  return folder;
-};
-
 const splitProductWithPosters = (name) => {
   const folder = join(root, name);
   writeSplitSections(folder, [
@@ -113,7 +82,7 @@ test('an image without an asset id is refused, a video needs none', () => {
 });
 
 test('Studio lists every image of the product once, as a placeholder with its uses per section', async () => {
-  const state = await startStateOf(productWithPosters('list'));
+  const state = await startStateOf(splitProductWithPosters('list'));
 
   assert.deepEqual(state.errors, []);
   assert.deepEqual(
@@ -134,7 +103,7 @@ test('Studio lists every image of the product once, as a placeholder with its us
 
 test('swapping a placeholder for a real file records it in assets and every use shows the real image', async () => {
   const { swapImage } = await import('./images.mjs');
-  const folder = productWithPosters('swap');
+  const folder = splitProductWithPosters('swap');
   const { pages } = await startStateOf(folder);
 
   await swapImage(folder, { id: 'poster-nordlicht', name: 'Nordlicht Plakat.PNG', bytes: PNG, pages });

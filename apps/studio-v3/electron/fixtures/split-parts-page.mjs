@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const fixture = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url));
 
-/** The files of a split start page with one element per section of `sections`, by their path in a product. */
-const splitFiles = (sections) => {
+/** The files of a split page with one element per section of `sections`, by their path in a product. */
+const splitFiles = (sections, { page, name: pageName }) => {
   const elements = sections.map(({ id, name, html, css }) => {
     const [, tag, className, inner] = /^<(\w+)(?: class="([\w-]+)")?>(.*)<\/\1>$/su.exec(html);
 
@@ -13,7 +13,7 @@ const splitFiles = (sections) => {
       id,
       place: `<${tag} studio-element-${id}${className ? ` class="${className}"` : ''} data-section="${id}" data-name="${name}"></${tag}>`,
       files: {
-        [`elements/${id}/${id}.json`]: JSON.stringify({ name, page: 'start', tag }),
+        [`elements/${id}/${id}.json`]: JSON.stringify({ name, page, tag }),
         [`elements/${id}/${id}.html`]: inner,
         [`elements/${id}/${id}.css`]: css.replace(`.${className} `, ':host '),
       },
@@ -22,17 +22,17 @@ const splitFiles = (sections) => {
 
   return Object.assign(
     {
-      'pages/start/page.json': JSON.stringify({ free: true, split: true }),
-      'pages/start/page.html': elements.map(({ place }) => place).join('\n'),
-      'pages/start/page.css': '',
+      [`pages/${page}/page.json`]: JSON.stringify({ free: true, split: true, name: pageName }),
+      [`pages/${page}/${page === 'start' ? 'page' : 'content'}.html`]: elements.map(({ place }) => place).join('\n'),
+      [`pages/${page}/${page === 'start' ? 'page' : 'content'}.css`]: '',
     },
     ...elements.map(({ files }) => files),
   );
 };
 
-/** Writes into `product` a split start page of `sections` (each `{ id, name, html, css }`, `html` one element). */
-export const writeSplitSections = (product, sections) => {
-  for (const [path, text] of Object.entries(splitFiles(sections))) {
+/** Writes into `product` a split page of `sections` (each `{ id, name, html, css }`, `html` one element): the start page, else the content of the further page `page` called `name`. */
+export const writeSplitSections = (product, sections, { page = 'start', name } = {}) => {
+  for (const [path, text] of Object.entries(splitFiles(sections, { page, name }))) {
     mkdirSync(dirname(join(product, path)), { recursive: true });
     writeFileSync(join(product, path), text);
   }

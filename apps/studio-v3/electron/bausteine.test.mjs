@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { pagesWithBausteine } from './bausteine.mjs';
 import { withoutDesignReloads } from '../design-components.vite.mts';
 import { designSourceRefusalOf } from '../design-source-fence.mts';
-import { explorerOf } from '../src/app/explorer-tree.ts';
+import { explorerOf, useLabelOf } from '../src/app/explorer-tree.ts';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { swapImage } from './images.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -90,17 +90,28 @@ test('a failed template update of a Baustein names the page that imports it, so 
 });
 
 for (const { name, image, files, whole, split } of PRODUCTS) {
-  test(`${name}: parts, images and data sets of a split page read as before the split, and an image of a Baustein swaps`, async (t) => {
+  test(`${name}: parts, images and data sets of a split page read as before the split, uses named by section, and an image of a Baustein swaps`, async (t) => {
     const stateOf = async (page) => {
       const { product } = await splitOf(t, { ...files, ...page });
 
       return { product, state: await startStateOf(product) };
     };
-    const readOf = ({ parts, images, dataSets, errors }) => ({ parts, images, dataSets, errors });
+    const withoutUses = (list) => list.map((entry) => ({ ...entry, uses: undefined }));
+    const readOf = ({ parts, images, dataSets, errors }) => ({
+      parts,
+      images: withoutUses(images),
+      dataSets: withoutUses(dataSets),
+      errors,
+    });
+    const labelsOf = (list) => [...new Set(list.flatMap(({ uses }) => uses.map(useLabelOf)))];
     const before = await stateOf(whole);
     const after = await stateOf(split);
     assert.equal(before.state.parts[0].usedBy.length, 1);
     assert.deepEqual(readOf(after.state), readOf(before.state));
+    assert.deepEqual(labelsOf([...before.state.images, ...before.state.dataSets]), ['Seite Startseite']);
+    assert.deepEqual(labelsOf([...after.state.images, ...after.state.dataSets]), [
+      `Startseite · ${after.state.page.sections[0].name}`,
+    ]);
     assert.equal(after.state.page.component.error, undefined);
     assert.equal(after.state.page.free.html, split['pages/start/page.html']);
     const { pages, dataRows } = after.state;

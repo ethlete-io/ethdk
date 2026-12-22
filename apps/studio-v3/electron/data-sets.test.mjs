@@ -97,26 +97,20 @@ test('a data set file is checked: name, fields with labels, rows with only known
 });
 
 test('Studio lists each data set as dummy server data with its uses and reports a missing set or field', async () => {
-  const folder = product('uses', {
-    sections: [
-      section('heute', 'Spiele heute', LIST),
-      section(
-        'kurz',
-        'Kurzliste',
-        '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></span></studio-repeat></div>',
-      ),
-      section(
-        'news',
-        'News',
-        '<div><studio-repeat set="news"><p><studio-field name="title"></p></studio-repeat></div>',
-      ),
-      section(
-        'falsch',
-        'Falsch',
-        '<div><studio-repeat set="spiele-heute"><p><studio-field name="score"></p></studio-repeat></div>',
-      ),
-    ],
-  });
+  const folder = splitProduct('uses', [
+    section('heute', 'Spiele heute', LIST),
+    section(
+      'kurz',
+      'Kurzliste',
+      '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></span></studio-repeat></div>',
+    ),
+    section('news', 'News', '<div><studio-repeat set="news"><p><studio-field name="title"></p></studio-repeat></div>'),
+    section(
+      'falsch',
+      'Falsch',
+      '<div><studio-repeat set="spiele-heute"><p><studio-field name="score"></p></studio-repeat></div>',
+    ),
+  ]);
   const state = await startStateOf(folder);
   assert.equal(state.dataSets.length, 1);
   const [set] = state.dataSets;

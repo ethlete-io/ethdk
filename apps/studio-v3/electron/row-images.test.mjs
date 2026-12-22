@@ -30,25 +30,10 @@ const TITLES = {
 const ROW =
   '<ul class="row"><studio-repeat set="neu" class="cards"><li class="card"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3" label="Poster des Titels" class="poster"></studio-media><h3><studio-field name="titel"></h3></li></studio-repeat></ul>';
 
-const product = (name, data = TITLES) => {
-  const folder = join(root, name);
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
-  mkdirSync(join(folder, 'data'), { recursive: true });
-  writeFileSync(
-    join(folder, 'pages', 'start', 'page.json'),
-    json({
-      sections: [{ id: 'neu', name: 'Neu hinzugefügt', purpose: 'Neue Titel', why: 'Weil.', html: ROW, css: '' }],
-      replies: ['Mehr'],
-    }),
-  );
-  writeFileSync(join(folder, 'data', 'neu.json'), json(data));
-
-  return folder;
-};
-
 const splitProduct = (name, data = TITLES) => {
   const folder = join(root, name);
-  writeSplitSections(folder, [{ id: 'neu', name: 'Neu hinzugefügt', html: ROW, css: '' }]);
+  const html = ROW.replace('<studio-field name="titel">', '<studio-field name="titel"></studio-field>');
+  writeSplitSections(folder, [{ id: 'neu', name: 'Neu hinzugefügt', html, css: '' }]);
   mkdirSync(join(folder, 'data'), { recursive: true });
   writeFileSync(join(folder, 'data', 'neu.json'), json(data));
 
@@ -112,7 +97,7 @@ test('a data set names its image fields, and their rows hold an image id or noth
 });
 
 test('Teile lists every row image once with its section, a swap shows the real file only on that row', async () => {
-  const folder = product('swap');
+  const folder = splitProduct('swap');
   const state = await startStateOf(folder);
 
   assert.deepEqual(state.errors, []);

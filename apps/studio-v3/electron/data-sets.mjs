@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { freeDataUsesOf, freeTreeOf, isAssetId } from '../src/app/free-section.ts';
 import { freePageTreeOf } from './page.mjs';
+import { splitBodiesOf } from './parts.mjs';
 
 export const DATA_DIR = 'data';
 
@@ -94,13 +95,16 @@ export async function readDataSets(folder, errors = []) {
 export function dataSetsOf(pages, sets, errors = []) {
   const uses = Object.fromEntries(Object.keys(sets).map((id) => [id, []]));
   for (const { id: pageId, name: pageName, page } of pages) {
-    const bodies = page?.free
-      ? [{ id: pageId, name: '', where: `Seite "${pageName}"`, tree: () => freePageTreeOf(page.free.html) }]
-      : (page?.sections ?? []).map((section) => ({
+    const where = `Seite "${pageName}"`;
+    const bodies = !page?.free
+      ? (page?.sections ?? []).map((section) => ({
           ...section,
           where: `Abschnitt "${section.id}"`,
           tree: () => freeTreeOf(section.html),
-        }));
+        }))
+      : page.split
+        ? splitBodiesOf(page, () => freePageTreeOf(page.free.html)).map((body) => ({ ...body, where }))
+        : [{ id: pageId, name: '', where, tree: () => freePageTreeOf(page.free.html) }];
     for (const section of bodies) {
       let found;
       try {

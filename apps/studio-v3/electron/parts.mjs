@@ -1,6 +1,7 @@
 import { freePageTreeOf } from './page.mjs';
 import { childrenOf, freeRefsOf, freeTreeOf } from '../src/app/free-section.ts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
+import { sectionLabelOf } from '../src/app/explorer-tree.ts';
 import { repliesOf } from './replies.mjs';
 
 export const PARTS_FILE = 'parts.json';
@@ -23,24 +24,52 @@ const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 const usesOf = (sectionId, count) => Array.from({ length: count }, () => ({ sectionId }));
 
-const freeSectionUsesOf = (nodes, partId, data, repeats = 1) => {
-  return nodes.flatMap((node) => {
-    const sectionId = node.kind === 'raw' ? node.attributes.find(([name]) => name === 'data-section')?.[1] : undefined;
-    if (sectionId !== undefined) {
-      const count = freeRefsOf([node], data).parts[partId] ?? 0;
+/** The nodes of a free page cut at its sections: per outermost `data-section` element its id and its nodes, inside the repeats that stand around it, and as `rest` what stands in no section. */
+export const freeSectionBodiesOf = (nodes) => {
+  const sections = [];
+  const cut = (list, wrap) =>
+    list.flatMap((node) => {
+      const sectionId =
+        node.kind === 'raw' ? node.attributes.find(([name]) => name === 'data-section')?.[1] : undefined;
+      if (sectionId !== undefined) {
+        sections.push({ sectionId: sectionId.trim(), nodes: [wrap(node)] });
 
-      return usesOf(sectionId.trim(), count * repeats);
-    }
-    const rows = node.kind === 'repeat' ? (data?.[node.set]?.length ?? 1) : 1;
+        return [];
+      }
+      const inner = node.kind === 'repeat' ? (child) => wrap({ ...node, children: [child] }) : wrap;
+      const children = childrenOf(node);
 
-    return freeSectionUsesOf(childrenOf(node), partId, data, repeats * rows);
-  });
+      return [children.length ? { ...node, children: cut(children, inner) } : node];
+    });
+  const rest = cut(nodes, (node) => node);
+
+  return { sections, rest };
+};
+
+/** The bodies of a split page whose uses a board lists, `tree` giving its parsed nodes: one per section under the name the explorer shows, and one without a name for what stands in no section. */
+export const splitBodiesOf = (page, tree) => {
+  let cut;
+  const bodies = () => (cut ??= freeSectionBodiesOf(tree()));
+
+  return [
+    ...page.sections.map((section) => ({
+      id: section.id,
+      name: sectionLabelOf(page, section),
+      tree: () =>
+        bodies()
+          .sections.filter(({ sectionId }) => sectionId === section.id)
+          .flatMap(({ nodes }) => nodes),
+    })),
+    { id: '', name: '', tree: () => bodies().rest },
+  ];
 };
 
 /** Where each part is used on the live page, one `{ sectionId }` per occurrence; a dropped or replaced section drops out by itself. */
 export const usedByOf = (page, partId, data) =>
   page?.free
-    ? freeSectionUsesOf(freePageTreeOf(page.free.html ?? ''), partId, data)
+    ? freeSectionBodiesOf(freePageTreeOf(page.free.html ?? '')).sections.flatMap(({ sectionId, nodes }) =>
+        usesOf(sectionId, freeRefsOf(nodes, data).parts[partId] ?? 0),
+      )
     : (page?.sections ?? []).flatMap((section) =>
         usesOf(section.id, freeRefsOf(freeTreeOf(section.html), data).parts[partId] ?? 0),
       );
