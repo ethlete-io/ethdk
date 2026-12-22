@@ -96,18 +96,15 @@ test('a self-closing tag inside a component is closed again', () => {
   );
 });
 
-test('an image, its label and an icon that differ are inputs, a place in a repeat stays as it is', () => {
+test('an image, its label and an icon that differ are inputs', () => {
   const media = (source, label) =>
     `<studio-media kind="image" ${source} purpose="Cover" aspect="2:3" label="${label}"></studio-media>`;
   const tile = (source, icon) =>
     `<li class="tile">${media(source, `Bild ${icon}`)}<b>${icon}</b><studio-icon name="${icon}"></studio-icon></li>`;
   const split = splitComponentsOf({
-    html: pageOf(
-      `${tile('asset="one"', 'play')}${tile('asset="two"', 'star')}<studio-repeat set="films">${tile('field="cover"', 'star')}</studio-repeat>`,
-    ),
+    html: pageOf(`${tile('asset="one"', 'play')}${tile('asset="two"', 'star')}`),
     css: '',
   });
-  assert.deepEqual(split.refused, [{ key: 'li.tile', reason: 'a place inside a studio-repeat' }]);
   assert.deepEqual(summaryOf(split), [['tile', 2, ['bild', 'alternativtext', 'text', 'symbol']]]);
   const [{ html }] = split.components;
   assert.match(

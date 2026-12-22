@@ -132,15 +132,6 @@ const treeOf = (html) => {
         ]),
       );
     }
-    if (node instanceof TmplAstElement && node.name === 'studio-field' && repeated)
-      return text([
-        '',
-        {
-          expression: `studioRow.${node.attributes.find(({ name }) => name === 'name')?.value}`,
-          names: new Set(['studioRow']),
-        },
-        '',
-      ]);
     if (node instanceof TmplAstElement) {
       const attributes = [
         ...node.attributes.map((one) => ({ name: one.name, source: textAt(one.sourceSpan), value: one.value })),
@@ -172,7 +163,7 @@ const treeOf = (html) => {
         isVoid: !node.endSourceSpan || VOID_TAGS.has(node.name),
         at: node.startSourceSpan.start.offset + 1 + node.name.replace(/^:\w+:/u, '').length,
       };
-      element.children = childrenOf(node.children, element, repeated || node.name === 'studio-repeat');
+      element.children = childrenOf(node.children, element, repeated);
 
       return element;
     }
@@ -256,7 +247,6 @@ const isInLoopOf = (node, outer) => {
   return false;
 };
 const PLACE_MARK = new RegExp(`^\\[studio-element-${PLACE}(\\d+)\\]$`, 'u');
-const isInRepeat = ({ parent }) => Boolean(parent && (parent.tag === 'studio-repeat' || isInRepeat(parent)));
 /** The places, by the offset of their tag, whose content the SDK part around them rewrites: a component would hide it from the part. */
 const readByPartsOf = (html, kindOf = () => undefined) => {
   const inside = [];
@@ -875,7 +865,6 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
     }
     const isStudio = first.tag.startsWith('studio-');
     const takesBindings = Object.hasOwn(STUDIO_INPUTS, first.tag);
-    if (first.tag === 'studio-repeat') throw new Refused('a repeat inside a component');
     elementClasses.push(first.classes.filter((name) => all.every(({ classes }) => classes.includes(name))));
     const names = [...new Set(all.flatMap(({ attributes }) => attributes.map(({ name }) => name)))];
     const attributes = names.map((name) => {
@@ -883,8 +872,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
       const values = given.map((one) => one?.value);
       if (
         same(values.map((value) => (value?.expression === undefined ? value : plain(value)))) &&
-        isOwn(values[0], scope) &&
-        !(isStudio && name === 'field')
+        isOwn(values[0], scope)
       )
         return ` ${given[0].source}`;
       const studioInput = STUDIO_INPUTS[first.tag]?.[name];
@@ -892,7 +880,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
         return ` [${name}]="${slotOf(spread(at, values), studioInput, scope, 'studio').read}"`;
       }
       const isEvent = given.every((one) => one?.event);
-      if (!isEvent && ((isStudio && (!takesBindings || name === 'field')) || name.startsWith('#') || first.isHost))
+      if (!isEvent && ((isStudio && !takesBindings) || name.startsWith('#') || first.isHost))
         throw new Refused(`${first.tag} ${name}`);
       const bound = values.some((value) => value && !isStatic(value));
       if (bound && values.some((value) => isStatic(value) || !value))
@@ -1033,7 +1021,7 @@ const isHeading = ({ tag }) => /^h[1-6]$/u.test(tag ?? '');
 const areasOf = (tree) => {
   const areas = [];
   walk(tree, (section) => {
-    if (!section.isSection || isInRepeat(section)) return;
+    if (!section.isSection) return;
     const blocks = coreOf(section).children.filter((node) => node.kind === 'element' && !node.component);
     const isNav = (node) => node.tag === 'nav' && leavesOf(node) > 1 && hasInside(node, ({ tag }) => tag === 'a');
     const isBlock = (node) =>
@@ -1073,12 +1061,6 @@ const groupsOf = (tree, same, refused, reused, claimed) => {
       return;
     if (leavesOf(node) < 2 || isSingle(node)) return;
     const key = joined.get(keyOf(node)) ?? keyOf(node);
-    if (isInRepeat(node)) {
-      const reason = 'a place inside a studio-repeat';
-      if (!refused.some((one) => one.key === key && one.reason === reason)) refused.push({ key, reason });
-
-      return;
-    }
     const clusters = byKey.get(key) ?? byKey.set(key, []).get(key);
     const cluster = clusters.find(([seed]) => seed.tag === node.tag && !isInside(node, seed) && isAlike(seed, node));
     if (cluster) cluster.push(node);
@@ -1138,7 +1120,7 @@ const widerOf = (tree, known, same, isBarred) => {
     }
   });
   walk(tree, (node) => {
-    if (!canBeComponent(node) || isTaken(node) || isInRepeat(node) || leavesOf(node) < 2 || isSingle(node)) return;
+    if (!canBeComponent(node) || isTaken(node) || leavesOf(node) < 2 || isSingle(node)) return;
     const key = joined.get(keyOf(node)) ?? keyOf(node);
     const seed = seeds.find(
       (one) =>
@@ -1182,7 +1164,7 @@ const reuseOf = (tree, known, isBarred) => {
   const nodes = [];
   if (all.length)
     walk(tree, (node) => {
-      if (canBeComponent(node) && !isInRepeat(node) && leavesOf(node) > 1 && !isSingle(node)) nodes.push(node);
+      if (canBeComponent(node) && leavesOf(node) > 1 && !isSingle(node)) nodes.push(node);
     });
   const clear = (children, used) => {
     for (const child of children) {

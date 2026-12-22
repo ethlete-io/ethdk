@@ -5,8 +5,6 @@ import { sectionRoundFilesOf } from './section-round.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url));
 
-const closed = (html) => html.replace(/<studio-field [^>]*>(?!<\/studio-field>)/gu, '$&</studio-field>');
-
 /** The files of a split page with one element per section of `sections`, by their path in a product. */
 const splitFiles = (sections, { page, name: pageName }) => {
   const elements = sections.map(({ id, name, html, css }) => {
@@ -17,7 +15,7 @@ const splitFiles = (sections, { page, name: pageName }) => {
       place: `<${tag} studio-element-${id}${className ? ` class="${className}"` : ''} data-section="${id}" data-name="${name}"></${tag}>`,
       files: {
         [`elements/${id}/${id}.json`]: JSON.stringify({ name, page, tag }),
-        [`elements/${id}/${id}.html`]: closed(inner),
+        [`elements/${id}/${id}.html`]: inner,
         [`elements/${id}/${id}.css`]: css.replace(`.${className} `, ':host '),
       },
     };
@@ -53,7 +51,7 @@ export const writeSplitSectionRound = (to, round) => {
   for (const { id, text } of sectionRoundFilesOf(round)) {
     const { section, ...alternative } = JSON.parse(text);
     const [, className, inner] = /^<\w+ class="([\w-]+)">(.*)<\/\w+>$/su.exec(section.html);
-    writeFileSync(join(to, `${id}.html`), closed(inner));
+    writeFileSync(join(to, `${id}.html`), inner);
     writeFileSync(join(to, `${id}.css`), section.css.replace(`.${className} `, ':host '));
     writeFileSync(join(to, `${id}.json`), JSON.stringify({ ...alternative, section: { name: section.name } }));
   }
