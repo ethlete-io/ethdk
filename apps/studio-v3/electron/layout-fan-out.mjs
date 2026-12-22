@@ -17,7 +17,7 @@ import { renderedFindingLinesOf } from './round-render.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLineOf } from './turn-check.mjs';
-import { roundFindingsOf, studioEtVars } from './round-check.mjs';
+import { roundFindingsOf } from './round-check.mjs';
 
 const MAX_WORKERS = 3;
 const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
@@ -617,9 +617,7 @@ export function layoutFanOutOf({
     const tag = activeRoundOf(round.folder).tag;
     const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
     if (!live(round)) return [];
-    const leftovers = roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(
-      (finding) => finding.round === tag,
-    );
+    const leftovers = roundFindingsOf({ state }).filter((finding) => finding.round === tag);
     watch.releaseRoundFindings(
       round.session.productId,
       leftovers.map(({ key }) => key),

@@ -18,9 +18,7 @@ const findingsWith = async (t, icons) => {
   const bar = `<nav class="leiste">${icons.map((name) => `<studio-icon name="${name}">`).join('')}</nav>`;
   await writeFile(file, html.replace('</header>', `</header>\n${bar}`));
 
-  return roundFindingsOf({ state: await startStateOf(folder), knownEtVars: null }).filter(
-    (finding) => finding.rule === 'unknown-icon',
-  );
+  return roundFindingsOf({ state: await startStateOf(folder) }).filter((finding) => finding.rule === 'unknown-icon');
 };
 
 test('a round variant naming an icon the set lacks gets a repair line with the nearest known names', async (t) => {

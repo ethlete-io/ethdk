@@ -65,7 +65,7 @@ for (const [name, broken] of Object.entries(BROKEN)) {
     const variant = state.layoutRounds[0]?.variants.find(({ id }) => id === 'pille');
     assert.ok(variant, state.errors.join('\n'));
     assertNamed(variant.page.component, broken);
-    const texts = roundFindingsOf({ state, knownEtVars: null })
+    const texts = roundFindingsOf({ state })
       .map(({ text }) => text)
       .join('\n');
     assert.match(texts, /pille\.html, Variante/u);

@@ -100,9 +100,7 @@ test('a section round with one alternative file or no single recommendation is a
       asked: page.sections.map(({ id }) => id),
     }).round;
 
-    return roundFindingsOf({ state: { page, sectionRounds: [parsed] }, knownEtVars: true }).map(
-      (finding) => finding.text,
-    );
+    return roundFindingsOf({ state: { page, sectionRounds: [parsed] } }).map((finding) => finding.text);
   };
 
   assert.deepEqual(findingsOf(splitRoundWith({ alternatives: [a] })), [
@@ -164,9 +162,7 @@ test('a replace round needs three or four alternatives, each with its own name',
   const names = ['Stimmen', 'Fragen', 'Fuß'];
   const parsed = of(replaceRound(names)).round;
   const sizeFindingsOf = (data) =>
-    roundFindingsOf({ state: { page, sectionRounds: [of(data).round] }, knownEtVars: true }).map(
-      (finding) => finding.text,
-    );
+    roundFindingsOf({ state: { page, sectionRounds: [of(data).round] } }).map((finding) => finding.text);
 
   assert.equal(parsed.replace, true);
   assert.deepEqual(

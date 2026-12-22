@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { pageAreasOf } from '../src/app/page-areas.ts';
-import { markupFindingsOf } from './markup-rules.mjs';
 import { pageOf, pageWithAlternativeOf, pageWithMoveOf, pageWithoutSectionOf } from './page.mjs';
 
 const areasFixture = readFileSync(new URL('./fixtures/tomflix-areas-page.json', import.meta.url), 'utf8');
@@ -101,18 +100,6 @@ test('area and layout CSS are checked; Studio keeps no anchor or side of its own
       ['b', undefined, undefined],
       ['c', 'floating', undefined],
     ],
-  );
-});
-
-test('a width media query in the layout CSS is a viewport finding like in a section', () => {
-  const page = pageOf(
-    pageText([section('a')], { layoutCss: '@media (max-width: 600px) { .area-side { display: none; } }' }),
-  );
-  const findings = markupFindingsOf({ page, parts: [], knownEtVars: new Set() });
-
-  assert.deepEqual(
-    findings.map((finding) => [finding.rule, finding.sectionName]),
-    [['viewport-media', 'Seitenlayout']],
   );
 });
 

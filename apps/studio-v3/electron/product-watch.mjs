@@ -7,7 +7,7 @@ import { designRootOf, readJson, readText, startStateOf } from './product-state.
 import { questionSetOf } from './questions.mjs';
 import { queueOf } from './queue.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
-import { roundFindingsOf, studioEtVars, withRoundsInWorkOf } from './round-check.mjs';
+import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
 import { minDeltaEOf, shownColorRoundsOf } from './sdk-rules.mjs';
 
 const isDirectory = (path) => {
@@ -169,9 +169,7 @@ export const productWatchOf = ({
     const released = releasedFindings.get(folder);
     const fanOut = fanOutOf();
 
-    return roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(
-      ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
-    );
+    return roundFindingsOf({ state }).filter(({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round));
   };
   const lockedProducts = new Set();
   /** Opens the rounds of `productId` still shown in work, once no agent works on the product any more. */
