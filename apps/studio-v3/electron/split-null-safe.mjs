@@ -13,6 +13,7 @@ import {
   SafeCall,
   SafeKeyedRead,
   SafePropertyRead,
+  TemplateLiteral,
   TmplAstBoundAttribute,
   TmplAstElement,
   TmplAstLetDeclaration,
@@ -25,6 +26,7 @@ import { boundOf, classOf, isOwnRead, nodesOf } from './section-contract.mjs';
 const GONE = '$any(null)';
 const CHAIN = [PropertyRead, SafePropertyRead, KeyedRead, SafeKeyedRead, Call, SafeCall];
 const TWO_WAY = 5;
+const SUMS = new Set(['+', '-', '*', '/', '%', '**']);
 const RETURNING = new Set(['computed', 'linkedSignal']);
 
 /** What of one class may be null: `plain` members, members whose call returns it (`called`), and per method the parameters that get it. */
@@ -58,6 +60,28 @@ export const editedOf = (text, edits) => {
 };
 
 /**
+ * The edits that turn each calculation of `sums` (`{ from, to, leaves }`, an outer one first) into null while one of its
+ * `leaves` is null, on top of `edits`: arithmetic on null shows a wrong number, NaN or "undefined".
+ */
+const withSums = (text, edits, sums) => {
+  const all = [...edits];
+  for (const { from, to, leaves } of [...sums].reverse()) {
+    const guards = leaves.map((leaf) => {
+      const inner = all
+        .filter((edit) => edit.from >= leaf.from && edit.to <= leaf.to)
+        .map((edit) => ({ ...edit, from: edit.from - leaf.from, to: edit.to - leaf.from }));
+      const read = editedOf(text.slice(leaf.from, leaf.to), inner);
+
+      return `${leaf.isLoose ? `(${read})` : read} == null`;
+    });
+    const start = `(${[...new Set(guards)].join(' || ')} ? null : `;
+    all.push({ from, to: from, text: start }, { from: to, to, text: ')' });
+  }
+
+  return all;
+};
+
+/**
  * Reads a template in which `nulls` of its class may be null and the element `without` is gone. Returns the `edits` that keep it
  * from throwing, the elements that take a value that may be null (`given`: `{ element, input }`), and adds to `nulls` the
  * method parameters that take one. `uses` (`{ at, isEvent }`) are the places that read such a value or a member in `touched`,
@@ -84,6 +108,13 @@ export function nullSafeTemplateOf(html, nulls, { without = null, touched = new 
     return root;
   };
   const isGone = (ast) => isGoneRoot(rootOf(bare(ast)));
+  const leavesOf = (ast) => {
+    if (ast instanceof ParenthesizedExpression) return leavesOf(ast.expression);
+    if (ast instanceof TemplateLiteral) return ast.expressions.flatMap((one) => leavesOf(one) ?? [one]);
+    if (!(ast instanceof Binary) || !SUMS.has(ast.operation)) return null;
+
+    return [ast.left, ast.right].flatMap((one) => leavesOf(one) ?? [one]);
+  };
   const isNull = (wrapped) => {
     const ast = bare(wrapped);
     if (isGone(ast)) return true;
@@ -101,6 +132,10 @@ export function nullSafeTemplateOf(html, nulls, { without = null, touched = new 
     if (ast instanceof NonNullAssert || ast instanceof ParenthesizedExpression) return isNull(ast.expression);
     if (ast instanceof BindingPipe) return isNull(ast.exp);
     if (ast instanceof Conditional) return isNull(ast.trueExp) || isNull(ast.falseExp);
+    if (ast instanceof Binary || ast instanceof TemplateLiteral) {
+      const leaves = leavesOf(ast);
+      if (leaves) return leaves.some(isNull);
+    }
     if (!(ast instanceof Binary)) return false;
 
     return (
@@ -126,11 +161,36 @@ export function nullSafeTemplateOf(html, nulls, { without = null, touched = new 
   const edits = [];
   const given = [];
   const uses = [];
+  const sums = [];
+  const handled = new Set();
+  const lookAtSum = (ast) => {
+    const leaves = handled.has(ast) ? null : leavesOf(ast);
+    if (!leaves) return;
+    const mark = (part) => {
+      if (!leavesOf(part)) return;
+      handled.add(part);
+      for (const one of part.expressions ?? [part.expression, part.left, part.right]) if (one) mark(one);
+    };
+    mark(ast);
+    const empty = leaves.filter(isNull);
+    const { start: from, end: to } = ast.sourceSpan;
+    if (empty.some(isGone)) edits.push({ from, to, text: GONE });
+    else if (empty.length) {
+      const spans = empty.map((leaf) => ({
+        from: leaf.sourceSpan.start,
+        to: leaf.sourceSpan.end,
+        isLoose: leaf instanceof Binary || leaf instanceof Conditional,
+      }));
+      sums.push({ from, to, leaves: spans });
+    }
+  };
   let isEvent = false;
   let isLet = false;
   const look = (ast) => {
     const { start, end } = ast.sourceSpan;
     if (isOut(start)) return;
+    if (ast instanceof Call && !isOwnRead(ast.receiver)) for (const argument of ast.args) handled.add(argument);
+    lookAtSum(ast);
     const isTouched = isOwnRead(ast) && !bound.getExpressionTarget(ast) && touched.has(ast.name);
     if (!isLet && (isTouched || (isOwnRead(ast) && isNull(ast)))) uses.push({ at: start, isEvent });
     if (isAssignment(ast)) {
@@ -206,10 +266,12 @@ export function nullSafeTemplateOf(html, nulls, { without = null, touched = new 
     edits.length = 0;
     given.length = 0;
     uses.length = 0;
+    sums.length = 0;
+    handled.clear();
     read();
   }
 
-  return { edits, given, uses };
+  return { edits: withSums(html, edits, sums), given, uses };
 }
 
 const isThis = (node, name = null) =>
@@ -231,6 +293,18 @@ const isAssigned = (node) =>
   ((ts.isPrefixUnaryExpression(node.parent) || ts.isPostfixUnaryExpression(node.parent)) &&
     [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.parent.operator));
 
+const sumLeavesOf = (node) => {
+  if (ts.isParenthesizedExpression(node)) return sumLeavesOf(node.expression);
+  if (ts.isTemplateExpression(node))
+    return node.templateSpans.flatMap(({ expression }) => sumLeavesOf(expression) ?? [expression]);
+  if (!ts.isBinaryExpression(node) || !SUMS.has(node.operatorToken.getText())) return null;
+
+  return [node.left, node.right].flatMap((one) => sumLeavesOf(one) ?? [one]);
+};
+/** A call that is not followed keeps the number it gets: null could make it throw where NaN did not. */
+const isForeignArgument = (node) =>
+  ts.isCallExpression(node.parent) && node.parent.arguments.includes(node) && !isThis(node.parent.expression);
+
 const functionOf = (member) => {
   if (ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) return member;
   const { initializer } = member;
@@ -247,8 +321,10 @@ export function nullSafeClassOf(source, className, nulls) {
   const declaration = classOf(source, className);
   if (!declaration) return [];
   const edits = [];
+  const sums = [];
   const read = () => {
     edits.length = 0;
+    sums.length = 0;
     for (const member of declaration.members) {
       const name = member.name?.getText() ?? '';
       const locals = new Set();
@@ -259,6 +335,8 @@ export function nullSafeClassOf(source, className, nulls) {
           return nulls.called.has(node.expression.name.text) || nulls.plain.has(node.expression.name.text);
         if (isWrapper(node) || isAccess(node)) return isNull(node.expression);
         if (ts.isConditionalExpression(node)) return isNull(node.whenTrue) || isNull(node.whenFalse);
+        const leaves = sumLeavesOf(node);
+        if (leaves) return leaves.some(isNull);
         if (!ts.isBinaryExpression(node)) return false;
         const operator = node.operatorToken.getText();
 
@@ -280,7 +358,20 @@ export function nullSafeClassOf(source, className, nulls) {
         if (!own || !isNull(node)) return;
         (ts.isGetAccessorDeclaration(member) ? nulls.plain : nulls.called).add(name);
       };
+      const lookAtSum = (node) => {
+        const leaves = isForeignArgument(node) ? null : sumLeavesOf(node);
+        const isInner = ts.isTemplateSpan(node.parent) || sumLeavesOf(node.parent);
+        const empty = leaves && !isInner ? leaves.filter(isNull) : [];
+        if (!empty.length) return;
+        const spans = empty.map((leaf) => ({
+          from: leaf.getStart(),
+          to: leaf.end,
+          isLoose: ts.isBinaryExpression(leaf) || ts.isConditionalExpression(leaf) || ts.isAsExpression(leaf),
+        }));
+        sums.push({ from: node.getStart(), to: node.end, leaves: spans });
+      };
       const visit = (node) => {
+        lookAtSum(node);
         if (ts.isVariableDeclaration(node) && node.initializer && isNull(node.initializer)) {
           if (ts.isIdentifier(node.name)) locals.add(node.name.text);
           else fallback(node.initializer, ts.isObjectBindingPattern(node.name) ? '({} as any)' : '([] as any[])');
@@ -323,7 +414,7 @@ export function nullSafeClassOf(source, className, nulls) {
     read();
   }
 
-  return edits;
+  return withSums(source, edits, sums);
 }
 
 /** Repeats `task` until it adds nothing more to `nulls`, and returns its last result. */

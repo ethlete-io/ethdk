@@ -78,17 +78,52 @@ ${place('fuss', 'Fuss')}`,
   );
   assert.equal(
     await app.read('elements/kopf/kopf.html'),
-    '@let summe = summeIn();\n<button (click)="auf.emit(); setze(summe)">{{ summe?.text | uppercase }}</button><b [title]="kurz()">{{ (summe?.zahl + 1).toFixed(2) }}</b>',
+    '@let summe = summeIn();\n<button (click)="auf.emit(); setze(summe)">{{ summe?.text | uppercase }}</button><b [title]="kurz()">{{ (summe?.zahl == null ? null : (summe?.zahl + 1))?.toFixed(2) }}</b>',
   );
   const kopf = await app.read('elements/kopf/kopf.component.ts');
   assert.ok(kopf.includes('const { text } = (this.summeIn() ?? ({} as any));'), kopf);
-  assert.ok(kopf.includes('return summe?.text.slice(0, 2) + text;'), kopf);
+  assert.ok(kopf.includes('return (summe?.text.slice(0, 2) == null ? null : summe?.text.slice(0, 2) + text);'), kopf);
   assert.ok(kopf.includes('if (summe) summe.offen = true; return [...(summe?.liste ?? [])];'), kopf);
   const seite = await app.read('pages/start/page.component.ts');
   assert.ok(seite.includes('regal = (): any => null;'), seite);
   assert.ok(seite.includes('this.regal()!?.fenster().showModal()'), seite);
   assert.ok(!existsSync(join(app.product, 'elements/regal')));
   assert.ok(!existsSync(join(app.product, 'start/replacing.json')));
+});
+
+test('a calculation and a text made with a value that is gone become nothing, not NaN or "undefined"', async (t) => {
+  const app = await open(t, {
+    'pages/start/page.html': `${place('kopf', 'Kopf', ' [summe]="regalElement.summe()" [doppelt]="regalElement.summe().zahl * 2"')}
+${place('regal', 'Regal', ' #regalElement')}`,
+    ...element(
+      'kopf',
+      '<p [title]="\'Summe: \' + summe().zahl + \' Euro\'">{{ summe().liste.length * (summe().zahl - 1) }} {{ (summe().zahl ?? 0) + 1 }}</p>{{ steuer().toFixed(2) }}{{ doppelt() / 2 }}{{ satz() }}<i (click)="merke.emit(summe().zahl + 1)">{{ 1 + 2 }}</i>',
+      `export class Kopf {
+  public summe = input.required<any>();
+  public doppelt = input.required<number>();
+  public merke = output<number>();
+  protected steuer = computed(() => this.summe().zahl * 0.19);
+  protected satz = computed(() => \`\${this.steuer()} Euro\`);
+}`,
+    ),
+    ...element(
+      'regal',
+      '<p>Regal</p>',
+      'export class Regal { public summe = computed(() => ({ zahl: 2, liste: [1] })); }',
+    ),
+  });
+  await drop(app);
+  assert.equal(
+    await app.read('pages/start/page.html'),
+    `${place('kopf', 'Kopf', ' [summe]="$any(null)" [doppelt]="$any(null)"')}\n`,
+  );
+  assert.equal(
+    await app.read('elements/kopf/kopf.html'),
+    '<p [title]="(summe()?.zahl == null ? null : \'Summe: \' + summe()?.zahl + \' Euro\')">{{ (summe()?.liste.length == null || summe()?.zahl == null ? null : summe()?.liste.length * (summe()?.zahl - 1)) }} {{ (summe()?.zahl ?? 0) + 1 }}</p>{{ steuer()?.toFixed(2) }}{{ (doppelt() == null ? null : doppelt() / 2) }}{{ satz() }}<i (click)="merke.emit(summe()?.zahl + 1)">{{ 1 + 2 }}</i>',
+  );
+  const kopf = await app.read('elements/kopf/kopf.component.ts');
+  assert.ok(kopf.includes('computed(() => (this.summe()?.zahl == null ? null : this.summe()?.zahl * 0.19))'), kopf);
+  assert.ok(kopf.includes('computed(() => (this.steuer() == null ? null : `${this.steuer()} Euro`))'), kopf);
 });
 
 test('links and labels to an id of the section, and a control only it showed, are named', async (t) => {
