@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -618,4 +618,87 @@ for (const [name, files, id, others] of [
       await app.shot(`pick-${name}-dazu-after`);
     },
   );
+}
+
+for (const [name, files, { id, there, back, others }] of [
+  ['shop', SHOP, { id: 'regal', there: 'Nach oben', back: 'Nach unten', others: ['kopf', 'fuss'] }],
+  ['club', CLUB, { id: 'spieltag', there: 'Nach unten', back: 'Nach oben', others: ['verein'] }],
+]) {
+  test(`a moved section trades places with its neighbour and comes back (${name})`, { timeout: 300_000 }, async (t) => {
+    const app = await openProduct(t, files);
+    await app.page.setViewportSize({ width: 2400, height: 1200 });
+    const pageHtml = () => readFile(join(app.product, 'pages/start/page.html'), 'utf8');
+    const orderOf = () =>
+      app
+        .canvas()
+        .locator('[data-frame-box="page:desktop"]')
+        .evaluate((frame) => [...frame.querySelectorAll('[data-section]')].map((one) => one.dataset.section))
+        .catch(() => []);
+    const pixelsOf = async (ids) => {
+      await app.canvas().addStyleTag({ content: STUDIO_CHROME_OFF });
+      const read = {};
+      for (const device of BOTH) {
+        for (const one of ids) {
+          const rows = await app
+            .canvas()
+            .locator(`[data-frame-box="page:${device}"]`)
+            .evaluate((frame, target) => {
+              const { top, height } = frame.querySelector(`[studio-element-${target}]`).getBoundingClientRect();
+              const bar = frame.querySelector('[studio-element-leiste]')?.getBoundingClientRect();
+              const end = Math.min(frame.getBoundingClientRect().bottom, bar?.height ? bar.top : Infinity);
+
+              return Math.floor((Math.min(height, end - top) / height) * 1000) / 1000;
+            }, one);
+          const { image } = await sectionPixels(app, { frameId: `page:${device}`, id: one });
+          read[`${one} ${device}`] = { image, rows: Math.floor(rows * image.height) };
+        }
+      }
+
+      return read;
+    };
+    const same = (one, other, what) => {
+      for (const key of Object.keys(one)) {
+        const rows = Math.min(one[key].rows, other[key].rows);
+        assert.ok(rows > 40, `${key} can be seen`);
+        const [first, second] = [one[key].image, other[key].image].map((image) => ({
+          ...image,
+          height: rows,
+          data: image.data.subarray(0, rows * image.width * 4),
+        }));
+        assert.equal(one[key].image.height, other[key].image.height, `${what}: height of ${key}`);
+        assert.equal(differentPixels(first, second), 0, `${what}: ${key}`);
+      }
+    };
+    const shoot = async (state) => {
+      await app.page.evaluate(() => {
+        const canvasView = window.ng.getComponent(document.querySelector('et-canvas'));
+        canvasView.scale.set(0.35);
+        canvasView.tx.set(60);
+        canvasView.ty.set(80);
+      });
+      await app.shot(`move-${name}-${state}`);
+    };
+
+    const order = await waitFor(async () => {
+      const read = await orderOf();
+
+      return read.length ? read : null;
+    }, 'the page paints');
+    const html = await pageHtml();
+    const all = [id, ...others];
+    const before = await pixelsOf(all);
+    await app.pick(id[0].toUpperCase() + id.slice(1));
+    await shoot('before');
+    const at = order.indexOf(id);
+    const to = there === 'Nach oben' ? at - 1 : at + 1;
+    const moved = order.with(at, order[to]).with(to, id);
+    await app.page.getByRole('button', { name: there }).click({ timeout: 30_000 });
+    await waitFor(async () => (await orderOf()).join() === moved.join(), 'the section stands in its new place');
+    same(before, { ...before, ...(await pixelsOf(others)) }, 'the other sections stay');
+    await shoot('after');
+    await app.page.getByRole('button', { name: back }).click({ timeout: 30_000 });
+    await waitFor(async () => (await orderOf()).join() === order.join(), 'the section is back');
+    assert.equal(await pageHtml(), html);
+    same(before, await pixelsOf(all), 'every section is as before');
+  });
 }
