@@ -5,7 +5,7 @@ import { encapsulateStyle } from '@angular/compiler';
 import { compoundsOf, splitCssOf } from './split-css.mjs';
 
 const BODY = `<input type="radio" id="an"><section class="kopf" data-b="kopf"><h2 class="titel">A</h2></section>
-<section class="reihe" data-b="reihe"><h2 class="titel">B</h2><studio-repeat set="x"><article class="karte" data-b="karte"><img class="bild"><p class="titel">C</p></article></studio-repeat></section>`;
+<section class="reihe" data-b="reihe"><h2 class="titel">B</h2>@for (one of x(); track $index) {<article class="karte" data-b="karte"><img class="bild"><p class="titel">C</p></article>}</section>`;
 
 const split = (css, body = BODY) => {
   const { document } = new JSDOM(body).window;

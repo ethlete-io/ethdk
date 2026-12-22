@@ -57,7 +57,7 @@ const until = async (check, what) => {
 const STRAY_TAG = '</b>';
 
 const REPEAT_PAGE = `<header data-section="kopf"><h1>Start</h1></header>
-<section data-section="reihe"><studio-repeat set="genres"><p><studio-field name="genre"></studio-field></p></studio-repeat></section>
+<section data-section="reihe">@for (one of genres(); track one.genre) {<p>{{ one.genre }}</p>}</section>
 `;
 
 const projectCopy = async ({ adopted = false, angular = false } = {}) => {
@@ -174,7 +174,7 @@ const assertStaysAngular = async (studio, project, { split = false } = {}) => {
   assert.deepEqual(await pageJsonOf(project), split ? { free: true, split: true } : { free: true });
   assert.match(page.component?.file ?? '', /pages\/start\/page\.component\.ts$/u);
   assert.equal(page.component.error, undefined);
-  if (split) assert.match(await read('elements/reihe/reihe.html'), /<studio-repeat set="genres">/u);
+  if (split) assert.match(await read('elements/reihe/reihe.html'), /@for \(one of genres\(\); track one\.genre\)/u);
   else assert.equal(await read('pages/start/page.html'), REPEAT_PAGE, 'the page keeps the picked template');
   assert.deepEqual(
     (await studio.turns()).filter(({ role }) => role === 'lift'),

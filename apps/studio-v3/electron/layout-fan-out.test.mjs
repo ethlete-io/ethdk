@@ -994,12 +994,12 @@ test(
   'a page Studio cannot draw goes back as text without a picture, and the drawn page still gets its look',
   { timeout: 60_000 },
   async () => {
-    const refused = draftOf('<studio-repeat set="fehlt"><p>Film</p></studio-repeat>');
+    const refused = draftOf('@for (one of fehlt(); track $index) {<p>Film</p>}');
     const drawn = draftOf('<p>Film</p>');
     const { turns, rendered, final } = await lookedRoundOf([refused, drawn]);
 
     assert.equal(turns.length, 3);
-    assert.match(turns[1], /es fehlt data\/fehlt\.json/u);
+    assert.match(turns[1], /fehlt der Datensatz data\/fehlt\.json/u);
     assert.doesNotMatch(turns[1], /\.png/u, 'the error line is no picture');
     assert.match(turns[2], /als Gestalter gegen die Richtung/u);
     assert.match(turns[2], /pille-desktop\.png/u);
@@ -1019,7 +1019,7 @@ for (const [what, broken, findingsOf] of [
       return [];
     },
   ],
-  ['Studio cannot draw', '<studio-repeat set="fehlt"><p>Film</p></studio-repeat>', () => []],
+  ['Studio cannot draw', '@for (one of fehlt(); track $index) {<p>Film</p>}', () => []],
   ['is not drawn', '<p>kaputt</p>', (html) => (html.includes('kaputt') ? [NOT_DRAWN] : [])],
 ]) {
   test(`a repair that ${what} does not replace the version before it`, { timeout: 60_000 }, async () => {
