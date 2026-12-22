@@ -70,7 +70,7 @@ export const productWatchOf = ({
   const watchers = new Map();
   const watchedFolders = new Map();
   const shownPages = new Map();
-  const latestEmits = new Map();
+  const latestReads = new Map();
   const announcedVariants = new Map();
   const renames = new Map();
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
@@ -103,15 +103,20 @@ export const productWatchOf = ({
       },
     );
   };
-  const emitStart = (key, productId, options) => tracked(() => readAndEmit(key, productId, options));
+  /** Shows the state of `productId` in the chat of `key`; a call that a newer one overtakes resolves with that one, so what the caller emits next never comes before the state. */
+  const emitStart = (key, productId, options) => {
+    const read = { shown: null };
+    latestReads.set(shownPageKeyOf(key, productId), read);
+    read.shown = tracked(() => readAndEmit(key, productId, read, options));
+
+    return read.shown;
+  };
   /** `emitStart` for a caller that does not await it: a failure shows in the chat of `key`. */
   const refresh = (key, productId) =>
     emitStart(key, productId).catch((error) => emit({ key, type: 'error', text: error.message }));
-  const readAndEmit = async (key, productId, { announce = false } = {}) => {
+  const readAndEmit = async (key, productId, read, { announce = false } = {}) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
-    const ticket = (latestEmits.get(shownKey) ?? 0) + 1;
-    latestEmits.set(shownKey, ticket);
     const shownBefore = shownPages.get(shownKey);
     const state = await stateOf(productFolderOf(productId), {
       pageId: shownBefore?.id ?? null,
@@ -123,7 +128,8 @@ export const productWatchOf = ({
       state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
     }
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
-    if (latestEmits.get(shownKey) !== ticket) return;
+    const latest = latestReads.get(shownKey);
+    if (latest !== read) return latest?.shown.catch(() => undefined);
     const folder = productFolderOf(productId);
     const fanOut = fanOutOf();
     let open = openRoundFindingsOf(productId, state);
@@ -281,7 +287,7 @@ export const productWatchOf = ({
   /** Forgets every watched product; resolves once no tracked state read runs any more. */
   const clear = () => {
     shownPages.clear();
-    latestEmits.clear();
+    latestReads.clear();
     announcedVariants.clear();
     releasedFindings.clear();
     lockedProducts.clear();

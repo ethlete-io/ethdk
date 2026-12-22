@@ -141,3 +141,45 @@ test('every later start event carries the namings, one that failed is taken back
   watch.renamed('laden', {});
   assert.deepEqual(await renamesNow(), [first, {}]);
 });
+
+for (const fails of [false, true]) {
+  test(`a state read that a newer one overtakes ends only once the newer one ${fails ? 'failed' : 'is shown'}`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+    const pending = [];
+    let held = false;
+    let variants = ['kopfleiste', 'pille'];
+    const stateOf = () => {
+      const state = { ...stateOfPage('start'), variants };
+      if (!held) return Promise.resolve(state);
+
+      return new Promise((resolve, reject) => pending.push({ show: () => resolve(state), fail: reject }));
+    };
+    const log = [];
+    const watch = productWatchOf({
+      run: { project: root, generation: 0 },
+      emit: ({ type, variants: shown, text }) => log.push(type === 'start' ? shown.join() : (text ?? type)),
+      productFolderOf: (productId) => join(root, productId),
+      stateOf,
+    });
+    t.after(async () => {
+      for (const { show } of pending) show();
+      await watch.clear();
+      await rm(root, { recursive: true, force: true });
+    });
+    await watch.watchProduct('chat', 'tomflix');
+    log.length = 0;
+
+    held = true;
+    variants = ['kopfleiste'];
+    const announced = watch.refresh('chat', 'tomflix').then(() => log.push('announcement'));
+    const newer = watch.refresh('chat', 'tomflix');
+    pending[0].show();
+    await delay(20);
+    assert.deepEqual(log, [], 'the overtaken read ended before a state was shown');
+    if (fails) pending[1].fail(new Error('EACCES'));
+    else pending[1].show();
+    await Promise.all([announced, newer]);
+
+    assert.deepEqual(log, [fails ? 'EACCES' : 'kopfleiste', 'announcement']);
+  });
+}
