@@ -14,15 +14,8 @@ import {
 } from '@angular/core';
 import { injectRenderer } from '@ethlete/core';
 import { maskOf } from './direction-site.component';
-import {
-  FreeNode,
-  FreeTag,
-  linkHrefOf,
-  partStyleOf,
-  triggerChildrenOf,
-  withDataRowsOf,
-  withPartIconsOf,
-} from './free-section';
+import { FreeNode, FreeTag, linkHrefOf, triggerChildrenOf, withDataRowsOf, withPartIconsOf } from './free-section';
+import { freePartOf } from './free-part';
 import { placeholderStyleOf } from './picture-placeholder';
 import { aspectRatioOf } from './studio-image';
 import { FreeElementDirective } from './free-element.directive';
@@ -32,34 +25,8 @@ import { frameBoxOf, SheetTriggerDirective } from './sheet-trigger.directive';
 import { placeholderSrcOf } from './picture-placeholder';
 import { PICTURE_IMPORTS } from '@ethlete/components';
 import { SDK_PART_IMPORTS } from './sdk-part-imports';
-import {
-  FALLBACK_SDK_PART,
-  headlessOf,
-  SDK_PARTS,
-  SdkPartHeadless,
-  SdkPartKind,
-  sdkPartRowOf,
-  SdkPartTier,
-} from './sdk-parts';
+import { headlessOf, SdkPartHeadless, sdkPartRowOf } from './sdk-parts';
 import { PartRecord, ProductDataSet, SiteIcons } from './studio-bridge';
-
-type SdkPartInputsOf<TKind extends SdkPartKind> = {
-  [TInput in keyof (typeof SDK_PARTS)[TKind]['inputs']]: (typeof SDK_PARTS)[TKind]['inputs'][TInput] extends {
-    values: readonly (infer TValue)[];
-  }
-    ? TValue
-    : never;
-};
-
-export type FreePart = {
-  [TKind in SdkPartKind]: {
-    id: string;
-    kind: TKind;
-    tier?: SdkPartTier;
-    inputs: SdkPartInputsOf<TKind>;
-    style: Record<string, string>;
-  };
-}[SdkPartKind];
 
 /** The items of a `carousel` or `scrollable` part: its children, each row of a `studio-repeat` its own item, blank text dropped. */
 export const trackItemsOf = (children: readonly FreeNode[]): FreeNode[] =>
@@ -91,27 +58,6 @@ const roleOf = (node: FreeNode) => {
   return role
     ? { role, tag: node.tag as FreeTag, className: attribute('class') ?? '', label: attribute('aria-label') ?? '' }
     : null;
-};
-
-/** The SDK host a `studio-part` ref renders as: the registry row of the part's kind with its inputs, the fallback family for a part the product does not know. */
-export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart => {
-  const part = parts.find((candidate) => candidate.id === ref);
-  const kind = part && sdkPartRowOf(part.kind) ? (part.kind as SdkPartKind) : FALLBACK_SDK_PART;
-  const appearance = part?.appearance ?? {};
-  const inputs = Object.fromEntries(
-    Object.entries(SDK_PARTS[kind].inputs).map(([name, input]) => {
-      const value = appearance[name];
-
-      return [
-        name,
-        value !== undefined && (input.values as readonly string[]).includes(value) ? value : input.fallback,
-      ];
-    }),
-  );
-
-  const tier = headlessOf(kind, part?.tier) ? { tier: 'headless' as const } : {};
-
-  return { id: ref, kind, ...tier, inputs, style: partStyleOf(appearance) } as FreePart;
 };
 
 @Component({

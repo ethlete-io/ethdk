@@ -1,5 +1,5 @@
 import { computed, inject, InjectionToken, Pipe, PipeTransform, Signal, signal } from '@angular/core';
-import { FreePart, freePartOf } from '../app/free-section.component';
+import { FreePart, freePartOf } from '../app/free-part';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { PartRecord } from '../app/studio-bridge';
 
