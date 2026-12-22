@@ -30,28 +30,33 @@ const storedOf = (file) => {
   }
 };
 
+const bausteinOf = (folder, product, { dir, kind, id, tag, isReplaced = false }) => {
+  const attribute = `studio-${kind}-${id}`;
+
+  return {
+    id,
+    kind,
+    dir: join(folder, dir, id),
+    path: `${dir}/${id}/${id}`,
+    attribute,
+    tag,
+    isReplaced,
+    names: [product, kind, id],
+    className: designClassOf([product, kind, id]).className,
+    selector: `${tag ?? ''}[${attribute}]`,
+  };
+};
+
+/** What `bausteineIn` gives for the component `id` once its files are written. */
+export const newComponentOf = (folder, { id, tag }) =>
+  bausteinOf(folder, basename(folder), { dir: COMPONENTS_DIR, kind: 'component', id, tag });
+
 /** The Bausteine of a split page's product: each folder `elements/<id>/` or `components/<id>/` with an `<id>.html`, with the attribute that places it on a native tag (`tag` from its `<id>.json`, null for any). `isReplaced` marks one a pick put in the place of a further page's plain section. */
 export const bausteineIn = (folder, product) =>
   KINDS.flatMap(({ dir, kind }) =>
     (existsSync(join(folder, dir)) ? readdirSync(join(folder, dir)).sort() : [])
       .filter((id) => BAUSTEIN_ID.test(id) && existsSync(join(folder, dir, id, `${id}.html`)))
-      .map((id) => {
-        const attribute = `studio-${kind}-${id}`;
-        const { tag, isReplaced } = storedOf(join(folder, dir, id, `${id}.json`));
-
-        return {
-          id,
-          kind,
-          dir: join(folder, dir, id),
-          path: `${dir}/${id}/${id}`,
-          attribute,
-          tag,
-          isReplaced,
-          names: [product, kind, id],
-          className: designClassOf([product, kind, id]).className,
-          selector: `${tag ?? ''}[${attribute}]`,
-        };
-      }),
+      .map((id) => bausteinOf(folder, product, { dir, kind, id, ...storedOf(join(folder, dir, id, `${id}.json`)) })),
   );
 
 /** True for an html file (`path` in the product `folder`) Studio writes from others, which places nothing itself: the page of a `content.html`, and the page around a round's alternative. */

@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { adoptOption } from './adopt.mjs';
+import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { startStateOf } from './product-state.mjs';
+import { knownIn } from './split-known.mjs';
+
+const textsUnder = async (folder) =>
+  Object.fromEntries(
+    await Promise.all(
+      (await readdir(folder, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name))
+        .map(async (path) => [path.slice(folder.length + 1), await readFile(path, 'utf8')]),
+    ),
+  );
+const placedIn = (html) => [...html.matchAll(/ studio-component-([\w-]+)/gu)].map(([, id]) => id);
+const changedIn = (before, now) => Object.keys(now).filter((path) => now[path] !== before[path]);
+
+for (const one of PICKS) {
+  const { name, section, piece } = one;
+  const opened = async (t, options) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-section-pick-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const product = join(root, '.ethlete', 'design', 'produkt-a');
+    const { dir } = await writeSectionPick(product, one, options);
+    const shown = await startStateOf(product);
+    assert.deepEqual([shown.errors, shown.refusals], [[], []]);
+
+    return { product, dir };
+  };
+  const picked = async (product, id, after = true) => {
+    const before = await textsUnder(product);
+    await adoptOption(product, { step: 'startseite', section, round: 1, id, pageId: 'start', after });
+    const state = await startStateOf(product);
+    assert.deepEqual([state.errors, state.refusals, state.sectionRounds], [[], [], []]);
+    assert.equal(state.page.component.error, undefined);
+    const now = await textsUnder(product);
+
+    return {
+      before,
+      now,
+      changed: changedIn(before, now),
+      html: now[`elements/${after ? 'dazu' : section}/${after ? 'dazu' : section}.html`],
+    };
+  };
+
+  test(`${name}: a new section takes the components of the product as they are`, async (t) => {
+    const { product } = await opened(t);
+    const { now, changed, html } = await picked(product, 'like');
+    assert.ok(placedIn(html).filter((id) => id === piece).length > 1, html);
+    assert.deepEqual(
+      changed.filter((path) => path.startsWith('components/')),
+      [],
+    );
+    assert.match(now['elements/dazu/dazu.component.ts'], new RegExp(`components/${piece}/${piece}\\.component`, 'u'));
+  });
+
+  test(`${name}: a new section with one more thing in a piece widens the component, the other sections stay`, async (t) => {
+    const { product } = await opened(t);
+    const { changed, html } = await picked(product, 'wide');
+    assert.ok(placedIn(html).includes(piece), html);
+    assert.deepEqual(
+      changed.filter((path) => path.startsWith('components/')).sort(),
+      ['component.ts', 'css', 'html', 'split.json'].map((ending) => `components/${piece}/${piece}.${ending}`),
+    );
+    assert.deepEqual(
+      changed.filter((path) => path.startsWith('elements/') && !path.startsWith('elements/dazu/')),
+      [],
+    );
+  });
+
+  test(`${name}: a replaced section gets components of its own, with what a later split needs`, async (t) => {
+    const { product } = await opened(t, { replaces: true });
+    const { now, html } = await picked(product, 'fresh', false);
+    const [id] = placedIn(html);
+    assert.deepEqual(placedIn(html), [id, id, id]);
+    assert.ok(knownIn(product).some((known) => known.id === id));
+    assert.doesNotMatch(now[`elements/${section}/${section}.css`], /studio-host|split-place/u);
+  });
+
+  test(`${name}: a section that cannot be split alone is written as drawn, with the reason in the log`, async (t) => {
+    const { product, dir } = await opened(t);
+    const css = ':host ::ng-deep .x { color: red; }';
+    await writeFiles(product, { [`${dir}/fresh.css`]: css });
+    const drawn = await readFile(join(product, dir, 'fresh.html'), 'utf8');
+    const log = t.mock.method(console, 'error', () => undefined);
+    const { now, html } = await picked(product, 'fresh');
+    assert.equal(html, drawn);
+    assert.equal(now['elements/dazu/dazu.css'], css);
+    assert.match(log.mock.calls.map(({ arguments: [text] }) => text).join('\n'), /dazu of produkt-a is not split: /u);
+  });
+}

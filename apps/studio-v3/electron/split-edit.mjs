@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { bausteineIn } from './bausteine.mjs';
+import { bausteineIn, newComponentOf } from './bausteine.mjs';
 import { ELEMENTS_DIR } from './composed-page.mjs';
 import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
@@ -8,7 +8,9 @@ import { ownFilesOf, pageFilesOf, sectionRoundDirOf, START_PAGE_ID } from './pag
 import { replacedPageCssOf } from './replaced-css.mjs';
 import { sectionElementOf } from './section-contract.mjs';
 import { framePlaceOf, newElementOf, withEmptySectionOf, withNewSectionOf } from './section-preview.mjs';
+import { knownIn } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
+import { splitSectionOf } from './split-section.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 
 const elementOf = (folder, { id, tag = 'section' }) => {
@@ -26,7 +28,30 @@ const newestRoundOf = (pageDir, section) =>
       .map(({ number }) => number),
   );
 
-/** What a pick of `alternative` (from `roundDir`, a round of `section`, of a new section after it with `after`) writes on the split page `pageId`; a section that is plain markup becomes an element: `entries` (`[absolute path, text]`, the page last, so a stopped write shows no section without its files) and `settled`, the older rounds of a new section's id that count as done. Throws when the alternative cannot stand on the page. */
+/** The static attributes on the tag of a placed section that its css can name, as text. */
+const placedAttributesOf = (element) =>
+  (element?.attributes ?? [])
+    .filter(({ name }) => !/^(?:studio-|data-section$|data-name$)/u.test(name))
+    .map(({ sourceSpan }) => ` ${sourceSpan}`)
+    .join('');
+
+/** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
+const componentsCutOf = (folder, { target, element, bausteine, kindOf, ...own }) => {
+  const whole = { html: own.html, css: own.css, files: {}, components: [] };
+  try {
+    if (/:host\(/u.test(own.css) && element?.inputs.length) throw new Error('a binding on its tag can change its look');
+    const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
+    const section = { ...own, id: target.id, tag: target.tag, attributes: placedAttributesOf(element) };
+
+    return splitSectionOf(section, { kindOf, known: knownIn(folder), taken }) ?? whole;
+  } catch (error) {
+    console.error(`Studio v3: the section ${target.id} of ${basename(folder)} is not split: ${error.message}`);
+
+    return whole;
+  }
+};
+
+/** What a pick of `alternative` (from `roundDir`, a round of `section`, of a new section after it with `after`) writes on the split page `pageId`; a section that is plain markup becomes an element, and its pieces take the components of the product, or become new ones: `entries` (`[absolute path, text]`, the page last, so a stopped write shows no section without its files) and `settled`, the older rounds of a new section's id that count as done. Throws when the alternative cannot stand on the page. */
 export async function pickedSectionOf(folder, { pageId, section, roundDir, alternative, after }) {
   const { id, name, section: own, component, unreadable } = alternative;
   if (unreadable || component?.error) {
@@ -50,19 +75,32 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
       : replacedPageCssOf(folder, { pageId, html: pageHtml, section, mark: `studio-element-${target.id}` });
   const fromDir = join(folder, roundDir);
   const textOf = (ending) => readFileSync(join(fromDir, `${id}.${ending}`), 'utf8');
-  const html = textOf('html');
+  const kindOf = partKindsOf(folder);
   const { source, copies } = await relocatedSourceOf({
     source: textOf('component.ts'),
     fromDir,
     toDir: target.dir,
     roundDir: fromDir,
   });
-  const read = templateImportsOf(html, `${target.id}.html`, { kindOf: partKindsOf(folder), bausteine });
+  const cut = componentsCutOf(folder, {
+    target,
+    element,
+    bausteine,
+    kindOf,
+    html: textOf('html'),
+    css: textOf('css'),
+    source,
+  });
+  const read = templateImportsOf(cut.html, `${target.id}.html`, {
+    kindOf,
+    bausteine: [...bausteine, ...cut.components.map((one) => newComponentOf(folder, one))],
+  });
   const pathOf = (ending) => join(target.dir, `${target.id}.${ending}`);
 
   return {
     entries: [
       ...copies,
+      ...Object.entries(cut.files).map(([path, text]) => [join(folder, path), text]),
       ...(current
         ? []
         : [
@@ -71,7 +109,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
               `${JSON.stringify({ name: own.name, page: pageId, tag: target.tag, ...(isReplaced ? { replaced: true } : {}) }, null, 2)}\n`,
             ],
           ]),
-      [pathOf('css'), textOf('css')],
+      [pathOf('css'), cut.css],
       [
         pathOf('component.ts'),
         designSourceOf({
@@ -88,7 +126,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
           files: { template: `${target.id}.html`, style: `${target.id}.css` },
         }),
       ],
-      [pathOf('html'), html],
+      [pathOf('html'), cut.html],
       ...(pageCss && pageCss.next !== pageCss.css ? [[join(folder, pageCss.path), pageCss.next]] : []),
       ...(current ? [] : [[pagePath, nextHtml()]]),
     ],

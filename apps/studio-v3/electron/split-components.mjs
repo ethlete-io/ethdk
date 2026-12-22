@@ -235,6 +235,7 @@ const isInLoopOf = (node, outer) => {
 
   return false;
 };
+const PLACE_MARK = new RegExp(`^\\[studio-element-${PLACE}(\\d+)\\]$`, 'u');
 /** `splitSectionsOf` leaves a section inside a `studio-*` element as markup, so no component can stand there. */
 const isInStudio = ({ parent }) => Boolean(parent && (parent.tag?.startsWith('studio-') || isInStudio(parent)));
 const pathOf = (node) => {
@@ -1719,7 +1720,18 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], plan
 
   const sheets = new Map(split.elements.map((element) => [element.id, element.css]));
   const hosts = ['[data-section]', ...placedGroups.map(({ id }) => `[studio-component-${id}]`)].join(', ');
-  const styled = (text) => text.replaceAll(':where([data-section])', `:where(${hosts})`);
+  // A section that stays as markup is no host, so the css then names the places one by one.
+  const placesNamed = (text) =>
+    text.replace(/:where\((\[studio-element-[\w-]+\](?:, \[studio-element-[\w-]+\])*)\)/gu, (_, list) => {
+      const names = list.split(', ').map((one) => {
+        const [, index] = PLACE_MARK.exec(one) ?? [];
+
+        return index ? `[studio-component-${marks[index].component.id}]` : one;
+      });
+
+      return `:where(${[...new Set(names)].join(', ')})`;
+    });
+  const styled = (text) => placesNamed(text).replaceAll(':where([data-section])', `:where(${hosts})`);
   const cssOf = (node) => styled(sheets.get(`${PLACE}${marks.indexOf(node)}`));
   const others = reused.flatMap(({ id, css: look, places }) =>
     places.filter((node) => !hasLookOf(look, cssOf(node), node)).map(({ at }) => [`${at} ${id}`, 'another look']),
