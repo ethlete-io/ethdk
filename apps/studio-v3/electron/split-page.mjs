@@ -8,12 +8,11 @@ import {
   SelectorMatcher,
   ThisReceiver,
   tmplAstVisitAll,
-  TmplAstElement,
   TmplAstRecursiveVisitor,
 } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import { declaredClassesOf } from '../design-own-classes.mts';
-import { sdkMatcher } from './sdk-hosts.mjs';
+import { isSdkHost, sdkMatcher } from './sdk-hosts.mjs';
 import { splitCssOf } from './split-css.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
@@ -45,7 +44,41 @@ const slugOf = (text) =>
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-|-$/gu, '') || 'abschnitt';
 
-/** The elements a template can render as a document, control flow blocks left out, its section elements in order, and `canMatch` for `splitCssOf`: what a binding, the browser or an SDK host can set on an element counts as set. */
+const markOf = (id) => `studio-element-${id}`;
+
+/** Every section of a template in order; `canCut` is false where a component cannot take over the tag or its content is not a template of its own. */
+const sectionsIn = (nodes, html) => {
+  const found = [];
+  let isClosed = false;
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      visitElement(element) {
+        const outer = isClosed;
+        const nameStart = element.startSourceSpan.start.offset + 1;
+        const tagEnd = nameStart + element.name.length;
+        isClosed ||= element.attributes.some(({ name }) => name === 'ngNonBindable');
+        if (isSection(element) && element.endSourceSpan)
+          found.push({
+            element,
+            tagEnd,
+            canCut:
+              !isClosed &&
+              !element.name.includes('-') &&
+              html.slice(nameStart, tagEnd) === element.name &&
+              !isSdkHost(element),
+          });
+        isClosed ||= element.name.startsWith('studio-');
+        super.visitElement(element);
+        isClosed = outer;
+      }
+    })(),
+    nodes,
+  );
+
+  return found;
+};
+
+/** The elements a template can render as a document, control flow blocks left out, and `canMatch` for `splitCssOf`: what a binding, the browser or an SDK host can set on an element counts as set. */
 const documentOf = (nodes) => {
   const { document } = new JSDOM('').window;
   const changing = new Map();
@@ -68,7 +101,6 @@ const documentOf = (nodes) => {
 
     return element.matches(rest || '*');
   };
-  const sections = [];
   let parent = document.body;
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
@@ -89,7 +121,6 @@ const documentOf = (nodes) => {
           isSdkHost,
         });
         parent.append(node);
-        if (isSection(element)) sections.push(node);
         const outer = parent;
         parent = node;
         super.visitElement(element);
@@ -99,7 +130,7 @@ const documentOf = (nodes) => {
     nodes,
   );
 
-  return { document, sections, canMatch };
+  return { document, canMatch };
 };
 
 /** The names each section reads from outside its own markup: page class members, template variables, references. */
@@ -137,44 +168,50 @@ const crossingNamesOf = (nodes, sections) => {
 /**
  * Cuts a free page into one element per `data-section`: the tag stays on the page (or in the section around it) with
  * the attribute that places the element, its markup and css go to the element. `crossing` names what an element still
- * reads from outside itself; its files are complete only when the list is empty. No id is one of `taken`. Throws on a template that does not parse.
+ * reads from outside itself; its files are complete only when the list is empty. No id is one of `taken`.
+ * `uncut` names the sections that stay as markup of the page or of the section around them. Throws on a template that does not parse.
  */
 export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken: given = [] } = {}) {
   const nodes = nodesOf(html);
-  const found = [];
-  tmplAstVisitAll(
-    new (class extends TmplAstRecursiveVisitor {
-      visitElement(element) {
-        if (isSection(element) && element instanceof TmplAstElement && element.endSourceSpan) found.push({ element });
-        super.visitElement(element);
-      }
-    })(),
-    nodes,
-  );
+  const all = sectionsIn(nodes, html);
   const taken = new Set(given);
-  for (const section of found) {
+  for (const section of all) {
     const base = slugOf(staticOf(section.element, 'data-section'));
     section.id = base;
     for (let count = 2; taken.has(section.id); count++) section.id = `${base}-${count}`;
     taken.add(section.id);
   }
+  // The css is matched against what Angular renders, so against the expanded parts and pictures.
+  const renderedOf = (sections) => {
+    let marked = '';
+    let at = 0;
+    for (const { tagEnd, id } of sections) {
+      marked += `${html.slice(at, tagEnd)} ${markOf(id)}`;
+      at = tagEnd;
+    }
+    marked += html.slice(at);
+
+    return documentOf(nodesOf(expandStudioMedia(expandStudioParts(marked, FILE, kindOf).html, FILE).html));
+  };
+  let found = all.filter(({ canCut }) => canCut);
+  let rendered = renderedOf(found);
+  const placesOf = ({ id }) => rendered.document.querySelectorAll(`[${markOf(id)}]`);
+  for (let kept; (kept = found.filter((section) => placesOf(section).length === 1)).length < found.length;) {
+    found = kept;
+    rendered = renderedOf(found);
+  }
   const markupOf = (from, to) => {
     let text = '';
     let at = from;
-    for (const { element, id } of found) {
-      const tagEnd = element.startSourceSpan.start.offset + 1 + element.name.length;
+    for (const { element, id, tagEnd } of found) {
       if (tagEnd < at || tagEnd > to) continue;
-      text += `${html.slice(at, tagEnd)} studio-element-${id}${html.slice(tagEnd, element.startSourceSpan.end.offset)}`;
+      text += `${html.slice(at, tagEnd)} ${markOf(id)}${html.slice(tagEnd, element.startSourceSpan.end.offset)}`;
       at = element.endSourceSpan.start.offset;
     }
 
     return text + html.slice(at, to);
   };
-
-  // The css is matched against what Angular renders, so against the expanded parts and pictures.
-  const rendered = documentOf(nodesOf(expandStudioMedia(expandStudioParts(html, FILE, kindOf).html, FILE).html));
-  if (rendered.sections.length !== found.length) throw new Error('a section moved while its parts were expanded');
-  const idOf = new Map(rendered.sections.map((node, index) => [node, found[index].id]));
+  const idOf = new Map(found.map((section) => [placesOf(section)[0], section.id]));
   const hostOf = (node) => idOf.get(node) ?? null;
   const ownerOf = (node) => {
     let up = node.parentElement;
@@ -182,7 +219,13 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
 
     return hostOf(up);
   };
-  const sheets = splitCssOf(css, { document: rendered.document, ownerOf, hostOf, canMatch: rendered.canMatch });
+  const sheets = splitCssOf(css, {
+    document: rendered.document,
+    ownerOf,
+    hostOf,
+    canMatch: rendered.canMatch,
+    ...(found.length < all.length ? { hostMark: found.map(({ id }) => `[${markOf(id)}]`).join(', ') } : {}),
+  });
   const declared = declaredClassesOf(css);
   // Tailwind stays off an element only while the sheet beside its template declares the class (`withoutOwnClasses`).
   const sheetOf = (owner) => {
@@ -203,6 +246,7 @@ export function splitSectionsOf({ html, css }, { kindOf = () => undefined, taken
   return {
     html: markupOf(0, html.length),
     css: sheetOf(null),
+    uncut: all.filter((section) => !found.includes(section)).map(({ element }) => staticOf(element, 'data-section')),
     elements: found.map(({ element, id }, index) => ({
       id,
       name: staticOf(element, 'data-name') || staticOf(element, 'data-section'),
@@ -232,5 +276,9 @@ export function splitFilesOf({ html, css }, { page = 'start', ...options } = {})
     files[`${path}.css`] = sheet;
   }
 
-  return { files, crossing: split.elements.filter(({ crossing }) => crossing.length).map(({ id }) => id) };
+  return {
+    files,
+    uncut: split.uncut,
+    crossing: split.elements.filter(({ crossing }) => crossing.length).map(({ id }) => id),
+  };
 }

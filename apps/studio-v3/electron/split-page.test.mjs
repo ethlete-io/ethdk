@@ -68,3 +68,31 @@ test('the split files name the page and tag of each element, and no element take
   assert.ok(!Object.keys(files).some((path) => path.startsWith('elements/orders/')));
   assert.deepEqual(crossing, ['orders-2', 'orders-3', 'inner']);
 });
+
+test('a section that cannot be cut stays as markup where it is, and the rest of the page is still cut', () => {
+  const html = `<main><section data-section="offers"><p class="price">1</p></section>
+<div ngNonBindable><section data-section="raw"><p class="price">{{ a }}</p></section></div>
+<button et-button data-section="order"><b class="price">x</b></button>
+<svg><g data-section="chart"><path d="M0 0" /></g></svg>
+<studio-repeat count="3"><section data-section="row"><p class="price">2</p></section></studio-repeat></main>`;
+  const {
+    html: page,
+    css,
+    elements,
+    uncut,
+  } = splitSectionsOf({ html, css: 'section { gap: 1px; } .price { top: 0; }' });
+  assert.deepEqual(
+    elements.map(({ id }) => id),
+    ['offers'],
+  );
+  assert.deepEqual(uncut, ['raw', 'order', 'chart', 'row']);
+  assert.equal(
+    page,
+    html.replace(
+      '<section data-section="offers"><p class="price">1</p>',
+      '<section studio-element-offers data-section="offers">',
+    ),
+  );
+  assert.match(css, /\.price/u);
+  assert.doesNotMatch(css, /:where\(\[data-section\]\)/u);
+});
