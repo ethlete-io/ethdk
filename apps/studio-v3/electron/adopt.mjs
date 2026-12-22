@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './composed-page.mjs';
@@ -32,7 +32,7 @@ import {
 import { PARTS_FILE, partsWithAlternativeOf, partsWithReasonOf } from './parts.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
-import { finishReplaceFiles, replaceFiles, replaceStartPage, startOnlyBausteineOf } from './start-page-replace.mjs';
+import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { queueOf } from './queue.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
@@ -249,6 +249,70 @@ const splitOfPick = async (folder, page, removed) => {
   }
 };
 
+const furtherSplitOf = async (folder, pageId, content, removed) => {
+  try {
+    const { contentSplitOf } = await import('./split-content.mjs');
+    const { partKindsOf } = await import('./studio-part-markup.mjs');
+
+    return await contentSplitOf(folder, pageId, content, {
+      kindOf: partKindsOf(folder),
+      taken: await takenIdsOf(folder, removed),
+      removed,
+    });
+  } catch (error) {
+    console.error(`Studio v3: the page ${pageId} of ${basename(folder)} is not split: ${error.message}`);
+    const own = ownFilesOf(pageId);
+
+    return {
+      [own.html]: content.html,
+      [own.css]: content.css,
+      ...(content.source === null ? {} : { [own.source]: content.source }),
+    };
+  }
+};
+
+/** Writes the picked variant of a round for a further page of a split product: its content alone, split; the frame stays with the start page. */
+const adoptFurtherVariant = async (folder, { pageId, round, id }) => {
+  const { layoutRounds } = await startStateOf(folder, { pageId });
+  const variant = layoutRounds.find(({ number }) => number === round)?.variants.find((one) => one.id === id);
+  if (!variant) throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
+  const files = pageFilesOf(pageId);
+  const toDir = join(folder, files.dir);
+  const roundDir = join(toDir, `layouts-round-${round}`);
+  const [json, html, css, drawnSource] = await Promise.all(
+    ['json', 'html', 'css', 'component.ts'].map((ending) => readText(join(roundDir, `${id}.${ending}`))),
+  );
+  const { source, copies } =
+    drawnSource === null
+      ? { source: null, copies: [] }
+      : await relocatedSourceOf({ source: drawnSource, fromDir: roundDir, toDir, roundDir });
+  const stands = existsSync(join(folder, files.page));
+  const removed = stands ? await ownBausteineOf(folder, pageId, html) : [];
+  const split = await furtherSplitOf(folder, pageId, { html, css: css ?? '', source }, removed);
+  const page = {
+    free: true,
+    split: true,
+    name: JSON.parse(json).page.name.trim(),
+    round: Math.max(...layoutRounds.map(({ number }) => number)),
+    replaced: true,
+  };
+  const entries = [
+    ...Object.entries({ ...split, [files.page]: JSON.stringify(page) }).map(([path, text]) => [
+      join(folder, path),
+      text,
+    ]),
+    ...copies,
+  ];
+  await (stands
+    ? replacePage(folder, pageId, entries, removed)
+    : replaceFiles(folder, {
+        next: Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text])),
+        remove: [],
+      }));
+
+  return null;
+};
+
 async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }) {
   if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
     throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
@@ -256,7 +320,9 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
   return serialized(folder, async () => {
     const files = pageFilesOf(pageId);
     const adoptedPath = join(folder, 'start', 'adopted.json');
-    if (pageId === START_PAGE_ID) await finishReplaceFiles(folder);
+    await finishReplaceFiles(folder);
+    if (pageId !== START_PAGE_ID && (await readPageOf(folder, START_PAGE_ID))?.split)
+      return adoptFurtherVariant(folder, { pageId, round, id });
     const stands = existsSync(join(folder, files.page));
     if (stands && !(pageId === START_PAGE_ID && (await isReplacedBy(folder, round, adoptedPath)))) {
       throw new Error(pageId === START_PAGE_ID ? 'Die Startseite steht schon' : `Die Seite ${pageId} steht schon`);
@@ -287,14 +353,8 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
               html,
               source: relocated.source,
             });
-      const split =
-        html === null
-          ? null
-          : await splitOfPick(
-              folder,
-              { html, css, source: pageSource },
-              stands ? await startOnlyBausteineOf(folder) : [],
-            );
+      const removed = stands ? await ownBausteineOf(folder, pageId) : [];
+      const split = html === null ? null : await splitOfPick(folder, { html, css, source: pageSource }, removed);
       const entries = [
         ...(split
           ? Object.entries(split.files)
@@ -310,7 +370,7 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
         [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
       ];
       for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
-      await (stands ? replaceStartPage(folder, entries) : writeAllAtomic(entries));
+      await (stands ? replacePage(folder, pageId, entries, removed) : writeAllAtomic(entries));
 
       return split && { split, round: newest };
     }

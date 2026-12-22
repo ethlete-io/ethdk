@@ -4,6 +4,7 @@ import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import {
   newSectionRoundDirOf,
+  ownFilesOf,
   pageFilesOf,
   sectionRoundDirOf,
   settledAtOf,
@@ -12,8 +13,7 @@ import {
 } from './page.mjs';
 import { readJson, readText, startStateOf } from './product-state.mjs';
 
-const { dir: START_DIR, page, html, css, changes } = pageFilesOf(START_PAGE_ID);
-const PAGE_FILES = [page, html, css, join(START_DIR, 'page.component.ts')];
+const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
 const JOURNAL = join('start', 'replacing.json');
 const PREVIOUS = 'previous';
 
@@ -109,25 +109,26 @@ const reachedFrom = async (folder, markups, bausteine) => {
   return reached;
 };
 
-/** The folders of the Bausteine that only the start page reaches: they go when it is replaced. */
-export const startOnlyBausteineOf = async (folder) => {
+/** The folders of the Bausteine that only page `pageId` reaches: they go when it is replaced. Those the markup `next` of its new version places itself stay. */
+export const ownBausteineOf = async (folder, pageId, next = '') => {
   const bausteine = bausteineIn(folder, basename(folder));
-  const pages = (await readdir(join(folder, dirname(START_DIR)))).filter((id) => id !== START_PAGE_ID);
-  const others = (await Promise.all(pages.map((id) => filesUnder(folder, join(dirname(START_DIR), id))))).flat();
+  const pages = (await readdir(join(folder, PAGES_DIR))).filter((id) => id !== pageId);
+  const others = (await Promise.all(pages.map((id) => filesUnder(folder, join(PAGES_DIR, id))))).flat();
   const markupsOf = (paths) => Promise.all(paths.map(async (path) => (await readText(join(folder, path))) ?? ''));
   const kept = await reachedFrom(
     folder,
-    await markupsOf(others.filter((path) => path.endsWith('.html') && !isGeneratedPage(folder, path))),
+    [next, ...(await markupsOf(others.filter((path) => path.endsWith('.html') && !isGeneratedPage(folder, path))))],
     bausteine,
   );
-  const reached = await reachedFrom(folder, await markupsOf([html]), bausteine);
+  const reached = await reachedFrom(folder, await markupsOf([ownFilesOf(pageId).html]), bausteine);
 
   return [...reached].filter((baustein) => !kept.has(baustein)).map(({ dir }) => relative(folder, dir));
 };
 
-const settledChangesOf = async (folder) => {
+const settledChangesOf = async (folder, pageId) => {
+  const { dir: pageDir, changes } = pageFilesOf(pageId);
   const settledAt = settledAtOf(await readJson(join(folder, changes)));
-  for (const dir of await readdir(join(folder, START_DIR))) {
+  for (const dir of await readdir(join(folder, pageDir))) {
     const after = newSectionRoundDirOf(dir);
     const round = after ?? sectionRoundDirOf(dir);
     if (!round) continue;
@@ -138,14 +139,15 @@ const settledChangesOf = async (folder) => {
   return Object.keys(settledAt).length ? { [changes]: `${JSON.stringify({ settledAt }, null, 2)}\n` } : {};
 };
 
-/** Replaces the start page by `entries` (`[absolute path, text]`): the Bausteine no other page reaches go with it, and every section round drawn for it is settled. The old files stay in `pages/start/previous/`; call it under `serialized(folder)`. */
-export async function replaceStartPage(folder, entries) {
+/** Replaces page `pageId` by `entries` (`[absolute path, text]`): the Bausteine `removed` (see `ownBausteineOf`) go with it, and every section round drawn for it is settled. The old files stay in `pages/<pageId>/previous/`; call it under `serialized(folder)`. */
+export async function replacePage(folder, pageId, entries, removed) {
+  const { dir, page, changes } = pageFilesOf(pageId);
   await replaceFiles(folder, {
     next: {
       ...Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text])),
-      ...(await settledChangesOf(folder)),
+      ...(await settledChangesOf(folder, pageId)),
     },
-    remove: [...PAGE_FILES, changes, ...(await startOnlyBausteineOf(folder))],
-    previous: join(START_DIR, PREVIOUS),
+    remove: [page, ...Object.values(ownFilesOf(pageId)), changes, ...removed],
+    previous: join(dir, PREVIOUS),
   });
 }
