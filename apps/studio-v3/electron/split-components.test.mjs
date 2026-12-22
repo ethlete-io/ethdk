@@ -661,7 +661,7 @@ test('components that an agent calls one thing become one, under the id of the f
   assert.deepEqual(split.unjoined, []);
   assert.equal(
     split.components[0].css,
-    ':host(.tile) { color: red }\n:host(.box) { color: blue }\n:host(.box) p { margin: 0 }',
+    ':host(.box) { color: blue }\n:host(.box) p { margin: 0 }\n:host(.tile) { color: red }',
   );
   assert.match(split.elements[0].html, /<li studio-component-box titel="tile a" text="tile a it" class="tile">/u);
 });
@@ -733,6 +733,13 @@ test('components inside of two that become one can become one before them', () =
     split.joined.map(({ id }) => id),
     ['tile', 'left'],
   );
+});
+
+test('places with different parts of one stylesheet join without a rule standing twice', () => {
+  const sheets = ['b { x: 1 } c { x: 3 }', 'a { x: 0 } c { x: 3 } d { x: 4 }', 'a { x: 0 } b { x: 1 } d { x: 4 }'];
+  assert.equal(joinedCssOf(sheets, { isOnce: true }), 'a { x: 0 }\nb { x: 1 }\nc { x: 3 }\nd { x: 4 }');
+  const against = ['a { x: 1 } b { x: 2 }', 'b { x: 2 } a { x: 1 }'];
+  assert.equal(joinedCssOf(against, { isOnce: true }), joinedCssOf(against));
 });
 
 test('the files of a split tell what an agent joined', () => {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import postcss from 'postcss';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { grownPageOf, laterSectionOf } from './fixtures/later-section.mjs';
 import { splitPixelsOf } from './fixtures/split-pixels.mjs';
@@ -81,3 +82,63 @@ test(
     assert.deepEqual(pixels, Object.fromEntries(pages.map(({ id }) => [id, [0, 0]])));
   },
 );
+
+/** The page with a section after `name` that shows the same thing under a class of its own, which has its own css. */
+const twinPageOf = (page, name, from, to) => {
+  const { html } = grownPageOf(page, name);
+  const at = html.indexOf(`data-section="${name}-neu"`);
+  const renamed = (text) => text.replaceAll(new RegExp(`(?<![\\w-])${from}(?![\\w-])`, 'gu'), to);
+  const sheet = postcss.parse(page.css);
+  sheet.walkRules((rule) => {
+    const selector = renamed(rule.selector);
+    if (selector !== rule.selector) rule.after(rule.clone({ selector }));
+  });
+  const own = `${html.slice(0, at)}${html.slice(at).replace(/class="[^"]*"/gu, renamed)}`;
+
+  return {
+    ...page,
+    html: own,
+    css: `${sheet}\n.${to} { padding: 9px; color: rgb(30 30 200); }\n@media (min-width: 900px) { .${to} { padding: 17px; } }\n`,
+  };
+};
+const TWINS = { lagerleitstand: ['kennzahlen', 'kennzahl', 'messwert'], tischlerei: ['fragen', 'frage', 'auskunft'] };
+const WRONG = ['components/anzeige', 'components/platz-kachel'];
+
+test('two components an agent calls one are one and the page keeps its look', { timeout: 300_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-split-same-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const base = join(checkedInCase, '.ethlete/design/tomflix');
+  const pages = [];
+  for (const id of [...Object.keys(TWINS), 'sportverein']) {
+    const product = join(dir, id);
+    await cp(join(PAGES, id), product, { recursive: true });
+    await cp(join(base, 'start'), join(product, 'start'), { recursive: true });
+    await cp(join(base, 'assets/fonts'), join(product, 'assets/fonts'), { recursive: true });
+    const html = join(product, 'pages/start/layouts-round-1/seite.html');
+    const read = (type) => readFile(html.replace(/html$/u, type), 'utf8');
+    const source = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
+    const twin = TWINS[id];
+    const page = twin ? twinPageOf(source, ...twin) : source;
+    await writeFile(html, page.html);
+    await writeFile(html.replace(/html$/u, 'css'), page.css);
+    const options = { kindOf: partKindsOf(product) };
+    const today = splitComponentFilesOf(page, options);
+    const pair = twin ? twin.slice(1).map((one) => `components/${one}`) : WRONG;
+    for (const key of pair) assert.ok(`${key}/${key.split('/')[1]}.html` in today.files, `${id}: ${key}`);
+    const made = splitComponentFilesOf(page, { ...options, same: [pair] });
+    if (twin) {
+      const usesOf = ({ components }, name) => components.find((one) => one.id === name)?.uses;
+      assert.deepEqual(made.unjoined, [], id);
+      assert.equal(usesOf(made, twin[1]), usesOf(today, twin[1]) + usesOf(today, twin[2]), id);
+      assert.equal(usesOf(made, twin[2]), undefined, id);
+    } else {
+      assert.equal(made.unjoined.length, 1, id);
+      assert.deepEqual(made.files, today.files, id);
+    }
+    pages.push({ id, html, product, files: made.files });
+  }
+  const pixels = {};
+  for await (const { id, error, devices } of splitPixelsOf(pages, { change: (_, page) => page.files }))
+    pixels[id] = error ?? [devices.desktop, devices.phone].map((one) => one.size ?? one.pixels);
+  assert.deepEqual(pixels, Object.fromEntries(pages.map(({ id }) => [id, [0, 0]])));
+});

@@ -1108,9 +1108,32 @@ const joinedRulesOf = (sheets) => {
 
   return all;
 };
-/** One stylesheet out of those of several places, each one's rules in its own order. */
-export const joinedCssOf = (sheets) => {
-  const all = joinedRulesOf(sheets.map(rulesOf));
+/** The rules of several sheets, each once and after all that stand before it in any sheet; null where the sheets disagree. */
+const orderedRulesOf = (sheets) => {
+  const rules = new Map();
+  const before = new Map();
+  for (const sheet of sheets) {
+    if (new Set(sheet.map(({ key }) => key)).size < sheet.length) return null;
+    sheet.forEach((rule, index) => {
+      if (!rules.has(rule.key)) rules.set(rule.key, rule);
+      const own = before.get(rule.key) ?? before.set(rule.key, new Set()).get(rule.key);
+      if (index) own.add(sheet[index - 1].key);
+    });
+  }
+  const all = [];
+  while (rules.size) {
+    const next = [...rules.keys()].find((key) => [...before.get(key)].every((one) => !rules.has(one)));
+    if (next === undefined) return null;
+    all.push(rules.get(next));
+    rules.delete(next);
+  }
+
+  return all;
+};
+/** One stylesheet out of those of several places, each one's rules in its own order; with `isOnce` no rule stands twice where that is possible. */
+export const joinedCssOf = (sheets, { isOnce = false } = {}) => {
+  const read = sheets.map(rulesOf);
+  const all = (isOnce && orderedRulesOf(read)) || joinedRulesOf(read);
   const lines = [];
   for (let index = 0; index < all.length; index++) {
     const { chain, selector, body } = all[index];
@@ -1720,7 +1743,7 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], plan
     if (reason) others.push(...places.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: ${reason}`]));
   }
   for (const places of joins) {
-    const look = joinedCssOf(places.map(cssOf));
+    const look = joinedCssOf(places.map(cssOf), { isOnce: true });
     if (places.some((node) => !hasLookOf(look, cssOf(node), node)))
       return { unplaced, broken: 'a rule of one would change the other' };
   }
@@ -1748,7 +1771,7 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], plan
       ...component,
       inputs: slots.map(({ name }) => name),
       slots: slots.map(({ name, type }) => ({ name, type })),
-      css: joinedCssOf(places.map(cssOf)),
+      css: joinedCssOf(places.map(cssOf), { isOnce: joins.includes(places) }),
     })),
     reused: reused.map(({ id, places }) => ({ id, uses: places.length })),
     widened: widened.map(({ id, key, name, tag, html: markup, css: look, source: code, slots, classes, places }) => ({
