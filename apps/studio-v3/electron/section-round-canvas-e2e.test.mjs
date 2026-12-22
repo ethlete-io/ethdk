@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { PNG } from 'pngjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
@@ -269,6 +270,86 @@ for (const [name, files, sections] of CHECKED) {
         assert.match(await chipOf('b'), /^B\b(?!.*Empfehlung)/u);
         assert.match(await chipOf('c'), /^C\b(?!.*Empfehlung)/u);
       }
+    },
+  );
+}
+
+/** Studio's own marks on a frame: the round corners and the ring around the chosen section. */
+const STUDIO_CHROME_OFF =
+  '[data-frame-box] { border-radius: 0 !important; } .outline-et-tone-brand-fill { outline: none !important; }';
+const SPOT = { x: 40, y: 80 };
+
+/** The pixels of the section `id` in `frameId` at scale 1, the page scrolled to its top and the section's top left on the same whole screen pixel for every frame. */
+const sectionPixels = async ({ page, canvas }, { frameId, id }) => {
+  const section = canvas().locator(`[data-frame-box="${frameId}"] [studio-element-${id}]`);
+  const at = await page.evaluate(() => {
+    const canvasView = window.ng.getComponent(document.querySelector('et-canvas'));
+    canvasView.scale.set(1);
+    canvasView.scrollStore.set({});
+    canvasView.tx.set(0);
+    canvasView.ty.set(0);
+    const { x, y } = canvasView.viewport().nativeElement.getBoundingClientRect();
+
+    return { x, y };
+  });
+  const target = { x: at.x + SPOT.x, y: at.y + SPOT.y };
+  const placed = await waitFor(async () => {
+    const box = await section.boundingBox();
+    await page.evaluate(
+      ({ x, y }) => {
+        const canvasView = window.ng.getComponent(document.querySelector('et-canvas'));
+        canvasView.tx.update((tx) => tx + x);
+        canvasView.ty.update((ty) => ty + y);
+      },
+      { x: target.x - box.x, y: target.y - box.y },
+    );
+    await page.waitForTimeout(200);
+    const moved = await section.boundingBox();
+
+    return moved.x === target.x && moved.y === target.y ? moved : null;
+  }, `${frameId} stands on a whole pixel at scale 1`);
+  const png = await page.screenshot({ clip: placed });
+
+  return { png, image: PNG.sync.read(png) };
+};
+
+const differentPixels = (one, other) => {
+  assert.deepEqual([one.width, one.height], [other.width, other.height]);
+  let count = 0;
+  for (let at = 0; at < one.data.length; at += 4) {
+    if (one.data.readUInt32BE(at) !== other.data.readUInt32BE(at)) count += 1;
+  }
+
+  return count;
+};
+
+for (const [name, files, sections] of CHECKED) {
+  test(
+    `an unchanged copy of a section looks the same as the section on the page (${name})`,
+    { timeout: 300_000 },
+    async (t) => {
+      const app = await openProduct(t, files);
+      await app.page.setViewportSize({ width: 2400, height: 1200 });
+      const counts = {};
+      for (const [id, devices] of Object.entries(sections)) {
+        const copy = copyOf(files, id);
+        await writeRound(app.product, `${id}-round-1`, {
+          a: { ...copy, recommended: true },
+          b: { files: { ...copy.files, html: `<h3>Andere Fassung</h3>${copy.files.html}` } },
+        });
+        await app.pick(id[0].toUpperCase() + id.slice(1));
+        await roundShown(app, { id, alternatives: ['a', 'b'], devices });
+        await app.canvas().addStyleTag({ content: STUDIO_CHROME_OFF });
+        assert.equal(await app.page.locator('[data-in-work]').count(), 0, 'a round without an error is not in work');
+        for (const device of devices) {
+          const real = await sectionPixels(app, { frameId: `page:${device}`, id });
+          await app.shot(`pixel-${name}-${id}-${device}-real`);
+          const drawn = await sectionPixels(app, { frameId: `section:${id}:r1:a:${device}`, id });
+          await app.shot(`pixel-${name}-${id}-${device}-copy`);
+          counts[`${id} ${device}`] = differentPixels(real.image, drawn.image);
+        }
+      }
+      assert.deepEqual(counts, Object.fromEntries(Object.keys(counts).map((key) => [key, 0])));
     },
   );
 }
