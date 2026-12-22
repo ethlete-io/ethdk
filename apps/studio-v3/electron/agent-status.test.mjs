@@ -200,7 +200,7 @@ test('every step counts its own seconds and tokens, thinking and tool steps alik
   clock.tokens(2900);
   t.mock.timers.tick(300);
   t.mock.timers.tick(700);
-  clock.set('Schreibt parts.json');
+  clock.set('Schreibt product.json');
   t.mock.timers.tick(1000);
   clock.set('Überlegt');
   clock.end();
@@ -215,8 +215,8 @@ test('every step counts its own seconds and tokens, thinking and tool steps alik
     'Überlegt · 1 s · ↓ 1,4k Tokens',
     'Überlegt · 1 s · ↓ 2,9k Tokens',
     'Überlegt · 2 s · ↓ 2,9k Tokens',
-    'Schreibt parts.json · 0 s',
-    'Schreibt parts.json · 1 s',
+    'Schreibt product.json · 0 s',
+    'Schreibt product.json · 1 s',
     'Überlegt · 0 s',
   ]);
 });

@@ -25,7 +25,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 
 const PAGE_HTML = `<header data-section="kopf" class="kopf">
 <p class="hidden">Text</p><span class="flex">Wort</span>
-<studio-part ref="anmelden">Anmelden</studio-part></header>
+<button et-button type="button">Anmelden</button></header>
 <section data-section="probe" class="probe"><p>Probe</p></section>`;
 
 const PAGE_CSS = `* { margin: 0; padding: 0; }
@@ -47,12 +47,6 @@ before(async () => {
   await writeFile(join(start, 'page.html'), PAGE_HTML);
   await writeFile(join(start, 'page.css'), PAGE_CSS);
   await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
-  await writeFile(
-    join(product, 'parts.json'),
-    JSON.stringify({
-      parts: { anmelden: { name: 'Anmelden', kind: 'button', appearance: { variant: 'filled', size: 'md' } } },
-    }),
-  );
   const adopted = join(product, 'start/adopted.json');
   await writeFile(adopted, JSON.stringify({ ...JSON.parse(await readFile(adopted, 'utf8')), startseite: 2 }));
   const port = await appPort('STUDIO_V3_PORT');
@@ -137,7 +131,7 @@ test('a utility only the Studio shell uses never reaches the page', async () => 
 
 test("a page's universal reset styles the page's own elements, never the SDK parts inside it", async () => {
   const found = await sites['desktop']().evaluate((host) => {
-    const button = host.querySelector('[data-free-body] button[et-button][data-part-id="anmelden"]');
+    const button = host.querySelector('[data-free-body] button[et-button]');
     const own = getComputedStyle(host.querySelector('[data-free-body] .probe > p'));
     const style = getComputedStyle(button);
 
