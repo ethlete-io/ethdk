@@ -53,7 +53,7 @@ const say = async (page, text) => {
 };
 
 test(
-  'the first start-page draft shows 3 free pages side by side; a click selects a frame, the comment tool hits a section inside the page frame, and an operated frame forwards its events to the Canvas',
+  'the first start-page draft shows 3 free pages below each other; a click selects a frame, the comment tool hits a section inside the page frame, and an operated frame forwards its events to the Canvas',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-layouts-'));
@@ -111,8 +111,11 @@ test(
     }, 'three free variant pages');
     const boxes = await Promise.all(ids.map((id) => root.locator(`[data-frame-box="r1:${id}:desktop"]`).boundingBox()));
     for (let index = 1; index < boxes.length; index++) {
-      assert.ok(Math.abs(boxes[index].y - boxes[0].y) <= 1, 'the variants share one row');
-      assert.ok(boxes[index].x >= boxes[index - 1].x + boxes[index - 1].width, 'the variants sit side by side');
+      assert.ok(Math.abs(boxes[index].x - boxes[0].x) <= 1, 'the variants share one left edge');
+      assert.ok(
+        boxes[index].y >= boxes[index - 1].y + boxes[index - 1].height,
+        'each variant stands below the one before',
+      );
     }
     const sectionsOf = (id) =>
       root
@@ -120,6 +123,8 @@ test(
         .evaluate((body) => [...body.querySelectorAll('[data-section]')].map((element) => element.dataset.section));
     assert.deepEqual(await sectionsOf('kopfleiste'), ['kopf', 'buehne', 'regal', 'fuss']);
 
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(1_000);
     const canvasBox = await page.locator('iframe[title="Canvas"]').boundingBox();
     const onPage = async (frameId, section) => {
       const rect = await root

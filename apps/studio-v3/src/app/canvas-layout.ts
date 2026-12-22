@@ -303,6 +303,9 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
 export { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W };
 const PAGE_PHONE_GAP = 160;
 
+/** The key in the measured heights of section `sectionId` as it stands on the page frame `frameId`. */
+export const sectionHeightKeyOf = (frameId: string, sectionId: string) => `${frameId}/${encodeURIComponent(sectionId)}`;
+
 type PairInput = {
   option: CanvasOption;
   idBase: string;
@@ -340,11 +343,14 @@ const pairOf = ({
 }: PairInput): CanvasFrame[] => {
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const screenH = { desktop: PAGE_SCREEN_H, phone: PAGE_PHONE_H };
+  const crop = option.page?.crop;
+  const expectedOf = (suffix: 'desktop' | 'phone') => {
+    if (shows === 'page') return option.inWork ? screenH[suffix] : FRAME_MIN_H;
+
+    return (crop && heights[sectionHeightKeyOf(`page:${suffix}`, crop)]) || FRAME_MIN_H;
+  };
   const contentOf = (suffix: 'desktop' | 'phone') =>
-    Math.max(
-      minH,
-      Math.ceil(heights[`${idBase}:${suffix}`] ?? (option.inWork && shows === 'page' ? screenH[suffix] : FRAME_MIN_H)),
-    );
+    Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? expectedOf(suffix)));
   const only = option.page?.crop && option.page.sections.find(({ id }) => id === option.page?.crop)?.only;
   const shown = [
     { suffix: 'desktop' as const, label: 'Desktop', w: PAGE_DESKTOP_W },

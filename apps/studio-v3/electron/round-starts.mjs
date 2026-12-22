@@ -270,6 +270,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         pageId: round.pageId,
         target: round.target ?? null,
         after: !!round.after,
+        component: !!round.component,
         planning: false,
         ids,
       };

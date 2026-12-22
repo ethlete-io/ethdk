@@ -102,7 +102,7 @@ test('a pick of an unknown variant writes no page', async () => {
   assert.equal(existsSync(join(folder, 'pages', 'start', 'page.json')), false);
 });
 
-test('the variants of a round sit side by side, each as a desktop and a phone frame', () => {
+test('the variants of a round stand below each other, each as a desktop and a phone frame', () => {
   const { round } = layoutRoundOf(freeRoundFixture('tomflix-free-round'), 1);
   const layout = pageVariantsLayoutOf({
     rounds: [

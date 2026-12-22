@@ -29,7 +29,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { filter, fromEvent, merge, tap } from 'rxjs';
-import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/canvas-layout';
+import { FRAME_MIN_H, observeBorderBoxes, sectionHeightKeyOf, sectionTopInFrameOf } from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
@@ -39,6 +39,7 @@ import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { FrameSectionsRead } from './free-page-frame';
 import { publishRoundRender } from './round-render';
+import { cropOf } from './section-crop';
 import { sectionReachIn } from './section-reach-dom';
 
 const EMPTY: CanvasContent = {
@@ -454,12 +455,13 @@ export class CanvasFramesComponent {
   private measureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {
     return {
       heights: includeHeights
-        ? Object.fromEntries(
-            this.shownSites().map(({ element }) => [
+        ? Object.fromEntries([
+            ...this.shownSites().map(({ element }) => [
               element.dataset['frameId'] ?? '',
               Math.max(element.offsetHeight, element.scrollHeight),
             ]),
-          )
+            ...this.sectionHeights(),
+          ])
         : null,
       partSizes: this.partSizes(),
       sectionTops: this.sectionTops(),
@@ -474,6 +476,17 @@ export class CanvasFramesComponent {
         this.pageSites().flatMap(({ site, element }) => freeSectionsEntryOf(element.dataset['frameId'] ?? '', site)),
       ),
     };
+  }
+
+  private sectionHeights() {
+    return this.pageSites().flatMap(({ site, element }) =>
+      site.sectionDom
+        .sectionEntriesOf()
+        .map(([id, section]) => [
+          sectionHeightKeyOf(element.dataset['frameId'] ?? '', id),
+          cropOf(element, section)?.height ?? 0,
+        ]),
+    );
   }
 
   private sectionReach() {
