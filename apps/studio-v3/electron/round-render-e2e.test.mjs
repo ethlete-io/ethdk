@@ -223,9 +223,7 @@ test(
       const result = await window.studioRoundRender.render({ state, round: 1, variantId: 'kinosaal' });
       const pageOf = (device) => {
         const site = document.querySelector(`[data-frame-box$=":${device}"] et-design-component-site`);
-        const body = site?.querySelector(
-          '[data-free-page] [data-free-body], [data-design-host][data-free-root] > [data-free-body]',
-        );
+        const body = site?.querySelector('[data-design-host][data-free-root] > [data-free-body]');
         return {
           frameHeight: site?.offsetHeight ?? 0,
           contentHeight: site?.querySelector('[data-free-root]')?.scrollHeight ?? 0,
@@ -290,9 +288,7 @@ test(
           for (const { selector, device } of findings) {
             const body = document
               .querySelector(`[data-frame-box$=":${device}"]`)
-              ?.querySelector(
-                '[data-free-page] [data-free-body], [data-design-host][data-free-root] > [data-free-body]',
-              );
+              ?.querySelector('[data-design-host][data-free-root] > [data-free-body]');
             for (const element of body?.querySelectorAll(selector) ?? []) {
               element.style.outline = '3px solid #ff2d55';
               element.style.outlineOffset = '-2px';

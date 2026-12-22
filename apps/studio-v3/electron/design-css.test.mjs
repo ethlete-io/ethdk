@@ -264,13 +264,7 @@ test('designCssOf rewrites a viewport unit written with a css escape', () => {
 
 test('a media rem resolves against the browser default font size it is given', () => {
   const prelude = (query, mediaFontPx) =>
-    freePageCssOf(`@media ${query} { .a { color: red } }`, {
-      scope: null,
-      suffix: 'design',
-      viewport: DEVICES.desktop,
-      devices: DEVICES,
-      mediaFontPx,
-    }).split(' {')[0];
+    freePageCssOf(`@media ${query} { .a { color: red } }`, { devices: DEVICES, mediaFontPx }).split(' {')[0];
 
   assert.equal(prelude('(max-width: 20rem)', 20), '@container studio-free-page (max-width: 400px)');
   assert.equal(prelude('(min-height: 50rem)', 20), '@media not all');

@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  freeAssetPathOf,
-  freeAssetPathsOf,
-  freePageAtViewportOf,
-  freePageWithAssetUrlsOf,
-} from '../src/app/free-page.ts';
+import { freeAssetPathOf, freeAssetPathsOf, cssWithAssetUrlsOf } from '../src/app/free-page.ts';
 import { boardOf } from '../src/app/explorer-tree.ts';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
@@ -101,35 +96,18 @@ test('asset refs resolve to product paths under assets/, anything else stays out
   }
 });
 
-test('the render swaps every known asset for its data URL and leaves the stored files and unknown refs alone', () => {
+test('the render swaps every known css asset for its data URL, and the paths of html and css are all found', () => {
   const files = {
     html: `<img src="assets/a.png" alt=""><img src='./assets/fehlt.png'><picture><source srcset="assets/a.png 1x, assets/b.webp 2x"></picture><video poster="assets/b.webp"></video><div style="background: url(assets/a.png)"></div>`,
     css: `.x { background: url("/assets/b.webp"); } .y { background: url(assets/fehlt.png); }`,
   };
-  const before = structuredClone(files);
   const urls = { 'assets/a.png': 'data:image/png;base64,QQ==', 'assets/b.webp': 'data:image/webp;base64,Qg==' };
 
   assert.deepEqual(freeAssetPathsOf(files), ['assets/a.png', 'assets/fehlt.png', 'assets/b.webp']);
-  assert.deepEqual(freePageWithAssetUrlsOf(files, urls), {
-    html: `<img src="data:image/png;base64,QQ==" alt=""><img src='./assets/fehlt.png'><picture><source srcset="data:image/png;base64,QQ== 1x, data:image/webp;base64,Qg== 2x"></picture><video poster="data:image/webp;base64,Qg=="></video><div style="background: url(data:image/png;base64,QQ==)"></div>`,
-    css: `.x { background: url("data:image/webp;base64,Qg=="); } .y { background: url(assets/fehlt.png); }`,
-  });
-  assert.deepEqual(files, before);
-});
-
-test('freePageAtViewportOf turns viewport heights in css and style attributes into px of the nominal screen', () => {
-  const page = {
-    html: '<section data-section="held" style="min-height: 50svh">100vh im Text</section>',
-    css: '.held { min-height: 100vh; margin-top: -10dvh; width: 50vmin; } .x-2 { height: .5lvh; width: 100vw; }',
-  };
-  const out = freePageAtViewportOf(page, { width: 390, height: 844 });
-
-  assert.equal(out.html, '<section data-section="held" style="min-height: 422px">100vh im Text</section>');
   assert.equal(
-    out.css,
-    '.held { min-height: 844px; margin-top: -84.4px; width: 195px; } .x-2 { height: 4.22px; width: 100vw; }',
+    cssWithAssetUrlsOf(files.css, urls),
+    `.x { background: url("data:image/webp;base64,Qg=="); } .y { background: url(assets/fehlt.png); }`,
   );
-  assert.equal(page.css.includes('100vh'), true);
 });
 
 /** A product with a picked free page; `before`: as a pick left it before picks were split. */
