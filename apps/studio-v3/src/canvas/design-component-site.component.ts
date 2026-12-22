@@ -67,6 +67,7 @@ import {
   renderedSectionAt,
   sdkNameAtIn,
 } from './free-section-dom';
+import { provideFrameOverlays } from './frame-overlays';
 import { FrameViewportDirective } from './frame-viewport';
 import { PartCut, partAloneIn } from './part-alone';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
@@ -563,6 +564,7 @@ export class DesignComponentSiteComponent {
     this.error.set(null);
     const elementInjector = Injector.create({
       providers: [
+        provideFrameOverlays(this.elementRef.nativeElement),
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_PARTS, useValue: this.parts },
         { provide: STUDIO_DATA, useValue: this.data },
