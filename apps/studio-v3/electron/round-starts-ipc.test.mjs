@@ -447,3 +447,44 @@ test(
     }
   },
 );
+
+test(
+  'a further page is shown from the message that asks for it, also behind a running turn, and goes when its turn draws nothing',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      keepPage: true,
+      plan: {
+        1: [{ gate: 'talk' }, { reply: 'Gern.' }],
+        2: [{ gate: 'page' }, { reply: 'Heute nicht.' }],
+      },
+      prepare: () => null,
+    });
+    const listed = () => lastStart(studio.events)?.pages?.find(({ id }) => id === 'oeffnungszeiten') ?? null;
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('chat:send', { ...studio.request, text: 'Kurze Frage.', step: 'startseite' });
+      await until(async () => (await studio.turns()).length === 1, 'the running turn');
+      await studio.call('chat:send', { ...studio.request, text: 'Bau die Seite Öffnungszeiten.', step: 'startseite' });
+      await until(listed, 'the page at once');
+      const start = lastStart(studio.events);
+      assert.equal(listed().name, 'Öffnungszeiten');
+      assert.equal(start.pageId, 'oeffnungszeiten');
+      assert.deepEqual(
+        shownOf(layoutRoundOf(start, 1)),
+        [1, 2, 3].map((at) => [`plant-${at}`, `Variante ${at}`, 'Wird geplant']),
+      );
+
+      await studio.open('talk');
+      await until(async () => (await studio.turns()).length === 2, 'the turn of the page');
+      await delay(600);
+      assert.ok(listed(), 'the end of the turn before leaves the page');
+
+      await studio.open('page');
+      await until(() => !listed(), 'the page goes with its empty turn');
+      assert.equal(lastStart(studio.events).pageId, 'start');
+    } finally {
+      await studio.close();
+    }
+  },
+);

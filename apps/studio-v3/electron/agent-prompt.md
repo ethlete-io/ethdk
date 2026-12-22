@@ -547,7 +547,8 @@ marked `studio-element-*` or `studio-component-*` stays empty in it. So bring ev
 Reply in one sentence what the variants change. `pages/start/previous/` is Studio's copy of the replaced page: never read or write it.
 
 Asked for a further page, draw it as a round of two or three whole variants, under every rule for a start page round above,
-in `pages/<page id>/layouts-round-1/` (a further round: the next number):
+in `pages/<page id>/layouts-round-1/` (a further round: the next number). Write the `.json` of every variant first: the
+person sees their names while you draw.
 
 - `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
 - `<id>.html`: only the content; Studio draws the start page's header, navigation, footer and phone bar around it. Use no

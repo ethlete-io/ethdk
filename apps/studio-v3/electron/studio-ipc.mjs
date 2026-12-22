@@ -32,7 +32,7 @@ import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
-import { openedFoundationOf, roundStartsOf } from './round-starts.mjs';
+import { askedPageOf, openedFoundationOf, roundStartsOf } from './round-starts.mjs';
 import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
@@ -89,6 +89,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     emit,
     productFolderOf,
     fanOutOf: () => fanOut,
+    startedPagesOf: (productId) => starts.pagesOf(productId),
     startedOf: (productId, state) => {
       const marked = starts.marked(productId, state, chat.liveSession);
       names.seen(productFolderOf(productId), marked);
@@ -111,7 +112,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     },
     recorder,
     onAgentEvent: (session, event) => starts.event(session, event),
-    onTurnEnd: (session) => starts.turnEnded(session),
+    onTurnEnd: (session, ended) => starts.turnEnded(session, ended),
     onWorkEnded: (session) => {
       const productId = session.productId ?? session.written;
       if (productId && isCurrent(session.generation) && !isWorkedOn(productId)) watch.workEnded(productId);
@@ -318,7 +319,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         await emitStart(key, productId);
         const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
         const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
-        if (foundation) starts.open(key, productId, { kind: foundation });
+        const drawn = foundation ? Symbol(foundation) : null;
+        if (foundation) starts.open(key, productId, { kind: foundation, turn: drawn });
         opened(key, productId, firstRound);
         const finishedPage = step === 'startseite' && !section && !partId && !component;
         await send(key, productId, text, {
@@ -327,6 +329,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
           settles: true,
           quiet: replyRepeatsEvent,
           step: again ? step : null,
+          round: drawn,
           ...firstRound,
           at,
         });
@@ -385,7 +388,23 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const firstRound = folder && !chat.drawsRound(key) ? await fanOut.firstRoundOf(folder, step, shownId) : {};
       opened(key, productId, firstRound);
       if (!productId || !commentIds.length) {
-        return send(key, productId, text, { step, context, contextSection, waits: true, ...firstRound, at });
+        const page = productId && !firstRound.fanOut ? askedPageOf(text) : null;
+        const round = page ? Symbol(page.id) : null;
+        if (page) starts.open(key, productId, { kind: 'layout', pageId: page.id, pageName: page.name, turn: round });
+        try {
+          return await send(key, productId, text, {
+            step,
+            context,
+            contextSection,
+            waits: true,
+            round,
+            ...firstRound,
+            at,
+          });
+        } catch (error) {
+          if (round) starts.close(key, productId, round);
+          throw error;
+        }
       }
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);

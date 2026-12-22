@@ -187,9 +187,13 @@ const textOf = (value) => (typeof value === 'string' && value.trim() ? value.tri
 
 const byFileOrder = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+const samePage = (entry, round) =>
+  entry.kind !== 'layout' || (entry.pageId ?? START_PAGE_ID) === (round.pageId ?? START_PAGE_ID);
+
 const sameRound = (entry, round) =>
   entry.kind === round.kind &&
   entry.number === round.number &&
+  samePage(entry, round) &&
   (entry.target ?? null) === (round.target ?? null) &&
   roundKindOf(entry) === roundKindOf(round);
 
@@ -217,12 +221,21 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
 
   const stepsOf = (session) => (session.roundSteps ??= agentStepsOf({ folder: session.cwd, now }));
 
-  /** Opens round `number` of `kind` for the next turn of the chat `key` on `productId`; `held` keeps it past that turn's end until `end` closes it. */
-  const open = (key, productId, { kind, number = 1, pageId = null, pageName = null, held = false }) => {
-    const entries = entriesOf(productId).filter((entry) => !(entry.kind === kind && entry.number === number));
-    pending.set(productId, [...entries, { key, kind, number, pageId, pageName, ids: [], planning: true, held }]);
+  const keep = (productId, kept) => {
+    if (kept.length) pending.set(productId, kept);
+    else pending.delete(productId);
+  };
+
+  /** Opens round `number` of `kind` for the next turn of the chat `key` on `productId`; `held` keeps it past that turn's end until `end` closes it. `turn` names the turn that draws it, so the end of a turn before it leaves the round open. */
+  const open = (key, productId, { kind, number = 1, pageId = null, pageName = null, held = false, turn = null }) => {
+    const entries = entriesOf(productId).filter(
+      (entry) => !(entry.kind === kind && entry.number === number && samePage(entry, { pageId })),
+    );
+    pending.set(productId, [...entries, { key, kind, number, pageId, pageName, ids: [], planning: true, held, turn }]);
     void refresh(key, productId);
   };
+
+  const isOfRunningTurn = (entry, session) => !entry.turn || entry.turn === session?.unanswered?.[0]?.round;
 
   /** Feeds one event of a chat agent's turn: its state goes into every placeholder of its turn, and a write into a round file shows that round. */
   const event = (session, event) => {
@@ -239,7 +252,9 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       const entries = entriesOf(written.productId);
       const entry =
         entries.find((candidate) => sameRound(candidate, round)) ??
-        entries.find(({ kind, planning }) => kind === round.kind && planning) ??
+        entries.find(
+          (candidate) => candidate.kind === round.kind && candidate.planning && isOfRunningTurn(candidate, session),
+        ) ??
         null;
       const ids = [...(entry?.ids ?? []), round.variantId].filter(
         (id, index, all) => id !== null && all.indexOf(id) === index,
@@ -268,17 +283,28 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     }
   };
 
-  /** Ends the turn of a chat session: its rounds have landed by now or will not, except a held one whose brief the fan-out still takes. */
-  const turnEnded = (session) => {
+  /** Ends the turn of a chat session: its rounds have landed by now or will not, except a held one whose brief the fan-out still takes and one that a turn not in `ended` draws. */
+  const turnEnded = (session, ended = []) => {
     session.roundSteps?.stop();
     session.roundSteps = null;
     for (const [productId, entries] of pending) {
-      const kept = entries.filter(({ key, held }) => key !== session.key || (held && !!session.layoutBrief));
+      const kept = entries.filter(
+        ({ key, held, turn }) =>
+          key !== session.key || (held && !!session.layoutBrief) || (turn && !ended.includes(turn)),
+      );
       if (kept.length === entries.length) continue;
-      if (kept.length) pending.set(productId, kept);
-      else pending.delete(productId);
+      keep(productId, kept);
       void refresh(session.key, productId);
     }
+  };
+
+  /** Closes the round of `turn`, which will not run. */
+  const close = (key, productId, turn) => {
+    const entries = entriesOf(productId);
+    const kept = entries.filter((entry) => entry.turn !== turn);
+    if (kept.length === entries.length) return;
+    keep(productId, kept);
+    void refresh(key, productId);
   };
 
   /** Closes the held round `kind` of `productId`, e.g. once the layout fan-out shows its own placeholders. */
@@ -286,8 +312,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     const entries = entriesOf(productId);
     const kept = entries.filter((entry) => entry.kind !== kind);
     if (kept.length === entries.length) return;
-    if (kept.length) pending.set(productId, kept);
-    else pending.delete(productId);
+    keep(productId, kept);
   };
 
   /** The placeholders of a round with one file set per variant: each started variant that is not among `landed`, then as many unnamed ones as the round still lacks. */
@@ -317,7 +342,8 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   const marked = (productId, state, sessionOf = () => null) => {
     let shown = state;
     for (const entry of entriesOf(productId)) {
-      const steps = sessionOf(entry.key)?.roundSteps ?? null;
+      const session = sessionOf(entry.key);
+      const steps = isOfRunningTurn(entry, session) ? (session?.roundSteps ?? null) : null;
       const drawing = stateTextOf(entry, steps);
       if (entry.kind === 'layout') {
         if (state.page || (state.pageId ?? START_PAGE_ID) !== (entry.pageId ?? START_PAGE_ID)) continue;
@@ -425,5 +451,5 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     pending.clear();
   };
 
-  return { open, event, turnEnded, end, marked, pagesOf, clear };
+  return { open, close, event, turnEnded, end, marked, pagesOf, clear };
 }

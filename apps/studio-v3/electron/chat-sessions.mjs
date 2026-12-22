@@ -40,6 +40,8 @@ import { agentOf } from './agent-process.mjs';
 
 const PLANNING_STATUS = 'Plant die Startseite';
 
+const roundsOf = ({ unanswered, waiting }) => [...unanswered, ...waiting].map(({ round }) => round).filter(Boolean);
+
 export const chatSessionsOf = ({
   run,
   emit,
@@ -275,7 +277,7 @@ export const chatSessionsOf = ({
             return;
           }
           session.clock.end();
-          onTurnEnd(session);
+          onTurnEnd(session, roundsOf(session));
           recordInBackground(session, (items) => items);
           if (sessions.get(key) === session) sessions.delete(key);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
@@ -325,7 +327,7 @@ export const chatSessionsOf = ({
             session.busyHeld = true;
           }
           session.heldText = null;
-          onTurnEnd(session);
+          onTurnEnd(session, answered?.round ? [answered.round] : []);
           // A message the person sent meanwhile is their answer already.
           if (answered?.asks && !session.waiting.some(({ silent }) => !silent)) {
             recordInBackground(session, (items) => withNextPages(items, answered.asks));
@@ -412,6 +414,7 @@ export const chatSessionsOf = ({
       instruction = null,
       fanOut = null,
       asks = null,
+      round = null,
       at = run.generation,
     } = {},
   ) => {
@@ -431,20 +434,29 @@ export const chatSessionsOf = ({
       emit({ key, type: 'busy', busy: true });
       const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
       const message = instruction ? `${shown}\n\n${instruction}` : shown;
-      const turn = { message, silent, quiet, event, before, asks, fanOut: fanOut && { ...fanOut, request: shown } };
+      const turn = {
+        message,
+        silent,
+        quiet,
+        event,
+        before,
+        asks,
+        round,
+        fanOut: fanOut && { ...fanOut, request: shown },
+      };
       // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.
       if (session.openTurns.open) session.waiting.push(turn);
       else dispatch(session, turn);
     });
   };
 
-  const dispatch = (session, { message, silent, quiet, event, before, asks, fanOut }) => {
+  const dispatch = (session, { message, silent, quiet, event, before, asks, round, fanOut }) => {
     if (!session.busyHeld) {
       session.clock.begin();
       session.status = null;
     }
     session.openTurns.sent(quiet);
-    session.unanswered.push({ message, quiet, before, asks, fanOut });
+    session.unanswered.push({ message, quiet, before, asks, round, fanOut });
     deliver(session, message, { silent, quiet, event });
   };
 
@@ -485,13 +497,14 @@ export const chatSessionsOf = ({
       });
       if (!session) return;
       session.userTurns = failed.userTurns;
-      for (const { message, quiet, before, asks, fanOut } of failed.unanswered) {
+      for (const { message, quiet, before, asks, round, fanOut } of failed.unanswered) {
         session.openTurns.sent(quiet);
-        session.unanswered.push({ message, quiet, before, asks, fanOut });
+        session.unanswered.push({ message, quiet, before, asks, round, fanOut });
         deliver(session, message, { quiet, retried: true });
       }
       session.waiting.push(...failed.waiting);
     } catch (error) {
+      onTurnEnd(failed, roundsOf(failed));
       emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
       emit({ key, type: 'busy', busy: false });
     } finally {

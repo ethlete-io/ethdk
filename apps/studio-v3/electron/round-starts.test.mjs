@@ -198,6 +198,35 @@ test('a further page is listed from the message that asks for it, under its own 
   starts.clear();
 });
 
+test('a page asked for while another round is drawn outlives that turn and takes none of its files', () => {
+  const { starts } = trackerOf();
+  const [first, second] = [Symbol('first'), Symbol('second')];
+  const session = { ...sessionOf(), unanswered: [{ round: first }] };
+  const pageOf = (name, turn) => {
+    const { id } = askedPageOf(`Bau die Seite ${name}.`);
+    starts.open('chat', 'p', { kind: 'layout', pageId: id, pageName: name, turn });
+  };
+  pageOf('Kurse', first);
+  pageOf('Mitglied werden', second);
+  const idsOf = () => starts.pagesOf('p').map(({ id }) => id);
+  assert.deepEqual(idsOf(), ['kurse', 'mitglied-werden']);
+  starts.event(session, write('pages/kurse/layouts-round-1/a.html'));
+  assert.deepEqual(idsOf().sort(), ['kurse', 'mitglied-werden']);
+  const waiting = { pageId: 'mitglied-werden', page: null, layoutRounds: [] };
+  assert.equal(starts.marked('p', waiting, () => session).layoutRounds[0].variants[0].drawing, 'Wird geplant');
+  starts.turnEnded(session, [first]);
+  assert.deepEqual(idsOf(), ['mitglied-werden']);
+  session.unanswered = [{ round: second }];
+  starts.event(session, write('pages/mitglied/layouts-round-1/a.html'));
+  assert.deepEqual(idsOf(), ['mitglied']);
+  starts.turnEnded(session, [second]);
+  assert.deepEqual(idsOf(), []);
+  pageOf('Kurse', first);
+  starts.close('chat', 'p', first);
+  assert.deepEqual(idsOf(), []);
+  starts.clear();
+});
+
 test('variants written name first show those names, and the round has as many placeholders as names', () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v3-round-names-'));
   const { starts } = trackerOf();
