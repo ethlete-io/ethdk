@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { storeBase } from './sdk-base.mjs';
-import { SDK_PROMPT, SDK_RULES, sdkCheckOf, sdkFindingsOf, shownColorRoundsOf, shownLineOf } from './sdk-rules.mjs';
+import { SDK_PROMPT, sdkCheckOf, sdkFindingsOf, shownColorRoundsOf, shownLineOf } from './sdk-rules.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
 
 const GOOD = {
@@ -23,7 +23,8 @@ const GOOD = {
 const rulesOf = (input) => sdkFindingsOf(input).map((finding) => finding.rule);
 
 test('the prompt lines name all four rules', () => {
-  for (const rule of SDK_RULES) assert.ok(SDK_PROMPT.includes(rule), rule);
+  for (const rule of ['sdk-theming', 'SURFACE-LEVELS', 'SURFACE-NAMES', 'CONTRAST'])
+    assert.ok(SDK_PROMPT.includes(rule), rule);
 });
 
 test('a palette that follows the rules has no finding', () => {

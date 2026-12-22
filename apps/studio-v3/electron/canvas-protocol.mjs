@@ -9,7 +9,6 @@ const CANVAS_SCHEME = 'studio-canvas';
 const CANVAS_HOST = 'canvas';
 
 export const CANVAS_ORIGIN = `${CANVAS_SCHEME}://${CANVAS_HOST}`;
-export const CANVAS_URL = `${CANVAS_ORIGIN}/canvas.html`;
 
 const isCanvas = (url) => url.protocol === `${CANVAS_SCHEME}:` && url.host === CANVAS_HOST;
 
@@ -287,7 +286,7 @@ const componentFileOf = (url, appRoot, paths) => {
     : `${FS_PREFIX}${file.replace(/^\//u, '')}`;
 };
 
-async function canvasRequestPathOf(
+export async function canvasRequestPathOf(
   { url: requestUrl, method },
   { appRoot, roots, modules, platform = process.platform, realpath: real = realpath },
 ) {
@@ -306,8 +305,6 @@ async function canvasRequestPathOf(
 
   return servedPathOf(path, url.pathname, { roots, modules, fs });
 }
-
-export const canvasRequestAllowed = async (request, scope) => !!(await canvasRequestPathOf(request, scope));
 
 const SHELL_ORIGIN_META = 'studio-shell-origin';
 const CANVAS_PAGE = '/canvas.html';

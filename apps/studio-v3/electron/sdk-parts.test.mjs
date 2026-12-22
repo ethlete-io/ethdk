@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { SDK_PART_INPUTS_FILE, sdkPartInputsOf } from './sdk-part-inputs.mjs';
-import { APPEARANCES, APPEARANCE_VARS, appearanceOf, partRecordsOf } from './parts.mjs';
+import { APPEARANCE_VARS, appearanceOf, partRecordsOf } from './parts.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
 import { generatedOf, sdkPartDocsOf } from './sdk-part-hosts.mjs';
@@ -215,12 +215,7 @@ test('a prompt marker without a block, and a block without a marker, throw', () 
   assert.throws(() => filledPromptOf('text', { z: () => '' }), /without a marker: z/u);
 });
 
-test('part validation reads the registry: every row is a kind with its inputs and variables', () => {
-  assert.deepEqual(Object.keys(APPEARANCES), Object.keys(SDK_PARTS));
-  assert.deepEqual(APPEARANCES.button, {
-    variant: ['filled', 'outline', 'tonal', 'transparent'],
-    size: ['xs', 'sm', 'md', 'lg', 'xl'],
-  });
+test('part validation reads the registry: every row takes its variables', () => {
   assert.deepEqual(APPEARANCE_VARS.card, ['--et-card-border-radius']);
   assert.deepEqual(appearanceOf('carousel', { itemSize: 'auto' }), { itemSize: 'auto' });
 });

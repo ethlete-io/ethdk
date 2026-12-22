@@ -6,14 +6,6 @@ import { repliesOf } from './replies.mjs';
 
 export const PARTS_FILE = 'parts.json';
 
-/** The inputs a part may set per kind and their allowed values, from the SDK part registry. */
-export const APPEARANCES = Object.fromEntries(
-  Object.entries(SDK_PARTS).map(([kind, row]) => [
-    kind,
-    Object.fromEntries(Object.entries(row.inputs).map(([name, input]) => [name, input.values])),
-  ]),
-);
-
 const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:px|rem|em|%))$/u;
 const ICON_NAME = /^[A-Za-z][\w-]*$/u;
 

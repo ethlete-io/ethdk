@@ -10,14 +10,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import {
   CANVAS_ORIGIN,
-  CANVAS_URL,
   canvasClientOf,
   canvasEgressAllowed,
   canvasHmrUpgradeAllowed,
   canvasModulesOf,
   canvasPageOf,
   canvasPolicyOf,
-  canvasRequestAllowed,
+  canvasRequestPathOf,
   canvasRootsOf,
   canvasTargetOf,
   handleCanvasProtocol,
@@ -27,6 +26,8 @@ import {
 } from './canvas-protocol.mjs';
 
 const hmr = { port: 4530, token: 'canvas-token' };
+const CANVAS_URL = `${CANVAS_ORIGIN}/canvas.html`;
+const canvasRequestAllowed = async (request, scope) => !!(await canvasRequestPathOf(request, scope));
 
 test('a canvas request goes to the same path and query on the local Vite server', () => {
   assert.equal(
@@ -90,7 +91,7 @@ test('only the shell entry document gets the Studio API', () => {
 });
 
 test('the preload hands the shell the canvas URL the protocol serves', () => {
-  assert.ok(preloadSource.includes(`canvasUrl: '${CANVAS_URL}'`), 'preload exposes CANVAS_URL');
+  assert.ok(preloadSource.includes(`canvasUrl: '${CANVAS_URL}'`), 'preload exposes the canvas URL');
   assert.ok(preloadSource.includes(`'${SHELL_ENTRY_ARGUMENT}'`), 'preload reads the shell entry main passes');
 });
 

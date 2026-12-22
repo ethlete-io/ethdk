@@ -5,8 +5,6 @@ import ts from 'typescript';
 import { paletteRoundOf } from './colors.mjs';
 import { baseOf } from './sdk-base.mjs';
 
-export const SDK_RULES = ['sdk-theming', 'SURFACE-LEVELS', 'SURFACE-NAMES', 'CONTRAST'];
-
 const SURFACE_LEVEL_MIN_DELTA_E = 5;
 const TEXT_RATIO = 4.5;
 const MARK_RATIO = 3;

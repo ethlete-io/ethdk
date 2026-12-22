@@ -172,7 +172,6 @@ export function pageOf(text, { id = START_PAGE_ID, html, css } = {}) {
 export const settleKeyOf = (section, after = false) => (after ? `new:${section}` : section);
 
 export const PAGE_DIR = 'pages/start';
-export const CHANGES_FILE = 'pages/start/changes.json';
 
 /** The `settledAt` map of `changes.json` (section id to the newest round already settled by an adoption: that round and every older one is hidden); anything else is ignored. */
 export const settledAtOf = (stored) =>
