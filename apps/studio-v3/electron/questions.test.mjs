@@ -4,6 +4,7 @@ import { after, test } from 'node:test';
 import { compileFunction } from 'node:vm';
 import * as angular from '@angular/core';
 import ts from 'typescript';
+import * as commentDrafts from '../src/app/comment-drafts.ts';
 import { questionSetOf } from './questions.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/questions.json', import.meta.url), 'utf8');
@@ -15,6 +16,7 @@ const panelExports = {};
 const panelImports = {
   '@angular/core': angular,
   '@ethlete/components': {},
+  './comment-drafts': commentDrafts,
   './studio-bridge': { UNSURE_ID: 'unsure' },
 };
 compileFunction(outputText, ['require', 'exports'])((id) => panelImports[id], panelExports);
