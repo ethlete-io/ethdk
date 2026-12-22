@@ -12,6 +12,7 @@ export const PICKS = [
   { name: 'lagerleitstand', section: 'kennzahlen', piece: 'kennzahl' },
   { name: 'tischlerei', section: 'fragen', piece: 'frage' },
 ];
+const WIDE_LOOK = '.neu-marke { display: block; padding: 4px; color: rgb(200 30 30); }';
 const NEW_LOOK = `:host { display: block; }
 .stufen { display: grid; gap: 12px; padding: 16px; }
 .stufe { display: grid; gap: 4px; padding: 12px; border: 2px solid rgb(20 90 160); }
@@ -30,7 +31,8 @@ export const writeFiles = async (product, files) => {
 
 /**
  * Writes the page `name` split over `product`, with an open round after `section`: `like` is built from the pieces of the
- * page, `wide` has one more thing in the first of them, `fresh` is a structure the product does not have.
+ * page, `wide` has one more thing in the first of them, `fresh` is a structure the product does not have. `pages` are the whole page with `like` or `wide` in its place, never split,
+ * and `placedBy` is the class there that the page places it by.
  */
 export const writeSectionPick = async (
   product,
@@ -68,14 +70,17 @@ export const writeSectionPick = async (
     ...files,
     [`pages/${pageId}/changes.json`]: JSON.stringify({ asked: [section] }),
     ...alternative('like', html, css, page.source),
-    ...alternative(
-      'wide',
-      wide,
-      `${css}\n.neu-marke { display: block; padding: 4px; color: rgb(200 30 30); }`,
-      page.source,
-    ),
+    ...alternative('wide', wide, `${css}\n${WIDE_LOOK}`, page.source),
     ...alternative('fresh', NEW_HTML, NEW_LOOK),
   });
 
-  return { files, id, dir };
+  const asPage = (text, look) => ({
+    ...page,
+    html: `${grown.html.slice(0, own.from)}${markup.slice(0, markup.indexOf('>') + 1)}${text}${markup.slice(markup.lastIndexOf('</'))}${grown.html.slice(own.to)}`,
+    css: `${page.css}\n${look}`,
+  });
+
+  const [placedBy = ''] = / class="[^"]*"/u.exec(markup.slice(0, markup.indexOf('>'))) ?? [];
+
+  return { files, id, dir, placedBy, pages: { like: asPage(html, ''), wide: asPage(wide, WIDE_LOOK) } };
 };
