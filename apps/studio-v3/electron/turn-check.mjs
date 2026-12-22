@@ -85,9 +85,15 @@ export const missingVariantLineOf = (error) => {
   return `Studio zeigt die Variante „${id}“ (Runde ${round} der ${pageWordOf(pageId)}) nicht: ${reason}.`;
 };
 
-/** The German chat line for a round finding that stays open. */
-export const roundGaveUpLineOf = (finding) =>
-  `${finding.variant ? `Die Variante „${finding.variant}“` : 'Die Runde'} hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll.`;
+/** The German chat lines for round findings that stay open, one per variant. */
+export const roundGaveUpLinesOf = (findings) =>
+  [...Map.groupBy(findings, ({ variant }) => variant)].map(([variant, open]) => {
+    const reasons = [...new Set(open.map(({ reason }) => reason))].join(', ');
+    const subject = variant ? `Die Variante „${variant}“` : 'Die Runde';
+    const pickable = variant ? ' Du kannst sie trotzdem wählen.' : '';
+
+    return `${subject} hat noch einen Fehler: ${reasons}.${pickable} Schreib im Chat, was der Agent ändern soll.`;
+  });
 
 const fileOfError = (error) =>
   /^(.+?) ist ungültig: /su.exec(error)?.[1] ?? /^(assets\/.+?) fehlt$/u.exec(error)?.[1] ?? null;
@@ -135,13 +141,11 @@ export function turnCheckOf({
     message: message ? `${message}\n\nAntworte nicht darauf.` : null,
     giveUp: giveUp
       .filter(({ refusal }) => !quietRefusals.includes(refusal) || missingVariantLineOf(refusal))
-      .map(({ refusal, finding, roundFinding }) =>
-        refusal
-          ? (missingVariantLineOf(refusal) ?? gaveUpLineOf(refusal))
-          : roundFinding
-            ? roundGaveUpLineOf(roundFinding)
-            : shownLineOf(finding),
-      ),
+      .filter(({ roundFinding }) => !roundFinding)
+      .map(({ refusal, finding }) =>
+        refusal ? (missingVariantLineOf(refusal) ?? gaveUpLineOf(refusal)) : shownLineOf(finding),
+      )
+      .concat(roundGaveUpLinesOf(giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : [])))),
     released: giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding.key] : [])),
   };
 }

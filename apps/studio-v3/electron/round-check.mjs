@@ -1,5 +1,4 @@
 import { JSDOM } from 'jsdom';
-import { navTwinFindingsOf } from './markup-rules.mjs';
 import { componentRoundsOf, pageFilesOf, roundKindOf, START_PAGE_ID } from './page.mjs';
 
 const editDistanceOf = (a, b) => {
@@ -32,6 +31,7 @@ const unknownIconFindingsOf = (page, known, file) =>
     .filter((name) => !known.includes(name))
     .map((name) => ({
       rule: 'unknown-icon',
+      reason: `das Icon „${name}“ gibt es nicht`,
       key: `unknown-icon:${name}`,
       agentText:
         `<studio-icon name="${name}"> gibt es im Iconset nicht; nächste Namen: ${nearestNamesOf(name, known).join(', ')}. ` +
@@ -46,7 +46,6 @@ const sectionRoundTagOf = (round) => `${roundKindOf(round)}:${round.section}:${r
 export const roundFindingsOf = ({ state }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
   const iconChecked = [];
-  const twinChecked = [];
   const refused = [];
   const roundFindings = [];
   if (!state.page) {
@@ -69,7 +68,6 @@ export const roundFindingsOf = ({ state }) => {
       for (const variant of round.variants) {
         if (!variant.page.free) continue;
         iconChecked.push({ tag, file: `${dir}/${variant.id}.html`, variant });
-        twinChecked.push({ tag, file: `${dir}/${variant.id}.html`, variant });
         const component = variant.page.component;
         if (component?.refusals?.length) {
           refused.push({ tag, file: `${dir}/${variant.id}.html`, variant, lines: component.refusals });
@@ -116,6 +114,7 @@ export const roundFindingsOf = ({ state }) => {
   return [
     ...roundFindings.map(({ rule, tag, dir, text }) => ({
       rule,
+      reason: rule === 'round-size' ? `sie ${text}` : 'nicht genau ein Entwurf ist empfohlen',
       key: `round:${dir}:${rule}`,
       round: tag,
       variant: null,
@@ -124,25 +123,18 @@ export const roundFindingsOf = ({ state }) => {
     ...refused.flatMap(({ tag, file, variant, lines }) =>
       lines.map((line) => ({
         rule: 'design-refusal',
+        reason: 'einen Teil davon kann Studio nicht zeigen',
         key: `round:${file}:${variant.id}:${line}`,
         round: tag,
         variant: variant.name,
         text: `${file}, Variante „${variant.name}“: ${line}`,
       })),
     ),
-    ...twinChecked.flatMap(({ tag, file, variant }) =>
-      navTwinFindingsOf(variant.page.free.html).map((finding) => ({
-        rule: finding.rule,
-        key: `round:${file}:${variant.id}:${finding.key}`,
-        round: tag,
-        variant: variant.name,
-        text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
-      })),
-    ),
     ...(knownIcons
       ? iconChecked.flatMap(({ tag, file, variant, page = variant.page }) =>
           unknownIconFindingsOf(page, knownIcons, file).map((finding) => ({
             rule: finding.rule,
+            reason: finding.reason,
             key: `round:${file}:${variant.id}:${finding.key}`,
             round: tag,
             variant: variant.name,

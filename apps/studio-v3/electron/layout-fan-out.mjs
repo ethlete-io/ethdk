@@ -16,7 +16,7 @@ import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
-import { roundGaveUpLineOf } from './turn-check.mjs';
+import { roundGaveUpLinesOf } from './turn-check.mjs';
 import { roundFindingsOf } from './round-check.mjs';
 
 const MAX_WORKERS = 3;
@@ -668,7 +668,7 @@ export function layoutFanOutOf({
       const id = randomUUID();
       chat.record(round.session, (items) => withAgentText(items, id, text));
       emit({ key: round.key, type: 'text', id, text });
-      for (const line of new Set(leftovers.filter(({ variant }) => variant).map(roundGaveUpLineOf))) {
+      for (const line of roundGaveUpLinesOf(leftovers.filter(({ variant }) => variant))) {
         emit({ key: round.key, type: 'error', text: line });
       }
     } else {

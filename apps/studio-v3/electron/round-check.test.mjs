@@ -1,6 +1,5 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
@@ -106,7 +105,7 @@ test('a picked page is not checked again, its open section round is', () => {
 });
 
 test('a round finding goes back to the agent, and after the asks run out it is released with one chat line', () => {
-  const finding = { rule: 'nav-twin', key: 'round:k', round: 'layout:1', variant: 'Var a', text: 'f: t' };
+  const finding = { rule: 'unknown-icon', key: 'round:k', round: 'layout:1', variant: 'Var a', text: 'f: t' };
   const tracker = checkTrackerOf();
   const first = turnCheckOf({
     tracker,
@@ -131,39 +130,6 @@ test('a round finding goes back to the agent, and after the asks run out it is r
   assert.equal(last.message, null);
   assert.deepEqual(last.released, ['round:k']);
   assert.match(last.giveUp[0], /„Var a“/u);
-});
-
-test('a free layout variant whose phone bar drifts from its desktop nav gets a nav-twin finding naming its file', () => {
-  const html = readFileSync(new URL('./fixtures/b1989-per-breakpoint/page.html', import.meta.url), 'utf8');
-  const free = (id, markup) => ({
-    id,
-    name: `Var ${id}`,
-    why: 'w',
-    recommended: id === 'a',
-    page: { free: { html: markup, css: '' }, sections: [{ id: 'kopfzeile', name: 'Kopfzeile' }] },
-  });
-  const state = {
-    base: 'sdk',
-    pageId: 'start',
-    page: null,
-    layoutRounds: [
-      {
-        number: 1,
-        files: 2,
-        variants: [free('a', html), free('b', html.replace('<span>Themen</span>', '<span>Ideen</span>'))],
-      },
-    ],
-    sectionRounds: [],
-  };
-  const findings = roundFindingsOf({ state });
-  assert.deepEqual(
-    findings.map(({ rule, round, variant }) => [rule, round, variant]),
-    [['nav-twin', 'layout:1', 'Var b']],
-  );
-  assert.match(
-    findings[0].text,
-    /^pages\/start\/layouts-round-1\/b\.html, Variante „Var b“: .*nur Desktop „Themen“; nur Mobil „Ideen“/u,
-  );
 });
 
 test('a layout variant whose design template Studio refuses gets one design-refusal finding per line, named by its file', () => {

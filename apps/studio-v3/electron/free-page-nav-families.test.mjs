@@ -8,7 +8,6 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { freePageTreeOf } from './page.mjs';
-import { navTwinFindingsOf } from './markup-rules.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 
@@ -44,18 +43,7 @@ const TWIN_HTML = `<header data-section="kopf" class="kopf">
 <studio-part ref="navi" data-only="phone"><studio-icon name="menu"></studio-icon>Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part>
 </header>`;
 
-test('a phone-only navigation sheet trigger is the twin of the desktop nav: same links pass, a renamed link is named', () => {
-  assert.deepEqual(navTwinFindingsOf(TWIN_HTML), []);
-  const found = navTwinFindingsOf(TWIN_HTML.replace('/kader">Kader</a></li>', '/kader">Mannschaft</a></li>'));
-  assert.equal(found.length, 1);
-  assert.match(
-    found[0].agentText,
-    /„kopf“ › nav\.haupt \(nur Desktop\) und „kopf“ › studio-part ref="navi" \(nur Mobil\)/u,
-  );
-  assert.match(found[0].agentText, /nur Desktop „Kader“; nur Mobil „Mannschaft“/u);
-});
-
-test('the render keeps the studio-part the twin check reads as phone-only, with the same device', () => {
+test('the render keeps a phone-only studio-part as phone-only', () => {
   const nodes = freePageTreeOf(TWIN_HTML);
   const header = nodes.find((node) => node.kind === 'raw' && node.tag === 'header');
 
