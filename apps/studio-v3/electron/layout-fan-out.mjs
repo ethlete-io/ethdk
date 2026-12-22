@@ -16,6 +16,8 @@ import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
+import { roundGaveUpLineOf } from './turn-check.mjs';
+import { roundFindingsOf, studioEtVars } from './round-check.mjs';
 
 const MAX_WORKERS = 3;
 const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
@@ -552,6 +554,22 @@ export function layoutFanOutOf({
 
   const refresh = (round) => watch.refresh(round.key, round.session.productId);
 
+  /** Releases the findings the workers left in the round: each had its repair, so they no longer keep the person from it. Returns them. */
+  const releaseLeftoversOf = async (round) => {
+    const tag = activeRoundOf(round.folder).tag;
+    const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
+    if (!live(round)) return [];
+    const leftovers = roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(
+      (finding) => finding.round === tag,
+    );
+    watch.releaseRoundFindings(
+      round.session.productId,
+      leftovers.map(({ key }) => key),
+    );
+
+    return leftovers;
+  };
+
   const closeRound = async (round) => {
     const survivors = [];
     for (const worker of round.workers.filter(({ state }) => state === 'settled')) {
@@ -572,6 +590,8 @@ export function layoutFanOutOf({
       );
     }
     if (!live(round)) return;
+    const leftovers = await releaseLeftoversOf(round);
+    if (!live(round)) return;
     round.closed = true;
     await Promise.all(
       WORKER_RECORDS.map(({ kind }) => rm(join(round.folder, round.dir, kind), { recursive: true, force: true })),
@@ -588,6 +608,9 @@ export function layoutFanOutOf({
       const id = randomUUID();
       chat.record(round.session, (items) => withAgentText(items, id, text));
       emit({ key: round.key, type: 'text', id, text });
+      for (const line of new Set(leftovers.filter(({ variant }) => variant).map(roundGaveUpLineOf))) {
+        emit({ key: round.key, type: 'error', text: line });
+      }
     } else {
       emit({
         key: round.key,

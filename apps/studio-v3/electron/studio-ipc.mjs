@@ -93,6 +93,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
 
       return marked;
     },
+    isWorkedOn: (productId) => isWorkedOn(productId),
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const chat = chatSessionsOf({
@@ -109,6 +110,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     recorder,
     onAgentEvent: (session, event) => starts.event(session, event),
     onTurnEnd: (session) => starts.turnEnded(session),
+    onWorkEnded: (session) => {
+      const productId = session.productId ?? session.written;
+      if (productId && isCurrent(session.generation) && !isWorkedOn(productId)) watch.workEnded(productId);
+    },
   });
   const starts = roundStartsOf({ refresh: watch.refresh });
   const fanOut = layoutFanOutOf({
@@ -151,12 +156,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     tracked: watch.tracked,
     onRenamed: (productId, renamed) => watch.renamed?.(productId, renamed),
   });
+  const sessionsOn = (productId) =>
+    chat.sessionList().filter((session) => (session.productId ?? session.written) === productId);
+  const isWorkedOn = (productId) =>
+    sessionsOn(productId).some(({ openTurns, turnChecks }) => openTurns.open || turnChecks);
   const isTurnOpenIn = async (productId) => {
-    const sessionsOf = () =>
-      chat.sessionList().filter((session) => (session.productId ?? session.written) === productId);
-    await Promise.all(sessionsOf().map(({ binding }) => binding));
+    await Promise.all(sessionsOn(productId).map(({ binding }) => binding));
 
-    return sessionsOf().some(({ openTurns, busyHeld }) => openTurns.open || busyHeld);
+    return sessionsOn(productId).some(({ openTurns, busyHeld }) => openTurns.open || busyHeld);
   };
   const say = (key, productId, text) => {
     const session = chat.liveSession(key);

@@ -50,6 +50,7 @@ export const chatSessionsOf = ({
   recorder = null,
   onAgentEvent = () => undefined,
   onTurnEnd = () => undefined,
+  onWorkEnded = () => undefined,
 }) => {
   const sessions = new Map();
   const chosenBase = new Map();
@@ -197,6 +198,7 @@ export const chatSessionsOf = ({
       check: checkTrackerOf(),
       userTurns: 0,
       openTurns: quietTurnsOf(),
+      turnChecks: 0,
       busyHeld: busyHeldFor(key, productId),
       saveTimer: null,
       status: null,
@@ -258,6 +260,7 @@ export const chatSessionsOf = ({
           for (const resolve of session.idleWaiters.splice(0)) resolve();
           emit({ key, type: 'error', text: event.error });
           emit({ key, type: 'busy', busy: false });
+          onWorkEnded(session);
           return;
         }
         const written = session.productId
@@ -305,6 +308,7 @@ export const chatSessionsOf = ({
             session.clock.end();
             session.status = null;
           }
+          session.turnChecks++;
           session.openTurns.ended();
           recordInBackground(session, (items) => items);
           if (!session.openTurns.open && !session.busyHeld) {
@@ -324,7 +328,11 @@ export const chatSessionsOf = ({
                 if (sessions.get(key) === session)
                   emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
               })
-              .finally(resolve);
+              .finally(() => {
+                resolve();
+                session.turnChecks--;
+                onWorkEnded(session);
+              });
           });
           idle();
           return;

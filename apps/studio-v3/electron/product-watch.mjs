@@ -65,6 +65,7 @@ export const productWatchOf = ({
   fanOutOf = () => null,
   stateOf = startStateOf,
   startedOf = (_productId, state) => state,
+  isWorkedOn = () => true,
 }) => {
   const watchers = new Map();
   const watchedFolders = new Map();
@@ -123,12 +124,17 @@ export const productWatchOf = ({
     }
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
     if (latestEmits.get(shownKey) !== ticket) return;
-    const released = releasedFindings.get(productFolderOf(productId)) ?? new Set();
     const folder = productFolderOf(productId);
     const fanOut = fanOutOf();
-    const open = roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(
-      ({ key, round }) => !released.has(key) && !fanOut?.owns(folder, round),
-    );
+    let open = openRoundFindingsOf(productId, state);
+    if (open.length && !isWorkedOn(productId)) {
+      releaseRoundFindings(
+        productId,
+        open.map((finding) => finding.key),
+      );
+      open = [];
+    }
+    if (open.length) lockedProducts.add(productId);
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;
     const checked = renames.has(folder) ? { ...marked, renames: renames.get(folder) } : marked;
@@ -156,6 +162,22 @@ export const productWatchOf = ({
     const isTakenBack = !Object.keys(ids).length;
     if (isTakenBack && !before.length) return;
     renames.set(folder, [...(isTakenBack ? before.slice(0, -1) : before), ids]);
+  };
+  /** The round findings in `state` somebody still has to handle: neither released nor of a round the fan-out draws. */
+  const openRoundFindingsOf = (productId, state) => {
+    const folder = productFolderOf(productId);
+    const released = releasedFindings.get(folder);
+    const fanOut = fanOutOf();
+
+    return roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(
+      ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
+    );
+  };
+  const lockedProducts = new Set();
+  /** Opens the rounds of `productId` still shown in work, once no agent works on the product any more. */
+  const workEnded = (productId) => {
+    if (!lockedProducts.delete(productId)) return;
+    for (const key of watchers.get(productFolderOf(productId))?.shown.keys() ?? []) void refresh(key, productId);
   };
   const releaseRoundFindings = (productId, keys) => {
     const folder = productFolderOf(productId);
@@ -264,6 +286,7 @@ export const productWatchOf = ({
     latestEmits.clear();
     announcedVariants.clear();
     releasedFindings.clear();
+    lockedProducts.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
     watchedFolders.clear();
@@ -276,7 +299,9 @@ export const productWatchOf = ({
     emitStart,
     refresh,
     tracked,
+    openRoundFindingsOf,
     releaseRoundFindings,
+    workEnded,
     renamed,
     watchProduct,
     shownPage,

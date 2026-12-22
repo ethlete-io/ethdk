@@ -7,7 +7,6 @@ import { sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { principlesOf } from './principles.mjs';
 import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
-import { roundFindingsOf, studioEtVars } from './round-check.mjs';
 
 const MAX_ASKS = 3;
 const MAX_REPAIRS = 6;
@@ -86,7 +85,8 @@ export const missingVariantLineOf = (error) => {
   return `Studio zeigt die Variante „${id}“ (Runde ${round} der ${pageWordOf(pageId)}) nicht: ${reason}.`;
 };
 
-const roundGaveUpLineOf = (finding) =>
+/** The German chat line for a round finding that stays open. */
+export const roundGaveUpLineOf = (finding) =>
   `${finding.variant ? `Die Variante „${finding.variant}“` : 'Die Runde'} hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll.`;
 
 const fileOfError = (error) =>
@@ -147,7 +147,7 @@ export function turnCheckOf({
 }
 
 export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut = null }) => {
-  const { emitStart, releaseRoundFindings, watchProduct, shownPageIdFor } = watch;
+  const { emitStart, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPageIdFor } = watch;
   const { send, record } = chat;
   const afterTurn = async (key, session, bound) => {
     const active = () => chat.liveSession(key) === session;
@@ -221,9 +221,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       refusals: state.errors.filter(agentOwnsFileOf),
       quietRefusals: state.quietErrors,
       findings,
-      roundFindings: roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(
-        (finding) => !fanOut?.owns(productFolderOf(session.productId), finding.round),
-      ),
+      roundFindings: openRoundFindingsOf(session.productId, state),
     });
     for (const text of giveUp) emit({ key, type: 'error', text });
     session.refused ??= new Set();
