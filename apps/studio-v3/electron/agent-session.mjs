@@ -157,6 +157,7 @@ const compactOf = (file, text) => {
 };
 
 const BRIEF_FILE = 'start/brief.json';
+const DIRECTION_FILE = 'start/direction.json';
 
 const briefWithoutPrinciplesOf = (text) => {
   try {
@@ -164,6 +165,17 @@ const briefWithoutPrinciplesOf = (text) => {
     delete brief.principles;
 
     return JSON.stringify(brief);
+  } catch {
+    return text.trim();
+  }
+};
+
+const directionWithoutSampleOf = (text) => {
+  try {
+    const direction = JSON.parse(text);
+    delete direction.sample;
+
+    return JSON.stringify(direction);
   } catch {
     return text.trim();
   }
@@ -207,9 +219,14 @@ const splitSectionFactsOf = (folder, id) => {
 /** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the part ids with kind, the data sets with their fields and the sections of the shown split page (`{ id }`). */
 export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   const facts = [];
+  const drafting = step === 'startseite' && !isSplitPage(folder, page.id);
   for (const file of ADOPTED_FILES) {
     const text = textAt(folder, file);
     if (text === null) continue;
+    if (file === DIRECTION_FILE && drafting) {
+      facts.push(`- ${file}: ${directionWithoutSampleOf(text)}`);
+      continue;
+    }
     facts.push(`- ${file}: ${file === BRIEF_FILE ? briefWithoutPrinciplesOf(text) : compactOf(file, text)}`);
   }
   const icons = iconNamesIn(folder);

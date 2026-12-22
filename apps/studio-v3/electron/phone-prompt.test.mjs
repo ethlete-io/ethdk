@@ -5,27 +5,24 @@ import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { instructionsOf } from './agent-process.mjs';
 import { repairPromptOf, workerPromptOf } from './layout-fan-out.mjs';
 
-const ONE_HANDED = /one-handed/u;
-
-test('the start page prompt asks for explicit phone navigation and a one-handed check, also for a Codex or later round', () => {
+test('the page draft names no phone pattern, and a section round keeps the one-handed line', () => {
   const prompt = instructionsOf(false);
+  const changes = prompt.indexOf('### Changes to the page');
 
-  assert.match(prompt, /390 px, not\s+the desktop page squeezed/u);
-  assert.match(prompt, /bottom bar for a few peer destinations/u);
-  assert.match(prompt, ONE_HANDED);
-  assert.match(prompt.slice(prompt.indexOf('### Changes to the page')), ONE_HANDED);
+  assert.doesNotMatch(prompt.slice(prompt.indexOf('## Start page'), changes), /one-handed|bottom bar|page squeezed/u);
+  assert.match(prompt.slice(changes), /one-handed/u);
 });
 
-test('the worker brief and the shot review carry the phone decisions', () => {
+test('the worker brief and the looks hold no list of taste rules, and a look finds faults and may improve the page', () => {
   const brief = [{ id: 'a', name: 'A', direction: 'd', recommended: true }];
-  const worker = workerPromptOf(brief[0], brief, '/nonexistent');
+  const look = repairPromptOf([], {
+    shots: [{ device: 'phone', path: '/x.png', width: 390, height: 844 }],
+    files: 'f',
+  });
 
-  assert.match(worker, /Decide the phone \(390 px\) explicitly/u);
-  assert.match(worker, /bottom bar for a few peer destinations/u);
-  assert.match(
-    repairPromptOf([], { shots: [{ device: 'phone', path: '/x.png', width: 390, height: 844 }], files: 'f' }),
-    /einhändig/u,
-  );
+  assert.doesNotMatch(workerPromptOf(brief[0], brief, '/nonexistent'), /bottom bar|squeezed|first screen/u);
+  assert.match(look, /behebe, was kaputt ist, und überarbeite die Seite, wenn du sie besser machen kannst/u);
+  assert.doesNotMatch(look, /einhändig|Hierarchie/u);
 });
 
 test('every rule for page files and the SDK part list stand under „Start page“, and none contradicts the free page', () => {
@@ -49,17 +46,14 @@ test('every rule for page files and the SDK part list stand under „Start page�
     /placeholder until the person swaps in a real file in Teile under „Bilder“/u,
     /keeps the same `asset` id/u,
     /never one fixed `asset` for all rows/u,
-    /is never cropped: write it with `fit="contain"`/u,
+    /`fit="contain"` shows a picture whole/u,
     /comes from a field: `\[attr\.data-row\]="one\.<feld>"`/u,
     /The person edits the rows in Teile under „Daten“/u,
     /`position: fixed` pins to the frame/u,
     /`var\(--material-surface\)`, `var\(--material-blur\)`, `var\(--material-edge\)`/u,
-    /A row of cards people scroll is a `scrollable` part/u,
-    /no copy from the examples in this prompt/u,
-    /never invent a product fact \(a price, a date, a certificate, an opening time\)/u,
-    /Leave out every section without real content yet and name it in the reply/u,
+    /A `scrollable` part takes its gap from `--track-gap`/u,
+    /never invent a product fact \(a price, a date, a certificate\)/u,
     /write only `parts\.json`, files in `pages\/start\/`/u,
-    /follows the reply rules at the top/u,
   ])
     assert.match(rules, rule);
   for (const refused of [
@@ -76,12 +70,10 @@ test('every rule for page files and the SDK part list stand under „Start page�
     assert.doesNotMatch(start, refused);
 });
 
-test('the start page prompt and the worker brief say how to declare a device-only node, and the review lists them', () => {
-  const brief = [{ id: 'a', name: 'A', direction: 'd', recommended: true }];
-  for (const prompt of [instructionsOf(false), workerPromptOf(brief[0], brief, '/nonexistent')]) {
-    assert.match(prompt, /data-only="phone"` or `data-only="desktop"/u);
-    assert.match(prompt, /one node restyled by CSS/u);
-  }
+test('the start page prompt says how to declare a device-only node, and the review lists them', () => {
+  const prompt = instructionsOf(false);
+  assert.match(prompt, /data-only="phone"` or `data-only="desktop"/u);
+  assert.match(prompt, /one node restyled by CSS/u);
   const review = repairPromptOf([], {
     shots: [{ device: 'phone', path: '/x.png', width: 390, height: 844 }],
     files: 'f',
@@ -96,7 +88,7 @@ test('the start page prompt draws an Angular template with Tailwind, Studio elem
 
   assert.match(start, /an Angular template/u);
   assert.doesNotMatch(start, /any HTML/u);
-  assert.match(start, /Styling is Tailwind utilities: layout, grid, position, size, type/u);
+  assert.match(start, /Styling is Tailwind utilities/u);
   assert.match(start, /only what utilities cannot say/u);
   assert.match(start, /No preflight, browser defaults apply/u);
   assert.match(start, /No Tailwind colour name exists/u);
@@ -104,7 +96,7 @@ test('the start page prompt draws an Angular template with Tailwind, Studio elem
   assert.match(start, /var\(--et-tone-fill-rest\)/u);
   for (const tag of ['studio-part', 'studio-logo', 'studio-icon', 'studio-media'])
     assert.match(start, new RegExp(`^- \`<${tag}[ >]`, 'mu'));
-  assert.match(start, /never hand-build a\s+control an SDK part covers/u);
+  assert.match(start, /Use an SDK part wherever one fits/u);
   assert.match(start, /\| assetUrl/u);
   assert.match(start, /fix every one before you end the turn/u);
 });
@@ -120,7 +112,7 @@ test('a variant session knows the record of an SDK part and may write it, and no
   assert.match(prompt, /A field listed in `images` holds each row's own picture id/u);
   assert.match(prompt, /at most 100\) for THIS/u);
   assert.doesNotMatch(prompt, /plain markup is fine too|may build its own anatomy/u);
-  assert.match(prompt, /own anatomy in plain markup only where none does/u);
+  assert.equal(prompt.split(/SDK part wherever one\s+fits/u).length, 2, 'the SDK part line stands once');
 });
 
 test('the prompt names one page format, files: no section markup in JSON and no page.json to read sections from', () => {

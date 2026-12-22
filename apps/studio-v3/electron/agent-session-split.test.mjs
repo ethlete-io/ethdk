@@ -78,3 +78,14 @@ test('a page without sections names no page.json and no section change', async (
     }
   }
 });
+
+test('the sample copy of the direction is left out while the start page is drafted, and stays after the pick and in other steps', async (t) => {
+  const direction = { 'start/direction.json': '{ "name": "Ruhig", "sample": { "headline": "Beispielzeile" } }' };
+  const draft = await productOf(t, direction);
+  const picked = await productOf(t, { ...direction, ...PAGE_JSON });
+
+  assert.match(turnOf(draft), /"name":"Ruhig"/u);
+  assert.doesNotMatch(turnOf(draft), /Beispielzeile/u);
+  assert.match(turnOf(picked), /Beispielzeile/u);
+  assert.match(freshStepTurnOf(draft, 'logo', 'Los'), /Beispielzeile/u);
+});

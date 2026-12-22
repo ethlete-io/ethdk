@@ -151,11 +151,7 @@ test(
       ({ worker }) => worker,
     );
     for (const { variant, text, images } of repairs) {
-      assert.match(
-        text,
-        /als Gestalter gegen die Richtung .* nicht gegen eine Regelliste/u,
-        `${variant}: judgement line`,
-      );
+      assert.match(text, /wenn du sie besser machen kannst/u, `${variant}: judgement line`);
       assert.deepEqual(
         images.map(({ device }) => device),
         ['Desktop', 'Mobil', 'Mobil, erster Bildschirm'],

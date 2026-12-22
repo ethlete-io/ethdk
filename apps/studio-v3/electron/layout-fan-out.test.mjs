@@ -347,7 +347,7 @@ test(
         }
         assert.ok(prompt.text.includes(`- start/brief.json: ${brief}`), `${prompt.variant}: the whole product brief`);
         assert.match(prompt.text, /The message that opened this round: Icons „a“ übernommen\./u);
-        assert.match(prompt.text, /Invent the whole page yourself/u);
+        assert.match(prompt.text, /Design this page/u);
       }
 
       await studio.open('pille-1');
@@ -676,14 +676,8 @@ test(
         const turns = (await studio.turns()).filter(({ variant }) => variant === id);
         assert.equal(turns.length, 2, `${id}: exactly one review turn`);
         const review = turns[1].text;
-        assert.match(review, /als Gestalter gegen die Richtung/u);
-        assert.match(review, /Hierarchie, Rhythmus/u);
+        assert.match(review, /wenn du sie besser machen kannst/u);
         assert.match(review, /Lies alle Bilder/u);
-        assert.match(
-          review,
-          /am Bild „erster Bildschirm“.*einhändig/u,
-          'the one-handed question names the phone screen',
-        );
         assert.match(review, /mit Edit, oder lass sie unverändert/u);
         assert.doesNotMatch(review, /nicht übernommen/u, 'a clean variant is reviewed, not rejected');
         for (const [device, size] of [
@@ -784,7 +778,7 @@ test(
       for (const id of ids) {
         const turns = (await studio.turns()).filter(({ variant }) => variant === id);
         assert.equal(turns.length, 2, `${id}: drawn, then judged on its desktop and phone shot`);
-        assert.match(turns[1].text, /als Gestalter gegen die Richtung/u);
+        assert.match(turns[1].text, /wenn du sie besser machen kannst/u);
       }
       assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(['kopfleiste', 'pille', 'seitenleiste']));
     } finally {
@@ -852,7 +846,6 @@ test('the review turn names the phone first screen with its menu open as its own
 
   assert.ok(review.includes('- Mobil, erster Bildschirm (390×844 px): /s/a-phone-screen.png'), review);
   assert.ok(review.includes('- Mobil, erster Bildschirm, Menü offen (390×844 px): /s/a-phone-screen-open.png'), review);
-  assert.match(review, /am Bild „erster Bildschirm, Menü offen“/u, 'the judgement asks about the open menu');
 
   const closedOnly = repairPromptOf([], { shots: shots.slice(0, 3), files: 'a.html und a.css' });
   assert.doesNotMatch(closedOnly, /Menü offen/u, 'no open shot, no open line');
@@ -1001,7 +994,7 @@ test(
     assert.equal(turns.length, 3);
     assert.match(turns[1], /fehlt der Datensatz "fehlt" \(data\/fehlt\.json\)/u);
     assert.doesNotMatch(turns[1], /\.png/u, 'the error line is no picture');
-    assert.match(turns[2], /als Gestalter gegen die Richtung/u);
+    assert.match(turns[2], /wenn du sie besser machen kannst/u);
     assert.match(turns[2], /pille-desktop\.png/u);
     assert.deepEqual(rendered, [drawn], 'the kept page is not rendered again');
     assert.equal(final, drawn);
@@ -1042,7 +1035,7 @@ test(
 
     assert.match(turns[1], /nicht gezeichnet, sie zeigt nur diesen Fehler: boom/u);
     assert.doesNotMatch(turns[1], /\.png/u);
-    assert.match(turns[2], /als Gestalter gegen die Richtung/u);
+    assert.match(turns[2], /wenn du sie besser machen kannst/u);
     assert.equal(final, fixed);
   },
 );

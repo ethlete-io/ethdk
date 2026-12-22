@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { freeRefsOf, partChildErrorsOf, triggerChildrenOf } from '../src/app/free-section.ts';
-import { instructionsOf } from './agent-process.mjs';
 import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
 
 const errorsOf = (html) => freePageErrorsOf(html).join('\n');
@@ -56,17 +55,6 @@ test('a part ref named like an object property counts as a part', () => {
 
   assert.equal(Object.getOwnPropertyDescriptor(refs.parts, 'constructor')?.value, 1);
   assert.equal(Object.getOwnPropertyDescriptor(refs.parts, '__proto__')?.value, 1);
-});
-
-test('the prompt tells the agent a sideways row is a scrollable and a slideshow a carousel', () => {
-  const prompt = instructionsOf(false);
-
-  assert.match(
-    prompt,
-    /A row of cards people scroll is a `scrollable` part \(gap: `--track-gap`\); `carousel` is only for one current slide at a time/,
-  );
-  assert.doesNotMatch(prompt, /a row that scrolls sideways is a `carousel` part/);
-  assert.doesNotMatch(prompt, /`picture` part/);
 });
 
 test('a menu or sheet part splits its children into the button label and its links, and is refused without a link', () => {

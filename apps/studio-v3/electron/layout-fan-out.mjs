@@ -27,10 +27,10 @@ const MAX_LOOKS = 2;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
 
-/** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with distinct directions instead of the variant files. */
-const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant; each session gets the whole brief and invents its own page. In this turn write no file and describe no page. Name two or three clearly different directions and answer with only this JSON, no other text:
-{"variants": [{"id": "<variant id>", "name": "<Name der Richtung>", "recommended": true, "direction": "<who the page is for, what it feels like, what matters most>"}]}
-A direction is not a layout: no words about sections, rows, a hero, an order or the first screen. Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
+/** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with one idea per variant instead of the variant files. */
+const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. In this turn write no file. Name a different idea for each variant and answer with only this JSON, no other text:
+{"variants": [{"id": "<variant id>", "name": "<Name>", "recommended": true, "direction": "<the idea>"}]}
+Ids of lowercase letters, digits and dashes, exactly one with "recommended": true.`;
 
 const WORKER_STATE_LABEL = { running: 'zeichnet', repairing: 'prüft', settled: 'fertig', dropped: 'abgebrochen' };
 
@@ -150,7 +150,7 @@ const WORKER_RECORDS = [
 
 const recordsFileOf = (dir, kind, id) => `${dir}/${kind}/${id}.json`;
 
-/** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings', so it invents a page clearly different from theirs. */
+/** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings'. */
 export const workerPromptOf = (variant, brief, folder, request = null) => {
   const siblings = brief
     .filter(({ id }) => id !== variant.id)
@@ -161,9 +161,9 @@ export const workerPromptOf = (variant, brief, folder, request = null) => {
 
   return `You draw one variant of the first start page round; Studio runs one session per variant in parallel.
 ${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}
-The other variants of this round follow these directions; make your page clearly different from what they would draw:
+The other variants:
 ${siblings}
-Invent the whole page yourself from your direction and the brief: the first screen, how people use it and every section, with the real content. Decide the phone (390 px) explicitly, not as the desktop page squeezed: its navigation (a bottom bar for a few peer destinations, a compact trigger for a longer list), its first screen, and any secondary content to reorder or trim. A node that exists on one device only carries \`data-only="phone"\` or \`data-only="desktop"\`; hide it on the other device with your own media query, and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one \`data-only\` each, only when their anatomy differs. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
+Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
 Write the page as described in „Start page“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), \`${recordsFileOf(dir, 'parts', variant.id)}\` and, when your page repeats over a new data set, \`${recordsFileOf(dir, 'data', variant.id)}\`. The parts file holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
@@ -175,15 +175,10 @@ const shotNameOf = ({ device, screen, open }) =>
     : (DEVICE_NAME[device] ?? device);
 
 const SHOT_JUDGEMENT =
-  'Lies alle Bilder (die ganze Seite auf Desktop und Mobil, dazu den ersten Mobil-Bildschirm) und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Auf dem Handy, am Bild „erster Bildschirm“, wo eine feste Leiste am unteren Rand steht: Findet jemand jedes Hauptziel und erreicht die Hauptaktion einhändig? Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
+  'Lies alle Bilder, behebe, was kaputt ist, und überarbeite die Seite, wenn du sie besser machen kannst, sonst behalte sie.';
 
 const SECOND_LOOK_JUDGEMENT =
   'Das ist die Seite nach deiner Änderung. Lies alle Bilder und behebe nur, was dabei kaputtgegangen ist oder nicht gewirkt hat, sonst behalte sie.';
-
-const openJudgementOf = (shots) =>
-  shots.some(({ open }) => open)
-    ? ` Prüfe am Bild „${OPEN_SCREEN_NAME}“: Liest sich das geöffnete Menü als Teil der Seite, und ist jedes Ziel darin erreichbar?`
-    : '';
 
 const onlyLineOf = (only) =>
   only
@@ -199,7 +194,7 @@ export const repairPromptOf = (lines, { shots = [], files, only = null, again = 
     .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
     .join('\n');
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${again ? SECOND_LOOK_JUDGEMENT : `${SHOT_JUDGEMENT}${openJudgementOf(shots)}`}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${again ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 const announcementOf = (names, recommended) => {
