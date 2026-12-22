@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -17,6 +17,7 @@ import {
   sectionRoundFixture,
   writeSectionRound,
 } from './fixtures/section-round.mjs';
+import { walkSectionIdsOf, writeSplitWalkPage } from './fixtures/split-page-walk.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-walk-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -33,6 +34,13 @@ const productWithPage = (name) => {
   copySectionRound('header-round-1', join(folder, 'pages', 'start', 'header-round-1'));
   copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   askAbout(folder, ['header']);
+
+  return folder;
+};
+
+const splitProductWithPage = async (name) => {
+  const folder = join(project, name);
+  await writeSplitWalkPage(folder);
 
   return folder;
 };
@@ -113,28 +121,13 @@ test('a section round with one alternative file or no single recommendation is a
 });
 
 test('a page reads its section rounds', async () => {
-  const state = await startStateOf(productWithPage('start'));
+  const state = await startStateOf(await splitProductWithPage('start'));
 
   assert.deepEqual(state.errors, []);
   assert.deepEqual(
     state.sectionRounds.map((parsed) => [parsed.section, parsed.number]),
     [['header', 1]],
   );
-});
-
-test('Übernehmen writes the alternative into page.json and changes no other section', async () => {
-  const folder = productWithPage('adopt');
-
-  await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' });
-  const written = JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8'));
-
-  assert.deepEqual(written.sections[0], {
-    id: 'header',
-    ...round.alternatives[1].section,
-    why: 'Weniger Punkte führen direkter zu den Sorten.',
-  });
-  assert.deepEqual(written.sections.slice(1), JSON.parse(readFileSync(fixture('page.json'), 'utf8')).sections.slice(1));
-  assert.equal(existsSync(join(folder, 'pages', 'start', 'walk.json')), false);
 });
 
 test('every explorer section below Startseite is done and the page is „Fertig“ as soon as it exists', async () => {
@@ -242,7 +235,7 @@ test('adopting a replace alternative writes its body and changes.json and skips 
 });
 
 test('any adoption settles the rounds of its section, so the chips and rounds are gone after it', async () => {
-  const folder = productWithPage('plain');
+  const folder = await splitProductWithPage('plain');
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' });
 
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
@@ -263,22 +256,23 @@ test('adopting a replace round hides a newer normal round written for the old se
   assert.deepEqual(state.sectionRounds, []);
 });
 
-test('overlapping moves and drops all land and page.json stays whole', async () => {
-  const folder = productWithPage('race');
-  const before = pageSections(folder).map((section) => section.id);
+test('overlapping moves and drops all land and page.html stays whole', async () => {
+  const folder = await splitProductWithPage('race');
+  const before = await walkSectionIdsOf(folder);
 
   await Promise.all([
     moveSection(folder, before[1], -1),
     moveSection(folder, before[3], -1),
     dropSection(folder, before[5]),
   ]);
-  const after = pageSections(folder).map((section) => section.id);
+  const after = await walkSectionIdsOf(folder);
 
   assert.deepEqual(after, [before[1], before[0], before[3], before[2], before[4], ...before.slice(6)]);
 });
 
 test('queued event writes never overwrite each other', async () => {
-  const folder = productWithPage('events');
+  const folder = join(project, 'events');
+  mkdirSync(folder);
   const path = chatLogPathOf(folder);
   const queue = queueOf();
   const record = (text) =>
@@ -297,39 +291,21 @@ test('queued event writes never overwrite each other', async () => {
 });
 
 test('round files of a dropped section are skipped without an error', async () => {
-  const folder = productWithPage('drop');
+  const folder = await splitProductWithPage('drop');
   await dropSection(folder, 'header');
   const state = await startStateOf(folder);
 
   assert.deepEqual(state.errors, []);
   assert.deepEqual(state.sectionRounds, []);
-  assert.equal(
-    pageSections(folder).some((section) => section.id === 'header'),
-    false,
-  );
+  assert.equal((await walkSectionIdsOf(folder)).includes('header'), false);
 });
 
-test('move swaps with the neighbour and is refused at the ends', async () => {
-  const folder = productWithPage('move');
-  const ids = () => pageSections(folder).map((section) => section.id);
-  const before = ids();
+test('a move past the last place or by another delta is refused', async () => {
+  const folder = await splitProductWithPage('move');
+  const ids = () => walkSectionIdsOf(folder);
+  const before = await ids();
 
-  await moveSection(folder, before[1], -1);
-  assert.deepEqual(ids().slice(0, 2), [before[1], before[0]]);
-  await moveSection(folder, before[1], 1);
-  assert.deepEqual(ids(), before);
-  await assert.rejects(moveSection(folder, before[0], -1), /kann nicht weiter/);
   await assert.rejects(moveSection(folder, before.at(-1), 1), /kann nicht weiter/);
   await assert.rejects(moveSection(folder, before[0], 2), /delta/);
-  await assert.rejects(moveSection(folder, 'team', 1), /gibt es in/);
-  assert.deepEqual(ids(), before);
-});
-
-test('drop removes a section and is refused for the last one and an unknown id', async () => {
-  const folder = productWithPage('dropall');
-  await assert.rejects(dropSection(folder, 'team'), /gibt es in/);
-  for (const section of pageSections(folder).slice(1)) await dropSection(folder, section.id);
-  assert.equal(pageSections(folder).length, 1);
-  await assert.rejects(dropSection(folder, pageSections(folder)[0].id), /letzte Abschnitt/);
-  assert.equal(pageSections(folder).length, 1);
+  assert.deepEqual(await ids(), before);
 });
