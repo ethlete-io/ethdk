@@ -14,7 +14,9 @@ import {
   FREE_PAGES_REFUSAL,
   FREE_SECTION_REFUSAL,
   frameOf,
+  freePageOf,
   layoutVariantOf,
+  ownFilesOf,
   pageFilesOf,
   pageOf,
   pageOfLayoutVariantOf,
@@ -86,17 +88,28 @@ const readPageOf = async (folder, id) => {
   return pageOf(text, { id, html: html ?? undefined, css: css ?? '' });
 };
 
-const FURTHER_PAGE_REFUSAL =
-  'Auf dieser Seite lassen sich Abschnitte noch nicht einzeln ändern, einfügen, verschieben oder weglassen.';
+const FURTHER_PAGE_REFUSAL = 'Auf dieser Seite lassen sich Abschnitte noch nicht einzeln ändern oder einfügen.';
+const FRAME_SECTION_REFUSAL =
+  'Dieser Abschnitt gehört zum Rahmen aller Seiten: verschieben und weglassen geht nur auf der Startseite.';
 
 const refuseOnFreeStartPage = async (folder, pageId) => {
   const { free, split } = (await readPageOf(folder, START_PAGE_ID).catch(() => null)) ?? {};
   if (free) throw new Error(split && pageId !== START_PAGE_ID ? FURTHER_PAGE_REFUSAL : FREE_SECTION_REFUSAL);
 };
 
-const isSplitPage = async (folder, pageId) =>
-  checkedPageIdOf(pageId) === START_PAGE_ID &&
-  Boolean((await readPageOf(folder, START_PAGE_ID).catch(() => null))?.split);
+/** The own sections of page `pageId` of a split product; null for any other page. Throws when `section` stands in the frame a further page takes from the start page. */
+const ownSectionsOf = async (folder, pageId, section) => {
+  checkedPageIdOf(pageId);
+  const start = await readPageOf(folder, START_PAGE_ID).catch(() => null);
+  if (!start?.split) return null;
+  if (pageId === START_PAGE_ID) return start.sections;
+  const html = await readText(join(folder, ownFilesOf(pageId).html));
+  if (html === null) return null;
+  const { frameIdsOf } = await import('./further-page.mjs');
+  if (frameIdsOf(start.free.html).includes(section)) throw new Error(FRAME_SECTION_REFUSAL);
+
+  return freePageOf({ html }).sections;
+};
 
 const sectionRoundsOn = (state, pageId) => (state.pageId === pageId ? state.sectionRounds : []);
 
@@ -369,12 +382,12 @@ const ownerPageOfSection = async (folder, section, pageId) => {
   return frame?.sections.some((candidate) => candidate.id === section) ? START_PAGE_ID : pageId;
 };
 
-/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`, on a split page in its `page.html`; a section the further page does not hold is one of the start page's frame and moves there. */
+/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`, on a split page in the html that holds its own sections, where the frame stays; elsewhere a section the further page does not hold is one of the start page's frame and moves there. */
 export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
-    if (await isSplitPage(folder, pageId)) {
+    if (await ownSectionsOf(folder, pageId, section)) {
       const { movedPageOf } = await import('./split-edit.mjs');
-      await writeAtomic(join(folder, pageFilesOf(pageId).html), movedPageOf(folder, { pageId, section, delta }));
+      await writeAtomic(join(folder, ownFilesOf(pageId).html), movedPageOf(folder, { pageId, section, delta }));
       return;
     }
     const file = pageFilesOf(await ownerPageOfSection(folder, section, pageId)).page;
@@ -382,11 +395,11 @@ export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>
     await writeAtomic(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta, file));
   });
 
-/** Removes a section from the `page.json` of page `pageId` (the start page by default), or from the start page's when it is one of its frame; its leftover round files are ignored from then on. On a split page the tag leaves `page.html`, and the element's folder goes when nothing else uses it. Resolves one sentence on what no longer works without it, or ''. */
+/** Removes a section from the `page.json` of page `pageId` (the start page by default), or from the start page's when it is one of its frame; its leftover round files are ignored from then on. On a split page only its own sections go: the tag leaves their html, and the element's folder goes when nothing else uses it. Resolves one sentence on what no longer works without it, or ''. */
 export const dropSection = (folder, section, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
-    if (await isSplitPage(folder, pageId)) {
-      const { sections } = await readPageOf(folder, pageId);
+    const sections = await ownSectionsOf(folder, pageId, section);
+    if (sections) {
       const { droppedSectionOf } = await import('./split-drop.mjs');
       const { next, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
       await replaceFiles(folder, { next, remove });
