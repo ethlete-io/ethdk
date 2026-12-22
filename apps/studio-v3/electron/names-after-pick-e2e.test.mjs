@@ -230,11 +230,26 @@ for (const one of CASES) {
 
       const order = async () =>
         [...(await read('pages/start/page.html')).matchAll(/data-section="([^"]*)"/gu)].map((one) => one[1]);
+      const paintedOrder = (device) =>
+        frame(`page:${device}`)
+          .locator('[data-section]')
+          .evaluateAll((all) => all.map((element) => element.dataset.section));
+      const paintsItsOrder = async (step) => {
+        for (const device of ['desktop', 'phone'])
+          await waitFor(
+            async () => String(await paintedOrder(device)) === String(await order()),
+            `the page paints ${step} (${device})`,
+          );
+      };
+      const heightOf = async () => (await row(section.next).first().boundingBox()).y;
       const before = await order();
       const at = before.indexOf(section.id);
       await row(section.next).first().click();
+      const height = await heightOf();
       await page.getByRole('button', { name: 'Nach oben' }).click();
       await waitFor(async () => (await order()).indexOf(section.id) === at - 1, 'the section moved up');
+      await paintsItsOrder('the move');
+      await waitFor(async () => (await heightOf()) < height, 'its row moved up');
       await shot('10-moved');
       await page.getByRole('button', { name: 'Weglassen' }).click();
       await waitFor(async () => !(await order()).includes(section.id), 'the section is left out');
@@ -243,6 +258,7 @@ for (const one of CASES) {
         before.filter((other) => other !== section.id),
       );
       await waitFor(async () => (await row(section.next).count()) === 0, 'its row is gone');
+      await paintsItsOrder('the leave-out');
       await shot('11-left-out');
 
       await addRound(product, 2, ['seite', 'zweite']);
