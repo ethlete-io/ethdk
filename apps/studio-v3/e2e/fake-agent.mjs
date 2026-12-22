@@ -131,7 +131,7 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say, gate }`: the first entry whose `when` a message contains writes its files into the product, once the file `gate` exists. */
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say, gate, steps }`: the first entry whose `when` a message contains writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, starts, files }`) run first, one after the other; `starts` names files the agent begins to write. */
 const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
 
@@ -140,14 +140,21 @@ const entryOf = (text) => {
     : null;
 };
 
-const scripted = (entry, folder) => {
-  if (entry.gate && !existsSync(entry.gate)) return setTimeout(() => scripted(entry, folder), 50);
-  for (const [file, content] of Object.entries(entry.files)) {
+const writeAll = (files, folder) => {
+  for (const [file, content] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, file)), { recursive: true });
     writeFileSync(join(folder, file), content);
   }
+};
 
-  return reply(entry.say);
+const scripted = (entry, folder, steps = entry.steps ?? []) => {
+  const [step, ...rest] = steps;
+  const { gate, starts = [], files = {} } = step ?? entry;
+  if (gate && !existsSync(gate)) return setTimeout(() => scripted(entry, folder, steps), 50);
+  for (const file of starts) tool(`tool_${++counter}`, join(folder, file));
+  writeAll(files, folder);
+
+  return step ? scripted(entry, folder, rest) : reply(entry.say);
 };
 
 const turn = (text) => {

@@ -117,6 +117,7 @@ const LABEL_MIN_ZOOM = 0.25;
 
 const FRAME_W = 960;
 export const FRAME_MIN_H = 600;
+const PAGE_SCREEN_H = 800;
 const VARIANT_GAP = 120;
 const ROW_GAP = 320;
 
@@ -338,8 +339,12 @@ const pairOf = ({
   component,
 }: PairInput): CanvasFrame[] => {
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
+  const screenH = { desktop: PAGE_SCREEN_H, phone: PAGE_PHONE_H };
   const contentOf = (suffix: 'desktop' | 'phone') =>
-    Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? FRAME_MIN_H));
+    Math.max(
+      minH,
+      Math.ceil(heights[`${idBase}:${suffix}`] ?? (option.inWork && shows === 'page' ? screenH[suffix] : FRAME_MIN_H)),
+    );
   const only = option.page?.crop && option.page.sections.find(({ id }) => id === option.page?.crop)?.only;
   const shown = [
     { suffix: 'desktop' as const, label: 'Desktop', w: PAGE_DESKTOP_W },
