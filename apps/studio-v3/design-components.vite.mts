@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
 import { componentUpdatesForEveryWindow } from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
+import { whenFolderAppears } from './design-root-wait.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
 import { holdDesignWrites } from './design-write-hold.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
@@ -210,7 +211,6 @@ const allowDesignRoot = (server: ViteDevServer, project: string, previous: strin
     closedRoots.add(previous);
     server.watcher?.unwatch(previous);
   }
-  server.watcher?.add(root);
   designRoot = root;
 
   return root;
@@ -233,6 +233,36 @@ const refreshDesignTailwind = (environment: DevEnvironment, timestamp = Date.now
       ],
     });
   }
+};
+
+/**
+ * Watches `root` whenever it exists, also when it is made after the project opened or deleted and made again:
+ * chokidar never reports a folder that was missing when it was added.
+ */
+const watchDesignRoot = (server: ViteDevServer, root: string) => {
+  const { watcher } = server;
+  if (!watcher) return () => undefined;
+  let endWait: () => void = () => undefined;
+  const wait = () => {
+    endWait = whenFolderAppears(root, () => {
+      watcher.add(root);
+      designSourceRevision += 1;
+      refreshDesignTailwind(server.environments.client);
+    });
+  };
+  const gone = (folder: string) => {
+    if (folder !== root) return;
+    watcher.unwatch(root);
+    endWait();
+    wait();
+  };
+  wait();
+  watcher.on('unlinkDir', gone);
+
+  return () => {
+    watcher.off('unlinkDir', gone);
+    endWait();
+  };
 };
 
 let angularHotUpdate: ((context: HmrContext) => unknown) | null = null;
@@ -393,6 +423,7 @@ export function designComponents(): Plugin {
       serveDesignFailures(server);
       const project = process.env['STUDIO_V3_PROJECT'];
       let allowed = project ? allowDesignRoot(server, project, null) : null;
+      let endRootWait = allowed ? watchDesignRoot(server, allowed) : () => undefined;
       if (server.watcher) {
         fenceClosedProjects(server.watcher);
         settleDesignChanges(server.watcher);
@@ -406,11 +437,16 @@ export function designComponents(): Plugin {
       const onMessage = (message: DesignRootMessage) => {
         if (message?.type !== 'studio:design-root' || !message.root) return;
         allowed = allowDesignRoot(server, message.root, allowed);
+        endRootWait();
+        endRootWait = watchDesignRoot(server, allowed);
         refreshDesignTailwind(server.environments.client);
         process.send?.({ type: 'studio:design-root-ready', root: message.root });
       };
       process.on('message', onMessage);
-      server.httpServer?.once('close', () => process.off('message', onMessage));
+      server.httpServer?.once('close', () => {
+        process.off('message', onMessage);
+        endRootWait();
+      });
     },
     hotUpdate: {
       order: 'post',
