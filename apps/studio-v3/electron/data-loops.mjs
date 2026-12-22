@@ -9,8 +9,9 @@ import {
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { dataMemberOf } from '../src/app/free-section.ts';
+import { sdkRowsOf } from './sdk-hosts.mjs';
 
-/** @import { AST, SafePropertyRead, TmplAstForLoopBlock, TmplAstLetDeclaration, TmplAstNode } from '@angular/compiler' */
+/** @import { AST, ASTWithSource, SafePropertyRead, TmplAstForLoopBlock, TmplAstLetDeclaration, TmplAstNode, TmplAstTemplate } from '@angular/compiler' */
 /** @typedef {{ set: string; sectionId: string; fields: Set<string>; imageFields: Set<string>; elements: TmplAstElement[] }} Loop */
 
 /**
@@ -60,8 +61,8 @@ const rowElementsOf = (nodes) =>
 
 /**
  * What a template reads from the data sets `ids` through their members: `sets`, the ids it calls anywhere, and `loops`, each `@for`
- * over one as `{ set, sectionId, fields, imageFields, elements }`, `elements` the outermost elements of a row; `foreign`, the
- * members a `@for` calls that are neither a set nor declared in the template. Empty when `html`
+ * or SDK row template over one as `{ set, sectionId, fields, imageFields, elements }`, `elements` the outermost elements of a row; `foreign`, the
+ * members such a loop calls that are neither a set nor declared in the template. Empty when `html`
  * does not parse.
  * @param {string} html
  * @param {string[]} ids
@@ -110,6 +111,20 @@ export function dataReadsOf(html, ids) {
     loop?.fields.add(name);
     if (kind === 'imageFields') loop?.imageFields.add(name);
   };
+  /** @param {ASTWithSource} expression @param {TmplAstNode[]} children */
+  const loopOf = (expression, children) => {
+    const set = firstSetIn(expression);
+    const called = expression.ast instanceof Call ? expression.ast.receiver : null;
+    if (called instanceof PropertyRead && isOwn(called.receiver) && !byMember.has(called.name)) {
+      if (!items.some((item) => item.name === called.name)) foreign.add(called.name);
+    }
+    if (!set) return undefined;
+    /** @type {Loop} */
+    const loop = { set, sectionId, fields: new Set(), imageFields: new Set(), elements: rowElementsOf(children) };
+    loops.push(loop);
+
+    return loop;
+  };
   const visitor = new (class extends CombinedRecursiveAstVisitor {
     /**
      * @override
@@ -132,17 +147,24 @@ export function dataReadsOf(html, ids) {
      * @param {TmplAstForLoopBlock} block
      */
     visitForLoopBlock(block) {
-      const set = firstSetIn(block.expression);
-      const elements = rowElementsOf(block.children);
-      const loop = set ? { set, sectionId, fields: new Set(), imageFields: new Set(), elements } : undefined;
-      if (loop) loops.push(loop);
-      const called = block.expression.ast instanceof Call ? block.expression.ast.receiver : null;
-      if (called instanceof PropertyRead && isOwn(called.receiver) && !byMember.has(called.name)) {
-        if (!items.some((item) => item.name === called.name)) foreign.add(called.name);
-      }
+      const loop = loopOf(block.expression, block.children);
       items.push({ name: block.item.name, loop });
       super.visitForLoopBlock(block);
       items.pop();
+    }
+    /**
+     * @override
+     * @param {TmplAstTemplate} template
+     */
+    visitTemplate(template) {
+      const outer = items.length;
+      const read = sdkRowsOf(template);
+      if (read) {
+        const loop = loopOf(read.rows, template.children);
+        items.push(...read.items.map((name) => ({ name, loop })));
+      }
+      super.visitTemplate(template);
+      items.length = outer;
     }
     /**
      * @override

@@ -9,6 +9,7 @@ import { freeDesignFilesOf, scaffoldDesignComponent } from './design-component.m
 import { imagesOf } from './images.mjs';
 import { freePageErrorsOf } from './page.mjs';
 import { usedByOf } from './parts.mjs';
+import { sdkRowTemplates } from './sdk-hosts.mjs';
 
 const SET = {
   name: 'Offene Aufträge',
@@ -88,6 +89,52 @@ test('a part inside a loop counts once per row', () => {
   assert.equal(usedByOf({ free: { html: PICTURE } }, 'karte', TWO_ROWS).length, 2);
 });
 
+const SLIDES =
+  '<section data-section="liste"><et-carousel><ng-template [etCarouselSlide]="offeneAuftraege()" let-one let-nr="index"><article>{{ nr }} {{ one.titel }}<studio-part ref="karte">x</studio-part><studio-media kind="image" [asset]="one.bild" [label]="one.titel" purpose="Foto" aspect="4:3" /></article></ng-template></et-carousel></section>';
+
+test('the SDK templates that take rows come from the SDK, with every name a row has', () => {
+  assert.deepEqual(
+    sdkRowTemplates().map(({ name, input, items }) => [name, input, [...items]]),
+    [
+      ['CarouselSlideDirective', 'etCarouselSlide', ['', '$implicit', 'slide']],
+      ['SelectOptionTemplateDirective', 'options', ['', '$implicit']],
+    ],
+  );
+});
+
+test('the rows an SDK template gives out by let- are a loop over the set', (t) => {
+  const sets = { 'offene-auftraege': dataSetOf(JSON.stringify(SET), 'offene-auftraege') };
+  const errorsOf = (html) => {
+    const errors = [];
+    const [{ uses }] = dataSetsOf([{ id: 'start', name: 'Start', page: { free: { html } } }], sets, errors);
+    assert.equal(uses.length, 1);
+
+    return errors;
+  };
+  for (const html of [
+    SLIDES,
+    SLIDES.replace('let-one', 'let-one="slide"'),
+    SLIDES.replace(
+      '<ng-template [etCarouselSlide]="offeneAuftraege()" let-one let-nr="index"><article>',
+      '<article *etCarouselSlide="offeneAuftraege(); let one; let nr = index">',
+    ).replace('</ng-template>', ''),
+  ]) {
+    assert.deepEqual(errorsOf(html), []);
+    assert.match(errorsOf(html.replace('{{ one.titel }}', '{{ one.preis }}'))[0] ?? '', /"preis"/u);
+    const { file } = productWith(t, html);
+    assert.match(designTemplateTransform(html, file), /<article[^>]* data-set="offene-auftraege"/u);
+    const pages = [{ id: 'start', name: 'Start', page: { free: { html } } }];
+    assert.deepEqual(
+      imagesOf(pages, {}, TWO_ROWS).map(({ id, label }) => [id, label]),
+      [
+        ['dach', 'Dach'],
+        ['zaun', 'Zaun'],
+      ],
+    );
+    assert.equal(usedByOf({ free: { html } }, 'karte', TWO_ROWS).length, 2);
+  }
+});
+
 test('a loop over a member without a data set is refused unless the class or the template declares it', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'data-loops-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -100,6 +147,10 @@ test('a loop over a member without a data set is refused unless the class or the
   };
   const html = '@for (one of alteTermine(); track $index) {<p>{{ one.titel }}</p>}';
   assert.match(errorOf(html), /"alteTermine\(\)".*data\/alte-termine\.json/u);
+  assert.match(
+    errorOf('<et-carousel><ng-template [etCarouselSlide]="alteTermine()" let-one>x</ng-template></et-carousel>'),
+    /"alteTermine\(\)"/u,
+  );
   assert.equal(errorOf(`@let alteTermine = quelle;${html}`), undefined);
   assert.equal(errorOf(html, 'export class DesignWerkstattStartPage {\n  alteTermine = signal([]);\n}\n'), undefined);
 });

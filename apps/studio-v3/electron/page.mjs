@@ -19,6 +19,7 @@ import {
 import { sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { freeSectionsOf, outermostSectionsOf } from '../src/canvas/free-page-frame.ts';
 import { repliesOf } from './replies.mjs';
+import { sdkRowsOf } from './sdk-hosts.mjs';
 
 export const PAGE_FILE = 'pages/start/page.json';
 
@@ -40,20 +41,26 @@ const blockNodesOf = (node, errors) =>
     child ? pageNodesOf(child, errors) : [],
   );
 
+/** A loop over `rows` (`expression.ast`), `children` one row of it. */
+const loopNodeOf = ({ ast }, item, children) => {
+  const read = ast instanceof Call ? ast.receiver : ast;
+
+  return { kind: 'loop', member: read instanceof PropertyRead ? read.name : '', item, children };
+};
+
 const pageNodesOf = (node, errors) => {
   if (node instanceof TmplAstText) return [{ kind: 'text', text: node.value }];
   if (node instanceof TmplAstBoundText) return [{ kind: 'text', text: node.sourceSpan.toString() }];
   if (node instanceof TmplAstForLoopBlock) {
-    const source = node.expression.ast;
-    const read = source instanceof Call ? source.receiver : source;
     const children = node.children.flatMap((child) => pageNodesOf(child, errors));
-    const member = read instanceof PropertyRead ? read.name : '';
 
     return [
-      { kind: 'loop', member, item: node.item.name, children },
+      loopNodeOf(node.expression, node.item.name, children),
       ...(node.empty ? pageNodesOf(node.empty, errors) : []),
     ];
   }
+  const slides = node instanceof TmplAstTemplate ? sdkRowsOf(node) : null;
+  if (slides) return [loopNodeOf(slides.rows, slides.items[0] ?? '', blockNodesOf(node, errors))];
   const name = node instanceof TmplAstElement ? node.name : node instanceof TmplAstTemplate ? node.tagName : null;
   if (name === null || (node instanceof TmplAstTemplate && name !== 'ng-template')) return blockNodesOf(node, errors);
   const [, namespace = null, tag] = /^(?::(svg|math):)?(.+)$/u.exec(name) ?? [null, null, name];
@@ -71,7 +78,7 @@ const pageNodesOf = (node, errors) => {
   }
 };
 
-/** The nodes of a free page's html, read from its Angular template: control flow is no text, a `@for` is a node of its own. A `studio-*` element Studio cannot show is skipped (its children stay) and its error joins `errors`. */
+/** The nodes of a free page's html, read from its Angular template: control flow is no text, a `@for` or an SDK row template is a node of its own. A `studio-*` element Studio cannot show is skipped (its children stay) and its error joins `errors`. */
 export const freePageTreeOf = (html, errors = []) =>
   parseTemplate(html, 'page.html', {
     preserveWhitespaces: true,
