@@ -192,9 +192,11 @@ export type StartPage = {
   component?: { file: string; unknownElements: string[]; error?: string };
   /** Set on a free page Studio split into elements: one per section, composed back to `free`. */
   composed?: boolean;
+  /** Set on a free page stored as Angular Bausteine under `elements/` and `components/`. */
+  split?: boolean;
   /** On a composed page: the html that shows each element alone per device, by element id; null on a device it is not shown on. */
   elementAlone?: Record<string, Record<'desktop' | 'phone', string | null>>;
-  /** The components of a composed page's product: how often its elements use each, on which pages and in which elements. */
+  /** The components of a composed or split page's product: how often each is used, on which pages and in which elements. */
   components?: {
     id: string;
     name: string;

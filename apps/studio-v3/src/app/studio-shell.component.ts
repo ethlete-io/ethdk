@@ -924,7 +924,13 @@ export class StudioShellComponent {
           group.nodes.flatMap((item) =>
             item.elements.length
               ? [
-                  [nodeValueOf(item), [{ value: elementsNodeValueOf(item.pageId), label: 'Bausteine', isLeaf: false }]],
+                  [
+                    nodeValueOf(item),
+                    [
+                      { value: elementsNodeValueOf(item.pageId), label: 'Bausteine', isLeaf: false },
+                      ...sectionRowsOf(item, item.sections),
+                    ],
+                  ],
                   [
                     elementsNodeValueOf(item.pageId),
                     [...sectionRowsOf(item, item.elements), ...componentRowsOf(item, item.components)],

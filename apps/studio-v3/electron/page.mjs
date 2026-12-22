@@ -246,14 +246,16 @@ const PAGE_FILE_PATH = /^pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\/page\.json$/u;
 /** The page id of a `pages/<id>/page.json` path relative to the product folder, else null. */
 export const pageIdOfFile = (file) => PAGE_FILE_PATH.exec(String(file))?.[1] ?? null;
 
-/** Parses a page's `page.json` as an ordered list of free sections, each in one layout area (`main` when it names none); a page other than the start page names itself in `"name"`. A start page stored as `{ "free": true }` is the free page of `html` and `css`, its `page.html` and `page.css`; one stored as `{ "composed": true }` takes the html and css its elements compose to and is marked `composed`. */
+/** Parses a page's `page.json` as an ordered list of free sections, each in one layout area (`main` when it names none); a page other than the start page names itself in `"name"`. A start page stored as `{ "free": true }` is the free page of `html` and `css`, its `page.html` and `page.css`; one stored as `{ "composed": true }` takes the html and css its elements compose to and is marked `composed`; a free page with `"split": true` is marked `split`. */
 export function pageOf(text, { id = START_PAGE_ID, html, css } = {}) {
   const data = JSON.parse(text);
   if (data?.free === true || data?.composed === true) {
     if (id !== START_PAGE_ID) throw new Error('Nur die Startseite ist eine freie Seite');
     const page = freePageOf({ html, css });
 
-    return data.composed === true && data.pending !== true ? { ...page, composed: true } : page;
+    if (data.composed !== true) return data.split === true ? { ...page, split: true } : page;
+
+    return data.pending !== true ? { ...page, composed: true } : page;
   }
   if (!data || !Array.isArray(data.sections) || data.sections.length === 0) {
     throw new Error('"sections" braucht mindestens einen Abschnitt');

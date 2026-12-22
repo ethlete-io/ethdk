@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './composed-page.mjs';
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
@@ -34,6 +35,7 @@ export const bausteineIn = (folder, product) =>
 
         return {
           id,
+          kind,
           dir: join(folder, dir, id),
           path: `${dir}/${id}/${id}`,
           attribute,
@@ -94,6 +96,53 @@ const isSplit = (folder, id) => {
   } catch {
     return false;
   }
+};
+
+const nameOf = ({ dir, id }) => {
+  try {
+    const { name } = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'));
+
+    return typeof name === 'string' && name.trim() ? name.trim() : id;
+  } catch {
+    return id;
+  }
+};
+
+/** The components the split page `html` of page `pageId` places, each with the number of places (multiplied through the Bausteine around them; a repeated one is one place) and the ids of the page sections they sit in. */
+export const splitComponentsIn = (folder, pageId, html) => {
+  const bausteine = bausteineIn(folder, basename(folder));
+  const places = new Map();
+  const walk = (markup, section, open) => {
+    tmplAstVisitAll(
+      new (class extends TmplAstRecursiveVisitor {
+        visitElement(element) {
+          const outer = section;
+          section = element.attributes.find(({ name }) => name === 'data-section')?.value || outer;
+          for (const { name } of element.attributes) {
+            const baustein = bausteine.find((candidate) => candidate.attribute === name);
+            if (!baustein || open.includes(baustein)) continue;
+            places.set(baustein, [...(places.get(baustein) ?? []), section]);
+            walk(readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8'), section, [...open, baustein]);
+          }
+          super.visitElement(element);
+          section = outer;
+        }
+      })(),
+      parseTemplate(markup, 'baustein.html').nodes,
+    );
+  };
+  walk(html, null, []);
+
+  return bausteine
+    .filter((baustein) => baustein.kind === 'component' && places.has(baustein))
+    .map((baustein) => ({
+      id: baustein.id,
+      name: nameOf(baustein),
+      uses: places.get(baustein).length,
+      pages: [pageId],
+      elements: [...new Set(places.get(baustein).filter(Boolean))],
+      alone: { desktop: null, phone: null },
+    }));
 };
 
 const withBausteineHtml = (html, bausteine) => {

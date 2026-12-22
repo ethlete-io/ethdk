@@ -466,6 +466,10 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       if (component) page.component = component;
       else delete page.component;
     }
+    if (page.split) {
+      const { splitComponentsIn } = await import('./bausteine.mjs');
+      page.components = splitComponentsIn(folder, id, page.free.html);
+    }
     if (page.composed) {
       const alone = await partsAloneIn(folder, files);
       page.elementAlone = Object.fromEntries(alone.elements);

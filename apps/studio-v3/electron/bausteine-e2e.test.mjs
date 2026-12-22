@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
-import { writeSplitPage } from './fixtures/split-page.mjs';
+import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 
 const openStartPage = async (page) => {
   await page.locator('et-select').first().click({ timeout: 90_000 });
@@ -143,3 +143,33 @@ test(
     );
   },
 );
+
+for (const { name, files, split } of PRODUCTS) {
+  test(
+    `the explorer of the split ${name} page lists its Bausteine with their use count`,
+    { timeout: 300_000 },
+    async (t) => {
+      const dir = await mkdtemp(join(tmpdir(), 'studio-bausteine-explorer-'));
+      const { project } = await canvasProductOf(dir);
+      await writeSplitPage(join(project, '.ethlete', 'design', 'produkt-a'), { ...files, ...split });
+      const { page } = await launchCanvasApp(t, { dir, project });
+      t.after(() => rm(dir, { recursive: true, force: true }));
+      await openStartPage(page);
+      const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+      const start = tree.locator('[role="treeitem"]').first();
+      await waitFor(async () => (await start.getAttribute('aria-expanded')) !== null, 'the page row can open');
+      if ((await start.getAttribute('aria-expanded')) === 'false') await start.locator('et-tree-marker').click();
+      const element = { shop: 'Regal', club: 'Kalender' }[name];
+      const rows = async () => (await tree.locator('[role="treeitem"]').allInnerTexts()).map((text) => text.trim());
+      const listed = async () => {
+        const texts = (await rows()).map((text) => text.replace(/\s+/gu, ' '));
+        const at = texts.indexOf('Bausteine');
+
+        return at >= 0 && texts.slice(at + 1, at + 3).join('|') === `${element}|Kachel 1×`;
+      };
+      await waitFor(listed, 'the Baustein rows', 60_000).catch(async (error) => {
+        throw new Error(`${error.message}; rows: ${JSON.stringify(await rows())}`);
+      });
+    },
+  );
+}
