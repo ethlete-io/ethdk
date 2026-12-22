@@ -58,7 +58,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     assert.deepEqual([shown.pageId, shown.pages.at(-1).name], ['team', 'Team']);
     assert.ok(!(shown.adoptedUpTo.startseite >= 1));
     assert.deepEqual(
-      roundFindingsOf({ state: shown, knownEtVars: new Set() }).map(({ rule }) => rule),
+      roundFindingsOf({ state: shown }).map(({ rule }) => rule),
       ['round-recommended'],
     );
     const [{ variants }] = shown.layoutRounds;

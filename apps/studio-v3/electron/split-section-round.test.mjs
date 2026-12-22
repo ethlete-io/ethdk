@@ -68,7 +68,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
 
   test(`${name}: a name the class lacks is a finding of that alternative only`, async (t) => {
     const { state } = await stateOf(t, { files, page: split, asked: [section], round });
-    const findings = roundFindingsOf({ state, knownEtVars: new Set() }).filter(({ rule }) => rule === 'design-refusal');
+    const findings = roundFindingsOf({ state }).filter(({ rule }) => rule === 'design-refusal');
     assert.deepEqual(
       findings.map(({ variant, text }) => [variant, text]),
       [['B', `${dir}/b.html, Variante „B“: b.html: "fehlt" gibt es weder in der Klasse noch in der Vorlage`]],
