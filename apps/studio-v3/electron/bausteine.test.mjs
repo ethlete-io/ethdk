@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pagesWithBausteine } from './bausteine.mjs';
 import { withoutDesignReloads } from '../design-components.vite.mts';
@@ -10,6 +10,7 @@ import { explorerOf } from '../src/app/explorer-tree.ts';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { swapImage } from './images.mjs';
 import { startStateOf } from './product-state.mjs';
+import { splitOf as splitPageOf } from './split-start-page.mjs';
 
 const splitOf = async (t, files) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-bausteine-'));
@@ -239,3 +240,34 @@ for (const { name, html, source, given, left } of [
       left,
     );
   });
+
+/** The tags that stand in a block of the template, each with the tag around the block. */
+const tagsInBlocks = (html) =>
+  [...html.matchAll(/<(\w+)[^<>]*>\s*@for \([^{]*\) \{\s*<(\w+)/gu)].map(([, outer, inner]) => `${outer} > ${inner}`);
+
+test('a row, a list item and an option that a block repeats stay in their block when the page is read as one', async (t) => {
+  const expected = {
+    lagerleitstand: ['nav > button', 'tbody > tr'],
+    sportverein: ['div > button', 'tbody > tr', 'ul > li'],
+    tischlerei: ['select > option'],
+  };
+  for (const [name, blocks] of Object.entries(expected)) {
+    const base = new URL(`./fixtures/split-pages/${name}/pages/start/layouts-round-1/seite.`, import.meta.url);
+    const read = (ending) => readFile(new URL(`${base}${ending}`), 'utf8');
+    const { files } = splitPageOf({
+      html: await read('html'),
+      css: await read('css'),
+      source: await read('component.ts'),
+    });
+    const product = await mkdtemp(join(tmpdir(), 'studio-bausteine-'));
+    t.after(() => rm(product, { recursive: true, force: true }));
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(product, path)), { recursive: true });
+      await writeFile(join(product, path), text);
+    }
+    const page = { free: { html: files['pages/start/page.html'] } };
+    const [whole] = pagesWithBausteine(product, [{ id: 'start', page }], { split: true });
+    const found = tagsInBlocks(whole.page.free.html);
+    for (const block of blocks) assert.ok(found.includes(block), `${name}: ${block} in ${found}`);
+  }
+});

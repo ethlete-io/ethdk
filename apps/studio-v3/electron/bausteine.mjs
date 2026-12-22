@@ -169,24 +169,54 @@ export const splitComponentsIn = (folder, pageId, html) => {
     });
 };
 
-const withBausteineHtml = (html, bausteine) => {
-  const { body } = new JSDOM(html).window.document;
-  const fill = (element, open) => {
-    for (const child of [...element.children]) fill(child, open);
-    for (const baustein of bausteine) {
-      if (!element.hasAttribute(baustein.attribute) || open.includes(baustein)) continue;
-      const own = element.children.length;
+/** The attributes of a start tag as written, `[name, value]`, the names in lower case. */
+const givenOn = (element, html) => {
+  const { start, end } = element.startSourceSpan;
+  const tag = html.slice(start.offset, end.offset).replace(/^<[^\s/>]+/u, '<i');
+
+  return [...JSDOM.fragment(tag).firstElementChild.attributes].map(({ name, value }) => [name, value]);
+};
+
+const elementsIn = (html) => {
+  const found = [];
+  const { nodes } = parseTemplate(html, 'baustein.html', {
+    preserveWhitespaces: true,
+    alwaysAttemptHtmlToR3AstConversion: true,
+  });
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      visitElement(element) {
+        found.push(element);
+        super.visitElement(element);
+      }
+    })(),
+    nodes,
+  );
+
+  return found;
+};
+
+const withBausteineHtml = (html, bausteine, open = []) => {
+  const inserts = elementsIn(html).flatMap((element) => {
+    const placed = bausteine.filter(
+      (baustein) => !open.includes(baustein) && element.attributes.some(({ name }) => name === baustein.attribute),
+    );
+    if (!placed.length) return [];
+    const given = givenOn(element, html);
+    const text = placed.map((baustein) => {
       const markup = readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8');
       const sourceFile = join(baustein.dir, `${baustein.id}.component.ts`);
       const source = existsSync(sourceFile) ? readFileSync(sourceFile, 'utf8') : '';
-      const given = [...element.attributes].map(({ name, value }) => [name, value]);
-      element.insertAdjacentHTML('beforeend', filledTemplateOf(markup, given, source));
-      for (const child of [...element.children].slice(own)) fill(child, [...open, baustein]);
-    }
-  };
-  for (const child of [...body.children]) fill(child, []);
 
-  return body.innerHTML;
+      return withBausteineHtml(filledTemplateOf(markup, given, source), bausteine, [...open, baustein]);
+    });
+
+    return [{ at: element.endSourceSpan?.start.offset ?? element.startSourceSpan.end.offset, text: text.join('') }];
+  });
+
+  return inserts
+    .sort((a, b) => b.at - a.at)
+    .reduce((text, { at, text: own }) => text.slice(0, at) + own + text.slice(at), html);
 };
 
 /** `pages` (each with its `page`) as the readers of parts, images and data sets see them: the free html of a split page holds the html of each Baustein it places. With `split` every page counts as split, also one that is no stored page. */
