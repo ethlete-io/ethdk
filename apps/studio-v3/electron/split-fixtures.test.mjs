@@ -11,6 +11,7 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { designClassOf, freePageNamesOf } from './design-component.mjs';
 import { bitmapDiffOf } from './fixtures/bitmap-diff.mjs';
 import { splitFilesOf } from './split-page.mjs';
+import { dataSetIdsIn } from './data-loops.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -111,7 +112,7 @@ const projectOf = async (dir, id) => {
   const [html, css, component] = await Promise.all(
     ['html', 'css', 'component.ts'].map((extension) => readFile(`${file}.${extension}`, 'utf8')),
   );
-  const cut = splitFilesOf({ html, css, source: component }, { kindOf });
+  const cut = splitFilesOf({ html, css, source: component }, { kindOf, sets: dataSetIdsIn(join(PAGES, id)) });
   assert.deepEqual([cut.reasons, cut.crossing], [[], []], id);
   const own = { 'pages/start/page.component.ts': component };
   const files = {

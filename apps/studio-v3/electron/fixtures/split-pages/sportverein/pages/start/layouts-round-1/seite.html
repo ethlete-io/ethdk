@@ -72,13 +72,13 @@
 
 <section class="meldungen px-6 py-4 max-md:px-4" data-section="meldungen" data-name="Vereinsnachrichten">
   <h2 class="mt-0">Aus dem Verein</h2>
-  <studio-repeat set="meldungen" class="meldungsraster">
+  <div class="meldungsraster">@for (one of meldungen(); track $index) {
     <article class="meldung">
-      <p class="datum m-0"><studio-field name="datum"></studio-field></p>
-      <h3 class="m-0"><studio-field name="titel"></studio-field></h3>
-      <p class="m-0"><studio-field name="text"></studio-field></p>
+      <p class="datum m-0">{{ one.datum }}</p>
+      <h3 class="m-0">{{ one.titel }}</h3>
+      <p class="m-0">{{ one.text }}</p>
     </article>
-  </studio-repeat>
+  }</div>
 </section>
 
 <section class="training px-6 py-4 max-md:px-4" data-section="training" data-name="Training">

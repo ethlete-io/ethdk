@@ -12,6 +12,7 @@ import {
   TmplAstReference,
   TmplAstVariable,
 } from '@angular/compiler';
+import { dataMemberOf } from '../src/app/free-section.ts';
 
 const NOT_NAMES = new Set(['$event', '$any']);
 const VIEW_VISITS = [
@@ -205,9 +206,10 @@ const chainOf = (from, to) => {
  * sections (`{ id, element, isPlace }`), in order; one that `isPlace` only marks where a component goes. Returns the `edits` of the page's text (`{ scope, from, to, text }`, `scope`
  * null for the page), and per section its `attributes`, the `members` of its class and the names it still reads
  * without a connection (`crossing`). A section in `uncut` (with the reason) has to stay as markup: the page would show another value.
- * With `page`, what `readClass` says of its class, a section also takes the members it reads, under their own names.
+ * With `page`, what `readClass` says of its class, a section also takes the members it reads, under their own names,
+ * except the member of a data set of `sets` the page does not declare.
  */
-export function connectNames(nodes, html, sections, page = null) {
+export function connectNames(nodes, html, sections, page = null, sets = []) {
   const { declarations, uses, handing } = readNames(nodes, sections);
   const lets = declarations.filter(({ node }) => node instanceof TmplAstLetDeclaration);
   const refs = declarations.filter(({ node }) => node instanceof TmplAstReference);
@@ -221,6 +223,8 @@ export function connectNames(nodes, html, sections, page = null) {
   const own = new Map();
   for (const use of uses) {
     if (declarations.some(({ node }) => node === use.target)) continue;
+    // The class of a cut component gets the member of a data set itself.
+    if (page && !page.members.has(use.name) && sets.some((id) => dataMemberOf(id) === use.name)) continue;
     if (page) own.set(use.name, [...(own.get(use.name) ?? []), { ...use, scope: scopeOf(use) }]);
     else for (let scope = scopeOf(use); scope; scope = scope.parent) wires.get(scope).crossing.add(use.name);
   }

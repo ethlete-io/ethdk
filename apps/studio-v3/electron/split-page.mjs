@@ -141,7 +141,7 @@ const documentOf = (nodes) => {
  * page's component or null, an element also takes the members of its class it reads, so `crossing` stays empty. No id is one of `taken`.
  * `uncut` names the sections that stay as markup of the page or of the section around them, `reasons` says why. Throws on a template that does not parse.
  */
-export function splitSectionsOf({ html, css, source }, { kindOf = () => undefined, taken: given = [] } = {}) {
+export function splitSectionsOf({ html, css, source }, { kindOf = () => undefined, taken: given = [], sets } = {}) {
   const nodes = nodesOf(html);
   const pageClass = source === undefined ? null : readClass(source);
   const all = sectionsIn(nodes, html);
@@ -167,7 +167,7 @@ export function splitSectionsOf({ html, css, source }, { kindOf = () => undefine
   };
   let found = all.filter(({ canCut }) => canCut);
   let rendered = renderedOf(found);
-  let names = connectNames(nodes, html, found, pageClass);
+  let names = connectNames(nodes, html, found, pageClass, sets);
   const placesOf = ({ id }) => rendered.document.querySelectorAll(`[${markOf(id)}]`);
   const reasons = new Map(all.filter(({ canCut }) => !canCut).map((section) => [section, 'its tag has to stay']));
   const reasonOf = (section) =>
@@ -177,7 +177,7 @@ export function splitSectionsOf({ html, css, source }, { kindOf = () => undefine
     for (const section of found) if (!isCut(section)) reasons.set(section, reasonOf(section));
     found = kept;
     rendered = renderedOf(found);
-    names = connectNames(nodes, html, found, pageClass);
+    names = connectNames(nodes, html, found, pageClass, sets);
   }
   const { edits, wires } = names;
   const markupOf = (scope, from, to) => {
