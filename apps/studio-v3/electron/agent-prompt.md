@@ -432,12 +432,13 @@ digits and dashes):
   changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
 - `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`).
+  State in a class is a `signal`; replace its value, never change it in place.
 - `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
   exactly one variant `"recommended": true`. That one also holds the round's `"note"` (a few words: what the round shows)
   and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
   Studio cannot read costs only that variant: fix only that file.
 
-Layout, spacing, size and type are Tailwind utilities. Arbitrary values (`h-[min(72vh,64rem)]`),
+Styling is Tailwind utilities: layout, grid, position, size, type, colour, hover and focus, shadow, blur. Arbitrary values (`h-[min(72vh,64rem)]`),
 variants (`before:`, `[&_studio-logo]:h-8`) and breakpoints work; the phone is `max-md:`.
 `p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations. No preflight, browser defaults apply: set `font-sans` on every top-level part,
 `m-0` on headings and text, `no-underline text-inherit` on links, `box-border` on padded sized boxes.
@@ -504,8 +505,8 @@ Rules for every page and section file:
 - Transparent artwork (lettering, a logo, a cut-out) is never cropped: write it with `fit="contain"` and size its box to
   the artwork and the composition.
 - The `studio-repeat` is the list container: give it the layout class. A row that looks different (new, sold out) comes
-  from a field: `by="<feld>"` puts that field's text on each row as `data-row`, styled in the css file with
-  `[data-row="neu"] .state`. Studio renders every row. The person edits the rows in Teile under „Daten“, so every use
+  from a field: `by="<feld>"` puts that field's text on each row's own elements as `data-row`, styled in
+  the css file with `[data-row="neu"]`. Studio renders every row. The person edits the rows in Teile under „Daten“, so every use
   updates. Reuse one data set wherever the same list appears.
 - `position: fixed` pins to the frame.
 - The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.

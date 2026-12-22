@@ -374,7 +374,7 @@ test(
         });
         assert.deepEqual(layout, {
           set: 'bilder',
-          rowDisplays: ['contents', 'contents', 'contents'],
+          rowDisplays: ['block', 'block', 'block'],
           acrossGrid: true,
         });
       }

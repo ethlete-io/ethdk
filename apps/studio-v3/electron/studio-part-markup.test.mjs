@@ -443,6 +443,6 @@ test('a repeat in a card or a menu adds no box between part and rows; one with i
   ).html;
   assert.match(
     expandStudioMedia(menu, 'page.html').html,
-    /<et-menu>@for [^{]*\{<span style="display: contents" [^>]*><a et-menu-item [^>]*>A<\/a><\/span>\}<\/et-menu>/u,
+    /<et-menu>@for [^{]*\{<a \[attr\.data-row\]="studioRow\.titel" et-menu-item [^>]*>A<\/a>\}<\/et-menu>/u,
   );
 });

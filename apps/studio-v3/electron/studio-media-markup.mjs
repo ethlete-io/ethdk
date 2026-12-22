@@ -1,7 +1,14 @@
-import { parseTemplate, TmplAstElement, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
+import {
+  parseTemplate,
+  TmplAstBoundText,
+  TmplAstElement,
+  TmplAstRecursiveVisitor,
+  TmplAstText,
+  tmplAstVisitAll,
+} from '@angular/compiler';
 import { aspectRatioOf, isAssetId } from '../src/app/studio-image.ts';
 
-/** The mark `expandStudioParts` sets on a repeat whose rows get no box of their own: `items` puts the row hooks on the row's elements, `contents` keeps them on a `display: contents` span. */
+/** The mark `expandStudioParts` sets on a repeat whose rows stand in the SDK part around it, without a box of the repeat. */
 export const REPEAT_ROWS = 'studio-rows';
 
 const FIELD = /^[a-z][a-z0-9]*$/iu;
@@ -35,6 +42,16 @@ const rowElementsOf = (nodes) =>
       ? [node]
       : rowElementsOf(node.children ?? node.branches ?? node.groups ?? []),
   );
+
+/** A row with text or a field beside no element of its own to carry the row hooks. */
+/** @param {any[]} nodes @returns {boolean} */
+const hasLooseContent = (nodes) =>
+  nodes.some((node) => {
+    if (node instanceof TmplAstElement && node.name !== 'ng-container') return node.name === 'studio-field';
+    if (node instanceof TmplAstText) return Boolean(node.value.trim());
+
+    return node instanceof TmplAstBoundText || hasLooseContent(node.children ?? node.branches ?? node.groups ?? []);
+  });
 
 /** @param {Element} element @param {boolean} inRepeat @param {string} rowHooks */
 const pictureOf = (element, inRepeat, rowHooks) => {
@@ -131,25 +148,25 @@ export function expandStudioMedia(html, file) {
           const set = read(element, 'set');
           const by = read(element, 'by');
           if (inRepeat || !element.endSourceSpan || !isAssetId(set) || (by && !FIELD.test(by))) return;
-          const rowsMode = read(element, REPEAT_ROWS);
-          if (rowsMode === 'items') {
-            const only = attr('data-only', read(element, 'data-only'));
-            for (const item of rowElementsOf(element.children)) {
-              const text = (by ? ` [attr.data-row]="studioRow.${by}"` : '') + (read(item, 'data-only') ? '' : only);
-              if (text) rowHooks.set(item, text);
-            }
+          const isBoxless = Boolean(read(element, REPEAT_ROWS));
+          const only = isBoxless ? attr('data-only', read(element, 'data-only')) : '';
+          const hook = by ? ` [attr.data-row]="studioRow.${by}"` : '';
+          const items = rowElementsOf(element.children);
+          const needsRowTag = Boolean(by) && (!items.length || hasLooseContent(element.children));
+          for (const item of needsRowTag ? [] : items) {
+            const text = hook + (read(item, 'data-only') ? '' : only);
+            if (text) rowHooks.set(item, text);
           }
           inRepeat = true;
           super.visitElement(element);
           inRepeat = false;
           const loop = `('${set}' | studioRows)`;
-          const row =
-            by && rowsMode !== 'items' ? `<span style="display: contents" [attr.data-row]="studioRow.${by}">` : '';
+          const row = needsRowTag ? `<span${hook}${only}>` : '';
           replace(
             element.startSourceSpan,
-            `${rowsMode ? '' : `<div${classAndDeviceOf(element)} data-set="${set}" [attr.data-set-rows]="${loop}.length">`}@for (studioRow of ${loop}; track $index) {${row}`,
+            `${isBoxless ? '' : `<div${classAndDeviceOf(element)} data-set="${set}" [attr.data-set-rows]="${loop}.length">`}@for (studioRow of ${loop}; track $index) {${row}`,
           );
-          replace(element.endSourceSpan, `${row ? '</span>' : ''}}${rowsMode ? '' : '</div>'}`);
+          replace(element.endSourceSpan, `${row ? '</span>' : ''}}${isBoxless ? '' : '</div>'}`);
           rows = true;
 
           return;

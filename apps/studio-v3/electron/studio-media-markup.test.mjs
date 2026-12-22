@@ -54,3 +54,17 @@ test('the split css keeps a rule on the video tag beside the video', () => {
 
   assert.match(files['elements/buehne/buehne.css'], /studio-media/u);
 });
+
+test('a row by a field is its own element, so a row layout reaches it; a row of loose content gets a box', () => {
+  const { html } = expandStudioMedia(
+    '<studio-repeat set="a" by="art"><article><studio-field name="titel"></studio-field></article></studio-repeat>',
+    'page.html',
+  );
+  assert.match(html, /\{<article \[attr\.data-row\]="studioRow\.art">/u);
+  assert.doesNotMatch(html, /<span|display: contents/u);
+  const loose = expandStudioMedia(
+    '<studio-repeat set="a" by="art"><studio-field name="titel"></studio-field></studio-repeat>',
+    'page.html',
+  );
+  assert.match(loose.html, /\{<span \[attr\.data-row\]="studioRow\.art">\{\{ studioRow\.titel \}\}<\/span>\}/u);
+});
