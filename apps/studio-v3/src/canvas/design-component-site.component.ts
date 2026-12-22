@@ -257,6 +257,8 @@ export class DesignComponentSiteComponent {
   public shownFile = signal<string | null>(null);
   private mounts$ = new Subject<{ file: string; source: string; refusal: string | null }>();
   protected error = signal<string | null>(null);
+  private hasRuntimeError = false;
+  private mountingSince = 0;
   protected ready = signal(false);
   protected freePage = signal(false);
   protected aloneMissing = signal(false);
@@ -322,6 +324,12 @@ export class DesignComponentSiteComponent {
       this.sdkBase();
       untracked(() => this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal }));
     });
+    effect(() => {
+      this.data();
+      untracked(() => {
+        if (this.hasRuntimeError) this.remount();
+      });
+    });
     const document = inject(DOCUMENT);
     effect((onCleanup) => {
       const sheet = new CSSStyleSheet();
@@ -368,7 +376,10 @@ export class DesignComponentSiteComponent {
     });
     this.mounts$
       .pipe(
-        tap(() => this.frames.settle(this.frameId(), false)),
+        tap(() => {
+          this.mountingSince = Date.now();
+          this.frames.settle(this.frameId(), false);
+        }),
         switchMap(({ file, source, refusal }) =>
           (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal))).pipe(
             map(componentOf),
@@ -392,13 +403,11 @@ export class DesignComponentSiteComponent {
       .subscribe();
     const unregister = this.frames.register({
       file: () => this.file(),
-      folders: () => [folderOf(this.file()), ...this.bausteinFolders()],
+      folders: () => this.folders(),
       contains: (node) => this.host().nativeElement.contains(node),
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
-      remount: () => {
-        const file = this.file();
-        this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal: this.templateError() });
-      },
+      remount: () => this.remount(),
+      hasRuntimeError: () => this.hasRuntimeError,
     });
     merge(fromEvent(document.fonts, 'loadingdone'), fromEvent(this.elementRef.nativeElement, 'load', { capture: true }))
       .pipe(
@@ -448,9 +457,22 @@ export class DesignComponentSiteComponent {
     return partIdAtIn(this.elementRef.nativeElement, point);
   }
 
+  private remount() {
+    const file = this.file();
+    this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal: this.templateError() });
+  }
+
   private fail(error: unknown, inChangeDetection: boolean) {
     if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);
     const compiled = error instanceof DesignCompileError ? error.file : null;
+    this.hasRuntimeError = !compiled && this.templateError() === null;
+    if (this.hasRuntimeError) {
+      this.frames.reportRuntimeError({
+        file: this.file(),
+        folders: this.folders(),
+        since: this.mountingSince,
+      });
+    }
     const baustein = bausteinFileOf(compiled ?? errorTextOf(error), {
       page: folderOf(this.file()),
       bausteine: compiled ? [folderOf(compiled)] : this.bausteinFolders(),
@@ -516,6 +538,10 @@ export class DesignComponentSiteComponent {
     const measure = () => this.cropped.set(target && cropOf(host, target));
     measure();
     this.stopCropWatch = observeBorderBoxes(target ? [host, target] : [host], measure);
+  }
+
+  private folders() {
+    return [folderOf(this.file()), ...this.bausteinFolders()];
   }
 
   private bausteinFolders() {
@@ -589,6 +615,7 @@ export class DesignComponentSiteComponent {
     this.type = type;
     this.guardDestroy(type);
     this.error.set(null);
+    this.hasRuntimeError = false;
     const hasThemes = this.sdkBase();
     const elementInjector = Injector.create({
       providers: [

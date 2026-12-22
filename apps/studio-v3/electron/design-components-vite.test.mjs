@@ -98,7 +98,9 @@ test('the design root of a project switch replaces the old one and is acknowledg
   const handlers = [];
   const server = {
     config,
-    environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
+    environments: {
+      client: { config, hot: { on: () => undefined }, moduleGraph: { getModulesByFile: () => undefined } },
+    },
     httpServer: { once: () => undefined },
     middlewares: { use: () => undefined },
   };
@@ -125,7 +127,9 @@ const switchTo = (root) => {
   const config = { server: { fs: { allow: [] } } };
   const server = {
     config,
-    environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
+    environments: {
+      client: { config, hot: { on: () => undefined }, moduleGraph: { getModulesByFile: () => undefined } },
+    },
     httpServer: { once: () => undefined },
     middlewares: { use: () => undefined },
     watcher: Object.assign(new EventEmitter(), { add: () => undefined, unwatch: () => undefined }),
@@ -391,7 +395,9 @@ test('a file of a project that is no longer open triggers no watcher event', () 
   const config = { server: { fs: { allow: [] } } };
   const server = {
     config,
-    environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
+    environments: {
+      client: { config, hot: { on: () => undefined }, moduleGraph: { getModulesByFile: () => undefined } },
+    },
     httpServer: { once: () => undefined },
     middlewares: { use: () => undefined },
     watcher,

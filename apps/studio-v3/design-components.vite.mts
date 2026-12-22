@@ -391,6 +391,9 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
 
 const FAILURE_QUERY = 'studio-failure';
 const failedSources = new Set<string>();
+/** The folders each page reads whose frame shows a runtime error. */
+const failedFrames = new Map<string, string[]>();
+const folderChanges = new Map<string, number>();
 
 /** The first design source in the imports of `file` that does not compile, with its error; null when all of them do. */
 const failureOf = async (environment: DevEnvironment, file: string) => {
@@ -426,6 +429,41 @@ const remountFailed = (environment: DevEnvironment, { file, at }: { file: string
   }
 };
 
+/** Mounts the frames of `source` that show a runtime error again: an update in place leaves the error standing. */
+const remountFailedFrames = (environment: DevEnvironment, source: string) => {
+  const folders = failedFrames.get(source) ?? [];
+  failedFrames.delete(source);
+  const at = Date.now();
+  for (const [file, modules] of environment.moduleGraph.fileToModulesMap) {
+    if (!isDesignModule(file) || !folders.includes(dirname(file))) continue;
+    for (const module of modules) environment.moduleGraph.invalidateModule(module, new Set(), at, true);
+  }
+  environment.hot.send({
+    type: 'custom',
+    event: 'studio:design-changed',
+    data: { file: source, at, importers: [], onlyFailed: true },
+  });
+};
+
+const noteFolderChange = (environment: DevEnvironment, file: string) => {
+  folderChanges.set(dirname(file), Date.now());
+  for (const [source, folders] of failedFrames) {
+    if (folders.includes(dirname(file))) remountFailedFrames(environment, source);
+  }
+};
+
+/** Takes the frames that show a runtime error; one whose files changed while it was mounting is mounted again at once. */
+const listenForFailedFrames = (environment: DevEnvironment) =>
+  environment.hot.on(
+    'studio:design-failed',
+    ({ file, folders, since }: { file: string; folders: string[]; since: number }) => {
+      if (!isDesignModule(file)) return;
+      const dirs = folders.map((folder) => folder.replace(/\/$/u, ''));
+      failedFrames.set(file, dirs);
+      if (dirs.some((dir) => (folderChanges.get(dir) ?? 0) > since)) remountFailedFrames(environment, file);
+    },
+  );
+
 /** Answers why a design source could not be imported: the browser itself only says that the fetch failed. */
 const serveDesignFailures = (server: ViteDevServer) =>
   server.middlewares.use((request, response, next) => {
@@ -447,6 +485,7 @@ export function designComponents(): Plugin {
     name: 'studio-design-components',
     configureServer(server) {
       serveDesignFailures(server);
+      listenForFailedFrames(server.environments.client);
       const project = process.env['STUDIO_V3_PROJECT'];
       let allowed = project ? allowDesignRoot(server, project, null) : null;
       let endRootWait = allowed ? watchDesignRoot(server, allowed) : () => undefined;
@@ -487,6 +526,7 @@ export function designComponents(): Plugin {
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template) designSourceRevision += 1;
         if (!isDesignModule(file)) remountFailed(this.environment, { file, at: Date.now() });
+        if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, file);
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
           if (type === 'create') {

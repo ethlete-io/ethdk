@@ -11,6 +11,7 @@ type DesignFrame = {
   contains: (node: Node) => boolean;
   fail: (error: unknown, inChangeDetection: boolean) => void;
   remount: (at: number) => void;
+  hasRuntimeError: () => boolean;
 };
 
 const INTERACTION_EVENTS = ['pointerdown', 'keydown', 'input', 'focusin'];
@@ -31,10 +32,21 @@ class DesignFrames {
   public constructor() {
     import.meta.hot?.on(
       'studio:design-changed',
-      ({ file, at, importers }: { file: string; at: number; importers: string[] }) => {
+      ({
+        file,
+        at,
+        importers,
+        onlyFailed = false,
+      }: {
+        file: string;
+        at: number;
+        importers: string[];
+        onlyFailed?: boolean;
+      }) => {
         const changed = [file, ...importers];
         for (const path of changed) this.changes.set(path, at);
         for (const frame of this.frames) {
+          if (onlyFailed && !frame.hasRuntimeError()) continue;
           if (changed.some((path) => isDesignFrameFile(frame.file(), path))) frame.remount(at);
         }
         for (const listener of this.changeListeners) listener(changed);
@@ -75,6 +87,11 @@ class DesignFrames {
     }
 
     return moduleUrlOf(file, at);
+  }
+
+  /** Tells the server that a frame of `file`, mounting since `since`, shows a runtime error, so a change in `folders` mounts it again. */
+  public reportRuntimeError(failed: { file: string; folders: string[]; since: number }) {
+    import.meta.hot?.send('studio:design-failed', failed);
   }
 
   /** Marks the canvas frame `frameId` as running design code until it is settled again, and tells every listener at once. */
