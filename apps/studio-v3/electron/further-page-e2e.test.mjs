@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -352,6 +353,134 @@ for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } o
       await app.open('Startseite', texts.start);
       await app.shows('Kopf b');
       await areMarked('start');
+    },
+  );
+}
+
+const TWO_SECTIONS = [
+  {
+    name: 'shop',
+    files: {
+      ...SHOP,
+      ...element('anfahrt', {
+        tag: 'section',
+        html: '<h2>So findest du uns</h2><p>Hafenstraße 12</p>',
+        css: ':host { display: block; padding: 40px 32px; background: rgb(236, 222, 200); } h2 { font-size: 36px; margin: 0 0 12px; } p { font-size: 22px; margin: 0; }',
+      }),
+      'pages/team/content.html': `${SHOP['pages/team/content.html']}\n<section studio-element-anfahrt data-section="anfahrt" data-name="Anfahrt"></section>\n`,
+    },
+    texts: { start: 'Frisch geröstet', team: 'So findest du uns' },
+    onStart: ['kopf', 'regal', 'fuss'],
+    frame: { kopf: BOTH, fuss: BOTH },
+    own: ['leute', 'anfahrt'],
+    element: 'anfahrt',
+  },
+  {
+    name: 'club',
+    files: {
+      ...CLUB,
+      'pages/team/content.html': `${CLUB['pages/team/content.html']}\n<section class="trainer" data-section="trainer" data-name="Trainer"><h2>Das Trainerteam</h2><p>Kim und Alex</p></section>\n`,
+      'pages/team/content.css': `${CLUB['pages/team/content.css']} .trainer { padding: 32px; background: rgb(214, 236, 255); } .trainer h2 { font-size: 36px; margin: 0 0 12px; } .trainer p { font-size: 22px; margin: 0; }`,
+    },
+    texts: { start: 'Gegen Nord', team: 'Das Trainerteam' },
+    onStart: ['kopf', 'spieltag', 'fuss'],
+    frame: { kopf: BOTH, fuss: BOTH, leiste: ['phone'] },
+    own: ['kader', 'trainer'],
+  },
+];
+
+for (const { name, files, texts, onStart, frame, own, element: placed } of TWO_SECTIONS) {
+  test(
+    `a further page moves and drops its own sections, the frame and the start page stay (${name})`,
+    { timeout: 420_000 },
+    async (t) => {
+      const app = await openProduct(t, files);
+      const [first, last] = own;
+      const button = (label) => app.page.getByRole('button', { name: label, exact: true });
+      const paint = async (sections) => {
+        const painted = {};
+        for (const [id, devices] of Object.entries(sections))
+          for (const device of devices) painted[`${id} ${device}`] = await paintedOf(app, { device, id });
+
+        return painted;
+      };
+      const assertSame = async (before, sections, what) => {
+        const after = await paint(sections);
+        for (const key of Object.keys(before))
+          assert.equal(differentPixels(before[key], after[key]), 0, `${what}: ${key}`);
+      };
+      const shoot = async (state) => {
+        await app.page.evaluate(() => {
+          const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+          canvas.scale.set(0.5);
+          canvas.tx.set(60);
+          canvas.ty.set(80);
+        });
+        await app.page.waitForTimeout(500);
+        await app.shot(`own-${name}-${state}`);
+      };
+      const pickUnderTeam = (id) =>
+        app.page
+          .locator('.et-tree-node-label')
+          .filter({ has: app.page.locator(`[title="${id[0].toUpperCase()}${id.slice(1)}"]`) })
+          .last()
+          .click();
+      const ownOrderIs = async (wanted) => {
+        for (const device of BOTH)
+          await waitFor(
+            async () =>
+              (
+                await app
+                  .frameOf(device)
+                  .evaluate((box) => [...box.querySelectorAll('[data-section]')].map((one) => one.dataset.section))
+              )
+                .filter((id) => own.includes(id))
+                .join() === wanted.join(),
+            `${device} shows ${wanted.join(', ')}`,
+          );
+      };
+      const startSections = Object.fromEntries(onStart.map((id) => [id, BOTH]));
+      const startFile = () => readFile(join(app.product, 'pages/start/page.html'), 'utf8');
+
+      await app.shows(texts.start);
+      const startHtml = await startFile();
+      const startBefore = await paint(startSections);
+      await app.open('Team', texts.team);
+      const frameBefore = await paint(frame);
+
+      await pickUnderTeam('kopf');
+      await app.page.getByText('Team › Kopf').waitFor({ timeout: 10_000 });
+      await app.page.waitForTimeout(500);
+      for (const label of ['Nach oben', 'Nach unten', 'Weglassen']) assert.equal(await button(label).count(), 0, label);
+      await shoot('header');
+
+      await pickUnderTeam(first);
+      await button('Nach unten').waitFor({ timeout: 10_000 });
+      assert.deepEqual([await button('Nach oben').isEnabled(), await button('Nach unten').isEnabled()], [false, true]);
+      await pickUnderTeam(last);
+      await waitFor(() => button('Nach oben').isEnabled(), 'the last section can move up');
+      assert.equal(await button('Nach unten').isEnabled(), false);
+      await shoot('before');
+      await button('Nach oben').click();
+      await ownOrderIs([last, first]);
+      await shoot('moved');
+      await assertSame(frameBefore, frame, 'the frame after the move');
+
+      await pickUnderTeam(last);
+      await waitFor(() => button('Weglassen').isEnabled(), 'the section can be dropped');
+      await button('Weglassen').click();
+      await ownOrderIs([first]);
+      await pickUnderTeam(first);
+      await button('Weglassen').waitFor({ timeout: 10_000 });
+      assert.equal(await button('Weglassen').isEnabled(), false);
+      await shoot('dropped');
+      await assertSame(frameBefore, frame, 'the frame after the drop');
+      if (placed) assert.equal(existsSync(join(app.product, 'elements', placed)), false);
+
+      assert.equal(await startFile(), startHtml);
+      await app.open('Startseite', texts.start);
+      await assertSame(startBefore, startSections, 'the start page');
+      await shoot('start');
     },
   );
 }
