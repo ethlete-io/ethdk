@@ -61,19 +61,26 @@ const studioOf = async (t) => {
     if (message?.event === 'angular:component-update') sent.push(message.data);
     send(message, ...rest);
   };
-  await server.transformRequest(`/@fs${file}`);
+  const loaded = async () => {
+    const { code } = await server.transformRequest(`/@fs${file}`);
+    const [, stamp] = /_HmrLoad\((Date\.now\(\).*?)\);/u.exec(code);
+
+    return () => ask(new Function(`return ${stamp}`)());
+  };
   const plugin = plugins.flat(5).find(({ handleHotUpdate, name }) => handleHotUpdate && name.includes('angular'));
   const saved = (path) =>
     plugin.handleHotUpdate({ file: path, modules: [], timestamp: Date.now(), server, read: async () => '' });
   const ask = async (stamp) =>
     (await fetch(`${origin}/@ng/component?c=${encodeURIComponent(`${file}@A`)}&t=${stamp}`)).text();
 
-  return { file, html, css, sent, invalidations, saved, ask, compile };
+  const firstLoad = await loaded();
+
+  return { file, html, css, sent, invalidations, saved, ask, compile, loaded, firstLoad };
 };
 
 test('two windows that ask one after the other both get every template and style update', async (t) => {
-  const { html, css, sent, saved, ask } = await studioOf(t);
-  assert.equal(await ask(1), '', 'a first load before any edit stays empty');
+  const { html, css, sent, saved, ask, loaded, firstLoad } = await studioOf(t);
+  assert.equal(await firstLoad(), '', 'a first load before any edit stays empty');
 
   for (const [path, content, needle] of [
     [html, '<p>second</p>', /second/u],
@@ -84,8 +91,31 @@ test('two windows that ask one after the other both get every template and style
     const { timestamp } = sent.at(-1);
     assert.match(await ask(timestamp), needle, 'the first window gets the update');
     assert.match(await ask(timestamp), needle, 'the second window gets it too');
-    assert.equal(await ask(1), '', 'a first load after the update stays empty');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const lateLoad = await loaded();
+    assert.equal(await lateLoad(), '', 'a first load after the update stays empty');
   }
+});
+
+test('a class compiled before an update that loads after it gets the update', async (t) => {
+  const { html, sent, saved, ask, firstLoad } = await studioOf(t);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await writeFile(html, '<p>second</p>');
+  await saved(html);
+  assert.match(await ask(sent.at(-1).timestamp), /second/u, 'the class before it gets the update');
+  assert.match(await firstLoad(), /second/u, 'the class still on its way gets it too');
+});
+
+test('a second event for the same content draws no window again', async (t) => {
+  const { html, sent, saved, ask, firstLoad } = await studioOf(t);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await writeFile(html, '<p>second</p>');
+  await saved(html);
+  assert.match(await ask(sent.at(-1).timestamp), /second/u);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await saved(html);
+  assert.equal(await ask(sent.at(-1).timestamp), '');
+  assert.match(await firstLoad(), /second/u, 'a class compiled before the edit still gets it');
 });
 
 test('an edit saved while the one before it compiles reaches both windows', async (t) => {

@@ -15,6 +15,8 @@ type ComponentUpdate = {
   revision: number;
   answeredRevision: number;
   body: string;
+  /** Whether `body` differs from the update before it; a class that has that one must not draw again. */
+  isNews: boolean;
   answering: Promise<void>;
 };
 
@@ -26,13 +28,29 @@ const withServer = (context: HmrContext, overrides: Record<string, unknown>): Hm
   ) as ViteDevServer,
 });
 
+const answer = (response: Response, body: string) => {
+  response.setHeader('Content-Type', 'text/javascript');
+  response.setHeader('Cache-Control', 'no-cache');
+  response.end(body);
+};
+
+const FIRST_LOAD = /(_HmrLoad\()Date\.now\(\)\)/gu;
+
+/** Makes each component in compiled `code` name, in its first request for updates, when its compile started. */
+export const withCompileTime = (code: string, compiledAt: number) =>
+  code.replace(FIRST_LOAD, `$1Date.now() + '-${compiledAt}')`);
+
+/** When the compile of the class that asks started; 0 for a class that asks for an update it was told of. */
+const compiledAtOf = (stamp: string | null) => Number(stamp?.split('-')[1] ?? 0);
+
 const SILENT = {
   ws: { send: () => undefined },
   moduleGraph: { getModuleById: () => undefined, invalidateModule: () => undefined },
 };
 
 /**
- * Lets every connected window get each component update of the Angular plugin, however late it asks. `hotUpdate`
+ * Lets every connected window get each component update of the Angular plugin, however late it asks, also a class that
+ * was compiled before an update and loads after it. `hotUpdate`
  * replaces the plugin's `handleHotUpdate`; `middlewareOf` runs before the plugin's `@ng/component` endpoint.
  */
 export function componentUpdatesForEveryWindow(hook: HotUpdate) {
@@ -47,6 +65,7 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
       revision: 0,
       answeredRevision: 0,
       body: '',
+      isNews: true,
       answering: Promise.resolve(),
     };
     update.file = file;
@@ -74,11 +93,13 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
   const compile = async (server: ViteDevServer, update: ComponentUpdate, response: Response, next: () => void) => {
     const { revision } = update;
     const { end } = response;
+    const before = update.body;
     update.body = await new Promise<string>((resolve) => {
       response.end = (body) => resolve(body ?? '');
       next();
     });
     response.end = end;
+    update.isNews = update.body !== before;
     update.answeredRevision = revision;
     if (update.revision === revision) return;
     // Workaround: the plugin's endpoint deletes the pending entry after its answer, also when a newer edit has set it
@@ -94,17 +115,13 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
       const params = new URL(request.url, 'http://localhost').searchParams;
       const update = updates.get(params.get('c') ?? '');
       if (!update) return next();
-      const isFirstLoad = params.get('t') !== update.stamp;
-      if (isFirstLoad && update.answeredRevision === update.revision) return next();
+      const compiledAt = compiledAtOf(params.get('t'));
+      if (compiledAt > Number(update.stamp)) return answer(response, '');
       // One compile at a time per component: an older answer must not reach a window after a newer one.
       update.answering = update.answering
         .then(() => (update.answeredRevision === update.revision ? undefined : compile(server, update, response, next)))
         .catch((error: unknown) => server.config.logger.error(String(error)))
-        .then(() => {
-          response.setHeader('Content-Type', 'text/javascript');
-          response.setHeader('Cache-Control', 'no-cache');
-          response.end(update.body);
-        });
+        .then(() => answer(response, compiledAt || update.isNews ? update.body : ''));
     };
 
   return { hotUpdate, readAgain, middlewareOf: middlewareOf as (server: ViteDevServer) => Middleware };

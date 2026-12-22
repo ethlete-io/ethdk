@@ -2,7 +2,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
-import { componentUpdatesForEveryWindow } from './component-updates.mts';
+import { componentUpdatesForEveryWindow, withCompileTime } from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
 import { whenFolderAppears } from './design-root-wait.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
@@ -346,6 +346,21 @@ const withDesignInvalidations = (
   };
 };
 
+type Transform = (this: unknown, code: string, ...rest: unknown[]) => Promise<{ code?: string } | undefined>;
+
+const withCompileTimes = (plugin: Plugin) => {
+  const hook = plugin.transform;
+  if (typeof hook !== 'object') return;
+  const compile = hook.handler as unknown as Transform;
+  const handler: Transform = async function (code, ...rest) {
+    const compiledAt = Date.now();
+    const result = await compile.call(this, code, ...rest);
+
+    return result?.code ? { ...result, code: withCompileTime(result.code, compiledAt) } : result;
+  };
+  hook.handler = handler as unknown as typeof hook.handler;
+};
+
 /** Mutes the full reload the Angular plugin sends for a design component's `.ts` or failed template update; Studio re-creates that one component's frames instead. */
 export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
   for (const plugin of plugins.flat(5) as Plugin[]) {
@@ -357,6 +372,7 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
     angularHotUpdate = hotUpdate;
     angularReadAgain = readAgain;
     plugin.handleHotUpdate = (context) => (isDesignModule(context.file) ? [] : (hotUpdate(context) as never));
+    withCompileTimes(plugin);
     withDesignInvalidations(plugin, middlewareOf);
   }
 
