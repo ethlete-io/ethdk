@@ -1,10 +1,10 @@
 :root {
-  --streifen: color-mix(in srgb, var(--primary) 12%, transparent);
+  --streifen: color-mix(in srgb, var(--et-tone-fill-rest) 12%, transparent);
 }
 
 body {
-  background: var(--surface);
-  color: var(--text);
+  background: var(--et-surface-background);
+  color: var(--et-surface-text);
   font-family: var(--et-font-family);
 }
 
@@ -15,8 +15,8 @@ body {
 }
 
 .kopf {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--et-tone-fill-rest);
+  color: var(--et-tone-on-fill-rest);
 }
 
 .verein {
@@ -50,8 +50,8 @@ body {
 }
 
 .mannschaften button.aktiv {
-  background: var(--on-primary);
-  color: var(--primary);
+  background: var(--et-tone-on-fill-rest);
+  color: var(--et-tone-fill-rest);
 }
 
 .anzeige,
@@ -61,21 +61,21 @@ body {
   align-content: start;
   padding: var(--space-4);
   border-radius: var(--et-radius-lg);
-  background: var(--surface-elevated);
+  background: var(--et-surface-next-background);
 }
 
 .live {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--accent);
+  color: var(--et-tone-text-rest);
 }
 
 .live i {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--danger);
+  background: #b3322b;
   animation: blinken 1.4s infinite;
 }
 
@@ -93,7 +93,7 @@ body {
 .platz-kachel strong {
   font-size: 6.4rem;
   line-height: 1;
-  color: var(--primary);
+  color: var(--et-tone-fill-rest);
 }
 
 .tabelle {
@@ -105,7 +105,7 @@ body {
 .tabelle td {
   padding: 10px 8px;
   text-align: right;
-  border-bottom: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--et-surface-border);
 }
 
 .tabelle .name {
@@ -114,7 +114,7 @@ body {
 }
 
 .tabelle tr.aufstieg td:first-child {
-  box-shadow: inset 4px 0 var(--success);
+  box-shadow: inset 4px 0 #2f7d4f;
 }
 
 .tabelle tr.eigen {
@@ -122,7 +122,7 @@ body {
 }
 
 .tabelle tbody tr:has(strong):hover {
-  background: var(--surface-elevated);
+  background: var(--et-surface-next-background);
 }
 
 .legende {
@@ -130,14 +130,14 @@ body {
   align-items: center;
   gap: 8px;
   padding-top: 8px;
-  color: var(--text-muted);
+  color: var(--et-surface-text-muted);
   font-size: var(--font-size-sm);
 }
 
 .legende i {
   width: 4px;
   height: 14px;
-  background: var(--success);
+  background: #2f7d4f;
 }
 
 .filter {
@@ -147,16 +147,16 @@ body {
 
 .filter label {
   padding: 8px 14px;
-  border: 1px solid var(--surface-border);
-  border-radius: var(--et-radius-full);
+  border: 1px solid var(--et-surface-border);
+  border-radius: 999px;
   cursor: pointer;
 }
 
 #o-alle:checked ~ .spielplan label[for='o-alle'],
 #o-heim:checked ~ .spielplan label[for='o-heim'],
 #o-aus:checked ~ .spielplan label[for='o-aus'] {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--et-tone-fill-rest);
+  color: var(--et-tone-on-fill-rest);
 }
 
 #o-heim:checked ~ .spielplan .spiel.auswaerts,
@@ -175,17 +175,17 @@ body {
   grid-template-columns: 200px 1fr auto;
   gap: var(--space-3);
   padding: 12px 8px;
-  border-bottom: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--et-surface-border);
 }
 
 .spiel.heim .ort {
-  color: var(--success);
+  color: #2f7d4f;
 }
 
 .wann,
 .ort,
 .datum {
-  color: var(--text-muted);
+  color: var(--et-surface-text-muted);
   font-size: var(--font-size-sm);
 }
 
@@ -204,12 +204,12 @@ body {
   gap: var(--space-2);
   align-content: start;
   padding: var(--space-4);
-  border-top: 4px solid var(--accent);
-  background: var(--surface-elevated);
+  border-top: 4px solid var(--et-tone-text-rest);
+  background: var(--et-surface-next-background);
 }
 
 .gruppe {
-  border-bottom: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--et-surface-border);
   padding: 12px 0;
 }
 
@@ -219,12 +219,12 @@ body {
 }
 
 .gruppe[open] summary {
-  color: var(--primary);
+  color: var(--et-tone-fill-rest);
 }
 
 .fuss {
-  color: var(--text-muted);
-  border-top: 1px solid var(--surface-border);
+  color: var(--et-surface-text-muted);
+  border-top: 1px solid var(--et-surface-border);
 }
 
 @media (max-width: 767px) {
@@ -243,4 +243,8 @@ body {
   .meldungsraster {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.mannschaften button {
+  white-space: nowrap;
 }

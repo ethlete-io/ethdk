@@ -1,11 +1,11 @@
 :root {
-  --fuge: 1px solid var(--surface-border);
+  --fuge: 1px solid var(--et-surface-border);
 }
 
 body {
   margin: 0;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--et-surface-background);
+  color: var(--et-surface-text);
   font-family: var(--et-font-family);
 }
 
@@ -43,7 +43,7 @@ h3 {
 }
 
 .kopf nav a[aria-current='true'] {
-  text-decoration: underline 3px var(--primary);
+  text-decoration: underline 3px var(--et-tone-fill-rest);
   text-underline-offset: 8px;
 }
 
@@ -53,7 +53,7 @@ h3 {
   min-height: 44px;
   padding: 0 14px;
   border: var(--fuge);
-  border-radius: var(--et-radius-full);
+  border-radius: 999px;
 }
 
 .knopf {
@@ -61,28 +61,28 @@ h3 {
   min-height: 44px;
   box-sizing: border-box;
   padding: 11px 20px;
-  border: 1px solid var(--primary);
+  border: 1px solid var(--et-tone-fill-rest);
   border-radius: var(--et-radius-sm);
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--et-tone-fill-rest);
+  color: var(--et-tone-on-fill-rest);
   font: inherit;
   cursor: pointer;
 }
 
 .kopf a.knopf,
 .auftakt a.knopf {
-  color: var(--on-primary);
+  color: var(--et-tone-on-fill-rest);
 }
 
 .knopf.still,
 .auftakt a.knopf.still {
   background: transparent;
-  color: var(--primary);
+  color: var(--et-tone-fill-rest);
 }
 
 .knopf.still[aria-pressed='true'] {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--et-tone-fill-rest);
+  color: var(--et-tone-on-fill-rest);
 }
 
 .auftakt {
@@ -113,7 +113,7 @@ h3 {
 }
 
 .vorzeile {
-  color: var(--accent);
+  color: var(--et-tone-text-rest);
   font-size: var(--font-size-sm);
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -132,7 +132,7 @@ h3 {
 .reiter label {
   padding: 8px 14px;
   border: var(--fuge);
-  border-radius: var(--et-radius-full);
+  border-radius: 999px;
   cursor: pointer;
 }
 
@@ -140,8 +140,8 @@ h3 {
 #w-kueche:checked ~ .werke label[for='w-kueche'],
 #w-moebel:checked ~ .werke label[for='w-moebel'],
 #w-treppe:checked ~ .werke label[for='w-treppe'] {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--et-tone-fill-rest);
+  color: var(--et-tone-on-fill-rest);
 }
 
 #w-kueche:checked ~ .werke .werk:not([data-art='kueche']),
@@ -153,8 +153,8 @@ h3 {
 .hinweis {
   display: none;
   padding: 10px 14px;
-  border-left: 4px solid var(--accent);
-  background: var(--surface-elevated);
+  border-left: 4px solid var(--et-tone-text-rest);
+  background: var(--et-surface-next-background);
 }
 
 #w-kueche:checked ~ .anfrage .hinweis-kueche,
@@ -185,7 +185,7 @@ h3 {
 
 .werk figcaption span,
 .ab {
-  color: var(--text-muted);
+  color: var(--et-surface-text-muted);
   font-size: var(--font-size-sm);
 }
 
@@ -207,8 +207,8 @@ h3 {
 }
 
 .angebot.gewaehlt {
-  border-color: var(--primary);
-  background: var(--surface-elevated);
+  border-color: var(--et-tone-fill-rest);
+  background: var(--et-surface-next-background);
 }
 
 .frage {
@@ -223,7 +223,7 @@ h3 {
 }
 
 .frage[open] summary {
-  color: var(--primary);
+  color: var(--et-tone-fill-rest);
 }
 
 .formular {
@@ -233,7 +233,7 @@ h3 {
 }
 
 .formular:has(input:invalid:not(:placeholder-shown)) {
-  border-left: 3px solid var(--danger);
+  border-left: 3px solid #b3322b;
 }
 
 .feld {
@@ -251,7 +251,7 @@ h3 {
   padding: 8px 10px;
   border: var(--fuge);
   border-radius: var(--et-radius-sm);
-  background: var(--surface-elevated);
+  background: var(--et-surface-next-background);
   color: inherit;
   font: inherit;
 }
@@ -265,12 +265,12 @@ h3 {
 }
 
 .danke {
-  color: var(--success);
+  color: #2f7d4f;
 }
 
 .fuss {
   border-top: var(--fuge);
-  color: var(--text-muted);
+  color: var(--et-surface-text-muted);
 }
 
 @media (max-width: 767px) {

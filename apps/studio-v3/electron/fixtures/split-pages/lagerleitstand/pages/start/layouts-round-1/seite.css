@@ -4,8 +4,8 @@
 
 body {
   margin: 0;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--et-surface-background);
+  color: var(--et-surface-text);
   font-family: var(--et-font-family);
 }
 
@@ -28,8 +28,8 @@ body {
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-3);
-  background: var(--surface-elevated);
-  border-right: 1px solid var(--surface-border);
+  background: var(--et-surface-next-background);
+  border-right: 1px solid var(--et-surface-border);
 }
 
 .marke,
@@ -57,16 +57,16 @@ body {
 }
 
 .leiste button[aria-current='page'] {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--et-tone-fill-rest);
+  color: var(--et-tone-on-fill-rest);
 }
 
 .marker {
   margin-left: auto;
   padding: 0 8px;
-  border-radius: var(--et-radius-full);
-  background: var(--danger);
-  color: var(--on-danger);
+  border-radius: 999px;
+  background: #b3322b;
+  color: #ffffff;
   font-size: var(--font-size-xs);
 }
 
@@ -95,9 +95,9 @@ body {
   min-width: 180px;
   min-height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--et-surface-border);
   border-radius: var(--et-radius-sm);
-  background: var(--surface-elevated);
+  background: var(--et-surface-next-background);
   color: inherit;
   font: inherit;
 }
@@ -132,7 +132,7 @@ body {
   display: grid;
   gap: 4px;
   padding: var(--space-3);
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--et-surface-border);
   border-radius: var(--et-radius-md);
 }
 
@@ -141,7 +141,7 @@ body {
 }
 
 .kennzahl.warn strong {
-  color: var(--danger);
+  color: #b3322b;
 }
 
 .saeulen {
@@ -154,13 +154,13 @@ body {
 .saeulen i {
   flex: 1;
   border-radius: 3px 3px 0 0;
-  background: var(--accent);
+  background: var(--et-tone-text-rest);
   animation: wachsen 0.6s ease-out;
   transform-origin: bottom;
 }
 
 .saeulen i.spitze {
-  background: var(--primary);
+  background: var(--et-tone-fill-rest);
 }
 
 @keyframes wachsen {
@@ -182,18 +182,18 @@ th,
 td {
   padding: 12px 8px;
   text-align: left;
-  border-bottom: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--et-surface-border);
 }
 
 tr.gewaehlt {
-  background: var(--surface-elevated);
+  background: var(--et-surface-next-background);
 }
 
 .nr {
   border: 0;
   padding: 0;
   background: none;
-  color: var(--primary);
+  color: var(--et-tone-fill-rest);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
@@ -204,12 +204,12 @@ tr.gewaehlt {
 }
 
 .status.spaet {
-  color: var(--danger);
+  color: #b3322b;
   font-weight: 600;
 }
 
 .status.arbeit {
-  color: var(--warning);
+  color: #a86a12;
 }
 
 .einzelheit {
@@ -218,20 +218,20 @@ tr.gewaehlt {
   align-content: start;
   padding: var(--space-4);
   border-radius: var(--et-radius-md);
-  background: var(--surface-elevated);
+  background: var(--et-surface-next-background);
 }
 
 .fortschritt {
   height: 10px;
-  border-radius: var(--et-radius-full);
-  background: var(--surface-border);
+  border-radius: 999px;
+  background: var(--et-surface-border);
   overflow: hidden;
 }
 
 .fortschritt i {
   display: block;
   height: 100%;
-  background: var(--success);
+  background: #2f7d4f;
 }
 
 .stand {
@@ -239,7 +239,7 @@ tr.gewaehlt {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
-  color: var(--text-muted);
+  color: var(--et-surface-text-muted);
   font-size: var(--font-size-sm);
 }
 
@@ -249,7 +249,7 @@ tr.gewaehlt {
   height: 8px;
   margin-right: 6px;
   border-radius: 50%;
-  background: var(--success);
+  background: #2f7d4f;
   animation: atmen 2s infinite;
 }
 
@@ -268,7 +268,7 @@ tr.gewaehlt {
     padding: var(--space-2) var(--space-3);
     gap: var(--space-2);
     border-right: 0;
-    border-bottom: 1px solid var(--surface-border);
+    border-bottom: 1px solid var(--et-surface-border);
   }
 
   .leiste nav {
