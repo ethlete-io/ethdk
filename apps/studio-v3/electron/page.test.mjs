@@ -272,7 +272,7 @@ test('a new-section round folder names the section it follows', () => {
   assert.equal(newSectionRoundDirOf('new-after-serien-round-2.json'), null);
 });
 
-test('a new-section round needs its own free section ids and a named section it follows', () => {
+test('a new-section round needs a free section id and a named section it follows', () => {
   const page = pageOf(pageWith(null));
   const after = page.sections[0].id;
   const of = (files, asked = [after], section = after) =>
@@ -289,10 +289,10 @@ test('a new-section round needs its own free section ids and a named section it 
     ['neu-a', 'neu-b'],
   );
   assert.match(leftOut(newRound([page.sections[1].id, 'neu-b'])), /gibt es auf der Seite schon/);
-  assert.match(leftOut(newRound(['neu-a', 'neu-a'])), /eigene Abschnitts-"id"/);
+  assert.equal(leftOut(newRound(['neu-a', 'neu-a'])), '');
   assert.deepEqual(
     of(newRound(['neu-a', 'neu-a'])).round.alternatives.map((alternative) => alternative.id),
-    ['alt-0'],
+    ['alt-0', 'alt-1'],
   );
   assert.match(leftOut(askedRound()), /eigene Abschnitts-"id"/);
   assert.throws(() => of(newRound(), []), /keinen Abschnitt genannt/);

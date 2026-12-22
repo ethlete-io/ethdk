@@ -243,7 +243,9 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
             ({ section, number, after }) =>
               section === entry.target && number === entry.number && !!after === entry.after,
           ) ?? null;
-        const alternatives = landed?.alternatives ?? [];
+        const alternatives = (landed?.alternatives ?? []).filter(
+          ({ id, unreadable }) => !unreadable || !entry.ids.includes(id),
+        );
         const missing = entry.ids.filter((id) => !alternatives.some((alternative) => alternative.id === id));
         if (landed && !missing.length) continue;
         const placeholders = missing.map((id) => ({ ...placeholderOf({ id, name: id, drawing }), section: null }));

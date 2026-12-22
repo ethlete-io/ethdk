@@ -75,24 +75,75 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
     );
   });
 
-  test(`${name}: a new-section round is read, a taken or missing name is an error line`, async (t) => {
+  for (const [what, ids] of [
+    ['the same section id', ['dazu', 'dazu']],
+    ['different section ids', ['dazu-a', 'dazu-b']],
+  ]) {
+    test(`${name}: a new-section round holds every alternative with ${what}`, async (t) => {
+      const after = `pages/start/new-after-${section}-round-1`;
+      const { state } = await stateOf(t, {
+        files,
+        page: split,
+        asked: [section],
+        round: {
+          ...alternative(after, 'a', '<h2>Dazu</h2>', { section: { id: ids[0], name: 'Dazu' }, recommended: true }),
+          ...alternative(after, 'b', '<h3>Dazu</h3>', { section: { id: ids[1], name: 'Dazu' } }),
+        },
+      });
+      assert.deepEqual([state.errors, state.refusals], [[], []]);
+      const [{ after: isNew, alternatives }] = state.sectionRounds;
+      assert.equal(isNew, true);
+      assert.deepEqual(
+        alternatives.map((one) => [one.id, one.section, one.component.error]),
+        ['a', 'b'].map((id, at) => [id, { id: ids[at], name: 'Dazu' }, undefined]),
+      );
+    });
+  }
+
+  test(`${name}: an alternative that cannot be read stays in its round with its error`, async (t) => {
     const after = `pages/start/new-after-${section}-round-1`;
+    const own = `pages/start/${section}-round-1`;
+    const valid = { section: { id: 'dazu', name: 'Dazu' }, recommended: true };
     const { state } = await stateOf(t, {
       files,
       page: split,
       asked: [section],
       round: {
-        ...alternative(after, 'a', '<h2>Dazu</h2>', { section: { id: 'dazu', name: 'Dazu' } }),
+        ...alternative(after, 'a', '<h2>Dazu</h2>', valid),
         ...alternative(after, 'b', '<h2>Dazu</h2>', { section: { id: section, name: 'Doppelt' } }),
         ...alternative(after, 'c', '<h2>Dazu</h2>', { section: { id: 'ohne-name' } }),
+        [`${own}/a.json`]: '{ kaputt',
+        [`${own}/a.html`]: '<p>Da</p>',
+        [`${own}/a.css`]: '',
+        [`${own}/b.json`]: jsonOf('Ohne Vorlage'),
       },
     });
-    assert.equal(state.errors.length, 2, state.errors.join('\n'));
-    const [{ after: isNew, alternatives }] = state.sectionRounds;
-    assert.equal(isNew, true);
+    assert.equal(state.errors.length, 5, state.errors.join('\n'));
+    const shown = Object.fromEntries(
+      state.sectionRounds.map((round) => [
+        round.after ? 'new' : 'own',
+        round.alternatives.map((one) => [one.id, one.name, one.component.error, one.unreadable]),
+      ]),
+    );
+    const [[, , fine], [, taken, takenText], [, , unnamedText]] = shown.new;
+    assert.deepEqual([fine, taken], [undefined, 'B']);
+    assert.match(takenText, /^b\.json ist ungültig: Abschnitt ".+" gibt es auf der Seite schon$/u);
+    assert.match(unnamedText, /^c\.json ist ungültig: .*Abschnitts-"name"$/u);
     assert.deepEqual(
-      alternatives.map((one) => [one.section, one.component.error]),
-      [[{ id: 'dazu', name: 'Dazu' }, undefined]],
+      shown.new.map(([, , , unreadable]) => unreadable),
+      [undefined, true, true],
+    );
+    assert.deepEqual(
+      shown.own.map(([id, label]) => [id, label]),
+      [
+        ['a', 'a'],
+        ['b', 'Ohne Vorlage'],
+      ],
+    );
+    assert.match(shown.own[0][2], /^a\.json ist ungültig: /u);
+    assert.equal(
+      shown.own[1][2],
+      'b.html ist ungültig: Die HTML-Datei fehlt oder ist leer\nb.css ist ungültig: Die CSS-Datei fehlt',
     );
   });
 

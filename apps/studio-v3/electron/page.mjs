@@ -377,14 +377,7 @@ export function sectionRoundOf(files, { section, number, page, file = PAGE_FILE,
   for (const alternativeFile of files) {
     const { id } = alternativeFile;
     try {
-      const one = alternativeOf(alternativeFile, { isNew: after, page, target });
-      const twin = after && parsed.find((candidate) => candidate.alternative.section.id === one.alternative.section.id);
-      if (twin) {
-        throw new Error(
-          `Abschnitt "${one.alternative.section.id}" trägt auch „${twin.alternative.name}“: jede Alternative braucht eine eigene Abschnitts-"id"`,
-        );
-      }
-      parsed.push(one);
+      parsed.push(alternativeOf(alternativeFile, { isNew: after, page, target }));
     } catch (error) {
       errors.push({ id, message: error.message });
     }

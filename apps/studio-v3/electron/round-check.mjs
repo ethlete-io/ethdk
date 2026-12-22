@@ -122,7 +122,7 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
           : 'braucht zwei oder drei Alternativen-Dateien',
       });
     } else if (
-      round.files === round.alternatives.length &&
+      round.files === round.alternatives.filter((alternative) => !alternative.unreadable).length &&
       round.alternatives.filter((alternative) => alternative.recommended).length !== 1
     ) {
       roundFindings.push({
@@ -133,6 +133,7 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
       });
     }
     for (const variant of round.alternatives) {
+      if (variant.unreadable) continue;
       if (variant.free) {
         const file = `${dir}/${variant.id}.html`;
         iconChecked.push({ tag, file, variant, page: { free: variant.free } });
@@ -207,10 +208,11 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
   ];
 };
 
-/** The start state with `inWork` set on each variant of a round that still has an open finding: Studio shows it marked and refuses every action on it. */
+/** The start state with `inWork` set on each variant of a round that still has an open finding, and on each alternative Studio cannot read: Studio shows it marked and refuses every action on it. */
 export const withRoundsInWorkOf = (state, open) => {
   const inWork = new Set(open.map((finding) => finding.round));
-  const marked = (tag, options) => options.map((option) => ({ ...option, inWork: inWork.has(tag) }));
+  const marked = (tag, options) =>
+    options.map((option) => ({ ...option, inWork: option.unreadable === true || inWork.has(tag) }));
 
   return {
     ...state,

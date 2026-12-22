@@ -360,10 +360,52 @@ const withNote = ({ files: { html, css, 'component.ts': source } }) => ({
   'component.ts': source.replace(/ \}$/u, " protected readonly hinweis = 'Zuerst'; }"),
 });
 
-for (const [name, files, id] of [
+const EDITED = [
   ['shop', SHOP, 'regal'],
   ['club', CLUB, 'spieltag'],
-]) {
+];
+
+for (const [name, files, id] of EDITED) {
+  test(
+    `a new-section round shows every alternative, one that cannot be read with its error (${name})`,
+    { timeout: 300_000 },
+    async (t) => {
+      const app = await openProduct(t, files);
+      const css = ':host { display: block; padding: 24px; } h2 { margin: 0; }';
+      const section = { id: 'dazu', name: 'Dazu' };
+      await writeRound(app.product, `new-after-${id}-round-1`, {
+        a: { section, recommended: true, files: { html: '<h2>Dazu schmal</h2>', css } },
+        b: { section, files: { html: '<h2>Dazu breit</h2><p>Mit Text</p>', css: css.replace('24px', '64px') } },
+        c: { section: { id, name: 'Doppelt' }, files: { html: '<h2>Doppelt</h2>', css } },
+      });
+      await app.pick(id[0].toUpperCase() + id.slice(1));
+      const frames = await waitFor(async () => {
+        const drawn = (await app.framesOf()).filter((frame) => /:r1:[abc]:(?:desktop|phone)$/u.test(frame.id));
+
+        return drawn.length === 6 && drawn.every((frame) => frame.ready && frame.box.height > 0) ? drawn : null;
+      }, 'three alternatives paint on desktop and phone');
+      await app.shot(`new-round-${name}-${id}`);
+
+      for (const device of BOTH) {
+        const [a, b, c] = ['a', 'b', 'c'].map((option) =>
+          frames.find((frame) => frame.id.endsWith(`:r1:${option}:${device}`)),
+        );
+        assert.equal(squeezed(a.text), 'Dazu schmal');
+        assert.equal(squeezed(b.text), 'Dazu breit Mit Text');
+        assert.ok(b.box.height > a.box.height * 1.5, `b has its own css on ${device}`);
+        assert.equal(squeezed(c.text), `c.json ist ungültig: Abschnitt "${id}" gibt es auf der Seite schon`);
+      }
+      const chipOf = (option) =>
+        app.page.locator(
+          `[data-chip="${frames.find(({ id: frame }) => frame.includes(`:r1:${option}:`)).id}"] [role="button"]`,
+        );
+      assert.equal(await chipOf('b').getAttribute('aria-disabled'), null);
+      assert.equal(await chipOf('c').getAttribute('aria-disabled'), 'true');
+    },
+  );
+}
+
+for (const [name, files, id] of EDITED) {
   test(
     `an edit of an open alternative arrives in its frame, a new section stands after the section it follows (${name})`,
     { timeout: 300_000 },

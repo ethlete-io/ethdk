@@ -334,6 +334,46 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, se
   };
 };
 
+const labelIn = (text) => {
+  try {
+    const name = JSON.parse(text)?.name;
+
+    return typeof name === 'string' ? name.trim() : '';
+  } catch {
+    return '';
+  }
+};
+
+/** `round` of a split page with a frame for each alternative of `broken` (`{ id, text, lines }`): marked `unreadable`, its `lines` as the error the canvas shows. `round` is null when no alternative can be read. */
+const withUnreadableOf = (round, broken, { section, number, after, folder, roundDir }) => {
+  if (!broken.length) return round;
+  const stubs = broken.map(({ id, text, lines }) => {
+    const name = labelIn(text) || id;
+
+    return {
+      id,
+      name,
+      why: '',
+      recommended: false,
+      unreadable: true,
+      section: { name },
+      free: { html: '', css: '' },
+      component: {
+        file: join(folder, roundDir, `${id}.page.component.ts`),
+        unknownElements: [],
+        error: lines.join('\n'),
+      },
+    };
+  });
+  const alternatives = [...(round?.alternatives ?? []), ...stubs].sort((a, b) => a.id.localeCompare(b.id));
+
+  return {
+    ...(round ?? { section, replace: false, ...(after ? { after: true } : {}), number, note: '', replies: [] }),
+    files: alternatives.length,
+    alternatives,
+  };
+};
+
 /** The alternatives of split pages in `sectionRounds` as `{ id, page }`, each page the alternative's own free html. */
 const splitAlternativesOf = (sectionRounds) =>
   sectionRounds.flatMap((round) =>
@@ -371,7 +411,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   };
   const quietErrors = [];
   const scaffolded = new Map();
-  const roundFilesOf = async (roundDir, { free = false, split = false } = {}) => {
+  const roundFilesOf = async (roundDir, { free = false, split = false, incomplete = [] } = {}) => {
     const roundFiles = [];
     for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
       const id = roundFileIdOf(file);
@@ -414,6 +454,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         const lines = missing.map((line) => `${roundDir}/${line}`);
         errors.push(...lines);
         quietErrors.push(...lines);
+        incomplete.push({ id, text, lines: missing });
         continue;
       }
       if (split) {
@@ -539,7 +580,9 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const roundDir = `${files.dir}/${dir}`;
       let round = null;
       try {
-        const read = sectionRoundOf(await roundFilesOf(roundDir, { split: page.split }), {
+        const incomplete = [];
+        const roundFiles = await roundFilesOf(roundDir, { split: page.split, incomplete });
+        const read = sectionRoundOf(roundFiles, {
           ...of,
           page,
           file: files.page,
@@ -556,6 +599,19 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
                 sets: await designSets,
               })
             : read.round;
+        if (page.split) {
+          const refused = read.errors.map(({ id: brokenId, message }) => ({
+            id: brokenId,
+            text: roundFiles.find((file) => file.id === brokenId)?.text,
+            lines: [`${brokenId}.json ist ungültig: ${message}`],
+          }));
+          round = withUnreadableOf(round, [...incomplete, ...refused], {
+            ...of,
+            after: Boolean(after),
+            folder,
+            roundDir,
+          });
+        }
         variantErrorsOf(roundDir, read);
       } catch (error) {
         errors.push(`${roundDir} ist ungültig: ${error.message}`);

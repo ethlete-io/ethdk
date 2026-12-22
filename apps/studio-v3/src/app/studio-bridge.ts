@@ -273,6 +273,8 @@ export type SectionAlternative = {
   section: FreeSectionBody;
   /** Set on an alternative of a split page: the page drawn with the alternative in the section's place. */
   component?: StartPage['component'];
+  /** Set on an alternative of a split page whose files Studio cannot read: `component.error` says why. */
+  unreadable?: boolean;
   /** Set while Studio's check of the round has an open finding: shown marked "in Arbeit", every action refused. */
   inWork?: boolean;
   /** Set while the alternative is still being drawn: its frame shows this state text in place of the page. */

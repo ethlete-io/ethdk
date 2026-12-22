@@ -116,7 +116,17 @@ test('a section round shows a placeholder per alternative as soon as the agent w
     starts.marked('p', { ...state, sectionRounds: [settled, landed, after] }, () => session).sectionRounds,
     [settled, landed, after],
   );
+  const halfWritten = { ...landed, alternatives: [{ id: 'b', name: 'Breit', unreadable: true }] };
+  const roundThree = (rounds) => rounds.find(({ number }) => number === 3);
+  const whileDrawn = starts.marked('p', { ...state, sectionRounds: [settled, halfWritten] }, () => session);
+  assert.deepEqual(shownOf(roundThree(whileDrawn.sectionRounds), 'alternatives'), [
+    ['b', 'b', 'Wird gezeichnet\nSchreibt a.json'],
+  ]);
   starts.turnEnded(session);
+  assert.deepEqual(
+    roundThree(starts.marked('p', { ...state, sectionRounds: [settled, halfWritten] }, () => session).sectionRounds),
+    halfWritten,
+  );
   assert.deepEqual(
     starts.marked('p', state, () => session),
     state,
