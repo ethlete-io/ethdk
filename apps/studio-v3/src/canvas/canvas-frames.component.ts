@@ -331,7 +331,7 @@ export class CanvasFramesComponent {
     let forced = new Set<HTMLElement>();
     effect(() => {
       const buttons = new Set(this.partStates().flatMap((state) => state.forcedButton() ?? []));
-      const isNew = !buttons.isSubsetOf(forced);
+      const isNew = [...buttons].some((button) => !forced.has(button));
       forced = buttons;
       if (isNew) this.stateButtonsChanged?.();
     });
