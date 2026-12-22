@@ -14,7 +14,7 @@ const isInInnerScroller = (element: Element, scroller: Element) => {
 const isDrawn = ({ visibility, opacity, zIndex }: CSSStyleDeclaration) =>
   visibility === 'visible' && opacity !== '0' && !(Number(zIndex) < 0);
 
-type Pinned = { element: HTMLElement; bandFor: (section: DOMRect) => PinnedBand | null };
+type Pinned = { element: HTMLElement; bandFor: (section: HTMLElement) => PinnedBand | null };
 
 const pinnedOf = (scroller: HTMLElement, scale: number): Pinned[] => {
   const screen = scroller.getBoundingClientRect();
@@ -43,8 +43,10 @@ const pinnedOf = (scroller: HTMLElement, scale: number): Pinned[] => {
       {
         element,
         bandFor: (section) => {
-          if (!Number.isNaN(top) && rect.top <= section.top && parent.bottom > section.top) return { ...size, top };
-          if (!Number.isNaN(bottom) && rect.bottom >= section.bottom && parent.top < section.bottom) {
+          const { top: sectionTop, bottom: sectionBottom } = section.getBoundingClientRect();
+          const isBefore = !!(element.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING);
+          if (!Number.isNaN(top) && isBefore && parent.bottom > sectionTop) return { ...size, top };
+          if (!Number.isNaN(bottom) && !isBefore && parent.top < sectionBottom) {
             return { ...size, top: scroller.clientHeight - bottom - size.height };
           }
 
@@ -66,7 +68,7 @@ export const sectionReachIn = (scroller: HTMLElement, sections: readonly (readon
     sections.map(([id, section]): [string, SectionReach] => {
       const rect = section.getBoundingClientRect();
       const bands = pinned.flatMap(({ element, bandFor }) => {
-        const band = element.contains(section) || section.contains(element) ? null : bandFor(rect);
+        const band = element.contains(section) || section.contains(element) ? null : bandFor(section);
 
         return band ? [band] : [];
       });

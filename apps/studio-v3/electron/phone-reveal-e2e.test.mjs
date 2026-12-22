@@ -24,7 +24,23 @@ const productOf = (files, heights) => ({
   'pages/start/page.css': `${files['pages/start/page.css']} body { padding-bottom: 900px; }${heightsOf(heights)}`,
 });
 
+const STICKY_SHOP = {
+  ...SHOP,
+  'pages/start/page.css': SHOP['pages/start/page.css'].replace('padding-top: 72px;', ''),
+  'elements/kopf/kopf.css': SHOP['elements/kopf/kopf.css'].replace(
+    'position: fixed; inset: 0 0 auto;',
+    'position: sticky; top: 0;',
+  ),
+};
+
 const CASES = [
+  {
+    name: 'shop with a sticky header',
+    files: productOf(STICKY_SHOP, { regal: 500, fuss: 320 }),
+    start: ['regal', 'fuss'],
+    header: 72,
+    bar: false,
+  },
   { name: 'shop', files: productOf(SHOP, { regal: 500, fuss: 320 }), start: ['regal', 'fuss'], header: 72, bar: false },
   {
     name: 'club',
@@ -132,7 +148,7 @@ for (const { name, files, start, header, bar } of CASES) {
           60_000,
         );
         assert.deepEqual(await settled(last), scrolled, 'the page stays when the alternative is picked');
-        await app.shot(`reveal-${name}-${pageId}-picked`);
+        await app.shot(`reveal-${name.replaceAll(' ', '-')}-${pageId}-picked`);
       },
     );
   }
