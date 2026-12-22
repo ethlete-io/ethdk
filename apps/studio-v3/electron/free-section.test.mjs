@@ -12,7 +12,6 @@ import {
 import { headlessOf } from '../src/app/sdk-parts.ts';
 import { instructionsOf } from './agent-process.mjs';
 
-
 test('section markup becomes a tree of allowed elements and Studio references', () => {
   assert.deepEqual(
     freeTreeOf(
