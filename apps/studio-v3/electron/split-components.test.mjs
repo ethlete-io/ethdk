@@ -492,6 +492,55 @@ test('what was the same in every place becomes an input with that as its default
   assert.deepEqual(shownOf(back), [[], [], ['cell head="Ten" text="Ten it"']]);
 });
 
+test('a filled template writes the default of an input that the place does not give', () => {
+  const place = (text, label, more) =>
+    `<li class="cell"><h3>${text}</h3><p>${text} it</p><button class="go" title="${label}">${label}</button>${more}</li>`;
+  const first = splitComponentsOf({ html: pageOf(place('One', 'Buy', '<em>Tax</em>').repeat(2)), css: '' });
+  const [{ html, source }] = widenedOf(first, place('Six', 'Lend', '')).widened;
+  assert.equal(
+    filledTemplateOf(
+      html,
+      [
+        ['titel', 'One'],
+        ['text', 'One it'],
+      ],
+      source,
+    ),
+    '<h3>One</h3><p>One it</p><button class="go" title="Buy">Buy</button><em>Tax</em>',
+  );
+  assert.equal(
+    filledTemplateOf(
+      html,
+      [
+        ['titel', 'Six'],
+        ['text', 'Six it'],
+        ['hinweis', 'Lend'],
+        ['[mitzusatz]', 'false'],
+      ],
+      source,
+    ),
+    '<h3>Six</h3><p>Six it</p><button class="go" title="Lend">Lend</button>',
+  );
+});
+
+test('a given value that only runs and a default that is no literal stay as written', () => {
+  const html =
+    '{{ a() }}{{ b() }}{{ c() }}{{ d() }}@if (a()) {<b>x</b>}@for (one of rows(); track one) {<i>{{ one.t }}</i>}';
+  const source = `const own = 'x';
+    export class Baustein {
+      public readonly a = input<string>('A');
+      public readonly b = input(own);
+      public readonly c = input.required<string>();
+      public readonly d = signal('D');
+      public readonly rows = input<Record<string, unknown>[]>([{ t: 'one' }, { t: 'two' }]);
+    }`;
+  assert.equal(
+    filledTemplateOf(html, [['[a]', 'sum()']], source),
+    '{{ a() }}{{ b() }}{{ c() }}{{ d() }}@if (a()) {<b>x</b>}<i>one</i><i>two</i>',
+  );
+  assert.match(filledTemplateOf('@if (a()) {<b>x</b>}', [], source), /^<b>x<\/b>$/u);
+});
+
 test('rows, a component inside and an outer value keep their inputs in a wider component', () => {
   const list = (name, count, more = '') =>
     `<div class="box"><h3>${name}</h3><ul class="rows">${Array.from({ length: count }, (_, at) => `<li class="row"><b>${name}${at}</b><i>${at}</i></li>`).join('')}</ul>${more}</div>`;

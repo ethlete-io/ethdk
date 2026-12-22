@@ -12,6 +12,7 @@ import {
   TmplAstForLoopBlock,
   TmplAstIfBlock,
 } from '@angular/compiler';
+import ts from 'typescript';
 
 const FILE = 'baustein.html';
 const escaped = (text) =>
@@ -121,19 +122,43 @@ const filled = (html, nodes, scope, from, to) => {
   return out + html.slice(at, to);
 };
 
-/** The markup of a Baustein with the inputs its place gives (`[name, value]` of the tag's attributes) written in: texts, attributes, `@if` and `@for` over them. What reads anything else stays as written. */
-export function filledTemplateOf(html, attributes) {
+/** What an expression written in a class or an attribute is, where it reads nothing: `{ value }`, or null. */
+const literalOf = (text) => {
+  const [element] = nodesOf(`<i [x]="${text.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></i>`) ?? [];
+  const input = element?.inputs?.[0];
+
+  return input ? valueOf(input.value, new Map()) : null;
+};
+
+/** The inputs of a component's class with the literal each has by itself, as `[name, { value }]`. */
+const defaultsOf = (source) => {
+  const file = ts.createSourceFile('baustein.ts', source, ts.ScriptTarget.Latest, true);
+  const members = file.statements.filter(ts.isClassDeclaration).flatMap(({ members: own }) => [...own]);
+
+  return members.flatMap(({ name, initializer }) => {
+    if (!initializer || !ts.isCallExpression(initializer) || initializer.expression.getText() !== 'input') return [];
+    const [first] = initializer.arguments;
+    const found = first ? literalOf(first.getText()) : { value: undefined };
+
+    return found ? [[name.getText(), found]] : [];
+  });
+};
+
+/**
+ * The markup of a Baustein with the inputs its place gives (`[name, value]` of the tag's attributes) written in: texts,
+ * attributes, `@if` and `@for` over them. With `source`, the class of the Baustein, an input the place does not give is
+ * its default. What reads anything else stays as written.
+ */
+export function filledTemplateOf(html, attributes, source = '') {
   const nodes = nodesOf(html);
   if (!nodes) return html;
-  const scope = new Map();
+  const scope = new Map(defaultsOf(source).map(([name, found]) => [`${name.toLowerCase()}()`, found]));
   for (const [name, value] of attributes) {
     const [, bound] = /^\[([\w-]+)\]$/u.exec(name) ?? [];
-    if (!bound) scope.set(`${name.toLowerCase()}()`, { value });
-    else {
-      const [element] = nodesOf(`<i [x]="${value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></i>`) ?? [];
-      const found = element?.inputs?.[0] && valueOf(element.inputs[0].value, new Map());
-      if (found) scope.set(`${bound.toLowerCase()}()`, found);
-    }
+    const key = `${(bound ?? name).toLowerCase()}()`;
+    const found = bound ? literalOf(value) : { value };
+    if (found) scope.set(key, found);
+    else scope.delete(key);
   }
 
   return filled(html, nodes, scope, 0, html.length);
