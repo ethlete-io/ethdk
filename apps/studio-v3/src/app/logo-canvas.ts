@@ -15,6 +15,9 @@ export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
   icons: chat.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {}, cardIcons: chat.icons.cardIcons } : null,
 });
 
+/** Stands in for a logo still being drawn, so its hidden sample site is as tall as with the real one. */
+const BLANK_LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
+
 /** The Logo step's canvas: each logo of each round in the navigation of the adopted direction's sample site. */
 export const logoCanvasOf = (
   chat: LogoChat,
@@ -33,7 +36,7 @@ export const logoCanvasOf = (
       options: round.logos.map((choice) => ({
         ...choice,
         ...site,
-        logo: chat.logoSvgs[[round.number, choice.id].join(':')] ?? null,
+        logo: chat.logoSvgs[[round.number, choice.id].join(':')] ?? (choice.inWork ? BLANK_LOGO : null),
       })),
     })),
     current: logo

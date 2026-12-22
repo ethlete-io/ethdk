@@ -163,7 +163,7 @@ type IconSvgs = Record<string, Record<string, string>>;
 
 export type SiteIcons = { svgs: Record<string, string>; cardIcons: string[] };
 
-type LogoChoice = { id: string; name: string; why: string; recommended: boolean };
+type LogoChoice = { id: string; name: string; why: string; recommended: boolean; inWork?: boolean };
 
 type LogoRound = { number: number; note: string; replies: string[]; logos: LogoChoice[] };
 

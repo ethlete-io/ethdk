@@ -165,8 +165,7 @@ for (const one of PRODUCTS) {
       for (const [step, view] of Object.entries({ partly, after })) {
         assert.deepEqual(cameraOf(view), cameraOf(drawing), `${step}: zoom and position`);
         assert.equal(view.frames.length, drawing.frames.length, `${step}: one frame per placeholder`);
-        const placeOf = ({ frames }) => frames.slice(0, 2).map(({ x, y, w }) => ({ x, y, w }));
-        assert.deepEqual(placeOf(view), placeOf(drawing), `${step}: the first logo stands at its placeholder`);
+        assert.deepEqual(boxesOf(view), boxesOf(drawing), `${step}: every logo stands at its placeholder`);
       }
 
       await take();
@@ -214,6 +213,11 @@ for (const one of CASES) {
       const drawing = await settled(page);
       assert.deepEqual(await studio.chosen(), [first.name]);
       await shot(page, `${one.id}-page-1-start`);
+      const room = await page.locator('et-canvas').boundingBox();
+      for (const { id, x, w } of drawing.frames) {
+        const left = drawing.tx + x * drawing.scale;
+        assert.ok(left >= 0 && left + w * drawing.scale <= room.width, `${id} stands whole in the width of the view`);
+      }
       for (const { id, w } of drawing.frames) assert.equal(w, id.endsWith(':phone') ? 390 : 1280, id);
 
       await writeFile(gate, '');
@@ -221,6 +225,13 @@ for (const one of CASES) {
       await drawnIn(page, 0);
       const after = await settled(page);
       await shot(page, `${one.id}-page-2-after`);
+      if (shotDir) {
+        await page.setViewportSize({ width: 1920, height: 1080 });
+        await settled(page);
+        await shot(page, `${one.id}-page-3-after-1920`);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await settled(page);
+      }
       t.diagnostic(JSON.stringify({ drawing, after }));
       assert.deepEqual(cameraOf(after), cameraOf(drawing), 'zoom and position');
       assert.deepEqual(boxesOf(after)[0], boxesOf(drawing)[0], 'the first frame keeps its place');

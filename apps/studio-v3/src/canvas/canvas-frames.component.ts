@@ -112,11 +112,12 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
             @if (frame.drawing) {
               <div
                 [attr.data-drawing]="frame.id"
-                class="flex h-full items-center justify-center text-center text-6xl leading-normal whitespace-pre-line text-et-surface-text-muted"
+                class="absolute inset-0 flex items-center justify-center text-center text-6xl leading-normal whitespace-pre-line text-et-surface-text-muted"
               >
                 {{ frame.drawingStep }}
               </div>
-            } @else if (frame.page?.component; as component) {
+            }
+            @if (!frame.drawing && frame.page?.component; as component) {
               <et-design-component-site
                 #site
                 [file]="component.file"
@@ -142,7 +143,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
               />
-            } @else if (!frame.page) {
+            } @else if (!frame.page && (!frame.drawing || (frame.logo && !frame.device))) {
               <et-direction-site
                 #site
                 [direction]="frame.direction"
@@ -151,6 +152,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [spacing]="frame.spacing"
                 [icons]="frame.icons"
                 [logo]="frame.logo"
+                [class.invisible]="frame.drawing"
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
