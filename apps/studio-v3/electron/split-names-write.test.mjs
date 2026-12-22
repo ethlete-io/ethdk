@@ -12,7 +12,7 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { startStateOf } from './product-state.mjs';
 import { writeNames } from './split-names-write.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
-import { finishReplaceFiles } from './start-page-replace.mjs';
+import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 
 const card = (name, text) => `<li class="${name}"><h3>${text}</h3><p>${text} it</p></li>`;
@@ -88,12 +88,26 @@ const assertLabelsOnly = async ({ folder, named }, labels) => {
 };
 const ALL_LABELS = { 'components/tile': 'Angebot', 'elements/one': 'Auswahl', 'elements/two': 'Zwei & mehr' };
 
+/** `files` without what Studio itself writes around a component source: imports, decorator, class name, sources of its own. */
+const ownFilesOf = (files) =>
+  Object.fromEntries(
+    Object.entries(files)
+      .map(([path, text]) => [
+        path,
+        path.endsWith('.component.ts')
+          ? text.slice(text.indexOf('export class')).replace(/^export class \w+/u, 'export class Baustein')
+          : text,
+      ])
+      .filter(([, text]) => text.trim() !== 'export class Baustein {}')
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+
 test('the names replace the split in one write, the folders of the old ids are gone', async (t) => {
   const product = await productOf(t, { same: [['components/tile', 'components/box']] });
   const { state, renamed } = await product.named();
   assert.deepEqual([state, renamed], ['named', product.finished.renamed]);
   const files = await splitFilesIn(product.folder);
-  assert.deepEqual(files, Object.fromEntries(Object.entries(product.finished.files).sort()));
+  assert.deepEqual(ownFilesOf(files), ownFilesOf(product.finished.files));
   assert.deepEqual((await readdir(join(product.folder, 'components'))).sort(), ['angebot']);
 });
 
@@ -109,7 +123,15 @@ test('a write that stops in the middle is completed by the next one', async (t) 
   restore();
   await serialized(folder, () => finishReplaceFiles(folder));
   const files = await splitFilesIn(folder);
-  assert.deepEqual(files, Object.fromEntries(Object.entries(finished.files).sort()));
+  assert.deepEqual(ownFilesOf(files), ownFilesOf(finished.files));
+});
+
+test('a page Studio cannot read does not keep the journal, which would hold the canvas', async (t) => {
+  const { folder } = await productOf(t);
+  await rm(join(folder, PAGE_HTML));
+  await mkdir(join(folder, PAGE_HTML));
+  await replaceFiles(folder, { next: { 'elements/neu/neu.html': '<p>neu</p>' }, remove: [] });
+  assert.ok(!(await readdir(join(folder, 'start'))).includes('replacing.json'));
 });
 
 test('a changed file: every id stays, the names change where the label is still the one of the split', async (t) => {

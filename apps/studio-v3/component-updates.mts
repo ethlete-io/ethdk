@@ -67,6 +67,10 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
     return hook(withServer(context, { ws: Object.create(ws, { send: { value: send } }) }));
   };
 
+  /** Makes the plugin read a changed template or stylesheet again, without an update for any window. */
+  const readAgain = async (file: string, server: ViteDevServer) =>
+    hook(withServer({ file, modules: [], timestamp: Date.now(), server, read: async () => '' }, SILENT));
+
   const compile = async (server: ViteDevServer, update: ComponentUpdate, response: Response, next: () => void) => {
     const { revision } = update;
     const { end } = response;
@@ -103,5 +107,5 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
         });
     };
 
-  return { hotUpdate, middlewareOf: middlewareOf as (server: ViteDevServer) => Middleware };
+  return { hotUpdate, readAgain, middlewareOf: middlewareOf as (server: ViteDevServer) => Middleware };
 }

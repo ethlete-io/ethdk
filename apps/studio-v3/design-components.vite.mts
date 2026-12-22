@@ -5,6 +5,7 @@ import { AtRule, parse, type ChildNode, type Container, type Document, type Root
 import { componentUpdatesForEveryWindow } from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
+import { holdDesignWrites } from './design-write-hold.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
@@ -235,6 +236,7 @@ const refreshDesignTailwind = (environment: DevEnvironment, timestamp = Date.now
 };
 
 let angularHotUpdate: ((context: HmrContext) => unknown) | null = null;
+let angularReadAgain: ((file: string, server: ViteDevServer) => Promise<unknown>) | null = null;
 
 /** The design component file of an `angular:invalidate` id (`<file>@<class>`, URI-encoded), or `null` for any other component. */
 export const designFileOfInvalidation = (id: unknown) => {
@@ -319,10 +321,11 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
   for (const plugin of plugins.flat(5) as Plugin[]) {
     const hook = plugin?.handleHotUpdate;
     if (typeof hook !== 'function' || !plugin.name?.includes('angular')) continue;
-    const { hotUpdate, middlewareOf } = componentUpdatesForEveryWindow((context) =>
+    const { hotUpdate, readAgain, middlewareOf } = componentUpdatesForEveryWindow((context) =>
       (hook as (this: unknown, ctx: HmrContext) => unknown).call(plugin, context),
     );
     angularHotUpdate = hotUpdate;
+    angularReadAgain = readAgain;
     plugin.handleHotUpdate = (context) => (isDesignModule(context.file) ? [] : (hotUpdate(context) as never));
     withDesignInvalidations(plugin, middlewareOf);
   }
@@ -340,6 +343,12 @@ export function designComponents(): Plugin {
       if (server.watcher) {
         fenceClosedProjects(server.watcher);
         settleDesignChanges(server.watcher);
+        holdDesignWrites(server.watcher, {
+          replaced: async (file) => {
+            server.environments.client.moduleGraph.onFileChange(file);
+            await angularReadAgain?.(file, server);
+          },
+        });
       }
       const onMessage = (message: DesignRootMessage) => {
         if (message?.type !== 'studio:design-root' || !message.root) return;
@@ -402,11 +411,15 @@ export function designComponents(): Plugin {
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignModule)];
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
-        this.environment.hot.send({
-          type: 'custom',
-          event: 'studio:design-changed',
-          data: { file, at: Date.now(), importers },
-        });
+        // The frames of a deleted component keep their picture until the canvas takes them away.
+        const [first = null, ...others] = type === 'delete' ? importers : [file, ...importers];
+        if (first) {
+          this.environment.hot.send({
+            type: 'custom',
+            event: 'studio:design-changed',
+            data: { file: first, at: Date.now(), importers: others },
+          });
+        }
 
         return [];
       },

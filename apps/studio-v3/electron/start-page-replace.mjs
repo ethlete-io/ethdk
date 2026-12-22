@@ -10,7 +10,7 @@ import {
   settleKeyOf,
   START_PAGE_ID,
 } from './page.mjs';
-import { readJson, readText } from './product-state.mjs';
+import { readJson, readText, startStateOf } from './product-state.mjs';
 
 const { dir: START_DIR, page, html, css, changes } = pageFilesOf(START_PAGE_ID);
 const PAGE_FILES = [page, html, css, join(START_DIR, 'page.component.ts')];
@@ -37,6 +37,8 @@ export async function finishReplaceFiles(folder) {
       ]),
     );
   }
+  // The canvas holds its updates until the journal is gone; the page source Studio generates must import the new Bausteine by then.
+  await startStateOf(folder).catch(() => undefined);
   await rm(join(folder, JOURNAL), { force: true });
 }
 
