@@ -118,9 +118,12 @@ async function adoptSectionAlternative(
   state,
   { section, round, id, shown: seen, after = false, pageId = START_PAGE_ID },
 ) {
-  const files = pageFilesOf(checkedPageIdOf(pageId));
+  checkedPageIdOf(pageId);
   const { free, split } = (await readPageOf(folder, START_PAGE_ID).catch(() => null)) ?? {};
-  if (free && !(split && pageId === START_PAGE_ID)) await refuseOnFreeStartPage(folder, pageId);
+  const isFrame = split && !after && (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
+  const ownerId = isFrame ? START_PAGE_ID : pageId;
+  const files = pageFilesOf(ownerId);
+  if (free && !(split && ownerId === START_PAGE_ID)) await refuseOnFreeStartPage(folder, pageId);
   const isRound = (candidate) =>
     candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
   const shown = sectionRoundsOn(state, pageId).find(isRound);
@@ -161,7 +164,7 @@ async function adoptSectionAlternative(
         const { pickedSectionOf } = await import('./split-edit.mjs');
         const roundDir = `${files.dir}/${after ? 'new-after-' : ''}${section}-round-${round}`;
 
-        return pickedSectionOf(folder, { pageId, section, roundDir, alternative, after });
+        return pickedSectionOf(folder, { pageId: ownerId, section, roundDir, alternative, after });
       }
       const next = after ? pageWithNewSectionOf : pageWithAlternativeOf;
 
@@ -334,9 +337,17 @@ export const markAsked = (folder, pageId, ids) =>
     };
     const own = await readPageOf(folder, pageId).catch(() => null);
     if (own === null) return;
-    await markOn(pageId, ids, new Set(own.sections.map((section) => section.id)));
-    if (pageId === START_PAGE_ID) return;
-    const frame = frameOf(await readPageOf(folder, START_PAGE_ID).catch(() => null));
+    const start = pageId === START_PAGE_ID ? null : await readPageOf(folder, START_PAGE_ID).catch(() => null);
+    const splitFrame = start?.split
+      ? new Set((await import('./further-page.mjs')).frameIdsOf(start.free.html))
+      : new Set();
+    await markOn(
+      pageId,
+      ids.filter((id) => !splitFrame.has(id)),
+      new Set(own.sections.map((section) => section.id)),
+    );
+    if (splitFrame.size) await markOn(START_PAGE_ID, ids, splitFrame);
+    const frame = frameOf(start);
     if (frame) await markOn(START_PAGE_ID, ids, new Set(frame.sections.map((section) => section.id)));
   });
 

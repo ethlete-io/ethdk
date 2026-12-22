@@ -121,6 +121,7 @@ const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [s
               <et-design-component-site
                 #site
                 [file]="component.file"
+                [linkedPageId]="component.pageId ?? null"
                 [templateError]="component.error ?? null"
                 [frameId]="frame.id"
                 [direction]="frame.direction"

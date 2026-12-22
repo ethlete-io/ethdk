@@ -199,7 +199,7 @@ const roundWithCurrentPageOf = (round, pageId, name) => ({
   ...round,
   alternatives: round.alternatives.map((alternative) =>
     alternative.free
-      ? alternative
+      ? { ...alternative, ...(alternative.component ? { component: { ...alternative.component, pageId } } : {}) }
       : {
           ...alternative,
           section: { ...alternative.section, html: currentPageMarkedIn(alternative.section.html, pageId, name) },
@@ -698,13 +698,18 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
   const page =
     shownPage && pageId !== START_PAGE_ID ? pageInFrameOf(shownPage.page, frame, pageId) : (shownPage?.page ?? null);
-  const frameSectionIds = new Set((frame?.sections ?? []).map((section) => section.id));
   const startPageEntry = pages.find((candidate) => candidate.id === START_PAGE_ID);
+  const splitStart = startPageEntry?.page.split ? startPageEntry.page : null;
+  const frameSectionIds = new Set(
+    splitStart
+      ? (await import('./further-page.mjs')).frameIdsOf(splitStart.free.html)
+      : (frame?.sections ?? []).map((section) => section.id),
+  );
   const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
   const sectionRounds = [
     ...(shownPage?.sectionRounds ?? []),
     ...fromFrame
-      .filter((round) => frameSectionIds.has(round.section))
+      .filter((round) => frameSectionIds.has(round.section) && !(splitStart && round.after))
       .map((round) => roundWithCurrentPageOf(round, pageId, shownPage?.name ?? pendingShown?.name ?? pageId)),
   ];
   const settled = [

@@ -141,6 +141,7 @@ export class DesignComponentSiteComponent {
   private renderer = injectRenderer();
   private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   public file = input.required<string>();
+  public linkedPageId = input<string | null>(null);
   public templateError = input<string | null>(null);
   public frameId = input.required<string>();
   public direction = input.required<Direction>();
@@ -297,7 +298,7 @@ export class DesignComponentSiteComponent {
   }
 
   private showCurrentPage() {
-    const pageId = pageIdOfPath(this.file());
+    const pageId = this.linkedPageId() ?? pageIdOfPath(this.file());
     if (!pageId || !this.ref) return;
     markCurrentPage(this.host().nativeElement, { pageId, name: this.page()?.name ?? '', renderer: this.renderer });
   }

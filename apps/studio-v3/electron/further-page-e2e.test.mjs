@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
+import { markAsked } from './adopt.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
@@ -278,6 +279,56 @@ for (const { name, files, frame, texts, navs, lateBinding = false } of CASES) {
       await app.shows('Neu im Rahmen');
       await areMarked('start');
       await app.shot(`${name}-start-new-frame`);
+
+      await app.open('Team', texts.team);
+      const round = join(app.product, 'pages/start/kopf-round-1');
+      await markAsked(app.product, 'team', ['kopf']);
+      await mkdir(round, { recursive: true });
+      for (const id of ['a', 'b']) {
+        const { html, css, source } = Object.fromEntries(
+          ['html', 'css', 'component.ts'].map((ending) => [
+            ending === 'component.ts' ? 'source' : ending,
+            files[`elements/kopf/kopf.${ending}`],
+          ]),
+        );
+        await writeFile(join(round, `${id}.html`), `<em>Kopf ${id}</em>${html}`);
+        await writeFile(join(round, `${id}.css`), css);
+        await writeFile(join(round, `${id}.component.ts`), source);
+        await writeFile(
+          join(round, `${id}.json`),
+          JSON.stringify({ name: id.toUpperCase(), why: 'Weil.', recommended: id === 'a' }),
+        );
+      }
+      await app.page
+        .locator('.et-tree-node-label')
+        .filter({ has: app.page.locator('[title="Kopf"]') })
+        .nth(1)
+        .click();
+      const drawn = app.canvas().locator('[data-frame-box="section:kopf:r1:b:desktop"]');
+      await waitFor(async () => (await drawn.innerText()).includes('Kopf b'), 'the header round on the further page');
+      const isMarked = async () =>
+        (
+          await drawn
+            .locator('[studio-element-kopf] nav .aktiv, [data-section="kopf"] nav .aktiv')
+            .evaluateAll((links) => links.map((link) => link.dataset.page))
+        ).join() === 'team';
+      await waitFor(isMarked, 'the round marks the link of the further page', 10_000);
+      await app.shot(`${name}-team-round`);
+      await app.page.evaluate(() => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        view.scale.set(0.35);
+        view.tx.set(60);
+        view.ty.set(80);
+      });
+      await app.page.locator('[data-chip="section:kopf:r1:b:desktop"] [role="button"]').click();
+      await app.page.getByRole('button', { name: 'Übernehmen' }).click();
+      await app.shows('Kopf b');
+      await app.shows(texts.team);
+      await areMarked('team');
+      await app.shot(`${name}-team-picked`);
+      await app.open('Startseite', texts.start);
+      await app.shows('Kopf b');
+      await areMarked('start');
     },
   );
 }
