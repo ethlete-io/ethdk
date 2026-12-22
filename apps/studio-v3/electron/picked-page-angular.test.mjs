@@ -56,16 +56,16 @@ const writeSplitPage = (id) => async (product) => {
 };
 
 const CASES = givenCase
-  ? [{ title: givenVariant, roundNumber: givenRound, variant: givenVariant, write: () => undefined, picksAgain: true }]
+  ? [{ title: givenVariant, roundNumber: givenRound, variant: givenVariant, write: () => undefined }]
   : [
-      { title: 'liste', roundNumber: '3', variant: 'liste', write: writeList, picksAgain: true },
+      { title: 'liste', roundNumber: '3', variant: 'liste', write: writeList },
       { title: 'tischlerei', roundNumber: '1', variant: 'seite', write: writeSplitPage('tischlerei') },
       { title: 'lagerleitstand', roundNumber: '1', variant: 'seite', write: writeSplitPage('lagerleitstand') },
     ];
 
-for (const { title, roundNumber, variant, write, picksAgain = false } of CASES) {
+for (const { title, roundNumber, variant, write } of CASES) {
   test(
-    `${title}: a picked Angular variant looks the same as the page after the pick, split into its Bausteine${picksAgain ? '; a newer round replaces it' : ''}`,
+    `${title}: a picked Angular variant looks the same as the page after the pick, split into its Bausteine; a newer round replaces it`,
     { timeout: 300_000 },
     async (t) => {
       const work = await mkdtemp(join(tmpdir(), 'studio-v3-pick-work-'));
@@ -201,7 +201,6 @@ for (const { title, roundNumber, variant, write, picksAgain = false } of CASES) 
       );
       for (const device of DEVICES) assert.ok(diffs[device].same, `${device}: ${JSON.stringify(diffs[device])}`);
 
-      if (!picksAgain) return;
       const picked = await readFile(join(start, 'page.html'), 'utf8');
       const next = Number(roundNumber) + 1;
       const nextRound = join(start, `layouts-round-${next}`);
