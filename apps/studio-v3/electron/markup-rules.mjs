@@ -144,14 +144,14 @@ const linkOf = (item) => (item.matches('a') ? item : item.querySelector('a'));
 const STATE_CLASS = /^(?:is|has)-/u;
 const NUMBERED_CLASS = /-\d+$/u;
 
-export const classKeyOf = (element) => {
+const classKeyOf = (element) => {
   const names = [...element.classList].filter((name) => !STATE_CLASS.test(name) && !name.includes('--'));
   const unnumbered = names.filter((name) => !NUMBERED_CLASS.test(name));
 
   return (unnumbered.length ? unnumbered : names).sort().join('.');
 };
 
-export const headOf = (element) => `${element.localName}.${classKeyOf(element)}`;
+const headOf = (element) => `${element.localName}.${classKeyOf(element)}`;
 
 /** Whether `element` is a list: two or more entries of the same tag and classes inside its innermost wrapper, each too small for a Baustein of its own. */
 export const isPureList = (element) => {

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
-import { composedFilesOf, elementsOf } from './composed-page.mjs';
 import { roundRenderOf } from './round-render.mjs';
 
 const markedImageOf = (mark, { width, height }) => {
@@ -10,31 +9,6 @@ const markedImageOf = (mark, { width, height }) => {
 
   return { getSize: () => ({ width, height }), toBitmap: () => bitmap };
 };
-
-test('a statement at-rule keeps its semicolon through split and compose', () => {
-  const html = '<main><section data-section="a"><p class="x">x</p></section></main>';
-  const css = '@layer base, theme;\n\n.x { color: red; }\n\n@import url("a.css");';
-  const split = elementsOf({ html, css });
-  const composed = composedFilesOf({
-    shell: split.shell,
-    css: split.css,
-    order: split.order,
-    elements: split.elements,
-  });
-
-  assert.equal(composed.css, '@layer base, theme;\n.x { color: red; }\n@import url("a.css");');
-});
-
-test('a data-section id with spaces owns its css under the trimmed id', () => {
-  const split = elementsOf({
-    html: '<main><section data-section=" hero "><p class="x">x</p></section></main>',
-    css: '.x { color: red; }',
-  });
-
-  assert.equal(split.elements[0].id, 'hero');
-  assert.match(split.elements[0].css, /\.x/);
-  assert.equal(split.css, '');
-});
 
 test('the render layout can keep a phone frame as tall as its own content', () => {
   const option = { id: 'a', name: 'a', why: '', recommended: false, layout: 'free', direction: {}, page: {} };

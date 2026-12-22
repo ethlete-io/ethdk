@@ -251,8 +251,4 @@ test('a further page is a free split page with its own name', () => {
   );
   assert.throws(() => pageOf(json({ free: true, split: true }), { id: 'sammlung', html }), /braucht "name"/u);
   assert.throws(() => pageOf(json({ free: true, name: 'Sammlung' }), { id: 'sammlung', html }), /Nur die Startseite/u);
-  assert.throws(
-    () => pageOf(json({ free: true, split: true, composed: true, name: 'Sammlung' }), { id: 'sammlung', html }),
-    /Nur die Startseite/u,
-  );
 });

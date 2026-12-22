@@ -1,4 +1,3 @@
-import { JSDOM } from 'jsdom';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -6,15 +5,7 @@ import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
-import {
-  componentsIn,
-  componentUsesIn,
-  composedFilesOf,
-  ELEMENT_MARK,
-  elementsIn,
-  USE_MARK,
-} from './composed-page.mjs';
-import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
+import { startPageFilesIn } from './page-files.mjs';
 import { freeAssetUrlsOf, IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
 import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
@@ -75,67 +66,6 @@ export const missingPartErrorsOf = (refs, stored) =>
   [...refs]
     .filter((ref) => !stored?.parts?.[ref])
     .map((ref) => `${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
-
-const DEVICES = ['desktop', 'phone'];
-
-/** The html that shows component `id` alone on each device: the first use in `marked` (a composed page with every component root marked) that device shows by its nearest `data-only`, inside a bare copy of each ancestor so selectors that need its context still match; null on a device that shows no use. */
-export const componentAloneOf = (marked, id, mark = USE_MARK) => {
-  const { document } = new JSDOM(marked).window;
-  const uses = [...document.querySelectorAll(`[${mark}]`)].filter((element) => element.getAttribute(mark) === id);
-  const aloneOf = (use) => {
-    let alone = use.cloneNode(true);
-    for (let parent = use.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-      const bare = parent.cloneNode(false);
-      bare.append(alone);
-      alone = bare;
-    }
-    for (const element of [alone, ...alone.querySelectorAll(`[${USE_MARK}],[${ELEMENT_MARK}]`)]) {
-      element.removeAttribute(USE_MARK);
-      element.removeAttribute(ELEMENT_MARK);
-    }
-
-    return alone.outerHTML;
-  };
-  const shownOn = (use, device) => {
-    const only = use.closest('[data-only]')?.getAttribute('data-only');
-
-    return !DEVICES.includes(only) || only === device;
-  };
-
-  return Object.fromEntries(
-    DEVICES.map((device) => {
-      const use = uses.find((candidate) => shownOn(candidate, device));
-
-      return [device, use ? aloneOf(use) : null];
-    }),
-  );
-};
-
-/** The one device a component shows on, from its html alone per device; undefined when it shows on both or none. */
-export const componentOnlyOf = (alone) => {
-  const shown = DEVICES.filter((device) => alone?.[device]);
-
-  return shown.length === 1 ? shown[0] : undefined;
-};
-
-async function partsAloneIn(folder, files) {
-  const data = await readJson(join(folder, files.page));
-  const shell = await readText(join(folder, files.html));
-  if (data?.composed !== true || data.pending === true || shell === null) {
-    return { components: new Map(), elements: new Map() };
-  }
-  const components = await componentsIn(join(folder, COMPONENTS_DIR));
-  const elements = await elementsIn(join(folder, ELEMENTS_DIR));
-  const { html } = composedFilesOf(
-    { shell, css: '', order: [], elements, components },
-    { mark: true, markElements: true },
-  );
-
-  return {
-    components: new Map(components.map(({ id }) => [id, componentAloneOf(html, id)])),
-    elements: new Map(elements.map(({ id }) => [id, componentAloneOf(html, id, ELEMENT_MARK)])),
-  };
-}
 
 export const designRootOf = (project) => join(project, '.ethlete', 'design');
 
@@ -604,7 +534,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     if (!page) continue;
     if (page.free && id === START_PAGE_ID) freeStart = true;
     const drawnHtml = generated?.html ?? html;
-    if (page.free && !page.composed && drawnHtml !== null) {
+    if (page.free && drawnHtml !== null) {
       const { freePageNamesOf } = await import('./design-component.mjs');
       const component = await freeDesignComponentOf(
         join(folder, files.dir),
@@ -626,16 +556,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const { splitComponentsIn } = await import('./bausteine.mjs');
       page.components = splitComponentsIn(folder, id, page.free.html);
       page.moves = (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
-    }
-    if (page.composed) {
-      const alone = await partsAloneIn(folder, files);
-      page.elementAlone = Object.fromEntries(alone.elements);
-      page.components = (await componentUsesIn(folder)).map((component) => {
-        const shown = alone.components.get(component.id) ?? { desktop: null, phone: null };
-        const only = componentOnlyOf(shown);
-
-        return { ...component, alone: shown, ...(only ? { only } : {}) };
-      });
     }
     const changes = await readJson(join(folder, files.changes));
     const settledAt = settledAtOf(changes);
