@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sectionToolsOf, shownSectionToolsOf } from '../src/app/explorer-tree.ts';
+import { sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { adoptOption, moveSection } from './adopt.mjs';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -145,12 +145,6 @@ for (const { name, files, split } of PRODUCTS) {
     );
     assert.equal(state.page.component.error, undefined);
     assert.deepEqual(sectionToolsOf(state.page, section), { up: true, down: false, drop: true });
-    assert.deepEqual(shownSectionToolsOf({ page: state.page, id: section, pageId: 'start' }), {
-      up: true,
-      down: false,
-      drop: true,
-    });
-    assert.equal(shownSectionToolsOf({ page: state.page, id: section, pageId: 'kontakt' }).isFixed, true);
     await assert.rejects(moveSection(product, 'fuss', -1), /kann nicht weiter/u);
     await assert.rejects(
       moveSection(product, 'fuss', 1, 'kontakt'),

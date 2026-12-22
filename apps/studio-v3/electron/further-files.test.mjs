@@ -60,8 +60,8 @@ test("a further page is read in the start page's frame and a second read writes 
   );
   assert.equal(state.page.component.error, undefined);
   for (const { id } of state.page.sections) {
-    const { up, down } = sectionToolsOf(state.page, id);
-    assert.deepEqual([up, down], [false, false]);
+    const { up, down, drop, isFixed = false } = sectionToolsOf(state.page, id);
+    assert.deepEqual([up, down, drop, isFixed], [false, false, false, id !== 'leute']);
   }
   assert.deepEqual(
     state.page.components.map(({ id, pages }) => [id, pages]),

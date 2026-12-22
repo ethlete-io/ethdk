@@ -413,25 +413,20 @@ export const framePickOf = ({
 
 export type SectionTools = { up: boolean; down: boolean; drop: boolean; isFixed?: true };
 
-/** Up and down move a section within its own layout area, on a split page only where `moves` allows it; the page keeps at least one section in its main area. */
+/** Up and down move a section within its own layout area, on a split page only where `moves` allows it; the page keeps at least one section in its main area. A section a split page has no `moves` for is one of the start page's frame and stays in its place (`isFixed`). */
 export const sectionToolsOf = (page: StartPage, id: string): SectionTools | null => {
+  const { moves } = page;
   const section = page.sections.find((candidate) => candidate.id === id);
   if (!section) return null;
-  const sameArea = page.sections.filter((candidate) => candidate.area === section.area);
+  if (moves && !moves[id]) return { up: false, down: false, drop: false, isFixed: true };
+  const own = moves ? page.sections.filter((candidate) => moves[candidate.id]) : page.sections;
+  const sameArea = own.filter((candidate) => candidate.area === section.area);
   const index = sameArea.indexOf(section);
-  const mains = page.sections.filter((candidate) => !candidate.area).length;
+  const mains = own.filter((candidate) => !candidate.area).length;
 
-  const { up, down } = page.moves?.[id] ?? { up: index > 0, down: index < sameArea.length - 1 };
+  const { up, down } = moves?.[id] ?? { up: index > 0, down: index < sameArea.length - 1 };
 
   return { up, down, drop: !!section.area || mains > 1 };
-};
-
-/** `sectionToolsOf` for a section shown on the page `pageId`: a further page of a split product keeps every section in its place (`isFixed`). */
-export const shownSectionToolsOf = ({ page, id, pageId }: { page: StartPage; id: string; pageId: string | null }) => {
-  const tools = sectionToolsOf(page, id);
-  const isFurther = pageId !== null && pageId !== START_PAGE_ID;
-
-  return tools && page.split && isFurther ? { up: false, down: false, drop: false, isFixed: true as const } : tools;
 };
 
 export const sectionEventOf = ({

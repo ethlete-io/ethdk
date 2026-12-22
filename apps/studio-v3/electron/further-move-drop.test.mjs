@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { dropSection, moveSection } from './adopt.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -187,3 +188,19 @@ test('an element dropped from the start page loses its folder although the gener
   const { page, errors } = await startStateOf(folder, { pageId: 'team' });
   assert.deepEqual([errors, page.component.error], [[], undefined]);
 });
+
+for (const { name, files, first, last } of PAGES) {
+  test(`${name}: the tree offers move and drop on the own sections of a further page only`, async (t) => {
+    const { folder } = await openWith(t, {
+      ...files,
+      'pages/team/content.html': files['pages/team/content.html'].replace(' #weg', '').replace('{{ weg.titel }}', ''),
+    });
+    const { page } = await startStateOf(folder, { pageId: 'team' });
+    assert.deepEqual(sectionToolsOf(page, first), { up: false, down: true, drop: true });
+    assert.deepEqual(sectionToolsOf(page, last), { up: true, down: false, drop: true });
+    for (const { id } of page.sections.filter((section) => section.id !== first && section.id !== last))
+      assert.deepEqual(sectionToolsOf(page, id), { up: false, down: false, drop: false, isFixed: true });
+    const start = (await startStateOf(folder)).page;
+    assert.equal(sectionToolsOf(start, 'kopf').isFixed, undefined);
+  });
+}

@@ -67,7 +67,7 @@ import {
   sectionLabelOf,
   newSectionRoundsOf,
   sectionRoundsOf,
-  shownSectionToolsOf,
+  sectionToolsOf,
   selectedNodeOf,
   nodeTargetOf,
   nodeValueOf,
@@ -868,7 +868,7 @@ export class StudioShellComponent {
     const page = chat?.page;
     const marked = this.markedSection();
 
-    return this.changeMode() && page && marked ? shownSectionToolsOf({ page, id: marked, pageId: chat.pageId }) : null;
+    return this.changeMode() && page && marked ? sectionToolsOf(page, marked) : null;
   });
   protected explorerSources = computed(
     () => {
