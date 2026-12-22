@@ -635,8 +635,7 @@ for (const [name, files, { id, others, wider }] of [
       assert.equal(differentPixels(one, other), 0, key);
       t.diagnostic(`${key}: 0 px differ over ${rows} rows`);
     }
-    if (wider)
-      t.diagnostic(`${wider} follows the grid, not compared: ${width} px before, ${await widthOf(wider)} px after`);
+    if (wider) assert.deepEqual([width, await widthOf(wider)], [980, 1280], `${wider} takes the whole row`);
     await shoot('after');
     assert.deepEqual(app.errors, []);
     assert.equal(await app.page.getByText('funktioniert das nicht mehr').count(), 0);
