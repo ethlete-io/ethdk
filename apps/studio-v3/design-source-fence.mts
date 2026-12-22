@@ -19,6 +19,7 @@ import {
   OWN_CLASSES_ATTRIBUTE,
   templateOwnClassesOf,
 } from './design-own-classes.mts';
+import { withArrowReadLets } from './arrow-read-lets.mts';
 import { DESIGN_MODULE } from './src/canvas/design-provided.ts';
 import { freeAssetPathOf, withFrameLengthsOf } from './src/app/free-page.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
@@ -1000,5 +1001,5 @@ export function designTemplateTransform(content: string, file: string) {
 
   const parts = expandStudioParts(canvasMarkupOf(content, product), file, partKindsOf(product));
 
-  return designTemplateMarkupOf(parts.html, file, product);
+  return withArrowReadLets(designTemplateMarkupOf(parts.html, file, product));
 }

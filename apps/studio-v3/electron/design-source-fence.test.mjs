@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { transformAngularFileSync } from '@oxc-angular/vite/api';
 import { designSourceFence, designSourceRefusalOf, designTemplateTransform } from '../design-source-fence.mts';
 
 const FILE = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-a/page.component.ts';
@@ -351,4 +352,33 @@ test('a design template keeps entity-quoted inline css urls inside their attribu
     FREE_TEMPLATE,
   );
   assert.match(out, /style="background:url\(&quot;\/@fs\/p\/\.ethlete\/design\/app\/assets\/hero\.png&quot;\)"/u);
+});
+
+const LETS = {
+  'a shop filters by a list it also shows':
+    "@let sizes = ['S', 'M'];<i>{{ sizes }}</i><p>{{ stock().filter((s) => sizes.includes(s)) }}</p>",
+  'a club extends a list it reads in the arrow function':
+    '@let teams = names();\n@let all = teams.concat(stock().filter((t) => !teams.includes(t)));\n<p>{{ all }}</p>',
+  'inside a block':
+    '@if (stock()) {@let open = names();<b>{{ open }}</b><p>{{ stock().map((order) => ({ open, order })) }}</p>}',
+};
+
+test('a @let that its own view and an arrow function read is stored for the arrow function', () => {
+  for (const [name, html] of Object.entries(LETS)) {
+    const template = designTemplateTransform(html, FILE.replace('.ts', '.html'));
+    const { code } = transformAngularFileSync(
+      `import { Component } from '@angular/core';\n@Component({ selector: 'x', template: ${JSON.stringify(template)} })\nexport class X {}`,
+      'x.ts',
+      {},
+      null,
+    );
+    assert.match(code, /ɵɵstoreLet\(/u, name);
+    assert.doesNotMatch(code, /ɵɵreadContextLet\(\)/u, name);
+  }
+});
+
+test('an arrow parameter or a block variable with the name of a @let stays as written', () => {
+  const html =
+    '@let row = names();<i>{{ row }}</i>{{ stock().map((row) => row.id) }}@for (row of stock(); track row) {{{ names().map((n) => row.id + n) }}}';
+  assert.equal(designTemplateTransform(html, FILE.replace('.ts', '.html')), html);
 });
