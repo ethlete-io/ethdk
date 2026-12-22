@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const suiteDir = join(root, 'apps/studio-v3/electron');
@@ -17,6 +17,9 @@ export const electronConcurrency = (
 ) => Number(override) || Math.min(MAX_ELECTRON_CONCURRENCY, Math.max(1, Math.floor(cpus / 2)));
 
 const STARTS_ELECTRON = /_electron\b|headless\.mjs|startXvfb|\.bin\/electron/;
+
+/** `--test-timeout` fails a test but leaves its file running while a child is open; this ends the file by name. */
+export const FILE_DEADLINE = `--import=${pathToFileURL(join(root, 'tools/scripts/test-file-deadline.mjs'))}`;
 
 const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+\.mjs)['"]/g;
 
@@ -46,8 +49,10 @@ export const splitSuite = (files, read = (file) => readFileSync(file, 'utf8')) =
 
 export const suiteCommands = (split, concurrency = electronConcurrency()) =>
   [
-    split.unit.length ? ['node', '--test', ...split.unit] : undefined,
-    split.electron.length ? ['node', '--test', `--test-concurrency=${concurrency}`, ...split.electron] : undefined,
+    split.unit.length ? ['node', FILE_DEADLINE, '--test', ...split.unit] : undefined,
+    split.electron.length
+      ? ['node', FILE_DEADLINE, '--test', `--test-concurrency=${concurrency}`, ...split.electron]
+      : undefined,
   ].filter(Boolean);
 
 const run = ([bin, ...args]) =>

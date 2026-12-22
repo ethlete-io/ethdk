@@ -15,7 +15,7 @@ test('the Vite child serves its own app config from any working directory', asyn
   const port = await freePort();
   const child = spawn('node', [viteChild], {
     cwd,
-    env: { ...process.env, STUDIO_V3_PORT: String(port), STUDIO_V3_PROJECT: '' },
+    env: { ...process.env, STUDIO_V3_PORT: String(port), STUDIO_V3_PROJECT: '', FORCE_COLOR: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let output = '';
@@ -24,7 +24,7 @@ test('the Vite child serves its own app config from any working directory', asyn
     const listening = await new Promise((resolve) => {
       const onData = (chunk) => {
         output += chunk;
-        if (output.includes(`127.0.0.1:${port}`)) resolve(true);
+        if (stripVTControlCharacters(output).includes(`127.0.0.1:${port}`)) resolve(true);
       };
       child.stdout.on('data', onData);
       child.stderr.on('data', onData);
