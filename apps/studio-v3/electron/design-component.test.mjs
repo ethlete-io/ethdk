@@ -258,3 +258,19 @@ test('a free page folder with page.html and no page.css scaffolds no styleUrl, a
   assert.equal(scaffoldDesignComponent(dir, NAMES, { files }).written, true);
   assert.match(readFileSync(join(dir, 'page.component.ts'), 'utf8'), /styleUrl: '\.\/page\.css',/u);
 });
+
+test('a Baustein is checked with the page around it, so a value another section changes never goes stale; a page stays as it is', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'design-component-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'cart.html'), '<p>{{ 1 }}</p>');
+  const files = { template: 'cart.html', style: 'cart.css', source: 'cart.component.ts', free: false };
+  const sourceOf = (options) => {
+    assert.equal(scaffoldDesignComponent(dir, NAMES, { files, ...options }).error, undefined);
+
+    return readFileSync(join(dir, 'cart.component.ts'), 'utf8');
+  };
+  assert.doesNotMatch(sourceOf({}), /ChangeDetection/u);
+  const source = sourceOf({ selector: 'section[studio-element-cart]' });
+  assert.match(source, /^import \{ ChangeDetectionStrategy, Component \} from '@angular\/core';/u);
+  assert.match(source, /changeDetection: ChangeDetectionStrategy\.Eager,/u);
+});

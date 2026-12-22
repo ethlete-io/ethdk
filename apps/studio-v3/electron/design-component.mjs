@@ -186,7 +186,7 @@ const classTailOf = (source, className) => {
   return after.includes('{') ? after : null;
 };
 
-/** The component source text for a template's imports (no `styleUrl` when not `styled`), keeping the class body (from the `{` after the class name) of `source`; `null` when `source` holds no class declaration to keep. */
+/** The component source text for a template's imports (no `styleUrl` when not `styled`), keeping the class body (from the `{` after the class name) of `source`; one that `isBaustein` is checked with the page around it; `null` when `source` holds no class declaration to keep. */
 export function designSourceOf({
   className,
   selector,
@@ -196,7 +196,7 @@ export function designSourceOf({
   studioImports = [],
   styled = true,
   bausteine = [],
-  sharedSelector = false,
+  isBaustein = false,
 }) {
   const tail = classTailOf(source, className);
   if (tail === null) return null;
@@ -207,7 +207,7 @@ export function designSourceOf({
   const generated = studioImports.filter((name) => !authored.has(name));
 
   return [
-    `import { ${['Component', ...core].join(', ')} } from '@angular/core';`,
+    `import { ${[...(isBaustein ? ['ChangeDetectionStrategy'] : []), 'Component', ...core].join(', ')} } from '@angular/core';`,
     ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
     ...(generated.length ? [`import { ${generated.join(', ')} } from '${DESIGN_MODULE}';`] : []),
     ...bausteine.map(({ className: name, from }) => `import { ${name} } from '${from}';`),
@@ -215,11 +215,12 @@ export function designSourceOf({
     '',
     '@Component({',
     `  selector: '${selector}',`,
+    ...(isBaustein ? ['  changeDetection: ChangeDetectionStrategy.Eager,'] : []),
     `  templateUrl: './${files.template}',`,
     ...(styled ? [`  styleUrl: './${files.style}',`] : []),
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
     // Angular's component id skips styles: equal Bausteine of two products would paint each other's css.
-    ...(sharedSelector ? [`  host: { 'data-studio-class': '${className}' },`] : []),
+    ...(isBaustein ? [`  host: { 'data-studio-class': '${className}' },`] : []),
     `  imports: [${[...imports, ...studioImports, ...bausteine.map(({ className: name }) => name)].join(', ')}],`,
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,
@@ -287,7 +288,7 @@ export function scaffoldDesignComponent(
       const source = existing ? readFileSync(target, 'utf8') : null;
       const next = designSourceOf({
         ...designClassOf(names),
-        ...(selector ? { selector, sharedSelector: true } : {}),
+        ...(selector ? { selector, isBaustein: true } : {}),
         bausteine: (read.used ?? []).map((baustein) => ({
           className: baustein.className,
           from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
