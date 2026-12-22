@@ -737,19 +737,6 @@ export class CanvasComponent {
             this.sectionTops.set(sectionTops);
             this.pinnedSections.set(pinned);
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, sections);
-            console.log(
-              'N13 ' +
-                JSON.stringify(
-                  untracked(this.layout)
-                    .frames.filter((f) => f.id.startsWith('page:'))
-                    .map((f) => [
-                      f.id,
-                      f.page?.component?.file.split('/pages/')[1],
-                      sections[f.id]?.sections.map((x) => x.id),
-                      sections[f.id]?.error,
-                    ]),
-                ),
-            );
             if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
             if (heights) this.heights.emit(heights);
           },
