@@ -254,6 +254,17 @@ export const settleKeyOf = (section, after = false) => (after ? `new:${section}`
 
 export const PAGE_DIR = 'pages/start';
 
+/** What a section round changes: `component`, `new` (a section after `section`) or `section`. `round.section` alone does not tell them apart, since a component can have the id of a section. */
+export const roundKindOf = ({ component = false, after = false }) =>
+  component ? 'component' : after ? 'new' : 'section';
+
+/** True for the round `number` of `section` among `sectionRounds`, of the same kind as `target`. */
+export const isRoundOf = (round, target) =>
+  round.section === target.section && round.number === target.number && roundKindOf(round) === roundKindOf(target);
+
+/** The folder of the rounds of component `id` and the file that holds which of them are settled and asked for. */
+export const componentRoundsOf = (id) => ({ dir: `components/${id}`, changes: `components/${id}/changes.json` });
+
 /** The `settledAt` map of `changes.json` (section id to the newest round already settled by an adoption: that round and every older one is hidden); anything else is ignored. */
 export const settledAtOf = (stored) =>
   Object.fromEntries(
@@ -329,10 +340,16 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target })
   };
 };
 
-/** Parses one round of a section's alternatives from its alternative files (`[{ id, text, html, css }]`, one per alternative; `html` and `css` are returned as its `free`); `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section refuses the whole round). A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; `files` counts the alternative files. */
-export function sectionRoundOf(files, { section, number, page, file = PAGE_FILE, asked = [], after = false }) {
-  const target = page?.sections.find((candidate) => candidate.id === section);
+/** Parses one round of a section's alternatives from its alternative files (`[{ id, text, html, css }]`, one per alternative; `html` and `css` are returned as its `free`); `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section refuses the whole round); with `component`, `section` is the id of a component `page` places. A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; `files` counts the alternative files. */
+export function sectionRoundOf(
+  files,
+  { section, number, page, file = PAGE_FILE, asked = [], after = false, component = false },
+) {
+  const target = (component ? page?.components : page?.sections)?.find((candidate) => candidate.id === section);
   if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
+  if (component && !asked.includes(section)) {
+    throw new Error(`Die Person hat die Komponente „${target.name}“ nicht genannt: keine Runde dafür`);
+  }
   if (!asked.includes(section)) {
     const named = asked.map((id) => page.sections.find((candidate) => candidate.id === id)?.name ?? id);
     throw new Error(
@@ -357,6 +374,7 @@ export function sectionRoundOf(files, { section, number, page, file = PAGE_FILE,
       section,
       replace: !after && parsed.some((one) => one.replace),
       ...(after ? { after: true } : {}),
+      ...(component ? { component: true } : {}),
       number,
       files: files.length,
       note: named.note || (parsed.find((one) => one.note)?.note ?? ''),

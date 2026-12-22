@@ -896,7 +896,7 @@ const OPEN_TAG = /^<[^\s/>]+/u;
 
 const LAYOUT_ROUND_DIR = /^layouts-round-[1-9]\d*$/u;
 
-const SECTION_ROUND_FILE = /\/pages\/[^/]+\/(?!layouts-round-)[a-z0-9-]+-round-[1-9]\d*\/[^/]+$/u;
+const SECTION_ROUND_FILE = /\/(?:pages|components)\/[^/]+\/(?!layouts-round-)[a-z0-9-]+-round-[1-9]\d*\/[^/]+$/u;
 const BAUSTEIN_FILE = /\/\.ethlete\/design\/[^/]+\/(?:elements|components)\/([^/]+)\/\1\.(?:html|css)$/u;
 
 /** Whether `file` is a free page's own template or stylesheet: a layout round's `<id>.html`/`<id>.css`, a page folder's `page.html`/`page.css` or a Baustein's `<id>.html`/`<id>.css`. */

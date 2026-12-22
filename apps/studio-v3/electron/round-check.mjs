@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { navTwinFindingsOf } from './markup-rules.mjs';
-import { pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { componentRoundsOf, pageFilesOf, roundKindOf, START_PAGE_ID } from './page.mjs';
 
 const editDistanceOf = (a, b) => {
   let row = Array.from({ length: b.length + 1 }, (_, at) => at);
@@ -40,7 +40,7 @@ const unknownIconFindingsOf = (page, known, file) =>
     }));
 
 const layoutRoundTagOf = (number) => `layout:${number}`;
-const sectionRoundTagOf = (round) => `${round.after ? 'new' : 'section'}:${round.section}:${round.number}`;
+const sectionRoundTagOf = (round) => `${roundKindOf(round)}:${round.section}:${round.number}`;
 
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. */
 export const roundFindingsOf = ({ state }) => {
@@ -78,9 +78,10 @@ export const roundFindingsOf = ({ state }) => {
     }
   }
   for (const round of state.sectionRounds ?? []) {
-    if (!state.page?.sections.some((section) => section.id === round.section)) continue;
+    const targets = round.component ? state.page?.components : state.page?.sections;
+    if (!targets?.some(({ id }) => id === round.section)) continue;
     const name = `${round.after ? `new-after-${round.section}` : round.section}-round-${round.number}`;
-    const dir = `${pageFilesOf(pageId).dir}/${name}`;
+    const dir = `${(round.component ? componentRoundsOf(round.section) : pageFilesOf(pageId)).dir}/${name}`;
     const tag = sectionRoundTagOf(round);
     const [least, most] = round.replace ? [3, 4] : [2, 3];
     if (round.files < least || round.files > most) {

@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { BAUSTEIN_ID, bausteineIn, scaffoldBausteine } from './bausteine.mjs';
@@ -12,9 +12,9 @@ import {
 } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { contentOffsetOf, isBottomBarOf, placeInContentOf } from './further-page.mjs';
-import { ownFilesOf, START_PAGE_ID } from './page.mjs';
+import { ownFilesOf, pageFilesOf, pageIdsOf, START_PAGE_ID } from './page.mjs';
 import { CONTENT_MARK, contentOnlyCssOf, replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
-import { sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
+import { placeCountOf, sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
@@ -103,43 +103,41 @@ export const withSectionNameOf = (html, section, name) => {
 };
 
 /**
- * The source of the page class of one alternative: it extends the page's own class, so members, constructor and
- * queries stay the page's. With `replaced`, a directive on the section provides the alternative under the class
- * it stands for, so a `viewChild` of the page that names that class still finds it.
+ * The source of the class of a page or Baustein around one alternative: it extends their own class, so members,
+ * constructor and queries stay theirs. A directive on the place of each of `replaced` provides the class shown there
+ * under the class it stands for, so a `viewChild` that names that class still finds it.
  */
-const pageSourceOf = ({ names, base, template, style, read, bausteine, replaced }) => {
+const aroundSourceOf = ({ names, base, placeSelector = null, template, style, read, bausteine, replaced }) => {
   const { className, selector } = designClassOf(names);
-  const standIn = `${className}StandIn`;
+  const standInOf = (index) => `${className}StandIn${index || ''}`;
   const imports = [
     ...read.imports,
     ...read.studioImports,
     ...bausteine.map((baustein) => baustein.className),
-    ...(replaced ? [standIn] : []),
+    ...replaced.map((_, index) => standInOf(index)),
   ];
 
   return [
-    `import { ${replaced ? 'Component, Directive' : 'Component'} } from '@angular/core';`,
+    `import { ${replaced.length ? 'Component, Directive' : 'Component'} } from '@angular/core';`,
     ...(read.imports.length ? [`import { ${read.imports.join(', ')} } from '@ethlete/components';`] : []),
     ...(read.studioImports.length ? [`import { ${read.studioImports.join(', ')} } from '${DESIGN_MODULE}';`] : []),
-    ...[base, ...bausteine, ...(replaced ? [replaced.current] : [])].map(
+    ...[base, ...bausteine, ...replaced.map(({ current }) => current)].map(
       ({ className: name, from }) => `import { ${name} } from '${from}';`,
     ),
     '',
-    ...(replaced
-      ? [
-          '@Directive({',
-          `  selector: '${replaced.selector}',`,
-          `  providers: [{ provide: ${replaced.current.className}, useExisting: ${replaced.className} }],`,
-          '})',
-          `export class ${standIn} {}`,
-          '',
-        ]
-      : []),
+    ...replaced.flatMap((one, index) => [
+      '@Directive({',
+      `  selector: '${one.selector}',`,
+      `  providers: [{ provide: ${one.current.className}, useExisting: ${one.className} }],`,
+      '})',
+      `export class ${standInOf(index)} {}`,
+      '',
+    ]),
     '@Component({',
-    `  selector: '${selector}',`,
+    `  selector: '${placeSelector ? `${placeSelector}, ` : ''}${selector}',`,
     `  templateUrl: '${template}',`,
     ...(style ? [`  styleUrl: '${style}',`] : []),
-    `  host: { 'data-free-body': '' },`,
+    ...(placeSelector ? [] : [`  host: { 'data-free-body': '' },`]),
     `  imports: [${imports.join(', ')}],`,
     '})',
     `export class ${className} extends ${base.className} {}`,
@@ -271,7 +269,7 @@ export function scaffoldSectionPreview({
   });
   writeGenerated(
     file,
-    pageSourceOf({
+    aroundSourceOf({
       names: [...names, 'page'],
       base: { className: designClassOf(freePageNamesOf(product, pageId)).className, from: '../page.component' },
       template,
@@ -281,7 +279,7 @@ export function scaffoldSectionPreview({
         ...(onPage.used ?? []).map((baustein) => (baustein === current ? stand : importOf(baustein))),
         ...(current ? [] : [stand]),
       ],
-      replaced: current && { selector: placeSelector, className, current: importOf(current) },
+      replaced: current ? [{ selector: placeSelector, className, current: importOf(current) }] : [],
     }),
   );
 
@@ -295,4 +293,168 @@ export function scaffoldSectionPreview({
   ];
 
   return refused(refusals, own.unknownElements);
+}
+
+/** The split pages and Bausteine whose own template places `current`, each as `{ html, source, className }`, and the html and css of all pages and Bausteine but `current`. */
+const placesOf = (folder, { product, current, bausteine }) => {
+  const others = bausteine.filter((baustein) => baustein !== current);
+  const pages = pageIdsOf(readdirSync(join(folder, 'pages'))).flatMap((id) => {
+    const { dir, html, css } = pageFilesOf(id);
+    const source = textOf(join(folder, dir, 'page.component.ts'));
+    if (!source) return [];
+
+    return [
+      {
+        html: textOf(join(folder, html)),
+        css: textOf(join(folder, css)),
+        source,
+        className: designClassOf(freePageNamesOf(product, id)).className,
+      },
+    ];
+  });
+  const all = [
+    ...pages,
+    ...others.map((baustein) => ({
+      html: htmlOf(baustein),
+      css: cssOf(baustein),
+      source: textOf(join(baustein.dir, `${baustein.id}.component.ts`)),
+      className: baustein.className,
+    })),
+  ];
+
+  return {
+    uses: all.flatMap((place) =>
+      Array.from({ length: placeCountOf(place.html, current.attribute) }, (_, index) => ({ place, index })),
+    ),
+    around: { htmls: all.map(({ html }) => html), css: all.map(({ css }) => css) },
+  };
+};
+
+/** Writes what the canvas needs to show one alternative of the component `round.section` at every place of page `pageId` in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.<pageId>.page.component.ts`, and `<id>.<kind>.<id>.page.component.ts` for each Baustein around a place. Returns what `scaffoldSectionPreview` returns; the contract is that of every place in the product. */
+export function scaffoldComponentPreview({ folder, product, pageId, roundDir, page, round, alternative, kindOf }) {
+  const { id, free } = alternative;
+  const dir = join(folder, roundDir);
+  const pageDir = join(folder, 'pages', pageId);
+  const file = join(dir, `${id}.${pageId}.page.component.ts`);
+  const refused = (refusals, unknownElements = []) => ({
+    file,
+    unknownElements,
+    ...(refusals.length ? { error: refusals.join('\n'), refusals } : {}),
+  });
+  const bausteine = bausteineIn(folder, product);
+  const context = { kindOf, bausteine };
+  const onPage = templateImportsOf(page.free.html, 'page.html', context);
+  if (onPage.error || !existsSync(join(pageDir, 'page.component.ts'))) {
+    return refused(['Die Seite selbst ist ungültig: Studio zeigt die Alternative, sobald die Seite wieder lädt']);
+  }
+
+  const current = bausteine.find((baustein) => baustein.kind === 'component' && baustein.id === round.section);
+  const placedByAlternative = placedIn(free.html, context);
+  if (placedByAlternative.includes(current)) {
+    return refused([`${id}.html: der Baustein "${current.id}" enthält sich selbst`]);
+  }
+  const names = [product, 'component', ...roundDir.split('/').slice(-1), id];
+  const { className, selector: ownSelector } = designClassOf(names);
+  const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
+  const scaffold = () =>
+    scaffoldDesignComponent(dir, names, {
+      root: folder,
+      files,
+      kindOf,
+      bausteine,
+      selector: `${current.selector}, ${ownSelector}`,
+    });
+  const own = scaffold();
+  if (own.error) return refused([`${id}: ${own.error}`]);
+
+  const { uses, around } = placesOf(folder, { product, current, bausteine });
+  const currentFiles = {
+    source: textOf(join(current.dir, `${current.id}.component.ts`)),
+    className: current.className,
+    htmls: [current, ...placedIn(htmlOf(current), context)].map(htmlOf),
+  };
+  const errors = new Set();
+  const first = readFileSync(join(dir, files.source), 'utf8');
+  let source = first;
+  for (const { place, index } of uses) {
+    const contract = sectionContractOf({
+      page: place,
+      attribute: current.attribute,
+      index,
+      current: currentFiles,
+      alternative: { id, html: free.html, source, className, htmls: [free.html, ...placedByAlternative.map(htmlOf)] },
+      others: around,
+    });
+    for (const error of contract.errors) errors.add(error);
+    if (contract.declarations.length) source = withDeclarationsOf(source, className, contract.declarations);
+  }
+  if (source !== first) {
+    writeIfUnchanged(join(dir, files.source), first, source);
+    scaffold();
+  }
+
+  const isAround = (baustein) => baustein !== current && placedIn(htmlOf(baustein), context).includes(current);
+  const aroundNamesOf = ({ kind, id: ownId }) => [...names, 'around', kind, ownId];
+  const originalOf = (baustein) => ({
+    className: baustein.className,
+    from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
+  });
+  const shownOf = (baustein) => {
+    if (baustein === current) return { className, from: `./${id}.component` };
+    if (!isAround(baustein)) return originalOf(baustein);
+
+    return {
+      className: designClassOf(aroundNamesOf(baustein)).className,
+      from: `./${id}.${baustein.kind}.${baustein.id}.page.component`,
+    };
+  };
+  const writeAround = (path, { read, ...rest }) =>
+    writeGenerated(
+      path,
+      aroundSourceOf({
+        ...rest,
+        read,
+        bausteine: (read.used ?? []).map(shownOf),
+        replaced: (read.used ?? [])
+          .filter((baustein) => baustein === current || isAround(baustein))
+          .map((baustein) => ({
+            selector: baustein.selector,
+            className: shownOf(baustein).className,
+            current: originalOf(baustein),
+          })),
+      }),
+    );
+  const pathFrom = (from, name) => (existsSync(join(from, name)) ? importPathOf(dir, join(from, name)) : null);
+  for (const baustein of placedIn(page.free.html, context).filter(isAround)) {
+    writeAround(join(dir, `${id}.${baustein.kind}.${baustein.id}.page.component.ts`), {
+      names: aroundNamesOf(baustein),
+      base: originalOf(baustein),
+      placeSelector: baustein.selector,
+      template: pathFrom(baustein.dir, `${baustein.id}.html`),
+      style: pathFrom(baustein.dir, `${baustein.id}.css`),
+      read: templateImportsOf(htmlOf(baustein), `${baustein.id}.html`, context),
+    });
+  }
+  writeAround(file, {
+    names: [...names, pageId, 'page'],
+    base: {
+      className: designClassOf(freePageNamesOf(product, pageId)).className,
+      from: importPathOf(dir, join(pageDir, 'page.component')),
+    },
+    template: pathFrom(pageDir, 'page.html'),
+    style: pathFrom(pageDir, 'page.css'),
+    read: onPage,
+  });
+
+  return refused(
+    [
+      ...designRefusalsOf(free.html, files.template, {
+        ...context,
+        expanded: expandStudioParts(free.html, files.template, kindOf).html,
+      }),
+      ...scaffoldBausteine(free.html, bausteine, { root: folder, kindOf }),
+      ...errors,
+    ],
+    own.unknownElements,
+  );
 }

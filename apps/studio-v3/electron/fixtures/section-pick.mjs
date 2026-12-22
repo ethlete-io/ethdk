@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { splitSectionsOf } from '../split-page.mjs';
@@ -83,4 +83,39 @@ export const writeSectionPick = async (
   const [placedBy = ''] = / class="[^"]*"/u.exec(markup.slice(0, markup.indexOf('>'))) ?? [];
 
   return { files, id, dir, placedBy, pages: { like: asPage(html, ''), wide: asPage(wide, WIDE_LOOK) } };
+};
+
+/**
+ * Writes the split page `name` over `product` with an open round of the component `piece`, which stands inside an element and
+ * once in a plain section of the page: `nested` places another component of the product, `silent` lacks the inputs its places
+ * pass, `itself` places the component it stands for.
+ */
+export const writeComponentPick = async (product, one) => {
+  const { files, dir: pageRound } = await writeSectionPick(product, one);
+  await rm(join(product, pageRound), { recursive: true });
+  const { piece } = one;
+  const page = await readFile(join(product, 'pages/start/page.html'), 'utf8');
+  const { tag } = JSON.parse(files[`components/${piece}/${piece}.json`]);
+  const at = page.lastIndexOf('</section>') + '</section>'.length;
+  const plain = `<section data-section="einzeln" data-name="Einzeln"><${tag} studio-component-${piece} text="Allein"></${tag}></section>`;
+  const dir = `components/${piece}/${piece}-round-1`;
+  const source = files[`components/${piece}/${piece}.component.ts`];
+  const alternative = (key, html, ts) => ({
+    [`${dir}/${key}.json`]: JSON.stringify({ name: key, why: 'Weil.', recommended: key === 'nested' }),
+    [`${dir}/${key}.html`]: html,
+    [`${dir}/${key}.css`]: `:host(.${piece}) { display: grid; }\n.neu { color: rgb(20 90 160); }`,
+    ...(ts ? { [`${dir}/${key}.component.ts`]: ts } : {}),
+  });
+  await writeFiles(product, {
+    'pages/start/page.html': `${page.slice(0, at)}${plain}${page.slice(at)}`,
+    'pages/start/changes.json': '{}',
+    'components/marke/marke.json': JSON.stringify({ name: 'Marke', tag: 'span' }),
+    'components/marke/marke.html': '<b>Neu</b>',
+    [`components/${piece}/changes.json`]: JSON.stringify({ asked: [piece] }),
+    ...alternative('nested', '<p class="neu">{{ text() }}</p><span studio-component-marke></span>', source),
+    ...alternative('silent', '<p class="neu">Fest</p>', 'export class Silent { public readonly text = 1; }'),
+    ...alternative('itself', `<${tag} studio-component-${piece}></${tag}>`, source),
+  });
+
+  return { dir };
 };

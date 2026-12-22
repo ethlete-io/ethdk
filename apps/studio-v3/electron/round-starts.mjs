@@ -1,6 +1,13 @@
 import { isAbsolute, relative, sep } from 'node:path';
 import { agentStepsOf } from './agent-status.mjs';
-import { layoutRoundNumberOf, newSectionRoundDirOf, sectionRoundDirOf, START_PAGE_ID } from './page.mjs';
+import {
+  isRoundOf,
+  layoutRoundNumberOf,
+  newSectionRoundDirOf,
+  roundKindOf,
+  sectionRoundDirOf,
+  START_PAGE_ID,
+} from './page.mjs';
 import { partRoundNumberOf } from './parts.mjs';
 
 const STEP_REFRESH_MS = 400;
@@ -39,7 +46,7 @@ const FOUNDATIONS = {
 
 const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
 const SECTION_FILE =
-  /^pages\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts)$/u;
+  /^(pages|components)\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts)$/u;
 const PART_FILE = /^parts\/([^/]+)\/(round-\d+\.json)$/u;
 
 /** A variant still being drawn, shown as a calm frame with its name and `drawing` state in place of its page. */
@@ -64,17 +71,20 @@ export const roundOfPath = (path) => {
   }
   const section = SECTION_FILE.exec(path);
   if (section) {
-    const after = newSectionRoundDirOf(section[2]);
-    const of = after ?? sectionRoundDirOf(section[2]);
+    const [, folder, owner, dir, variantId] = section;
+    const component = folder === 'components';
+    const after = component ? null : newSectionRoundDirOf(dir);
+    const of = after ?? sectionRoundDirOf(dir);
 
-    return of
+    return of && (!component || of.section === owner)
       ? {
           kind: 'section',
-          pageId: section[1],
+          pageId: component ? null : owner,
           number: of.number,
-          variantId: section[3],
+          variantId,
           target: of.section,
           after: Boolean(after),
+          ...(component ? { component } : {}),
         }
       : null;
   }
@@ -110,7 +120,7 @@ const sameRound = (entry, round) =>
   entry.kind === round.kind &&
   entry.number === round.number &&
   (entry.target ?? null) === (round.target ?? null) &&
-  !!entry.after === !!round.after;
+  roundKindOf(entry) === roundKindOf(round);
 
 /** The state text inside a placeholder frame while the agent plans its round, before it writes a variant. */
 const PLANNING = 'Wird geplant';
@@ -236,13 +246,12 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         continue;
       }
       if (entry.kind === 'section') {
-        if ((state.pageId ?? START_PAGE_ID) !== (entry.pageId ?? START_PAGE_ID)) continue;
+        const isShown = entry.component
+          ? state.page?.components?.some(({ id }) => id === entry.target)
+          : (state.pageId ?? START_PAGE_ID) === (entry.pageId ?? START_PAGE_ID);
+        if (!isShown) continue;
         const rounds = shown.sectionRounds ?? [];
-        const landed =
-          rounds.find(
-            ({ section, number, after }) =>
-              section === entry.target && number === entry.number && !!after === entry.after,
-          ) ?? null;
+        const landed = rounds.find((candidate) => isRoundOf(candidate, { ...entry, section: entry.target })) ?? null;
         const alternatives = (landed?.alternatives ?? []).filter(
           ({ id, unreadable }) => !unreadable || !entry.ids.includes(id),
         );
@@ -254,6 +263,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
             section: entry.target,
             replace: false,
             ...(entry.after ? { after: true } : {}),
+            ...(entry.component ? { component: true } : {}),
             number: entry.number,
             files: 0,
             note: '',

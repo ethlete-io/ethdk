@@ -272,6 +272,18 @@ const sectionElementIn = (nodes, id) => {
 /** The element of a page template with the static `data-section` `id`, else null. */
 export const sectionElementOf = (html, id) => sectionElementIn(nodesOf(html), id);
 
+const placesIn = (nodes, attribute) => {
+  const found = [];
+  visitElements(nodes, (element) => {
+    if (element.attributes.some(({ name }) => name === attribute)) found.push(element);
+  });
+
+  return found;
+};
+
+/** How many elements of a template have the static `attribute`. */
+export const placeCountOf = (html, attribute) => placesIn(nodesOf(html), attribute).length;
+
 /** The class text `source` with `declarations` as its first members. */
 export const withDeclarationsOf = (source, className, declarations) => {
   const at = classOf(source, className).members.pos;
@@ -279,8 +291,8 @@ export const withDeclarationsOf = (source, className, declarations) => {
   return `${source.slice(0, at)}${declarations.map((text) => `\n  ${text}`).join('')}${source.slice(at)}`;
 };
 
-/** Checks a section alternative against its place in the page: what the page passes in, what the page and the other Bausteine read from it, and the names its template uses. `page` is `{ html, source, className }`, with `before`, its html with the markup of a replaced plain section still in it; `current` the replaced Baustein `{ source, className, htmls }` (its template and those it places; without `className` for a plain section, null for a new one), `alternative` `{ id, html, source, className, htmls }`, `others` the `{ htmls, css }` around the section. `errors` holds one line per broken name; `declarations` the inputs the page binds that the alternative's class lacks, copied from the current class. */
-export function sectionContractOf({ page, sectionId, current, alternative, others }) {
+/** Checks an alternative against one place in the page, the section `sectionId` or the use `index` of the tag attribute `attribute`: what the page passes in, what the page and the other Bausteine read from it, and the names its template uses. `page` is `{ html, source, className }`, with `before`, its html with the markup of a replaced plain section still in it; `current` the replaced Baustein `{ source, className, htmls }` (its template and those it places; without `className` for a plain section, null for a new one), `alternative` `{ id, html, source, className, htmls }`, `others` the `{ htmls, css }` around the section. `errors` holds one line per broken name; `declarations` the inputs the page binds that the alternative's class lacks, copied from the current class. */
+export function sectionContractOf({ page, sectionId, attribute, index = 0, current, alternative, others }) {
   const errors = [];
   const declarations = [];
   const classFile = `${alternative.id}.component.ts`;
@@ -288,7 +300,7 @@ export function sectionContractOf({ page, sectionId, current, alternative, other
   const inputs = inputsOf(members);
   const passed = new Set();
   const pageNodes = current ? nodesOf(page.html) : [];
-  const element = sectionElementIn(pageNodes, sectionId);
+  const element = attribute ? placesIn(pageNodes, attribute)[index] : sectionElementIn(pageNodes, sectionId);
 
   if (element) {
     const currentMembers = membersOf(classOf(current.source, current.className));

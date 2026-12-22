@@ -9,7 +9,7 @@ import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
-import { START_PAGE_ID } from './page.mjs';
+import { isRoundOf, START_PAGE_ID } from './page.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
@@ -20,6 +20,7 @@ import {
   checkedPageIdOf,
   setPartReason,
   markAsked,
+  markComponentAsked,
   moveSection,
   dropSection,
   removePrinciple,
@@ -254,7 +255,19 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     },
     'option:adopt': async (
       _event,
-      { key, productId, step, round, id, section, partId, text, after = false, pageId: requestedPageId = null },
+      {
+        key,
+        productId,
+        step,
+        round,
+        id,
+        section,
+        partId,
+        text,
+        after = false,
+        component = false,
+        pageId: requestedPageId = null,
+      },
     ) => {
       const at = run.generation;
       const folder = productFolderOf(productId);
@@ -264,10 +277,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const seen = watch.shownState(key, folder);
       const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];
       const shown = seenRounds
-        ?.find(
-          (candidate) =>
-            candidate.section === section && candidate.number === round && Boolean(candidate.after) === after,
-        )
+        ?.find((candidate) => isRoundOf(candidate, { section, number: round, component, after }))
         ?.alternatives.find((candidate) => candidate.id === id);
       const adopted = await adoptOption(folder, {
         step,
@@ -277,6 +287,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         partId,
         shown,
         after,
+        component,
         pageId,
       }).catch((error) => {
         if (error instanceof PickRefusal) return { refusal: error.message };
@@ -359,11 +370,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
 
       return send(key, null, KICKOFF, { silent: true });
     },
-    'chat:send': async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
+    'chat:send': async (
+      _event,
+      { key, productId, text, step, context, contextSection = null, contextComponent = null, commentIds = [] },
+    ) => {
       const at = run.generation;
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
+      if (folder && contextComponent) await markComponentAsked(folder, contextComponent);
       const firstRound = folder ? await fanOut.firstRoundOf(folder, step, shownId) : {};
       opened(key, productId, firstRound);
       if (!productId || !commentIds.length) {
@@ -374,6 +389,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
       for (const comment of comments) {
         if (comment.sectionId) await markAsked(folder, comment.pageId ?? shownId, [comment.sectionId]);
+        if (comment.componentId) await markComponentAsked(folder, comment.componentId);
       }
       await emitStart(key, productId);
       await send(key, productId, text, { step, context, contextSection, comments, ...firstRound, at });

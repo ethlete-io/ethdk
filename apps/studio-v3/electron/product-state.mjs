@@ -20,6 +20,8 @@ import {
   pageRoleErrorsOf,
   partRefsOf,
   askedOf,
+  componentRoundsOf,
+  roundKindOf,
   settledAtOf,
   settleKeyOf,
   sectionRoundDirOf,
@@ -118,6 +120,13 @@ export const ROUNDS_KEY_OF_STEP = {
   startseite: 'layoutRounds',
 };
 
+const settledRoundsOf = (settledAt, component) =>
+  Object.entries(settledAt).map(([key, number]) =>
+    key.startsWith('new:')
+      ? { kind: 'new', targetId: key.slice(4), number }
+      : { kind: roundKindOf({ component }), targetId: key, number },
+  );
+
 /** `round` of the start page with its alternatives shown inside page `pageId`. */
 const roundOnPageOf = (round, pageId) => ({
   ...round,
@@ -139,15 +148,11 @@ export const newestRoundIn = (state, of, target) =>
     0,
     ...(target.kind === 'part'
       ? state.partRounds.filter((round) => round.partId === target.id).map((round) => round.number)
-      : target.kind === 'section'
+      : ['section', 'new', 'component'].includes(target.kind)
         ? state.sectionRounds
-            .filter((round) => round.section === target.id && !round.after)
+            .filter((round) => round.section === target.id && roundKindOf(round) === target.kind)
             .map((round) => round.number)
-        : target.kind === 'new'
-          ? state.sectionRounds
-              .filter((round) => round.section === target.id && round.after)
-              .map((round) => round.number)
-          : (state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number)),
+        : (state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number)),
     ...state.settled
       .filter((round) => round.kind === target.kind && round.targetId === target.id)
       .map((round) => round.number),
@@ -228,7 +233,7 @@ const withDesignComponentsOf = (round, roundFiles) => ({
 
 /** `round` of the split page `page` with the `component` that shows each alternative inside the page. */
 const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, contentAt }) => {
-  const { scaffoldSectionPreview } = await import('./section-preview.mjs');
+  const { scaffoldComponentPreview, scaffoldSectionPreview } = await import('./section-preview.mjs');
   const { partKindsOf } = await import('./studio-part-markup.mjs');
   const kindOf = partKindsOf(folder);
   const product = basename(folder);
@@ -237,7 +242,7 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, co
     ...round,
     alternatives: round.alternatives.map((alternative) => ({
       ...alternative,
-      component: scaffoldSectionPreview({
+      component: (round.component ? scaffoldComponentPreview : scaffoldSectionPreview)({
         folder,
         product,
         pageId,
@@ -263,7 +268,7 @@ const labelIn = (text) => {
 };
 
 /** `round` of a split page with a frame for each alternative of `broken` (`{ id, text, lines }`): marked `unreadable`, its `lines` as the error the canvas shows. `round` is null when no alternative can be read. */
-const withUnreadableOf = (round, broken, { section, number, after, folder, roundDir }) => {
+const withUnreadableOf = (round, broken, { section, number, after, component, pageId, folder, roundDir }) => {
   if (!broken.length) return round;
   const stubs = broken.map(({ id, text, lines }) => {
     const name = labelIn(text) || id;
@@ -277,7 +282,7 @@ const withUnreadableOf = (round, broken, { section, number, after, folder, round
       section: { name },
       free: { html: '', css: '' },
       component: {
-        file: join(folder, roundDir, `${id}.page.component.ts`),
+        file: join(folder, roundDir, `${id}${component ? `.${pageId}` : ''}.page.component.ts`),
         unknownElements: [],
         error: lines.join('\n'),
       },
@@ -286,7 +291,15 @@ const withUnreadableOf = (round, broken, { section, number, after, folder, round
   const alternatives = [...(round?.alternatives ?? []), ...stubs].sort((a, b) => a.id.localeCompare(b.id));
 
   return {
-    ...(round ?? { section, replace: false, ...(after ? { after: true } : {}), number, note: '', replies: [] }),
+    ...(round ?? {
+      section,
+      replace: false,
+      ...(after ? { after: true } : {}),
+      ...(component ? { component: true } : {}),
+      number,
+      note: '',
+      replies: [],
+    }),
     files: alternatives.length,
     alternatives,
   };
@@ -298,7 +311,7 @@ const splitAlternativesOf = (sectionRounds) =>
     round.alternatives.map(({ id, name, free }) => ({
       id,
       name,
-      number: `${round.section}:${round.number}`,
+      number: `${roundKindOf(round)}:${round.section}:${round.number}`,
       page: { free },
     })),
   );
@@ -506,66 +519,65 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       page.components = splitComponentsIn(folder, id, page.free.html);
       page.moves = isGenerated && !generated ? {} : (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
     }
-    const changes = await readJson(join(folder, files.changes));
-    const settledAt = settledAtOf(changes);
-    const asked = askedOf(changes);
     const inFrame = isGenerated ? (await import('./further-page.mjs')).frameIdsOf(startPage?.free?.html ?? '') : [];
     const sectionRounds = [];
-    for (const dir of await readdir(join(folder, files.dir)).catch(() => [])) {
-      const after = newSectionRoundDirOf(dir);
-      const of = after ?? sectionRoundDirOf(dir);
-      if (!of) continue;
-      if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
-      if (!page.split) continue;
-      if (!page.sections.some((section) => section.id === of.section)) continue;
-      const roundDir = `${files.dir}/${dir}`;
-      let round = null;
-      try {
-        const incomplete = [];
-        const roundFiles = await roundFilesOf(roundDir, { split: true, incomplete });
-        const read = sectionRoundOf(roundFiles, {
-          ...of,
-          page,
-          file: files.page,
-          asked: after ? asked : asked.filter((section) => !inFrame.includes(section)),
-          after: Boolean(after),
-        });
-        round = read.round
-          ? await withSectionPreviewsOf(read.round, {
-              folder,
-              pageId: id,
-              roundDir,
-              page,
-              contentAt: generated?.contentAt,
-            })
-          : read.round;
-        const refused = read.errors.map(({ id: brokenId, message }) => ({
-          id: brokenId,
-          text: roundFiles.find((file) => file.id === brokenId)?.text,
-          lines: [`${brokenId}.json ist ungültig: ${message}`],
-        }));
-        round = withUnreadableOf(round, [...incomplete, ...refused], {
-          ...of,
-          after: Boolean(after),
-          folder,
-          roundDir,
-        });
-        variantErrorsOf(roundDir, read);
-      } catch (error) {
-        errors.push(`${roundDir} ist ungültig: ${error.message}`);
+    const settled = [];
+    const owners = [{ dir: files.dir, changes: files.changes }];
+    for (const { id: component } of page.components ?? []) owners.push({ ...componentRoundsOf(component), component });
+    for (const owner of owners) {
+      const changes = await readJson(join(folder, owner.changes));
+      const settledAt = settledAtOf(changes);
+      const asked = askedOf(changes);
+      settled.push(...settledRoundsOf(settledAt, Boolean(owner.component)));
+      for (const dir of await readdir(join(folder, owner.dir)).catch(() => [])) {
+        const after = owner.component ? null : newSectionRoundDirOf(dir);
+        const of = after ?? sectionRoundDirOf(dir);
+        if (!of) continue;
+        if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
+        if (!page.split) continue;
+        if (owner.component ? of.section !== owner.component : !page.sections.some(({ id }) => id === of.section)) {
+          continue;
+        }
+        const roundDir = `${owner.dir}/${dir}`;
+        const target = { ...of, after: Boolean(after), component: Boolean(owner.component) };
+        let round = null;
+        try {
+          const incomplete = [];
+          const roundFiles = await roundFilesOf(roundDir, { split: true, incomplete });
+          const read = sectionRoundOf(roundFiles, {
+            ...target,
+            page,
+            file: files.page,
+            asked: after || owner.component ? asked : asked.filter((section) => !inFrame.includes(section)),
+          });
+          round = read.round
+            ? await withSectionPreviewsOf(read.round, {
+                folder,
+                pageId: id,
+                roundDir,
+                page,
+                contentAt: generated?.contentAt,
+              })
+            : read.round;
+          const refused = read.errors.map(({ id: brokenId, message }) => ({
+            id: brokenId,
+            text: roundFiles.find((file) => file.id === brokenId)?.text,
+            lines: [`${brokenId}.json ist ungültig: ${message}`],
+          }));
+          round = withUnreadableOf(round, [...incomplete, ...refused], { ...target, pageId: id, folder, roundDir });
+          variantErrorsOf(roundDir, read);
+        } catch (error) {
+          errors.push(`${roundDir} ist ungültig: ${error.message}`);
+        }
+        if (round) sectionRounds.push(round);
       }
-      if (round) sectionRounds.push(round);
     }
     pages.push({
       id,
       name: page.name,
       page,
       sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
-      settled: Object.entries(settledAt).map(([key, number]) =>
-        key.startsWith('new:')
-          ? { kind: 'new', targetId: key.slice(4), number }
-          : { kind: 'section', targetId: key, number },
-      ),
+      settled,
     });
   }
   const placed = pages.filter(({ page }) => page.split).flatMap(({ page }) => page.components);
@@ -618,7 +630,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const sectionRounds = [
     ...(shownPage?.sectionRounds ?? []),
     ...fromFrame
-      .filter((round) => frameSectionIds.has(round.section) && !round.after)
+      .filter((round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section))
       .map((round) => roundOnPageOf(round, pageId)),
   ];
   const settled = [
@@ -746,7 +758,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     settled,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: newRoundsOf.has(pageId) ? { ...adoptedUpTo, startseite: 0 } : adoptedUpTo,
-    errors,
-    quietErrors,
+    errors: [...new Set(errors)],
+    quietErrors: [...new Set(quietErrors)],
   };
 }

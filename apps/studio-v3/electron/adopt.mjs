@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
@@ -16,6 +16,9 @@ import {
   pageFilesOf,
   pageOf,
   askedOf,
+  componentRoundsOf,
+  isRoundOf,
+  roundKindOf,
   settledAtOf,
   settleKeyOf,
   START_PAGE_ID,
@@ -131,7 +134,9 @@ const withoutAskedOf = async (folder, pageId, section) => {
   const stored = await readJson(path);
   const asked = askedOf(stored);
   const rounds = sectionRoundsOn(await startStateOf(folder, { pageId }), pageId);
-  const isOpen = rounds.some((round) => round.section === section && (pageId === START_PAGE_ID || round.after));
+  const isOpen = rounds.some(
+    (round) => !round.component && round.section === section && (pageId === START_PAGE_ID || round.after),
+  );
   if (isOpen || !asked.includes(section)) return [];
   const left = asked.filter((id) => id !== section);
 
@@ -141,17 +146,19 @@ const withoutAskedOf = async (folder, pageId, section) => {
 async function adoptSectionAlternative(
   folder,
   state,
-  { section, round, id, shown: seen, after = false, pageId = START_PAGE_ID },
+  { section, round, id, shown: seen, after = false, component = false, pageId = START_PAGE_ID },
 ) {
   checkedPageIdOf(pageId);
   const { free } = await splitStartPageOf(folder);
   const isAtFrame =
-    pageId !== START_PAGE_ID && (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
+    !component &&
+    pageId !== START_PAGE_ID &&
+    (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
   const ownerId = isAtFrame && !after ? START_PAGE_ID : pageId;
-  const files = pageFilesOf(ownerId);
+  const files = component ? componentRoundsOf(section) : pageFilesOf(ownerId);
   await ownHtmlOf(folder, ownerId);
-  const isRound = (candidate) =>
-    candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
+  const kind = roundKindOf({ component, after });
+  const isRound = (candidate) => isRoundOf(candidate, { section, number: round, component, after });
   const shown = sectionRoundsOn(state, pageId).find(isRound);
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
     throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
@@ -172,7 +179,7 @@ async function adoptSectionAlternative(
     const newest = Math.max(
       round,
       ...ownerRounds
-        .filter((candidate) => candidate.section === section && Boolean(candidate.after) === after)
+        .filter((candidate) => candidate.section === section && roundKindOf(candidate) === kind)
         .map((candidate) => candidate.number),
     );
     const settleKey = settleKeyOf(section, after);
@@ -180,6 +187,8 @@ async function adoptSectionAlternative(
     const settledAt = settledAtOf(storedChanges);
     const otherOpen = ownerRounds.some(
       (candidate) =>
+        !component &&
+        !candidate.component &&
         candidate.section === section &&
         Boolean(candidate.after) !== after &&
         candidate.number > (settledAt[settleKeyOf(section, !after)] ?? 0),
@@ -194,9 +203,12 @@ async function adoptSectionAlternative(
       roundDir,
       alternative,
       after,
+      component,
     });
     const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
     for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
+    // The record describes the replaced markup: a later split would put the new look in its place.
+    if (component) await rm(join(folder, files.dir, `${section}.split.json`), { force: true });
     await writeAllAtomic([
       ...entries,
       ...otherPage,
@@ -482,6 +494,18 @@ export const markAsked = (folder, pageId, ids) =>
       : new Set();
     await markOn(pageId, ids, new Set(own.sections.map((section) => section.id)));
     if (splitFrame.size) await markOn(START_PAGE_ID, ids, splitFrame);
+  });
+
+/** Lets a round of component `id` stand: only one the person named may have one. An id no component has is dropped. */
+export const markComponentAsked = (folder, id) =>
+  serialized(folder, async () => {
+    const { bausteineIn } = await import('./bausteine.mjs');
+    const isKnown = bausteineIn(folder, basename(folder)).some((one) => one.kind === 'component' && one.id === id);
+    if (!isKnown) return;
+    const path = join(folder, componentRoundsOf(id).changes);
+    const stored = await readJson(path);
+    if (askedOf(stored).includes(id)) return;
+    await writeAtomic(path, `${JSON.stringify({ settledAt: settledAtOf(stored), asked: [id] }, null, 2)}\n`);
   });
 
 /** Resolves once every queued page write of `folder` has landed. */

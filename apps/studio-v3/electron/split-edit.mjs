@@ -46,13 +46,15 @@ const placedAttributesOf = (element) =>
 const wholeOf = ({ html, css }) => ({ html, css, files: {}, components: [], taken: [] });
 
 /** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
-const componentsCutOf = async (folder, { drawn, target, element, bausteine, kindOf }) => {
+const componentsCutOf = async (folder, { drawn, target, element, component, bausteine, kindOf }) => {
   const convert = (section) => tailwindSectionOf(folder, section);
+  // Each place of a component has its own classes on the tag, so no split can tell which rules for it apply.
+  if (component && /:host\(/u.test(drawn.css)) return wholeOf(await convert(drawn));
   try {
     if (/:host\(/u.test(drawn.css) && element?.inputs.length)
       throw new Error('a binding on its tag can change its look');
     const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
-    const known = knownIn(folder);
+    const known = knownIn(folder).filter(({ id }) => !component || id !== target.id);
     const cut = (section) => ({
       ...(splitSectionOf({ ...section, id: target.id }, { kindOf, known, taken }) ?? wholeOf(section)),
       cutHtml: section.html,
@@ -66,8 +68,11 @@ const componentsCutOf = async (folder, { drawn, target, element, bausteine, kind
   }
 };
 
-/** What a pick of `alternative` (from `roundDir`, a round of `section`, of a new section after it with `after`) writes on the split page `pageId`; a section that is plain markup becomes an element, and its pieces take the components of the product, or become new ones: `entries` (`[absolute path, text]`, the page last, so a stopped write shows no section without its files) and `settled`, the older rounds of a new section's id that count as done. Throws when the alternative cannot stand on the page. */
-export async function pickedSectionOf(folder, { pageId, section, roundDir, alternative, after }) {
+/** What a pick of `alternative` (from `roundDir`, a round of `section`, of a new section after it with `after`) writes on the split page `pageId`; or of the component `section` with `component`, which leaves the page as it is; a section that is plain markup becomes an element, and its pieces take the components of the product, or become new ones: `entries` (`[absolute path, text]`, the page last, so a stopped write shows no section without its files) and `settled`, the older rounds of a new section's id that count as done. Throws when the alternative cannot stand on the page. */
+export async function pickedSectionOf(
+  folder,
+  { pageId, section, roundDir, alternative, after, component: isComponent },
+) {
   const { id, name, section: own, component, unreadable } = alternative;
   if (unreadable || component?.error) {
     throw new Error(`Alternative „${name}“ lässt sich nicht übernehmen: ${component?.error ?? 'sie ist nicht lesbar'}`);
@@ -75,18 +80,22 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
   const pagePath = join(folder, ownFilesOf(pageId).html);
   const pageHtml = readFileSync(pagePath, 'utf8');
   const bausteine = bausteineIn(folder, basename(folder));
-  const element = after ? null : sectionElementOf(pageHtml, section);
+  const element = after || isComponent ? null : sectionElementOf(pageHtml, section);
   const placed = element?.attributes.map((attribute) => attribute.name) ?? [];
-  const current = bausteine.find(({ attribute }) => placed.includes(attribute));
+  const current = bausteine.find(({ kind, id: ownId, attribute }) =>
+    isComponent ? kind === 'component' && ownId === section : placed.includes(attribute),
+  );
   const target = current ?? elementOf(folder, after ? own : newElementOf(element, { section, pageId, bausteine }));
   const isReplaced = !after && !current && pageId !== START_PAGE_ID;
-  const nextHtml = after
-    ? withNewSectionOf(pageHtml, section, own, framePlaceOf(folder, { pageId, section }))
-    : withSectionNameOf(
-        current ? pageHtml : withEmptySectionOf(pageHtml, section, ` studio-element-${target.id}`),
-        section,
-        own.name,
-      );
+  const nextHtml = isComponent
+    ? pageHtml
+    : after
+      ? withNewSectionOf(pageHtml, section, own, framePlaceOf(folder, { pageId, section }))
+      : withSectionNameOf(
+          current ? pageHtml : withEmptySectionOf(pageHtml, section, ` studio-element-${target.id}`),
+          section,
+          own.name,
+        );
   const pageCss =
     after || current
       ? null
@@ -102,13 +111,13 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
   });
   const css = await drawnCssOf(fromDir, id);
   const drawn = {
-    tag: target.tag,
+    tag: target.tag ?? 'div',
     attributes: placedAttributesOf(element),
     html: textOf('html'),
     css,
     source,
   };
-  const cut = await componentsCutOf(folder, { drawn, target, element, bausteine, kindOf });
+  const cut = await componentsCutOf(folder, { drawn, target, element, component: isComponent, bausteine, kindOf });
   const read = templateImportsOf(cut.html, `${target.id}.html`, {
     kindOf,
     bausteine: [...bausteine, ...cut.components.map((one) => newComponentOf(folder, one))],

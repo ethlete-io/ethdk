@@ -100,7 +100,7 @@ const isNamedIn = (keys, path, text) => {
 
   return keys.some((key) => {
     const [dir, id] = key.split('/');
-    if (section === id && path.startsWith('pages/')) return true;
+    if (section === id && path.startsWith(dir === 'components' ? 'components/' : 'pages/')) return true;
     if (isRecord && new RegExp(`"(?:new:)?${id}"`, 'u').test(text)) return true;
 
     return new RegExp(`(?:studio-${dir.slice(0, -1)}-|${dir}/)${id}(?![\\w-])`, 'u').test(text);
