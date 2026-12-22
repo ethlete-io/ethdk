@@ -22,6 +22,8 @@ import { roundFindingsOf, studioEtVars } from './round-check.mjs';
 const MAX_WORKERS = 3;
 const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_REFUSAL_REPAIRS = 1;
+const MAX_LOOKS = 2;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
 
@@ -175,6 +177,9 @@ const shotNameOf = ({ device, screen, open }) =>
 const SHOT_JUDGEMENT =
   'Lies alle Bilder (die ganze Seite auf Desktop und Mobil, dazu den ersten Mobil-Bildschirm) und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Auf dem Handy, am Bild „erster Bildschirm“, wo eine feste Leiste am unteren Rand steht: Findet jemand jedes Hauptziel und erreicht die Hauptaktion einhändig? Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
 
+const SECOND_LOOK_JUDGEMENT =
+  'Das ist die Seite nach deiner Änderung. Lies alle Bilder und behebe nur, was dabei kaputtgegangen ist oder nicht gewirkt hat, sonst behalte sie.';
+
 const openJudgementOf = (shots) =>
   shots.some(({ open }) => open)
     ? ` Prüfe am Bild „${OPEN_SCREEN_NAME}“: Liest sich das geöffnete Menü als Teil der Seite, und ist jedes Ziel darin erreichbar?`
@@ -185,7 +190,7 @@ const onlyLineOf = (only) =>
     ? `\nMit data-only erklärt – Nur Mobil: ${only.phone.join(', ') || 'keins'}. Nur Desktop: ${only.desktop.join(', ') || 'keins'}. Prüfe an den Bildern, ob das so gewollt ist.`
     : '';
 
-export const repairPromptOf = (lines, { shots = [], files, only = null }) => {
+export const repairPromptOf = (lines, { shots = [], files, only = null, again = false }) => {
   const findings = lines.length
     ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
     : '';
@@ -194,7 +199,7 @@ export const repairPromptOf = (lines, { shots = [], files, only = null }) => {
     .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
     .join('\n');
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${SHOT_JUDGEMENT}${openJudgementOf(shots)}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${again ? SECOND_LOOK_JUDGEMENT : `${SHOT_JUDGEMENT}${openJudgementOf(shots)}`}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 const announcementOf = (names, recommended) => {
@@ -369,7 +374,11 @@ export function layoutFanOutOf({
       state: 'running',
       startedAt: now(),
       endedAt: null,
-      repairs: 0,
+      ending: false,
+      refusalRepairs: 0,
+      looks: 0,
+      renderedKey: null,
+      best: null,
       published: false,
       addedIds: {},
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
@@ -398,7 +407,10 @@ export function layoutFanOutOf({
         }
       },
     });
-    worker.timer = setTimeout(() => void finishWorker(round, worker, 'dropped'), workerTimeoutMs);
+    worker.timer = setTimeout(
+      () => void finishWorker(round, worker, worker.best ? 'settled' : 'dropped'),
+      workerTimeoutMs,
+    );
     recorder?.sent({
       key: worker.key,
       parent: round.key,
@@ -488,60 +500,107 @@ export function layoutFanOutOf({
       recorder?.verdict({ key: worker.key, type: 'round-render-failed', variant: worker.id, text: error.message });
       chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
 
-      return { lines: [], shots: [] };
+      return { lines: [], shots: [], failed: true };
     }
   };
 
+  const active = (round, worker) => live(round) && !worker.ending;
+
+  const contentKeyOf = ({ files, records }, state) => {
+    const svgs = Object.entries(state.iconSvgs?.[state.icons?.svgKey] ?? {});
+
+    return JSON.stringify([files, records, svgs.filter(([name]) => files.html.includes(name))]);
+  };
+
   const replyOf = async (round, worker, event) => {
-    if (!live(round) || worker.state === 'settled' || worker.state === 'dropped') return;
+    if (!active(round, worker)) return;
     if (event.error) return finishWorker(round, worker, 'dropped');
     const text = variantMetaTextOf(worker.variant, worker.id === round.recommended);
     const files = await freeFilesOf(round, worker);
     try {
       layoutVariantOf(text, worker.id, files);
     } catch (error) {
-      return retry(round, worker, [`${round.dir}/${error.message}`]);
+      return refuse(round, worker, [`${round.dir}/${error.message}`]);
     }
     const { records, errors } = await plannedRecordsOf(round, worker);
-    if (errors.length) return retry(round, worker, errors);
-    if (!live(round)) return;
+    if (errors.length) return refuse(round, worker, errors);
+    if (!active(round, worker)) return;
     try {
       await storeRecords(round, worker, records);
     } catch (error) {
-      return retry(round, worker, [error.message]);
+      return refuse(round, worker, [error.message]);
     }
-    if (!live(round)) return;
+    if (!active(round, worker)) return;
     await writeAtomic(fileOf(round, worker), text);
-    if (!live(round)) return;
+    if (!active(round, worker)) return;
     worker.published = true;
     const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
-    if (!live(round)) return;
-    const rendered = worker.repairs ? { lines: [], shots: [] } : await renderedOf(round, worker, state);
-    if (!live(round)) return;
-    if (rendered.lines.length || rendered.shots.length) {
-      return retry(round, worker, rendered.lines, rendered.shots, rendered.only ?? onlyNodesOf(files.html));
+    if (!active(round, worker)) return;
+    const refusals = refusalsOf(round, worker, state);
+    if (refusals.length) return refuse(round, worker, refusals, 'settled');
+    const key = contentKeyOf({ files, records }, state);
+    if (key === worker.renderedKey) return finishWorker(round, worker, 'settled');
+    const rendered = await renderedOf(round, worker, state);
+    if (!active(round, worker)) return;
+    if (rendered.failed) return finishWorker(round, worker, 'settled');
+    worker.renderedKey = key;
+    if (!worker.best || rendered.lines.length <= worker.best.findings) {
+      worker.best = { files, records, findings: rendered.lines.length };
     }
-    await finishWorker(round, worker, 'settled');
+    if (worker.looks >= MAX_LOOKS || !(rendered.lines.length || rendered.shots.length)) {
+      return finishWorker(round, worker, 'settled');
+    }
+    worker.looks++;
+    await sendBack(round, worker, rendered.lines, {
+      shots: rendered.shots,
+      only: rendered.only ?? onlyNodesOf(files.html),
+      again: worker.looks > 1,
+    });
   };
 
-  const retry = async (round, worker, lines, shots = [], only = null) => {
-    if (worker.repairs >= 1) return finishWorker(round, worker, 'dropped');
-    worker.repairs++;
+  const refusalsOf = (round, worker, state) =>
+    state.layoutRounds?.find(({ number }) => number === round.number)?.variants.find(({ id }) => id === worker.id)?.page
+      .component?.refusals ?? [];
+
+  /** Sends a page Studio cannot draw back once; after that the version rendered before it stays, or the worker ends as `end`. */
+  const refuse = async (round, worker, lines, end = 'dropped') => {
+    if (!active(round, worker)) return;
+    if (worker.refusalRepairs >= MAX_REFUSAL_REPAIRS) {
+      return finishWorker(round, worker, worker.best ? 'settled' : end);
+    }
+    worker.refusalRepairs++;
+    await sendBack(round, worker, lines);
+  };
+
+  const sendBack = async (round, worker, lines, { shots = [], only = null, again = false } = {}) => {
     worker.state = 'repairing';
     chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
-    worker.agent.send(repairPromptOf(lines, { shots, files: filesNamedOf(round, worker), only }), {
+    if (!active(round, worker)) return;
+    worker.agent.send(repairPromptOf(lines, { shots, files: filesNamedOf(round, worker), only, again }), {
       images: shots.map(({ path }) => path),
     });
   };
 
+  const restoreBestOf = async (round, worker) => {
+    const { files, records } = worker.best;
+    await Promise.all([
+      writeAtomic(fileOf(round, worker, 'html'), files.html),
+      writeAtomic(fileOf(round, worker, 'css'), files.css),
+      storeRecords(round, worker, records),
+    ]);
+  };
+
   const finishWorker = async (round, worker, state) => {
-    if (worker.state === 'settled' || worker.state === 'dropped') return;
-    worker.state = state;
+    if (worker.ending) return;
+    worker.ending = true;
     worker.endedAt = now();
     clearTimeout(worker.timer);
     worker.steps.stop();
     worker.agent.stop();
+    // The state changes only after the restore: a round closes as soon as every worker is settled or dropped, and it reads the files then.
+    if (state === 'settled' && worker.best && live(round)) await restoreBestOf(round, worker);
+    worker.state = state;
     if (!live(round)) return;
     if (state === 'dropped') {
       worker.published = false;
@@ -554,7 +613,7 @@ export function layoutFanOutOf({
 
   const refresh = (round) => watch.refresh(round.key, round.session.productId);
 
-  /** Releases the findings the workers left in the round: each had its repair, so they no longer keep the person from it. Returns them. */
+  /** Releases the findings the workers left in the round: each had its repairs, so they no longer keep the person from it. Returns them. */
   const releaseLeftoversOf = async (round) => {
     const tag = activeRoundOf(round.folder).tag;
     const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));

@@ -80,7 +80,8 @@ const streamSteps = async () => {
 };
 const variantReply = () => {
   const bad = JSON.parse(fs.readFileSync(path.join(dir, 'bad.json'), 'utf8'))[variant] ?? 0;
-  fs.writeFileSync(path.join(process.cwd(), files.html), freeHtmlOf(variant, n > bad));
+  const drafts = fs.existsSync(path.join(dir, 'drafts.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'drafts.json'), 'utf8'))[variant] : null;
+  fs.writeFileSync(path.join(process.cwd(), files.html), drafts ? (drafts[n - 1] ?? drafts.at(-1)) : freeHtmlOf(variant, n > bad));
   fs.writeFileSync(path.join(process.cwd(), files.css), freeCssOf(variant));
   const records = fs.existsSync(path.join(dir, 'parts.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'parts.json'), 'utf8'))[variant] : null;
   if (records && files.parts) {
@@ -146,7 +147,14 @@ const copyOfFixture = async (fixture) => {
   return project;
 };
 
-const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture = null, steps = false } = {}) => {
+const studioWith = async ({
+  bad = {},
+  dialog = {},
+  renderCheck = null,
+  fixture = null,
+  steps = false,
+  workerTimeoutMs,
+} = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-'));
   const project = fixture
     ? await copyOfFixture(fixture)
@@ -183,7 +191,7 @@ const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture =
       isDestroyed: () => false,
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
-    layoutFanOut: renderCheck ? { renderCheck } : {},
+    layoutFanOut: { ...(renderCheck ? { renderCheck } : {}), ...(workerTimeoutMs ? { workerTimeoutMs } : {}) },
   });
   const jsonl = (name) => readFile(join(dir, name), 'utf8').then(completeJsonlLines, () => []);
   const call = (name, request) => handlers.get(name)({}, request);
@@ -906,3 +914,123 @@ test(
     }
   },
 );
+
+const draftOf = (body) => `<main data-section="regal"><h1>Pille</h1>${body}</main>\n`;
+
+/** Runs a round in which `pille` hands over `drafts` turn by turn, and returns its turns, the pages of it that were rendered and the page it ends with. */
+const lookedRoundOf = async (drafts, { findingsOf = () => [], answers = 5, workerTimeoutMs } = {}) => {
+  const rendered = [];
+  const studio = await studioWith({
+    workerTimeoutMs,
+    renderCheck: async (state, _round, variantId, { shotDir }) => {
+      const { html } = state.layoutRounds[0].variants.find(({ id }) => id === variantId).page.free;
+      if (variantId === 'pille') rendered.push(html);
+      const path = join(shotDir, `${variantId}-desktop.png`);
+      await writeFile(path, html);
+
+      return {
+        frames: [],
+        findings: variantId === 'pille' ? findingsOf(html) : [],
+        shots: [{ device: 'desktop', width: 1280, height: 2400, path }],
+      };
+    },
+  });
+  try {
+    await writeFile(join(studio.dir, 'drafts.json'), JSON.stringify({ pille: drafts }));
+    await studio.call('product:watch', studio.request);
+    await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+    const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) =>
+      Array.from({ length: id === 'pille' ? answers : 5 }, (_, n) => `${id}-${n + 1}`),
+    );
+    await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
+    await until(() => announcements(studio.events).length === 1, 'the announcement');
+    assert.ok(
+      lastStart(studio.events).layoutRounds[0].variants.every(({ inWork }) => !inWork),
+      'the round opens',
+    );
+
+    return {
+      turns: (await studio.turns()).filter(({ variant }) => variant === 'pille').map(({ text }) => text),
+      rendered,
+      final: await readFile(join(studio.roundDir, 'pille.html'), 'utf8'),
+    };
+  } finally {
+    await studio.close();
+  }
+};
+
+const FINDING = {
+  device: 'phone',
+  kind: 'broken-image',
+  sectionId: 'regal',
+  element: 'img',
+  selector: 'img',
+  text: null,
+  numbers: {},
+};
+
+test(
+  'a repair that breaks a class is rendered and seen again, and its fix is rendered too',
+  { timeout: 60_000 },
+  async () => {
+    const drafts = ['shrink-0 pr-3 text-inherit', 'shrink-0text-inherit', 'shrink-0 text-inherit'].map((classes) =>
+      draftOf(`<a class="${classes}">Film</a>`),
+    );
+    const { turns, rendered, final } = await lookedRoundOf(drafts);
+
+    assert.equal(turns.length, 3, 'drawn, looked at, looked at again; no third look');
+    assert.match(turns[1], /pille-desktop\.png/u);
+    assert.match(turns[2], /nach deiner Änderung/u);
+    assert.match(turns[2], /pille-desktop\.png/u);
+    assert.deepEqual(rendered, drafts, 'every version was rendered, the last one included');
+    assert.equal(final, drafts[2]);
+  },
+);
+
+test(
+  'a page Studio cannot draw goes back as text without a picture, and the drawn page still gets its look',
+  { timeout: 60_000 },
+  async () => {
+    const refused = draftOf('<studio-repeat set="fehlt"><p>Film</p></studio-repeat>');
+    const drawn = draftOf('<p>Film</p>');
+    const { turns, rendered, final } = await lookedRoundOf([refused, drawn]);
+
+    assert.equal(turns.length, 3);
+    assert.match(turns[1], /es fehlt data\/fehlt\.json/u);
+    assert.doesNotMatch(turns[1], /\.png/u, 'the error line is no picture');
+    assert.match(turns[2], /als Gestalter gegen die Richtung/u);
+    assert.match(turns[2], /pille-desktop\.png/u);
+    assert.deepEqual(rendered, [drawn], 'the kept page is not rendered again');
+    assert.equal(final, drawn);
+  },
+);
+
+for (const [what, broken, findingsOf] of [
+  ['has more findings', '<p>kaputt</p>', (html) => (html.includes('kaputt') ? [FINDING] : [])],
+  [
+    'fails to render',
+    '<p>kaputt</p>',
+    (html) => {
+      if (html.includes('kaputt')) throw new Error('round render timed out after 30000 ms');
+
+      return [];
+    },
+  ],
+  ['Studio cannot draw', '<studio-repeat set="fehlt"><p>Film</p></studio-repeat>', () => []],
+]) {
+  test(`a repair that ${what} does not replace the version before it`, { timeout: 60_000 }, async () => {
+    const first = draftOf('<p>Film</p>');
+    const { turns, final } = await lookedRoundOf([first, draftOf(broken)], { findingsOf });
+
+    assert.equal(final, first);
+    assert.ok(turns.length <= 3, 'no open loop');
+  });
+}
+
+test('a variant whose time ends during a look keeps its rendered version', { timeout: 60_000 }, async () => {
+  const first = draftOf('<p>Film</p>');
+  const { turns, final } = await lookedRoundOf([first], { answers: 1, workerTimeoutMs: 4000 });
+
+  assert.equal(turns.length, 2, 'the look got no answer');
+  assert.equal(final, first);
+});
