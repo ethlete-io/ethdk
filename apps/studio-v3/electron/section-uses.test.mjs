@@ -16,8 +16,7 @@ const write = (folder, path, text) => {
 };
 const image = (asset) =>
   `<studio-media kind="image" asset="${asset}" purpose="Bild" aspect="1:1" label="${asset}"></studio-media>`;
-const listOf = (set, field) =>
-  `<studio-repeat set="${set}"><p><studio-field name="${field}"></studio-field></p></studio-repeat>`;
+const listOf = (set, field) => `@for (one of ${set}(); track $index) {<p>{{ one.${field} }}</p>}`;
 const setOf = (name, field, rows) =>
   JSON.stringify({ name, fields: { [field]: name }, rows: rows.map((value) => ({ [field]: value })) });
 const section = (id, name, inner) => ({ id, name, html: `<section>${inner}</section>`, css: '' });
@@ -90,7 +89,7 @@ test('a plant shop: a row image counts for its section, the rest of the page for
       section(
         'beet',
         'Im Beet',
-        '<studio-repeat set="pflanzen"><studio-media kind="image" field="foto" purpose="Foto" aspect="1:1"></studio-media><b><studio-field name="art"></studio-field></b></studio-repeat>',
+        '@for (one of pflanzen(); track one.art) {<studio-media kind="image" [asset]="one.foto" purpose="Foto" aspect="1:1"></studio-media><b>{{ one.art }}</b>}',
       ),
     ],
     { page: 'sortiment', name: 'Sortiment' },

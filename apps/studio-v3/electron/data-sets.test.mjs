@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { freeRefsOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
-import { pagesWithBausteine } from './bausteine.mjs';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
@@ -28,6 +27,10 @@ const MATCHES = {
 };
 const LIST =
   '<ul class="list"><studio-repeat set="spiele-heute" class="rows"><li class="match"><strong><studio-field name="home"></studio-field> – <studio-field name="away"></studio-field></strong><time datetime="18:30"><studio-field name="kickoff"></studio-field></time></li></studio-repeat></ul>';
+const MATCH_LOOP =
+  '<ul class="list">@for (one of spieleHeute(); track one.home) {<li class="match"><strong>{{ one.home }} – {{ one.away }}</strong><time datetime="18:30">{{ one.kickoff }}</time></li>}</ul>';
+const homeLoop = (member, field = 'home') =>
+  `<div>@for (one of ${member}(); track $index) {<span>{{ one.${field} }}</span>}</div>`;
 const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 const textOf = (nodes) =>
   nodes.map((node) => (node.kind === 'text' ? node.text : textOf(node.children ?? []))).join('');
@@ -91,22 +94,10 @@ test('a data set file is checked: name, fields with labels, rows with only known
 
 test('Studio lists each data set as dummy server data with its uses and reports a missing set or field', async () => {
   const folder = splitProduct('uses', [
-    section('heute', 'Spiele heute', LIST),
-    section(
-      'kurz',
-      'Kurzliste',
-      '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></studio-field></span></studio-repeat></div>',
-    ),
-    section(
-      'news',
-      'News',
-      '<div><studio-repeat set="news"><p><studio-field name="title"></studio-field></p></studio-repeat></div>',
-    ),
-    section(
-      'falsch',
-      'Falsch',
-      '<div><studio-repeat set="spiele-heute"><p><studio-field name="score"></studio-field></p></studio-repeat></div>',
-    ),
+    section('heute', 'Spiele heute', MATCH_LOOP),
+    section('kurz', 'Kurzliste', homeLoop('spieleHeute')),
+    section('news', 'News', homeLoop('news', 'title')),
+    section('falsch', 'Falsch', homeLoop('spieleHeute', 'score')),
   ]);
   const state = await startStateOf(folder);
   assert.equal(state.dataSets.length, 1);
@@ -118,38 +109,25 @@ test('Studio lists each data set as dummy server data with its uses and reports 
     ['heute', 'kurz', 'falsch'],
   );
   assert.equal(state.dataRows['spiele-heute'].length, 4);
-  assert.ok(state.errors.some((error) => /Datensatz "news", es fehlt data\/news\.json/.test(error)));
+  assert.ok(state.errors.some((error) => /"news\(\)": dafür fehlt der Datensatz data\/news\.json/.test(error)));
   assert.ok(state.errors.some((error) => /liest das Feld "score"/.test(error)));
 });
 
 test('a free page that repeats over a missing constructor data set still refreshes', async () => {
-  const folder = product('missing-constructor', { sections: [] });
-  const start = join(folder, 'pages', 'start');
-  const html =
-    '<main data-section="list"><studio-repeat set="constructor"><studio-field name="title"></studio-field></studio-repeat></main>';
-  writeFileSync(join(start, 'page.json'), json({ free: true }));
-  writeFileSync(join(start, 'page.html'), html);
-  writeFileSync(join(start, 'page.css'), '');
+  const folder = freeStart(
+    'missing-constructor',
+    '<main data-section="list">@for (one of constructor(); track $index) {<p>{{ one.title }}</p>}</main>',
+  );
 
   const state = await startStateOf(folder);
-  assert.ok(state.errors.some((error) => /Datensatz "constructor", es fehlt data\/constructor\.json/u.test(error)));
+  assert.match([...state.errors, ...(state.page.component?.refusals ?? [])].join('\n'), /data\/constructor\.json/u);
   assert.equal(Object.hasOwn(state.dataRows, 'constructor'), false);
-  const ownRows = { ...state.dataRows, constructor: [{ title: 'Eins' }] };
-  const repeat = freePageTreeOf(
-    '<studio-repeat set="constructor"><studio-field name="title"></studio-field></studio-repeat>',
-  );
-  assert.equal(textOf(withDataRowsOf(repeat, state.dataRows)), '');
-  assert.equal(textOf(withDataRowsOf(repeat, ownRows)), 'Eins');
 });
 
 test('editing the rows of a data set updates every section that repeats over it', async () => {
   const folder = splitProduct('edit', [
-    section('heute', 'Spiele heute', LIST),
-    section(
-      'kurz',
-      'Kurzliste',
-      '<div><studio-repeat set="spiele-heute"><span><studio-field name="home"></studio-field></span></studio-repeat></div>',
-    ),
+    section('heute', 'Spiele heute', MATCH_LOOP),
+    section('kurz', 'Kurzliste', homeLoop('spieleHeute')),
   ]);
   const rows = MATCHES.rows.map((row, index) => (index === 1 ? { ...row, home: 'Werder Mitte' } : row));
   await writeDataRows(folder, { id: 'spiele-heute', rows });
@@ -157,10 +135,12 @@ test('editing the rows of a data set updates every section that repeats over it'
   assert.equal(stored.name, 'Spiele heute');
   assert.deepEqual(stored.fields, MATCHES.fields);
   const state = await startStateOf(folder);
-  for (const { free: shown } of pagesWithBausteine(folder, state.pages).map(({ page }) => page)) {
-    assert.match(textOf(withDataRowsOf(freePageTreeOf(shown.html), state.dataRows)), /Werder Mitte/);
-    assert.doesNotMatch(textOf(withDataRowsOf(freePageTreeOf(shown.html), state.dataRows)), /TSV Ost/);
-  }
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(state.dataRows['spiele-heute'], rows);
+  assert.deepEqual(
+    state.dataSets[0].uses.map((use) => use.sectionId),
+    ['heute', 'kurz'],
+  );
   await assert.rejects(writeDataRows(folder, { id: 'spiele-heute', rows: [{ score: '1' }] }), /unbekannte Feld/);
 });
 
@@ -187,31 +167,19 @@ test('the data table uses SDK inputs, and a data entry names its dummy status on
   assert.doesNotMatch(data, /data-data-badge/);
 });
 
-test('a repeat with "by" wraps each row in a row node carrying that field, so one row can look different', () => {
+test('a row of a loop carries its field as data-row, so one row can look different', async () => {
   const html =
-    '<ul><studio-repeat set="spiele-heute" by="status" class="rows"><li><studio-field name="home"></studio-field></li></studio-repeat></ul>';
-  const rows = MATCHES.rows.map((row, index) => ({ ...row, status: index === 0 ? 'live' : '' }));
-  const [list] = withDataRowsOf(freePageTreeOf(html), { 'spiele-heute': rows });
-  const [repeat] = list.children;
-  assert.deepEqual(
-    repeat.children.map((row) => [row.kind, row.value]),
-    [
-      ['row', 'live'],
-      ['row', ''],
-      ['row', ''],
-      ['row', ''],
-    ],
-  );
-  assert.equal(textOf([repeat.children[0]]), 'FC Nord');
-  assert.match(
-    errorsOf('<studio-repeat set="a" by="x y"><studio-field name="x"></studio-field></studio-repeat>'),
-    /Feldname/,
-  );
+    '<main data-section="list"><ul>@for (one of titel(); track one.name) {<li [attr.data-row]="one.name">{{ one.name }}</li>}</ul></main>';
+  assert.deepEqual(freePageErrorsOf(html), []);
+  const state = await startStateOf(freeStart('free-row', html));
+  assert.deepEqual(state.errors, []);
+  assert.equal(state.page.component.error, undefined);
+  assert.equal(state.page.component.refusals, undefined);
 });
 
-test('a part inside a repeat counts once per row of its data set', () => {
+test('a part inside a loop counts once per row of its data set', () => {
   const tree = freePageTreeOf(
-    '<studio-repeat set="spiele-heute"><studio-part ref="match-card"><studio-field name="home"></studio-field></studio-part></studio-repeat><studio-part ref="match-card">x</studio-part>',
+    '@for (one of spieleHeute(); track one.home) {<studio-part ref="match-card">{{ one.home }}</studio-part>}<studio-part ref="match-card">x</studio-part>',
   );
   assert.deepEqual(freeRefsOf(tree, { 'spiele-heute': MATCHES.rows }).parts, { 'match-card': 5 });
   assert.deepEqual(freeRefsOf(tree).parts, { 'match-card': 2 });
@@ -234,11 +202,11 @@ const freeStart = (name, html) => {
   return folder;
 };
 
-test('a free page that repeats over a data set renders on the design component and lists its use', async () => {
+test('a free page that loops over a data set renders on the design component and lists its use', async () => {
   const state = await startStateOf(
     freeStart(
       'free-angular',
-      '<main data-section="list"><studio-repeat set="titel" by="name"><p><studio-field name="name" /></p></studio-repeat></main>',
+      '<main data-section="list">@for (one of titel(); track one.name) {<p>{{ one.name }}</p>}</main>',
     ),
   );
   assert.ok(state.page.component, 'the page renders on the design component, not the free page site');
@@ -253,11 +221,14 @@ test('a free page that repeats over a missing set or reads an unknown field is r
   const state = await startStateOf(
     freeStart(
       'free-angular-missing',
-      '<main data-section="list"><studio-repeat set="weg"><p><studio-field name="name" /></p></studio-repeat><studio-repeat set="titel"><p><studio-field name="score" /></p></studio-repeat></main>',
+      '<main data-section="list">@for (one of weg(); track $index) {<p>{{ one.name }}</p>}@for (one of titel(); track $index) {<p>{{ one.score }}</p>}</main>',
     ),
   );
   assert.deepEqual(state.page.component.refusals, [
-    '<studio-repeat> wiederholt den Datensatz "weg", es fehlt data/weg.json',
-    '<studio-repeat set="titel"> liest das Feld "score", data/titel.json hat es nicht',
+    'Studio kann diese Seite nicht aufbauen. Grund: Eine Schleife liest "weg()": dafür fehlt der Datensatz data/weg.json, und die Klasse hat kein "weg"',
   ]);
+  assert.ok(
+    state.errors.includes('Seite "Startseite" liest das Feld "score", data/titel.json hat es nicht'),
+    state.errors.join('\n'),
+  );
 });

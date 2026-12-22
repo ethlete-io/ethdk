@@ -50,11 +50,11 @@ test('usedBy comes from the live sections: the shared primary button sits in her
   assert.deepEqual(sectionsOf(records.find((record) => record.id === 'card')), ['vorteile', 'sorten', 'newsletter']);
 });
 
-test('a free section inside a repeat counts its part once per row under the outer section', () => {
+test('a free section inside a loop counts its part once per row under the outer section', () => {
   const free = freePageOf({
-    html: `<studio-repeat set="titles"><section data-section="list">
-      <div data-section="nested"><studio-part ref="primary-button"><studio-field name="title"></studio-field></studio-part></div>
-    </section></studio-repeat>`,
+    html: `@for (one of titles(); track one.title) {<section data-section="list">
+      <div data-section="nested"><studio-part ref="primary-button">{{ one.title }}</studio-part></div>
+    </section>}`,
   });
   const data = { titles: [{ title: 'Eins' }, { title: 'Zwei' }, { title: 'Drei' }] };
 

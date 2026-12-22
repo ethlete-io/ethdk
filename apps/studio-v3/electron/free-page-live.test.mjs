@@ -35,7 +35,7 @@ test('every Studio element keeps the device it declares with data-only', () => {
     '<studio-icon name="menu" data-only="phone"></studio-icon><studio-logo data-only="desktop"></studio-logo>' +
       '<studio-media kind="video" label="Clip" data-only="phone"></studio-media>' +
       '<studio-media kind="image" label="Bild" asset="bild-a" purpose="Bild" aspect="2:3" data-only="desktop"></studio-media>' +
-      '<studio-repeat set="liste" data-only="phone"><studio-field name="titel"></studio-field></studio-repeat>',
+      '@for (one of liste(); track one.titel) {<p data-only="phone">{{ one.titel }}</p>}',
   );
 
   assert.deepEqual(
@@ -45,9 +45,10 @@ test('every Studio element keeps the device it declares with data-only', () => {
       ['logo', 'desktop'],
       ['media', 'phone'],
       ['media', 'desktop'],
-      ['repeat', 'phone'],
+      ['loop', undefined],
     ],
   );
+  assert.deepEqual(nodes.at(-1).children[0].attributes, [['data-only', 'phone']]);
 });
 
 test('one bad studio element is skipped, its children and the rest of the page stay, and the error is reported', () => {

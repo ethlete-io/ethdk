@@ -71,7 +71,7 @@ test('the prompt tells the agent a sideways row is a scrollable and a slideshow 
 
 test('a menu or sheet part splits its children into the button label and its links, and is refused without a link', () => {
   const [part] = freePageTreeOf(
-    '<studio-part ref="navi">Menü <studio-icon name="menu"></studio-icon><ul><li><a href="#">Start</a></li></ul><studio-repeat set="ligen"><a href="#"><studio-field name="titel"></studio-field></a></studio-repeat></studio-part>',
+    '<studio-part ref="navi">Menü <studio-icon name="menu"></studio-icon><ul><li><a href="#">Start</a></li></ul><a href="#">Ligen</a></studio-part>',
   );
   const { label, links } = triggerChildrenOf(part.children);
   assert.deepEqual(
