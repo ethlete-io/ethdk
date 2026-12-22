@@ -88,6 +88,33 @@ for (const { name, files, split } of PRODUCTS) {
     );
   });
 
+  test(`${name}: a picked section whose loop reads a data set its class does not declare is split`, async (t) => {
+    const card = '<li class="karte"><h3 class="titel">{{ one.titel }}</h3><p class="preis">{{ one.preis }}</p></li>';
+    const product = await openWith(t, {
+      'data/tages-liste.json': JSON.stringify({
+        name: 'Tagesliste',
+        fields: { titel: 'Titel', preis: 'Preis' },
+        rows: [{ titel: 'Eins', preis: '1' }],
+      }),
+      ...alternative(
+        own,
+        'a',
+        `<h2>Heute</h2><ul>@for (one of tagesListe(); track one.titel) {${card}}</ul><ul>@for (one of tagesListe(); track one.titel) {${card}}</ul>`,
+      ),
+      [`${own}/a.component.ts`]: 'export class Neu {}',
+    });
+    const before = Object.keys(await textsUnder(product));
+    await pick(product, 'a');
+    const state = await startStateOf(product);
+    const added = Object.keys(await textsUnder(product)).filter((path) => !before.includes(path));
+
+    assert.ok(
+      added.some((path) => /^components\/.*\.html$/u.test(path)),
+      added.join(', '),
+    );
+    assert.deepEqual([state.errors, state.page.component.error], [[], undefined]);
+  });
+
   test(`${name}: a picked new section stands after the section it follows`, async (t) => {
     const its = { section: { id: 'dazu', name: 'Dazu & mehr' } };
     const product = await openWith(t, {

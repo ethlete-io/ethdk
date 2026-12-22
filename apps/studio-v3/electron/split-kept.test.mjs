@@ -56,3 +56,31 @@ test('a further page with another look leaves a component with plain css alone',
   assert.ok(componentsIn(files).length);
   assert.ok(componentsIn(files).every((path) => path.startsWith('components/karte-2/')));
 });
+
+for (const [product, set, member] of [
+  ['shop', 'tages-angebote', 'tagesAngebote'],
+  ['club', 'naechste-termine', 'naechsteTermine'],
+]) {
+  test(`${product}: a further page cuts a section whose loop reads a data set its class does not declare`, async (t) => {
+    const folder = await mkdtemp(join(tmpdir(), 'studio-split-kept-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    await mkdir(join(folder, 'data'));
+    await writeFile(
+      join(folder, `data/${set}.json`),
+      JSON.stringify({ name: 'Liste', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }, { titel: 'Zwei' }] }),
+    );
+    const files = await drawnContentSplitOf(
+      folder,
+      'auswahl',
+      {
+        html: `<main><section data-section="liste" data-name="Liste"><h2>Alle</h2><ul>@for (one of ${member}(); track one.titel) {<li><h3>{{ one.titel }}</h3><p>Mehr</p></li>}</ul></section></main>`,
+        css: '',
+        source: 'export class AuswahlPageComponent {}',
+      },
+      { taken: [] },
+    );
+
+    assert.match(Object.values(files).join('\n'), new RegExp(`of ${member}\\(\\)`, 'u'));
+    assert.match(files['elements/liste/liste.html'], new RegExp(`of ${member}\\(\\)`, 'u'));
+  });
+}
