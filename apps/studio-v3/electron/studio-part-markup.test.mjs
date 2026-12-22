@@ -3,13 +3,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parseTemplate } from '@angular/compiler';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { designClassOf, designSourceOf, freeDesignFilesOf, templateImportsOf } from './design-component.mjs';
 import { partChildErrorsOf } from '../src/app/free-section.ts';
 import { freePageTreeOf } from './page.mjs';
-import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts, partKindsOf } from './studio-part-markup.mjs';
 
 const kindsOf = (parts) => (ref) => parts[ref];
@@ -110,18 +108,6 @@ test('a trigger part without a link or with studio markup inside stays as writte
   assert.match(
     partChildErrorsOf(freePageTreeOf('<studio-part ref="m">Mehr</studio-part>'), (ref) => parts[ref]?.kind).join('\n'),
     /Teil "m": menu öffnet seine Links, braucht also mindestens einen Link/u,
-  );
-});
-
-test('a trigger part keeps a studio-repeat over its links: every link inside gets the item markup, the repeat stays for the row expansion', () => {
-  const { html, expanded } = expand(
-    '<studio-part ref="mehr">Mehr<studio-repeat set="seiten"><a href="/x"><studio-field name="titel" /></a></studio-repeat></studio-part>',
-    { mehr: { kind: 'menu' } },
-  );
-  assert.equal(expanded, 1);
-  assert.match(
-    html,
-    /<ng-template etMenuSurface><et-menu><studio-repeat studio-rows="contents" set="seiten"><a et-menu-item \(click\)="\$event.preventDefault\(\)" href="\/x"><studio-field name="titel" \/><\/a><\/studio-repeat><\/et-menu><\/ng-template>/u,
   );
 });
 
@@ -346,102 +332,4 @@ test('the design template transform expands a free page from its product parts.j
   assert.match(html, /^<section data-free-el><et-card data-part-id="reihe" /u);
   assert.doesNotMatch(html, /et-card[^>]*data-free-el/u);
   assert.equal(partKindsOf(join(project, 'missing'))('reihe'), undefined);
-});
-
-const rowsMarkupOf = (html, parts) => {
-  const expanded = expandStudioMedia(expand(html, parts).html, 'page.html').html;
-  const { errors } = parseTemplate(expanded, 'page.html', { preserveWhitespaces: false });
-  assert.equal(errors, null, expanded);
-
-  return expanded.replace(/^<et-[^>]*>|<\/et-[a-z-]+>$/gu, '');
-};
-const ROW_LOOP = "@for (studioRow of ('serien' | studioRows); track $index) {";
-
-test('the rows of a repeat are the direct items of a scrollable part, by and data-only move onto them', () => {
-  const parts = { titelreihe: { kind: 'scrollable' }, los: { kind: 'chip' } };
-  assert.equal(
-    rowsMarkupOf(
-      '<studio-part ref="titelreihe" class="reihe__band"><studio-repeat set="serien"><article class="poster"><studio-field name="titel"></studio-field></article></studio-repeat></studio-part>',
-      parts,
-    ),
-    `${ROW_LOOP}<article class="poster">{{ studioRow.titel }}</article>}`,
-  );
-  assert.match(
-    rowsMarkupOf(
-      '<studio-part ref="titelreihe"><studio-repeat set="serien" by="titel" data-only="phone"><studio-part ref="los">Los</studio-part><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3"></studio-media></studio-repeat></studio-part>',
-      parts,
-    ),
-    /\{<et-chip \[attr\.data-row\]="studioRow\.titel" data-only="phone" [^]*<studio-media \[attr\.data-row\]="studioRow\.titel" data-only="phone" /u,
-  );
-});
-
-test('each row of a repeat in a carousel is one slide, next to hand-written slides', () => {
-  assert.equal(
-    rowsMarkupOf(
-      '<studio-part ref="reihe"><b>Eins</b><studio-repeat set="serien" by="titel"><i>A</i><u>B</u></studio-repeat><b>Ende</b></studio-part>',
-      { reihe: { kind: 'carousel' } },
-    ),
-    `<ng-template [etCarouselSlide]="[0, ...('serien' | studioRows), ...('serien' | studioRows), 1]" let-slide="index">@if (slide === 0) {<b>Eins</b>}${ROW_LOOP}@if (slide === 1 + $index * 2) {<i [attr.data-row]="studioRow.titel">A</i>}@if (slide === 2 + $index * 2) {<u [attr.data-row]="studioRow.titel">B</u>}}@if (slide === 1 + ('serien' | studioRows).length * 2) {<b>Ende</b>}</ng-template>`,
-  );
-  assert.match(
-    expandStudioMedia(
-      expand(
-        '<studio-part ref="h"><div studio-role="track"><studio-repeat set="serien"><i>A</i></studio-repeat></div></studio-part>',
-        { h: { kind: 'carousel', tier: 'headless' } },
-      ).html,
-      'page.html',
-    ).html,
-    /<et-scrollable [^>]*>@for [^{]*\{<div etCarouselItem><i>A<\/i><\/div>\}<\/et-scrollable>/u,
-  );
-});
-
-test('each row of a repeat in tabs and breadcrumb is one item, labelled by its position', () => {
-  assert.equal(
-    rowsMarkupOf(
-      '<studio-part ref="t"><p>Eins</p><studio-repeat set="serien" by="titel"><p>A</p></studio-repeat></studio-part>',
-      { t: { kind: 'tabs' } },
-    ),
-    `<et-tab label="1"><p>Eins</p></et-tab>${ROW_LOOP}<et-tab [attr.data-row]="studioRow.titel" [label]="'' + (1 + $index + 1)"><p>A</p></et-tab>}`,
-  );
-  assert.equal(
-    rowsMarkupOf('<studio-part ref="p"><studio-repeat set="serien" by="titel"><a>A</a></studio-repeat></studio-part>', {
-      p: { kind: 'breadcrumb' },
-    }),
-    `${ROW_LOOP}<ng-template etBreadcrumbItemTemplate><span [attr.data-row]="studioRow.titel" etBreadcrumbItem><a>A</a></span></ng-template>}`,
-  );
-});
-
-test('a row field named in the label of a repeat titles its tabs and accordion items, an aria-label of the child stays first', () => {
-  const titled = (kind, child) =>
-    rowsMarkupOf(
-      `<studio-part ref="t"><studio-repeat set="serien" label="titel">${child}</studio-repeat></studio-part>`,
-      { t: { kind } },
-    );
-
-  assert.equal(
-    titled('tabs', '<p>A</p>'),
-    `${ROW_LOOP}<et-tab [label]="studioRow.titel || '' + (0 + $index + 1)"><p>A</p></et-tab>}`,
-  );
-  assert.match(titled('accordion', '<p>A</p>'), /<et-accordion \[label\]="studioRow\.titel \|\| /u);
-  assert.match(titled('tabs', '<p aria-label="Fest">A</p>'), /<et-tab label="Fest">/u);
-});
-
-test('a repeat in a card or a menu adds no box between part and rows; one with its own class or outside a part keeps its box', () => {
-  const card = { k: { kind: 'card' } };
-  assert.equal(
-    rowsMarkupOf('<studio-part ref="k"><studio-repeat set="serien"><p>A</p></studio-repeat></studio-part>', card),
-    `${ROW_LOOP}<p>A</p>}`,
-  );
-  const box = `<div class="raster" data-set="serien" [attr.data-set-rows]="('serien' | studioRows).length">${ROW_LOOP}<p>A</p>}</div>`;
-  const classed = '<studio-repeat set="serien" class="raster"><p>A</p></studio-repeat>';
-  assert.equal(rowsMarkupOf(`<studio-part ref="k">${classed}</studio-part>`, card), box);
-  assert.equal(rowsMarkupOf(classed, {}), box);
-  const menu = expand(
-    '<studio-part ref="m">Mehr<studio-repeat set="serien" by="titel"><a href="/x">A</a></studio-repeat></studio-part>',
-    { m: { kind: 'menu' } },
-  ).html;
-  assert.match(
-    expandStudioMedia(menu, 'page.html').html,
-    /<et-menu>@for [^{]*\{<a \[attr\.data-row\]="studioRow\.titel" et-menu-item [^>]*>A<\/a>\}<\/et-menu>/u,
-  );
 });

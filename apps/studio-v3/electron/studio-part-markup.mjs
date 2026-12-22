@@ -9,8 +9,6 @@ import {
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FALLBACK_SDK_PART, headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
-import { isAssetId } from '../src/app/studio-image.ts';
-import { isFieldName, REPEAT_ROWS } from './studio-media-markup.mjs';
 
 const PART_TAG = 'studio-part';
 const EXPANDED_SHAPES = new Set(['content', 'items', 'wrapped', 'template']);
@@ -143,20 +141,12 @@ const isLink = (node) => node instanceof TmplAstElement && node.name === 'a';
 /** @param {TemplateNode} node @returns {boolean} */
 const holdsLink = (node) => isLink(node) || childrenOf(node).some(holdsLink);
 
-/** @param {TemplateNode} node */
-const isRepeat = (node) =>
-  node instanceof TmplAstElement && node.name === 'studio-repeat' && Boolean(staticAttributeOf(node, 'set'));
-
-/** A repeat over a set and its fields: markup `expandStudioMedia` writes after the parts, so a trigger part moves it as written. */
-/** @param {TmplAstElement} node */
-const isRowMarkup = (node) => node.name === 'studio-field' || (isRepeat(node) && node.endSourceSpan !== null);
-
 /** True when `nodes` hold markup a moved trigger child cannot carry: a `studio-*` element other than an icon or logo, a `studio-role`, an unclosed element or anything but elements and text. */
 /** @param {TemplateNode[]} nodes @returns {boolean} */
 const holdsForeign = (nodes) =>
   nodes.some((node) =>
     node instanceof TmplAstElement
-      ? (node.name.startsWith('studio-') && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, node.name) && !isRowMarkup(node)) ||
+      ? (node.name.startsWith('studio-') && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, node.name)) ||
         Boolean(staticAttributeOf(node, 'studio-role')) ||
         (node.endSourceSpan === null && !node.startSourceSpan.toString().endsWith('/>')) ||
         holdsForeign(node.children)
@@ -173,7 +163,7 @@ const triggerSplitOf = (children) => {
   /** @param {TemplateNode[]} list @param {boolean} top */
   const walk = (list, top) => {
     for (const node of list) {
-      if (isLink(node) || (isRepeat(node) && holdsLink(node))) links.push(/** @type {TmplAstElement} */ (node));
+      if (isLink(node)) links.push(/** @type {TmplAstElement} */ (node));
       else if (holdsLink(node)) walk(childrenOf(node), false);
       else if (top && isItem(node)) label.push(node);
     }
@@ -236,77 +226,17 @@ const retagOf = (html, element, tag, generated, dropped) => {
   ];
 };
 
-/** @param {TmplAstElement} repeat @param {string} mode @returns {MarkupEdit} */
-const repeatRowsEditOf = (repeat, mode) => {
-  const at = repeat.startSourceSpan.start.offset + 1 + repeat.name.length;
-
-  return { from: at, to: at, rank: RANK.tag, text: ` ${REPEAT_ROWS}="${mode}"` };
-};
-
-/** @param {TemplateNode} node @returns {node is TmplAstElement} */
-const isRowRepeat = (node) =>
-  isRepeat(node) &&
-  node instanceof TmplAstElement &&
-  node.endSourceSpan !== null &&
-  isAssetId(staticAttributeOf(node, 'set')?.value.trim() ?? '');
-
-/** @param {TmplAstElement} repeat */
-const hasOwnBox = (repeat) => ['class', 'data-only'].some((name) => staticAttributeOf(repeat, name));
-
-/** The items of a part in order, each child of a `studio-repeat` its own item; `position` is the item's 0-based place, an expression once a repeat comes before or around it. */
-/** @param {TmplAstElement} element */
-const partItemsOf = (element) => {
-  /** @type {{ node: TemplateNode; position: string; field: string }[]} */
-  const items = [];
-  /** @type {TmplAstElement[]} */
-  const repeats = [];
-  /** @type {string[]} */
-  const slides = [];
-  /** @type {string[]} */
-  const lengths = [];
-  let fixed = 0;
-  for (const node of element.children.filter(isItem)) {
-    if (!isRowRepeat(node)) {
-      items.push({ node, position: [fixed, ...lengths].join(' + '), field: '' });
-      slides.push(String(fixed));
-      fixed++;
-      continue;
-    }
-    const inner = node.children.filter(isItem);
-    const rows = `('${staticAttributeOf(node, 'set')?.value.trim()}' | studioRows)`;
-    const label = staticAttributeOf(node, 'label')?.value.trim() ?? '';
-    const field = isFieldName(label) ? label : '';
-    repeats.push(node);
-    inner.forEach((child, index) => {
-      items.push({
-        node: child,
-        position: [fixed + index, ...lengths, inner.length > 1 ? `$index * ${inner.length}` : '$index'].join(' + '),
-        field,
-      });
-      slides.push(`...${rows}`);
-    });
-    if (inner.length) lengths.push(`${rows}.length${inner.length > 1 ? ` * ${inner.length}` : ''}`);
-  }
-
-  return { items, slides, rowEdits: repeats.map((repeat) => repeatRowsEditOf(repeat, 'items')), repeats };
-};
-
 /** @param {TmplAstElement} element @param {{ tag: string; directive: string }} each @returns {MarkupEdit[]} */
 const eachEditsOf = (element, each) => {
-  const { items, rowEdits } = partItemsOf(element);
-
-  return [
-    ...rowEdits,
-    ...items.flatMap(({ node }) => [
-      {
-        from: node.sourceSpan.start.offset,
-        to: node.sourceSpan.start.offset,
-        rank: RANK.open,
-        text: `<${each.tag} ${each.directive}>`,
-      },
-      { from: node.sourceSpan.end.offset, to: node.sourceSpan.end.offset, rank: RANK.close, text: `</${each.tag}>` },
-    ]),
-  ];
+  return element.children.filter(isItem).flatMap((node) => [
+    {
+      from: node.sourceSpan.start.offset,
+      to: node.sourceSpan.start.offset,
+      rank: RANK.open,
+      text: `<${each.tag} ${each.directive}>`,
+    },
+    { from: node.sourceSpan.end.offset, to: node.sourceSpan.end.offset, rank: RANK.close, text: `</${each.tag}>` },
+  ]);
 };
 
 /** @param {string} html @param {TmplAstElement} element @param {Required<PartPlan>} plan @returns {MarkupEdit[]} */
@@ -404,34 +334,7 @@ const triggerEditsOf = (html, element, { ref, row, split }, taken) => {
 
     return `<a ${own.join(' ')}${sourceOf(link).slice(2)}`;
   };
-  const itemOf = (/** @type {TmplAstElement} */ node) => {
-    if (isLink(node)) return linkOf(node);
-    const from = node.sourceSpan.start.offset;
-    const tagEnd = 1 + node.name.length;
-    const mark = isRowRepeat(node) && !hasOwnBox(node) ? repeatRowsEditOf(node, 'contents').text : '';
-    /** @type {TmplAstElement[]} */
-    const inner = [];
-    const collect = (/** @type {TemplateNode[]} */ list) => {
-      for (const child of list) {
-        if (isLink(child)) inner.push(/** @type {TmplAstElement} */ (child));
-        else collect(childrenOf(child));
-      }
-    };
-    collect(node.children);
-
-    const text = inner
-      .sort((a, b) => b.sourceSpan.start.offset - a.sourceSpan.start.offset)
-      .reduce(
-        (text, link) =>
-          text.slice(0, link.sourceSpan.start.offset - from) +
-          linkOf(link) +
-          text.slice(link.sourceSpan.end.offset - from),
-        sourceOf(node),
-      );
-
-    return text.slice(0, tagEnd) + mark + text.slice(tagEnd);
-  };
-  const links = split.links.map(itemOf).join('');
+  const links = split.links.map(linkOf).join('');
   const list = 'list' in trigger && trigger.list ? trigger.list : null;
   const panel = /** @type {readonly string[]} */ (trigger.panel);
   const surface =
@@ -456,31 +359,23 @@ const triggerEditsOf = (html, element, { ref, row, split }, taken) => {
   ];
 };
 
-/** The label attribute of one tab or panel: the `aria-label` of its child, else the row's field its repeat names in `label`, else its 1-based position. */
-/** @param {string} name @param {TemplateNode} node @param {string} position @param {string} field */
-const itemLabelOf = (name, node, position, field) => {
+/** The label attribute of one tab or panel: the `aria-label` of its child, else its 1-based position. */
+/** @param {string} name @param {TemplateNode} node @param {number} position */
+const itemLabelOf = (name, node, position) => {
   const label = node instanceof TmplAstElement ? (staticAttributeOf(node, 'aria-label')?.value.trim() ?? '') : '';
-  if (label) return `${name}="${escapeAttribute(label)}"`;
 
-  if (/^\d+$/u.test(position)) return `${name}="${Number(position) + 1}"`;
-
-  return `[${name}]="${field ? `studioRow.${field} || ` : ''}'' + (${position} + 1)"`;
+  return `${name}="${label ? escapeAttribute(label) : position + 1}"`;
 };
 
 /** @param {TmplAstElement} element @param {SdkPartRow} row @returns {MarkupEdit[]} */
 const childEditsOf = (element, row) => {
-  if (row.shape === 'content') {
-    return element.children
-      .filter(isRowRepeat)
-      .filter((repeat) => !hasOwnBox(repeat))
-      .map((repeat) => repeatRowsEditOf(repeat, 'contents'));
-  }
-  const { items, slides, rowEdits, repeats } = partItemsOf(element);
+  const items = element.children.filter(isItem);
   if (row.shape === 'wrapped' && row.item) {
     const { tag, directive, label, inner } = row.item;
-    const wraps = items.flatMap(({ node, position, field }) => {
+
+    return items.flatMap((node, position) => {
       const open = [tag, ...(directive ? [directive] : [])];
-      if (label) open.push(itemLabelOf(label, node, position, field));
+      if (label) open.push(itemLabelOf(label, node, position));
       const { start, end } = node.sourceSpan;
 
       return [
@@ -493,36 +388,33 @@ const childEditsOf = (element, row) => {
         { from: end.offset, to: end.offset, rank: RANK.close, text: `${inner ? `</${inner.tag}>` : ''}</${tag}>` },
       ];
     });
-
-    return [...rowEdits, ...wraps];
   }
   if (row.shape === 'template') {
     const at = element.startSourceSpan.end.offset;
     const close = element.endSourceSpan?.start.offset ?? at;
-    const byPosition = repeats.length > 0;
+    const slides = items.map((_, position) => position).join(', ');
 
     return [
-      ...rowEdits,
       {
         from: at,
         to: at,
         rank: RANK.frame,
-        text: `<ng-template [${row.slide}]="[${slides.join(', ')}]" ${byPosition ? 'let-slide="index">' : 'let-slide>@switch (slide) {'}`,
+        text: `<ng-template [${row.slide}]="[${slides}]" let-slide>@switch (slide) {`,
       },
-      ...items.flatMap(({ node, position }) => [
+      ...items.flatMap((node, position) => [
         {
           from: node.sourceSpan.start.offset,
           to: node.sourceSpan.start.offset,
           rank: RANK.open,
-          text: byPosition ? `@if (slide === ${position}) {` : `@case (${position}) {`,
+          text: `@case (${position}) {`,
         },
         { from: node.sourceSpan.end.offset, to: node.sourceSpan.end.offset, rank: RANK.close, text: '}' },
       ]),
-      { from: close, to: close, rank: RANK.frame, text: `${byPosition ? '' : '}'}</ng-template>` },
+      { from: close, to: close, rank: RANK.frame, text: '}</ng-template>' },
     ];
   }
 
-  return rowEdits;
+  return [];
 };
 
 /** Every template ref and template variable name `nodes` declare. */
@@ -618,7 +510,7 @@ const withPartIcons = (html, nodes, kindOf) => {
     .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), html);
 };
 
-/** `html` with each `studio-part` rewritten as its SDK host: inputs and style bound through the `studioPart` pipe, wrapped and slide children in their item markup, a headless part's `studio-role` elements as their role directives, a trigger part's label in its button and its links in its surface. A `studio-repeat` directly in a part gets the `studio-rows` mark, so its rows sit in the part as if written by hand. A part it cannot expand (a bound ref, a default-tier part with a `studio-role` child, a headless part whose roles break its row, a trigger part without a link or with `studio-*` markup inside) stays as written. `expanded` counts the rewritten parts, `studioImports` names the `studio:design` helpers the result uses. */
+/** `html` with each `studio-part` rewritten as its SDK host: inputs and style bound through the `studioPart` pipe, wrapped and slide children in their item markup, a headless part's `studio-role` elements as their role directives, a trigger part's label in its button and its links in its surface. A part it cannot expand (a bound ref, a default-tier part with a `studio-role` child, a headless part whose roles break its row, a trigger part without a link or with `studio-*` markup inside) stays as written. `expanded` counts the rewritten parts, `studioImports` names the `studio:design` helpers the result uses. */
 /** @param {string} source @param {string} file @param {PartKindOf} kindOf */
 export function expandStudioParts(source, file, kindOf) {
   const parsed = parseTemplate(source, file, { preserveWhitespaces: true });
