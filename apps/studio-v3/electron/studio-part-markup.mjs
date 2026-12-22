@@ -1,5 +1,6 @@
 import {
   parseTemplate,
+  TmplAstBoundText,
   TmplAstElement,
   TmplAstRecursiveVisitor,
   TmplAstText,
@@ -544,11 +545,83 @@ const templateNamesOf = (nodes) => {
   return names;
 };
 
+/** @param {TemplateNode} node @returns {TemplateNode[]} */
+const blockChildrenOf = (node) => {
+  const block = /** @type {Partial<Record<'children' | 'branches' | 'groups' | 'cases', TemplateNode[]>>} */ (node);
+
+  return block.children ?? block.branches ?? block.groups ?? block.cases ?? [];
+};
+
+/** Whether `nodes` show something besides icons; `skipLinks` leaves out links, which a trigger part moves off its button. */
+/** @param {TemplateNode[]} nodes @param {boolean} skipLinks @returns {boolean} */
+const showsBesidesIcons = (nodes, skipLinks) =>
+  nodes.some((node) => {
+    if (node instanceof TmplAstText) return node.value.trim() !== '';
+    if (node instanceof TmplAstBoundText) return true;
+    if (node instanceof TmplAstElement) {
+      if (node.name === 'studio-icon' || (skipLinks && node.name === 'a')) return false;
+      if (node.name === 'img' || (node.name.includes('-') && !node.children.length)) return true;
+    }
+
+    return showsBesidesIcons(blockChildrenOf(node), skipLinks);
+  });
+
+/** Binds every `studio-icon` of an expanded part to the icon of its record. An icon that is all its link, button, role, item or part shows is marked `iconOnly`, so `none` leaves no empty control. */
+/** @param {string} html @param {TemplateNode[]} nodes @param {PartKindOf} kindOf */
+const withPartIcons = (html, nodes, kindOf) => {
+  /** @type {MarkupEdit[]} */
+  const edits = [];
+  /** @typedef {{ ref: string; nodes: TemplateNode[]; skipLinks: boolean; items: boolean }} IconControl */
+  /** @param {TemplateNode[]} list @param {IconControl | null} control */
+  const walk = (list, control) => {
+    for (const node of list) {
+      if (!(node instanceof TmplAstElement)) {
+        walk(blockChildrenOf(node), control);
+        continue;
+      }
+      if (node.name === PART_TAG) {
+        const plan = planOf(node, kindOf);
+        const trigger = plan?.row.shape === 'trigger' && !plan.headless;
+        walk(
+          node.children,
+          plan && {
+            ref: plan.ref.value,
+            nodes: node.children,
+            skipLinks: trigger,
+            items: !plan.headless && !trigger && plan.row.shape !== 'content',
+          },
+        );
+        continue;
+      }
+      if (!control) {
+        walk(node.children, null);
+        continue;
+      }
+      const isControl =
+        control.items || node.name === 'a' || node.name === 'button' || staticAttributeOf(node, 'studio-role');
+      const own = isControl ? { ...control, nodes: [node], skipLinks: false, items: false } : control;
+      if (node.name === 'studio-icon') {
+        const at = node.startSourceSpan.start.offset + 1 + node.name.length;
+        const only = showsBesidesIcons(own.nodes, own.skipLinks) ? '' : ' iconOnly';
+        edits.push({ from: at, to: at, rank: RANK.tag, text: ` [partIcon]="${lookupOf(own.ref)}.icon"${only}` });
+      }
+      walk(node.children, own);
+    }
+  };
+  walk(nodes, null);
+
+  return edits
+    .sort((a, b) => b.from - a.from)
+    .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), html);
+};
+
 /** `html` with each `studio-part` rewritten as its SDK host: inputs and style bound through the `studioPart` pipe, wrapped and slide children in their item markup, a headless part's `studio-role` elements as their role directives, a trigger part's label in its button and its links in its surface. A `studio-repeat` directly in a part gets the `studio-rows` mark, so its rows sit in the part as if written by hand. A part it cannot expand (a bound ref, a default-tier part with a `studio-role` child, a headless part whose roles break its row, a trigger part without a link or with `studio-*` markup inside) stays as written. `expanded` counts the rewritten parts, `studioImports` names the `studio:design` helpers the result uses. */
-/** @param {string} html @param {string} file @param {PartKindOf} kindOf */
-export function expandStudioParts(html, file, kindOf) {
-  const { nodes, errors } = parseTemplate(html, file, { preserveWhitespaces: true });
-  if (errors?.length) return { html, expanded: 0, studioImports: [] };
+/** @param {string} source @param {string} file @param {PartKindOf} kindOf */
+export function expandStudioParts(source, file, kindOf) {
+  const parsed = parseTemplate(source, file, { preserveWhitespaces: true });
+  if (parsed.errors?.length) return { html: source, expanded: 0, studioImports: [] };
+  const html = withPartIcons(source, parsed.nodes, kindOf);
+  const { nodes } = parseTemplate(html, file, { preserveWhitespaces: true });
   /** @type {MarkupEdit[]} */
   const edits = [];
   let expanded = 0;

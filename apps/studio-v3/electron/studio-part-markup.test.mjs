@@ -134,7 +134,7 @@ test('an icon and a logo in a trigger label stay as written inside its button', 
   assert.equal(expanded, 1);
   assert.match(
     html,
-    /<button \[etSheetTrigger\]="studioSurface0" et-button type="button" tabindex="-1"><studio-icon name="menu" class="i"><\/studio-icon><studio-logo><\/studio-logo>Menü<\/button>/u,
+    /<button \[etSheetTrigger\]="studioSurface0" et-button type="button" tabindex="-1"><studio-icon \[partIcon\]="\('n' \| studioPart\)\.icon" name="menu" class="i"><\/studio-icon><studio-logo><\/studio-logo>Menü<\/button>/u,
   );
 });
 

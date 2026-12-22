@@ -1,4 +1,13 @@
-import { Component, computed, inject, InjectionToken, input, Signal, ViewEncapsulation } from '@angular/core';
+import {
+  booleanAttribute,
+  Component,
+  computed,
+  inject,
+  InjectionToken,
+  input,
+  Signal,
+  ViewEncapsulation,
+} from '@angular/core';
 import { fontStackOf, headingFontOf } from '../app/direction-theme';
 import { maskOf } from '../app/direction-site.component';
 import { Direction, Pairing, SiteIcons } from '../app/studio-bridge';
@@ -16,18 +25,25 @@ export const STUDIO_BRAND = new InjectionToken<StudioBrand>('STUDIO_BRAND');
 
 const injectStudioBrand = () => inject(STUDIO_BRAND, { optional: true });
 
-/** `<studio-icon name="…">`: the product's adopted icon `name` as a mask in the current text colour. */
+/** `<studio-icon name="…">`: the product's adopted icon `name` as a mask in the current text colour; `partIcon` of the part around it swaps it, or with `none` hides it unless it is `iconOnly` there. */
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector -- the free page markup names this element
   selector: 'studio-icon',
   template: '',
   encapsulation: ViewEncapsulation.None,
-  host: { '[style]': 'mask()' },
+  host: { '[style]': 'mask()', '[style.display]': "hidden() ? 'none' : null" },
 })
 export class StudioIconComponent {
   private brand = injectStudioBrand();
   public name = input.required<string>();
-  protected mask = computed(() => maskOf(this.brand?.icons()?.svgs[this.name()]));
+  public partIcon = input<string>();
+  public iconOnly = input(false, { transform: booleanAttribute });
+  protected hidden = computed(() => this.partIcon() === 'none' && !this.iconOnly());
+  protected mask = computed(() => {
+    const swap = this.partIcon();
+
+    return maskOf(this.brand?.icons()?.svgs[swap && swap !== 'none' ? swap : this.name()]);
+  });
 }
 
 /** `<studio-logo>`: the product's adopted logo, or the brand name in the heading face while none is adopted. */

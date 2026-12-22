@@ -17,6 +17,7 @@ export type FreePart = {
     tier?: SdkPartTier;
     inputs: SdkPartInputsOf<TKind>;
     style: Record<string, string>;
+    icon?: string;
   };
 }[SdkPartKind];
 
@@ -38,5 +39,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
 
   const tier = headlessOf(kind, part?.tier) ? { tier: 'headless' as const } : {};
 
-  return { id: ref, kind, ...tier, inputs, style: partStyleOf(appearance) } as FreePart;
+  const icon = appearance['icon'];
+
+  return { id: ref, kind, ...tier, inputs, style: partStyleOf(appearance), ...(icon ? { icon } : {}) } as FreePart;
 };
