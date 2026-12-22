@@ -102,12 +102,19 @@ const signalOf = (checker, symbol) => {
   const alias = options && ts.isObjectLiteralExpression(options) ? propertyOf(options, 'alias') : undefined;
   const values = valuesOf(read);
 
+  const transforms = options && ts.isObjectLiteralExpression(options) && propertyOf(options, 'transform');
+  const keepsUnset = !transforms || /\bundefined\b/u.test(call.typeArguments?.[0]?.getText() ?? '');
+  const isUnset =
+    /^(?:input|model)$/u.test(call?.expression.getText() ?? '') &&
+    keepsUnset &&
+    (!first || first.getText() === 'undefined');
+
   return {
     name: alias?.text ?? symbol.name,
     input: {
       type: typeTextOf(checker, read),
       ...(values.length ? { values, ...(isOpen(read) ? { open: true } : {}) } : {}),
-      ...(required ? { required } : first ? defaultOf(checker, first) : {}),
+      ...(required ? { required } : isUnset ? { unset: true } : first ? defaultOf(checker, first) : {}),
       ...(/BreakpointTransform|BreakpointInput/u.test(member.getText()) ? { perScreenSize: true } : {}),
       doc: docOf(checker, symbol),
       ...configFieldsOf(checker, read),

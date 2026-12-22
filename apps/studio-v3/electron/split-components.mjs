@@ -11,7 +11,7 @@ import {
   tmplAstVisitAll,
 } from '@angular/compiler';
 import postcss from 'postcss';
-import { isSdkHost, sdkHostOf, sdkRowsOf } from './sdk-hosts.mjs';
+import { isSdkHost, sdkHostOf, sdkRowsOf, UNSET } from './sdk-hosts.mjs';
 import { namesOf, outerPartsOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
@@ -116,6 +116,8 @@ const sdkInputOf = ({ defaults }, { name }) => {
 const sdkDefaultOf = ({ tag, defaults }, name) => {
   const value = defaults.get(name);
   if (value === undefined) throw new Refused(`${tag} ${name} in one place only, its default is not known`);
+
+  if (value === UNSET) return { expression: 'undefined', names: new Set() };
 
   return isStatic(value) || typeof value === 'boolean' ? value : { expression: String(value), names: new Set() };
 };

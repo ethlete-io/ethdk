@@ -62,7 +62,11 @@
             "isOpen": { "type": "boolean", "default": false, "doc": "Whether the panel is expanded." },
             "isOpenByDefault": { "type": "boolean", "default": false, "doc": "Expand on first render." },
             "disabled": { "type": "boolean", "default": false, "doc": "Refuse to toggle." },
-            "scrollOnOpen": { "type": "boolean", "doc": "Reveal the panel after the user opens it with the trigger." }
+            "scrollOnOpen": {
+              "type": "boolean",
+              "unset": true,
+              "doc": "Reveal the panel after the user opens it with the trigger."
+            }
           }
         },
         "AccordionContentDirective": {
@@ -77,7 +81,11 @@
             "isOpen": { "type": "boolean", "default": false, "doc": "Whether the panel is expanded." },
             "isOpenByDefault": { "type": "boolean", "default": false, "doc": "Expand on first render." },
             "disabled": { "type": "boolean", "default": false, "doc": "Refuse to toggle." },
-            "scrollOnOpen": { "type": "boolean", "doc": "Reveal the panel after the user opens it with the trigger." }
+            "scrollOnOpen": {
+              "type": "boolean",
+              "unset": true,
+              "doc": "Reveal the panel after the user opens it with the trigger."
+            }
           }
         },
         "AccordionGroupComponent": {
@@ -86,6 +94,7 @@
           "inputs": {
             "lastDivider": {
               "type": "boolean",
+              "unset": true,
               "doc": "Keep the hairline under the last accordion, which the group drops by default."
             },
             "autoCloseOthers": {
@@ -187,7 +196,7 @@
             },
             "size": { "type": "AvatarSize", "values": ["xs", "sm", "md", "lg", "xl"], "default": "md" },
             "shape": { "type": "AvatarShape", "values": ["circle", "square"], "default": "circle" },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "AvatarGroupComponent": {
@@ -216,7 +225,7 @@
             "variant": { "type": "BadgeVariant", "values": ["filled", "tonal", "outline"], "default": "tonal" },
             "size": { "type": "BadgeSize", "values": ["sm", "md", "lg"], "default": "md" },
             "iconAlignment": { "type": "BadgeIconAlignment", "values": ["start", "end"], "default": "start" },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         }
       },
@@ -239,13 +248,14 @@
           "selector": "et-banner",
           "doc": "A static, dismissible page or section message - icon/description/actions are yours to project, unlike `et-notification`, which is a transient, manager-driven toast.",
           "inputs": {
-            "heading": { "type": "string" },
-            "description": { "type": "string" },
+            "heading": { "type": "string", "unset": true },
+            "description": { "type": "string", "unset": true },
             "type": { "type": "BannerType", "values": ["success", "warning", "error", "info"], "default": "info" },
             "dismissible": { "type": "boolean", "default": false },
             "liveRegion": {
               "type": "BannerLiveRegion",
               "values": ["alert", "status"],
+              "unset": true,
               "doc": "Overrides the live-region role `type` would pick."
             },
             "color": {
@@ -281,21 +291,22 @@
             },
             "previousMatchIds": {
               "type": "(match: BracketMatchSource<TMatchData>) => string[]",
+              "unset": true,
               "doc": "The matches feeding each match, upper arm first - the same option `createBracket` takes."
             },
-            "columnWidth": { "type": "number" },
-            "matchHeight": { "type": "number" },
-            "finalMatchHeight": { "type": "number" },
-            "finalColumnWidth": { "type": "number" },
-            "roundHeaderHeight": { "type": "number" },
-            "roundHeaderGap": { "type": "number" },
-            "columnGap": { "type": "number" },
-            "rowGap": { "type": "number" },
-            "rowRoundGap": { "type": "number" },
-            "rowSpanRoundId": { "type": "string" },
-            "thirdPlaceTopOffset": { "type": "number" },
-            "finalRoundHeaderGap": { "type": "number" },
-            "alignRoundHeaders": { "type": "BracketRoundHeaderAlign", "values": ["start", "center"] },
+            "columnWidth": { "type": "number", "unset": true },
+            "matchHeight": { "type": "number", "unset": true },
+            "finalMatchHeight": { "type": "number", "unset": true },
+            "finalColumnWidth": { "type": "number", "unset": true },
+            "roundHeaderHeight": { "type": "number", "unset": true },
+            "roundHeaderGap": { "type": "number", "unset": true },
+            "columnGap": { "type": "number", "unset": true },
+            "rowGap": { "type": "number", "unset": true },
+            "rowRoundGap": { "type": "number", "unset": true },
+            "rowSpanRoundId": { "type": "string", "unset": true },
+            "thirdPlaceTopOffset": { "type": "number", "unset": true },
+            "finalRoundHeaderGap": { "type": "number", "unset": true },
+            "alignRoundHeaders": { "type": "BracketRoundHeaderAlign", "values": ["start", "center"], "unset": true },
             "focusRoundId": {
               "type": "string",
               "default": null,
@@ -303,55 +314,62 @@
             },
             "focusInset": {
               "type": "number",
+              "unset": true,
               "doc": "Room kept to the inline start of `focusRoundId`, in px - the gutter a one-round panel puts its navigation in, and that a card badge may straddle the card's edge into."
             },
-            "lineStartingCurveAmount": { "type": "number" },
-            "lineEndingCurveAmount": { "type": "number" },
-            "lineTurnOffset": { "type": "number" },
-            "lineWidth": { "type": "number" },
-            "lineDashArray": { "type": "number" },
-            "lineDashOffset": { "type": "number" },
-            "disableJourneyHighlight": { "type": "boolean" },
-            "swissGroupPadding": { "type": "number" },
-            "swissGroupBorderRadius": { "type": "number" },
-            "swissGroupBorderWidth": { "type": "number" },
-            "swissColors": { "type": "Partial<Record<BracketSwissGroupColorType, string>>" },
+            "lineStartingCurveAmount": { "type": "number", "unset": true },
+            "lineEndingCurveAmount": { "type": "number", "unset": true },
+            "lineTurnOffset": { "type": "number", "unset": true },
+            "lineWidth": { "type": "number", "unset": true },
+            "lineDashArray": { "type": "number", "unset": true },
+            "lineDashOffset": { "type": "number", "unset": true },
+            "disableJourneyHighlight": { "type": "boolean", "unset": true },
+            "swissGroupPadding": { "type": "number", "unset": true },
+            "swissGroupBorderRadius": { "type": "number", "unset": true },
+            "swissGroupBorderWidth": { "type": "number", "unset": true },
+            "swissColors": { "type": "Partial<Record<BracketSwissGroupColorType, string>>", "unset": true },
             "layouts": {
               "type": "readonly BracketLayout<TRoundData, TMatchData>[]",
+              "unset": true,
               "doc": "The layouts this instance may draw with, replacing the `provideBracketConfig` list entirely - see {@link BracketLayout}."
             },
             "density": {
               "type": "BracketDensity",
               "values": ["default", "compact"],
+              "unset": true,
               "doc": "The size everything is drawn at."
             },
-            "hideRoundHeaders": { "type": "boolean" },
+            "hideRoundHeaders": { "type": "boolean", "unset": true },
             "showSectionTitles": {
               "type": "boolean",
+              "unset": true,
               "doc": "Titles each part of the bracket - a double elimination's upper bracket, lower bracket and finals - and keeps the title at the inline start of the scroll container while the bracket scrolls sideways."
             },
-            "sectionTitleHeight": { "type": "number" },
+            "sectionTitleHeight": { "type": "number", "unset": true },
             "sectionTitleGap": {
               "type": "number",
+              "unset": true,
               "doc": "The space between each section title and the first row of its part, in px."
             },
             "finalAlignment": {
               "type": "BracketFinalAlignment",
               "values": ["center", "upper"],
+              "unset": true,
               "doc": "Where a left-to-right double elimination draws its final and bracket reset: `'upper'` (the default) level with the upper bracket final, or `'center'` between the upper and the lower bracket final."
             },
-            "showContinueElement": { "type": "boolean" },
-            "continueColumnWidth": { "type": "number" },
-            "continueElementHeight": { "type": "number" },
-            "continueLineDashArray": { "type": "number" },
-            "roundHeaderComponent": { "type": "BracketRoundHeaderComponent<TRoundData, TMatchData>" },
-            "matchComponent": { "type": "BracketMatchComponent<TRoundData, TMatchData>" },
-            "finalMatchComponent": { "type": "BracketMatchComponent<TRoundData, TMatchData>" },
-            "matchInputs": { "type": "BracketMatchInputs<TRoundData, TMatchData>" },
-            "continueComponent": { "type": "BracketContinueComponent<TRoundData, TMatchData>" },
-            "sectionTitleComponent": { "type": "BracketSectionTitleComponent<TRoundData, TMatchData>" },
+            "showContinueElement": { "type": "boolean", "unset": true },
+            "continueColumnWidth": { "type": "number", "unset": true },
+            "continueElementHeight": { "type": "number", "unset": true },
+            "continueLineDashArray": { "type": "number", "unset": true },
+            "roundHeaderComponent": { "type": "BracketRoundHeaderComponent<TRoundData, TMatchData>", "unset": true },
+            "matchComponent": { "type": "BracketMatchComponent<TRoundData, TMatchData>", "unset": true },
+            "finalMatchComponent": { "type": "BracketMatchComponent<TRoundData, TMatchData>", "unset": true },
+            "matchInputs": { "type": "BracketMatchInputs<TRoundData, TMatchData>", "unset": true },
+            "continueComponent": { "type": "BracketContinueComponent<TRoundData, TMatchData>", "unset": true },
+            "sectionTitleComponent": { "type": "BracketSectionTitleComponent<TRoundData, TMatchData>", "unset": true },
             "matchNormalizer": {
               "type": "BracketMatchNormalizer<TRoundData, TMatchData>",
+              "unset": true,
               "doc": "How to read your match data, for the **default** cards - see {@link BracketMatchNormalizer}."
             },
             "roundHeaderLevel": {
@@ -466,6 +484,7 @@
             "source": { "type": "BracketDataSource<TRoundData, TMatchData>", "required": true },
             "previousMatchIds": {
               "type": "(match: BracketMatchSource<TMatchData>) => string[]",
+              "unset": true,
               "doc": "The matches feeding each match, upper arm first - the same option `createBracket` takes."
             },
             "selectedRoundId": {
@@ -475,19 +494,22 @@
             },
             "layouts": {
               "type": "readonly BracketLayout<TRoundData, TMatchData>[]",
+              "unset": true,
               "doc": "The layouts this instance may draw with, replacing the `provideBracketConfig` list entirely - see {@link BracketLayout}."
             },
             "hideRoundHeaders": { "type": "boolean" },
-            "roundHeaderComponent": { "type": "BracketRoundHeaderComponent<TRoundData, TMatchData>" },
-            "matchComponent": { "type": "BracketMatchComponent<TRoundData, TMatchData>" },
-            "finalMatchComponent": { "type": "BracketMatchComponent<TRoundData, TMatchData>" },
-            "matchInputs": { "type": "BracketMatchInputs<TRoundData, TMatchData>" },
+            "roundHeaderComponent": { "type": "BracketRoundHeaderComponent<TRoundData, TMatchData>", "unset": true },
+            "matchComponent": { "type": "BracketMatchComponent<TRoundData, TMatchData>", "unset": true },
+            "finalMatchComponent": { "type": "BracketMatchComponent<TRoundData, TMatchData>", "unset": true },
+            "matchInputs": { "type": "BracketMatchInputs<TRoundData, TMatchData>", "unset": true },
             "continueComponent": {
               "type": "BracketContinueComponent<TRoundData, TMatchData>",
+              "unset": true,
               "doc": "Unused here - the list draws no continue element - and accepted so the two hosts take the same bindings."
             },
             "matchNormalizer": {
               "type": "BracketMatchNormalizer<TRoundData, TMatchData>",
+              "unset": true,
               "doc": "How to read your match data, for the **default** cards - see {@link BracketMatchNormalizer}."
             },
             "roundHeaderLevel": {
@@ -511,28 +533,28 @@
               "doc": "What a screen reader announces while loading."
             },
             "animated": { "type": "boolean", "default": true, "doc": "Run the shimmer." },
-            "layouts": { "type": "readonly BracketLayout[]" },
-            "density": { "type": "BracketDensity", "values": ["default", "compact"] },
-            "columnWidth": { "type": "number" },
-            "matchHeight": { "type": "number" },
-            "finalColumnWidth": { "type": "number" },
-            "finalMatchHeight": { "type": "number" },
-            "roundHeaderHeight": { "type": "number" },
-            "roundHeaderGap": { "type": "number" },
-            "finalRoundHeaderGap": { "type": "number" },
-            "columnGap": { "type": "number" },
-            "rowGap": { "type": "number" },
-            "rowRoundGap": { "type": "number" },
-            "swissGroupPadding": { "type": "number" },
-            "swissGroupBorderWidth": { "type": "number" },
-            "thirdPlaceTopOffset": { "type": "number" },
-            "hideRoundHeaders": { "type": "boolean" },
-            "showSectionTitles": { "type": "boolean" },
-            "sectionTitleHeight": { "type": "number" },
-            "sectionTitleGap": { "type": "number" },
-            "showContinueElement": { "type": "boolean" },
-            "continueColumnWidth": { "type": "number" },
-            "continueElementHeight": { "type": "number" }
+            "layouts": { "type": "readonly BracketLayout[]", "unset": true },
+            "density": { "type": "BracketDensity", "values": ["default", "compact"], "unset": true },
+            "columnWidth": { "type": "number", "unset": true },
+            "matchHeight": { "type": "number", "unset": true },
+            "finalColumnWidth": { "type": "number", "unset": true },
+            "finalMatchHeight": { "type": "number", "unset": true },
+            "roundHeaderHeight": { "type": "number", "unset": true },
+            "roundHeaderGap": { "type": "number", "unset": true },
+            "finalRoundHeaderGap": { "type": "number", "unset": true },
+            "columnGap": { "type": "number", "unset": true },
+            "rowGap": { "type": "number", "unset": true },
+            "rowRoundGap": { "type": "number", "unset": true },
+            "swissGroupPadding": { "type": "number", "unset": true },
+            "swissGroupBorderWidth": { "type": "number", "unset": true },
+            "thirdPlaceTopOffset": { "type": "number", "unset": true },
+            "hideRoundHeaders": { "type": "boolean", "unset": true },
+            "showSectionTitles": { "type": "boolean", "unset": true },
+            "sectionTitleHeight": { "type": "number", "unset": true },
+            "sectionTitleGap": { "type": "number", "unset": true },
+            "showContinueElement": { "type": "boolean", "unset": true },
+            "continueColumnWidth": { "type": "number", "unset": true },
+            "continueElementHeight": { "type": "number", "unset": true }
           }
         },
         "BracketSkeletonContinueComponent": {
@@ -769,9 +791,10 @@
           "selector": "[etButtonColor]",
           "doc": "Gives a button a theme `color` and a `pressedColor` for its pressed state.",
           "inputs": {
-            "color": { "type": "ButtonColor", "doc": "The color theme the button renders in." },
+            "color": { "type": "ButtonColor", "unset": true, "doc": "The color theme the button renders in." },
             "pressedColor": {
               "type": "ButtonColor",
+              "unset": true,
               "doc": "The color theme to swap to while the button is `pressed` - `inherit` for a toggle that stays neutral until it is active and then picks up the surrounding theme."
             }
           }
@@ -795,6 +818,7 @@
             "pressedVariant": {
               "type": "ButtonVariant",
               "values": ["filled", "tonal", "outline", "transparent"],
+              "unset": true,
               "doc": "The variant the button shows while `pressed`."
             },
             "disabled": { "type": "boolean", "default": false },
@@ -807,12 +831,14 @@
             "type": { "type": "ButtonType", "values": ["button", "submit", "reset"], "default": "button" },
             "pressed": {
               "type": "boolean",
+              "unset": true,
               "doc": "Makes the button a toggle: any bound boolean announces `aria-pressed`, including `false` for the off state."
             },
             "emitAriaPressed": { "type": "boolean", "default": true },
-            "color": { "type": "ButtonColor", "doc": "The color theme the button renders in." },
+            "color": { "type": "ButtonColor", "unset": true, "doc": "The color theme the button renders in." },
             "pressedColor": {
               "type": "ButtonColor",
+              "unset": true,
               "doc": "The color theme to swap to while the button is `pressed` - `inherit` for a toggle that stays neutral until it is active and then picks up the surrounding theme."
             }
           }
@@ -826,6 +852,7 @@
             "type": { "type": "ButtonType", "values": ["button", "submit", "reset"], "default": "button" },
             "pressed": {
               "type": "boolean",
+              "unset": true,
               "doc": "Makes the button a toggle: any bound boolean announces `aria-pressed`, including `false` for the off state."
             },
             "emitAriaPressed": { "type": "boolean", "default": true },
@@ -861,7 +888,7 @@
               "doc": "How far along the work behind `loading` is, as a percentage (`0`-`100`)."
             },
             "type": { "type": "ButtonType", "values": ["button", "submit", "reset"], "default": "button" },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "IconButtonComponent": {
@@ -877,6 +904,7 @@
             "pressedVariant": {
               "type": "ButtonVariant",
               "values": ["filled", "tonal", "outline", "transparent"],
+              "unset": true,
               "doc": "The variant the button shows while `pressed`."
             },
             "disabled": { "type": "boolean", "default": false },
@@ -889,12 +917,14 @@
             "type": { "type": "ButtonType", "values": ["button", "submit", "reset"], "default": "button" },
             "pressed": {
               "type": "boolean",
+              "unset": true,
               "doc": "Makes the button a toggle: any bound boolean announces `aria-pressed`, including `false` for the off state."
             },
             "emitAriaPressed": { "type": "boolean", "default": true },
-            "color": { "type": "ButtonColor", "doc": "The color theme the button renders in." },
+            "color": { "type": "ButtonColor", "unset": true, "doc": "The color theme the button renders in." },
             "pressedColor": {
               "type": "ButtonColor",
+              "unset": true,
               "doc": "The color theme to swap to while the button is `pressed` - `inherit` for a toggle that stays neutral until it is active and then picks up the surrounding theme."
             }
           }
@@ -945,7 +975,7 @@
               "doc": "How far along the work behind `loading` is, as a percentage (`0`-`100`)."
             },
             "type": { "type": "ButtonType", "values": ["button", "submit", "reset"], "default": "button" },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "WindowControlButtonComponent": {
@@ -970,10 +1000,11 @@
             "type": { "type": "ButtonType", "values": ["button", "submit", "reset"], "default": "button" },
             "pressed": {
               "type": "boolean",
+              "unset": true,
               "doc": "Makes the button a toggle: any bound boolean announces `aria-pressed`, including `false` for the off state."
             },
             "emitAriaPressed": { "type": "boolean", "default": true },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         }
       },
@@ -1090,7 +1121,7 @@
               "doc": "A second range to band behind the selection: the period the current one is being compared against (\"vs."
             },
             "comparisonEnd": { "type": "Date", "default": null },
-            "firstDayOfWeek": { "type": "CalendarWeekStartsOn", "doc": "0 = Sunday … 6 = Saturday." },
+            "firstDayOfWeek": { "type": "CalendarWeekStartsOn", "unset": true, "doc": "0 = Sunday … 6 = Saturday." },
             "locale": { "type": "Locale", "default": null },
             "value": { "type": "Date", "default": null, "doc": "Selected date in `single` mode." },
             "rangeValue": { "type": "CalendarRange", "doc": "Selected range in `range` mode." },
@@ -1114,7 +1145,7 @@
               "default": null,
               "doc": "Return `false` to make a date unselectable."
             },
-            "firstDayOfWeek": { "type": "CalendarWeekStartsOn", "doc": "0 = Sunday … 6 = Saturday." },
+            "firstDayOfWeek": { "type": "CalendarWeekStartsOn", "unset": true, "doc": "0 = Sunday … 6 = Saturday." },
             "locale": { "type": "Locale", "default": null },
             "startAt": {
               "type": "Date",
@@ -1184,7 +1215,7 @@
           "doc": "A generic content container - the padded, bordered or shadowed box every dashboard reaches for.",
           "inputs": {
             "variant": { "type": "CardVariant", "values": ["filled", "elevated", "outlined"], "default": "outlined" },
-            "surface": { "type": "string" }
+            "surface": { "type": "string", "unset": true }
           }
         }
       },
@@ -1480,8 +1511,12 @@
               "default": null,
               "doc": "Formats values for the axis, the tooltip and the table."
             },
-            "categoryHeader": { "type": "string", "doc": "The table view's category column header." },
-            "valueHeader": { "type": "string", "doc": "The table view's value column header in a single-series chart." }
+            "categoryHeader": { "type": "string", "unset": true, "doc": "The table view's category column header." },
+            "valueHeader": {
+              "type": "string",
+              "unset": true,
+              "doc": "The table view's value column header in a single-series chart."
+            }
           }
         },
         "BarChartDirective": {
@@ -1538,8 +1573,12 @@
               "default": null,
               "doc": "Formats values for the axis, the tooltip and the table."
             },
-            "categoryHeader": { "type": "string", "doc": "The table view's category column header." },
-            "valueHeader": { "type": "string", "doc": "The table view's value column header in a single-series chart." }
+            "categoryHeader": { "type": "string", "unset": true, "doc": "The table view's category column header." },
+            "valueHeader": {
+              "type": "string",
+              "unset": true,
+              "doc": "The table view's value column header in a single-series chart."
+            }
           }
         },
         "BarChartPlotDirective": {
@@ -1616,13 +1655,19 @@
             "xHeader": { "type": "string", "default": null, "doc": "The table view's x column header." },
             "categoryHeader": {
               "type": "string",
+              "unset": true,
               "doc": "The table view's x column header on a category axis, while `xHeader` is `null`."
             },
             "dateHeader": {
               "type": "string",
+              "unset": true,
               "doc": "The table view's x column header on a time axis, while `xHeader` is `null`."
             },
-            "valueHeader": { "type": "string", "doc": "The table view's value column header in a single-series chart." }
+            "valueHeader": {
+              "type": "string",
+              "unset": true,
+              "doc": "The table view's value column header in a single-series chart."
+            }
           }
         },
         "LineChartDirective": {
@@ -1684,13 +1729,19 @@
             "xHeader": { "type": "string", "default": null, "doc": "The table view's x column header." },
             "categoryHeader": {
               "type": "string",
+              "unset": true,
               "doc": "The table view's x column header on a category axis, while `xHeader` is `null`."
             },
             "dateHeader": {
               "type": "string",
+              "unset": true,
               "doc": "The table view's x column header on a time axis, while `xHeader` is `null`."
             },
-            "valueHeader": { "type": "string", "doc": "The table view's value column header in a single-series chart." }
+            "valueHeader": {
+              "type": "string",
+              "unset": true,
+              "doc": "The table view's value column header in a single-series chart."
+            }
           }
         },
         "LineChartSliceDirective": {
@@ -1744,7 +1795,7 @@
               "default": false,
               "doc": "Shows the formatted total in the donut hole, above `totalLabel`."
             },
-            "totalLabel": { "type": "string", "doc": "The caption under the total in the donut hole." },
+            "totalLabel": { "type": "string", "unset": true, "doc": "The caption under the total in the donut hole." },
             "data": { "type": "readonly PieChartDatum[]", "required": true, "doc": "The slices, in drawing order." },
             "label": {
               "type": "string",
@@ -1762,9 +1813,9 @@
               "default": null,
               "doc": "Formats values for the legend, the tooltip, the centre total and the table."
             },
-            "categoryHeader": { "type": "string", "doc": "The table view's category column header." },
-            "valueHeader": { "type": "string", "doc": "The table view's value column header." },
-            "shareHeader": { "type": "string", "doc": "The table view's share column header." }
+            "categoryHeader": { "type": "string", "unset": true, "doc": "The table view's category column header." },
+            "valueHeader": { "type": "string", "unset": true, "doc": "The table view's value column header." },
+            "shareHeader": { "type": "string", "unset": true, "doc": "The table view's share column header." }
           }
         },
         "PieChartDirective": {
@@ -1788,9 +1839,9 @@
               "default": null,
               "doc": "Formats values for the legend, the tooltip, the centre total and the table."
             },
-            "categoryHeader": { "type": "string", "doc": "The table view's category column header." },
-            "valueHeader": { "type": "string", "doc": "The table view's value column header." },
-            "shareHeader": { "type": "string", "doc": "The table view's share column header." }
+            "categoryHeader": { "type": "string", "unset": true, "doc": "The table view's category column header." },
+            "valueHeader": { "type": "string", "unset": true, "doc": "The table view's value column header." },
+            "shareHeader": { "type": "string", "unset": true, "doc": "The table view's share column header." }
           }
         },
         "SankeyChartComponent": {
@@ -1824,18 +1875,25 @@
             },
             "incomingLabel": {
               "type": "string",
+              "unset": true,
               "doc": "Names what flows into a node, in its tooltip and description."
             },
             "outgoingLabel": {
               "type": "string",
+              "unset": true,
               "doc": "Names what flows out of a node, in its tooltip and description."
             },
-            "sourceHeader": { "type": "string", "doc": "The table view's source column header." },
-            "targetHeader": { "type": "string", "doc": "The table view's target column header." },
-            "valueHeader": { "type": "string", "doc": "The table view's value column header." },
-            "linkSeparator": { "type": "string", "doc": "The word between source and target in a link's name." },
+            "sourceHeader": { "type": "string", "unset": true, "doc": "The table view's source column header." },
+            "targetHeader": { "type": "string", "unset": true, "doc": "The table view's target column header." },
+            "valueHeader": { "type": "string", "unset": true, "doc": "The table view's value column header." },
+            "linkSeparator": {
+              "type": "string",
+              "unset": true,
+              "doc": "The word between source and target in a link's name."
+            },
             "linkKeyHint": {
               "type": "SankeyChartLinkKeyHint",
+              "unset": true,
               "doc": "Writes the key hint under a keyboard-focused link's tooltip; `null` shows none."
             },
             "direction": {
@@ -1888,18 +1946,25 @@
             },
             "incomingLabel": {
               "type": "string",
+              "unset": true,
               "doc": "Names what flows into a node, in its tooltip and description."
             },
             "outgoingLabel": {
               "type": "string",
+              "unset": true,
               "doc": "Names what flows out of a node, in its tooltip and description."
             },
-            "linkSeparator": { "type": "string", "doc": "The word between source and target in a link's name." },
-            "sourceHeader": { "type": "string", "doc": "The table view's source column header." },
-            "targetHeader": { "type": "string", "doc": "The table view's target column header." },
-            "valueHeader": { "type": "string", "doc": "The table view's value column header." },
+            "linkSeparator": {
+              "type": "string",
+              "unset": true,
+              "doc": "The word between source and target in a link's name."
+            },
+            "sourceHeader": { "type": "string", "unset": true, "doc": "The table view's source column header." },
+            "targetHeader": { "type": "string", "unset": true, "doc": "The table view's target column header." },
+            "valueHeader": { "type": "string", "unset": true, "doc": "The table view's value column header." },
             "linkKeyHint": {
               "type": "SankeyChartLinkKeyHint",
+              "unset": true,
               "doc": "Writes the key hint under a keyboard-focused link's tooltip; `null` shows none."
             }
           }
@@ -2164,12 +2229,12 @@
         "ProvideColorDirective": {
           "from": "@ethlete/core",
           "selector": "[etProvideColor]",
-          "inputs": { "etProvideColor": { "type": "ColorThemeInput" } }
+          "inputs": { "etProvideColor": { "type": "ColorThemeInput", "unset": true } }
         },
         "ProvideSurfaceDirective": {
           "from": "@ethlete/core",
           "selector": "[etProvideSurface]",
-          "inputs": { "etProvideSurface": { "type": "string" } }
+          "inputs": { "etProvideSurface": { "type": "string", "unset": true } }
         }
       },
       "variables": []
@@ -2215,7 +2280,10 @@
         "EmptyStateComponent": {
           "selector": "et-empty-state",
           "doc": "A placeholder for a section or page that currently has nothing to show - no results, an empty list, a not-yet-configured feature.",
-          "inputs": { "heading": { "type": "string" }, "description": { "type": "string" } }
+          "inputs": {
+            "heading": { "type": "string", "unset": true },
+            "description": { "type": "string", "unset": true }
+          }
         }
       },
       "variables": [
@@ -2261,6 +2329,7 @@
             },
             "scrollToTopOnlyUp": {
               "type": "boolean",
+              "unset": true,
               "doc": "Make `scrollToTop()` scroll only up: it does nothing while the target is already at or below the top edge of the scroll container, and otherwise stops at the target's `scroll-margin-top`."
             }
           }
@@ -2401,10 +2470,12 @@
             "name": { "type": "string", "default": "" },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The maximum number of values of a multi cascader, bound by signal forms from the schema's `maxLength()` and shown by `<et-counter />`."
             },
             "maxSelection": {
               "type": "number",
+              "unset": true,
               "doc": "Maximum number of selected values (multi cascader) - further adds are ignored."
             },
             "pending": {
@@ -2444,10 +2515,12 @@
             "mixedLabel": { "type": "string", "default": null, "doc": "Trigger text shown while `mixed` is set." },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The maximum number of values of a multi cascader, bound by signal forms from the schema's `maxLength()` and shown by `<et-counter />`."
             },
             "maxSelection": {
               "type": "number",
+              "unset": true,
               "doc": "Maximum number of selected values (multi cascader) - further adds are ignored."
             },
             "pending": {
@@ -2656,7 +2729,7 @@
               "default": "inline",
               "doc": "`'subgrid'` makes the field span two columns of the parent grid and places the control and the label in those columns, so rows of fields line up."
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         }
       },
@@ -2735,6 +2808,7 @@
             "pickerOpen": { "type": "boolean", "default": false, "doc": "Whether the picker overlay is open." },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
             "pending": {
@@ -2880,7 +2954,7 @@
               "default": null,
               "doc": "Message the form field shows when typed text can't be parsed as a date."
             },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "displayFormat": {
               "type": "string",
               "default": null,
@@ -2906,7 +2980,11 @@
               "default": "day",
               "doc": "How precise a date this field takes - `'month'` makes it a month picker, `'year'` a year picker."
             },
-            "timeZone": { "type": "string", "doc": "IANA name of the zone whose calendar the field reads and writes." },
+            "timeZone": {
+              "type": "string",
+              "unset": true,
+              "doc": "IANA name of the zone whose calendar the field reads and writes."
+            },
             "startView": {
               "type": "CalendarView",
               "values": ["month", "year", "multiYear"],
@@ -2925,6 +3003,7 @@
             },
             "firstDayOfWeek": {
               "type": "CalendarWeekStartsOn",
+              "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
             "pickerOpen": { "type": "boolean", "default": false }
@@ -2950,7 +3029,11 @@
               "default": "day",
               "doc": "How precise a date this field takes - `'month'` makes it a month picker, `'year'` a year picker."
             },
-            "timeZone": { "type": "string", "doc": "IANA name of the zone whose calendar the field reads and writes." },
+            "timeZone": {
+              "type": "string",
+              "unset": true,
+              "doc": "IANA name of the zone whose calendar the field reads and writes."
+            },
             "minDate": { "type": "Date", "default": null, "doc": "Forwarded to the picker calendar." },
             "maxDate": { "type": "Date", "default": null },
             "dateFilter": { "type": "(date: Date) => boolean", "default": null },
@@ -2977,6 +3060,7 @@
             },
             "firstDayOfWeek": {
               "type": "CalendarWeekStartsOn",
+              "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
             "value": {
@@ -2999,7 +3083,7 @@
             "required": { "type": "boolean", "default": false },
             "name": { "type": "string", "default": "" },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "locale": { "type": "Locale", "default": null },
             "mask": {
               "type": "boolean",
@@ -3072,7 +3156,7 @@
               "default": null,
               "doc": "Message the form field shows when either side's typed text can't be parsed as a date."
             },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "displayFormat": {
               "type": "string",
               "default": null,
@@ -3098,7 +3182,11 @@
               "default": "day",
               "doc": "How precise the two dates are - `'month'` makes this a month range (`07/2025 – 03/2026`)."
             },
-            "timeZone": { "type": "string", "doc": "IANA name of the zone whose calendar both fields read and write." },
+            "timeZone": {
+              "type": "string",
+              "unset": true,
+              "doc": "IANA name of the zone whose calendar both fields read and write."
+            },
             "startView": {
               "type": "CalendarView",
               "values": ["month", "year", "multiYear"],
@@ -3117,6 +3205,7 @@
             },
             "firstDayOfWeek": {
               "type": "CalendarWeekStartsOn",
+              "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
             "rangeSelectionStrategy": {
@@ -3164,7 +3253,11 @@
               "default": "day",
               "doc": "How precise the two dates are - `'month'` makes this a month range (`07/2025 – 03/2026`)."
             },
-            "timeZone": { "type": "string", "doc": "IANA name of the zone whose calendar both fields read and write." },
+            "timeZone": {
+              "type": "string",
+              "unset": true,
+              "doc": "IANA name of the zone whose calendar both fields read and write."
+            },
             "rangeSelectionStrategy": {
               "type": "CalendarRangeSelectionStrategy",
               "default": null,
@@ -3202,6 +3295,7 @@
             },
             "firstDayOfWeek": {
               "type": "CalendarWeekStartsOn",
+              "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
             "presets": {
@@ -3235,7 +3329,7 @@
             "required": { "type": "boolean", "default": false },
             "name": { "type": "string", "default": "" },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "locale": { "type": "Locale", "default": null },
             "mask": {
               "type": "boolean",
@@ -3322,7 +3416,7 @@
               "default": null,
               "doc": "Message the form field shows when typed text can't be parsed as a date & time."
             },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "displayFormat": {
               "type": "string",
               "default": null,
@@ -3330,6 +3424,7 @@
             },
             "timeZone": {
               "type": "string",
+              "unset": true,
               "doc": "IANA name of the zone the field's wall clock stands for - `'Asia/Tokyo'` makes the field, the calendar and the time picker all read in Tokyo, and writes the value with Tokyo's offset."
             },
             "timeZoneLabel": {
@@ -3369,6 +3464,7 @@
             },
             "firstDayOfWeek": {
               "type": "CalendarWeekStartsOn",
+              "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to the picker's time picker." },
@@ -3393,6 +3489,7 @@
             },
             "timeZone": {
               "type": "string",
+              "unset": true,
               "doc": "IANA name of the zone the field's wall clock stands for - `'Asia/Tokyo'` makes the field, the calendar and the time picker all read in Tokyo, and writes the value with Tokyo's offset."
             },
             "timeZoneLabel": {
@@ -3426,6 +3523,7 @@
             },
             "firstDayOfWeek": {
               "type": "CalendarWeekStartsOn",
+              "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to the picker's time picker." },
@@ -3451,7 +3549,7 @@
             "required": { "type": "boolean", "default": false },
             "name": { "type": "string", "default": "" },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "locale": { "type": "Locale", "default": null },
             "mask": {
               "type": "boolean",
@@ -3533,7 +3631,7 @@
               "default": null,
               "doc": "Message the form field shows when either side's typed text can't be parsed as a date & time."
             },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "displayFormat": {
               "type": "string",
               "default": null,
@@ -3541,6 +3639,7 @@
             },
             "timeZone": {
               "type": "string",
+              "unset": true,
               "doc": "IANA name of the zone both fields' wall clock stands for - `'Asia/Tokyo'` makes the fields, the calendar and the time pickers all read in Tokyo, and writes both ends with Tokyo's offset."
             },
             "timeZoneLabel": {
@@ -3580,6 +3679,7 @@
             },
             "firstDayOfWeek": {
               "type": "CalendarWeekStartsOn",
+              "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
             "presets": {
@@ -3615,6 +3715,7 @@
             },
             "timeZone": {
               "type": "string",
+              "unset": true,
               "doc": "IANA name of the zone both fields' wall clock stands for - `'Asia/Tokyo'` makes the fields, the calendar and the time pickers all read in Tokyo, and writes both ends with Tokyo's offset."
             },
             "timeZoneLabel": {
@@ -3648,6 +3749,7 @@
             },
             "firstDayOfWeek": {
               "type": "CalendarWeekStartsOn",
+              "unset": true,
               "doc": "The first day of the picker calendar's rows, `0` for Sunday."
             },
             "minTime": { "type": "Date", "default": null, "doc": "Forwarded to both of the picker's time pickers." },
@@ -3684,7 +3786,7 @@
             "required": { "type": "boolean", "default": false },
             "name": { "type": "string", "default": "" },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "locale": { "type": "Locale", "default": null },
             "mask": {
               "type": "boolean",
@@ -3884,7 +3986,7 @@
               "default": null,
               "doc": "Message the form field shows when typed text can't be parsed as a time."
             },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "displayFormat": {
               "type": "string",
               "default": null,
@@ -3939,7 +4041,7 @@
             "required": { "type": "boolean", "default": false },
             "name": { "type": "string", "default": "" },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "locale": { "type": "Locale", "default": null },
             "mask": {
               "type": "boolean",
@@ -4019,7 +4121,7 @@
               "default": null,
               "doc": "Message the form field shows when either side's typed text can't be parsed as a time."
             },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "displayFormat": {
               "type": "string",
               "default": null,
@@ -4086,7 +4188,7 @@
             "required": { "type": "boolean", "default": false },
             "name": { "type": "string", "default": "" },
             "mixedLabel": { "type": "string", "default": null, "doc": "Field placeholder shown while `mixed` is set." },
-            "valueFormat": { "type": "string", "doc": "date-fns format of the string value." },
+            "valueFormat": { "type": "string", "unset": true, "doc": "date-fns format of the string value." },
             "locale": { "type": "Locale", "default": null },
             "mask": {
               "type": "boolean",
@@ -4243,7 +4345,7 @@
                 }
               }
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "DropzoneCropComponent": {
@@ -4363,6 +4465,7 @@
             "name": { "type": "string", "default": "" },
             "upload": {
               "type": "AnyDropzoneUploadConfig<TValue>",
+              "unset": true,
               "doc": "The upload workflow configuration.",
               "fields": {
                 "selectValue": {
@@ -4541,8 +4644,8 @@
               "default": false,
               "doc": "Shows the busy spinner for work the form doesn't know about (saving, a lookup of your own)."
             },
-            "color": { "type": "ColorThemeInput" },
-            "surface": { "type": "string" }
+            "color": { "type": "ColorThemeInput", "unset": true },
+            "surface": { "type": "string", "unset": true }
           }
         },
         "FormFieldDirective": {
@@ -4570,6 +4673,7 @@
           "inputs": {
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
             "pending": {
@@ -4722,6 +4826,7 @@
             "textAlign": { "type": "InputTextAlignment", "values": ["start", "end", "center"], "default": "start" },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
             "pending": {
@@ -4825,6 +4930,7 @@
             "textAlign": { "type": "InputTextAlignment", "values": ["start", "end", "center"], "default": "start" },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
             "pending": {
@@ -4920,6 +5026,7 @@
             },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
             "pending": {
@@ -5118,7 +5225,7 @@
               "default": false,
               "doc": "Renders dots instead of the typed characters (PIN entry)."
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "OtpInputDirective": {
@@ -5234,6 +5341,7 @@
             },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
             "pending": {
@@ -5319,7 +5427,7 @@
               "doc": "Typed `number | undefined` because signal forms reserves `max` on value controls - a schema `max(...)` validator binds straight into this input."
             },
             "allowHalf": { "type": "boolean", "default": false },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "RatingDirective": {
@@ -5687,6 +5795,7 @@
             "name": { "type": "string", "default": "" },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The maximum number of values of a multi select, bound by signal forms from the schema's `maxLength()` and shown by `<et-counter />`."
             },
             "pending": {
@@ -5739,6 +5848,7 @@
             },
             "maxSelection": {
               "type": "number",
+              "unset": true,
               "doc": "Maximum number of selected values (multi select) - further adds are ignored."
             },
             "allowAddNew": {
@@ -5804,6 +5914,7 @@
             "mixedLabel": { "type": "string", "default": null, "doc": "Trigger text shown while `mixed` is set." },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The maximum number of values of a multi select, bound by signal forms from the schema's `maxLength()` and shown by `<et-counter />`."
             },
             "pending": {
@@ -5856,6 +5967,7 @@
             },
             "maxSelection": {
               "type": "number",
+              "unset": true,
               "doc": "Maximum number of selected values (multi select) - further adds are ignored."
             },
             "allowAddNew": {
@@ -5998,6 +6110,7 @@
           "inputs": {
             "options": {
               "type": "readonly TOption[]",
+              "unset": true,
               "doc": "Type witness only, to type `let-option` - bind the same array passed to the select's `[options]`."
             }
           }
@@ -6186,7 +6299,7 @@
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "CheckboxGroupSelectAllComponent": {
@@ -6293,7 +6406,7 @@
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         }
       },
@@ -6372,7 +6485,7 @@
               "type": "SelectionListCompareWith<never>",
               "doc": "Decides whether an option's value and a value in the model are the same choice - set it when values are objects that are not the same instance (e.g. `(a, b) => a.id === b.id`)."
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         }
       },
@@ -6465,7 +6578,7 @@
               "default": false,
               "doc": "Snaps commits onto the marks instead of the `step` grid."
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "RangeSliderDirective": {
@@ -6573,7 +6686,7 @@
               "default": false,
               "doc": "Snaps commits onto the marks instead of the `step` grid."
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "SliderDirective": {
@@ -6767,6 +6880,7 @@
             "name": { "type": "string", "default": "" },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit - for an array value that is the maximum number of tags."
             },
             "pending": {
@@ -6790,7 +6904,11 @@
               "type": "(raw: string) => string",
               "doc": "Maps raw text to the stored tag - return `null` to reject."
             },
-            "maxSelection": { "type": "number", "doc": "Maximum number of tags - further adds are ignored." }
+            "maxSelection": {
+              "type": "number",
+              "unset": true,
+              "doc": "Maximum number of tags - further adds are ignored."
+            }
           }
         },
         "TagInputDirective": {
@@ -6800,6 +6918,7 @@
             "value": { "type": "string[]", "default": "[]" },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit - for an array value that is the maximum number of tags."
             },
             "pending": {
@@ -6818,7 +6937,11 @@
               "type": "(raw: string) => string",
               "doc": "Maps raw text to the stored tag - return `null` to reject."
             },
-            "maxSelection": { "type": "number", "doc": "Maximum number of tags - further adds are ignored." },
+            "maxSelection": {
+              "type": "number",
+              "unset": true,
+              "doc": "Maximum number of tags - further adds are ignored."
+            },
             "touched": { "type": "boolean", "default": false },
             "mixed": {
               "type": "boolean",
@@ -6902,6 +7025,7 @@
             },
             "maxLength": {
               "type": "number",
+              "unset": true,
               "doc": "The bound field's `maxLength()` limit, bound automatically by signal forms because this input exists - so `<et-counter />` needs no `[max]` for a schema-validated field."
             },
             "pending": {
@@ -6992,7 +7116,7 @@
           "selector": "et-grid-item, [et-grid-item]",
           "doc": "One tile of an `et-grid`: placed by the grid layout, draggable and resizable, with a toolbar and a `remove` output.",
           "inputs": {
-            "ariaLabel": { "type": "string" },
+            "ariaLabel": { "type": "string", "unset": true },
             "itemId": { "type": "string", "required": true },
             "minColSpan": { "type": "number" },
             "maxColSpan": { "type": "number" },
@@ -7000,6 +7124,7 @@
             "maxRowSpan": { "type": "number" },
             "perBreakpointConstraints": {
               "type": "Partial<Record<string, Partial<GridItemConstraints>>>",
+              "unset": true,
               "doc": "Span bounds that replace the four inputs above at one breakpoint: `[perBreakpointConstraints]=\"{ sm: { maxColSpan: 1 } }\"`."
             }
           }
@@ -7007,7 +7132,7 @@
         "GridItemDefaultActionsComponent": {
           "selector": "et-grid-item-default-actions",
           "doc": "Renders the default remove action in a grid item toolbar.",
-          "inputs": { "itemId": { "type": "string", "required": true }, "data": { "type": "unknown" } }
+          "inputs": { "itemId": { "type": "string", "required": true }, "data": { "type": "unknown", "unset": true } }
         },
         "GridItemDirective": {
           "selector": "[etGridItem]",
@@ -7020,6 +7145,7 @@
             "maxRowSpan": { "type": "number" },
             "perBreakpointConstraints": {
               "type": "Partial<Record<string, Partial<GridItemConstraints>>>",
+              "unset": true,
               "doc": "Span bounds that replace the four inputs above at one breakpoint: `[perBreakpointConstraints]=\"{ sm: { maxColSpan: 1 } }\"`."
             }
           }
@@ -7062,7 +7188,7 @@
           "doc": "Renders a registered icon in the host by name, as `etIcon=\"et-name\"`.",
           "inputs": {
             "etIcon": { "type": "string", "required": true },
-            "variant": { "type": "string" },
+            "variant": { "type": "string", "unset": true },
             "allowHardcodedColor": { "type": "boolean", "default": false },
             "label": {
               "type": "string",
@@ -7088,6 +7214,7 @@
             "platform": {
               "type": "KbdPlatform",
               "values": ["apple", "other"],
+              "unset": true,
               "doc": "Renders the glyphs of this platform instead of the detected one."
             }
           }
@@ -7131,7 +7258,7 @@
               "default": false,
               "doc": "Round the end of the determinate fill with `--et-progress-bar-border-radius`."
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         }
       },
@@ -7149,11 +7276,11 @@
           "selector": "et-spinner",
           "doc": "A circular loading indicator: determinate while `value` is bound, else indeterminate.",
           "inputs": {
-            "diameter": { "type": "number", "doc": "The size in px." },
+            "diameter": { "type": "number", "unset": true, "doc": "The size in px." },
             "strokeWidth": { "type": "number", "default": 2.25, "doc": "The stroke width in px." },
             "track": { "type": "boolean", "default": false, "doc": "Render a background ring behind the stroke." },
             "value": { "type": "number", "default": null, "doc": "The progress, 0-100 and clamped." },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         }
       },
@@ -7464,8 +7591,8 @@
               "default": false,
               "doc": "Shows a spinner and blocks activation while async work started by this item runs."
             },
-            "closeOnActivate": { "type": "boolean" },
-            "value": { "type": "unknown" },
+            "closeOnActivate": { "type": "boolean", "unset": true },
+            "value": { "type": "unknown", "unset": true },
             "checked": { "type": "boolean", "default": false },
             "indeterminate": { "type": "boolean", "default": false },
             "touched": { "type": "boolean", "default": false },
@@ -7509,7 +7636,7 @@
               ],
               "default": "auto"
             },
-            "fallbackPlacements": { "type": "Placement[]" },
+            "fallbackPlacements": { "type": "Placement[]", "unset": true },
             "offset": { "type": "\"auto\" | OffsetOptions", "values": ["auto"], "open": true, "default": "auto" },
             "viewportPadding": { "type": "Padding", "default": 8 },
             "arrow": { "type": "boolean", "default": true, "doc": "Render an arrow pointing at the trigger." },
@@ -7526,6 +7653,7 @@
             "disabled": { "type": "boolean", "default": false },
             "container": {
               "type": "HTMLElement",
+              "unset": true,
               "doc": "The element the menu mounts into instead of the document body, e.g. a scaled preview frame."
             },
             "open": { "type": "boolean", "default": false }
@@ -7547,7 +7675,7 @@
               "default": false,
               "doc": "Shows a spinner and blocks activation while async work started by this item runs."
             },
-            "closeOnActivate": { "type": "boolean" }
+            "closeOnActivate": { "type": "boolean", "unset": true }
           }
         },
         "MenuItemDirective": {
@@ -7560,7 +7688,7 @@
               "default": false,
               "doc": "Shows a spinner and blocks activation while async work started by this item runs."
             },
-            "closeOnActivate": { "type": "boolean" }
+            "closeOnActivate": { "type": "boolean", "unset": true }
           }
         },
         "MenuItemShortcutComponent": {
@@ -7596,8 +7724,8 @@
               "default": false,
               "doc": "Shows a spinner and blocks activation while async work started by this item runs."
             },
-            "closeOnActivate": { "type": "boolean" },
-            "value": { "type": "unknown" },
+            "closeOnActivate": { "type": "boolean", "unset": true },
+            "value": { "type": "unknown", "unset": true },
             "checked": { "type": "boolean", "default": false },
             "touched": { "type": "boolean", "default": false },
             "disabled": { "type": "boolean", "default": false },
@@ -7634,7 +7762,7 @@
           "selector": "[etMenuSelectionItem]",
           "doc": "Headless selectable item of an `[etMenuSelectionGroup]`: a `value` that can be checked, with an indeterminate state.",
           "inputs": {
-            "value": { "type": "unknown" },
+            "value": { "type": "unknown", "unset": true },
             "checked": { "type": "boolean", "default": false },
             "indeterminate": { "type": "boolean", "default": false },
             "touched": { "type": "boolean", "default": false },
@@ -7704,8 +7832,8 @@
               "type": "{ id: string; entry: Signal<NotificationEntry>; update: (partial: Partial<NotificationConfig>) => void; replaceConfig: (next: NotificationConfig) => void; replacementCount: () => number; dismiss: () => void; pauseTimer: (reason?: NotificationPauseReason) => void; resumeTimer: (reason?: NotificationPauseReason) => void; afterDismissed: () => Observable<void>; markDismissed: () => void; }",
               "required": true
             },
-            "color": { "type": "ColorThemeInput" },
-            "surface": { "type": "string" }
+            "color": { "type": "ColorThemeInput", "unset": true },
+            "surface": { "type": "string", "unset": true }
           }
         },
         "NotificationDirective": {
@@ -7792,14 +7920,14 @@
           "selector": "[et-overlay-close], [etOverlayClose]",
           "doc": "Apply `[etOverlayClose]` or `[et-overlay-close]` to a button to close the overlay with an optional result.",
           "inputs": {
-            "aria-label": { "type": "string" },
+            "aria-label": { "type": "string", "unset": true },
             "type": {
               "type": "\"button\" | \"submit\" | \"reset\"",
               "values": ["button", "submit", "reset"],
               "default": "button"
             },
-            "etOverlayClose": { "type": "unknown" },
-            "et-overlay-close": { "type": "unknown" }
+            "etOverlayClose": { "type": "unknown", "unset": true },
+            "et-overlay-close": { "type": "unknown", "unset": true }
           }
         },
         "OverlayContainerComponent": {
@@ -7807,8 +7935,8 @@
           "doc": "The container the overlay system renders an overlay component into, with its arrow and drag handle.",
           "inputs": {
             "component": { "type": "Type<object>", "required": true },
-            "componentBindings": { "type": "Binding[]" },
-            "componentDirectives": { "type": "(Type<unknown> | DirectiveWithBindings<unknown>)[]" },
+            "componentBindings": { "type": "Binding[]", "unset": true },
+            "componentDirectives": { "type": "(Type<unknown> | DirectiveWithBindings<unknown>)[]", "unset": true },
             "renderArrow": { "type": "boolean", "default": false },
             "renderDragHandle": { "type": "boolean", "default": false }
           }
@@ -7818,21 +7946,22 @@
           "doc": "Opens a centered modal or non-modal overlay, or anchors a non-modal overlay when an origin is available.",
           "inputs": {
             "mode": { "type": "OverlayMode", "values": ["modal", "non-modal"], "default": "non-modal" },
-            "role": { "type": "OverlayRole", "values": ["dialog", "alertdialog"] },
+            "role": { "type": "OverlayRole", "values": ["dialog", "alertdialog"], "unset": true },
             "open": { "type": "boolean", "default": false },
             "disabled": { "type": "boolean", "default": false },
             "disableClose": { "type": "boolean", "default": false },
-            "autoFocus": { "type": "string | false" },
+            "autoFocus": { "type": "string | false", "unset": true },
             "restoreFocus": { "type": "boolean", "default": true },
-            "hasBackdrop": { "type": "boolean" },
+            "hasBackdrop": { "type": "boolean", "unset": true },
             "closeOnEscape": { "type": "boolean", "default": true },
             "closeOnOutsidePointer": { "type": "boolean", "default": true },
             "closeOnNavigation": { "type": "boolean", "default": true },
-            "hostClass": { "type": "string | string[]" },
-            "backdropClass": { "type": "string | string[]" },
-            "panelClass": { "type": "string | string[]" },
+            "hostClass": { "type": "string | string[]", "unset": true },
+            "backdropClass": { "type": "string | string[]", "unset": true },
+            "panelClass": { "type": "string | string[]", "unset": true },
             "container": {
               "type": "HTMLElement",
+              "unset": true,
               "doc": "The element the overlay mounts into instead of the document body."
             },
             "placement": {
@@ -7854,7 +7983,11 @@
               "default": "bottom",
               "doc": "Floating-ui placement of an anchored overlay."
             },
-            "fallbackPlacements": { "type": "Placement[]", "doc": "Placements tried when `placement` does not fit." },
+            "fallbackPlacements": {
+              "type": "Placement[]",
+              "unset": true,
+              "doc": "Placements tried when `placement` does not fit."
+            },
             "offset": { "type": "OffsetOptions", "default": 8, "doc": "Distance between the overlay and its anchor." },
             "viewportPadding": {
               "type": "Padding",
@@ -7868,6 +8001,7 @@
             },
             "minAvailableSpace": {
               "type": "number",
+              "unset": true,
               "doc": "Shrinks the overlay into its current side above this many pixels instead of flipping."
             },
             "shift": {
@@ -8605,6 +8739,7 @@
             "locale": { "type": "Locale", "default": null },
             "firstDayOfWeek": {
               "type": "SchedulerWeekStartsOn",
+              "unset": true,
               "doc": "Defaults to the locale's week start, else Monday."
             },
             "agendaDays": {
@@ -8728,6 +8863,7 @@
             "locale": { "type": "Locale", "default": null },
             "firstDayOfWeek": {
               "type": "SchedulerWeekStartsOn",
+              "unset": true,
               "doc": "Defaults to the locale's week start, else Monday."
             },
             "agendaDays": {
@@ -8955,7 +9091,7 @@
               "values": ["filled", "tonal", "outline", "transparent"],
               "default": "transparent"
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "ScrollableButtonsDirective": {
@@ -9039,7 +9175,7 @@
             },
             "scrollMargin": { "type": "number", "default": 0 },
             "renderScrollbars": { "type": "boolean", "default": false },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "ScrollableDarkenDirective": {
@@ -9559,13 +9695,18 @@
           "doc": "Headless slot that hosts a stream player: priority, picture-in-picture hand-off and loading view.",
           "inputs": {
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." },
-            "surface": { "type": "string" }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            },
+            "surface": { "type": "string", "unset": true }
           }
         }
       },
@@ -9659,7 +9800,7 @@
         "PipBackDirective": {
           "selector": "[etPipBack]",
           "doc": "Apply to a button to request a pulse for the stream's page slot and call its optional `onBack` callback.",
-          "inputs": { "entry": { "type": "StreamPipEntry" } }
+          "inputs": { "entry": { "type": "StreamPipEntry", "unset": true } }
         },
         "PipBringBackDirective": {
           "selector": "[etPipBringBack]",
@@ -9674,7 +9815,7 @@
         "PipCloseDirective": {
           "selector": "[etPipClose]",
           "doc": "Apply to a button to exit picture-in-picture for a single entry or the whole window.",
-          "inputs": { "entry": { "type": "StreamPipEntry" } }
+          "inputs": { "entry": { "type": "StreamPipEntry", "unset": true } }
         },
         "PipCollapseOverlayDirective": {
           "selector": "[etPipCollapseOverlay]",
@@ -9689,7 +9830,10 @@
         "PipPlayerComponent": {
           "selector": "et-pip-player",
           "doc": "Renders the stream player of a picture-in-picture `entry` with an optional thumbnail.",
-          "inputs": { "entry": { "type": "StreamPipEntry" }, "showThumbnail": { "type": "boolean" } }
+          "inputs": {
+            "entry": { "type": "StreamPipEntry", "unset": true },
+            "showThumbnail": { "type": "boolean", "unset": true }
+          }
         },
         "PipSlotPlaceholderComponent": {
           "selector": "et-pip-slot-placeholder",
@@ -9787,12 +9931,17 @@
             "width": { "type": "string | number", "default": "100%" },
             "height": { "type": "string | number", "default": "100%" },
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            }
           }
         }
       },
@@ -9829,12 +9978,17 @@
             "width": { "type": "string | number", "default": "100%" },
             "height": { "type": "string | number", "default": "100%" },
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            }
           }
         }
       },
@@ -9874,12 +10028,17 @@
             "height": { "type": "string | number", "default": "100%" },
             "muted": { "type": "boolean", "default": false },
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            }
           }
         }
       },
@@ -9919,12 +10078,17 @@
             "width": { "type": "string | number", "default": "100%" },
             "height": { "type": "string | number", "default": "100%" },
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            }
           }
         }
       },
@@ -9961,12 +10125,17 @@
             "width": { "type": "string | number", "default": "100%" },
             "height": { "type": "string | number", "default": "100%" },
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            }
           }
         }
       },
@@ -10012,12 +10181,17 @@
             "chat": { "type": "boolean", "default": false },
             "startTime": { "type": "number", "default": 0 },
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            }
           }
         }
       },
@@ -10057,12 +10231,17 @@
             "width": { "type": "string | number", "default": "100%" },
             "height": { "type": "string | number", "default": "100%" },
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            }
           }
         }
       },
@@ -10135,12 +10314,17 @@
               "doc": "Player vars merged over the SDK defaults, e.g. `{ controls: 0 }`."
             },
             "streamSlotPriority": { "type": "boolean", "default": false },
-            "streamSlotOnPipBack": { "type": "() => void" },
+            "streamSlotOnPipBack": { "type": "() => void", "unset": true },
             "streamSlotPipControlsColor": {
               "type": "string",
+              "unset": true,
               "doc": "Color theme of the PiP back and close controls while this slot's player floats."
             },
-            "streamSlotLoadingComponent": { "type": "Type<unknown>", "doc": "Loading component for this slot." }
+            "streamSlotLoadingComponent": {
+              "type": "Type<unknown>",
+              "unset": true,
+              "doc": "Loading component for this slot."
+            }
           }
         }
       },
@@ -10261,6 +10445,7 @@
             "data": { "type": "readonly T[]", "default": "[]", "doc": "The rows to render." },
             "rowsSource": {
               "type": "TableRowsSource<T, any>",
+              "unset": true,
               "doc": "A rows source to drive the table from - what `tableRowsFromQuery` / `tableRowsFromV2Query` return, or any object of that shape."
             },
             "columns": {
@@ -10270,6 +10455,7 @@
             },
             "rowKey": {
               "type": "TableRowKey<T>",
+              "unset": true,
               "doc": "Stable per-row identity for change tracking and row-keyed state (selection, expansion)."
             },
             "labels": {
@@ -10285,14 +10471,17 @@
             },
             "emptyTemplate": {
               "type": "TemplateRef<TableEmptyContext<T>>",
+              "unset": true,
               "doc": "Body content for the empty state, in place of the `empty` label."
             },
             "errorTemplate": {
               "type": "TemplateRef<TableErrorContext>",
+              "unset": true,
               "doc": "Body content for the error state, in place of the `error` label."
             },
             "cellState": {
               "type": "(row: T, key: string) => TableCellStateValue",
+              "unset": true,
               "doc": "Per-cell async state, for a cell that loads or fails on its own (inline editing)."
             },
             "appearance": {
@@ -10323,6 +10512,7 @@
             "sortMode": {
               "type": "\"client\" | \"server\"",
               "values": ["client", "server"],
+              "unset": true,
               "doc": "`'client'` sorts the rows in the browser via {@link sortRows}; `'server'` leaves rows untouched so the backend can sort."
             },
             "filters": {
@@ -10333,6 +10523,7 @@
             "filterMode": {
               "type": "\"client\" | \"server\"",
               "values": ["client", "server"],
+              "unset": true,
               "doc": "`'client'` filters the rows in the browser via {@link filterRows}; `'server'` leaves rows untouched so the backend can filter."
             },
             "quickFilter": {
@@ -10342,6 +10533,7 @@
             },
             "expandedRowTemplate": {
               "type": "TemplateRef<TableExpandedRowContext<T>>",
+              "unset": true,
               "doc": "The detail template rendered as a full-width row when a row is expanded."
             },
             "rowInteractive": {
@@ -10351,6 +10543,7 @@
             },
             "rowLink": {
               "type": "(row: T) => TableRowLink",
+              "unset": true,
               "doc": "Make every row a link, by saying where it goes: an `href` the browser follows, or the router commands to navigate to - which need `etTableRowRouterLink` on the table, since the base table depends on no router."
             }
           }
@@ -10800,10 +10993,12 @@
             "underlineWidth": {
               "type": "TabUnderlineWidth",
               "values": ["label", "tab"],
+              "unset": true,
               "doc": "Whether the active underline spans the whole tab or only its label."
             },
             "scrollableButtons": {
               "type": "boolean | ScrollableButtonsConfig",
+              "unset": true,
               "doc": "Shows the scroll buttons of the bar's scrollable.",
               "fields": {
                 "position": {
@@ -10944,8 +11139,8 @@
           "doc": "Displays projected route links in a scrollable tab bar and tracks the active route.",
           "inputs": {
             "size": { "type": "TabSize", "values": ["sm", "md", "lg"], "default": "md" },
-            "surface": { "type": "string" },
-            "color": { "type": "ColorThemeInput" },
+            "surface": { "type": "string", "unset": true },
+            "color": { "type": "ColorThemeInput", "unset": true },
             "orientation": {
               "type": "TabBarOrientation",
               "values": ["vertical", "horizontal"],
@@ -10963,10 +11158,12 @@
             "underlineWidth": {
               "type": "TabUnderlineWidth",
               "values": ["label", "tab"],
+              "unset": true,
               "doc": "Whether the active underline spans the whole tab or only its label."
             },
             "scrollableButtons": {
               "type": "boolean | ScrollableButtonsConfig",
+              "unset": true,
               "doc": "Shows the scroll buttons of the bar's scrollable.",
               "fields": {
                 "position": {
@@ -11064,8 +11261,8 @@
           "doc": "The default tabs: a tab bar and the panel of the selected `et-tab`.",
           "inputs": {
             "size": { "type": "TabSize", "values": ["sm", "md", "lg"], "default": "md" },
-            "surface": { "type": "string" },
-            "color": { "type": "ColorThemeInput" },
+            "surface": { "type": "string", "unset": true },
+            "color": { "type": "ColorThemeInput", "unset": true },
             "orientation": {
               "type": "TabBarOrientation",
               "values": ["vertical", "horizontal"],
@@ -11083,10 +11280,12 @@
             "underlineWidth": {
               "type": "TabUnderlineWidth",
               "values": ["label", "tab"],
+              "unset": true,
               "doc": "Whether the active underline spans the whole tab or only its label."
             },
             "scrollableButtons": {
               "type": "boolean | ScrollableButtonsConfig",
+              "unset": true,
               "doc": "Shows the scroll buttons of the bar's scrollable.",
               "fields": {
                 "position": {
@@ -11196,7 +11395,11 @@
               "default": "single",
               "doc": "Whether the ring holds one time (`value`) or a range (`rangeValue`)."
             },
-            "format": { "type": "string", "doc": "date-fns time format of the ring's labels and readout." },
+            "format": {
+              "type": "string",
+              "unset": true,
+              "doc": "date-fns time format of the ring's labels and readout."
+            },
             "locale": { "type": "Locale", "default": null },
             "minuteStep": { "type": "number", "default": 5 },
             "min": { "type": "Date", "default": null, "doc": "Earliest selectable time." },
@@ -11252,7 +11455,11 @@
               "default": "single",
               "doc": "Whether the ring holds one time (`value`) or a range (`rangeValue`)."
             },
-            "format": { "type": "string", "doc": "date-fns time format of the ring's labels and readout." },
+            "format": {
+              "type": "string",
+              "unset": true,
+              "doc": "date-fns time format of the ring's labels and readout."
+            },
             "locale": { "type": "Locale", "default": null },
             "minuteStep": { "type": "number", "default": 5 },
             "min": { "type": "Date", "default": null, "doc": "Earliest selectable time." },
@@ -11330,7 +11537,7 @@
               "values": ["success", "warning", "error", "complete", "current", "upcoming", "skipped"],
               "default": null
             },
-            "color": { "type": "ColorThemeInput" }
+            "color": { "type": "ColorThemeInput", "unset": true }
           }
         },
         "TimelineItemDirective": {
@@ -11399,7 +11606,7 @@
               ],
               "default": "top"
             },
-            "fallbackPlacements": { "type": "Placement[]" },
+            "fallbackPlacements": { "type": "Placement[]", "unset": true },
             "offset": { "type": "OffsetOptions", "default": 10 },
             "arrowPadding": {
               "type": "Padding",
@@ -11494,7 +11701,7 @@
               ],
               "default": "top"
             },
-            "fallbackPlacements": { "type": "Placement[]" },
+            "fallbackPlacements": { "type": "Placement[]", "unset": true },
             "offset": { "type": "OffsetOptions", "default": 8 },
             "arrowPadding": {
               "type": "Padding",

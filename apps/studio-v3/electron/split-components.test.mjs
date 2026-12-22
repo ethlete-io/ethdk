@@ -927,9 +927,14 @@ test('an SDK input that differs is an input of the component, a place without it
   assert.match(three, / variant="filled" \[disabledwert\]="false"/u);
   assert.match(four, / \[variant\]="kind"/u);
 
-  const unknown = splitComponentsOf({ html: cardsOf(' color="accent"', ''), css: '' });
-  assert.deepEqual(unknown.components, []);
-  assert.match(unknown.refused[0].reason, /^button color in one place only/u);
+  const unset = splitComponentsOf({
+    html: cardsOf(' color="accent" [pressed]="true"', ''),
+    css: '',
+  });
+  assert.deepEqual(unset.refused, []);
+  const [set, without] = unset.elements[0].html.match(/<li [^>]*>/gu);
+  assert.match(set, / colorwert="accent" \[pressed\]="true"/u);
+  assert.match(without, / \[colorwert\]="undefined" \[pressed\]="undefined"/u);
 
   const known = split.components;
   const later = splitComponentsOf({ html: cardsOf('', ' variant="tonal"'), css: '' }, { known });

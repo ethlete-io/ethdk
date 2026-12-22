@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -120,6 +120,9 @@ export function isSdkHost(node) {
   return hit;
 }
 
+/** The `defaults` value of an input that holds `undefined` where no place gives it. */
+export const UNSET = Symbol('unset');
+
 /** What the generated list knows of an SDK host: the `name` it is written with (its tag, else its attribute), its `inputs`, the `values` of each input that takes no others, and the `defaults` of all inputs, `undefined` where the list has none; `null` for any other node. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function sdkHostOf(node) {
   /** @type {string[]} */
@@ -145,7 +148,7 @@ export function sdkHostOf(node) {
 
   const defaults = new Map(
     [...inputs].map(([input, all]) => {
-      const [first, ...others] = all.map((one) => one.default);
+      const [first, ...others] = all.map((one) => (one.unset ? UNSET : one.default));
       const isPlain = first !== '[]' && first !== '{}' && others.every((other) => other === first);
 
       return [input, isPlain ? first : undefined];
