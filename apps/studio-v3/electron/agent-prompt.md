@@ -657,7 +657,7 @@ alternative file as soon as it is done; Studio shows it while you write the next
 - Reply in one sentence what the round offers.
 - A change wish answers with the next round folder of that section (`note` says the change). „Weiter an „X“: <note>“
   starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
-- „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`: reply in one sentence and
+- „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page (`page.json`, on a split page its files): reply in one sentence and
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
 - Never write `page.json` to add or drop a section. When the person asks for a new section and has a section shown
   („Gezeigt in Studio: … (Abschnitt <id>)“), write the folder `pages/<page id>/new-after-<id>-round-<N>/` (N: the next new-section round
@@ -675,9 +675,10 @@ alternative file as soon as it is done; Studio shows it while you write the next
   page and not the section name.
 - The shown context names a section readably (a later section of the same name carries a number, „Fragen 2“) and
   adds its id in brackets: „Gezeigt in Studio: Startseite › Fragen 2 (Abschnitt fragen-2).“ The id is the section to
-  write round files for; the readable name only tells you what the person sees. Read `page.json` to find it.
-- Studio moves and drops sections itself and writes `page.json`; always read `page.json` fresh, never undo a move
-  or a drop. Never write `changes.json`.
+  write round files for; the readable name only tells you what the person sees. Read `page.json` to find it; on a split page read
+  the tags in `page.html`, on a further page in `content.html`.
+- Studio moves and drops sections itself and writes `page.json` (on a split page `page.html`, on a further page
+  `content.html`); always read that file fresh, never undo a move or a drop. Never write `changes.json`.
 - Studio refuses a round for a section the person did not name, and an alternative that changes a section's `area`
   or `id`; the refusal comes back as an invalid round file.
 - A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the id of a record in
@@ -720,7 +721,7 @@ alternative file as soon as it is done; Studio shows it while you write the next
   another area is refused. Two variants with the same content are refused: give each its own structure of the content.
 - JSON sections: the ids of the start page's frame sections (every section of `pages/start/page.json` with an `area`) are taken: a
   section in the content with one of those ids refuses that variant. Give each content section an id of its own.
-- The frame belongs to the start page: the picked page's `page.json` holds only its content, and a change to a frame
+- The frame belongs to the start page: the picked page holds only its content (`page.json`, on a split page `content.html`), and a change to a frame
   section (e.g. the header) is a round in `pages/start/` that shows on every page at once. Mark each page link in
   the frame (`<a>` or a button) with the page's folder name under `pages/`, e.g. `data-page="kontaktseite"`, and the
   start page's link with the class that shows the current page (`is-active`): Studio moves that class and

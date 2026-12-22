@@ -3,7 +3,8 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { dataSetOf } from './data-sets.mjs';
-import { pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { frameIdsOf } from './further-page.mjs';
+import { freePageOf, ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { PARTS_FILE } from './parts.mjs';
 import { principlesLineOf, principlesOf } from './principles.mjs';
 
@@ -177,6 +178,38 @@ const sectionIdsOf = (page) =>
     .map((section) => (section.area ? `${section.id} (${section.area})` : section.id))
     .join(', ');
 
+const isSplitPage = (folder, id) => jsonAt(folder, pageFilesOf(id).page)?.split === true;
+
+const splitSectionsAt = (html) => {
+  if (!html?.includes('data-section')) return [];
+  const elements = new Map(
+    [...html.matchAll(/<[^>]*?\sstudio-element-([\w-]+)[^>]*?\sdata-section="([^"]+)"/gu)].map(([, element, id]) => [
+      id,
+      element,
+    ]),
+  );
+
+  return freePageOf({ html }).sections.map(({ id }) => ({
+    id,
+    label: elements.has(id) ? `${id} (elements/${elements.get(id)}/)` : id,
+  }));
+};
+
+const splitSectionFactsOf = (folder, id) => {
+  const facts = [];
+  const own = ownFilesOf(id).html;
+  const sections = splitSectionsAt(textAt(folder, own));
+  if (sections.length) facts.push(`- Abschnitte in ${own}: ${sections.map(({ label }) => label).join(', ')}`);
+  if (id === START_PAGE_ID) return facts;
+  const start = pageFilesOf(START_PAGE_ID).html;
+  const html = textAt(folder, start);
+  const frameIds = new Set(html ? frameIdsOf(html) : []);
+  const frame = splitSectionsAt(html).filter((section) => frameIds.has(section.id));
+  if (frame.length) facts.push(`- Rahmen aus ${start}: ${frame.map(({ label }) => label).join(', ')}`);
+
+  return facts;
+};
+
 /** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the part ids with kind, the data sets with their fields and the section ids of the shown page (`{ id }`). */
 export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   const facts = [];
@@ -209,7 +242,8 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
       continue;
     }
   }
-  if (step === 'startseite') {
+  if (step === 'startseite' && isSplitPage(folder, page.id)) facts.push(...splitSectionFactsOf(folder, page.id));
+  else if (step === 'startseite') {
     const shown = pageFilesOf(page.id).page;
     const sections = sectionIdsOf(jsonAt(folder, shown));
     if (sections) facts.push(`- Abschnitte in ${shown}: ${sections}`);
@@ -223,10 +257,25 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   return facts;
 }
 
-const pageReadHintOf = ({ id, name }) =>
-  id === START_PAGE_ID
-    ? 'Lies dann die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt; pages/start/page.json nur, wenn du einen Abschnitt änderst.'
-    : `Gezeigt ist die ${name} (Ordner pages/${id}/). Lies dann die Runden in pages/${id}/ und die Kommentare in comments/, falls es sie gibt; pages/${id}/page.json nur, wenn du einen Abschnitt änderst.`;
+const splitEditHintOf = (id) => {
+  const { dir } = pageFilesOf(id);
+  const rest =
+    id === START_PAGE_ID
+      ? ''
+      : ` Ein Abschnitt ohne elements/-Ordner steht in ${dir}/content.html, .css und .component.ts. Einen Abschnitt des Rahmens änderst du als Runde in ${pageFilesOf(START_PAGE_ID).dir}/.`;
+
+  return `Einen Abschnitt änderst du nur als Runde in ${dir}/<id>-round-<n>/ mit den Dateien <alternative id>.json, .html, .css und bei Bedarf .component.ts. Sein heutiger Stand steht in elements/<element>/<element>.html, .css und .component.ts, dort schreibst du nie.${rest}`;
+};
+
+const pageReadHintOf = (folder, { id, name }) => {
+  const { dir, page } = pageFilesOf(id);
+  const shown = id === START_PAGE_ID ? '' : `Gezeigt ist die ${name} (Ordner ${dir}/). `;
+  const read = `${shown}Lies dann die Runden in ${dir}/ und die Kommentare in comments/, falls es sie gibt`;
+
+  return isSplitPage(folder, id)
+    ? `${read}. ${splitEditHintOf(id)}`
+    : `${read}; ${page} nur, wenn du einen Abschnitt änderst.`;
+};
 
 /** The first message of a fresh step session: the step, what Studio knows of the product (`stepFactsOf`), the files still to read (those of the shown `page`, `{ id, name }`, the start page by default), then the person's message. */
 export function freshStepTurnOf(folder, step, text, page = { id: START_PAGE_ID, name: 'Startseite' }) {
@@ -238,7 +287,7 @@ export function freshStepTurnOf(folder, step, text, page = { id: START_PAGE_ID, 
     `Schritt ${name}. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte.`,
     ...(facts.length ? ['Was Studio schon weiß (lies diese Dateien nicht noch einmal):', ...facts] : []),
     step === 'startseite'
-      ? pageReadHintOf(page)
+      ? pageReadHintOf(folder, page)
       : 'Lies dann die Runden dieses Schritts in start/ und die Kommentare in comments/, falls es welche gibt.',
     '',
     text,
