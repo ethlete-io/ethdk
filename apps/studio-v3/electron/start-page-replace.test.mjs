@@ -58,8 +58,9 @@ const productOf = async (t, { split, element, component }, more = {}) => {
 };
 
 const assertNew = async ({ read, ids, folder }, { element, component, split }) => {
-  assert.equal(await read('pages/start/page.html'), nextHtmlOf(element));
-  assert.deepEqual([await ids('elements'), await ids('components')], [[], []]);
+  assert.match(await read('pages/start/page.html'), new RegExp(`studio-element-${element}[ >]`, 'u'));
+  assert.match(await read(`elements/${element}/${element}.html`), /^\s*<p>Zweite Runde<\/p>\s*$/u);
+  assert.deepEqual([await ids('elements'), await ids('components')], [[element], []]);
   assert.deepEqual(settledAtOf(JSON.parse(await read('pages/start/changes.json'))), {
     [element]: 2,
     [`new:${element}`]: 3,
@@ -89,19 +90,20 @@ for (const product of CASES) {
       'pages/zweite/page.html': `<main><div studio-component-${component}></div></main>`,
     });
     await made.pick();
-    assert.deepEqual([await made.ids('elements'), await made.ids('components')], [[], [component]]);
+    assert.deepEqual([await made.ids('elements'), await made.ids('components')], [[element], [component]]);
   });
 
   test(`${name}: a page Studio generates from the start page keeps no Baustein of the old one`, async (t) => {
     const place = `<section studio-element-${element} data-section="${element}" data-name="Alt"></section>`;
-    const { pick, ids } = await productOf(t, product, {
+    const { pick, read, ids } = await productOf(t, product, {
       'pages/team/page.json': '{ "free": true, "split": true, "name": "Team" }',
       'pages/team/content.html': '<section data-section="leute" data-name="Leute"><p>Leute</p></section>',
       'pages/team/page.html': place,
       'pages/team/leute-round-1/a.page.html': place,
     });
     await pick();
-    assert.equal((await ids('elements')).includes(element), false);
+    assert.deepEqual(await ids('elements'), [element]);
+    assert.match(await read(`elements/${element}/${element}.html`), /Zweite Runde/u);
   });
 
   test(`${name}: a pick that stops half way is the whole old page before the journal and the whole new one after recovery`, async (t) => {

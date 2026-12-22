@@ -141,8 +141,9 @@ test('freePageAtViewportOf turns viewport heights in css and style attributes in
   assert.equal(page.css.includes('100vh'), true);
 });
 
-const adoptedFreeProductOf = async () => {
-  const { cp, mkdtemp, readFile, rm } = await import('node:fs/promises');
+/** A product with a picked free page; `before`: as a pick left it before picks were split. */
+const adoptedFreeProductOf = async ({ before = false } = {}) => {
+  const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const dir = await mkdtemp(join(tmpdir(), 'studio-free-adopt-'));
@@ -154,23 +155,43 @@ const adoptedFreeProductOf = async () => {
     recursive: true,
   });
   const round = (file) => readFile(join(start, 'layouts-round-1', file), 'utf8');
-  await adoptOption(folder, { step: 'startseite', round: 1, id: 'kopfleiste' });
+  if (before) {
+    await writeFile(join(start, 'page.html'), await round('kopfleiste.html'));
+    await writeFile(join(start, 'page.css'), await round('kopfleiste.css'));
+    await writeFile(join(start, 'page.json'), '{ "free": true }');
+    await writeFile(join(folder, 'start', 'adopted.json'), '{ "startseite": 1 }');
+  } else await adoptOption(folder, { step: 'startseite', round: 1, id: 'kopfleiste' });
 
   return { dir, folder, start, round };
 };
 
-test('the pick stores a free variant byte-exact as page.html and page.css and the start page shows it', async (t) => {
+/** The html of the start page with every Baustein in its place, without the attributes that place them. */
+const wholeStartHtmlOf = async (folder) => {
+  const { pagesWithBausteine } = await import('./bausteine.mjs');
+  const { page } = await startStateOf(folder);
+
+  return pagesWithBausteine(folder, [{ id: 'start', page }])[0].page.free.html.replace(
+    / studio-(?:element|component)-[a-z0-9-]+/gu,
+    '',
+  );
+};
+
+test('the pick splits a free variant into elements that hold its html and css byte-exact, and the start page shows them', async (t) => {
   const { readFile, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { dir, folder, start, round } = await adoptedFreeProductOf();
   t.after(() => rm(dir, { recursive: true, force: true }));
 
-  assert.equal(await readFile(join(start, 'page.html'), 'utf8'), await round('kopfleiste.html'));
-  assert.equal(await readFile(join(start, 'page.css'), 'utf8'), await round('kopfleiste.css'));
-  assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true });
+  assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true, split: true });
+  assert.equal(await wholeStartHtmlOf(folder), await round('kopfleiste.html'));
+  const ids = ['kopf', 'buehne', 'regal', 'fuss'];
+  const sheets = await Promise.all(ids.map((id) => readFile(join(folder, 'elements', id, `${id}.css`), 'utf8')));
+  assert.deepEqual(
+    sheets.map((css) => css.replace(/:host\(([^)]*)\)/gu, '$1').trim()),
+    (await round('kopfleiste.css')).trim().split('\n'),
+  );
   const state = await startStateOf(folder);
   assert.deepEqual(state.errors, []);
-  assert.equal(state.page.free.html, await round('kopfleiste.html'));
   assert.deepEqual(
     state.page.sections.map((section) => section.id),
     ['kopf', 'buehne', 'regal', 'fuss'],
@@ -195,16 +216,20 @@ const pickNext = (folder) => adoptOption(folder, { step: 'startseite', round: 2,
 test('the pick of a newer round replaces the free start page and keeps the last one in previous', async (t) => {
   const { readFile, readdir, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
-  const { dir, folder, start, round } = await adoptedFreeProductOf();
+  const { dir, folder, start } = await adoptedFreeProductOf();
   t.after(() => rm(dir, { recursive: true, force: true }));
   await startStateOf(folder);
+  const oldHtml = await readFile(join(start, 'page.html'), 'utf8');
+  const oldCss = await readFile(join(start, 'page.css'), 'utf8');
   const oldSource = await readFile(join(start, 'page.component.ts'), 'utf8').catch(() => null);
   await withSecondRound(start);
   await pickNext(folder);
 
-  assert.equal(await readFile(join(start, 'page.html'), 'utf8'), NEXT_HTML);
-  assert.equal(await readFile(join(start, 'previous', 'page.html'), 'utf8'), await round('kopfleiste.html'));
-  assert.equal(await readFile(join(start, 'previous', 'page.css'), 'utf8'), await round('kopfleiste.css'));
+  assert.equal(await wholeStartHtmlOf(folder), NEXT_HTML);
+  assert.deepEqual(await readdir(join(folder, 'elements')), ['neu']);
+  assert.equal(await readFile(join(start, 'previous', 'page.html'), 'utf8'), oldHtml);
+  assert.equal(await readFile(join(start, 'previous', 'page.css'), 'utf8'), oldCss);
+  assert.match(await readFile(join(start, 'previous', 'elements', 'regal', 'regal.html'), 'utf8'), /Weiterschauen/u);
   assert.equal(await readFile(join(start, 'previous', 'page.component.ts'), 'utf8').catch(() => null), oldSource);
   assert.ok(!(await readdir(start)).includes('replacing.json'));
   const state = await startStateOf(folder);
@@ -243,12 +268,12 @@ test('a replacement that fails half way leaves one whole page: the old one befor
 
   await failingAt(/replacing\.json/u);
   await restoreUnfinishedSwap(folder);
-  assert.equal(await readFile(join(start, 'page.html'), 'utf8'), await round('kopfleiste.html'));
+  assert.equal(await wholeStartHtmlOf(folder), await round('kopfleiste.html'));
 
   await failingAt(/previous/u);
   await restoreUnfinishedSwap(folder);
-  assert.equal(await readFile(join(start, 'page.html'), 'utf8'), NEXT_HTML);
-  assert.equal(await readFile(join(start, 'previous', 'page.html'), 'utf8'), await round('kopfleiste.html'));
+  assert.equal(await wholeStartHtmlOf(folder), NEXT_HTML);
+  assert.match(await readFile(join(start, 'previous', 'elements', 'regal', 'regal.html'), 'utf8'), /Weiterschauen/u);
   assert.equal((await startStateOf(folder)).adoptedUpTo.startseite, 2);
 });
 
@@ -283,12 +308,20 @@ test('the pick keeps a free variant component class, so the adopted page renders
   assert.match(adopted, /templateUrl: '\.\/page\.html'/u);
   assert.match(adopted, /styleUrl: '\.\/page\.css'/u);
   assert.match(adopted, /host: \{ 'data-free-body': '' \}/u);
-  assert.match(adopted, /imports: \[BUTTON_IMPORTS\]/u);
   assert.match(adopted, /protected readonly showHero = true;/u);
   const state = await startStateOf(folder);
   assert.deepEqual(state.errors, []);
   assert.equal(state.page.component.file, join(start, 'page.component.ts'));
-  assert.equal(await readFile(join(start, 'page.component.ts'), 'utf8'), adopted, 'the read keeps the adopted head');
+  const read = await readFile(join(start, 'page.component.ts'), 'utf8');
+  assert.match(read, /imports: \[DesignTomflixElementKopf\]/u);
+  assert.match(read, /protected readonly showHero = true;/u);
+  await startStateOf(folder);
+  assert.equal(await readFile(join(start, 'page.component.ts'), 'utf8'), read, 'a second read changes nothing');
+  assert.match(await readFile(join(start, 'page.html'), 'utf8'), /\[(\w+)\]="showHero"/u);
+  const element = await readFile(join(folder, 'elements', 'kopf', 'kopf.component.ts'), 'utf8');
+  assert.match(element, /imports: \[BUTTON_IMPORTS\]/u);
+  assert.match(element, /get showHero\(\)/u);
+  assert.match(await readFile(join(folder, 'elements', 'kopf', 'kopf.html'), 'utf8'), /@if \(showHero\) \{<h1/u);
 });
 
 test('an adopted free page Angular cannot parse names its parse error; one with a part Studio cannot expand names the refusal', async (t) => {
@@ -318,7 +351,7 @@ test('an adopted free page Angular cannot parse names its parse error; one with 
 test('a free start page from before the scaffold with literal braces Angular cannot parse stays on the free page site', async (t) => {
   const { readFile, rm, writeFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
-  const { dir, folder, start } = await adoptedFreeProductOf();
+  const { dir, folder, start } = await adoptedFreeProductOf({ before: true });
   t.after(() => rm(dir, { recursive: true, force: true }));
   await rm(join(start, 'page.component.ts'), { force: true });
   const html = (await readFile(join(start, 'page.html'), 'utf8')).replace('</header>', '<p>{draft}</p></header>');
@@ -329,10 +362,10 @@ test('a free start page from before the scaffold with literal braces Angular can
   assert.equal(state.page.free.html, html);
 });
 
-test('a section change and a further page on a free start page refuse with a German line', async (t) => {
+test('a section change and a further page on a free start page picked before the split refuse with a German line', async (t) => {
   const { cp, mkdir, rm, writeFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
-  const { dir, folder, start } = await adoptedFreeProductOf();
+  const { dir, folder, start } = await adoptedFreeProductOf({ before: true });
   t.after(() => rm(dir, { recursive: true, force: true }));
 
   await assert.rejects(moveSection(folder, 'buehne', 1), { message: FREE_SECTION_REFUSAL });

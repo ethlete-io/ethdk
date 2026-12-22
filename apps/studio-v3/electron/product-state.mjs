@@ -383,6 +383,16 @@ const splitAlternativesOf = (sectionRounds) =>
       .map(({ id, name, free }) => ({ id, name, number: `${round.section}:${round.number}`, page: { free } })),
   );
 
+/** The frame sections of a split start page; none while Angular cannot parse it: its component names the error. */
+const splitFrameIdsOf = async (html) => {
+  const { frameIdsOf } = await import('./further-page.mjs');
+  try {
+    return frameIdsOf(html);
+  } catch {
+    return [];
+  }
+};
+
 const pageFolderNamesOf = async (folder) =>
   (await readdir(join(folder, 'pages'), { withFileTypes: true }).catch(() => []))
     .filter((entry) => entry.isDirectory())
@@ -702,9 +712,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const startPageEntry = pages.find((candidate) => candidate.id === START_PAGE_ID);
   const splitStart = startPageEntry?.page.split ? startPageEntry.page : null;
   const frameSectionIds = new Set(
-    splitStart
-      ? (await import('./further-page.mjs')).frameIdsOf(splitStart.free.html)
-      : (frame?.sections ?? []).map((section) => section.id),
+    splitStart ? await splitFrameIdsOf(splitStart.free.html) : (frame?.sections ?? []).map((section) => section.id),
   );
   const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
   const sectionRounds = [

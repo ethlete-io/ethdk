@@ -109,11 +109,20 @@ const namesAfter = (names, targetOf) => {
   return { names: next, askedBy, skipped };
 };
 
+const PAGE_SOURCE = 'pages/start/page.component.ts';
+
+/** The split with the class of the page beside it: its sections get their values from there. */
+const splitWithClassOf = (source, options) => {
+  const split = splitComponentFilesOf(source, options);
+
+  return source.source ? { ...split, files: { ...split.files, [PAGE_SOURCE]: source.source } } : split;
+};
+
 const joinedSplitOf = ({ source, options, plain }, same) => {
   const none = { split: plain, joined: [], unjoined: [] };
   if (!Array.isArray(same) || !same.length) return none;
   try {
-    const split = splitComponentFilesOf(source, { ...options, same });
+    const split = splitWithClassOf(source, { ...options, same });
 
     return split.joined.length ? { ...split, split } : { ...none, unjoined: split.unjoined };
   } catch (error) {
@@ -127,7 +136,7 @@ const joinedSplitOf = ({ source, options, plain }, same) => {
  * to name). The answer goes to `finishedSplitOf`, with this result. `options` are those of `splitComponentFilesOf`.
  */
 export function splitOf(source, options = {}) {
-  const plain = splitComponentFilesOf(source, options);
+  const plain = splitWithClassOf(source, options);
   const files = { ...plain.files, ...knownFilesOf(recordsOf(plain)) };
 
   return { source, options, plain, files, ...listsOf(files), prompt: namesPromptOf(plain) };

@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
-import { startPageFilesIn } from './composed-page.mjs';
+import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './composed-page.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.mjs';
@@ -32,7 +32,7 @@ import {
 import { PARTS_FILE, partsWithAlternativeOf, partsWithReasonOf } from './parts.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
-import { finishReplaceFiles, replaceFiles, replaceStartPage } from './start-page-replace.mjs';
+import { finishReplaceFiles, replaceFiles, replaceStartPage, startOnlyBausteineOf } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { queueOf } from './queue.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
@@ -48,7 +48,7 @@ import {
   startStateOf,
 } from './product-state.mjs';
 
-/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
+/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`). A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
 export async function adoptOption(folder, request) {
   const state = await startStateOf(folder, { pageId: request.pageId ?? START_PAGE_ID });
   if (request.partId) {
@@ -57,9 +57,9 @@ export async function adoptOption(folder, request) {
     return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ partId: request.partId }) };
   }
   if (request.step === 'startseite' && !request.section) {
-    await adoptLayoutVariant(folder, state, request);
+    const picked = await adoptLayoutVariant(folder, state, request);
 
-    return { replyRepeatsEvent: false };
+    return { replyRepeatsEvent: false, ...(picked ? { picked } : {}) };
   }
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
   await writeAdopted(folder, state, request);
@@ -223,11 +223,37 @@ const isReplacedBy = async (folder, round, adoptedPath) => {
   return Boolean(page?.free) && round > ((await readJson(adoptedPath))?.startseite ?? 0);
 };
 
+/** The ids a new start page cannot use: those of the Bausteine that stay when it is written. */
+const takenIdsOf = async (folder, removed) => {
+  const ids = await Promise.all(
+    [ELEMENTS_DIR, COMPONENTS_DIR].map(async (dir) =>
+      (await readdir(join(folder, dir)).catch(() => [])).filter((id) => !removed.includes(join(dir, id))),
+    ),
+  );
+
+  return ids.flat();
+};
+
+const splitOfPick = async (folder, page, removed) => {
+  try {
+    const { splitOf } = await import('./split-start-page.mjs');
+    const { partKindsOf } = await import('./studio-part-markup.mjs');
+    const split = splitOf(page, { kindOf: partKindsOf(folder), taken: await takenIdsOf(folder, removed) });
+
+    if (split.elements.length) return split;
+    throw new Error(`no section to split ${JSON.stringify(split.plain.refused)}`);
+  } catch (error) {
+    console.error(`Studio v3: the start page of ${basename(folder)} is not split: ${error.message}`);
+
+    return null;
+  }
+};
+
 async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }) {
   if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
     throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
   }
-  await serialized(folder, async () => {
+  return serialized(folder, async () => {
     const files = pageFilesOf(pageId);
     const adoptedPath = join(folder, 'start', 'adopted.json');
     if (pageId === START_PAGE_ID) await finishReplaceFiles(folder);
@@ -261,23 +287,39 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
               html,
               source: relocated.source,
             });
-      for (const [path] of relocated?.copies ?? []) await mkdir(dirname(path), { recursive: true });
+      const split =
+        html === null
+          ? null
+          : await splitOfPick(
+              folder,
+              { html, css, source: pageSource },
+              stands ? await startOnlyBausteineOf(folder) : [],
+            );
       const entries = [
-        [join(folder, files.html), html],
-        [join(folder, files.css), css],
-        ...(pageSource === null ? [] : [[join(folder, files.dir, freeDesignFilesOf('page').source), pageSource]]),
+        ...(split
+          ? Object.entries(split.files)
+              .map(([path, text]) => [join(folder, path), text])
+              .reverse()
+          : [
+              [join(folder, files.html), html],
+              [join(folder, files.css), css],
+              ...(pageSource === null ? [] : [[join(folder, files.dir, freeDesignFilesOf('page').source), pageSource]]),
+              [join(folder, files.page), FREE_PAGE_JSON],
+            ]),
         ...(pageSource === null ? [] : relocated.copies),
-        [join(folder, files.page), FREE_PAGE_JSON],
         [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
       ];
+      for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
       await (stands ? replaceStartPage(folder, entries) : writeAllAtomic(entries));
 
-      return;
+      return split && { split, round: newest };
     }
     const startPage = await readPageOf(folder, START_PAGE_ID);
     if (startPage?.free) throw new Error(FREE_PAGES_REFUSAL);
     layoutVariantOf(text, id, { frame: frameOf(startPage) });
     await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text));
+
+    return null;
   });
 }
 

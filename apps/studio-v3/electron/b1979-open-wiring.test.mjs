@@ -324,15 +324,14 @@ const pageAfterASplitCouldRun = async (studio, project) => {
   return page;
 };
 
-const assertStaysAngular = async (studio, project) => {
+const assertStaysAngular = async (studio, project, { split = false } = {}) => {
   const page = await pageAfterASplitCouldRun(studio, project);
-  assert.deepEqual(await pageJsonOf(project), { free: true });
+  const read = (path) => readFile(join(project, '.ethlete/design/tomflix', path), 'utf8');
+  assert.deepEqual(await pageJsonOf(project), split ? { free: true, split: true } : { free: true });
   assert.match(page.component?.file ?? '', /pages\/start\/page\.component\.ts$/u);
-  assert.equal(
-    await readFile(join(project, '.ethlete/design/tomflix/pages/start/page.html'), 'utf8'),
-    REPEAT_PAGE,
-    'the page keeps the picked template',
-  );
+  assert.equal(page.component.error, undefined);
+  if (split) assert.match(await read('elements/reihe/reihe.html'), /<studio-repeat set="genres">/u);
+  else assert.equal(await read('pages/start/page.html'), REPEAT_PAGE, 'the page keeps the picked template');
   assert.deepEqual(
     (await studio.turns()).filter(({ role }) => role === 'lift'),
     [],
@@ -345,7 +344,7 @@ const assertStaysAngular = async (studio, project) => {
 };
 
 test(
-  'a picked page with a scaffolded component stays an Angular page: no split, no chat line, no agent turn',
+  'a picked page with a scaffolded component is split by the pick itself: no chat line, no lift turn',
   { timeout: 60_000 },
   async () => {
     const project = await projectCopy({ angular: true });
@@ -360,7 +359,7 @@ test(
         id: 'stoebern',
         text: 'Gewählt.',
       });
-      await assertStaysAngular(studio, project);
+      await assertStaysAngular(studio, project, { split: true });
     } finally {
       await studio.close();
       await rm(project, { recursive: true, force: true });

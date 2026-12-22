@@ -7,7 +7,9 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { pagesWithBausteine } from './bausteine.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
+import { startStateOf } from './product-state.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
@@ -107,6 +109,16 @@ const studioPageOf = async () => {
   return { browser, page, canvas: () => page.frames().find((candidate) => candidate.url().includes('canvas.html')) };
 };
 
+/** The html of the start page with every Baustein in its place, without the attributes that place them. */
+const wholeStartHtmlOf = async (folder) => {
+  const { page } = await startStateOf(folder);
+
+  return pagesWithBausteine(folder, [{ id: 'start', page }])[0].page.free.html.replace(
+    / studio-(?:element|component)-[a-z0-9-]+/gu,
+    '',
+  );
+};
+
 const recordPillHeights = (frame) =>
   frame.evaluate(() => {
     globalThis.pillHeights = [];
@@ -122,7 +134,7 @@ const adoptedSectionOf = (root, id) =>
   );
 
 test(
-  'the picked free page is stored as written, shows after a restart, and a section round or a further page on it is refused',
+  'the picked page is split as drawn and shows after a restart; a page picked before the split refuses a section round and a further page',
   { timeout: 420_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-adopted-'));
@@ -193,25 +205,11 @@ test(
     assert.match(adoptedSource, /import \{ shout \} from '\.\/helper';/u);
     assert.match(await readFile(join(start, 'helper.ts'), 'utf8'), /shout/u, 'the helper is copied next to the page');
     const round = join(fixtures, 'tomflix-free-round');
-    assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true });
-    assert.equal(await readFile(join(start, 'page.html'), 'utf8'), await readFile(join(round, 'pille.html'), 'utf8'));
-    assert.equal(await readFile(join(start, 'page.css'), 'utf8'), await readFile(join(round, 'pille.css'), 'utf8'));
+    assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true, split: true });
+    assert.equal(await wholeStartHtmlOf(join(start, '..', '..')), await readFile(join(round, 'pille.html'), 'utf8'));
     const startNode = page.locator('[role="treeitem"]').filter({ hasText: 'Startseite' }).first();
     await waitFor(async () => /Fertig/u.test(await startNode.innerText()), 'Startseite shows Fertig');
-    assert.equal(await page.getByRole('button', { name: 'Sammlung bauen' }).count(), 0, 'no chip for a further page');
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-adopted.png') });
-
-    const sections = page.locator('[role="treeitem"]');
-    await sections.filter({ hasText: 'regale' }).first().click();
-    await say(page, 'Mach die Regale größer.');
-    await waitFor(() => chatLine(SECTION_REFUSAL).count(), 'the chat line refusing the section round');
-    assert.equal(await root.locator('[data-frame-box^="section:regale:"]').count(), 0, 'no frames for the round');
-
-    await say(page, 'Bau die Seite Sammlung.');
-    await waitFor(() => chatLine(PAGES_REFUSAL).count(), 'the chat line refusing the further page');
-    assert.equal(await root.locator('[data-frame-box^="r1:raster:"]').count(), 0, 'no frames for the further page');
-    assert.equal(await chatLine(SECTION_REFUSAL).count(), 1, 'a refusal shows once');
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-refused.png') });
 
     await browser.close().catch(() => undefined);
     await stopApp(app);
@@ -224,5 +222,34 @@ test(
     }, 'the adopted free page after a restart');
     assert.equal(await adoptedSectionOf(again, 'pille').count(), 1);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-restart.png') });
+
+    await browser.close().catch(() => undefined);
+    await stopApp(app);
+    await cp(join(round, 'pille.html'), join(start, 'page.html'));
+    await cp(join(round, 'pille.css'), join(start, 'page.css'));
+    await writeFile(join(start, 'page.json'), JSON.stringify({ free: true }));
+    await rm(join(start, 'page.component.ts'));
+    await rm(join(start, '..', '..', 'elements'), { recursive: true });
+    await rm(join(start, '..', '..', 'components'), { recursive: true, force: true });
+    app = appOf({ dir, project, bin });
+    ({ browser, page, canvas } = await studioPageOf());
+    const before = await waitFor(async () => {
+      const frame = canvas();
+
+      return frame && (await adoptedSectionOf(frame, 'regale').count()) ? frame : null;
+    }, 'the page picked before the split');
+    assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true });
+    assert.equal(await page.getByRole('button', { name: 'Sammlung bauen' }).count(), 0, 'no chip for a further page');
+    const sections = page.locator('[role="treeitem"]');
+    await sections.filter({ hasText: 'regale' }).first().click();
+    await say(page, 'Mach die Regale größer.');
+    await waitFor(() => chatLine(SECTION_REFUSAL).count(), 'the chat line refusing the section round');
+    assert.equal(await before.locator('[data-frame-box^="section:regale:"]').count(), 0, 'no frames for the round');
+
+    await say(page, 'Bau die Seite Sammlung.');
+    await waitFor(() => chatLine(PAGES_REFUSAL).count(), 'the chat line refusing the further page');
+    assert.equal(await before.locator('[data-frame-box^="r1:raster:"]').count(), 0, 'no frames for the further page');
+    assert.equal(await chatLine(SECTION_REFUSAL).count(), 1, 'a refusal shows once');
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-refused.png') });
   },
 );
