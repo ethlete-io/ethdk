@@ -16,6 +16,7 @@ import {
 } from '@angular/compiler';
 
 const READS = [PropertyRead, SafePropertyRead, KeyedRead, SafeKeyedRead, Call, SafeCall];
+const ANY = '$any';
 const isOwnMember = (ast) => ast instanceof ImplicitReceiver || ast instanceof ThisReceiver;
 
 /** The names of the class or the template that `ast` reads. */
@@ -23,7 +24,7 @@ export const namesOf = (ast) => {
   const names = new Set();
   new (class extends RecursiveAstVisitor {
     visitPropertyRead(read, context) {
-      if (isOwnMember(read.receiver)) names.add(read.name);
+      if (isOwnMember(read.receiver) && read.name !== ANY) names.add(read.name);
       super.visitPropertyRead(read, context);
     }
   })().visit(ast);
@@ -51,7 +52,7 @@ export const outerPartsOf = (expression, isInner) => {
   let canCut = true;
   const callOf = (visitor, { receiver, args }) => {
     if (receiver instanceof PropertyRead || receiver instanceof SafePropertyRead) {
-      if (isOwnMember(receiver.receiver)) canCut &&= isInner(receiver.name);
+      if (isOwnMember(receiver.receiver)) canCut &&= receiver.name === ANY || isInner(receiver.name);
       else visitor.visit(receiver.receiver);
     } else visitor.visit(receiver);
     visitor.visitAll(args);

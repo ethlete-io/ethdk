@@ -829,6 +829,8 @@ test('an expression that reads a #ref of the component stays in it, what it read
     );
   const own = splitComponentsOf({ html: part('!word.textContent'), css: '' });
   assert.match(own.components[0].html, /\[class\.off\]="!word\.textContent"/u);
+  const cast = splitComponentsOf({ html: part('!$any(word).textContent.includes(q.value.trim())'), css: '' });
+  assert.match(cast.components[0].html, /="!\$any\(word\)\.textContent\.includes\(trim\(\)\)"/u);
   const page = part('word.textContent !== q.value && !(names() | sorted).includes(word.id)');
   const mixed = splitComponentsOf({ html: page, css: '' });
   const [{ html }] = mixed.components;
