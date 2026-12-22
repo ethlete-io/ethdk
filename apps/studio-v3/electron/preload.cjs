@@ -10,6 +10,7 @@ if (isShellEntry)
     canvasUrl: 'studio-canvas://canvas/canvas.html',
     project: () => ipcRenderer.invoke('project:get'),
     openProject: () => ipcRenderer.invoke('project:open'),
+    openInEditor: () => ipcRenderer.invoke('project:open-in-editor'),
     startChat: (request) => ipcRenderer.invoke('chat:start', request),
     send: (request) => ipcRenderer.invoke('chat:send', request),
     answer: (request) => ipcRenderer.invoke('chat:answer', request),

@@ -1,8 +1,8 @@
 import {
-  linkedSignal,
   Component,
   computed,
   effect,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -410,6 +410,17 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
               current.name
             }}</span>
             <button
+              (click)="openInEditor()"
+              et-button
+              type="button"
+              size="xs"
+              variant="transparent"
+              color="surface"
+              aria-label="In VS Code öffnen"
+            >
+              In VS Code
+            </button>
+            <button
               (click)="bridge.openProject()"
               et-button
               type="button"
@@ -420,6 +431,9 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
               Wechseln
             </button>
           </div>
+          @if (editorError(); as failure) {
+            <span class="text-xs wrap-anywhere text-et-surface-text-muted" role="alert">{{ failure }}</span>
+          }
           @if (entries().length) {
             <et-form-field size="sm">
               <et-select [value]="selected()" (valueChange)="select($event)" clearable="false" aria-label="Produkt">
@@ -731,6 +745,10 @@ export class StudioShellComponent {
   });
   protected agentConfigDir = signal('');
   protected agentError = signal<string | null>(null);
+  protected editorError = linkedSignal<string | undefined, string | null>({
+    source: () => this.project()?.path,
+    computation: () => null,
+  });
   protected chooseBase = chooseNewProductBase;
   protected openForm = openNewProductForm;
   protected selection = signal<CanvasSelection | null>(null);
@@ -1484,6 +1502,13 @@ export class StudioShellComponent {
         });
       })
       .catch((error: unknown) => this.agentError.set(error instanceof Error ? error.message : String(error)));
+  }
+
+  protected openInEditor() {
+    this.editorError.set(null);
+    void this.bridge
+      .openInEditor()
+      .catch((error: unknown) => this.editorError.set(error instanceof Error ? error.message : String(error)));
   }
 
   protected startProduct() {

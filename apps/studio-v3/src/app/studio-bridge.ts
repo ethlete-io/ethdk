@@ -493,6 +493,7 @@ type StudioApi = {
   canvasUrl: string;
   project: () => Promise<ProjectInfo | null>;
   openProject: () => Promise<ProjectInfo | null>;
+  openInEditor: () => Promise<void>;
   startChat: (request: { key: string; base: 'sdk' | null }) => Promise<void>;
   send: (request: {
     key: string;
@@ -757,6 +758,10 @@ class StudioBridge {
 
   public openProject() {
     if (this.api) this.requests$.next(this.projectRequest(this.api.openProject()));
+  }
+
+  public openInEditor() {
+    return this.api?.openInEditor() ?? Promise.resolve();
   }
 
   public startProduct(base: 'sdk' | null) {

@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -154,6 +154,28 @@ test('an action of the old project UI during a pending switch never applies to t
     release();
     studio.stop();
     await wait(200);
+    await setup.restore();
+  }
+});
+
+test('open in editor starts code with the open project, without a path from the renderer', async () => {
+  const setup = await setUp('editor', '');
+  const { dir, a } = setup;
+  const written = join(dir, 'code-args.json');
+  await writeFile(
+    join(dir, 'bin', 'code'),
+    `#!/usr/bin/env node
+require('node:fs').writeFileSync(${JSON.stringify(written)}, JSON.stringify(process.argv.slice(2)));
+`,
+  );
+  await chmod(join(dir, 'bin', 'code'), 0o755);
+  const studio = openStudio(dir, a);
+  try {
+    await studio.call('project:open-in-editor', '/elsewhere');
+    await until(() => existsSync(written) && readFileSync(written, 'utf8').endsWith(']'));
+    assert.deepEqual(JSON.parse(readFileSync(written, 'utf8')), [a]);
+  } finally {
+    await studio.stop();
     await setup.restore();
   }
 });

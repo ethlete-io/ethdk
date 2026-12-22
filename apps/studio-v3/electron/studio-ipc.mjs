@@ -7,6 +7,7 @@ import { addComment, deleteDraft, sendDrafts, updateDraft } from './comments.mjs
 import { writeDataRows } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
+import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
@@ -219,6 +220,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
 
       return projectInfo();
     },
+    'project:open-in-editor': () => (run.project ? openInEditor(run.project) : undefined),
     'agent-settings:get': (_event, claudeConfigDir) =>
       agentSettingsViewOf(readAgentSettingsSync(agentSettingsPath), { claudeConfigDir }),
     'agent-settings:set': (_event, settings) => writeAgentSettings(agentSettingsPath, settings),
@@ -396,6 +398,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   };
   const unrecorded = new Set([
     'project:get',
+    'project:open-in-editor',
     'agent-settings:get',
     'view:remember',
     'board:force-states',
