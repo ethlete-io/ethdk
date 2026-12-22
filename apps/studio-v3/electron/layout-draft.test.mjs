@@ -87,10 +87,6 @@ test('Studio shows the round of free pages with a data URL for each product asse
     state.layoutRounds.map((round) => round.number),
     [1],
   );
-  assert.deepEqual(state.assetUrls, {
-    'assets/images/logo.png': `data:image/png;base64,${Buffer.from('logo').toString('base64')}`,
-    'assets/images/buehne.jpg': `data:image/jpeg;base64,${Buffer.from('buehne').toString('base64')}`,
-  });
   assert.deepEqual(state.images, [], 'a free page adds no image placeholder');
   assert.equal(
     state.layoutRounds[0].variants[0].page.free.html,

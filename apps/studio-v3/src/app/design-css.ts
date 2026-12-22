@@ -1,4 +1,4 @@
-import { cssWithAssetUrlsOf, freeAssetPathsOf, freePageCssOf } from './free-page.ts';
+import { cssAssetPathsOf, cssWithAssetUrlsOf, freePageCssOf } from './free-page.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping, which needs a type-only import
 import type { FreePageViewport } from './free-page.ts';
 
@@ -20,7 +20,7 @@ export type DesignCssOptions = {
 
 export const designCssOf = (css: string, { devices, assetUrlOf = () => null, freePage = false }: DesignCssOptions) => {
   const urls = Object.fromEntries(
-    freeAssetPathsOf({ html: '', css }).flatMap((path) => {
+    cssAssetPathsOf(css).flatMap((path) => {
       const url = assetUrlOf(path);
 
       return url ? [[path, url]] : [];

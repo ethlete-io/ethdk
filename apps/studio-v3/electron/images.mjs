@@ -1,7 +1,6 @@
 import { mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { extname, join, relative, sep } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
-import { freeAssetPathsOf } from '../src/app/free-page.ts';
 import { freeImagesOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
@@ -21,8 +20,6 @@ const TYPES = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
 };
-
-const FREE_TYPES = { ...TYPES, '.svg': 'image/svg+xml', '.avif': 'image/avif' };
 
 const IMAGE_FILE = /^images\/[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|jpe?g|webp|gif)$/u;
 
@@ -133,24 +130,6 @@ export async function imageAssetsOf(folder, record, images, errors = []) {
   }
 
   return { sources, previews: { ...previews } };
-}
-
-/** The `data:` URL of every product asset the free pages among `pages` refer to, keyed by its path under the product folder (`assets/...`); a missing, unknown or oversized file is left out, so the page shows it broken. */
-export async function freeAssetUrlsOf(folder, pages) {
-  const urls = {};
-  const realFolder = await realpath(folder);
-  for (const page of pages) {
-    if (!page?.free) continue;
-    for (const path of freeAssetPathsOf(page.free)) {
-      const type = FREE_TYPES[extname(path).toLowerCase()];
-      if (!type || path in urls) continue;
-      const local = await localAssetOf(join(folder, path), realFolder);
-      const bytes = local && (await readFile(local).catch(() => null));
-      if (bytes && bytes.length <= MAX_BYTES) urls[path] = `data:${type};base64,${bytes.toString('base64')}`;
-    }
-  }
-
-  return urls;
 }
 
 /** Replaces the placeholder `id` (an image some page uses, rows of `data` included) with the real file `name` (`bytes`): writes `assets/images/<id>.<ext>`, drops an older file of that id and records it in `assets/images.json`. */

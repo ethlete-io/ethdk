@@ -6,7 +6,7 @@ import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.m
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
 import { startPageFilesIn } from './page-files.mjs';
-import { freeAssetUrlsOf, IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
+import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
 import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
@@ -729,11 +729,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     [...images, ...roundImages],
     errors,
   );
-  const assetUrls = await freeAssetUrlsOf(folder, [
-    ...pages.map((candidate) => candidate.page),
-    ...splitAlternatives.map((alternative) => alternative.page),
-    ...shownRounds.flatMap((round) => round.variants.map((variant) => variant.page)),
-  ]);
 
   return {
     step: icons
@@ -775,7 +770,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
     imageUrls,
-    assetUrls,
     designImageUrls: sources,
     dataSets: dataSetsOf(readPages, dataSets, errors),
     dataRows: dataRowsOf(dataSets),

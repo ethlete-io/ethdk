@@ -345,7 +345,6 @@ export type StartState = {
   partRounds: PartRound[];
   images: ProductImage[];
   imageUrls: Record<string, string>;
-  assetUrls: Record<string, string>;
   designImageUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
@@ -445,7 +444,6 @@ export type Chat = {
   partRounds: PartRound[];
   images: ProductImage[];
   imageUrls: Record<string, string>;
-  assetUrls: Record<string, string>;
   designImageUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
@@ -621,7 +619,6 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         partRounds: action.partRounds ?? [],
         images: action.images ?? [],
         imageUrls: action.imageUrls ?? {},
-        assetUrls: action.assetUrls ?? {},
         designImageUrls: action.designImageUrls ?? {},
         dataSets: action.dataSets ?? [],
         dataRows: action.dataRows ?? {},
@@ -704,7 +701,6 @@ const reduce = (state: State, action: Action): State => {
       partRounds: [],
       images: [],
       imageUrls: {},
-      assetUrls: {},
       designImageUrls: {},
       dataSets: [],
       dataRows: {},

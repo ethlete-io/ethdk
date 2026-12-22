@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freeAssetPathOf, freeAssetPathsOf, cssWithAssetUrlsOf } from '../src/app/free-page.ts';
+import { cssAssetPathsOf, cssWithAssetUrlsOf, freeAssetPathOf } from '../src/app/free-page.ts';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { freePageOf, layoutVariantOf, pageOf, partRefsOf } from './page.mjs';
@@ -84,16 +84,13 @@ test('asset refs resolve to product paths under assets/, anything else stays out
   }
 });
 
-test('the render swaps every known css asset for its data URL, and the paths of html and css are all found', () => {
-  const files = {
-    html: `<img src="assets/a.png" alt=""><img src='./assets/fehlt.png'><picture><source srcset="assets/a.png 1x, assets/b.webp 2x"></picture><video poster="assets/b.webp"></video><div style="background: url(assets/a.png)"></div>`,
-    css: `.x { background: url("/assets/b.webp"); } .y { background: url(assets/fehlt.png); }`,
-  };
+test('the render swaps every known css asset for its data URL, and its paths are all found', () => {
+  const css = `.x { background: url("/assets/b.webp"); } .y { background: url(assets/fehlt.png); }`;
   const urls = { 'assets/a.png': 'data:image/png;base64,QQ==', 'assets/b.webp': 'data:image/webp;base64,Qg==' };
 
-  assert.deepEqual(freeAssetPathsOf(files), ['assets/a.png', 'assets/fehlt.png', 'assets/b.webp']);
+  assert.deepEqual(cssAssetPathsOf(css), ['assets/b.webp', 'assets/fehlt.png']);
   assert.equal(
-    cssWithAssetUrlsOf(files.css, urls),
+    cssWithAssetUrlsOf(css, urls),
     `.x { background: url("data:image/webp;base64,Qg=="); } .y { background: url(assets/fehlt.png); }`,
   );
 });

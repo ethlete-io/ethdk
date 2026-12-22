@@ -3,7 +3,7 @@ export type FreePageFiles = { html: string; css: string };
 
 const ASSETS_DIR = 'assets/';
 
-/** The product-relative path under `assets/` that `ref` (a `src`, `srcset` entry, `poster` or CSS `url()` of a free page) points to, else null. */
+/** The product-relative path under `assets/` that `ref` (a `src` or CSS `url()` of a free page) points to, else null. */
 export const freeAssetPathOf = (ref: string): string | null => {
   const path = ref
     .trim()
@@ -15,27 +15,13 @@ export const freeAssetPathOf = (ref: string): string | null => {
   return path;
 };
 
-const ATTRIBUTE_REF = /(\s(?:src|poster)\s*=\s*)(["'])(.*?)\2/giu;
-const SRCSET = /(\ssrcset\s*=\s*)(["'])(.*?)\2/giu;
 const URL_REF = /(url\(\s*)(["']?)(.*?)\2(\s*\))/giu;
 
-const srcsetRefsOf = (value: string) =>
-  value
-    .split(',')
-    .map((entry) => entry.trim().split(/\s+/u)[0] ?? '')
-    .filter(Boolean);
-
-const refsOf = (text: string, markup: boolean) => [
-  ...(markup ? [...text.matchAll(ATTRIBUTE_REF)].map((match) => match[3] ?? '') : []),
-  ...(markup ? [...text.matchAll(SRCSET)].flatMap((match) => srcsetRefsOf(match[3] ?? '')) : []),
-  ...[...text.matchAll(URL_REF)].map((match) => match[3] ?? ''),
-];
-
-/** Every product asset path a free page refers to, each once in first-use order. */
-export const freeAssetPathsOf = ({ html, css }: FreePageFiles): string[] => [
+/** Every product asset path a css of a free page refers to, each once in first-use order. */
+export const cssAssetPathsOf = (css: string): string[] => [
   ...new Set(
-    [...refsOf(html, true), ...refsOf(css, false)].flatMap((ref) => {
-      const path = freeAssetPathOf(ref);
+    [...css.matchAll(URL_REF)].flatMap((match) => {
+      const path = freeAssetPathOf(match[3] ?? '');
 
       return path ? [path] : [];
     }),

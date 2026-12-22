@@ -226,12 +226,6 @@ test('a free start round of test-5 gets a data URL for each real asset it names,
   return startStateOf(folder).then((state) => {
     assert.deepEqual(state.errors, []);
     assert.equal(state.layoutRounds[0].variants.length, 2);
-    assert.deepEqual(Object.keys(state.assetUrls).sort(), ['assets/images/cover-arcane.webp', 'assets/logo.svg']);
-    assert.equal(
-      state.assetUrls['assets/images/cover-arcane.webp'],
-      `data:image/webp;base64,${readFileSync(join(folder, 'assets', 'images', 'cover-arcane.webp')).toString('base64')}`,
-    );
-    assert.match(state.assetUrls['assets/logo.svg'], /^data:image\/svg\+xml;base64,/u);
     assert.match(readFileSync(join(round, 'eins.html'), 'utf8'), /src="\.\/assets\/images\/cover-arcane\.webp"/u);
   });
 });
