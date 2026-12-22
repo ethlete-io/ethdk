@@ -6,12 +6,13 @@ import { sectionRoundTagOf } from './round-check.mjs';
 const OTHER_SIZE = { phone: 'desktop', desktop: 'phone' };
 const SIZE_TEXT = { phone: 'Mobil', desktop: 'Desktop' };
 const ROUND = 1;
-const VARIANT = 'seite';
+const PAGE_NOW = 'jetzt';
 
-const shotOf = async ({ state, component, device, renderBitmaps }) => {
-  const variant = { id: VARIANT, name: VARIANT, recommended: true, page: { ...state.page, component } };
+/** `id` differs for each component: a frame that keeps its id counts as ready with the component drawn before, and the shot shows that one. */
+const shotOf = async ({ state, id, component, device, renderBitmaps }) => {
+  const variant = { id, name: id, recommended: true, page: { ...state.page, component } };
   const layoutRounds = [{ number: ROUND, note: '', replies: [], files: 1, variants: [variant] }];
-  const { shots } = await renderBitmaps({ ...state, layoutRounds }, ROUND, VARIANT, { device });
+  const { shots } = await renderBitmaps({ ...state, layoutRounds }, ROUND, id, { device });
   if (!shots?.[0]) throw new Error(`the page is not drawn on ${device}`);
 
   return { ...shots[0], data: shots[0].bitmap, sections: shots[0].sections ?? [] };
@@ -55,7 +56,7 @@ export const sizeFindingsOf = async ({ folder, state, renderBitmaps }) => {
     if (!pageNow.has(device)) {
       pageNow.set(
         device,
-        twice(() => shotOf({ state, component: state.page.component, device, renderBitmaps })),
+        twice(() => shotOf({ state, id: PAGE_NOW, component: state.page.component, device, renderBitmaps })),
       );
     }
 
@@ -70,7 +71,9 @@ export const sizeFindingsOf = async ({ folder, state, renderBitmaps }) => {
       const device = OTHER_SIZE[only];
       try {
         const before = await shownNow(device);
-        const after = await twice(() => shotOf({ state, component, device, renderBitmaps }));
+        const after = await twice(() =>
+          shotOf({ state, id: `${round.section}-${round.number}-${id}`, component, device, renderBitmaps }),
+        );
         const diff = frameDiffOf(before, after);
         if (!diff) continue;
         const file = join(dirname(relative(folder, component.file)), id);

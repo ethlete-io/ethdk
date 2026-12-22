@@ -14,7 +14,7 @@ const rendererOf = (looks) => {
     renderBitmaps: async ({ layoutRounds }, number, id, { device }) => {
       const [{ page }] = layoutRounds.find((round) => round.number === number).variants.filter((one) => one.id === id);
       const lines = looks[page.component.file][device];
-      calls.push([page.component.file, device]);
+      calls.push([page.component.file, device, id]);
 
       return {
         shots: [
@@ -66,6 +66,7 @@ test('an alternative that names one size is refused when the page differs on the
   assert.ok(!leak.blocksPick, 'the person can still take it');
   assert.match(leak.text, /pages\/start\/oben-round-1\/leck\..*auch Desktop: Abschnitt „unten“ .*4×1 px ab x 0, y 1/u);
   assert.match(found.get(fileOf('hoch'))[0].text, /Abschnitt „unten“ ist 2 statt 1 px hoch/u);
+  assert.equal(new Set(calls.map(([, , id]) => id)).size, 4, 'every component is drawn in a frame of its own');
   assert.ok(calls.every(([, device]) => device === 'desktop'));
   assert.equal(calls.filter(([file]) => file === PAGE).length, 1, 'the page now is drawn once');
 });
