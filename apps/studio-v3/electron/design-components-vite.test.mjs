@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -17,7 +17,12 @@ import {
   designTailwindSources,
   withoutDesignReloads,
 } from '../design-components.vite.mts';
-import { designPackageAlias, designSourceFence, designTemplateTransform } from '../design-source-fence.mts';
+import {
+  designPackageAlias,
+  designSourceFence,
+  designTemplateTransform,
+  isDesignModule,
+} from '../design-source-fence.mts';
 
 const environmentOf = (byFile) => {
   const invalidated = [];
@@ -215,6 +220,31 @@ test('the design Tailwind entry scans JS, TS, JSX and TSX design helpers', async
     assert.match(css, /mt-\\\[47px\\\]/u);
     assert.match(css, /pb-\\\[53px\\\]/u);
     assert.match(css, /mb-\\\[59px\\\]/u);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('replaced files in a previous folder give no utility and are no design module, a Baustein named previous is', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-tw-previous-'));
+  try {
+    const folder = join(dir, '.ethlete', 'design', 'p');
+    const files = [
+      ['pages/start/previous/elements/a/a', '61px', false],
+      ['elements/a/previous/a', '67px', false],
+      ['components/b/previous/b', '71px', false],
+      ['components/previous/previous', '73px', true],
+    ];
+    for (const [path, size] of files) {
+      await mkdir(dirname(join(folder, path)), { recursive: true });
+      await writeFile(join(folder, `${path}.html`), `<i class="p-[${size}]"></i>`);
+    }
+    switchTo(dir);
+    const css = await compile(await transformed());
+    for (const [path, size, live] of files) {
+      assert.equal(css.includes(size), live, path);
+      assert.equal(isDesignModule(join(folder, `${path}.component.ts`)), live, path);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -1,48 +1,127 @@
-import { mkdir, rm } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
-import { pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { bausteineIn } from './bausteine.mjs';
+import {
+  newSectionRoundDirOf,
+  pageFilesOf,
+  sectionRoundDirOf,
+  settledAtOf,
+  settleKeyOf,
+  START_PAGE_ID,
+} from './page.mjs';
 import { readJson, readText } from './product-state.mjs';
 
-const { dir: DIR, page, html, css } = pageFilesOf(START_PAGE_ID);
-const PAGE_FILES = [page, html, css, join(DIR, 'page.component.ts')];
-const JOURNAL = join(DIR, 'replacing.json');
-
-/** The folder that keeps the files of the start page the last pick replaced. */
-export const PREVIOUS_PAGE_DIR = join(DIR, 'previous');
+const { dir: START_DIR, page, html, css, changes } = pageFilesOf(START_PAGE_ID);
+const PAGE_FILES = [page, html, css, join(START_DIR, 'page.component.ts')];
+const JOURNAL = join('start', 'replacing.json');
+const PREVIOUS = 'previous';
 
 const writeAll = async (entries) => {
   for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
   await writeAllAtomic(entries);
 };
 
-/** Finishes a start page replacement Studio stopped in the middle of; call it under `serialized(folder)`. */
-export async function finishStartPageReplace(folder) {
+/** Finishes a `replaceFiles` Studio stopped in the middle of; call it under `serialized(folder)`. */
+export async function finishReplaceFiles(folder) {
   const journal = await readJson(join(folder, JOURNAL));
   if (!journal) return;
   await writeAll(Object.entries(journal.next).map(([path, text]) => [join(folder, path), text]));
-  for (const path of PAGE_FILES) {
-    if (!(path in journal.next)) await rm(join(folder, path), { force: true });
-  }
-  await rm(join(folder, PREVIOUS_PAGE_DIR), { recursive: true, force: true });
+  for (const path of journal.remove) await rm(join(folder, path), { recursive: true, force: true });
+  await rm(join(folder, journal.previous), { recursive: true, force: true });
   await writeAll(
-    Object.entries(journal.previous).map(([path, text]) => [
-      join(folder, PREVIOUS_PAGE_DIR, relative(DIR, path)),
-      text,
+    Object.entries(journal.kept).map(([path, base64]) => [
+      join(folder, journal.previous, path),
+      Buffer.from(base64, 'base64'),
     ]),
   );
   await rm(join(folder, JOURNAL), { force: true });
 }
 
-/** Replaces the start page by `entries` (`[absolute path, text]`) and keeps the files it had in `PREVIOUS_PAGE_DIR`; call it under `serialized(folder)`. */
-export async function replaceStartPage(folder, entries) {
-  const next = Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text]));
-  const previous = {};
-  for (const path of new Set([...PAGE_FILES, ...Object.keys(next)])) {
-    const text = relative(DIR, path).startsWith('..') ? null : await readText(join(folder, path));
-    if (text !== null) previous[path] = text;
+const filesUnder = async (folder, path) => {
+  const info = await stat(join(folder, path)).catch(() => null);
+  if (!info) return [];
+  if (!info.isDirectory()) return [path];
+  const names = (await readdir(join(folder, path))).filter((name) => name !== PREVIOUS);
+
+  return (await Promise.all(names.map((name) => filesUnder(folder, join(path, name))))).flat();
+};
+
+/**
+ * Writes the files `next` (`{ path: text }`) and deletes the files and folders `remove`, all or nothing. The folder
+ * `previous` then holds what was deleted and what was overwritten beside it, and nothing older. Every path is relative
+ * to the product `folder`; call it under `serialized(folder)`.
+ */
+export async function replaceFiles(folder, { next, remove, previous }) {
+  const owner = dirname(previous);
+  const isOwn = (path) => !relative(owner, path).startsWith('..');
+  const removed = remove.filter((path) => !(path in next));
+  const old = [
+    ...(await Promise.all(removed.map((path) => filesUnder(folder, path)))).flat(),
+    ...(
+      await Promise.all(
+        Object.keys(next)
+          .filter(isOwn)
+          .map((path) => filesUnder(folder, path)),
+      )
+    ).flat(),
+  ];
+  const kept = {};
+  for (const path of old)
+    kept[isOwn(path) ? relative(owner, path) : path] = await readFile(join(folder, path), 'base64');
+  await mkdir(join(folder, dirname(JOURNAL)), { recursive: true });
+  // The journal is the commit point: before it the old files stand whole, after it `finishReplaceFiles` completes the new ones.
+  await writeAtomic(join(folder, JOURNAL), JSON.stringify({ next, remove: removed, previous, kept }));
+  await finishReplaceFiles(folder);
+}
+
+const reachedFrom = async (folder, markups, bausteine) => {
+  const reached = new Set();
+  const open = [...markups];
+  while (open.length) {
+    const markup = open.pop();
+    for (const baustein of bausteine) {
+      if (reached.has(baustein) || !new RegExp(`\\s${baustein.attribute}(?=[\\s=/>])`, 'u').test(markup)) continue;
+      reached.add(baustein);
+      open.push((await readText(join(baustein.dir, `${baustein.id}.html`))) ?? '');
+    }
   }
-  // The journal is the commit point: before it the old page stands whole, after it `finishStartPageReplace` completes the new one.
-  await writeAtomic(join(folder, JOURNAL), JSON.stringify({ next, previous }));
-  await finishStartPageReplace(folder);
+
+  return reached;
+};
+
+const startOnlyBausteineOf = async (folder) => {
+  const bausteine = bausteineIn(folder, basename(folder));
+  const pages = (await readdir(join(folder, dirname(START_DIR)))).filter((id) => id !== START_PAGE_ID);
+  const others = (await Promise.all(pages.map((id) => filesUnder(folder, join(dirname(START_DIR), id))))).flat();
+  const markupsOf = (paths) => Promise.all(paths.map(async (path) => (await readText(join(folder, path))) ?? ''));
+  const kept = await reachedFrom(folder, await markupsOf(others.filter((path) => path.endsWith('.html'))), bausteine);
+  const reached = await reachedFrom(folder, await markupsOf([html]), bausteine);
+
+  return [...reached].filter((baustein) => !kept.has(baustein)).map(({ dir }) => relative(folder, dir));
+};
+
+const settledChangesOf = async (folder) => {
+  const settledAt = settledAtOf(await readJson(join(folder, changes)));
+  for (const dir of await readdir(join(folder, START_DIR))) {
+    const after = newSectionRoundDirOf(dir);
+    const round = after ?? sectionRoundDirOf(dir);
+    if (!round) continue;
+    const key = settleKeyOf(round.section, Boolean(after));
+    settledAt[key] = Math.max(settledAt[key] ?? 0, round.number);
+  }
+
+  return Object.keys(settledAt).length ? { [changes]: `${JSON.stringify({ settledAt }, null, 2)}\n` } : {};
+};
+
+/** Replaces the start page by `entries` (`[absolute path, text]`): the Bausteine no other page reaches go with it, and every section round drawn for it is settled. The old files stay in `pages/start/previous/`; call it under `serialized(folder)`. */
+export async function replaceStartPage(folder, entries) {
+  await replaceFiles(folder, {
+    next: {
+      ...Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text])),
+      ...(await settledChangesOf(folder)),
+    },
+    remove: [...PAGE_FILES, changes, ...(await startOnlyBausteineOf(folder))],
+    previous: join(START_DIR, PREVIOUS),
+  });
 }

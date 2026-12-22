@@ -30,7 +30,7 @@ import {
 import { PARTS_FILE, partsWithAlternativeOf, partsWithReasonOf } from './parts.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
-import { finishStartPageReplace, replaceStartPage } from './start-page-replace.mjs';
+import { finishReplaceFiles, replaceStartPage } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { queueOf } from './queue.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
@@ -177,7 +177,7 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
   await serialized(folder, async () => {
     const files = pageFilesOf(pageId);
     const adoptedPath = join(folder, 'start', 'adopted.json');
-    if (pageId === START_PAGE_ID) await finishStartPageReplace(folder);
+    if (pageId === START_PAGE_ID) await finishReplaceFiles(folder);
     const stands = existsSync(join(folder, files.page));
     if (stands && !(pageId === START_PAGE_ID && (await isReplacedBy(folder, round, adoptedPath)))) {
       throw new Error(pageId === START_PAGE_ID ? 'Die Startseite steht schon' : `Die Seite ${pageId} steht schon`);
