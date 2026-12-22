@@ -111,6 +111,30 @@ test('the names replace the split in one write, the folders of the old ids are g
   assert.deepEqual((await readdir(join(product.folder, 'components'))).sort(), ['angebot']);
 });
 
+test('the tag and the section paths of the agent prompt hold on a page with its better names', async (t) => {
+  const { folder, named, read } = await productOf(t);
+  await named();
+  const prompt = await readFile(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+  const [, about] = prompt.split('After the pick Studio splits the free start page');
+  const [split] = about.split('A free start page that is not split');
+  const [, element, section] = /<section studio-element-<(\w+)> data-section="<(\w+)>"/u.exec(split);
+  const paths = [...new Set(split.match(/elements\/<[^`]*/gu))];
+  assert.ok(paths.includes(`elements/<${element}>/<${element}>.html`), paths.join(', '));
+  const tags = [...(await read(PAGE_HTML)).matchAll(/ studio-element-([\w-]+) data-section="([^"]+)"/gu)];
+  assert.deepEqual(
+    tags.map(([, , id]) => id),
+    ['one', 'two'],
+  );
+  for (const [, name, id] of tags) {
+    const values = { [element]: name, [section]: id };
+    for (const path of paths.filter((one) => !one.endsWith('.component.ts'))) {
+      const real = path.replace(/<(\w+)>/gu, (_, key) => values[key]);
+      assert.ok(existsSync(join(folder, real)), `${path} is ${real}`);
+    }
+  }
+  assert.ok(!paths.some((path) => path.includes(`<${section}>`)), 'no path is built from the section id');
+});
+
 test('a write that stops in the middle is completed by the next one', async (t) => {
   const { folder, finished, named } = await productOf(t);
   let count = 0;

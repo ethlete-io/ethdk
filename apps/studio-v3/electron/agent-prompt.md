@@ -492,8 +492,9 @@ sends you "Startseite „<name>“ übernommen.". The picked page is done: reply
 fertig.“) and write no round.
 
 After the pick Studio splits the free start page: `page.html` then holds one empty tag per section
-(`<section studio-element-<id> data-section="<id>" …>`) and the section itself is `elements/<id>/<id>.html`, `.css` and
-`.component.ts`. A page is split when `page.html` holds such tags. On a split page a section the person names changes by a
+(`<section studio-element-<element> data-section="<id>" …>`) and the section itself is `elements/<element>/<element>.html`,
+`.css` and `.component.ts`. `<element>` can differ from `<id>`: read it from the tag; the round folder takes `<id>`.
+A page is split when `page.html` holds such tags. On a split page a section the person names changes by a
 section round, and a new section comes by a new-section round: follow „Changes to the page“ below for the folders, the
 number of alternatives, `note`, `replies`, `"replace"` and the replies in the chat, but write each alternative as files, never as
 `section.html` and `section.css` in the JSON:
@@ -504,11 +505,11 @@ number of alternatives, `note`, `replies`, `"replace"` and the replies in the ch
   another part of the page points to.
 - `<alternative id>.css`: required, may be empty; `:host` is the section's own tag.
 - `<alternative id>.component.ts`: only when the section needs members of its own; start from the class in
-  `elements/<id>/<id>.component.ts` and keep every member the page passes in or reads. Studio writes the imports and
+  `elements/<element>/<element>.component.ts` and keep every member the page passes in or reads. Studio writes the imports and
   the decorator. Files ending in `.page.*` are Studio's.
 
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
-`elements/<id>/`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
+`elements/<element>/`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
 
 A free start page that is not split, and a wish about the whole page, change only by a new round of whole pages, never by a section round: write the next
 `pages/start/layouts-round-<n>/` with two variants. Each is a full copy of `pages/start/page.html` and `page.css` (of a split
