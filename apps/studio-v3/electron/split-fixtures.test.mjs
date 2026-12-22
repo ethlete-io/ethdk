@@ -7,6 +7,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { splitPixelsOf } from './fixtures/split-pixels.mjs';
+import { splitFilesOf } from './split-page.mjs';
+import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_V3_SPLIT_SHOTS'];
@@ -200,5 +203,29 @@ test('the four split fixtures render on the Angular path and work at 1280 and 39
       }
       await stop();
     });
+  }
+});
+
+test('the four fixtures, cut with the class of their page, look the same as whole', { timeout: 600_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-split-fixtures-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const ids = Object.keys(INTERACTIONS);
+  const project = await projectOf(dir, ids);
+  const pages = [];
+  const cut = {};
+  for (const id of ids) {
+    const product = join(project, '.ethlete/design', id);
+    const file = join(product, 'pages/start/layouts-round-1/seite');
+    const [html, css, source] = await Promise.all(
+      ['html', 'css', 'component.ts'].map((extension) => readFile(`${file}.${extension}`, 'utf8')),
+    );
+    cut[id] = splitFilesOf({ html, css, source }, { kindOf: partKindsOf(product) });
+    assert.deepEqual([cut[id].reasons, cut[id].crossing], [[], []], id);
+    pages.push({ id, product, html: `${file}.html` });
+  }
+  const change = (_, { id }) => cut[id].files;
+  for await (const { id, error, devices } of splitPixelsOf(pages, { shotDir, change })) {
+    assert.equal(error, undefined, id);
+    assert.deepEqual([devices.desktop.pixels, devices.phone.pixels], [0, 0], id);
   }
 });
