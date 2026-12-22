@@ -1,11 +1,63 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { PICKS, writeComponentPick } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
+
+const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+const WISHES = ['Bitte ruhiger.', 'Mehr Abstand hier.', 'Davon eine kräftigere Fassung.'];
+
+/** A `claude` that answers the n-th wish with round n of the component `piece`, drawn from the files in `from`. */
+const agentOf = async (t, { piece, from }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-component-agent-'));
+  const nested = Object.fromEntries(
+    await Promise.all(
+      ['component.ts', 'css', 'html', 'json'].map(async (type) => [
+        type,
+        await readFile(join(from, `nested.${type}`), 'utf8'),
+      ]),
+    ),
+  );
+  const script = WISHES.map((when, index) => {
+    const at = `components/${piece}/${piece}-round-${index + 1}`;
+
+    return {
+      when,
+      say: `Runde ${index + 1}.`,
+      files: {
+        ...Object.fromEntries(Object.entries(nested).map(([type, text]) => [`${at}/nested.${type}`, text])),
+        [`${at}/zweite.html`]: '<p class="neu"><i>{{ text() }}</i></p>',
+        [`${at}/zweite.css`]: ':host { display: block; } .neu { color: rgb(160 40 20); }',
+        [`${at}/zweite.component.ts`]: nested['component.ts'],
+        [`${at}/zweite.json`]: JSON.stringify({ name: 'Zweite', why: 'Weil.' }),
+      },
+    };
+  });
+  const [bin, scriptPath, turns] = ['bin', 'script.json', 'turns.log'].map((name) => join(dir, name));
+  await mkdir(bin);
+  await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
+  await chmod(join(bin, 'claude'), 0o755);
+  await writeFile(scriptPath, JSON.stringify(script));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    FAKE_AGENT_PROJECT: dir,
+    FAKE_AGENT_SCRIPT: scriptPath,
+    FAKE_AGENT_TURN_LOG: turns,
+    STUDIO_V3_RECORD: '',
+  });
+  t.after(async () => {
+    process.env = previous;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  return { turns: () => readFile(turns, 'utf8').catch(() => '') };
+};
 
 const productOf = async (t, one) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-component-round-'));
@@ -42,16 +94,17 @@ const productOf = async (t, one) => {
     'pages/team/content.component.ts': 'export class Team {}',
   });
 
-  return { files, round, from: join(dir, round) };
+  return { files, from: join(dir, round) };
 };
 
 for (const one of PICKS) {
   const { name, piece } = one;
   test(
-    `${name}: a component has a round in place, and its pick holds at every use`,
-    { timeout: 300_000 },
+    `${name}: a wish and pins on a component each bring a round in place, and a pick holds on every page`,
+    { timeout: 420_000 },
     async (t) => {
-      const { files, round, from } = await productOf(t, one);
+      const { files, from } = await productOf(t, one);
+      const agent = await agentOf(t, { piece, from });
       const app = await openProduct(t, files);
       const { page, product, canvas } = app;
       const label = JSON.parse(files[`components/${piece}/${piece}.json`]).name;
@@ -66,11 +119,11 @@ for (const one of PICKS) {
               ),
             piece,
           );
-      const allNew = (frame) =>
+      const allNew = (frame, least = 2) =>
         waitFor(async () => {
           const uses = await usesIn(frame);
 
-          return uses.length > 1 && uses.every(Boolean) ? uses : null;
+          return uses.length >= least && uses.every(Boolean) ? uses : null;
         }, `every use in ${frame} is new`);
       await waitFor(async () => (await usesIn('page:desktop')).length > 1, 'the page paints').catch(async (error) => {
         await app.shot(`component-${name}-error`);
@@ -85,14 +138,38 @@ for (const one of PICKS) {
       await row(label).first().click();
       await canvas().locator(`[data-frame-box^="component-${piece}:"]`).first().waitFor();
 
-      await mkdir(join(product, round), { recursive: true });
-      await writeFile(join(product, `components/${piece}/changes.json`), JSON.stringify({ asked: [piece] }));
-      for (const file of await readdir(from))
-        if (/^nested\./u.test(file)) await cp(join(from, file), join(product, round, file));
-      await writeFile(join(product, round, 'zweite.html'), '<p class="neu"><i>{{ text() }}</i></p>');
-      await writeFile(join(product, round, 'zweite.css'), ':host { display: block; } .neu { color: rgb(160 40 20); }');
-      await cp(join(from, 'nested.component.ts'), join(product, round, 'zweite.component.ts'));
-      await writeFile(join(product, round, 'zweite.json'), JSON.stringify({ name: 'Zweite', why: 'Weil.' }));
+      const told = (text) =>
+        waitFor(async () => (await agent.turns()).includes(text), `the agent is told ${text}`).catch(async (error) => {
+          throw new Error(`${error.message}: ${await agent.turns()}`);
+        });
+      const pinOn = async (frame, text) => {
+        await page.getByRole('button', { name: 'Einpassen' }).click();
+        await page.waitForTimeout(1000);
+        const at = await canvas().locator(`[data-frame-box="${frame}"]`).first().boundingBox();
+        await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+        await page.mouse.click(at.x + at.width / 3, at.y + at.height / 2);
+        const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
+        await field.fill(text);
+        await field.press('Enter');
+        await page
+          .locator(`[data-pin][title="${text}"]`)
+          .waitFor()
+          .catch(async (error) => {
+            await app.shot(`component-${name}-error`);
+            throw new Error(`${error.message}: ${JSON.stringify(at)}`);
+          });
+        await page.getByRole('button', { name: '1 Kommentar senden' }).click();
+        await page.getByRole('button', { name: 'Bewegen (V)' }).click();
+        await told(text);
+      };
+      const answered = (text) =>
+        waitFor(
+          async () => !(await page.locator(`[data-pin][title="${text}"]`).count()),
+          `the round answers the pin „${text}“`,
+        );
+      await page.getByLabel('Nachricht an den Agent').fill(WISHES[0]);
+      await page.getByLabel('Nachricht an den Agent').press('Enter');
+      await told(`(Komponente ${piece}).`);
 
       const shown = `component:${piece}:r1:nested:desktop`;
       await allNew(shown).catch(async (error) => {
@@ -109,7 +186,26 @@ for (const one of PICKS) {
       await page.waitForTimeout(1000);
       await app.shot(`component-${name}-2-round`);
 
-      const box = await canvas().locator(`[data-frame-box="${shown}"]`).boundingBox();
+      await pinOn(`component-${piece}:desktop`, WISHES[1]);
+      await told(`Komponente ${piece}, Breite`);
+      await allNew(`component:${piece}:r2:nested:desktop`);
+      await answered(WISHES[1]);
+      await pinOn(`component:${piece}:r2:zweite:desktop`, WISHES[2]);
+      await told(`aus Runde 2, `);
+      await allNew(`component:${piece}:r3:nested:desktop`);
+      await answered(WISHES[2]);
+
+      await row('Team').first().click();
+      await canvas().locator('[data-frame-box="page:desktop"] [data-section="gruppe"]').first().waitFor();
+      await row(label).last().click();
+      const further = `component:${piece}:r3:nested:desktop`;
+      await allNew(further, 1);
+      assert.ok(await canvas().locator(`[data-frame-box="${further}"] [data-section="gruppe"]`).count());
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await page.waitForTimeout(1000);
+      await app.shot(`component-${name}-3-further`);
+
+      const box = await canvas().locator(`[data-frame-box="${further}"]`).boundingBox();
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(
@@ -125,7 +221,11 @@ for (const one of PICKS) {
         throw new Error(`${error.message}: ${uses} in ${frames}; ${app.errors.join(' ').slice(0, 500)}`);
       });
       assert.ok(await canvas().locator('[data-frame-box="page:desktop"] [studio-component-marke]').count());
-      await app.shot(`component-${name}-3-after`);
+      await app.shot(`component-${name}-4-after`);
+      await row('Team').first().click();
+      await canvas().locator('[data-frame-box="page:desktop"] [data-section="gruppe"]').first().waitFor();
+      await allNew('page:desktop', 1);
+      await app.shot(`component-${name}-5-further-after`);
     },
   );
 }

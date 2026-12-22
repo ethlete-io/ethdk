@@ -938,7 +938,7 @@ export const pinsOnCanvasOf = (
       (candidate) =>
         candidate.round === pin.round &&
         candidate.optionId === pin.option &&
-        candidate.component?.id === pin.componentId &&
+        (candidate.round !== null || candidate.component?.id === pin.componentId) &&
         frameHoldsTarget(candidate, pin) &&
         (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null)) &&
         (candidate.device === null || candidate.round === null || candidate.device === (pin.device ?? 'desktop')),
