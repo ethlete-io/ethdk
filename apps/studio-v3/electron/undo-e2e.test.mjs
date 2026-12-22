@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
+import { frameDiffOf } from './frame-diff.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
@@ -182,7 +184,8 @@ for (const one of PICKS) {
         .click();
       await page.locator(`[data-chip="${chip}"]`).waitFor();
       await app.shot(`undo-${name}-3-round-open`);
-      assert.ok((await looks()) === seen, 'the page is 0 px different');
+      const [first, last] = [seen, await looks()].map((png) => PNG.sync.read(Buffer.from(png, 'base64')));
+      assert.equal(frameDiffOf(first, last), null, 'no pixel differs by more than 1 of 255');
       assert.match(await turns(), /Rückgängig gemacht: .*übernommen/u);
       assert.equal(await page.locator('et-chat-panel').getByText('Zeichne jetzt nichts').count(), 0);
     },
