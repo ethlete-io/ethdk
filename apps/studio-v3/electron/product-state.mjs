@@ -184,11 +184,13 @@ const freeDesignComponentOf = async (dir, id, html, names, root, { split = false
   const parsed = templateImportsOf(html, `${id}.html`, { kindOf });
   const files = freeDesignFilesOf(id);
   if (parsed.error) {
-    return brokenComponentOf(
+    const broken = brokenComponentOf(
       join(dir, files.source),
       'Die Vorlage ist fehlerhaft: ein Tag oder eine Klammer passt nicht.',
       parsed.error,
     );
+
+    return { ...broken, blocksPick: true };
   }
   const expanded = expandStudioParts(html, `${id}.html`, kindOf).html;
   const refusals = [

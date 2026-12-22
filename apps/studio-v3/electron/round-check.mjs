@@ -70,7 +70,13 @@ export const roundFindingsOf = ({ state }) => {
         iconChecked.push({ tag, file: `${dir}/${variant.id}.html`, variant });
         const component = variant.page.component;
         if (component?.refusals?.length) {
-          refused.push({ tag, file: `${dir}/${variant.id}.html`, variant, lines: component.refusals });
+          refused.push({
+            tag,
+            file: `${dir}/${variant.id}.html`,
+            variant,
+            lines: component.refusals,
+            blocksPick: component.blocksPick === true,
+          });
         }
       }
     }
@@ -106,7 +112,9 @@ export const roundFindingsOf = ({ state }) => {
       if (variant.unreadable || !variant.free) continue;
       const file = `${dir}/${variant.id}.html`;
       iconChecked.push({ tag, file, variant, page: { free: variant.free } });
-      if (variant.component?.refusals?.length) refused.push({ tag, file, variant, lines: variant.component.refusals });
+      if (variant.component?.refusals?.length) {
+        refused.push({ tag, file, variant, lines: variant.component.refusals, blocksPick: true });
+      }
     }
   }
   const knownIcons = state.icons ? Object.keys(state.iconSvgs?.[state.icons.svgKey] ?? {}) : null;
@@ -120,8 +128,9 @@ export const roundFindingsOf = ({ state }) => {
       variant: null,
       text: `${dir}/ ${text}`,
     })),
-    ...refused.flatMap(({ tag, file, variant, lines }) =>
+    ...refused.flatMap(({ tag, file, variant, lines, blocksPick }) =>
       lines.map((line) => ({
+        blocksPick,
         rule: 'design-refusal',
         reason: 'einen Teil davon kann Studio nicht zeigen',
         key: `round:${file}:${variant.id}:${line}`,

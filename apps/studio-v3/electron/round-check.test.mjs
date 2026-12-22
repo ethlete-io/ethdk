@@ -1,8 +1,15 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { adoptOption, pickErrorOf } from './adopt.mjs';
+import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
+import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf, withRoundsInWorkOf } from './round-check.mjs';
-import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
+import { checkTrackerOf, roundGaveUpLinesOf, turnCheckOf } from './turn-check.mjs';
 
 const WIDE = '.a { width: 100vw; }';
 
@@ -180,4 +187,81 @@ test('a layout variant whose design template Studio refuses gets one design-refu
       },
     ],
   );
+});
+
+const emptyProduct = (t) => {
+  const base = mkdtempSync(join(tmpdir(), 'studio-pickable-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const folder = join(base, '.ethlete', 'design', 'produkt-a');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+
+  return folder;
+};
+
+const startVariantOf = async (t, fault) => {
+  const folder = emptyProduct(t);
+  const round = join(folder, 'pages', 'start', 'layouts-round-1');
+  mkdirSync(round, { recursive: true });
+  const fixture = fileURLToPath(new URL('./fixtures/design-component-round/layouts-round-1', import.meta.url));
+  for (const id of ['variante-a', 'variante-b']) {
+    for (const type of ['html', 'css', 'json', 'component.ts']) {
+      cpSync(join(fixture, `${id}.${type}`), join(round, `${id}.${type}`));
+    }
+  }
+  const template = join(round, 'variante-a.html');
+  writeFileSync(template, readFileSync(template, 'utf8').replace('</section>', `${fault}</section>`));
+
+  return {
+    state: await startStateOf(folder),
+    pick: () => pickErrorOf(folder, { round: 1, id: 'variante-a' }),
+  };
+};
+
+const sectionAlternativeOf = async (t, fault) => {
+  const folder = emptyProduct(t);
+  const [{ files, split }] = PRODUCTS;
+  const alternative = (id, html, recommended) => ({
+    [`pages/start/regal-round-1/${id}.json`]: JSON.stringify({ name: id, why: 'Weil.', recommended }),
+    [`pages/start/regal-round-1/${id}.html`]: html,
+    [`pages/start/regal-round-1/${id}.css`]: ':host { display: block; }',
+  });
+  await writeSplitPage(folder, {
+    ...files,
+    ...split,
+    'pages/start/changes.json': JSON.stringify({ asked: ['regal'] }),
+    ...alternative('a', `<h2>Neu</h2>${fault}`, true),
+    ...alternative('b', '<h2>Anders</h2>', false),
+  });
+
+  return {
+    state: await startStateOf(folder),
+    pick: () =>
+      adoptOption(folder, { step: 'startseite', section: 'regal', round: 1, id: 'a', pageId: 'start' }).then(
+        () => null,
+        (error) => error.message,
+      ),
+  };
+};
+
+test('the fault line offers the pick exactly for the faults a variant can be picked with', async (t) => {
+  const cases = [
+    ['start variant, unknown element', startVariantOf, '<et-buton>Los</et-buton>', true],
+    ['start variant, unknown icon', startVariantOf, '<studio-icon name="gibtsnicht"></studio-icon>', true],
+    ['start variant, missing data set', startVariantOf, '@for (x of gibts(); track x) {<p>{{ x }}</p>}', true],
+    ['start variant, broken template', startVariantOf, '<div>', false],
+    ['section alternative, unknown element', sectionAlternativeOf, '<et-buton>Los</et-buton>', false],
+    ['section alternative, unknown name', sectionAlternativeOf, '<p>{{ fehlt }}</p>', false],
+    ['section alternative, unknown icon', sectionAlternativeOf, '<studio-icon name="gibtsnicht"></studio-icon>', true],
+  ];
+  for (const [what, productOf, fault, pickable] of cases) {
+    const { state, pick } = await productOf(t, fault);
+    const findings = roundFindingsOf({ state: { ...state, icons: { svgKey: 'set' }, iconSvgs: { set: {} } } });
+    const [line] = roundGaveUpLinesOf(findings.filter(({ variant }) => variant));
+    assert.ok(line, `${what}: the fault is found`);
+    assert.equal(line.includes('Du kannst sie trotzdem wählen.'), pickable, `${what}: ${line}`);
+    assert.equal(line.includes('Wählen lässt sie sich erst ohne diesen Fehler.'), !pickable, `${what}: ${line}`);
+    const refused = await pick();
+    assert.equal(refused === null, pickable, `${what}: ${refused}`);
+  }
 });

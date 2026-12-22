@@ -90,7 +90,10 @@ export const roundGaveUpLinesOf = (findings) =>
   [...Map.groupBy(findings, ({ variant }) => variant)].map(([variant, open]) => {
     const reasons = [...new Set(open.map(({ reason }) => reason))].join(', ');
     const subject = variant ? `Die Variante „${variant}“` : 'Die Runde';
-    const pickable = variant ? ' Du kannst sie trotzdem wählen.' : '';
+    const picking = open.some(({ blocksPick }) => blocksPick)
+      ? ' Wählen lässt sie sich erst ohne diesen Fehler.'
+      : ' Du kannst sie trotzdem wählen.';
+    const pickable = variant ? picking : '';
 
     return `${subject} hat noch einen Fehler: ${reasons}.${pickable} Schreib im Chat, was der Agent ändern soll.`;
   });
