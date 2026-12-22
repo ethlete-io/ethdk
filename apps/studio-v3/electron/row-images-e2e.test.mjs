@@ -427,7 +427,7 @@ test(
     );
     for (const [index, variant] of adopted.entries()) {
       const after = await waitFor(async () => {
-        const [first, second] = await picturesOf(variant, 'studio-media.poster img');
+        const [first, second] = await picturesOf(variant, 'studio-media[label="Vorschau"] img');
 
         return first?.pixel.join() === swapped.join() ? [first, second] : null;
       }, 'same-file swap reaches the open frame');
@@ -440,14 +440,19 @@ test(
     }
     await t.test('a same-path replacement refreshes a bound asset on the mounted frames', async () => {
       const bound = await Promise.all(
-        adopted.map((variant) => waitFor(async () => (await picturesOf(variant, 'img.gebunden'))[0], 'adopted asset')),
+        adopted.map((variant) =>
+          waitFor(
+            async () => (await picturesOf(variant, 'img[alt="Detail"]:not(studio-media img)'))[0],
+            'adopted asset',
+          ),
+        ),
       );
       await writeFile(`${boundFile}.next`, solidPngOf(20, 30, swapped));
       await rename(`${boundFile}.next`, boundFile);
       for (const [index, variant] of adopted.entries()) {
         const updated = await waitFor(
           async () => {
-            const [image] = await picturesOf(variant, 'img.gebunden');
+            const [image] = await picturesOf(variant, 'img[alt="Detail"]:not(studio-media img)');
 
             return image?.pixel.join() === swapped.join() ? image : null;
           },

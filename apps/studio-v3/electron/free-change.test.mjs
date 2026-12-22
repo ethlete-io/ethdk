@@ -82,7 +82,10 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
     ['kopf', 'spiele', 'turnier', 'pokale', 'news'],
   );
   assert.equal(written[2].name, section.name);
-  assert.match(readFileSync(join(folder, 'elements', 'turnier', 'turnier.html'), 'utf8'), /class="week-title"/);
+  assert.match(
+    readFileSync(join(folder, 'elements', 'turnier', 'turnier.html'), 'utf8'),
+    /<h2 class="m-0 text-\[2rem\]">Diese Woche<\/h2>/,
+  );
 
   const after = await startStateOf(folder);
   assert.deepEqual(after.errors, []);

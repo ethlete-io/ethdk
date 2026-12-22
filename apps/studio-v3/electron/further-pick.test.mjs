@@ -326,7 +326,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     await write({ ...alternative(own, 'a', '<h2>Eins</h2>'), ...alternative(own, 'b', '<h2>Zwei</h2>') });
     assert.deepEqual(errorsOf(await opened()), [undefined, undefined]);
     await adoptOption(folder, { ...request, section: 'karten' });
-    assert.equal(await read('elements/karten/karten.html'), '<h2>Zwei</h2>');
+    assert.equal(await read('elements/karten/karten.html'), '<h2 class="left-[9px]">Zwei</h2>');
 
     const after = 'pages/team/new-after-leute-round-1';
     const its = { section: { id: 'dazu', name: 'Dazu' } };

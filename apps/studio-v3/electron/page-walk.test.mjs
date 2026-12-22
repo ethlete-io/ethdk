@@ -171,7 +171,7 @@ test('adopting a replace alternative writes its body and changes.json and skips 
   assert.equal(state.page.sections[0].name, 'Fragen');
   assert.equal(
     readFileSync(join(folder, 'elements', 'header', 'header.html'), 'utf8'),
-    '<section class="r1"><h2>Fragen</h2></section>',
+    '<section class="p-(--space-4)"><h2>Fragen</h2></section>',
   );
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
     settledAt: { header: 2 },

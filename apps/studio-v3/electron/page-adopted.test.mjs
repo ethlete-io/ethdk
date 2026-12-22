@@ -189,7 +189,11 @@ test('the picked page is split as drawn and shows after a restart', { timeout: 4
   assert.match(await readFile(join(start, 'helper.ts'), 'utf8'), /shout/u, 'the helper is copied next to the page');
   const round = join(fixtures, 'tomflix-free-round');
   assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true, split: true });
-  assert.equal(await wholeStartHtmlOf(join(start, '..', '..')), await readFile(join(round, 'pille.html'), 'utf8'));
+  const drawn = (await readFile(join(round, 'pille.html'), 'utf8'))
+    .replace('class="pille"', 'class="fixed top-[16px] left-[50%] flex [translate:-50%] gap-[16px] rounded-[999px]"')
+    .replace('class="regale"', 'class="grid gap-[32px] pt-[96px]"')
+    .replaceAll(/ class="(?:regal|fuss)"/gu, '');
+  assert.equal(await wholeStartHtmlOf(join(start, '..', '..')), drawn);
   const startNode = page.locator('[role="treeitem"]').filter({ hasText: 'Startseite' }).first();
   await waitFor(async () => /Fertig/u.test(await startNode.innerText()), 'Startseite shows Fertig');
   if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-adopted.png') });

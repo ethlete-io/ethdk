@@ -49,7 +49,9 @@ const withoutDeadNames = ({ html, css, source }, { design, tokens }) => {
     variants.some((variant) => variant.includes(`.${name}`)) ||
     design.candidatesToCss([name])[0] !== null;
   let out = html;
-  for (const { classes, classSpan } of elements.toReversed()) {
+  for (const { attributes, classes, classSpan } of elements.toReversed()) {
+    // A placed component styles its tag by class in its own css, which the page's css does not repeat.
+    if ([...attributes.keys()].some((name) => /^studio-(?:component|element)-/u.test(name))) continue;
     const kept = [...classes].filter(isRead);
     if (!classSpan || kept.length === classes.size) continue;
     const from = classSpan.start.offset;
