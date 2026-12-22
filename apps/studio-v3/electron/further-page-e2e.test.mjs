@@ -500,7 +500,7 @@ const roundOf = (dir, css, alternatives) =>
 for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
   test(
     `a further page takes a replaced and a new section of its own, the frame and the start page stay (${name})`,
-    { timeout: 420_000 },
+    { timeout: 600_000 },
     async (t) => {
       const app = await openProduct(t, files);
       const [first, last] = own;
@@ -609,6 +609,30 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
       assertSame(frameBefore, await paint(frame), 'the frame after the new section');
       const ids = [...(await read('pages/team/content.html')).matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
       assert.deepEqual(ids, [first, last, 'dazu']);
+
+      const flat =
+        ':host { display: block; padding: 4px 32px; background: rgb(190, 225, 200); } h2 { font: 20px/24px serif; margin: 0; } p { font: 14px/20px serif; margin: 0; }';
+      const bottom = 'leiste' in frame ? 'leiste' : 'fuss';
+      for (const [at, id, color] of [
+        ['kopf', 'davor', '225, 200, 240'],
+        [bottom, 'danach', '200, 220, 245'],
+      ]) {
+        const its = { section: { id, name: id[0].toUpperCase() + id.slice(1) } };
+        await writeAsked(
+          at,
+          roundOf(`pages/team/new-after-${at}-round-1`, flat.replace('190, 225, 200', color), {
+            a: { html: '<h2>Schmal</h2>', ...its },
+            b: { html: `<h2>Neu nach ${at}</h2><p>Nur auf dieser Seite</p>`, ...its },
+          }),
+        );
+        await pickRound(`new-${at}`, id, { alternatives: 2, background: `rgb(${color})` });
+        assertSame(frameBefore, await paint(frame), `the frame after the new section at ${at}`);
+      }
+      const placed = [...(await read('pages/team/content.html')).matchAll(/data-section="([^"]+)"/gu)];
+      assert.deepEqual(
+        placed.map(([, id]) => id),
+        ['davor', first, last, 'dazu', 'danach'],
+      );
 
       assert.equal(await read('pages/start/page.html'), startHtml);
       await app.open('Startseite', texts.start);

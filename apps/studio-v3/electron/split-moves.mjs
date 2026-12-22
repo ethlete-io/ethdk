@@ -161,7 +161,7 @@ const readPage = (folder, pageId) => {
   return {
     own,
     html,
-    ids: freePageOf({ html: own }).sections.map(({ id }) => id),
+    ids: own.includes('data-section') ? freePageOf({ html: own }).sections.map(({ id }) => id) : [],
     lists: listsIn(nodesOf(html)),
     selectors: siblingSelectorsOf(folder, pageId),
   };

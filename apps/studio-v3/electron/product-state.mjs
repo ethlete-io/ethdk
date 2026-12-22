@@ -309,7 +309,7 @@ const withDesignComponentsOf = (round, roundFiles) => ({
 });
 
 /** `round` of the split page `page` with the `component` that shows each alternative inside the page. */
-const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, sets }) => {
+const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, contentAt, sets }) => {
   const { scaffoldSectionPreview } = await import('./section-preview.mjs');
   const { partKindsOf } = await import('./studio-part-markup.mjs');
   const kindOf = partKindsOf(folder);
@@ -325,6 +325,7 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, se
         pageId,
         roundDir,
         page,
+        contentAt,
         round,
         alternative,
         kindOf,
@@ -584,6 +585,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     const changes = await readJson(join(folder, files.changes));
     const settledAt = settledAtOf(changes);
     const asked = askedOf(changes);
+    const inFrame = isGenerated ? (await import('./further-page.mjs')).frameIdsOf(startPage?.free?.html ?? '') : [];
     const sectionRounds = [];
     for (const dir of await readdir(join(folder, files.dir)).catch(() => [])) {
       const after = newSectionRoundDirOf(dir);
@@ -604,7 +606,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
           ...of,
           page,
           file: files.page,
-          asked,
+          asked: after ? asked : asked.filter((section) => !inFrame.includes(section)),
           after: Boolean(after),
         });
         round =
@@ -614,6 +616,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
                 pageId: id,
                 roundDir,
                 page,
+                contentAt: generated?.contentAt,
                 sets: await designSets,
               })
             : read.round;
@@ -715,7 +718,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     ...(pageId === START_PAGE_ID
       ? []
       : (startPageEntry?.settled ?? []).filter(
-          (entry) => entry.kind !== 'part' && frameSectionIds.has(entry.targetId),
+          (entry) =>
+            entry.kind !== 'part' && !(splitStart && entry.kind === 'new') && frameSectionIds.has(entry.targetId),
         )),
   ];
   const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);

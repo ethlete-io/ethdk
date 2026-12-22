@@ -11,6 +11,8 @@ import {
   writeIfUnchanged,
 } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
+import { placeInContentOf } from './further-page.mjs';
+import { ownFilesOf, START_PAGE_ID } from './page.mjs';
 import { replacedPageCssOf } from './replaced-css.mjs';
 import { sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
@@ -44,12 +46,21 @@ const cssOf = ({ dir, id }) => textOf(join(dir, `${id}.css`));
 
 const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('{', '&#123;');
 
-/** `html` with a new section, placed as its own Baustein, right after the section `afterId`. */
-export const withNewSectionOf = (html, afterId, { id, name }) => {
-  const at = sectionElementOf(html, afterId).sourceSpan.end.offset;
+/** `html` with a new section, placed as its own Baustein, right after the section `afterId`, or at `place` (`{ at, isBefore }`, see `placeInContentOf`). */
+export const withNewSectionOf = (html, afterId, { id, name }, place = null) => {
+  const at = place?.at ?? sectionElementOf(html, afterId).sourceSpan.end.offset;
   const tag = `<section studio-element-${id} data-section="${id}" data-name="${escaped(name)}"></section>`;
 
-  return `${html.slice(0, at)}\n${tag}${html.slice(at)}`;
+  return `${html.slice(0, at)}${place?.isBefore ? `${tag}\n` : `\n${tag}`}${html.slice(at)}`;
+};
+
+/** Where a new section after the frame section `section` stands in the content of the further page `pageId`; null for a section the page itself holds. */
+export const framePlaceOf = (folder, { pageId, section }) => {
+  if (pageId === START_PAGE_ID) return null;
+  const [start, content] = [START_PAGE_ID, pageId].map((id) => textOf(join(folder, ownFilesOf(id).html)));
+  const place = sectionElementOf(content, section) ? null : placeInContentOf(start, content, section);
+
+  return place && { ...place, inTrimmed: place.at - content.search(/\S/u) };
 };
 
 /** The Baustein a plain section of page `pageId` (`element` of its template) becomes: `{ id, tag }`, the section's own id unless another element has it. */
@@ -115,7 +126,18 @@ const pageSourceOf = ({ names, base, template, style, read, bausteine, replaced 
 };
 
 /** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) for a new section or one that is plain markup `<id>.page.html`, for the latter also `<id>.page.css`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page. */
-export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page, round, alternative, kindOf, sets }) {
+export function scaffoldSectionPreview({
+  folder,
+  product,
+  pageId,
+  roundDir,
+  page,
+  contentAt = 0,
+  round,
+  alternative,
+  kindOf,
+  sets,
+}) {
   const { id, free } = alternative;
   const dir = join(folder, roundDir);
   const pageDir = join(folder, 'pages', pageId);
@@ -139,8 +161,14 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
     : (bausteine.find(({ attribute }) => target.attributes.some(({ name }) => name === attribute)) ?? null);
   const isPlain = !round.after && !current;
   const created = isPlain ? newElementOf(target, { section: round.section, pageId, bausteine }) : null;
+  const place = round.after ? framePlaceOf(folder, { pageId, section: round.section }) : null;
   const shownHtml = round.after
-    ? withNewSectionOf(pageHtml, round.section, alternative.section)
+    ? withNewSectionOf(
+        pageHtml,
+        round.section,
+        alternative.section,
+        place && { ...place, at: contentAt + place.inTrimmed },
+      )
     : isPlain
       ? withEmptySectionOf(pageHtml, round.section, ` studio-element-${created.id}`)
       : null;

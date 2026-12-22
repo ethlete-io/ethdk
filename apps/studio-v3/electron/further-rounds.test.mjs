@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption, markAsked } from './adopt.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
@@ -182,6 +182,100 @@ for (const { name, files, plain, placed } of PAGES) {
     });
   }
 }
+
+const writeFiles = async (folder, files) => {
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), text);
+  }
+};
+
+const BARE = '<h1>Nur Text</h1>\n<p>Ohne Abschnitt</p>\n';
+
+for (const { name, files } of PAGES) {
+  const last = name === 'shop' ? 'fuss' : 'leiste';
+  const content = files['pages/team/content.html'];
+  const NEW = '<section studio-element-dazu data-section="dazu" data-name="Dazu"></section>';
+  for (const [section, own, wanted] of [
+    ['kopf', content, `${NEW}\n${content}`],
+    [last, content, `${content.trimEnd()}\n${NEW}\n`],
+    ['kopf', BARE, `${NEW}\n${BARE}`],
+    [last, BARE, `${BARE.trimEnd()}\n${NEW}\n`],
+  ]) {
+    const kind = own === BARE ? 'a further page without an own section' : 'a further page';
+    test(`${name}: a new section after the frame section ${section} of ${kind} is shown and picked on that page`, async (t) => {
+      const dir = `pages/team/new-after-${section}-round-1`;
+      const its = { section: { id: 'dazu', name: 'Dazu' } };
+      const drawn = { ...files, 'pages/team/content.html': own };
+      const { folder, read } = await openWith(t, drawn, [section]);
+      await writeFiles(folder, {
+        ...alternative(dir, 'a', '<h2>Eins</h2>', its),
+        ...alternative(dir, 'b', '<h2>Zwei</h2>', its),
+      });
+      const start = await read('pages/start/page.html');
+      const before = await teamOf(folder);
+      assert.deepEqual(
+        before.sectionRounds.map(({ after, alternatives }) => [
+          after,
+          alternatives.map(({ component }) => component.error),
+        ]),
+        [[true, [undefined, undefined]]],
+      );
+      assert.deepEqual((await startStateOf(folder, { pageId: 'start' })).sectionRounds, []);
+      const shown = await read(`${dir}/b.page.html`);
+
+      await adoptOption(folder, { step: 'startseite', section, round: 1, id: 'b', after: true, pageId: 'team' });
+      assert.deepEqual((await teamOf(folder)).sectionRounds, []);
+      assert.equal(await read('pages/team/content.html'), wanted);
+      assert.equal(await read('pages/team/page.html'), shown);
+      assert.equal(await read('pages/start/page.html'), start);
+      assert.equal(JSON.parse(await read('elements/dazu/dazu.json')).page, 'team');
+      for (const page of ['team', 'start'])
+        assert.equal(JSON.parse(await read(`pages/${page}/changes.json`)).asked, undefined, page);
+    });
+  }
+
+  test(`${name}: a round of the frame's header itself still belongs to the start page`, async (t) => {
+    const { folder, read } = await openWith(t, files, ['kopf']);
+    const round = (page) => ({
+      ...alternative(`pages/${page}/kopf-round-1`, 'a', '<b>Eins</b><a data-page="team">Team</a>'),
+      ...alternative(`pages/${page}/kopf-round-1`, 'b', '<b>Zwei</b><a data-page="team">Team</a>'),
+    });
+    await writeFiles(folder, round('team'));
+    const refused = await startStateOf(folder, { pageId: 'team' });
+    assert.match(refused.errors.join(), /pages\/team\/kopf-round-1 ist ungültig/u);
+    await rm(join(folder, 'pages/team/kopf-round-1'), { recursive: true });
+    await writeFiles(folder, round('start'));
+    assert.equal((await teamOf(folder)).sectionRounds.length, 1);
+    await adoptOption(folder, { step: 'startseite', section: 'kopf', round: 1, id: 'b', pageId: 'team' });
+    assert.deepEqual((await teamOf(folder)).sectionRounds, []);
+    for (const page of ['team', 'start'])
+      assert.equal(JSON.parse(await read(`pages/${page}/changes.json`)).asked, undefined, page);
+  });
+}
+
+test('a new section at the frame stands outside the block that holds the own sections', async (t) => {
+  const [{ files }] = PAGES;
+  const drawn = {
+    ...files,
+    'pages/team/content.html':
+      '<div class="breit">@for (wort of [1, 2]; track wort) {<section data-section="leute" data-name="Leute"><h1>Leute</h1></section>}</div>\n',
+  };
+  for (const [section, wanted] of [
+    ['kopf', /^<div class="breit"><section studio-element-dazu [^>]*><\/section>\n@for/u],
+    ['fuss', /<\/section>\}\n<section studio-element-dazu [^>]*><\/section><\/div>\n$/u],
+  ]) {
+    const { folder, read } = await openWith(t, drawn, [section]);
+    await writeFiles(folder, {
+      ...alternative(`pages/team/new-after-${section}-round-1`, 'a', '<h2>Eins</h2>', {
+        section: { id: 'dazu', name: 'Dazu' },
+      }),
+    });
+    await teamOf(folder);
+    await adoptOption(folder, { step: 'startseite', section, round: 1, id: 'a', after: true, pageId: 'team' });
+    assert.match(await read('pages/team/content.html'), wanted);
+  }
+});
 
 test('an alternative without a name the rest of the page reads from the plain section is refused', async (t) => {
   const [{ files }] = PAGES;

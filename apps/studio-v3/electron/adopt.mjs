@@ -126,6 +126,19 @@ const withoutInWorkMark = (option) => {
   return copy;
 };
 
+/** The write that takes the frame section `section` off the `asked` list of `pageId`, the other page that holds it; none while a round of that page still needs it. */
+const withoutAskedOf = async (folder, pageId, section) => {
+  const path = join(folder, pageFilesOf(pageId).changes);
+  const stored = await readJson(path);
+  const asked = askedOf(stored);
+  const rounds = sectionRoundsOn(await startStateOf(folder, { pageId }), pageId);
+  const isOpen = rounds.some((round) => round.section === section && (pageId === START_PAGE_ID || round.after));
+  if (isOpen || !asked.includes(section)) return [];
+  const left = asked.filter((id) => id !== section);
+
+  return [[path, `${JSON.stringify({ ...stored, asked: left.length ? left : undefined }, null, 2)}\n`]];
+};
+
 async function adoptSectionAlternative(
   folder,
   state,
@@ -133,8 +146,9 @@ async function adoptSectionAlternative(
 ) {
   checkedPageIdOf(pageId);
   const { free, split } = (await readPageOf(folder, START_PAGE_ID).catch(() => null)) ?? {};
-  const isFrame = split && !after && (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
-  const ownerId = isFrame ? START_PAGE_ID : pageId;
+  const isAtFrame =
+    split && pageId !== START_PAGE_ID && (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
+  const ownerId = isAtFrame && !after ? START_PAGE_ID : pageId;
   const files = pageFilesOf(ownerId);
   if (free && !(split && existsSync(join(folder, ownFilesOf(ownerId).html))))
     await refuseOnFreeStartPage(folder, pageId);
@@ -174,6 +188,7 @@ async function adoptSectionAlternative(
         candidate.number > (settledAt[settleKeyOf(section, !after)] ?? 0),
     );
     const asked = askedOf(storedChanges).filter((askedId) => otherOpen || askedId !== section);
+    const otherPage = isAtFrame ? await withoutAskedOf(folder, after ? START_PAGE_ID : pageId, section) : [];
     const pageEditOf = async () => {
       const pageText = await readFile(pagePath, 'utf8');
       if (split) {
@@ -191,6 +206,7 @@ async function adoptSectionAlternative(
     for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
     await writeAllAtomic([
       ...entries,
+      ...otherPage,
       [
         changesPath,
         `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
@@ -335,7 +351,7 @@ export const removePrinciple = (folder, text) =>
     }),
   );
 
-/** Adds the section ids `ids` of page `pageId` to the `asked` list of its `changes.json`; an id of the start page's frame named from a further page goes to the start page's list, any other id the page does not hold is dropped. */
+/** Adds the section ids `ids` of page `pageId` to the `asked` list of its `changes.json`; an id of the start page's frame named from a further page goes to the start page's list too, for the section itself; the page's own list lets a new section after it stand there. Any id the page does not hold is dropped. */
 export const markAsked = (folder, pageId, ids) =>
   serialized(folder, async () => {
     const markOn = async (id, wanted, known) => {
@@ -357,11 +373,7 @@ export const markAsked = (folder, pageId, ids) =>
     const splitFrame = start?.split
       ? new Set((await import('./further-page.mjs')).frameIdsOf(start.free.html))
       : new Set();
-    await markOn(
-      pageId,
-      ids.filter((id) => !splitFrame.has(id)),
-      new Set(own.sections.map((section) => section.id)),
-    );
+    await markOn(pageId, ids, new Set(own.sections.map((section) => section.id)));
     if (splitFrame.size) await markOn(START_PAGE_ID, ids, splitFrame);
     const frame = frameOf(start);
     if (frame) await markOn(START_PAGE_ID, ids, new Set(frame.sections.map((section) => section.id)));

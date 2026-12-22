@@ -7,7 +7,7 @@ import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { ownFilesOf, pageFilesOf, sectionRoundDirOf } from './page.mjs';
 import { replacedPageCssOf } from './replaced-css.mjs';
 import { sectionElementOf } from './section-contract.mjs';
-import { newElementOf, withEmptySectionOf, withNewSectionOf } from './section-preview.mjs';
+import { framePlaceOf, newElementOf, withEmptySectionOf, withNewSectionOf } from './section-preview.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { partKindsOf } from './studio-part-markup.mjs';
 
@@ -41,7 +41,7 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
   const target = current ?? elementOf(folder, after ? own : newElementOf(element, { section, pageId, bausteine }));
   const nextHtml = () =>
     after
-      ? withNewSectionOf(pageHtml, section, own)
+      ? withNewSectionOf(pageHtml, section, own, framePlaceOf(folder, { pageId, section }))
       : withEmptySectionOf(pageHtml, section, ` studio-element-${target.id}`);
   const pageCss =
     after || current

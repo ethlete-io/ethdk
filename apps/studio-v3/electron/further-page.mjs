@@ -44,6 +44,26 @@ export const frameIdsOf = (html) => {
   return nodesOf(html, 'page.html').flatMap(read);
 };
 
+/** Where a new section after the frame section `section` of the start page's html `start` stands in the `content` of a further page: `{ at, isBefore }`, before its first own section when the frame section is above the content, else after its last one. Null when the start page's frame has no such section. */
+export const placeInContentOf = (start, content, section) => {
+  if (!frameIdsOf(start).includes(section)) return null;
+  const sectionsOf = (node) => (isSection(node) ? [node] : childrenOf(node).flatMap(sectionsOf));
+  const sections = nodesOf(start, 'page.html').flatMap(sectionsOf);
+  const target = sections.findIndex((node) => staticOf(node, 'data-section') === section);
+  const isBefore = sections[target].name !== 'footer' && !sections.slice(0, target).some(isContent);
+
+  const holdersOf = (node) =>
+    node instanceof TmplAstElement && !isSection(node)
+      ? childrenOf(node).flatMap(holdersOf)
+      : has(node, () => true)
+        ? [node]
+        : [];
+  const holders = nodesOf(content, 'content.html').flatMap(holdersOf);
+  if (!holders.length) return { at: isBefore ? content.search(/\S/u) : content.trimEnd().length, isBefore };
+
+  return { at: isBefore ? spanOf(holders[0])[0] : spanOf(holders.at(-1))[1], isBefore };
+};
+
 const spanOf = ({ sourceSpan, endSourceSpan }) => [
   sourceSpan.start.offset,
   Math.max(sourceSpan.end.offset, endSourceSpan?.end.offset ?? 0),
@@ -197,7 +217,7 @@ const cssOn = (css, html) => {
 /**
  * The page files of a further page: the frame of the start page `start` with `content` in place of its content
  * sections, both `{ html, css, source }`. `without` names frame sections this page leaves out. A binding of the frame to
- * something that is not on this page is left out. `source` is the class before Studio writes its head.
+ * something that is not on this page is left out. `contentAt` is where the content starts in `html`. `source` is the class before Studio writes its head.
  */
 export function furtherPageFilesOf({ start, content, without = [], bausteine = [] }) {
   const nodes = nodesOf(start.html, 'page.html');
@@ -236,6 +256,7 @@ export function furtherPageFilesOf({ start, content, without = [], bausteine = [
 
   return {
     html,
+    contentAt: frame.html.indexOf(MARK),
     css: [cssOn(start.css, html), content.css.trim()].filter(Boolean).join('\n'),
     source: furtherClassOf({ frame: start.source, content: content.source, needed: frame.reads, missing }),
   };
