@@ -199,6 +199,13 @@ export class PageSiteComponent {
     return this.sectionBoxes().map((ref) => ref.nativeElement);
   }
 
+  public sectionEntriesOf() {
+    return this.sectionElements().map((element): [string, HTMLElement] => [
+      element.dataset['sectionId'] ?? '',
+      element,
+    ]);
+  }
+
   public sectionTopsOf() {
     return Object.fromEntries(
       this.sectionBoxes().map((ref): [string, number] => [

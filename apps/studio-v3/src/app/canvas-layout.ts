@@ -381,15 +381,57 @@ export const measuredHeightsOf = (
   ...Object.fromEntries(Object.entries(measured).filter(([, height]) => height > 0)),
 });
 
-const SCROLL_PADDING = 16;
+const COVER_GAP = 24;
 
 /** How far a frame's content can scroll: the part of its measured content below the frame's bottom edge. */
 export const scrollMaxOf = (frame: { h: number; contentH?: number }) =>
   Math.max(0, (frame.contentH ?? frame.h) - frame.h);
 
-/** The scroll offset that puts a section's top (`sectionTop`, in content units from the frame's top) 16 units below the frame's top, kept inside what the frame can scroll. */
-export const scrollToSectionOf = (frame: { h: number; contentH?: number }, sectionTop: number) =>
-  Math.min(scrollMaxOf(frame), Math.max(0, Math.round(sectionTop - SCROLL_PADDING)));
+/** A section on a page that scrolls: its top in the page, its height, and how much of the screen a header and a bottom bar cover there, all in content units. */
+export type SectionReach = { top: number; height: number; coverTop: number; coverBottom: number };
+
+/** An element that stays on the screen while the page scrolls below it, measured from the screen's top. */
+export type PinnedBand = { top: number; height: number; width: number };
+
+const coverFrom = (edges: readonly { near: number; far: number }[]) =>
+  [...edges]
+    .sort((a, b) => a.near - b.near)
+    .reduce((cover, { near, far }) => (near - cover <= COVER_GAP ? Math.max(cover, far) : cover), 0);
+
+/** How far pinned elements cover the top and the bottom of a screen: bars at least half as wide and at most half as high as it, each at the screen's edge or at the bar before it. */
+export const coversOf = (
+  bands: readonly PinnedBand[],
+  screen: { width: number; height: number },
+): Pick<SectionReach, 'coverTop' | 'coverBottom'> => {
+  const edges = bands
+    .filter(({ width, height }) => width >= screen.width / 2 && height <= screen.height / 2)
+    .map(({ top, height }) => ({ top, bottom: top + height, middle: top + height / 2 }));
+
+  return {
+    coverTop: coverFrom(
+      edges
+        .filter(({ middle, bottom }) => middle < screen.height / 2 && bottom > 0)
+        .map(({ top, bottom }) => ({ near: top, far: bottom })),
+    ),
+    coverBottom: coverFrom(
+      edges
+        .filter(({ middle, top }) => middle >= screen.height / 2 && top < screen.height)
+        .map(({ top, bottom }) => ({ near: screen.height - bottom, far: screen.height - top })),
+    ),
+  };
+};
+
+/** The scroll offset that shows a section of a page scrolled to `offset`: `offset` itself when the section is fully visible there, else the one that puts its top right below what covers the frame's top, kept inside what the frame can scroll. */
+export const scrollToSectionOf = (
+  frame: { h: number; contentH?: number },
+  { top, height, coverTop, coverBottom, offset }: SectionReach & { offset: number },
+) => {
+  const above = offset + coverTop - top;
+  const below = top + height - (offset + frame.h - coverBottom);
+  if (above < 1 && below < 1) return offset;
+
+  return Math.min(scrollMaxOf(frame), Math.max(0, Math.round(top - coverTop)));
+};
 
 /** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (one section's alternatives, a pair each, as tall as the section alone) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({

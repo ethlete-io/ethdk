@@ -45,6 +45,8 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
           element.getBoundingClientRect().top,
         ]),
       ),
+    sectionEntriesOf: () =>
+      shownSectionElementsOf().map((element): [string, HTMLElement] => [freeSectionIdOf(element) ?? '', element]),
     pinnedSectionsOf: () =>
       shownSectionElementsOf()
         .filter(isFixed)

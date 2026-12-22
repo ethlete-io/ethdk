@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  coversOf,
   draftAtOf,
   editDraftAtOf,
   pageLayoutOf,
@@ -105,14 +106,81 @@ test('on the test-4 start-page layouts every phone frame is at most one phone sc
   assert.equal(frameOf('r1:kinosaal:phone').h, 844);
 });
 
-test('jumping to a section scrolls the phone frame to it and never past its end', () => {
+test('jumping to a hidden section puts its top at the top of the phone frame, never past its end', () => {
   const { frames } = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
   const phone = frames[1];
+  const at = { offset: 0, height: 300, coverTop: 0, coverBottom: 0 };
 
-  assert.equal(scrollToSectionOf(phone, 944), 928);
-  assert.equal(scrollToSectionOf(phone, 100), 84);
-  assert.equal(scrollToSectionOf(phone, 5), 0);
-  assert.equal(scrollToSectionOf(phone, 2400), 1679);
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 944 }), 944);
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 100, offset: 1200 }), 100);
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 5, offset: 1200 }), 5);
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 2400, height: 123 }), 1679);
+});
+
+test('jumping to a section that is fully visible leaves the phone frame where it is', () => {
+  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const phone = frames[1];
+  const at = { offset: 0, height: 300, coverTop: 0, coverBottom: 0 };
+
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 100 }), 0);
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 544 }), 0, 'its end is the end of the frame');
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 545 }), 545, 'one unit below the end of the frame');
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 1200, offset: 1000 }), 1000);
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 999, offset: 1000 }), 999, 'one unit above the top of the frame');
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 1000.4, offset: 1001 }), 1001, 'less than one unit is no reason');
+});
+
+test('a header and a bottom bar over the page take their room from the phone frame', () => {
+  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const phone = frames[1];
+  const at = { offset: 0, height: 300, coverTop: 72, coverBottom: 60 };
+
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 72 }), 0);
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 484 }), 0, 'its end is the top of the bar');
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 500 }), 428, 'its end is under the bar');
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 1050, offset: 1000 }), 978, 'its top is under the header');
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 40, offset: 1000 }), 0);
+});
+
+test('only bars at the edges of the screen cover it, one below the other', () => {
+  const screen = { width: 390, height: 844 };
+  const header = { top: 0, height: 72, width: 390 };
+  const bar = { top: 784, height: 60, width: 390 };
+
+  assert.deepEqual(coversOf([], screen), { coverTop: 0, coverBottom: 0 });
+  assert.deepEqual(coversOf([bar, header], screen), { coverTop: 72, coverBottom: 60 });
+  assert.deepEqual(
+    coversOf(
+      [
+        { ...header, top: 40 },
+        { ...header, height: 40 },
+      ],
+      screen,
+    ),
+    {
+      coverTop: 112,
+      coverBottom: 0,
+    },
+  );
+  assert.deepEqual(coversOf([{ top: 12, height: 56, width: 366 }], screen), { coverTop: 68, coverBottom: 0 });
+  for (const other of [
+    { top: 770, height: 56, width: 56 },
+    { top: 0, height: 844, width: 390 },
+    { top: 300, height: 80, width: 390 },
+    { top: -72, height: 72, width: 390 },
+    { top: 844, height: 300, width: 390 },
+  ]) {
+    assert.deepEqual(coversOf([other], screen), { coverTop: 0, coverBottom: 0 }, JSON.stringify(other));
+  }
+});
+
+test('a section higher than the free room starts right below the header', () => {
+  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const phone = frames[1];
+  const at = { offset: 700, height: 900, coverTop: 72, coverBottom: 60 };
+
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 600 }), 528);
+  assert.equal(scrollToSectionOf(phone, { ...at, top: 772 }), 700);
 });
 
 test('a pin on the scrolled phone frame moves with the content and hides once scrolled out', () => {

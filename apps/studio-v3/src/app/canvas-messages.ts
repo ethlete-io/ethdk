@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { CanvasFrame } from './canvas-layout';
+import type { CanvasFrame, SectionReach } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type { PartRecord, ProductDataSet } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -12,6 +12,8 @@ export type CanvasRect = { left: number; right: number; top: number; bottom: num
 export type CanvasMeasure = {
   heights: Record<string, number> | null;
   sectionTops: Record<string, Record<string, number>>;
+  /** Per frame that scrolls, where its sections stand; null when only the zoom changed. */
+  reach: Record<string, Record<string, SectionReach>> | null;
   /** Per frame, the sections pinned to its screen: marking one never scrolls the frame. */
   pinned: Record<string, string[]>;
   /** Per free page frame, its sections as rendered. */
@@ -241,16 +243,29 @@ const sectionsReadOf = (value: unknown): FrameSectionsRead | null => {
   return { file: file as string | null, sections, error };
 };
 
+const reachOf = (value: unknown): SectionReach | null => {
+  const reach = plainOf(value);
+  if (!reach) return null;
+  const top = extentOf(reach['top']);
+  const height = sizeOf(reach['height']);
+  const coverTop = sizeOf(reach['coverTop']);
+  const coverBottom = sizeOf(reach['coverBottom']);
+  if (top === null || height === null || coverTop === null || coverBottom === null) return null;
+
+  return { top, height, coverTop, coverBottom };
+};
+
 const measureOf = (value: unknown): CanvasMeasure | null => {
   const measure = plainOf(value);
   if (!measure) return null;
   const heights = nullableOf(measure['heights'], (item) => recordOf(item, sizeOf));
   const sectionTops = recordOf(measure['sectionTops'], (item) => recordOf(item, extentOf));
+  const reach = nullableOf(measure['reach'], (item) => recordOf(item, (frame) => recordOf(frame, reachOf)));
   const pinned = recordOf(measure['pinned'], (item) => listOf(item, textOf));
   const sections = recordOf(measure['sections'], sectionsReadOf);
-  if (heights === undefined || !sectionTops || !pinned || !sections) return null;
+  if (heights === undefined || reach === undefined || !sectionTops || !pinned || !sections) return null;
 
-  return { heights, sectionTops, pinned, sections };
+  return { heights, sectionTops, reach, pinned, sections };
 };
 
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */

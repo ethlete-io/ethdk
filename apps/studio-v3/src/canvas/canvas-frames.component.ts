@@ -39,6 +39,7 @@ import { FrameViewportDirective } from './frame-viewport';
 import { FrameSectionsRead } from './free-page-frame';
 import { FreePageSiteComponent } from './free-page-site.component';
 import { publishRoundRender } from './round-render';
+import { sectionReachIn } from './section-reach-dom';
 
 const EMPTY: CanvasContent = {
   frames: [],
@@ -391,7 +392,7 @@ export class CanvasFramesComponent {
     if (this.frameTops() !== previousTops) this.appRef.tick();
     this.scrollOffsets = scrolls;
     const scrolled = this.applyScrolls();
-    if (rescaled || scrolled) this.measured?.(this.measureOf());
+    if (rescaled || scrolled) this.measured?.(this.measureOf({ includeReach: scrolled }));
   }
 
   private setContent(content: CanvasContent) {
@@ -469,7 +470,7 @@ export class CanvasFramesComponent {
     return isPageSite(site) ? site : null;
   }
 
-  private measureOf({ includeHeights = false } = {}): CanvasMeasure {
+  private measureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {
     return {
       heights: includeHeights
         ? Object.fromEntries(
@@ -480,6 +481,7 @@ export class CanvasFramesComponent {
           )
         : null,
       sectionTops: this.sectionTops(),
+      reach: includeHeights || includeReach ? this.sectionReach() : null,
       pinned: Object.fromEntries(
         this.pageSites().flatMap(({ site, element }) =>
           site instanceof PageSiteComponent
@@ -493,6 +495,17 @@ export class CanvasFramesComponent {
         ),
       ),
     };
+  }
+
+  private sectionReach() {
+    return Object.fromEntries(
+      this.pageSites().flatMap(({ site, element }) => {
+        const scroller = this.frameScrolls().find((ref) => ref.nativeElement.contains(element))?.nativeElement;
+        const reach = scroller ? sectionReachIn(scroller, sectionsOfSite(site).sectionEntriesOf()) : null;
+
+        return reach ? [[element.dataset['frameId'] ?? '', reach]] : [];
+      }),
+    );
   }
 
   private sectionTops() {

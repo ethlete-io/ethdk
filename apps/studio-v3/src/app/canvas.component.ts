@@ -67,6 +67,7 @@ import {
   wheelOutcomeOf,
   editDraftAtOf,
   scrollToSectionOf,
+  SectionReach,
   viewShowsFrame,
   zoomAnchorOf,
   anchorYOf,
@@ -503,6 +504,7 @@ export class CanvasComponent {
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
+  private sectionReach = signal<Record<string, Record<string, SectionReach>>>({});
   private pinnedSections = signal<Record<string, string[]>>({});
   private scrollStore = signal<ScrollStore>({});
   private scrollScope = computed(() => {
@@ -733,8 +735,9 @@ export class CanvasComponent {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
           designChanged: (paths) => this.readmitChangedFrames(paths),
-          measure: ({ heights, sectionTops, pinned, sections }) => {
+          measure: ({ heights, sectionTops, reach, pinned, sections }) => {
             this.sectionTops.set(sectionTops);
+            if (reach) this.sectionReach.set(reach);
             this.pinnedSections.set(pinned);
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, sections);
             if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
@@ -1128,17 +1131,17 @@ export class CanvasComponent {
   }
 
   private scrollPhonesTo(section: string) {
-    const tops = this.sectionTops();
+    const reach = this.sectionReach();
     const pinned = this.pinnedSections();
     this.scrollStore.update((store) =>
       scrollStoreWith(store, {
         scope: this.scrollScope(),
         offsets: Object.fromEntries(
           this.layout().frames.flatMap((frame) => {
-            const top = tops[frame.id]?.[section];
-            if (pinned[frame.id]?.includes(section)) return [];
+            const at = reach[frame.id]?.[section];
+            if (!at || !scrollMaxOf(frame) || pinned[frame.id]?.includes(section)) return [];
 
-            return scrollMaxOf(frame) > 0 && top !== undefined ? [[frame.id, scrollToSectionOf(frame, top)]] : [];
+            return [[frame.id, scrollToSectionOf(frame, { ...at, offset: this.scrollOf(frame) })]];
           }),
         ),
       }),

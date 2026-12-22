@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { markAsked } from './adopt.mjs';
+import { waitFor } from './fixtures/canvas-app.mjs';
+import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+
+const TEAM = {
+  'pages/team/page.json': '{ "free": true, "split": true, "name": "Team" }',
+  'pages/team/content.html': `<section class="leute" data-section="leute" data-name="Leute"><h1>Unser Team</h1></section>
+<section class="anfahrt" data-section="anfahrt" data-name="Anfahrt"><h2>So findest du uns</h2></section>
+<section class="ende" data-section="ende" data-name="Ende"><h2>Bis bald</h2></section>`,
+  'pages/team/content.css':
+    '.leute, .anfahrt, .ende { box-sizing: border-box; padding: 32px; } .leute { height: 500px; background: rgb(255, 246, 214); } .anfahrt { height: 320px; background: rgb(214, 236, 255); } .ende { height: 900px; }',
+};
+const heightsOf = (heights) =>
+  Object.entries(heights)
+    .map(([id, height]) => ` [data-section="${id}"] { box-sizing: border-box; height: ${height}px; min-height: 0; }`)
+    .join('');
+const productOf = (files, heights) => ({
+  ...files,
+  ...TEAM,
+  'pages/start/page.css': `${files['pages/start/page.css']} body { padding-bottom: 900px; }${heightsOf(heights)}`,
+});
+
+const CASES = [
+  { name: 'shop', files: productOf(SHOP, { regal: 500, fuss: 320 }), start: ['regal', 'fuss'], header: 72, bar: false },
+  {
+    name: 'club',
+    files: productOf(CLUB, { spieltag: 500, verein: 320 }),
+    start: ['spieltag', 'verein'],
+    header: 0,
+    bar: true,
+  },
+];
+
+const rowOf = (id) => id[0].toUpperCase() + id.slice(1);
+const round = {
+  html: '<h2>Neue Fassung</h2><p>Jeden Samstag um zehn</p>',
+  css: ':host { display: block; box-sizing: border-box; height: 320px; padding: 32px; background: rgb(190, 225, 200); } h2, p { margin: 0; }',
+};
+
+/** Where the phone page is scrolled to and where a section stands on its screen, in the page's own pixels. */
+const phoneOf = ({ canvas }, id) =>
+  canvas()
+    .locator('[data-frame-box="page:phone"]')
+    .evaluate((box, section) => {
+      const scroller = box.querySelector('[data-frame-scroll]');
+      const screen = scroller.getBoundingClientRect();
+      const scale = screen.width / scroller.offsetWidth;
+      const rect = box.querySelector(`[data-section="${section}"]`).getBoundingClientRect();
+      const bar = box.querySelector('[data-section="leiste"]')?.getBoundingClientRect();
+
+      return {
+        offset: Math.round(scroller.scrollTop),
+        top: Math.round((rect.top - screen.top) / scale),
+        bottom: Math.round((rect.bottom - screen.top) / scale),
+        room: Math.round(((bar?.top ?? screen.bottom) - screen.top) / scale),
+      };
+    }, id);
+
+for (const { name, files, start, header, bar } of CASES) {
+  for (const [pageId, [first, last]] of Object.entries({ start, team: ['leute', 'anfahrt'] })) {
+    test(
+      `choosing a section scrolls the phone page only when it is not fully visible (${name}, ${pageId})`,
+      { timeout: 420_000 },
+      async (t) => {
+        const app = await openProduct(t, files);
+        await app.page.setViewportSize({ width: 2400, height: 1200 });
+        if (pageId !== 'start') await app.pick('Team');
+        const phone = app.canvas().locator('[data-frame-box="page:phone"]');
+        await phone.locator(`[data-section="${last}"]`).waitFor({ timeout: 90_000 });
+        const settled = async (id) => {
+          await app.page.waitForTimeout(700);
+
+          return phoneOf(app, id);
+        };
+        const choose = async (id) => {
+          await app.pick(rowOf(id));
+
+          return settled(id);
+        };
+        const isVisible = ({ top, bottom, room }) => top >= header && bottom <= room;
+
+        const atRest = await settled(first);
+        assert.equal(atRest.offset, 0);
+        assert.equal(atRest.room < 844, bar, 'the bottom bar is over the page');
+        assert.ok(isVisible(atRest), JSON.stringify(atRest));
+        assert.deepEqual(await choose(first), atRest, `${first} is visible, the page stays at its top`);
+
+        assert.ok(!isVisible(await settled(last)));
+        const jumped = await choose(last);
+        assert.equal(jumped.top, header, `${last} stands right below the header`);
+        assert.ok(jumped.offset > 0);
+
+        assert.equal((await choose(first)).top, header, `${first} stands right below the header again`);
+
+        const spot = await phone.boundingBox();
+        await app.page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+        await app.page.mouse.wheel(0, 60);
+        const scrolled = await settled(last);
+        assert.ok(scrolled.offset > 0 && isVisible(scrolled), JSON.stringify(scrolled));
+        assert.deepEqual(await choose(last), scrolled, `${last} is visible, the page stays where it is`);
+
+        const folder = join(app.product, 'pages', pageId, `${last}-round-1`);
+        await markAsked(app.product, pageId, [last]);
+        await mkdir(folder, { recursive: true });
+        for (const id of ['a', 'b', 'c']) {
+          await writeFile(join(folder, `${id}.html`), round.html);
+          await writeFile(join(folder, `${id}.css`), round.css);
+          await writeFile(
+            join(folder, `${id}.json`),
+            JSON.stringify({ name: `Fassung ${id}`, why: 'Weil.', recommended: id === 'a', replace: true }),
+          );
+        }
+        const chip = app.page.locator('[data-chip*=":r1:b:desktop"] [role="button"]');
+        await chip.waitFor({ timeout: 60_000 });
+        assert.deepEqual(await settled(last), scrolled, 'the page stays when the round arrives');
+        await chip.click();
+        await app.page.getByRole('button', { name: 'Übernehmen' }).click();
+        await waitFor(
+          () =>
+            phone
+              .locator(`[data-section="${last}"]`)
+              .evaluate(
+                (section) =>
+                  section.innerText.includes('Neue Fassung') &&
+                  getComputedStyle(section).backgroundColor === 'rgb(190, 225, 200)',
+              ),
+          'the pick is on the page with its look',
+          60_000,
+        );
+        assert.deepEqual(await settled(last), scrolled, 'the page stays when the alternative is picked');
+        await app.shot(`reveal-${name}-${pageId}-picked`);
+      },
+    );
+  }
+}
