@@ -1,0 +1,720 @@
+import {
+  parseTemplate,
+  RecursiveAstVisitor,
+  ThisReceiver,
+  ImplicitReceiver,
+  TmplAstBoundText,
+  TmplAstElement,
+  TmplAstForLoopBlock,
+  TmplAstIfBlock,
+  TmplAstText,
+} from '@angular/compiler';
+import postcss from 'postcss';
+import { isSdkHost } from './sdk-hosts.mjs';
+import { splitSectionsOf } from './split-page.mjs';
+
+const FILE = 'page.html';
+const PLACE = 'split-place-';
+const ALIKE = 0.5;
+const PROPERTIES = new Set(['src', 'alt', 'href', 'title', 'id', 'value', 'name', 'type', 'placeholder']);
+const RESERVED = new Set(
+  'break case catch class const default delete do else enum export extends false finally for function if import in instanceof new null return static super switch this throw true try typeof var void while with let yield'.split(
+    ' ',
+  ),
+);
+const TAG_NAMES = {
+  h1: 'titel',
+  h2: 'titel',
+  h3: 'titel',
+  h4: 'titel',
+  h5: 'titel',
+  h6: 'titel',
+  strong: 'titel',
+  img: 'bild',
+};
+const ATTRIBUTE_NAMES = { src: 'bild', href: 'ziel', alt: 'alternativtext', class: 'art' };
+
+/** A difference no input can carry: the places stay as they are. */
+class Refused extends Error {}
+
+const wordOf = (text) =>
+  text
+    .toLowerCase()
+    .replaceAll('ß', 'ss')
+    .replace(/[äöü]/gu, (char) => ({ ä: 'ae', ö: 'oe', ü: 'ue' })[char])
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-|-$/gu, '');
+const inputNameOf = (text) => wordOf(text).replaceAll('-', '').replace(/^\d+/u, '') || 'wert';
+const classesOf = (value) => (value ?? '').split(/\s+/u).filter(Boolean);
+const escaped = (text) =>
+  text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('{', '&#123;');
+const quoted = (text) => `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n')}'`;
+const isStatic = (value) => typeof value === 'string';
+/** @returns {string} the expression a parent's template writes for `value`: a text, a flag, `{ expression }` or `{ rows }` */
+const sourceOf = (value) => {
+  if (isStatic(value)) return quoted(value);
+  if (value === undefined || typeof value === 'boolean') return String(value);
+  if (value.rows)
+    return `[${value.rows
+      .map(
+        (row) =>
+          `{ ${Object.entries(row)
+            .filter(([, own]) => own !== undefined)
+            .map(([name, own]) => `${name}: ${sourceOf(own)}`)
+            .join(', ')} }`,
+      )
+      .join(', ')}]`;
+
+  return value.expression;
+};
+const attributeOf = (name, value) => {
+  if (value === undefined) return '';
+  if (isStatic(value)) return ` ${name}="${escaped(value)}"`;
+  if (value?.event) return ` (${name})="${value.expression}"`;
+
+  return ` [${name}]="${value.expression ?? sourceOf(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
+};
+
+const namesOf = (ast) => {
+  const names = new Set();
+  new (class extends RecursiveAstVisitor {
+    visitPropertyRead(read, context) {
+      if (read.receiver instanceof ImplicitReceiver || read.receiver instanceof ThisReceiver) names.add(read.name);
+      super.visitPropertyRead(read, context);
+    }
+  })().visit(ast);
+
+  return names;
+};
+
+const treeOf = (html) => {
+  const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
+  if (errors?.length) throw new Error(errors.map(String).join('\n'));
+  const textAt = (span) => html.slice(span.start.offset ?? span.start, span.end.offset ?? span.end);
+  const expressionOf = (ast) => ({
+    expression: html.slice(ast.sourceSpan.start, ast.sourceSpan.end).trim(),
+    names: namesOf(ast),
+  });
+  const childrenOf = (list, parent, repeated) =>
+    list
+      .map((node) => read(node, parent, repeated))
+      .filter((node) => node && !(node.kind === 'text' && node.parts.length === 1 && !node.parts[0].trim()));
+  const read = (node, parent, repeated) => {
+    const base = { parent, repeated };
+    const text = (parts) => ({ ...base, kind: 'text', parts });
+    if (node instanceof TmplAstText) return text([node.value.replace(/[ \t\n\r\f]+/gu, ' ')]);
+    if (node instanceof TmplAstBoundText) {
+      const { strings, expressions } = node.value.ast ?? node.value;
+
+      return text(
+        strings.flatMap((string, at) => [
+          string.replace(/[ \t\n\r\f]+/gu, ' '),
+          ...(expressions[at] ? [expressionOf(expressions[at])] : []),
+        ]),
+      );
+    }
+    if (node instanceof TmplAstElement && node.name === 'studio-field' && repeated)
+      return text([
+        '',
+        {
+          expression: `studioRow.${node.attributes.find(({ name }) => name === 'name')?.value}`,
+          names: new Set(['studioRow']),
+        },
+        '',
+      ]);
+    if (node instanceof TmplAstElement) {
+      const attributes = [
+        ...node.attributes.map((one) => ({ name: one.name, source: textAt(one.sourceSpan), value: one.value })),
+        ...[...node.inputs, ...node.outputs].map((one) => {
+          const source = textAt(one.sourceSpan);
+
+          return {
+            name: /^[^=]+/u.exec(source)[0].trim(),
+            source,
+            value: {
+              ...expressionOf(one.value ?? one.handler),
+              expression: /=\s*(["'])([\s\S]*)\1\s*$/u.exec(source)?.[2] ?? '',
+            },
+            event: !one.value,
+          };
+        }),
+        ...node.references.map((one) => ({ name: `#${one.name}`, source: textAt(one.sourceSpan), value: '' })),
+      ].filter(({ source }) => source);
+      const element = {
+        ...base,
+        kind: 'element',
+        tag: node.name.replace(/^:\w+:/u, ''),
+        attributes,
+        classes: classesOf(node.attributes.find(({ name }) => name === 'class')?.value),
+        isHost: isSdkHost(node),
+        isSection: node.attributes.some(({ name }) => name === 'data-section'),
+        isVoid: !node.endSourceSpan || node.endSourceSpan.start.offset === node.startSourceSpan.start.offset,
+        at: node.startSourceSpan.start.offset + 1 + node.name.replace(/^:\w+:/u, '').length,
+      };
+      element.children = childrenOf(node.children, element, repeated || node.name === 'studio-repeat');
+
+      return element;
+    }
+    const block = { ...base, kind: 'block', source: textAt(node.sourceSpan) };
+    if (node instanceof TmplAstForLoopBlock) block.children = childrenOf(node.children, block, true);
+    else if (node instanceof TmplAstIfBlock)
+      block.children = node.branches.flatMap((branch) => childrenOf(branch.children, block, repeated));
+    else if (node.children) block.children = childrenOf(node.children, block, repeated);
+    else block.children = [];
+
+    return block.source.startsWith('<!--') ? null : block;
+  };
+
+  return childrenOf(nodes, null, false);
+};
+
+const walk = (nodes, visit) => {
+  for (const node of nodes) {
+    visit(node);
+    walk(node.children ?? [], visit);
+  }
+};
+const isInside = (node, outer) => {
+  for (let up = node.parent; up; up = up.parent) if (up === outer) return true;
+
+  return false;
+};
+const keyOf = (node) => {
+  if (node.classes[0]) return `${node.tag}.${node.classes[0]}`;
+  let up = node.parent;
+  let path = node.tag;
+  while (up && (up.kind !== 'element' || !up.classes[0])) {
+    if (up.kind === 'element') path = `${up.tag}>${path}`;
+    up = up.parent;
+  }
+
+  return up ? `.${up.classes[0]}>${path}` : path;
+};
+const kindOfNode = (node) =>
+  node.component ? `component ${node.component.id}` : node.kind === 'element' ? keyOf(node) : node.kind;
+
+const leavesOf = (node) => {
+  if (node.kind === 'text') return 1;
+  if (node.kind === 'run') return 1;
+  const inner = node.children.reduce((sum, child) => sum + leavesOf(child), 0);
+
+  return inner || 1;
+};
+
+const scoreOf = (a, b) => {
+  if (a.kind !== b.kind) return 0;
+  if (a.kind !== 'element') return a.kind === 'block' && a.source !== b.source ? 0 : 2;
+  if (a.component || b.component) return a.component?.id === b.component?.id ? 4 : 0;
+  if (a.tag !== b.tag) return 0;
+  const shared = a.classes.filter((name) => b.classes.includes(name)).length;
+  const all = new Set([...a.classes, ...b.classes]).size;
+
+  return all && !shared ? 0.5 : 2 + (all ? shared / all : 0);
+};
+
+/** Pairs the children of several places in order; each column holds one node or `undefined` per place. */
+const columnsOf = (lists) => {
+  let columns = lists[0].map((node) => [node]);
+  lists.slice(1).forEach((list, index) => {
+    const scores = columns.map((column) => list.map((node) => scoreOf(column.find(Boolean), node)));
+    const best = Array.from({ length: columns.length + 1 }, () => new Array(list.length + 1).fill(0));
+    for (let a = columns.length - 1; a >= 0; a--)
+      for (let b = list.length - 1; b >= 0; b--)
+        best[a][b] = Math.max(best[a + 1][b], best[a][b + 1], scores[a][b] ? scores[a][b] + best[a + 1][b + 1] : 0);
+    const next = [];
+    let a = 0;
+    let b = 0;
+    while (a < columns.length || b < list.length) {
+      if (a < columns.length && b < list.length && scores[a][b] && best[a][b] === scores[a][b] + best[a + 1][b + 1])
+        next.push([...columns[a++], list[b++]]);
+      else if (a < columns.length && best[a][b] === best[a + 1][b]) next.push([...columns[a++], undefined]);
+      else next.push([...new Array(index + 1).fill(undefined), list[b++]]);
+    }
+    columns = next;
+  });
+
+  return columns;
+};
+const matchedOf = (a, b) => {
+  if (a.kind === 'text' || !a.children.length || !b.children?.length)
+    return a.children?.length || b.children?.length ? 0 : 1;
+
+  return columnsOf([a.children, b.children]).reduce(
+    (sum, [one, two]) => sum + (one && two ? matchedOf(one, two) : 0),
+    0,
+  );
+};
+const isAlike = (a, b) => matchedOf(a, b) / Math.max(leavesOf(a), leavesOf(b)) >= ALIKE;
+
+/** Rows of one kind next to each other become one `run` where the places differ in their number. */
+const withRuns = (lists) => {
+  const countOf = (list, kind) => list.filter((node) => kindOfNode(node) === kind).length;
+  const kinds = new Set(
+    lists
+      .flat()
+      .filter((node) => node.kind === 'element')
+      .map(kindOfNode),
+  );
+  const varying = [...kinds].filter((kind) => {
+    const counts = lists.map((list) => countOf(list, kind));
+
+    return Math.max(...counts) > 1 && (new Set(counts).size > 1 || (kind.startsWith('component') && counts[0] > 2));
+  });
+
+  return lists.map((list) =>
+    list.reduce((out, node) => {
+      const kind = kindOfNode(node);
+      const last = out.at(-1);
+      if (!varying.includes(kind)) return [...out, node];
+      if (last?.kind === 'run' && last.of === kind) last.items.push(node);
+      else out.push({ kind: 'run', of: kind, items: [node] });
+
+      return out;
+    }, []),
+  );
+};
+
+/** Writes the one template of `places` into `out`; what differs between them, or reads a name from outside, becomes a slot. */
+const mergerOf = (count, prefix, isRow = false) => {
+  const slots = [];
+  const slotOf = (values, hint, type = 'text') => {
+    const key = JSON.stringify([type, values]);
+    const known = slots.find((slot) => slot.key === key);
+    if (known) return known;
+    if (isRow && values.some((value) => value?.event)) throw new Refused('an event in a row');
+    let name = inputNameOf(hint);
+    const base = RESERVED.has(name) ? `${name}wert` : name;
+    name = base;
+    for (let number = 2; slots.some((slot) => slot.name === name); number++) name = `${base}${number}`;
+    const slot = { key, name, values, type, read: isRow ? `eintrag.${name}` : `${name}()` };
+    slots.push(slot);
+
+    return slot;
+  };
+  const spread = (at, values) => {
+    const all = new Array(count).fill(undefined);
+    at.forEach((place, index) => (all[place] = values[index]));
+
+    return all;
+  };
+  const same = (values) => values.every((value) => JSON.stringify(value) === JSON.stringify(values[0]));
+  const isOwn = (value, scope) =>
+    isStatic(value) ||
+    value === undefined ||
+    typeof value === 'boolean' ||
+    (value.names && [...value.names].every((name) => scope.has(name)));
+  const hintOf = (element, fallback) => {
+    const [first] = element?.classes ?? [];
+    if (first) {
+      const last = (first.startsWith(prefix) ? first.slice(prefix.length) : first)
+        .split(/__|--|_|-/u)
+        .filter(Boolean)
+        .at(-1);
+      if (last) return last;
+    }
+
+    return TAG_NAMES[element?.tag] ?? fallback;
+  };
+  const plain = ({ expression, event }) => ({ expression, ...(event ? { event } : {}) });
+  const lists = (all, at, scope, owner) =>
+    columnsOf(withRuns(all))
+      .map((column) => {
+        const present = column.flatMap((node, index) => (node ? [index] : []));
+        const from = slots.length;
+        const text = nodes(
+          present.map((index) => column[index]),
+          present.map((index) => at[index]),
+          scope,
+          owner,
+        );
+        if (present.length === column.length || column.find(Boolean).kind === 'run') return text;
+        const flag =
+          slots
+            .slice(from)
+            .find(
+              (slot) =>
+                slot.type === 'text' &&
+                present.every((index) => isStatic(slot.values[at[index]]) && slot.values[at[index]]),
+            ) ?? slotOf(spread(at, column.map(Boolean)), `mit${hintOf(column.find(Boolean), 'zusatz')}`, 'flag');
+
+        return `@if (${flag.read}) {${text}}`;
+      })
+      .join('');
+  const nodes = (all, at, scope, owner) => {
+    const [first] = all;
+    if (first.kind === 'run') {
+      const items = all.flatMap((run) => run.items);
+      const rows = mergerOf(items.length, prefix, true);
+      const text = rows.merge(items);
+      let used = 0;
+      const values = all.map((run) => ({ rows: run.items.map(() => ({ ...rows.recordOf(used++) })) }));
+      const slot = slotOf(
+        spread(at, values).map((value) => value ?? { rows: [] }),
+        'eintraege',
+        'rows',
+      );
+
+      return `@for (eintrag of ${slot.read}; track $index) {${text}}`;
+    }
+    if (first.kind === 'block') {
+      if (!same(all.map(({ source }) => source))) throw new Refused('blocks that differ');
+      const text = first.source;
+      const foreign = new Set();
+      walk(first.children, (node) => {
+        for (const value of [...(node.parts ?? []), ...(node.attributes ?? []).map((one) => one.value)])
+          for (const name of value?.names ?? []) foreign.add(name);
+      });
+      if (foreign.size || /@(?:let|switch|defer)\b|\(/u.test(text)) throw new Refused('a block that reads names');
+
+      return text;
+    }
+    if (first.kind === 'text') {
+      if (
+        all.every(
+          ({ parts }) =>
+            parts.length === first.parts.length &&
+            parts.every((part, index) => !isStatic(part) || part === first.parts[index]),
+        )
+      )
+        return first.parts
+          .map((part, index) => {
+            if (isStatic(part)) return escaped(part);
+            const values = all.map(({ parts }) => parts[index]);
+            if (same(values.map(plain)) && isOwn(part, scope)) return `{{ ${part.expression} }}`;
+
+            return `{{ ${slotOf(spread(at, values.map(plain)), /([\w$]+)$/u.exec(part.expression)?.[1] ?? hintOf(owner, 'text')).read} }}`;
+          })
+          .join('');
+      if (all.some(({ parts }) => parts.length > 1)) throw new Refused('texts of another build');
+      const texts = all.map(({ parts }) => parts[0]);
+      const start = texts.every((text) => text.startsWith(' ')) ? ' ' : '';
+      const end = texts.every((text) => text.endsWith(' ')) ? ' ' : '';
+      const values = texts.map((text) => text.slice(start.length, text.length - end.length));
+
+      return `${start}{{ ${slotOf(spread(at, values), hintOf(owner, 'text')).read} }}${end}`;
+    }
+    const isStudio = first.tag.startsWith('studio-');
+    if (first.tag === 'studio-repeat') throw new Refused('a repeat inside a component');
+    const names = [...new Set(all.flatMap(({ attributes }) => attributes.map(({ name }) => name)))];
+    const attributes = names.map((name) => {
+      const given = all.map((node) => node.attributes.find((one) => one.name === name));
+      const values = given.map((one) => one?.value);
+      if (
+        same(values.map((value) => (value?.expression === undefined ? value : plain(value)))) &&
+        isOwn(values[0], scope) &&
+        !(isStudio && name === 'field')
+      )
+        return ` ${given[0].source}`;
+      if (isStudio || name.startsWith('#') || first.isHost) throw new Refused(`${first.tag} ${name}`);
+      const bound = values.some((value) => value && !isStatic(value));
+      if (bound && values.some((value) => isStatic(value) || !value))
+        throw new Refused(`${name} bound in one place only`);
+      if (bound) {
+        const event = given[0].event;
+        const pipe = /\|\s*assetUrl\s*$/u;
+        const isAsset = values.every((value) => pipe.test(value.expression));
+        const own = values.map((value) => ({
+          expression: isAsset ? value.expression.replace(pipe, '').trim() : value.expression,
+          ...(event ? { event } : {}),
+        }));
+        if (event && values.some(({ names: read }) => [...read].some((one) => one !== '$event' && scope.has(one))))
+          throw new Refused('an event that reads an inner name');
+        const slot = slotOf(
+          spread(at, own),
+          event ? `bei${name}` : (/([\w$]+)$/u.exec(own[0].expression)?.[1] ?? name),
+          event ? 'event' : 'value',
+        );
+
+        return event
+          ? ` ${name}="${slot.name}.emit($event)"`
+          : ` ${name}="${slot.read}${isAsset ? ' | assetUrl' : ''}"`;
+      }
+      if (name === 'class') {
+        const lists = values.map(classesOf);
+        const shared = lists[0].filter((one) => lists.every((list) => list.includes(one)));
+        const rest = lists.map((list) => list.filter((one) => !shared.includes(one)).join(' '));
+
+        return ` class="${[...shared, `{{ ${slotOf(spread(at, rest), 'art', 'class').read} }}`].join(' ')}"`;
+      }
+      const isFile = name === 'src' && values.every((value) => value?.startsWith('assets/'));
+      const property = PROPERTIES.has(name) && values.every(isStatic) ? name : `attr.${name}`;
+      const slot = slotOf(
+        spread(at, values),
+        ATTRIBUTE_NAMES[name] ?? name,
+        property.startsWith('attr.') ? 'attribute' : 'text',
+      );
+
+      return ` [${property}]="${slot.read}${isFile ? ' | assetUrl' : ''}"`;
+    });
+    if (first.component) {
+      const inputs = [...new Set(all.flatMap(({ component }) => Object.keys(component.inputs)))].map((name) => {
+        const values = all.map(({ component }) => component.inputs[name]);
+        if (same(values) && isOwn(values[0], new Set())) return attributeOf(name, values[0]);
+        const { type } = first.component.slots.find((slot) => slot.name === name);
+        const slot = slotOf(spread(at, values), name, type);
+
+        return type === 'event' ? ` (${name})="${slot.name}.emit($event)"` : ` [${name}]="${slot.read}"`;
+      });
+
+      return `<${first.tag} studio-component-${first.component.id}${attributes.join('')}${inputs.join('')}></${first.tag}>`;
+    }
+    const open = `<${first.tag}${attributes.join('')}>`;
+
+    return first.isVoid && !first.children.length
+      ? open
+      : `${open}${lists(
+          all.map(({ children }) => children),
+          at,
+          scope,
+          first,
+        )}</${first.tag}>`;
+  };
+  const range = (all) => all.map((_, index) => index);
+
+  return {
+    slots,
+    merge: (all) => nodes(all, range(all), new Set(['$event']), null),
+    mergeInside: (all) =>
+      lists(
+        all.map(({ children }) => children),
+        range(all),
+        new Set(['$event']),
+        all[0],
+      ),
+    recordOf: (index) => Object.fromEntries(slots.map((slot) => [slot.name, slot.values[index]])),
+  };
+};
+
+/** The places that are built alike, as groups of two or more (a row of a repeat counts as more than one). */
+const groupsOf = (tree, same) => {
+  const joined = new Map(same.map(([from, to]) => [to, from]));
+  const byKey = new Map();
+  walk(tree, (node) => {
+    if (node.kind !== 'element' || node.isSection || node.isHost || node.tag.includes('-')) return;
+    if (['option', 'svg', 'path', 'source'].includes(node.tag)) return;
+    if (node.attributes.some(({ name }) => name.startsWith('studio-') || name.startsWith('#'))) return;
+    let hasSection = false;
+    walk(node.children, (child) => (hasSection ||= Boolean(child.isSection)));
+    const leaves = leavesOf(node);
+    if (hasSection || leaves < 2) return;
+    if (['a', 'button', 'label'].includes(node.tag) && leaves < 3) {
+      let hasPicture = false;
+      walk(node.children, (child) => (hasPicture ||= child.tag === 'img'));
+      if (!hasPicture) return;
+    }
+    const key = joined.get(keyOf(node)) ?? keyOf(node);
+    const clusters = byKey.get(key) ?? byKey.set(key, []).get(key);
+    const cluster = clusters.find(([seed]) => seed.tag === node.tag && !isInside(node, seed) && isAlike(seed, node));
+    if (cluster) cluster.push(node);
+    else clusters.push([node]);
+  });
+  let groups = [...byKey].flatMap(([key, clusters]) =>
+    clusters.filter((places) => places.length > 1 || places[0].repeated).map((places) => ({ key, places })),
+  );
+  const onlyChild = ({ places }, inner) =>
+    places.every(
+      (node) => !node.classes.length && node.children.length === 1 && inner.places.includes(node.children[0]),
+    );
+  groups = groups.filter((group) => !groups.some((other) => other !== group && onlyChild(group, other)));
+  // A piece that stands once in each place of another group repeats only because that one does.
+  const isPiece = (group) =>
+    groups.some((other) => {
+      if (other === group) return false;
+      const outers = group.places.map((node) => other.places.find((outer) => isInside(node, outer)));
+
+      return outers.every(Boolean) && new Set(outers).size === outers.length;
+    });
+  groups = groups.filter((group) => !isPiece(group));
+  // A tag around nothing but rows of one component is a list, not a component.
+  const isList = ({ places }) =>
+    places.every(
+      ({ children }) =>
+        children.length > 0 &&
+        groups.some((other) =>
+          children.every(
+            (child) =>
+              other.places.includes(child) ||
+              (child.kind === 'block' && child.children.every((row) => other.places.includes(row))),
+          ),
+        ),
+    );
+
+  return groups.filter((group) => !isList(group));
+};
+
+const depthOf = (node) => (node.parent ? depthOf(node.parent) + 1 : 0);
+
+const rulesOf = (css) => {
+  const found = [];
+  const visit = (node, chain) => {
+    if (node.type === 'comment') return;
+    if (node.type === 'atrule' && node.nodes && !/keyframes$|^font-face$/iu.test(node.name))
+      return node.nodes.forEach((child) => visit(child, [...chain, `@${node.name} ${node.params}`]));
+    const body = node.type === 'rule' ? node.nodes.map(String).join(';').replace(/\s+/gu, ' ') : String(node);
+    for (const selector of node.type === 'rule' ? node.selectors : [null])
+      found.push({ chain, selector, body, key: JSON.stringify([chain, selector, body]) });
+  };
+  postcss.parse(css).nodes.forEach((node) => visit(node, []));
+
+  return found;
+};
+
+/** One stylesheet out of those of several places, each one's rules in its own order. */
+export const joinedCssOf = (sheets) => {
+  const all = [];
+  for (const sheet of sheets) {
+    let at = 0;
+    for (const rule of rulesOf(sheet)) {
+      const known = all.findIndex(({ key }, index) => index >= at && key === rule.key);
+      if (known < 0) all.splice(at++, 0, rule);
+      else at = known + 1;
+    }
+  }
+  const lines = [];
+  for (let index = 0; index < all.length; index++) {
+    const { chain, selector, body } = all[index];
+    const selectors = [selector];
+    while (
+      selector !== null &&
+      all[index + 1]?.selector &&
+      all[index + 1].body === body &&
+      String(all[index + 1].chain) === String(chain)
+    )
+      selectors.push(all[++index].selector);
+    const rule = selector === null ? body : `${selectors.join(', ')} { ${body} }`;
+    lines.push(chain.reduceRight((text, outer) => `${outer} { ${text} }`, rule));
+  }
+
+  return lines.join('\n');
+};
+
+const TYPES = {
+  flag: 'input(false)',
+  rows: 'input<Record<string, unknown>[]>([])',
+  value: 'input<unknown>()',
+  attribute: 'input<string>()',
+  event: 'output<unknown>()',
+};
+const sourceTextOf = (slots) =>
+  `export class Baustein {\n${slots.map(({ name, type }) => `  public readonly ${name} = ${TYPES[type] ?? "input<unknown>('')"};\n`).join('')}}\n`;
+
+/**
+ * Cuts a free page into its sections (`splitSectionsOf`) and makes every structure that stands on it at least twice one
+ * component: `components` hold `{ id, key, name, tag, uses, html, css, source }`, what differs between the places is an
+ * input. `agent` is `{ names: { <key>: name }, same: [[key, key]] }`; what does not fit in it is ignored. `refused` names
+ * the structures that stay copied, with the reason.
+ */
+export function splitComponentsOf({ html, css }, { agent = {}, taken = [], ...options } = {}) {
+  const tree = treeOf(html);
+  const keys = new Set();
+  walk(tree, (node) => node.kind === 'element' && keys.add(keyOf(node)));
+  const same = (Array.isArray(agent?.same) ? agent.same : []).filter(
+    (pair) => Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1] && pair.every((key) => keys.has(key)),
+  );
+  const refused = [];
+  const kept = [];
+  const ids = new Set(taken);
+  const firsts = [];
+  walk(tree, (node) => node.classes?.[0] && firsts.push(node.classes[0]));
+  const lead = /^[a-z0-9]+-/u.exec(firsts[0] ?? '')?.[0] ?? '';
+  const shared = lead && firsts.filter((name) => name.startsWith(lead)).length > firsts.length * 0.8 ? lead : '';
+  const depth = ({ places }) => Math.max(...places.map(depthOf));
+  for (const group of groupsOf(tree, same).sort((a, b) => depth(b) - depth(a))) {
+    const { key, places } = group;
+    const [first] = /[\w-]+(?=>[^>]*$)|[\w-]+$/u.exec(key.replace(/^.*\./u, '')) ?? ['teil'];
+    const own = places[0].classes[0] ?? first;
+    const given = agent?.names?.[key];
+    const base =
+      (typeof given === 'string' && given.trim()) ||
+      own
+        .slice(own.startsWith(shared) ? shared.length : 0)
+        .replace(/[-_]+/gu, ' ')
+        .trim();
+    const name = base[0].toUpperCase() + base.slice(1);
+    let id = wordOf(name) || 'teil';
+    for (let number = 2; ids.has(id); number++) id = `${wordOf(name) || 'teil'}-${number}`;
+    const merger = mergerOf(places.length, own);
+    try {
+      const markup = merger.mergeInside(places);
+      ids.add(id);
+      const component = {
+        id,
+        key,
+        name,
+        tag: places[0].tag,
+        uses: places.length,
+        html: markup,
+        source: sourceTextOf(merger.slots),
+        slots: merger.slots,
+      };
+      places.forEach((node, index) => (node.component = { id, slots: merger.slots, inputs: merger.recordOf(index) }));
+      kept.push({ ...component, places });
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      refused.push({ key, reason: error.message });
+    }
+  }
+  const marks = kept.flatMap(({ places }) => places).sort((a, b) => a.at - b.at);
+  const marked = marks.reduceRight(
+    (text, node, index) => `${text.slice(0, node.at)} data-section="${PLACE}${index}"${text.slice(node.at)}`,
+    html,
+  );
+  const split = splitSectionsOf({ html: marked, css }, { ...options, taken });
+  const sheets = new Map(split.elements.map((element) => [element.id, element.css]));
+  const hosts = ['[data-section]', ...kept.map(({ id }) => `[studio-component-${id}]`)].join(', ');
+  const styled = (text) => text.replaceAll(':where([data-section])', `:where(${hosts})`);
+  const placed = (text) =>
+    marks.reduce((out, { component }, index) => {
+      const id = `${PLACE}${index}`;
+      const inputs = Object.entries(component.inputs)
+        .map(([name, value]) => attributeOf(name, value))
+        .join('');
+
+      return out.replace(
+        ` studio-element-${id} data-section="${id}"`,
+        () => ` studio-component-${component.id}${inputs}`,
+      );
+    }, text);
+
+  return {
+    html: placed(split.html),
+    css: styled(split.css),
+    elements: split.elements
+      .filter(({ id }) => !id.startsWith(PLACE))
+      .map((element) => ({ ...element, html: placed(element.html), css: styled(element.css) })),
+    components: kept.map(({ places, slots, ...component }) => ({
+      ...component,
+      inputs: slots.map(({ name }) => name),
+      css: joinedCssOf(places.map((node) => styled(sheets.get(`${PLACE}${marks.indexOf(node)}`)))),
+    })),
+    refused,
+  };
+}
+
+/** The files of `splitFilesOf` with the components of the page beside its elements. */
+export function splitComponentFilesOf(source, { page = 'start', ...options } = {}) {
+  const split = splitComponentsOf(source, options);
+  const files = {
+    [`pages/${page}/page.json`]: JSON.stringify({ free: true, split: true }),
+    [`pages/${page}/page.html`]: split.html,
+    [`pages/${page}/page.css`]: split.css,
+  };
+  for (const { id, name, tag, html, css } of split.elements) {
+    files[`elements/${id}/${id}.json`] = JSON.stringify({ name, page, tag });
+    files[`elements/${id}/${id}.html`] = html;
+    files[`elements/${id}/${id}.css`] = css;
+  }
+  for (const { id, name, tag, html, css, source: code } of split.components) {
+    files[`components/${id}/${id}.json`] = JSON.stringify({ name, tag });
+    files[`components/${id}/${id}.html`] = html;
+    files[`components/${id}/${id}.css`] = css;
+    files[`components/${id}/${id}.component.ts`] = code;
+  }
+
+  return {
+    files,
+    components: split.components,
+    refused: split.refused,
+    crossing: split.elements.filter(({ crossing }) => crossing.length).map(({ id }) => id),
+  };
+}
