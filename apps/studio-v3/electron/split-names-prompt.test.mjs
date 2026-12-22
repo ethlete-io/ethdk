@@ -24,13 +24,13 @@ test('a block says its key, name, use, values and markup without the look', () =
     prompt.endsWith(`
 
 ## components/flex
-Name now: Flex. Used 2 times, repeated in a loop.
+Name now: Flex. Tag: div. Used 2 times, repeated in a loop.
 - text: offer.price
 - hit (action): order(offer)
 <b>{{ text() }}</b>
 
 ## elements/top
-Name now: Top. Used once.
+Name now: Top. Tag: main. Used once.
 <h2 [title]="hint">Offers</h2><svg>@for (offer of offers; track offer) {<components/flex>}<components/flex>`),
     prompt,
   );
@@ -41,7 +41,10 @@ test('the prompt asks which components are one thing, in the answer the splitter
   const { names, same } = JSON.parse(/^\{ "names".*\}$/mu.exec(prompt)[0]);
   assert.deepEqual(Object.keys(names), ['<key>', '<key>.<value>']);
   assert.deepEqual(same, [['<component key>', '<component key>']]);
-  assert.match(prompt, /\n\nTwo or more components are the same when [^\n]+ name only its first key;/u);
+  assert.match(
+    prompt,
+    /\n\nTwo or more components are the same when [^\n]+never join two with different tags\.[^\n]+ name only its first key;/u,
+  );
 });
 
 test('a long page cuts the markup and keeps every key, a very long one leaves out the last blocks', () => {
