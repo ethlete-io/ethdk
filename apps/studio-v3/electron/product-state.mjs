@@ -304,6 +304,40 @@ const withDesignComponentsOf = (round, roundFiles) => ({
   }),
 });
 
+/** `round` of the split page `page` with the `component` that shows each alternative inside the page. */
+const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, sets }) => {
+  const { scaffoldSectionPreview } = await import('./section-preview.mjs');
+  const { partKindsOf } = await import('./studio-part-markup.mjs');
+  const kindOf = partKindsOf(folder);
+  const product = basename(folder);
+
+  return {
+    ...round,
+    alternatives: round.alternatives.map((alternative) => ({
+      ...alternative,
+      component: scaffoldSectionPreview({
+        folder,
+        product,
+        pageId,
+        roundDir,
+        page,
+        round,
+        alternative,
+        kindOf,
+        sets,
+      }),
+    })),
+  };
+};
+
+/** The alternatives of split pages in `sectionRounds` as `{ id, page }`, each page the alternative's own free html. */
+const splitAlternativesOf = (sectionRounds) =>
+  sectionRounds.flatMap((round) =>
+    round.alternatives
+      .filter(({ free }) => free)
+      .map(({ id, name, free }) => ({ id, name, number: `${round.section}:${round.number}`, page: { free } })),
+  );
+
 const pageFolderNamesOf = async (folder) =>
   (await readdir(join(folder, 'pages'), { withFileTypes: true }).catch(() => []))
     .filter((entry) => entry.isDirectory())
@@ -333,20 +367,20 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   };
   const quietErrors = [];
   const scaffolded = new Map();
-  const roundFilesOf = async (roundDir, { free = false } = {}) => {
+  const roundFilesOf = async (roundDir, { free = false, split = false } = {}) => {
     const roundFiles = [];
     for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
       const id = roundFileIdOf(file);
       const text = id === null ? null : await readText(join(folder, roundDir, file));
       if (text === null) continue;
-      if (!free) {
+      if (!free && !split) {
         roundFiles.push({ id, text });
         continue;
       }
       const componentDir = join(folder, roundDir, id);
       if (
-        existsSync(join(componentDir, 'page.component.html')) ||
-        existsSync(join(componentDir, 'page.component.ts'))
+        !split &&
+        (existsSync(join(componentDir, 'page.component.html')) || existsSync(join(componentDir, 'page.component.ts')))
       ) {
         const real = await realpath(componentDir).catch(() => componentDir);
         const names = [basename(folder), basename(dirname(roundDir)), basename(roundDir), id];
@@ -376,6 +410,10 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         const lines = missing.map((line) => `${roundDir}/${line}`);
         errors.push(...lines);
         quietErrors.push(...lines);
+        continue;
+      }
+      if (split) {
+        roundFiles.push({ id, text, html, css });
         continue;
       }
       const names = [basename(folder), basename(dirname(roundDir)), basename(roundDir), id];
@@ -488,7 +526,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const after = newSectionRoundDirOf(dir);
       const of = after ?? sectionRoundDirOf(dir);
       if (!of) continue;
-      if (page.free) {
+      if (page.free && !page.split) {
         if (!refusals.includes(FREE_SECTION_REFUSAL)) refusals.push(FREE_SECTION_REFUSAL);
         continue;
       }
@@ -497,14 +535,23 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const roundDir = `${files.dir}/${dir}`;
       let round = null;
       try {
-        const read = sectionRoundOf(await roundFilesOf(roundDir), {
+        const read = sectionRoundOf(await roundFilesOf(roundDir, { split: page.split }), {
           ...of,
           page,
           file: files.page,
           asked,
           after: Boolean(after),
         });
-        round = read.round;
+        round =
+          read.round && page.split
+            ? await withSectionPreviewsOf(read.round, {
+                folder,
+                pageId: id,
+                roundDir,
+                page,
+                sets: await designSets,
+              })
+            : read.round;
         variantErrorsOf(roundDir, read);
       } catch (error) {
         errors.push(`${roundDir} ist ungültig: ${error.message}`);
@@ -633,8 +680,18 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const brief = await readJson(join(start, 'brief.json'));
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
   const images = imagesOf(readPages, imageRecord ?? {}, dataRowsOf(dataSets));
+  const splitAlternatives = splitAlternativesOf(sectionRounds);
   const roundImages = roundImagesOf(
-    { layoutRounds: pendingShown ? pendingShown.rounds : startRounds, sectionRounds },
+    {
+      layoutRounds: [
+        ...(pendingShown ? pendingShown.rounds : startRounds),
+        ...splitAlternatives.map(({ number, ...variant }) => ({
+          number,
+          variants: pagesWithBausteine(folder, [variant], { split: true }),
+        })),
+      ],
+      sectionRounds: sectionRounds.filter((round) => !round.alternatives.some(({ free }) => free)),
+    },
     imageRecord ?? {},
     dataRowsOf(dataSets),
     images,
@@ -647,6 +704,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   );
   const assetUrls = await freeAssetUrlsOf(folder, [
     ...pages.map((candidate) => candidate.page),
+    ...splitAlternatives.map((alternative) => alternative.page),
     ...(pendingShown ? pendingShown.rounds : startRounds).flatMap((round) =>
       round.variants.map((variant) => variant.page),
     ),

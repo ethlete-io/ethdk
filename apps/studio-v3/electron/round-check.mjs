@@ -133,6 +133,13 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
       });
     }
     for (const variant of round.alternatives) {
+      if (variant.free) {
+        const file = `${dir}/${variant.id}.html`;
+        iconChecked.push({ tag, file, variant, page: { free: variant.free } });
+        if (variant.component?.refusals?.length)
+          refused.push({ tag, file, variant, lines: variant.component.refusals });
+        continue;
+      }
       const page = { sections: [{ ...target, ...variant.section }] };
       checked.push({ tag, file: `${dir}/${variant.id}.json`, variant, page });
       iconChecked.push({ tag, file: `${dir}/${variant.id}.json`, variant, page });

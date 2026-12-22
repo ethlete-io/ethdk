@@ -81,14 +81,15 @@ export const sectionBodiesOf = (page) => (page?.free ? [] : (page?.sections ?? [
 /** The icon names the sections of a parsed page use. */
 export const pageIconsOf = (page) => refsOfBodies(sectionBodiesOf(page)).flatMap((refs) => refs.icons);
 
+/** The bodies of the native sections the alternatives of `rounds` hold; one of a split page is a template, checked by its refusals. */
+const roundBodiesOf = (rounds) =>
+  rounds.flatMap((round) => round.alternatives.filter(({ free }) => !free).map(({ section }) => section));
+
 /** The part refs a parsed page and its shown section rounds use, each once. */
 export const partRefsOf = (page, rounds = []) => [
   ...new Set(
     [
-      ...refsOfBodies([
-        ...sectionBodiesOf(page),
-        ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
-      ]),
+      ...refsOfBodies([...sectionBodiesOf(page), ...roundBodiesOf(rounds)]),
       ...(page?.free?.html ? [freeRefsOf(freePageTreeOf(page.free.html))] : []),
     ].flatMap((refs) => Object.keys(refs.parts)),
   ),
@@ -101,10 +102,7 @@ export const pageRoleErrorsOf = (page, rounds = [], stored = null) => {
 
     return part ? { kind: part.kind, headless: headlessOf(part.kind, part.tier) } : undefined;
   };
-  const bodies = [
-    ...sectionBodiesOf(page),
-    ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
-  ];
+  const bodies = [...sectionBodiesOf(page), ...roundBodiesOf(rounds)];
 
   const triggerKindOf = (ref) => {
     const kind = stored?.parts?.[ref]?.kind;
@@ -319,7 +317,14 @@ export const newSectionRoundDirOf = (dir) => {
   return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
 };
 
-const alternativeOf = (text, id, { isNew = false, ids = [] } = {}) => {
+const splitBodyOf = ({ section, html, css }, target, isNew) => {
+  if (isNew && !isText(section.name)) throw new Error('Die Alternative braucht einen eigenen Abschnitts-"name"');
+
+  return { section: { name: isNew ? section.name.trim() : target.name }, free: { html, css } };
+};
+
+const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target }) => {
+  const ids = page.sections.map((candidate) => candidate.id);
   const alternative = JSON.parse(text);
   if (!alternative || !isText(alternative.name)) throw new Error('Die Alternative braucht "name"');
   if (!isText(alternative.why)) throw new Error('Die Alternative braucht "why"');
@@ -335,6 +340,10 @@ const alternativeOf = (text, id, { isNew = false, ids = [] } = {}) => {
     }
   }
 
+  const { section, free } = page.split
+    ? splitBodyOf({ section: alternative.section, html, css }, target, isNew)
+    : { section: freeBodyOf(alternative.section, `Alternative "${id}"`) };
+
   return {
     alternative: {
       id,
@@ -343,8 +352,9 @@ const alternativeOf = (text, id, { isNew = false, ids = [] } = {}) => {
       recommended: alternative.recommended === true,
       section: {
         ...(isNew ? { id: alternative.section.id.trim() } : {}),
-        ...freeBodyOf(alternative.section, `Alternative "${id}"`),
+        ...section,
       },
+      ...(free ? { free } : {}),
     },
     replace: alternative.replace === true,
     note: isText(alternative.note) ? alternative.note.trim() : '',
@@ -352,7 +362,7 @@ const alternativeOf = (text, id, { isNew = false, ids = [] } = {}) => {
   };
 };
 
-/** Parses one round of a section's alternatives from its alternative files (`[{ id, text }]`, one per alternative); `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section refuses the whole round). A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; `files` counts the alternative files. */
+/** Parses one round of a section's alternatives from its alternative files (`[{ id, text }]`, one per alternative; of a split page also `html` and `css`, returned as the alternative's `free`); `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section refuses the whole round). A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; `files` counts the alternative files. */
 export function sectionRoundOf(files, { section, number, page, file = PAGE_FILE, asked = [], after = false }) {
   const target = page?.sections.find((candidate) => candidate.id === section);
   if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
@@ -362,12 +372,12 @@ export function sectionRoundOf(files, { section, number, page, file = PAGE_FILE,
       `Die Person hat ${named.length ? `nur ${named.map((name) => `„${name}“`).join(', ')}` : 'keinen Abschnitt'} genannt, nicht „${target.name}“: keine Runde dafür`,
     );
   }
-  const ids = page.sections.map((candidate) => candidate.id);
   const errors = [];
   const parsed = [];
-  for (const { id, text } of files) {
+  for (const alternativeFile of files) {
+    const { id } = alternativeFile;
     try {
-      const one = alternativeOf(text, id, { isNew: after, ids });
+      const one = alternativeOf(alternativeFile, { isNew: after, page, target });
       const twin = after && parsed.find((candidate) => candidate.alternative.section.id === one.alternative.section.id);
       if (twin) {
         throw new Error(

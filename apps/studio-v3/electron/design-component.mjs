@@ -237,7 +237,8 @@ export function adoptedFreePageSourceOf({ names, html, source }) {
   });
 }
 
-const importPathOf = (dir, file) => {
+/** The relative import path from the folder `dir` to `file`. */
+export const importPathOf = (dir, file) => {
   const path = relative(dir, file).split(sep).join('/');
 
   return path.startsWith('.') ? path : `./${path}`;

@@ -13,7 +13,8 @@ const KINDS = [
   { dir: COMPONENTS_DIR, kind: 'component' },
 ];
 const DEVICES = ['desktop', 'phone'];
-const BAUSTEIN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** The ids a Baustein folder may have. */
+export const BAUSTEIN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const tagOf = (file) => {
   try {
@@ -174,13 +175,13 @@ const withBausteineHtml = (html, bausteine) => {
   return body.innerHTML;
 };
 
-/** `pages` (each with its `page`) as the readers of parts, images and data sets see them: the free html of a split page holds the html of each Baustein it places. */
-export const pagesWithBausteine = (folder, pages) => {
+/** `pages` (each with its `page`) as the readers of parts, images and data sets see them: the free html of a split page holds the html of each Baustein it places. With `split` every page counts as split, also one that is no stored page. */
+export const pagesWithBausteine = (folder, pages, { split = false } = {}) => {
   const bausteine = bausteineIn(folder, basename(folder));
 
   return pages.map((entry) => {
     const { free } = entry.page ?? {};
-    if (!free || !isSplit(folder, entry.id)) return entry;
+    if (!free || !(split || isSplit(folder, entry.id))) return entry;
 
     return { ...entry, page: { ...entry.page, free: { ...free, html: withBausteineHtml(free.html, bausteine) } } };
   });
