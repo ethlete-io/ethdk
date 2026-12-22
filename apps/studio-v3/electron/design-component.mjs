@@ -9,6 +9,7 @@ import {
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
+import { dataReadsOf, dataSetIdsIn, withDataMembersOf } from './data-loops.mjs';
 import { sdkMatcher } from './sdk-hosts.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts, STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES } from './studio-part-markup.mjs';
@@ -146,7 +147,14 @@ const componentClassOf = (source, declarations, className) => {
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
 const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
-const STUDIO_HELPERS = new Set([...STUDIO_HELPER_NAMES, 'AssetUrlPipe', 'StudioMediaComponent', 'StudioRowsPipe']);
+const ROWS_HELPER = 'injectStudioRows';
+const STUDIO_HELPERS = new Set([
+  ...STUDIO_HELPER_NAMES,
+  'AssetUrlPipe',
+  'StudioMediaComponent',
+  'StudioRowsPipe',
+  ROWS_HELPER,
+]);
 
 const BAUSTEIN_IMPORT =
   /^import\s+\{\s*Design\w+\s*\}\s+from\s+['"]\.\.?\/(?:[^'"]*\/)?([a-z0-9-]+)\/\1\.component['"]/u;
@@ -197,14 +205,18 @@ export function designSourceOf({
   bausteine = [],
   isBaustein = false,
   isCheckedWithPage = false,
+  dataSets = null,
 }) {
-  const tail = classTailOf(source, className);
-  if (tail === null) return null;
-  const body = tail.slice(tail.indexOf('{'));
+  const written = classTailOf(source, className);
+  if (written === null) return null;
+  const at = written.indexOf('{');
+  const body = dataSets ? withDataMembersOf(written.slice(at), dataSets.read, dataSets.ids) : written.slice(at);
+  const tail = written.slice(0, at) + body;
   const core = CORE_NAMES.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(body));
   const kept = keptImportsOf(source, className);
   const authored = new Set(kept.flatMap(studioNamesOf));
-  const generated = studioImports.filter((name) => !authored.has(name));
+  const helpers = new RegExp(`\\b${ROWS_HELPER}\\(`, 'u').test(body) ? [ROWS_HELPER] : [];
+  const generated = [...studioImports, ...helpers].filter((name) => !authored.has(name));
 
   return [
     `import { ${[...(isCheckedWithPage ? ['ChangeDetectionStrategy'] : []), 'Component', ...core].join(', ')} } from '@angular/core';`,
@@ -288,9 +300,12 @@ export function scaffoldDesignComponent(
     if (style?.isSymbolicLink()) {
       return { error: `${STYLE} ist ein Symlink`, written: false };
     }
-    const read = templateImportsOf(readFileSync(templatePath, 'utf8'), TEMPLATE, { kindOf, bausteine });
+    const html = readFileSync(templatePath, 'utf8');
+    const read = templateImportsOf(html, TEMPLATE, { kindOf, bausteine });
     if (read.error) return { ...read, written: false };
     const target = join(dir, SOURCE);
+    const ids = root ? dataSetIdsIn(root) : [];
+    const dataSets = { ids, read: dataReadsOf(html, ids).sets };
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const existing = lstatSync(target, { throwIfNoEntry: false });
       if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
@@ -308,6 +323,7 @@ export function scaffoldDesignComponent(
         studioImports: read.studioImports,
         styled: Boolean(style),
         isCheckedWithPage,
+        dataSets,
       });
       if (next === null)
         return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };

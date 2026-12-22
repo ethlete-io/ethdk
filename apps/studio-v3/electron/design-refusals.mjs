@@ -87,6 +87,20 @@ const walk = (nodes, visit, inSection = false) => {
   );
 };
 
+/** @param {unknown[]} nodes */
+const pictureRefusalsOf = (nodes) => {
+  const lines = new Set();
+  walk(nodes, (element) => {
+    if (element.name !== 'studio-media' || staticAttributeOf(element, 'kind')?.value.trim() === 'video') return;
+    if (element.inputs.some(({ name }) => name === 'asset') || staticAttributeOf(element, 'field')) return;
+    const asset = staticAttributeOf(element, 'asset')?.value.trim();
+    if (!asset) lines.add('<studio-media>: ein Bild braucht "asset" (eine id) oder "[asset]"');
+    else if (!isAssetId(asset)) lines.add(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
+  });
+
+  return [...lines];
+};
+
 /** @typedef {{ fields: Record<string, string>; images: string[] }} DataSetShape */
 
 /** @param {unknown[]} nodes @param {Record<string, DataSetShape> | null} sets */
@@ -172,7 +186,7 @@ const bausteinRefusalsOf = (nodes, bausteine) => {
  * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
  * selector matches, `studio-*` tags Studio does not handle, and, with `kindOf` (see `partKindsOf`), `studio-part`s with
  * an unknown ref, a part `expanded` (the template after `expandStudioParts`) still holds because its row breaks, and,
- * with `free`, a part outside every `data-section`; a `studio-repeat` or `studio-field` Studio cannot expand and, with
+ * with `free`, a part outside every `data-section`; a picture without an asset; a `studio-repeat` or `studio-field` Studio cannot expand and, with
  * `sets` (the product's data sets by id), a repeat over a missing set or a field its set lacks. With
  * `bausteine` (see `bausteineIn`), a Baustein attribute without a folder or on another tag. Empty when `html` does
  * not parse: the parse error is its own line.
@@ -219,6 +233,7 @@ export function designRefusalsOf(
     refusals.push(...refs);
   }
   if (bausteine) refusals.push(...bausteinRefusalsOf(rendered, bausteine));
+  refusals.push(...pictureRefusalsOf(original));
   refusals.push(...repeatRefusalsOf(rendered, sets));
 
   return refusals;

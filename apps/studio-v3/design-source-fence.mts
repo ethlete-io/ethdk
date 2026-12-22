@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
 import { isSdkHost } from './electron/sdk-hosts.mjs';
+import { dataReadsOf, dataSetIdsIn } from './electron/data-loops.mjs';
 import { expandStudioMedia } from './electron/studio-media-markup.mjs';
 import { expandStudioParts, partKindsOf } from './electron/studio-part-markup.mjs';
 import {
@@ -955,6 +956,19 @@ function designTemplateMarkupOf(content: string, file: string, product: string) 
     .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), content);
 }
 
+/** `content` with `data-set` on the outermost elements of each row a `@for` shows of a data set, so the canvas finds the set from the page. */
+function dataSetMarkupOf(content: string, product: string) {
+  return dataReadsOf(content, dataSetIdsIn(product))
+    .loops.flatMap(({ set, elements }) =>
+      elements.map(({ startSourceSpan }) => ({
+        at: startSourceSpan.start.offset + (OPEN_TAG.exec(startSourceSpan.toString())?.[0].length ?? 0),
+        set,
+      })),
+    )
+    .sort((a, b) => b.at - a.at)
+    .reduce((text, { at, set }) => `${text.slice(0, at)} data-set="${set}"${text.slice(at)}`, content);
+}
+
 /** Angular `templateTransform` that refuses a design template whose real path leaves its product, or that links a stylesheet. */
 export function designTemplateTransform(content: string, file: string) {
   const product = productFolderOf(file);
@@ -971,7 +985,7 @@ export function designTemplateTransform(content: string, file: string) {
     throw new Error(`Studio lehnt dieses Design-Template ab: ${LINK_REFUSAL}`);
   }
 
-  const parts = expandStudioParts(content, file, partKindsOf(product));
+  const parts = expandStudioParts(dataSetMarkupOf(content, product), file, partKindsOf(product));
 
   return designTemplateMarkupOf(expandStudioMedia(parts.html, file).html, file, product);
 }

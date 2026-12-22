@@ -49,7 +49,7 @@ test('svg children, ng-* elements, control flow and pending studio tags are not 
     @if (on) { <ng-container><span>a</span></ng-container> } @else { <ng-template><b>b</b></ng-template> }
     @for (row of rows; track row) { <studio-icon name="stern" /> }
     <svg viewBox="0 0 1 1"><defs><linearGradient id="g"></linearGradient></defs><font-face></font-face><path d="M0 0" /></svg>
-    <studio-logo /><studio-media kind="bild" label="x" /><studio-part ref="knopf">Los</studio-part>
+    <studio-logo /><studio-media kind="video" label="x" /><studio-part ref="knopf">Los</studio-part>
   </section>`;
   assert.deepEqual(refusalsOf(html), []);
 });
@@ -144,4 +144,13 @@ test('a repeat inside a trigger part is expanded with the part and keeps its ref
     ['<studio-repeat> darf nicht in einem <studio-repeat> stehen'],
   );
   delete PARTS.mehr;
+});
+
+test('a picture needs an asset: a fixed one is an id, a bound one is accepted, a video needs none', () => {
+  const pictureOf = (attributes) =>
+    refusalsOf(`<section data-section="a"><studio-media ${attributes}></studio-media></section>`);
+  assert.match(pictureOf('kind="image" label="Werkbank"').join(), /<studio-media>: ein Bild braucht "asset"/u);
+  assert.match(pictureOf('kind="image" asset="Bild Eins"').join(), /asset "Bild Eins" ist keine id/u);
+  for (const attributes of ['kind="image" asset="bild-1"', 'kind="image" [asset]="one.bild"', 'kind="video"'])
+    assert.deepEqual(pictureOf(attributes), [], attributes);
 });

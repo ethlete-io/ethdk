@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { freeDataUsesOf } from '../src/app/free-section.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
+import { dataReadsOf } from './data-loops.mjs';
 import { freePageTreeOf } from './page.mjs';
 import { splitBodiesOf } from './parts.mjs';
 
@@ -100,6 +101,7 @@ export function dataSetsOf(pages, sets, errors = []) {
     if (!page?.free) continue;
     const tree = () => freePageTreeOf(page.free.html);
     const bodies = page.split ? splitBodiesOf(page, tree) : [{ id: pageId, name: '', tree }];
+    const { loops } = dataReadsOf(page.free.html, Object.keys(sets));
     for (const section of bodies) {
       let found;
       try {
@@ -107,6 +109,7 @@ export function dataSetsOf(pages, sets, errors = []) {
       } catch {
         continue;
       }
+      found.push(...loops.filter(({ sectionId }) => !page.split || sectionId === section.id));
       for (const use of found) {
         if (!Object.hasOwn(sets, use.set)) {
           errors.push(`${where} wiederholt den Datensatz "${use.set}", es fehlt ${DATA_DIR}/${use.set}.json`);

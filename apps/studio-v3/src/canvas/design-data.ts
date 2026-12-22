@@ -1,4 +1,4 @@
-import { inject, InjectionToken, Signal } from '@angular/core';
+import { computed, inject, InjectionToken, Signal } from '@angular/core';
 import { FrameDevice } from '../app/canvas-layout';
 import { DataRow } from '../app/studio-bridge';
 
@@ -14,6 +14,13 @@ export const STUDIO_FRAME = new InjectionToken<StudioFrame>('STUDIO_FRAME');
 
 /** Returns the live data rows of the product, keyed by data set id. */
 export const injectStudioData = () => inject(STUDIO_DATA);
+
+/** Returns the live rows of the product's data set `id`; empty while the product has no such set. */
+export const injectStudioRows = (id: string) => {
+  const data = injectStudioData();
+
+  return computed(() => data()[id] ?? []);
+};
 
 /** Returns the device and width signals of the frame rendering this design. */
 export const injectStudioFrame = () => inject(STUDIO_FRAME);
