@@ -11,7 +11,6 @@ import { splitPixelsOf } from './fixtures/split-pixels.mjs';
 import { joinedCssOf } from './split-components.mjs';
 import { knownOf } from './split-known.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
 const PAGE = 'pages/start/page';
@@ -48,7 +47,7 @@ const withPiece = (page, name, className) => {
 };
 
 /** `page` split and named without its section `name`, then that section alone with what the files of the first tell about its components. */
-const laterOf = ({ html, css, source }, name, names, options) => {
+const laterOf = ({ html, css, source }, name, names) => {
   const all = sectionsOf(html);
   const own = all.find((section) => section.name === name);
   const without = `${html.slice(0, own.from)}${MARK}${html.slice(own.to)}`;
@@ -56,9 +55,9 @@ const laterOf = ({ html, css, source }, name, names, options) => {
     (text, section) => (section === own ? text : text.slice(0, section.from) + text.slice(section.to)),
     html,
   );
-  const first = finishedSplitOf(splitOf({ html: without, css, source }, options), { names });
+  const first = finishedSplitOf(splitOf({ html: without, css, source }), { names });
   const taken = first.elements.map(({ id }) => id);
-  const split = splitOf({ html: alone, css, source }, { ...options, known: knownOf(first.files), taken });
+  const split = splitOf({ html: alone, css, source }, { known: knownOf(first.files), taken });
   const second = finishedSplitOf(split, undefined);
   const page = second.files[`${PAGE}.html`];
   const [host] = sectionsOf(page);
@@ -99,7 +98,7 @@ test(
         const html = join(product, 'pages/start/layouts-round-1/seite.html');
         await writeFile(html, page.html);
         await writeFile(html.replace(/html$/u, 'css'), page.css);
-        const { first, split, files } = laterOf(page, later, names, { kindOf: partKindsOf(product) });
+        const { first, split, files } = laterOf(page, later, names);
         assert.deepEqual(first.skipped, [], id);
         assert.deepEqual(split.plain.components, [], id);
         assert.ok(

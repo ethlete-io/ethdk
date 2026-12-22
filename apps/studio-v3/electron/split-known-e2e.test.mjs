@@ -10,7 +10,6 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { grownPageOf, laterSectionOf } from './fixtures/later-section.mjs';
 import { splitPixelsOf } from './fixtures/split-pixels.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
 const SECTIONS = { lagerleitstand: 'kennzahlen', tischlerei: 'fragen' };
@@ -44,13 +43,12 @@ test(
       const html = join(product, 'pages/start/layouts-round-1/seite.html');
       const read = (type) => readFile(html.replace(/html$/u, type), 'utf8');
       const source = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
-      const options = { kindOf: partKindsOf(product) };
       const page = grownPageOf(source, name);
       const wideProduct = join(dir, `${id}-wide`);
       await cp(product, wideProduct, { recursive: true });
       await writeFile(html, page.html);
-      const once = splitComponentFilesOf(page, options);
-      const { files, second } = laterSectionOf(page, `${name}-neu`, options);
+      const once = splitComponentFilesOf(page);
+      const { files, second } = laterSectionOf(page, `${name}-neu`);
       const path = `elements/${name}-neu/${name}-neu.html`;
       const placed = componentsIn(files[path]);
       assert.ok(placed.length > 1, `${id}: ${placed}`);
@@ -61,13 +59,13 @@ test(
         { id: `${id} later`, html, product, files },
       );
 
-      const known = laterSectionOf(page, `${name}-neu`, options).first.components;
+      const known = laterSectionOf(page, `${name}-neu`).first.components;
       const wanted = known.find((one) => placed.includes(one.id) && one.key.includes('.'));
       const wide = withPiece(page, name, wanted.key.split('.').at(-1));
       const wideHtml = join(wideProduct, 'pages/start/layouts-round-1/seite.html');
       await writeFile(wideHtml, wide.html);
       await writeFile(wideHtml.replace(/html$/u, 'css'), wide.css);
-      const later = laterSectionOf(wide, `${name}-neu`, options);
+      const later = laterSectionOf(wide, `${name}-neu`);
       assert.deepEqual(later.second.components, [], id);
       assert.ok(
         later.second.widened.some((one) => one.id === wanted.id),
@@ -121,11 +119,10 @@ test('two components an agent calls one are one and the page keeps its look', { 
     const page = twin ? twinPageOf(source, ...twin) : source;
     await writeFile(html, page.html);
     await writeFile(html.replace(/html$/u, 'css'), page.css);
-    const options = { kindOf: partKindsOf(product) };
-    const today = splitComponentFilesOf(page, options);
+    const today = splitComponentFilesOf(page);
     const pair = twin ? twin.slice(1).map((one) => `components/${one}`) : WRONG;
     for (const key of pair) assert.ok(`${key}/${key.split('/')[1]}.html` in today.files, `${id}: ${key}`);
-    const made = splitComponentFilesOf(page, { ...options, same: [pair] });
+    const made = splitComponentFilesOf(page, { same: [pair] });
     if (twin) {
       const usesOf = ({ components }, name) => components.find((one) => one.id === name)?.uses;
       assert.deepEqual(made.unjoined, [], id);

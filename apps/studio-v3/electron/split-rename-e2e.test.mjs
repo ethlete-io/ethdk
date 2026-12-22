@@ -9,7 +9,6 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { splitPixelsOf } from './fixtures/split-pixels.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
 import { renamedSplitOf } from './split-rename.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
 /** A whole and good answer per page: the name of a Baustein first, then those of its inputs. */
@@ -118,10 +117,11 @@ test('a split with the names of an agent draws the same page', { timeout: 600_00
     await cp(join(base, 'assets/fonts'), join(product, 'assets/fonts'), { recursive: true });
     const html = join(product, 'pages/start/layouts-round-1/seite.html');
     const read = (type) => readFile(html.replace(/html$/u, type), 'utf8');
-    const { files } = splitComponentFilesOf(
-      { html: await read('html'), css: await read('css'), source: await read('component.ts') },
-      { kindOf: partKindsOf(product) },
-    );
+    const { files } = splitComponentFilesOf({
+      html: await read('html'),
+      css: await read('css'),
+      source: await read('component.ts'),
+    });
     for (const [kind, answerOf] of Object.entries(ANSWERS)) {
       const names = answerOf(id);
       const result = renamedSplitOf(files, { names });

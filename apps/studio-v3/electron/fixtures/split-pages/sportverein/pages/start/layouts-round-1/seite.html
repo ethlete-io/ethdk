@@ -18,8 +18,8 @@
     <h1 class="m-0">{{ naechstes.heim ? 'SV Eichenbach' : naechstes.gegner }} gegen {{ naechstes.heim ? naechstes.gegner : 'SV Eichenbach' }}</h1>
     <p class="m-0">{{ naechstes.tag }} · {{ naechstes.zeit }} Uhr · {{ naechstes.platz }}</p>
     <div class="flex gap-3">
-      <studio-part ref="button-karten">Karten sichern</studio-part>
-      <studio-part ref="chip-liga">Kreisliga Ost</studio-part>
+      <button et-button type="button">Karten sichern</button>
+      <et-chip>Kreisliga Ost</et-chip>
     </div>
   </div>
   <div class="platz-kachel">

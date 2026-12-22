@@ -57,12 +57,12 @@
         <li class="karte" [class.neu]="sorte.neu" [class.im-korb]="mengeVon(sorte.id) > 0">
           <img [src]="'assets/images/' + sorte.bild | assetUrl" [alt]="'Tüte ' + sorte.name" />
           @if (sorte.neu) {
-            <studio-part ref="badge-neu">Neu</studio-part>
+            <et-badge>Neu</et-badge>
           }
           <h3 class="m-0">{{ sorte.name }}</h3>
           <p class="herkunft m-0">{{ sorte.herkunft }} · {{ sorte.noten }}</p>
           <p class="preis m-0"><strong>{{ euro(sorte.preis) }}</strong> <span>250 g, {{ mahlgrad() }}</span></p>
-          <studio-part ref="button-korb" (click)="lege(sorte.id)">In den Korb</studio-part>
+          <button et-button type="button" (click)="lege(sorte.id)">In den Korb</button>
         </li>
       } @empty {
         <li class="leer">Keine Sorte passt zu diesem Filter. Hebe den Höchstpreis an oder wähle eine andere Röstung.</li>

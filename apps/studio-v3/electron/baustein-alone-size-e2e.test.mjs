@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_V3_ALONE_SIZE_SHOTS'];
@@ -20,10 +19,7 @@ const projectOf = async (dir, { id, extraCss = '' }) => {
   const [html, css, source] = await Promise.all(
     ['html', 'css', 'component.ts'].map((extension) => readFile(`${file}.${extension}`, 'utf8')),
   );
-  const { files } = splitComponentFilesOf(
-    { html, css: `${css}\n${extraCss}`, source },
-    { kindOf: partKindsOf(join(PAGES, id)) },
-  );
+  const { files } = splitComponentFilesOf({ html, css: `${css}\n${extraCss}`, source });
   await cp(join(PAGES, id), product, { recursive: true });
   await rm(join(product, 'pages'), { recursive: true });
   for (const shared of ['start', 'assets/fonts']) {

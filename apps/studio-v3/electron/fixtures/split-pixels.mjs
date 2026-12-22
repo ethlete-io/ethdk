@@ -6,7 +6,6 @@ import sharp from 'sharp';
 import { designClassOf, freePageNamesOf } from '../design-component.mjs';
 import { bitmapDiffOf } from './bitmap-diff.mjs';
 import { splitFilesOf } from '../split-page.mjs';
-import { partKindsOf } from '../studio-part-markup.mjs';
 import { launchCanvasApp, waitFor } from './canvas-app.mjs';
 
 const DEVICES = ['desktop', 'phone'];
@@ -33,7 +32,7 @@ const writeBoth = async (design, page, key, change) => {
   const html = await readFile(page.html, 'utf8');
   const css = (await readOr(page.html.replace(/html$/u, 'css'))) ?? '';
   const source = await readOr(page.html.replace(/html$/u, 'component.ts'));
-  const { files, crossing } = splitFilesOf({ html, css }, { kindOf: partKindsOf(page.product) });
+  const { files, crossing } = splitFilesOf({ html, css });
   const whole = {
     'pages/start/page.json': '{ "free": true }',
     'pages/start/page.html': html,

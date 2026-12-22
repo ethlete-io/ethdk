@@ -12,7 +12,6 @@ import { designClassOf, freePageNamesOf } from './design-component.mjs';
 import { bitmapDiffOf } from './fixtures/bitmap-diff.mjs';
 import { splitFilesOf } from './split-page.mjs';
 import { dataSetIdsIn } from './data-loops.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_V3_SPLIT_SHOTS'];
@@ -107,12 +106,11 @@ const writeFiles = async (product, files) => {
 const projectOf = async (dir, id) => {
   const design = join(dir, 'project/.ethlete/design');
   const source = join(checkedInCase, '.ethlete/design/tomflix');
-  const kindOf = partKindsOf(join(PAGES, id));
   const file = join(PAGES, id, 'pages/start/layouts-round-1/seite');
   const [html, css, component] = await Promise.all(
     ['html', 'css', 'component.ts'].map((extension) => readFile(`${file}.${extension}`, 'utf8')),
   );
-  const cut = splitFilesOf({ html, css, source: component }, { kindOf, sets: dataSetIdsIn(join(PAGES, id)) });
+  const cut = splitFilesOf({ html, css, source: component }, { sets: dataSetIdsIn(join(PAGES, id)) });
   assert.deepEqual([cut.reasons, cut.crossing], [[], []], id);
   const own = { 'pages/start/page.component.ts': component };
   const files = {

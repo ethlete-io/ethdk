@@ -70,8 +70,8 @@
         <div class="fortschritt"><i [style.width.%]="auftrag.fertig"></i></div>
         <p class="m-0">{{ statusText(auftrag.status) }}, {{ auftrag.fertig }} % gepackt</p>
         <div class="flex gap-3">
-          <studio-part ref="button-drucken">Packzettel drucken</studio-part>
-          <studio-part ref="badge-zone">Zone {{ auftrag.zone }}</studio-part>
+          <button et-button type="button">Packzettel drucken</button>
+          <et-badge>Zone {{ auftrag.zone }}</et-badge>
         </div>
       } @else {
         <p class="m-0">Wähle links eine Auftragsnummer, um die Einzelheiten zu sehen.</p>

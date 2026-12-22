@@ -13,7 +13,6 @@ import { startStateOf } from './product-state.mjs';
 import { writeNames } from './split-names-write.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const card = (name, text) => `<li class="${name}"><h3>${text}</h3><p>${text} it</p></li>`;
 const sectionOf = (name, body) => `<section data-section="${name}" data-name="${name}">${body}</section>`;
@@ -266,7 +265,7 @@ for (const [id, names] of Object.entries(REAL_NAMES))
     await cp(join(checkedInCase, '.ethlete/design/tomflix/start'), join(folder, 'start'), { recursive: true });
     const read = (type) => readFile(join(folder, `pages/start/layouts-round-1/seite.${type}`), 'utf8');
     const page = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
-    const split = splitOf(page, { kindOf: partKindsOf(folder) });
+    const split = splitOf(page);
     await writeFile(join(folder, 'start/adopted.json'), JSON.stringify({ startseite: 1 }));
     const open = async () => {
       for (const [path, text] of Object.entries(split.files)) {

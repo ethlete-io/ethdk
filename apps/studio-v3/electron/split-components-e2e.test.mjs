@@ -9,7 +9,6 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { splitPixelsOf } from './fixtures/split-pixels.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
 import { splitOf } from './split-start-page.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
 /** What the user clicks, and the component that has to hold it. */
@@ -39,10 +38,11 @@ test('a click inside a component does what it does on the whole page', { timeout
     await cp(join(base, 'assets/fonts'), join(product, 'assets/fonts'), { recursive: true });
     const html = join(product, 'pages/start/layouts-round-1/seite.html');
     const read = (type) => readFile(html.replace(/html$/u, type), 'utf8');
-    const { files, components } = splitComponentFilesOf(
-      { html: await read('html'), css: await read('css'), source: await read('component.ts') },
-      { kindOf: partKindsOf(product) },
-    );
+    const { files, components } = splitComponentFilesOf({
+      html: await read('html'),
+      css: await read('css'),
+      source: await read('component.ts'),
+    });
     const [tag] = CLICKS[id].host.split('.');
     const attributes = components.filter((one) => one.tag === tag).map((one) => `studio-component-${one.id}`);
     assert.ok(attributes.length, `${id} has a component for ${CLICKS[id].host}`);
@@ -91,7 +91,7 @@ test('a section shows what a click in another one changes, as the whole page doe
     await writeFile(html, page.html);
     await writeFile(join(folder, 'seite.css'), page.css);
     await writeFile(join(folder, 'seite.component.ts'), page.source);
-    pages.push({ id, html, product, files: splitOf(page, { kindOf: partKindsOf(product) }).files });
+    pages.push({ id, html, product, files: splitOf(page).files });
   }
   const act = async (_, frame) => {
     await frame.locator('button.add').click({ timeout: 20_000 });

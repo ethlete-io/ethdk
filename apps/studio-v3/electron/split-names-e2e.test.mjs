@@ -11,7 +11,6 @@ import { differentPixels } from './fixtures/split-canvas.mjs';
 import { namesTurnOf } from './split-names-turn.mjs';
 import { writeNames } from './split-names-write.mjs';
 import { splitOf } from './split-start-page.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
@@ -64,7 +63,7 @@ const addSecondVariant = async (product) => {
 const splitIn = async (product) => {
   const read = (type) => readFile(join(product, `pages/start/layouts-round-1/seite.${type}`), 'utf8');
   const page = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
-  const split = splitOf(page, { kindOf: partKindsOf(product) });
+  const split = splitOf(page);
   for (const [path, text] of Object.entries(split.files)) {
     await mkdir(dirname(join(product, path)), { recursive: true });
     await writeFile(join(product, path), text);
