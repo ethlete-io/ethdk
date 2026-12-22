@@ -53,7 +53,7 @@ const openProduct = async (t, files = {}) => {
 test("a further page is read in the start page's frame and a second read writes nothing", async (t) => {
   const { folder, read, timesOf } = await openProduct(t);
   const state = await startStateOf(folder, { pageId: 'team' });
-  assert.deepEqual([state.errors, state.refusals], [[], []]);
+  assert.deepEqual(state.errors, []);
   assert.deepEqual(
     state.page.sections.map(({ id }) => id),
     ['kopf', 'leute', 'fuss'],
@@ -133,8 +133,7 @@ test('a broken content.html is an error with the path of its page, the other pag
 
 test('a further page waits for a start page that is split', async (t) => {
   const { folder } = await openProduct(t, { 'pages/start/page.json': '{ "free": true }' });
-  const { errors, refusals } = await startStateOf(folder);
-  assert.deepEqual(refusals, []);
+  const { errors } = await startStateOf(folder);
   assert.match(errors.join('\n'), /pages\/team ist ungültig: Die Startseite ist noch nicht in Abschnitte aufgeteilt/u);
 });
 

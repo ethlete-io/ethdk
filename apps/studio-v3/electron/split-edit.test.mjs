@@ -74,7 +74,7 @@ for (const { name, files, split } of PRODUCTS) {
     assert.match(now[`${base}.component.ts`], new RegExp(`selector: 'section\\[studio-element-${section}\\]',`, 'u'));
     assert.match(now[`${base}.component.ts`], /from '\.\/hinweis';/u);
     assert.equal(now[`elements/${section}/hinweis.ts`], "export const HINWEIS = 'Frisch';\n");
-    assert.deepEqual([state.errors, state.refusals, state.sectionRounds], [[], [], []]);
+    assert.deepEqual([state.errors, state.sectionRounds], [[], []]);
     assert.equal(state.page.component.error, undefined);
     assert.deepEqual(JSON.parse(now['pages/start/changes.json']), { settledAt: { [section]: 1 }, asked: ['fuss'] });
     const changed = Object.keys(now).filter((path) => now[path] !== before[path]);
@@ -106,7 +106,7 @@ for (const { name, files, split } of PRODUCTS) {
         ['fuss', 'Fuss'],
       ],
     );
-    assert.deepEqual([state.errors, state.refusals, state.sectionRounds], [[], [], []]);
+    assert.deepEqual([state.errors, state.sectionRounds], [[], []]);
     assert.equal(state.page.component.error, undefined);
     assert.equal(now['elements/dazu/dazu.html'], '<h3>Dazu</h3>');
     assert.deepEqual(JSON.parse(now['elements/dazu/dazu.json']), {
@@ -146,10 +146,7 @@ for (const { name, files, split } of PRODUCTS) {
     assert.equal(state.page.component.error, undefined);
     assert.deepEqual(sectionToolsOf(state.page, section), { up: true, down: false, drop: true });
     await assert.rejects(moveSection(product, 'fuss', -1), /kann nicht weiter/u);
-    await assert.rejects(
-      moveSection(product, 'fuss', 1, 'kontakt'),
-      /Auf dieser Seite lassen sich Abschnitte noch nicht/u,
-    );
+    await assert.rejects(moveSection(product, 'fuss', 1, 'kontakt'), /^Error: pages\/kontakt\/content\.html fehlt$/u);
     await assert.rejects(moveSection(product, 'fehlt', 1), /gibt es in pages\/start\/page\.html nicht/u);
     await moveSection(product, 'fuss', 1);
     await startStateOf(product);
@@ -261,7 +258,7 @@ for (const { name, section, html, css, next } of [
       `<$1 studio-element-${section}$2</$1>`,
     );
     const shown = await startStateOf(product);
-    assert.deepEqual([shown.errors, shown.refusals], [[], []]);
+    assert.deepEqual(shown.errors, []);
     const before = await textsUnder(product);
     assert.equal(before[`${dir}/b.page.html`], placed);
     assert.equal(squashed(before[`${dir}/b.page.css`]), next);
@@ -269,7 +266,7 @@ for (const { name, section, html, css, next } of [
     await adoptOption(product, { step: 'startseite', section, round: 1, id: 'b', pageId: 'start' });
     const state = await startStateOf(product);
     const now = await textsUnder(product);
-    assert.deepEqual([state.errors, state.refusals, state.sectionRounds], [[], [], []]);
+    assert.deepEqual([state.errors, state.sectionRounds], [[], []]);
     assert.equal(state.page.component.error, undefined);
     assert.deepEqual(
       state.page.sections.map(({ id }) => id),

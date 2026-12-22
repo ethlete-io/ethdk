@@ -11,8 +11,6 @@ import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './i
 import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
   currentPageMarkedIn,
-  FREE_PAGES_REFUSAL,
-  FREE_SECTION_REFUSAL,
   frameOf,
   furtherPageFileOf,
   layoutRoundNumberOf,
@@ -501,8 +499,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
   const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
   const pages = [];
-  const refusals = [];
-  let freeStart = false;
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
     const files = pageFilesOf(id);
     const { html, css, pageText } =
@@ -532,7 +528,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       ),
     );
     if (!page) continue;
-    if (page.free && id === START_PAGE_ID) freeStart = true;
     const drawnHtml = generated?.html ?? html;
     if (page.free && drawnHtml !== null) {
       const { freePageNamesOf } = await import('./design-component.mjs');
@@ -555,7 +550,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     if (page.split) {
       const { splitComponentsIn } = await import('./bausteine.mjs');
       page.components = splitComponentsIn(folder, id, page.free.html);
-      page.moves = (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
+      page.moves = isGenerated && !generated ? {} : (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
     }
     const changes = await readJson(join(folder, files.changes));
     const settledAt = settledAtOf(changes);
@@ -567,10 +562,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const of = after ?? sectionRoundDirOf(dir);
       if (!of) continue;
       if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
-      if (page.free && !page.split) {
-        if (!refusals.includes(FREE_SECTION_REFUSAL)) refusals.push(FREE_SECTION_REFUSAL);
-        continue;
-      }
+      if (page.free && !page.split) continue;
       if (!page.sections.some((section) => section.id === of.section)) continue;
       const roundDir = `${files.dir}/${dir}`;
       let round = null;
@@ -663,12 +655,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const open = rounds.filter(({ number }) => number > (own?.round ?? 0));
       newRoundsOf.set(id, open);
       if (!own && open.length) pendingPages.push({ id, name: open.at(-1).name, rounds: open });
-      continue;
-    }
-    if (freeStart) {
-      const own = await readJson(join(folder, pageFilesOf(id).page));
-      if (own?.free === true && own.split === true) continue;
-      if (!refusals.includes(FREE_PAGES_REFUSAL)) refusals.push(FREE_PAGES_REFUSAL);
       continue;
     }
     if (existsSync(join(folder, pageFilesOf(id).page))) {
@@ -820,7 +806,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     page,
     pageId,
     pages: listedPages.map(({ id, name, page: pageOfId }) => ({ id, name, page: pageOfId })),
-    missingPages: freeStart && !splitStartPage ? [] : missingPagesOf(brief, await pageFolderNamesOf(folder)),
+    missingPages: missingPagesOf(brief, await pageFolderNamesOf(folder)),
     principles: principlesOf(brief),
     sectionRounds,
     parts,
@@ -837,6 +823,5 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     adoptedUpTo: newRoundsOf.has(pageId) ? { ...adoptedUpTo, startseite: 0 } : adoptedUpTo,
     errors,
     quietErrors,
-    refusals,
   };
 }

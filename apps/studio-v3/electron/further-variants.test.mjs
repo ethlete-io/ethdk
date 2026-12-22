@@ -54,7 +54,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     const start = await read('pages/start/page.html');
     const shown = await state();
 
-    assert.deepEqual([shown.errors, shown.refusals, shown.page], [[], [], null]);
+    assert.deepEqual([shown.errors, shown.page], [[], null]);
     assert.deepEqual([shown.pageId, shown.pages.at(-1).name], ['team', 'Team']);
     assert.ok(!(shown.adoptedUpTo.startseite >= 1));
     assert.deepEqual(

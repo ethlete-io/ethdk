@@ -7,7 +7,6 @@ import {
   askedOf,
   frameOf,
   freePageOf,
-  FREE_PAGES_REFUSAL,
   furtherPageFileOf,
   layoutRoundOf,
   newSectionRoundDirOf,
@@ -208,11 +207,8 @@ test('the prompt lets the person ask for a further page after the start page', (
 test('the prompt draws a further page of a split start page as free files', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8').replace(/\s+/gu, ' ');
   const further = prompt.slice(prompt.indexOf('Asked for a further page'), prompt.indexOf('### SDK parts'));
-  const refusal = prompt.split(FREE_PAGES_REFUSAL);
 
-  assert.equal(refusal.length, 2, 'the refusal stands once');
-  assert.match(refusal[0], /on a free start page that is not split, answer only „$/u);
-  assert.match(further, /On a split start page draw it as a round of two or three whole variants/u);
+  assert.match(further, /^Asked for a further page, draw it as a round of two or three whole variants/u);
   for (const file of ['json', 'html', 'css', 'component.ts']) assert.ok(further.includes(`- \`<id>.${file}\`:`), file);
   assert.match(further, /start page's css does not reach the content/u);
   assert.match(further, /A wish about the whole further page is its next round/u);

@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
-import { FREE_SECTION_REFUSAL } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf } from './round-check.mjs';
 
@@ -48,7 +47,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
 
   test(`${name}: a section round of a split page is read, every alternative with its page component`, async (t) => {
     const { product, state } = await stateOf(t, { files, page: split, asked: [section], round });
-    assert.deepEqual([state.errors, state.refusals], [[], []]);
+    assert.deepEqual(state.errors, []);
     const [{ alternatives, ...read }] = state.sectionRounds;
     assert.deepEqual([read.section, read.number, read.files, read.after], [section, 1, 2, undefined]);
     assert.deepEqual(
@@ -90,7 +89,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
           ...alternative(after, 'b', '<h3>Dazu</h3>', { section: { id: ids[1], name: 'Dazu' } }),
         },
       });
-      assert.deepEqual([state.errors, state.refusals], [[], []]);
+      assert.deepEqual(state.errors, []);
       const [{ after: isNew, alternatives }] = state.sectionRounds;
       assert.equal(isNew, true);
       assert.deepEqual(
@@ -147,11 +146,11 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
     );
   });
 
-  test(`${name}: a section nobody named gets no round, an unsplit free page keeps its refusal`, async (t) => {
+  test(`${name}: a section nobody named gets no round, an unsplit free page shows none`, async (t) => {
     const unasked = (await stateOf(t, { files, page: split, round })).state;
     assert.deepEqual(unasked.sectionRounds, []);
     assert.match(unasked.errors.join('\n'), /keinen Abschnitt genannt/u);
     const unsplit = (await stateOf(t, { files, page: whole, asked: [section], round })).state;
-    assert.deepEqual([unsplit.sectionRounds, unsplit.refusals], [[], [FREE_SECTION_REFUSAL]]);
+    assert.deepEqual(unsplit.sectionRounds, []);
   });
 }

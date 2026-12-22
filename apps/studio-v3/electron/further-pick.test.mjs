@@ -135,7 +135,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     assert.equal(await read('pages/start/page.html'), start);
 
     const shown = await state('team');
-    assert.deepEqual([shown.errors, shown.refusals, shown.layoutRounds], [[], [], []]);
+    assert.deepEqual([shown.errors, shown.layoutRounds], [[], []]);
     assert.equal(shown.page.component.error, undefined);
     const sections = shown.page.sections.map((section) => section.id);
     assert.deepEqual(
@@ -311,7 +311,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     const start = await read('pages/start/page.html');
     const opened = async () => {
       const shown = await state('team');
-      assert.deepEqual([shown.errors, shown.refusals, shown.page.component.error], [[], [], undefined]);
+      assert.deepEqual([shown.errors, shown.page.component.error], [[], undefined]);
 
       return shown;
     };
@@ -442,7 +442,7 @@ for (const [id, startSection] of [
     ]) {
       const namesNow = async () => {
         const shown = await state(pageId);
-        assert.deepEqual([shown.errors, shown.refusals, shown.page.component.error], [[], [], undefined]);
+        assert.deepEqual([shown.errors, shown.page.component.error], [[], undefined]);
 
         return shown.page.sections.map((one) => [one.id, one.name]);
       };

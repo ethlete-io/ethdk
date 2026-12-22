@@ -155,7 +155,7 @@ for (const page of PAGES) {
   test(`${page.name}: the alternative renders inside the page's own class, with its values`, async (t) => {
     const { product, round, read } = await productOf(t, page);
     const { state, alternative } = await read();
-    assert.deepEqual([state.errors, state.refusals], [[], []]);
+    assert.deepEqual(state.errors, []);
     assert.equal(alternative.component.error, undefined);
     assert.equal(alternative.component.file, join(round, 'a.page.component.ts'));
     const html = await renderedOf(product, alternative.component.file);

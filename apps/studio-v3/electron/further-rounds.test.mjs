@@ -81,7 +81,7 @@ const alternative = (dir, id, html, more = {}) => ({
 
 const teamOf = async (folder) => {
   const state = await startStateOf(folder, { pageId: 'team' });
-  assert.deepEqual([state.errors, state.refusals, state.page.component.error], [[], [], undefined]);
+  assert.deepEqual([state.errors, state.page.component.error], [[], undefined]);
 
   return state;
 };

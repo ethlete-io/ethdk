@@ -28,7 +28,7 @@ for (const one of PICKS) {
     const product = join(root, '.ethlete', 'design', 'produkt-a');
     const { dir } = await writeSectionPick(product, one, options);
     const shown = await startStateOf(product);
-    assert.deepEqual([shown.errors, shown.refusals], [[], []]);
+    assert.deepEqual(shown.errors, []);
 
     return { product, dir };
   };
@@ -36,7 +36,7 @@ for (const one of PICKS) {
     const before = await textsUnder(product);
     await adoptOption(product, { step: 'startseite', section, round: 1, id, pageId: 'start', after });
     const state = await startStateOf(product);
-    assert.deepEqual([state.errors, state.refusals, state.sectionRounds], [[], [], []]);
+    assert.deepEqual([state.errors, state.sectionRounds], [[], []]);
     assert.equal(state.page.component.error, undefined);
     const now = await textsUnder(product);
 

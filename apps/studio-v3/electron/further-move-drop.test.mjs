@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sectionToolsOf } from '../src/app/explorer-tree.ts';
-import { dropSection, moveSection } from './adopt.mjs';
+import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { droppedSectionOf } from './split-drop.mjs';
@@ -68,7 +68,7 @@ const openWith = async (t, files) => {
   const folder = join(root, 'produkt');
   await writeSplitPage(folder, files);
   const state = await startStateOf(folder, { pageId: 'team' });
-  assert.deepEqual([state.errors, state.refusals], [[], []]);
+  assert.deepEqual(state.errors, []);
 
   return { folder, read: (path) => readFile(join(folder, path), 'utf8') };
 };
@@ -137,8 +137,8 @@ test('a dropped element that the start page still places keeps its folder', asyn
 for (const { name, files, first, last } of PAGES) {
   const content = files['pages/team/content.html'].replace(' #weg', '').replace('<p>{{ weg.titel }}</p>', '');
   const idsOn = async (folder, pageId) => {
-    const { page, errors, refusals } = await startStateOf(folder, { pageId });
-    assert.deepEqual([errors, refusals, page.component.error], [[], [], undefined]);
+    const { page, errors } = await startStateOf(folder, { pageId });
+    assert.deepEqual([errors, page.component.error], [[], undefined]);
 
     return page.sections.map(({ id }) => id);
   };
@@ -176,6 +176,21 @@ for (const { name, files, first, last } of PAGES) {
     await assert.rejects(dropSection(folder, first, 'team'), /Der letzte Abschnitt bleibt/u);
     assert.equal(await read('pages/start/page.html'), start);
     assert.deepEqual(await idsOn(folder, 'start'), onStart);
+  });
+}
+
+for (const { name, files, last } of PAGES) {
+  test(`${name}: a change on a further page without its content.html names the missing file`, async (t) => {
+    const { folder } = await openWith(t, files);
+    await rm(join(folder, 'pages/team/content.html'));
+    const missing = { message: 'pages/team/content.html fehlt' };
+    const pick = { step: 'startseite', section: last, round: 1, id: 'a', pageId: 'team' };
+    await assert.rejects(moveSection(folder, last, -1, 'team'), missing);
+    await assert.rejects(dropSection(folder, last, 'team'), missing);
+    await assert.rejects(adoptOption(folder, pick), missing);
+    const { errors, page } = await startStateOf(folder, { pageId: 'team' });
+    assert.match(errors.join(), /content\.html fehlt/u);
+    assert.deepEqual(page.moves, {});
   });
 }
 

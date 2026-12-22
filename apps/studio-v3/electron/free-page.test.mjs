@@ -9,16 +9,7 @@ import {
 import { boardOf } from '../src/app/explorer-tree.ts';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
-import {
-  FREE_PAGES_REFUSAL,
-  FREE_SECTION_REFUSAL,
-  frameOf,
-  freePageOf,
-  layoutVariantOf,
-  pageIconsOf,
-  pageOf,
-  partRefsOf,
-} from './page.mjs';
+import { frameOf, freePageOf, layoutVariantOf, pageIconsOf, pageOf, partRefsOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { dataSetsOf } from './data-sets.mjs';
 import { imagesOf } from './images.mjs';
@@ -197,7 +188,6 @@ test('the pick splits a free variant into elements that hold its html and css by
     ['kopf', 'buehne', 'regal', 'fuss'],
   );
   assert.equal(state.adoptedUpTo.startseite, 1);
-  assert.deepEqual(state.refusals, []);
 });
 
 const NEXT_HTML = '<main data-section="neu" data-name="Neu"><p>Zweite Runde</p></main>\n';
@@ -234,7 +224,6 @@ test('the pick of a newer round replaces the free start page and keeps the last 
   assert.ok(!(await readdir(start)).includes('replacing.json'));
   const state = await startStateOf(folder);
   assert.deepEqual(state.errors, []);
-  assert.deepEqual(state.refusals, []);
   assert.deepEqual(
     state.pages.map(({ id }) => id),
     ['start'],
@@ -363,32 +352,14 @@ test('a free start page from before the scaffold with literal braces Angular can
   assert.equal(state.page.free.html, html);
 });
 
-test('a section change and a further page on a free start page picked before the split refuse with a German line', async (t) => {
-  const { cp, mkdir, rm, writeFile } = await import('node:fs/promises');
-  const { join } = await import('node:path');
-  const { dir, folder, start } = await adoptedFreeProductOf({ before: true });
+test('a move and a drop on a free start page that is not split yet name the reason', async (t) => {
+  const { rm } = await import('node:fs/promises');
+  const { dir, folder } = await adoptedFreeProductOf({ before: true });
   t.after(() => rm(dir, { recursive: true, force: true }));
+  const unsplit = { message: 'Die Startseite ist noch nicht in Abschnitte aufgeteilt' };
 
-  await assert.rejects(moveSection(folder, 'buehne', 1), { message: FREE_SECTION_REFUSAL });
-  await assert.rejects(dropSection(folder, 'buehne'), { message: FREE_SECTION_REFUSAL });
-  await mkdir(join(start, 'buehne-round-1'));
-  await writeFile(join(start, 'buehne-round-1', 'a.json'), '{}');
-  await cp(
-    fileURLToPath(new URL('./fixtures/tomflix-sammlung-round', import.meta.url)),
-    join(folder, 'pages', 'sammlung', 'layouts-round-1'),
-    { recursive: true },
-  );
-  const state = await startStateOf(folder);
-  assert.deepEqual(state.refusals, [FREE_SECTION_REFUSAL, FREE_PAGES_REFUSAL]);
-  assert.deepEqual(state.sectionRounds, []);
-  assert.deepEqual(state.missingPages, []);
-  await writeFile(join(start, 'changes.json'), '{ "settledAt": { "buehne": 1 } }');
-  assert.deepEqual((await startStateOf(folder)).refusals, [FREE_PAGES_REFUSAL]);
-  assert.deepEqual(
-    state.pages.map((entry) => entry.id),
-    ['start'],
-  );
-  assert.deepEqual(state.errors, []);
+  await assert.rejects(moveSection(folder, 'buehne', 1), unsplit);
+  await assert.rejects(dropSection(folder, 'buehne'), unsplit);
 });
 
 test('a free page names its sections by data-name and falls back to the id', () => {

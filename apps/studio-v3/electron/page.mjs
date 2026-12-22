@@ -133,12 +133,6 @@ const START_PAGE_NAME = 'Startseite';
 
 const PAGE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-/** The chat line for a section round, move or drop on a free start page. */
-export const FREE_SECTION_REFUSAL = 'Die Startseite ist eine freie Seite: Abschnitte einzeln ändern kommt später.';
-
-/** The chat line for a further page while the start page is a free page. */
-export const FREE_PAGES_REFUSAL = 'Weitere Seiten auf einer freien Startseite kommen später.';
-
 const BOUND_SECTION_ATTRIBUTES = new Set(['[attr.data-section]', 'bind-attr.data-section']);
 
 const bindsSectionIdIn = (source) =>
@@ -674,9 +668,6 @@ export function layoutRoundOf(files, number, { frame, pageId } = {}) {
     errors,
   };
 }
-
-/** The `page.json` of a free start page: its markup lives in `page.html` and `page.css` beside it. */
-export const FREE_PAGE_JSON = `${JSON.stringify({ free: true }, null, 2)}\n`;
 
 /** The `page.json` text of a picked further page from its variant file: only its name and main sections, since the frame is read from the start page. */
 export const pageOfLayoutVariantOf = (text) => {

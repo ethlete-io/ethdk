@@ -31,8 +31,8 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-const fakeAgentOf = ({ start, turnsLog, sammlung }) => `#!/usr/bin/env node
-const { appendFileSync, cpSync, mkdirSync } = require('node:fs');
+const fakeAgentOf = ({ start, turnsLog }) => `#!/usr/bin/env node
+const { appendFileSync, cpSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
 let turnCount = 0;
@@ -42,13 +42,6 @@ process.stdin.on('data', (chunk) => {
     appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
     if (text.includes('Zeichne die Startseite')) {
       cpSync(fixture('tomflix-free-round'), join(${JSON.stringify(start)}, 'layouts-round-1'), { recursive: true });
-    }
-    if (text.includes('(Abschnitt regale)')) {
-      cpSync(fixture('tomflix-serien-round'), join(${JSON.stringify(start)}, 'regale-round-1'), { recursive: true });
-    }
-    if (text.includes('Bau die Seite Sammlung.')) {
-      mkdirSync(${JSON.stringify(sammlung)}, { recursive: true });
-      cpSync(fixture('tomflix-sammlung-round'), join(${JSON.stringify(sammlung)}, 'layouts-round-1'), { recursive: true });
     }
     const messageId = 'msg_turn_' + (turnCount += 1);
     const turn = turnCount;
@@ -68,9 +61,6 @@ const say = async (page, text) => {
   await chat.locator('textarea').last().fill(text);
   await chat.getByRole('button', { name: 'Senden', exact: true }).click({ timeout: 60_000 });
 };
-
-const SECTION_REFUSAL = 'Die Startseite ist eine freie Seite: Abschnitte einzeln ändern kommt später.';
-const PAGES_REFUSAL = 'Weitere Seiten auf einer freien Startseite kommen später.';
 
 const appOf = ({ dir, project, bin }) =>
   spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
@@ -149,7 +139,7 @@ test(
     await rm(start, { recursive: true, force: true });
     await mkdir(start, { recursive: true });
     await mkdir(bin);
-    await writeFile(join(bin, 'claude'), fakeAgentOf({ start, turnsLog, sammlung: join(start, '..', 'sammlung') }));
+    await writeFile(join(bin, 'claude'), fakeAgentOf({ start, turnsLog }));
     await chmod(join(bin, 'claude'), 0o755);
     let app = appOf({ dir, project, bin });
     t.after(async () => {
@@ -160,7 +150,6 @@ test(
     t.after(() => browser.close().catch(() => undefined));
     const turns = async () =>
       completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => '')).map((line) => line.text);
-    const chatLine = (text) => page.locator('et-chat-panel').getByText(text, { exact: false });
 
     await recordPillHeights(await waitFor(async () => canvas(), 'the canvas'));
     await say(page, 'Zeichne die Startseite.');
@@ -222,34 +211,5 @@ test(
     }, 'the adopted free page after a restart');
     assert.equal(await adoptedSectionOf(again, 'pille').count(), 1);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-restart.png') });
-
-    await browser.close().catch(() => undefined);
-    await stopApp(app);
-    await cp(join(round, 'pille.html'), join(start, 'page.html'));
-    await cp(join(round, 'pille.css'), join(start, 'page.css'));
-    await writeFile(join(start, 'page.json'), JSON.stringify({ free: true }));
-    await rm(join(start, 'page.component.ts'));
-    await rm(join(start, '..', '..', 'elements'), { recursive: true });
-    await rm(join(start, '..', '..', 'components'), { recursive: true, force: true });
-    app = appOf({ dir, project, bin });
-    ({ browser, page, canvas } = await studioPageOf());
-    const before = await waitFor(async () => {
-      const frame = canvas();
-
-      return frame && (await adoptedSectionOf(frame, 'regale').count()) ? frame : null;
-    }, 'the page picked before the split');
-    assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true });
-    assert.equal(await page.getByRole('button', { name: 'Sammlung bauen' }).count(), 0, 'no chip for a further page');
-    const sections = page.locator('[role="treeitem"]');
-    await sections.filter({ hasText: 'regale' }).first().click();
-    await say(page, 'Mach die Regale größer.');
-    await waitFor(() => chatLine(SECTION_REFUSAL).count(), 'the chat line refusing the section round');
-    assert.equal(await before.locator('[data-frame-box^="section:regale:"]').count(), 0, 'no frames for the round');
-
-    await say(page, 'Bau die Seite Sammlung.');
-    await waitFor(() => chatLine(PAGES_REFUSAL).count(), 'the chat line refusing the further page');
-    assert.equal(await before.locator('[data-frame-box^="r1:raster:"]').count(), 0, 'no frames for the further page');
-    assert.equal(await chatLine(SECTION_REFUSAL).count(), 1, 'a refusal shows once');
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-refused.png') });
   },
 );

@@ -10,8 +10,6 @@ import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.m
 import { adoptedLogoJsonOf } from './logo.mjs';
 import {
   isPageId,
-  FREE_PAGES_REFUSAL,
-  FREE_SECTION_REFUSAL,
   frameOf,
   freePageOf,
   layoutVariantOf,
@@ -87,23 +85,25 @@ const readPageOf = async (folder, id) => {
   return pageOf(text, { id, html: html ?? undefined, css: css ?? '' });
 };
 
-const FURTHER_PAGE_REFUSAL = 'Auf dieser Seite lassen sich Abschnitte noch nicht einzeln ändern oder einfügen.';
 const FRAME_SECTION_REFUSAL =
   'Dieser Abschnitt gehört zum Rahmen aller Seiten: verschieben und weglassen geht nur auf der Startseite.';
 
-const refuseOnFreeStartPage = async (folder, pageId) => {
-  const { free, split } = (await readPageOf(folder, START_PAGE_ID).catch(() => null)) ?? {};
-  if (free) throw new Error(split && pageId !== START_PAGE_ID ? FURTHER_PAGE_REFUSAL : FREE_SECTION_REFUSAL);
+const ownHtmlOf = async (folder, pageId) => {
+  const file = ownFilesOf(pageId).html;
+  const html = await readText(join(folder, file));
+  if (html === null) throw new Error(`${file} fehlt`);
+
+  return html;
 };
 
-/** The own sections of page `pageId` of a split product; null for any other page. Throws when `section` stands in the frame a further page takes from the start page. */
+/** The own sections of page `pageId` of a split product; null in a product whose start page is not free. Throws when the start page is not split yet, when the page's own html is missing, or when `section` stands in the frame a further page takes from the start page. */
 const ownSectionsOf = async (folder, pageId, section) => {
   checkedPageIdOf(pageId);
   const start = await readPageOf(folder, START_PAGE_ID).catch(() => null);
-  if (!start?.split) return null;
+  if (!start?.free) return null;
+  if (!start.split) throw new Error('Die Startseite ist noch nicht in Abschnitte aufgeteilt');
   if (pageId === START_PAGE_ID) return start.sections;
-  const html = await readText(join(folder, ownFilesOf(pageId).html));
-  if (html === null) return null;
+  const html = await ownHtmlOf(folder, pageId);
   const { frameIdsOf } = await import('./further-page.mjs');
   if (frameIdsOf(start.free.html).includes(section)) throw new Error(FRAME_SECTION_REFUSAL);
 
@@ -149,8 +149,7 @@ async function adoptSectionAlternative(
     split && pageId !== START_PAGE_ID && (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
   const ownerId = isAtFrame && !after ? START_PAGE_ID : pageId;
   const files = pageFilesOf(ownerId);
-  if (free && !(split && existsSync(join(folder, ownFilesOf(ownerId).html))))
-    await refuseOnFreeStartPage(folder, pageId);
+  if (split) await ownHtmlOf(folder, ownerId);
   const isRound = (candidate) =>
     candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
   const shown = sectionRoundsOn(state, pageId).find(isRound);
@@ -389,7 +388,6 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
       return { split, round: newest };
     }
     const startPage = await readPageOf(folder, START_PAGE_ID);
-    if (startPage?.free) throw new Error(FREE_PAGES_REFUSAL);
     layoutVariantOf(text, id, { frame: frameOf(startPage) });
     await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text));
 
@@ -500,7 +498,6 @@ export const writesSettled = (folder) => queueFor(folder).settled();
 
 const ownerPageOfSection = async (folder, section, pageId) => {
   checkedPageIdOf(pageId);
-  await refuseOnFreeStartPage(folder, pageId);
   if (pageId === START_PAGE_ID) return pageId;
   const textOf = (id) => readFile(join(folder, pageFilesOf(id).page), 'utf8').catch(() => null);
   const text = await textOf(pageId);
