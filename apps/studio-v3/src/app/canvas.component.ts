@@ -559,6 +559,8 @@ export class CanvasComponent {
   private settledReveal: RevealRequest | null = null;
   private fitGeometry = '';
   private restoredKey: string | null = null;
+  private pageKey = '';
+  private viewBeforeBoard: { key: string; scale: number; tx: number; ty: number; moved: boolean } | null = null;
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
   public layout = computed(() => this.layoutAt()(this.scale()));
@@ -673,6 +675,16 @@ export class CanvasComponent {
         this.expanded.set(new Set());
         this.cancelComment();
         this.flushView();
+        const onBoard = !!this.layoutAt()(1).board;
+        if (onBoard) {
+          this.viewBeforeBoard ??= {
+            key: this.pageKey,
+            scale: this.scale(),
+            tx: this.tx(),
+            ty: this.ty(),
+            moved: this.viewMoved,
+          };
+        } else this.pageKey = key;
         this.viewMoved = false;
         const target = this.viewTarget();
         if (!target || this.restoredKey !== zoomKeyOf(target)) this.restoredKey = null;
@@ -680,7 +692,7 @@ export class CanvasComponent {
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
             if (run !== this.fitRun) return;
-            if (!this.restoreView()) this.fit('width');
+            if (!this.leaveBoard(key) && !this.restoreView()) this.fit('width');
             this.fittedKey.set(key);
           }),
         );
@@ -837,7 +849,8 @@ export class CanvasComponent {
     const layoutAt = this.layoutAt();
     const width = layoutAt(1).bounds.width;
     if (layoutAt(1).board) {
-      const view = boardViewOf(layoutAt(1), { width: element.clientWidth, min: MIN_SCALE });
+      const view = boardViewOf(layoutAt(1), { width: element.clientWidth, min: MIN_SCALE, mode });
+      this.viewMoved = mode === 'all';
       this.scale.set(view.scale);
       this.tx.set(view.tx);
       this.ty.set(view.ty);
@@ -1006,8 +1019,11 @@ export class CanvasComponent {
       const { width, height } = this.layout().bounds;
       const scale = this.scale();
       this.viewMoved = true;
-      this.tx.update((tx) => boardScrollOf(tx, { delta: event.deltaX, length: width * scale, room: rect.width }));
-      this.ty.update((ty) => boardScrollOf(ty, { delta: event.deltaY, length: height * scale, room: rect.height }));
+      const sideways = event.shiftKey && !event.deltaX;
+      const x = sideways ? event.deltaY : event.deltaX;
+      const y = sideways ? 0 : event.deltaY;
+      this.tx.update((tx) => boardScrollOf(tx, { delta: x, length: width * scale, room: rect.width }));
+      this.ty.update((ty) => boardScrollOf(ty, { delta: y, length: height * scale, room: rect.height }));
 
       return;
     }
@@ -1384,6 +1400,21 @@ export class CanvasComponent {
 
   private partRecordOf(id: string, frame: CanvasFrame) {
     return (frame.parts ?? this.parts()).find((part) => part.id === id);
+  }
+
+  private leaveBoard(key: string) {
+    const held = this.viewBeforeBoard;
+    if (!held || this.layoutAt()(1).board) return false;
+
+    this.viewBeforeBoard = null;
+    if (held.key !== key) return false;
+
+    this.viewMoved = held.moved;
+    this.scale.set(held.scale);
+    this.tx.set(held.tx);
+    this.ty.set(held.ty);
+
+    return true;
   }
 
   private restoreView() {

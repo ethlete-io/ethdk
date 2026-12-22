@@ -470,21 +470,29 @@ export const boardFramesOf = (
 export const boardLayoutOf = (
   frames: Readonly<Record<string, CanvasFrame>>,
   { places, zoom }: { places: BoardPlaces; zoom: number },
-): CanvasLayout => ({
-  rows: [],
-  frames: Object.entries(frames).flatMap(([key, frame]) => (places.cells[key] ? [frame] : [])),
-  bounds: { width: places.width, height: places.height },
-  zoom,
-  board: { top: places.top },
-});
+): CanvasLayout => {
+  const placed = Object.entries(frames).flatMap(([key, frame]) => (places.cells[key] ? [frame] : []));
+  const width = Math.max(places.width, ...placed.map((frame) => frame.x + frame.w + BOARD_MARGIN));
+
+  return {
+    rows: [],
+    frames: placed,
+    bounds: { width, height: places.height },
+    zoom,
+    board: { top: places.top },
+  };
+};
 
 /** `current` without the parts found on no device, so an edit of a page asks for them again. */
 export const askedAgainOf = (current: Readonly<Record<string, PartSize | null>>) =>
   Object.fromEntries(Object.entries(current).filter(([, size]) => size !== null));
 
-/** The view of a board: fitted to its width but never enlarged, its left edge at the left. */
-export const boardViewOf = (layout: CanvasLayout, view: { width: number; min: number }) => {
-  const scale = layout.bounds.width ? Math.max(view.min, Math.min(1, view.width / layout.bounds.width)) : 1;
+const BOARD_MARGIN = 24;
+
+/** The view of a board, its left edge at the left: at 100 %, or for `all` fitted to its width but never enlarged. */
+export const boardViewOf = (layout: CanvasLayout, view: { width: number; min: number; mode: 'all' | 'width' }) => {
+  const fitted = layout.bounds.width ? Math.max(view.min, Math.min(1, view.width / layout.bounds.width)) : 1;
+  const scale = view.mode === 'all' ? fitted : 1;
 
   return { scale, tx: 0, ty: -(layout.board?.top ?? 0) * scale };
 };

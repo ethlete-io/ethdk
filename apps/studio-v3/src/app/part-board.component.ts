@@ -57,7 +57,7 @@ const STATE_LABELS: Record<BoardState, string> = {
 @Component({
   selector: 'et-part-board',
   template: `
-    <div #root [style.width]="liveWidth()" class="flex flex-col gap-6 p-6" data-part-board>
+    <div #root class="flex flex-col gap-6 p-6" data-part-board>
       @if (view() === 'teile') {
         <h2 class="m-0 text-xl font-semibold">Teile</h2>
         @for (entry of entries(); track entry.id) {
@@ -417,14 +417,6 @@ export class PartBoardComponent {
   });
 
   private cellWidths = signal<Readonly<Record<string, number>>>({});
-
-  protected liveWidth = computed(() => {
-    const sizes = this.liveSizes();
-
-    return sizes
-      ? `max(100%, calc(${Math.max(0, ...Object.values(sizes).map(({ width }) => width))}px + 14.4rem))`
-      : null;
-  });
 
   private draft: { rowIndex: number; key: string; value: string } | null = null;
 
