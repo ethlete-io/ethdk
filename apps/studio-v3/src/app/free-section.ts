@@ -87,7 +87,7 @@ export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
     'studio-media': ['kind', 'label', '[label]', 'class', 'asset', '[asset]', 'field', 'purpose', 'aspect', 'fit'],
     'studio-repeat': ['set', 'by', 'label', 'class'],
     'studio-field': ['name'],
-  }).map(([tag, names]) => [tag, [...names, 'data-only']]),
+  }).map(([tag, names]) => [tag, [...names, 'data-only', '[attr.data-row]']]),
 );
 
 type Open = { name: string; attributes: Map<string, string>; children: FreeNode[] };
