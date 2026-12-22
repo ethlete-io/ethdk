@@ -588,3 +588,25 @@ test('a job that starts Electron stays on tank and is never movable, a unit spec
     assert.equal(jobIsPinned(command, dir), true, command.join(' '));
   }
 });
+
+test('a spec that starts Electron only through an imported fixture stays off rack', () => {
+  const dir = tempDir('heavy-electron-import-');
+  const files = {
+    'apps/s/electron/fixtures/app.mjs': "const headless = new URL('../headless.mjs', import.meta.url);\n",
+    'apps/s/electron/fixtures/studio.mjs': "import { app } from './app.mjs';\n",
+    'apps/s/electron/flow.test.mjs': "import { studio } from './fixtures/studio.mjs';\n",
+  };
+  mkdirSync(join(dir, 'apps/s/electron/fixtures'), { recursive: true });
+  for (const [path, source] of Object.entries(files)) writeFileSync(join(dir, path), source);
+  const command = ['node', '--test', 'apps/s/electron/flow.test.mjs'];
+  assert.equal(jobStartsElectron(command, dir), true);
+  assert.equal(jobMachine(command, dir), 'tank');
+  const env = { ...cleanEnv(), HEAVY_LOCK_PREFIX: join(dir, 'lock') };
+  const run = spawnSync(process.execPath, [heavy, 'run', '--on', 'rack', '--', ...command], {
+    cwd: dir,
+    env,
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /rack cannot start Electron/);
+});

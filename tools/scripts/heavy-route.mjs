@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, realpathSync, rmSy
 import { cpus, loadavg, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { HOSTS } from './remote-run.mjs';
+import { splitSuite } from './studio-v3-electron-suite.mjs';
 
 /** The machines heavy.mjs routes to, with their slot counts; `tank` is this PC. */
 export const MACHINES = {
@@ -61,8 +62,8 @@ const ELECTRON_DIR = /(^|\/)electron(\/|$)/;
 
 /**
  * Whether a command starts Electron: it names `headless.mjs` or `electron-headless`, or a spec file it names (or a
- * directory or glob under an `electron/` folder, which is read file by file) launches it. Only tank has xvfb and
- * the Electron binary, so such a job never leaves it.
+ * directory or glob under an `electron/` folder, which is read file by file) launches it, under `electron/` also
+ * through a relative import. Electron cannot start on rack (no SUID sandbox helper), so such a job stays on tank.
  */
 export const jobStartsElectron = (command, cwd = process.cwd()) => {
   const words = command
@@ -74,7 +75,8 @@ export const jobStartsElectron = (command, cwd = process.cwd()) => {
     return true;
   const startsElectron = (path) => {
     try {
-      return STARTS_ELECTRON.test(readFileSync(path, 'utf8'));
+      const source = readFileSync(path, 'utf8');
+      return STARTS_ELECTRON.test(source) || (ELECTRON_DIR.test(path) && splitSuite([path]).electron.length > 0);
     } catch {
       return undefined;
     }
