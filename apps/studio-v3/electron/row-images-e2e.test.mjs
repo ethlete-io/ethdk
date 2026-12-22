@@ -15,7 +15,7 @@ import { appPort, freePort } from './fixtures/free-port.mjs';
 import { slugOf } from './seed-images.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
-const pageFixture = readFileSync(new URL('./fixtures/row-images-page.json', import.meta.url), 'utf8');
+const splitPage = fileURLToPath(new URL('./fixtures/row-images-split', import.meta.url));
 const shot = process.env['STUDIO_V3_ROW_IMAGES_SHOT'];
 const seeded = process.env['STUDIO_V3_ROW_IMAGES_SEEDED'];
 const port = await appPort('STUDIO_V3_PORT');
@@ -160,9 +160,8 @@ test('a repeat with a row image renders each row with its own picture', { timeou
   const project = join(dir, 'project');
   await cp(source, project, { recursive: true });
   const folder = join(project, '.ethlete/design', PRODUCT);
-  await mkdir(join(folder, 'pages/start'), { recursive: true });
+  await cp(splitPage, folder, { recursive: true });
   await mkdir(join(folder, 'data'), { recursive: true });
-  await writeFile(join(folder, 'pages/start/page.json'), pageFixture);
   if (seeded) {
     for (const set of ['highlights', 'neu-hinzugefuegt'])
       await cp(join(seeded, 'data', `${set}.json`), join(folder, 'data', `${set}.json`));
@@ -175,21 +174,19 @@ test('a repeat with a row image renders each row with its own picture', { timeou
   const root = await waitFor(async () => {
     const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
-    return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section-id="neu"]').count())
-      ? frame
-      : null;
+    return frame && (await frame.locator('[data-frame-id="page:desktop"] [data-section="neu"]').count()) ? frame : null;
   }, 'page frames');
-  const sectionOf = (device, id) => root.locator(`[data-frame-box="page:${device}"] [data-section-id="${id}"]`);
+  const sectionOf = (device, id) => root.locator(`[data-frame-box="page:${device}"] [data-section="${id}"]`);
 
   const newRows = JSON.parse(readFileSync(join(folder, 'data', 'neu-hinzugefuegt.json'), 'utf8')).rows;
-  const posters = sectionOf('desktop', 'neu').locator('[data-image]');
+  const posters = sectionOf('desktop', 'neu').locator('img[data-image]');
   await waitFor(async () => (await posters.count()) === newRows.length, 'one poster per row');
   const shown = await waitFor(async () => {
     const all = await posters.evaluateAll((elements) =>
       elements.map((element) => ({
         id: element.getAttribute('data-image'),
         state: element.getAttribute('data-image-state'),
-        src: element.querySelector('img')?.currentSrc ?? '',
+        src: element.currentSrc,
       })),
     );
 
@@ -203,15 +200,12 @@ test('a repeat with a row image renders each row with its own picture', { timeou
 
   const box = await posters.first().boundingBox();
   assert.ok(Math.abs(box.width / box.height - 2 / 3) < 0.03, `poster is 2:3 (${box.width}x${box.height})`);
-  const fit = await posters
-    .first()
-    .locator('img')
-    .evaluate((img) => getComputedStyle(img).objectFit);
+  const fit = await posters.first().evaluate((img) => getComputedStyle(img).objectFit);
   assert.equal(fit, 'cover');
 
-  const art = sectionOf('desktop', 'hero').locator('[data-image^="titelart-"]').first();
+  const art = sectionOf('desktop', 'hero').locator('img[data-image^="titelart-"]').first();
   await waitFor(async () => (await art.getAttribute('data-image-state')) === 'real', 'real title art');
-  const artShown = await art.locator('img').evaluate((img) => {
+  const artShown = await art.evaluate((img) => {
     const box = img.getBoundingClientRect();
     const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
 
