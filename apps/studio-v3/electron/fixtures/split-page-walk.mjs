@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { sectionRoundFixture } from './section-round.mjs';
+import { sectionRoundFilesOf, sectionRoundFixture } from './section-round.mjs';
 import { writeSplitPage } from './split-page.mjs';
 
 const SECTIONS = [
@@ -13,6 +13,26 @@ const SECTIONS = [
   ['footer', 'Fuß', 'footer'],
 ];
 
+/** The files (`[{ id, text, html, css }]`) a split page holds for a round object as `sectionRoundFixture` returns it. */
+export const splitRoundFilesOf = (round) =>
+  sectionRoundFilesOf(round).map(({ id, text }) => {
+    const { section, ...alternative } = JSON.parse(text);
+    const { html, css, ...body } = section;
+
+    return { id, text: JSON.stringify({ ...alternative, section: body }), html, css };
+  });
+
+/** Writes a round object as the split files of the start page's round folder `name`. */
+export const writeSplitWalkRound = async (product, name, round) => {
+  const folder = join(product, 'pages/start', name);
+  await mkdir(folder, { recursive: true });
+  for (const { id, text, html, css } of splitRoundFilesOf(round)) {
+    await writeFile(join(folder, `${id}.json`), text);
+    await writeFile(join(folder, `${id}.html`), html);
+    await writeFile(join(folder, `${id}.css`), css);
+  }
+};
+
 /** Writes a split start page of seven sections over `product`, with the round `header-round-1` and `header` asked. */
 export const writeSplitWalkPage = async (product) => {
   const elements = SECTIONS.flatMap(([id, name, tag]) => [
@@ -20,17 +40,6 @@ export const writeSplitWalkPage = async (product) => {
     [`elements/${id}/${id}.html`, `<p>${name}</p>`],
     [`elements/${id}/${id}.css`, ''],
   ]);
-  const round = sectionRoundFixture('header-round-1');
-  const files = round.alternatives.flatMap(({ id, section, name, why, recommended }) => {
-    const path = `pages/start/header-round-1/${id}`;
-    const shared = recommended ? { note: round.note, replies: round.replies } : {};
-
-    return [
-      [`${path}.json`, JSON.stringify({ name, why, recommended, ...shared })],
-      [`${path}.html`, section.html],
-      [`${path}.css`, section.css],
-    ];
-  });
   await writeSplitPage(product, {
     'pages/start/page.html': SECTIONS.map(
       ([id, name, tag]) => `<${tag} studio-element-${id} data-section="${id}" data-name="${name}"></${tag}>`,
@@ -41,10 +50,7 @@ export const writeSplitWalkPage = async (product) => {
     'parts.json': await readFile(new URL('./page-parts.json', import.meta.url), 'utf8'),
     ...Object.fromEntries(elements),
   });
-  for (const [path, text] of files) {
-    await mkdir(join(product, 'pages/start/header-round-1'), { recursive: true });
-    await writeFile(join(product, path), text);
-  }
+  await writeSplitWalkRound(product, 'header-round-1', sectionRoundFixture('header-round-1'));
   for (const unused of ['elements/liste', 'components/karte']) await rm(join(product, unused), { recursive: true });
 };
 

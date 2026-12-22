@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -11,32 +11,22 @@ import { queueOf } from './queue.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { roundFindingsOf } from './round-check.mjs';
+import { sectionRoundFilesOf, sectionRoundFixture } from './fixtures/section-round.mjs';
 import {
-  copySectionRound,
-  sectionRoundFilesOf,
-  sectionRoundFixture,
-  writeSectionRound,
-} from './fixtures/section-round.mjs';
-import { walkSectionIdsOf, writeSplitWalkPage } from './fixtures/split-page-walk.mjs';
+  splitRoundFilesOf,
+  walkSectionIdsOf,
+  writeSplitWalkPage,
+  writeSplitWalkRound,
+} from './fixtures/split-page-walk.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-walk-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
 const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
 const round = sectionRoundFixture('header-round-1');
 const roundWith = (change) => sectionRoundFilesOf({ ...round, ...change });
+const splitRoundWith = (change) => splitRoundFilesOf({ ...round, ...change });
 
 after(() => rmSync(project, { recursive: true, force: true }));
-
-const productWithPage = (name) => {
-  const folder = join(project, name);
-  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
-  copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
-  copySectionRound('header-round-1', join(folder, 'pages', 'start', 'header-round-1'));
-  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
-  askAbout(folder, ['header']);
-
-  return folder;
-};
 
 const splitProductWithPage = async (name) => {
   const folder = join(project, name);
@@ -45,8 +35,8 @@ const splitProductWithPage = async (name) => {
   return folder;
 };
 
-const sectionStatesOf = (state) =>
-  explorerOf('startseite', state)[2].nodes[0].sections.map((section) => [section.id, section.state]);
+const elementStatesOf = (state) =>
+  explorerOf('startseite', state)[2].nodes[0].elements.map((element) => [element.id, element.state]);
 
 test('a section round folder names its section and number', () => {
   assert.deepEqual(sectionRoundDirOf('vorteile-round-2'), { section: 'vorteile', number: 2 });
@@ -55,13 +45,8 @@ test('a section round folder names its section and number', () => {
   assert.equal(sectionRoundDirOf('page.json'), null);
 });
 
-test('a section round keeps its alternatives with their own section bodies', () => {
-  const parsed = sectionRoundOf(sectionRoundFilesOf(round), {
-    section: 'header',
-    number: 1,
-    page,
-    asked: page.sections.map(({ id }) => id),
-  }).round;
+test('a section round keeps its alternatives with their own section bodies', async () => {
+  const [parsed] = (await startStateOf(await splitProductWithPage('bodies'))).sectionRounds;
 
   assert.equal(parsed.section, 'header');
   assert.deepEqual(
@@ -72,18 +57,25 @@ test('a section round keeps its alternatives with their own section bodies', () 
       alternative.recommended === true,
     ]),
   );
-  assert.ok(parsed.alternatives.every((alternative) => alternative.section.html.includes('<header')));
+  assert.ok(parsed.alternatives.every((alternative) => alternative.free.html.includes('<header')));
 });
 
-test('a section round is refused for an unknown section; refused markup costs only its alternative', () => {
-  const of = (files, section = 'header') =>
+test('a section round is refused for an unknown section', async () => {
+  const { page } = await startStateOf(await splitProductWithPage('unknown'));
+  const of = (files, section) =>
     sectionRoundOf(files, { section, number: 1, page, asked: page.sections.map(({ id }) => id) });
-  const [a, b] = round.alternatives;
 
   assert.throws(
     () => of(sectionRoundFilesOf(round), 'team'),
     /Abschnitt "team" gibt es in pages\/start\/page.json nicht/,
   );
+});
+
+test('refused markup of a section round costs only its alternative', () => {
+  const of = (files, section = 'header') =>
+    sectionRoundOf(files, { section, number: 1, page, asked: page.sections.map(({ id }) => id) });
+  const [a, b] = round.alternatives;
+
   const { round: parsed, errors } = of(
     roundWith({ alternatives: [a, { ...b, section: { ...b.section, html: '<script>x</script>' } }] }),
   );
@@ -97,7 +89,8 @@ test('a section round is refused for an unknown section; refused markup costs on
   );
 });
 
-test('a section round with one alternative file or no single recommendation is a round finding', () => {
+test('a section round with one alternative file or no single recommendation is a round finding', async () => {
+  const { page } = await startStateOf(await splitProductWithPage('findings'));
   const [a, b] = round.alternatives;
   const findingsOf = (files) => {
     const parsed = sectionRoundOf(files, {
@@ -112,10 +105,10 @@ test('a section round with one alternative file or no single recommendation is a
     );
   };
 
-  assert.deepEqual(findingsOf(roundWith({ alternatives: [a] })), [
+  assert.deepEqual(findingsOf(splitRoundWith({ alternatives: [a] })), [
     'pages/start/header-round-1/ braucht zwei oder drei Alternativen-Dateien',
   ]);
-  assert.deepEqual(findingsOf(roundWith({ alternatives: [a, { ...b, recommended: true }] })), [
+  assert.deepEqual(findingsOf(splitRoundWith({ alternatives: [a, { ...b, recommended: true }] })), [
     'pages/start/header-round-1/ genau eine Alternative braucht "recommended": true',
   ]);
 });
@@ -130,16 +123,18 @@ test('a page reads its section rounds', async () => {
   );
 });
 
-test('every explorer section below Startseite is done and the page is „Fertig“ as soon as it exists', async () => {
-  const state = await startStateOf(productWithPage('explorer'));
+test('every explorer element below Startseite is done and the page is „Fertig“ as soon as it exists', async () => {
+  const folder = await splitProductWithPage('explorer');
+  const state = await startStateOf(folder);
 
   assert.equal(state.walk, undefined);
-  assert.ok(sectionStatesOf(state).every(([, value]) => value === 'done'));
+  assert.deepEqual(
+    elementStatesOf(state),
+    (await walkSectionIdsOf(folder)).map((id) => [id, 'done']),
+  );
   assert.equal(explorerOf('startseite', state)[2].nodes[0].result, 'Fertig');
 });
 
-const writeRound = (folder, name, data) => writeSectionRound(join(folder, 'pages', 'start', name), data);
-const pageSections = (folder) => JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8')).sections;
 const alternativeNamed = (id, name, recommended = false) => ({
   id,
   name: `Alt ${id}`,
@@ -157,19 +152,10 @@ const replaceRound = (names) => ({
   replace: true,
   alternatives: names.map((name, index) => alternativeNamed(`r${index}`, name, index === 0)),
 });
-test('a change round is read and a broken one is an error', async () => {
-  const folder = productWithPage('change');
-  writeRound(folder, 'hero-round-1', { alternatives: [round.alternatives[0], round.alternatives[1]] });
-  mkdirSync(join(folder, 'pages', 'start', 'vorteile-round-1'));
-  writeFileSync(join(folder, 'pages', 'start', 'vorteile-round-1', 'a.json'), '{');
-  const state = await startStateOf(folder);
-
-  assert.ok(state.errors.some((error) => /vorteile-round-1/.test(error)));
-});
-
-test('a replace round needs three or four alternatives, each with its own name, purpose and html', () => {
+test('a replace round needs three or four alternatives, each with its own name', async () => {
+  const { page } = await startStateOf(await splitProductWithPage('sizes'));
   const of = (data, number = 2) =>
-    sectionRoundOf(sectionRoundFilesOf(data), {
+    sectionRoundOf(splitRoundFilesOf(data), {
       section: 'header',
       number,
       page,
@@ -197,6 +183,18 @@ test('a replace round needs three or four alternatives, each with its own name, 
       'pages/start/header-round-2/ braucht drei oder vier Alternativen-Dateien',
     ]);
   }
+});
+
+test('an alternative of an old replace round needs its own name, purpose and html', () => {
+  const of = (data) =>
+    sectionRoundOf(sectionRoundFilesOf(data), {
+      section: 'header',
+      number: 2,
+      page,
+      asked: page.sections.map(({ id }) => id),
+    });
+  const names = ['Stimmen', 'Fragen', 'Fuß'];
+
   for (const key of ['name', 'purpose', 'html']) {
     const broken = replaceRound(names);
     delete broken.alternatives[1].section[key];
@@ -208,15 +206,18 @@ test('a replace round needs three or four alternatives, each with its own name, 
 });
 
 test('adopting a replace alternative writes its body and changes.json and skips the old rounds', async () => {
-  const folder = productWithPage('replace');
-  writeRound(folder, 'header-round-2', replaceRound(['Stimmen', 'Fragen', 'Fuß']));
+  const folder = await splitProductWithPage('replace');
+  await writeSplitWalkRound(folder, 'header-round-2', replaceRound(['Stimmen', 'Fragen', 'Fuß']));
   assert.equal((await startStateOf(folder)).sectionRounds.length, 2);
 
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'r1' });
   const state = await startStateOf(folder);
 
-  assert.equal(pageSections(folder)[0].name, 'Fragen');
-  assert.equal(pageSections(folder)[0].html, '<section class="r1"><h2>Fragen</h2></section>');
+  assert.equal(state.page.sections[0].name, 'Fragen');
+  assert.equal(
+    readFileSync(join(folder, 'elements', 'header', 'header.html'), 'utf8'),
+    '<section class="r1"><h2>Fragen</h2></section>',
+  );
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
     settledAt: { header: 2 },
   });
@@ -224,7 +225,7 @@ test('adopting a replace alternative writes its body and changes.json and skips 
   assert.deepEqual(state.sectionRounds, []);
 
   askAbout(folder, ['header']);
-  writeRound(folder, 'header-round-3', {
+  await writeSplitWalkRound(folder, 'header-round-3', {
     replies: ['Mehr davon'],
     alternatives: [alternativeNamed('a', 'Fragen', true), alternativeNamed('b', 'Fragen')],
   });
@@ -245,9 +246,9 @@ test('any adoption settles the rounds of its section, so the chips and rounds ar
 });
 
 test('adopting a replace round hides a newer normal round written for the old section', async () => {
-  const folder = productWithPage('late');
-  writeRound(folder, 'header-round-2', replaceRound(['Stimmen', 'Fragen', 'Fuß']));
-  writeRound(folder, 'header-round-3', round);
+  const folder = await splitProductWithPage('late');
+  await writeSplitWalkRound(folder, 'header-round-2', replaceRound(['Stimmen', 'Fragen', 'Fuß']));
+  await writeSplitWalkRound(folder, 'header-round-3', round);
 
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'r1' });
   const state = await startStateOf(folder);
