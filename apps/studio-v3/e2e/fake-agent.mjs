@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const fixtures = fileURLToPath(new URL('../electron/fixtures/', import.meta.url));
@@ -127,6 +127,20 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say }`: the first entry whose `when` a message contains writes its files into the product. */
+const scripted = (text, folder) => {
+  const path = process.env.FAKE_AGENT_SCRIPT;
+  const entry =
+    path && existsSync(path) && JSON.parse(readFileSync(path, 'utf8')).find(({ when }) => text.includes(when));
+  if (!entry || !folder) return null;
+  for (const [file, content] of Object.entries(entry.files)) {
+    mkdirSync(dirname(join(folder, file)), { recursive: true });
+    writeFileSync(join(folder, file), content);
+  }
+
+  return entry.say;
+};
+
 const turn = (text) => {
   if (text.includes(EXTRACT_MARKER)) {
     extract(process.cwd());
@@ -148,6 +162,8 @@ const turn = (text) => {
     return reply('Produkt angelegt. Ein paar Fragen dazu.');
   }
   const folder = process.cwd() === root ? created : process.cwd();
+  const said = scripted(text, folder);
+  if (said) return reply(said);
   const further = /Bau die Seite (.+)\./u.exec(text);
   if (further && folder) {
     const id = further[1].toLowerCase();
