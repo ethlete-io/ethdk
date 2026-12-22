@@ -85,7 +85,7 @@ export type CanvasRemote = {
   setContent(content: CanvasContent, scrollScope?: string): void;
   setInputMode(mode: CanvasInputMode): void;
   pointInfoAt$(frameId: string, point: CanvasPoint & { retryStale?: () => boolean }): Observable<CanvasPointInfo>;
-  sectionRectsOf$(sectionId: string): Observable<CanvasRect[]>;
+  sectionRectsOf$(sectionId: string, options?: { retryStale?: () => boolean }): Observable<CanvasRect[]>;
 };
 
 const ANSWER_TIMEOUT_MS = 1000;
@@ -152,7 +152,8 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
     pointInfoAt$: (frameId, { retryStale, ...point }) =>
       ask$({ kind: 'point', frameId, point }, { decode: pointInfoOf, retryStale }),
-    sectionRectsOf$: (sectionId) => ask$({ kind: 'section-rects', sectionId }, { decode: sectionRectsOf }),
+    sectionRectsOf$: (sectionId, { retryStale } = {}) =>
+      ask$({ kind: 'section-rects', sectionId }, { decode: sectionRectsOf, retryStale }),
   };
 
   return {

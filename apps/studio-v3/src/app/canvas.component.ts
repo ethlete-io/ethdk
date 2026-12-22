@@ -81,6 +81,7 @@ import {
   layoutChangeNeedsFit,
   resizeNeedsFit,
 } from './canvas-layout';
+import { desktopBoxesOf, RevealRequest, revealPlanOf, roundBoxOf } from './canvas-reveal';
 
 export type ViewTarget = { productId: string; step: GuideStep; pageId?: string | null };
 
@@ -467,7 +468,7 @@ export class CanvasComponent {
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
   public newRound = input<{ count: number; row: string | null } | null>(null);
-  public reveal = input<{ section: string; count: number; onlyIfHidden?: boolean } | null>(null);
+  public reveal = input<RevealRequest | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
   public tool = model<'move' | 'comment'>('move');
@@ -534,6 +535,9 @@ export class CanvasComponent {
   private pressed = false;
   private viewMoved = false;
   private fitRun = 0;
+  private fittedKey = signal('');
+  private measuredScope = signal('');
+  private settledReveal: RevealRequest | null = null;
   private fitGeometry = '';
   private restoredKey: string | null = null;
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
@@ -628,7 +632,7 @@ export class CanvasComponent {
       .subscribe();
 
     effect(() => {
-      this.fitKey();
+      const key = this.fitKey();
       untracked(() => {
         this.expanded.set(new Set());
         this.cancelComment();
@@ -639,7 +643,9 @@ export class CanvasComponent {
         const run = ++this.fitRun;
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            if (run === this.fitRun && !this.restoreView()) this.fit('width');
+            if (run !== this.fitRun) return;
+            if (!this.restoreView()) this.fit('width');
+            this.fittedKey.set(key);
           }),
         );
       });
@@ -679,18 +685,6 @@ export class CanvasComponent {
         this.seenRounds = next.count;
         if (row) requestAnimationFrame(() => requestAnimationFrame(() => this.panToRow(row)));
       });
-    });
-
-    effect((onCleanup) => {
-      const reveal = this.reveal();
-      if (!reveal || !this.bridge()) return;
-      let frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => {
-          this.scrollPhonesTo(reveal.section);
-          frame = requestAnimationFrame(() => this.revealSection(reveal.section, reveal.onlyIfHidden));
-        });
-      });
-      onCleanup(() => cancelAnimationFrame(frame));
     });
 
     effect(() => {
@@ -741,6 +735,7 @@ export class CanvasComponent {
           designChanged: (paths) => this.readmitChangedFrames(paths),
           measure: ({ heights, sectionTops, reach, pinned, sections }) => {
             this.sectionTops.set(sectionTops);
+            if (heights) this.measuredScope.set(untracked(this.scrollScope));
             if (reach) this.sectionReach.set(reach);
             this.pinnedSections.set(pinned);
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, sections);
@@ -795,9 +790,12 @@ export class CanvasComponent {
         this.scrollScope(),
       );
     });
+
+    effect(() => this.revealWhenShown());
   }
 
   public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.focusRow()) {
+    if (mode === 'all') this.dropReveal();
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     const width = layoutAt(1).bounds.width;
@@ -824,6 +822,7 @@ export class CanvasComponent {
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
     const element = this.viewport().nativeElement;
+    this.dropReveal();
     this.viewMoved = true;
     const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.scale() * factor));
     const ratio = next / this.scale();
@@ -970,6 +969,7 @@ export class CanvasComponent {
       scrolls: this.scrolls(),
     });
     if (outcome.pan) {
+      this.dropReveal();
       this.tx.update((value) => value + outcome.pan);
       this.viewMoved = true;
     }
@@ -1001,6 +1001,7 @@ export class CanvasComponent {
       if (Math.hypot(event.clientX - this.start.x, event.clientY - this.start.y) <= CLICK_SLOP) return;
 
       this.dragging.set(true);
+      this.dropReveal();
       this.viewMoved = true;
       if (event.isTrusted) this.viewport().nativeElement.setPointerCapture(event.pointerId);
     }
@@ -1206,23 +1207,69 @@ export class CanvasComponent {
     this.ty.set(ty);
   }
 
-  private revealSection(section: string, onlyIfHidden = false) {
+  private dropReveal() {
+    this.settledReveal = untracked(this.reveal);
+  }
+
+  private revealWhenShown() {
+    const request = this.reveal();
+    const bridge = this.bridge();
+    if (!request || request === this.settledReveal || !bridge || this.fittedKey() !== this.fitKey()) return;
+    if (this.measuredScope() !== this.scrollScope()) return;
+
+    const layout = this.layout();
+    const plan = revealPlanOf(layout, {
+      ...request,
+      sectionTops: this.sectionTops(),
+      reach: this.sectionReach(),
+      scrolls: (frame) => scrollMaxOf(frame) > 0,
+    });
+    if (!plan) return;
+
+    untracked(() => {
+      if (plan.kind === 'section') this.revealSection(request);
+      else {
+        this.settledReveal = request;
+        if (plan.kind === 'round') {
+          const box = roundBoxOf(layout, { frames: plan.frames, view: this.viewOnScreen() });
+          this.panToBoxes([box], { ...request, onlyIfHidden: request.roundOnly });
+        }
+      }
+    });
+  }
+
+  private viewOnScreen() {
+    const { left, top } = this.viewport().nativeElement.getBoundingClientRect();
+
+    return { left, top, tx: this.tx(), ty: this.ty(), scale: this.scale() };
+  }
+
+  private revealSection(request: RevealRequest) {
+    this.scrollPhonesTo(request.section);
     this.bridge()
-      ?.sectionRectsOf$(section)
+      ?.sectionRectsOf$(request.section, {
+        retryStale: () => request === this.reveal() && request !== this.settledReveal,
+      })
       .pipe(
-        tap((rects) => this.revealRects(rects, onlyIfHidden)),
+        tap((rects) => this.revealRects(rects, request)),
         catchError(() => EMPTY),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
   }
 
-  private revealRects(rects: CanvasRect[], onlyIfHidden: boolean) {
-    const element = this.viewport().nativeElement;
+  private revealRects(rects: CanvasRect[], request: RevealRequest) {
+    if (!rects.length || request !== this.reveal() || request === this.settledReveal) return;
+
+    this.settledReveal = request;
     const offset = this.canvasOffset();
     const boxes = rects.map((rect) => studioRectOf(rect, offset));
+    this.panToBoxes(desktopBoxesOf(boxes, { layout: this.layout(), view: this.viewOnScreen() }), request);
+  }
+
+  private panToBoxes(boxes: readonly CanvasRect[], { onlyIfHidden = false }: RevealRequest) {
     const shift = revealShiftOf({
-      viewport: element.getBoundingClientRect(),
+      viewport: this.viewport().nativeElement.getBoundingClientRect(),
       boxes,
       padding: FIT_PADDING,
       onlyIfHidden,

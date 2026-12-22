@@ -43,6 +43,7 @@ import {
   selectionHeldBy,
   shownRoundsOf,
 } from './canvas-layout';
+import { RevealRequest } from './canvas-reveal';
 import {
   answeredTargetOf,
   changePartRepliesOf,
@@ -804,7 +805,13 @@ export class StudioShellComponent {
       ? this.shownPageName()
       : (GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? ''),
   );
-  protected reveal = signal<{ section: string; count: number; onlyIfHidden?: boolean } | null>(null);
+  private pendingReveal = signal<(RevealRequest & { key: string; pageId: string }) | null>(null);
+  protected reveal = computed(() => {
+    const request = this.pendingReveal();
+    const chat = this.chat();
+
+    return request && chat?.key === request.key && (chat.pageId ?? START_PAGE_ID) === request.pageId ? request : null;
+  });
   private adoptReveal: {
     key: string;
     kind: 'section' | 'part';
@@ -1300,13 +1307,7 @@ export class StudioShellComponent {
       if (open) return;
 
       this.adoptReveal = null;
-      untracked(() =>
-        this.reveal.update((current) => ({
-          section: pending.section,
-          count: (current?.count ?? 0) + 1,
-          onlyIfHidden: true,
-        })),
-      );
+      untracked(() => this.requestReveal({ section: pending.section, onlyIfHidden: true }));
     });
 
     effect(() => {
@@ -1416,6 +1417,7 @@ export class StudioShellComponent {
     this.board.set(null);
     this.selected.set(this.bridge.startProduct(base));
     this.selection.set(null);
+    this.pendingReveal.set(null);
   }
 
   protected select(key: unknown) {
@@ -1427,6 +1429,7 @@ export class StudioShellComponent {
     if (product) this.bridge.openProduct(product);
     this.selected.set(key);
     this.selection.set(null);
+    this.pendingReveal.set(null);
     const chat = this.bridge.chats()[key];
     const current = chat?.step;
     const remembered = rememberedStepOf(this.bridge.remembered()?.steps, chat ?? { key, productId: null });
@@ -1449,10 +1452,11 @@ export class StudioShellComponent {
     if (!section || !sectionPickableOf({ page, id: section })) return;
 
     this.pickNode(value, { alone: false });
-    this.reveal.update((current) => ({ section, count: (current?.count ?? 0) + 1 }));
+    this.requestReveal({ section }, target.pageId);
   }
 
   protected pickNode(value: unknown, { alone = true }: { alone?: boolean } = {}) {
+    this.pendingReveal.set(null);
     const board = typeof value === 'string' ? boardTargetOf(value) : null;
     if (board) {
       this.board.set(board);
@@ -1625,6 +1629,7 @@ export class StudioShellComponent {
   }
 
   protected choose(selection: CanvasSelection | null) {
+    this.pendingReveal.set(null);
     this.selection.set(selection && { ...selection, step: this.step() });
     if (!selection && this.changeMode()) this.sectionPick.set(null);
   }
@@ -1736,6 +1741,7 @@ export class StudioShellComponent {
       if (this.canvas()?.endOperate()) return;
 
       this.selection.set(null);
+      this.pendingReveal.set(null);
       this.replacing.set(null);
       if (this.changeMode()) this.sectionPick.set(null);
     } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
@@ -1813,5 +1819,12 @@ export class StudioShellComponent {
     if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
 
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
+  }
+
+  private requestReveal(request: RevealRequest, pageId?: string | null) {
+    const chat = this.chat();
+    if (!chat) return;
+
+    this.pendingReveal.set({ ...request, key: chat.key, pageId: pageId ?? chat.pageId ?? START_PAGE_ID });
   }
 }
