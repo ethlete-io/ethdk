@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, input, output, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import {
   ACCORDION_IMPORTS,
   BUTTON_IMPORTS,
@@ -7,6 +7,7 @@ import {
   FORM_FIELD_IMPORTS,
   RADIO_GROUP_IMPORTS,
   TEXTAREA_IMPORTS,
+  TextareaDirective,
 } from '@ethlete/components';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
@@ -263,6 +264,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
         <et-form-field class="min-w-0 flex-1" size="sm">
           <et-label [class.sr-only]="!activeNote()">{{ activeNote()?.label ?? 'Nachricht an den Agent' }}</et-label>
           <et-textarea
+            #draftField
             [(value)]="draft"
             [rows]="1"
             [maxRows]="8"
@@ -301,6 +303,8 @@ export class ChatPanelComponent {
   public noteSend = output<{ chip: NoteChip; note: string }>();
   public undo = output<string>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
+
+  private field = viewChild('draftField', { read: TextareaDirective });
 
   protected draft = signal('');
   private picks = signal<Record<string, Answers>>({});
@@ -429,14 +433,14 @@ export class ChatPanelComponent {
     const note = this.activeNote();
     if (note) {
       this.noteSend.emit({ chip: note, note: this.draft().trim() });
-      this.draft.set('');
+      this.clearDraft();
       this.openedNote.set(null);
       this.dismissReplies();
 
       return;
     }
     this.send.emit(this.draft().trim());
-    this.draft.set('');
+    this.clearDraft();
     this.dismissReplies();
   }
 
@@ -448,6 +452,12 @@ export class ChatPanelComponent {
     this.dismissReplies();
 
     return true;
+  }
+
+  // A text typed and sent before the next render never reached the binding, so an empty `draft` alone would not clear the field.
+  private clearDraft() {
+    this.draft.set('');
+    this.field()?.value.set('');
   }
 
   private dismissReplies() {

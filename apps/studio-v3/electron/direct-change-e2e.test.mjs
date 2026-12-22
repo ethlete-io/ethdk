@@ -79,18 +79,47 @@ for (const { name, files, id, label, gone, to } of PRODUCTS) {
         { when: 'Mach es kaputt', files: drawn(1, '<p>{{ fehlt }}</p>'), say: 'Fertig.' },
       ]);
       const app = await openProduct(t, files);
-      const { page, product, pick, shot, framesOf } = app;
+      const { page, product, canvas, pick, shot, framesOf } = app;
       const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
       const read = async () => (await pageFilesIn(product))[`elements/${id}/${id}.html`];
       const send = async (text) => {
-        await page.getByLabel('Nachricht an den Agent').fill(text);
-        await page.keyboard.press('Enter');
+        const input = page.getByLabel('Nachricht an den Agent');
+        // Text and Enter in one task: a pasted text can be sent before the next render.
+        await input.evaluate((field, value) => {
+          field.focus();
+          field.value = value;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        }, text);
+        await page.getByText(text, { exact: true }).first().waitFor();
+        assert.equal(await input.inputValue(), '', 'the sent text leaves the input');
+      };
+      const isStillSelected = async () => {
+        assert.equal(await page.getByText(`Im Kontext: Startseite › ${label}`, { exact: true }).count(), 1);
       };
       const pageText = async () => (await framesOf()).find((frame) => frame.id === 'page:desktop')?.text ?? '';
       const goneText = textOf(gone);
       await pick(label);
       await waitFor(async () => (await framesOf()).some((frame) => frame.ready), 'the page paints');
       const before = await pageFilesIn(product);
+      const seenAt = (frame, wanted) =>
+        frame.evaluate(
+          ({ line, gone }) =>
+            new Promise((resolve) => {
+              const look = () => {
+                const box = document.querySelector('[data-frame-box="page:desktop"]');
+                const isThere = line ? document.body.innerText.includes(line) : box && !box.innerText.includes(gone);
+                if (isThere) resolve(Date.now());
+                else requestAnimationFrame(look);
+              };
+              look();
+            }),
+          wanted,
+        );
+      const shown = Promise.all([
+        seenAt(page.mainFrame(), { line: `${label}: Text gekürzt.` }),
+        seenAt(canvas(), { gone: goneText }),
+      ]);
       await shot(`direct-${name}-1-before`);
 
       await send('Kürze den Text');
@@ -103,11 +132,10 @@ for (const { name, files, id, label, gone, to } of PRODUCTS) {
       assert.equal(await page.getByText(`${label}: Text gekürzt.`).count(), 1);
       assert.equal(textOf(await read()), textOf(html.replace(gone, to)));
       assert.equal(await page.locator(`[data-chip^="section:${id}:r"]`).count(), 0, 'no alternatives');
-      await pick('Startseite');
-      await waitFor(
-        async () => (await pageText()) && !(await pageText()).includes(goneText),
-        'the page shows the change',
-      );
+      const [lineAt, pageAt] = await shown;
+      t.diagnostic(`${name}: the page changed ${pageAt - lineAt} ms after the line`);
+      assert.ok(pageAt - lineAt <= 300, `the line stood ${pageAt - lineAt} ms before the page changed`);
+      await isStillSelected();
       await shot(`direct-${name}-2-after`);
 
       await undo.click();
