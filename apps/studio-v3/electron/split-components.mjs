@@ -163,7 +163,7 @@ const treeOf = (html) => {
         classes: classesOf(node.attributes.find(({ name }) => name === 'class')?.value),
         isHost: isSdkHost(node),
         isSection: node.attributes.some(({ name }) => name === 'data-section'),
-        isVoid: !node.endSourceSpan || node.endSourceSpan.start.offset === node.startSourceSpan.start.offset,
+        isVoid: !node.endSourceSpan,
         at: node.startSourceSpan.start.offset + 1 + node.name.replace(/^:\w+:/u, '').length,
       };
       element.children = childrenOf(node.children, element, repeated || node.name === 'studio-repeat');

@@ -85,3 +85,12 @@ test('rows of two kinds are never merged into one', () => {
   assert.match(own.html, /<a studio-component-link/u);
   assert.match(own.html, /<button class="go">/u);
 });
+
+test('a self-closing tag inside a component is closed again', () => {
+  const icon = '<svg viewBox="0 0 4 4"><circle r="2" /><path d="M0 0" /></svg>';
+  const split = splitComponentsOf({ html: pageOf(`${cell('One', icon)}${cell('Two', icon)}`), css: '' });
+  assert.match(
+    split.components[0].html,
+    /<svg viewBox="0 0 4 4"><circle r="2"><\/circle><path d="M0 0"><\/path><\/svg>$/u,
+  );
+});
