@@ -227,6 +227,9 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   in Teile (`swapImage`, B1801). Q1 ok: asked once right before the start page, on a further page only when it needs new
   pictures; the person may drop files or a folder into the chat at any time. Q2 ok: "Ohne Bilder weiter" starts at
   once with neutral labelled placeholders in the right aspect, never coloured gradients.
+  Found 22.12. (B2022s3b4): on a split page a missing picture is a coloured gradient without its drawn label
+  (`pictureOf` in studio-media-markup.mjs emits a plain `<img>`); B2023b fixes both, with placeholder-label.test.mjs
+  moved to a split page.
 - General, not Tomflix (Tom 22.12., "roter Alarm", "das ist illegal"): Tomflix is only one test product. No wording, field, picture
   kind, question, example or assignment rule in a prompt, format or code of Studio may come from it. Which pictures matter, what they
   are called and what they belong to, the agent derives from this product's brief (a shop, a craftsman, a club and
