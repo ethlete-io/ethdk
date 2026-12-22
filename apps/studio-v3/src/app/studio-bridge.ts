@@ -184,9 +184,7 @@ export type PageSection = FreeSectionBody & {
 export type StartPage = {
   name?: string;
   sections: PageSection[];
-  layoutCss?: string;
-  replies: string[];
-  /** Set on a free page: its html and css as written; its `sections` then hold only `id`, `name` and `only`. */
+  /** The html and css of the page as written; its `sections` then hold only `id`, `name` and `only`. */
   free?: FreePageFiles;
   /** Set on a page drawn as an Angular component: its `page.component.ts` path and the custom elements its template uses that no SDK part matches; `error` when its template does not parse. */
   /** `pageId` names the page whose links are marked when the file lies in the folder of another page. */

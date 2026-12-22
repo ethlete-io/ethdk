@@ -186,7 +186,7 @@ const canvasOf = (
 
       return {
         rounds:
-          section && (!page.free || page.split)
+          section && page.split
             ? [
                 ...sectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
                   ...round,
@@ -209,17 +209,13 @@ const canvasOf = (
                     drawing: alternative.drawing,
                     ...site,
                     logo: chat.logoSvgs['adopted'] ?? null,
-                    page: page.split
-                      ? { ...page, component: alternative.component, crop: shown.id }
-                      : { sections: [shown], replies: [] },
+                    page: { ...page, component: alternative.component, crop: shown.id },
                   })),
                 }))
-            : page.free
-              ? layoutCanvasOf(
-                  { ...chat, layoutRounds: shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) },
-                  adopted,
-                ).rounds
-              : [],
+            : layoutCanvasOf(
+                { ...chat, layoutRounds: shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) },
+                adopted,
+              ).rounds,
         current: startPage,
         adoptedRound: null,
       };
@@ -1149,13 +1145,12 @@ export class StudioShellComponent {
       const heights = this.heights();
 
       const marked = this.markedSection();
-      const rounds = this.markedPart() || marked || page.free ? this.canvasState().rounds : [];
       const options = {
         option: { ...current, page },
         heights,
         label: 'Aktuell',
         marked,
-        rounds,
+        rounds: this.canvasState().rounds,
         expanded: this.expanded(),
       };
 
@@ -1250,10 +1245,7 @@ export class StudioShellComponent {
     if (key && page && this.changeMode())
       return withPageChipsOf(pageRepliesOf({ key, page }), { missingPages: missing, turn });
     if (key && page)
-      return withPageChipsOf(
-        { key: `${key}:${this.step()}:page`, texts: page.replies },
-        { missingPages: missing, turn },
-      );
+      return withPageChipsOf({ key: `${key}:${this.step()}:page`, texts: [] }, { missingPages: missing, turn });
     const newest = this.shownRounds().at(-1);
     if (!key || !newest) return null;
 

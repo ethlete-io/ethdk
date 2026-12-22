@@ -334,10 +334,10 @@ export const selectedNodeOf = (groups: ExplorerGroup[], requested: GuideStep | n
   );
 };
 
-/** The chips of a page without a marked section: its own replies, keyed per page. */
+/** The chips of a page without a marked section: none of its own, keyed per page. */
 export const pageRepliesOf = ({ key, page }: { key: string; page: StartPage }): ChangeReplies => ({
   key: `${key}:${replyScopeOf(page)}:done`,
-  texts: page.replies,
+  texts: [],
   notes: [],
 });
 
@@ -582,7 +582,6 @@ type ChangeTarget = {
   name: string;
   context: string;
   contextSection: string | null;
-  texts: string[];
   rounds: readonly {
     number: number;
     replace: boolean;
@@ -592,11 +591,11 @@ type ChangeTarget = {
 };
 
 const repliesOfTarget = (
-  { replyKey, name, context, contextSection, texts, rounds }: ChangeTarget,
+  { replyKey, name, context, contextSection, rounds }: ChangeTarget,
   selected: PickedVariant | null,
 ) => {
   const newest = rounds.at(-1);
-  if (!newest) return { key: replyKey, texts, notes: [] } satisfies ChangeReplies;
+  if (!newest) return { key: replyKey, texts: [], notes: [] } satisfies ChangeReplies;
 
   const none: NoteChip = {
     id: 'none',
@@ -655,7 +654,6 @@ export const changeRepliesOf = ({
       name: sectionLabelOf(page, section),
       context: sectionContextOf(page, section),
       contextSection: section.id,
-      texts: page.replies,
       rounds: rounds.filter((round) => round.section === section.id && !round.after),
     },
     selected,
@@ -683,7 +681,6 @@ export const changePartRepliesOf = ({
       name: partNameOf(parts.find((part) => part.id === partId)),
       context: `${pageNameOf(page)} › ${partNameOf(parts.find((part) => part.id === partId))}`,
       contextSection: null,
-      texts: page.replies,
       rounds: rounds.filter((round) => round.partId === partId).map((round) => ({ ...round, replace: false })),
     },
     selected,

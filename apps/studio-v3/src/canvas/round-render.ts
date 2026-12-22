@@ -11,7 +11,6 @@ import { FREE_PAGE_VIEWPORT_H } from './free-page-site.component';
 export type RenderedFindingKind =
   | 'overflow'
   | 'cut'
-  | 'squeezed'
   | 'covered'
   | 'end-covered'
   | 'broken-image'
@@ -82,10 +81,8 @@ const elementNameOf = (element: Element) => {
 const selectorOf = (element: Element, site: Element) => {
   const steps: string[] = [];
   for (let at: Element | null = element; at && at !== site; at = at.parentElement) {
-    const section = at.getAttribute('data-section-id');
-    if (section) return [`[data-section-id="${section}"]`, ...steps].join(' > ');
-    const free = at.getAttribute('data-section');
-    if (free) return [`[data-section="${free}"]`, ...steps].join(' > ');
+    const section = at.getAttribute('data-section');
+    if (section) return [`[data-section="${section}"]`, ...steps].join(' > ');
     steps.unshift(`${at.tagName.toLowerCase()}:nth-child(${[...(at.parentElement?.children ?? [])].indexOf(at) + 1})`);
   }
 
@@ -93,8 +90,6 @@ const selectorOf = (element: Element, site: Element) => {
 };
 
 const sectionOf = (element: Element) => {
-  const legacy = element.closest<HTMLElement>('[data-section-id]')?.dataset['sectionId'];
-  if (legacy) return legacy;
   let outermost: string | null = null;
   for (let at: Element | null = element; at; at = at.parentElement) outermost = freeSectionIdOf(at) ?? outermost;
 
@@ -112,14 +107,6 @@ const isShown = (element: Element, site: Element) => {
 
 const clips = (value: string) => value === 'hidden' || value === 'clip';
 const scrolls = (value: string) => value === 'auto' || value === 'scroll';
-
-const insideScroller = (node: Text, root: Element) => {
-  for (let at = node.parentElement; at && at !== root; at = at.parentElement) {
-    if (scrolls(getComputedStyle(at).overflowX)) return true;
-  }
-
-  return false;
-};
 
 const textRectsOf = (node: Text) => {
   const range = node.ownerDocument.createRange();
@@ -152,10 +139,8 @@ const siteOf = (box: HTMLElement) => {
   const body = box.querySelector(
     '[data-free-page] [data-free-body], [data-design-host][data-free-root] > [data-free-body]',
   );
-  if (body) return { site: body, free: true, frame: box.getBoundingClientRect() };
-  const site = box.querySelector('et-page-site');
 
-  return site ? { site, free: false, frame: box.getBoundingClientRect() } : null;
+  return body ? { site: body, frame: box.getBoundingClientRect() } : null;
 };
 
 const CSS_URL = /url\(\s*["']?(.*?)["']?\s*\)/gu;
@@ -186,7 +171,7 @@ const brokenBackgroundsOf = (win: Window, boxes: HTMLElement[]) => {
     boxes.flatMap((box) => {
       const placed = siteOf(box);
 
-      return placed?.free ? [...placed.site.querySelectorAll('*')].flatMap(backgroundUrlsOf) : [];
+      return placed ? [...placed.site.querySelectorAll('*')].flatMap(backgroundUrlsOf) : [];
     }),
   );
 
@@ -257,14 +242,14 @@ const hiddenTextsOf = (doc: Document, { fixedAreas, texts }: { fixedAreas: Eleme
   return hidden;
 };
 
-/** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content; on a free page also broken pictures (a CSS background when it is in `brokenBackgrounds`), a section error and no "squeezed". */
+/** Measures one rendered frame: page overflow, cut text, fixed areas over content, broken pictures (a CSS background when it is in `brokenBackgrounds`) and a section error. */
 export const findingsOfFrame = (
   box: HTMLElement,
   { device, brokenBackgrounds }: { device: FrameDevice; brokenBackgrounds: ReadonlySet<string> },
 ): RenderedFinding[] => {
   const placed = siteOf(box);
   if (!placed) return [];
-  const { site, frame, free } = placed;
+  const { site, frame } = placed;
   const findings = new Map<string, RenderedFinding>();
   const add = (finding: Omit<RenderedFinding, 'device'>, element: Element) => {
     const key = `${finding.kind}:${finding.sectionId}:${finding.element}`;
@@ -340,62 +325,31 @@ export const findingsOfFrame = (
     }
   }
 
-  if (free) {
-    const sectionError = freeSectionsOf(site).error;
-    if (sectionError) {
-      add(
-        {
-          kind: 'section-error',
-          sectionId: null,
-          element: 'Seite',
-          selector: '',
-          text: sectionError,
-          numbers: {},
-        },
-        site,
-      );
-    }
-    for (const element of elements) {
-      const ref = brokenImageRefOf(element, brokenBackgrounds);
-      if (!ref) continue;
-      add(
-        {
-          kind: 'broken-image',
-          sectionId: sectionOf(element),
-          element: elementNameOf(element),
-          selector: '',
-          text: snippetOf(designRefOf(ref)),
-          numbers: {},
-        },
-        element,
-      );
-    }
-  }
-
-  const spilling = elements.filter((element) => {
-    if (free) return false;
-    if (!(element instanceof HTMLElement) || getComputedStyle(element).overflowX !== 'visible') return false;
-    if (!element.clientWidth || element.scrollWidth <= element.clientWidth + SLACK) return false;
-    const box = element.getBoundingClientRect();
-
-    return texts.some(
-      (node) =>
-        element.contains(node) &&
-        !insideScroller(node, element) &&
-        textRectsOf(node).some((rect) => rect.right > box.right + SLACK),
-    );
-  });
-  for (const element of spilling) {
-    if (spilling.some((inner) => inner !== element && element.contains(inner))) continue;
-    if (findings.has(`cut:${sectionOf(element)}:${elementNameOf(element)}`)) continue;
+  const sectionError = freeSectionsOf(site).error;
+  if (sectionError) {
     add(
       {
-        kind: 'squeezed',
+        kind: 'section-error',
+        sectionId: null,
+        element: 'Seite',
+        selector: '',
+        text: sectionError,
+        numbers: {},
+      },
+      site,
+    );
+  }
+  for (const element of elements) {
+    const ref = brokenImageRefOf(element, brokenBackgrounds);
+    if (!ref) continue;
+    add(
+      {
+        kind: 'broken-image',
         sectionId: sectionOf(element),
         element: elementNameOf(element),
         selector: '',
-        text: snippetOf(element.textContent),
-        numbers: { width: element.clientWidth, contentWidth: element.scrollWidth },
+        text: snippetOf(designRefOf(ref)),
+        numbers: {},
       },
       element,
     );
@@ -441,7 +395,7 @@ const onlyNameOf = (element: Element) =>
 /** Which elements of a free page frame are shown: a `data-only` element that disagrees with the frame's device, the outermost hidden elements no `data-only` covers that are big enough for a Baustein, and the selectors of every shown element. */
 const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null => {
   const placed = siteOf(box);
-  if (!placed?.free) return null;
+  if (!placed) return null;
   const { site } = placed;
   const presence: Presence = { device, declared: [], hidden: [], shown: new Set(), only: { phone: [], desktop: [] } };
   for (const element of site.querySelectorAll('*')) {

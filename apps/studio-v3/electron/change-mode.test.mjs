@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +16,6 @@ import {
   sectionToolsOf,
 } from '../src/app/explorer-tree.ts';
 import { rectHolds, roundHeadingOf } from '../src/app/canvas-layout.ts';
-import { pageOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { layoutRoundFixtureData } from './fixtures/layout-round.mjs';
@@ -66,7 +64,6 @@ const splitFixture = async (sections = SECTIONS) => {
 
 const { page, headerRound } = await splitFixture();
 const { page: headerOnlyPage } = await splitFixture(SECTIONS.slice(0, 1));
-const oldPage = pageOf(readFileSync(new URL('./fixtures/page.json', import.meta.url), 'utf8'));
 const header = page.sections[0];
 const hero = page.sections[1];
 const footer = page.sections.at(-1);
@@ -187,19 +184,6 @@ test('chips of a replace round: Eigene Antwort instead of Weiter an', () => {
     ['Eigene Antwort', 'Nichts davon', 'Ruhiger'],
   );
   assert.equal(replies.notes[0].label, 'Was soll stattdessen hin?');
-});
-
-test('without a round of the section the chips are the page replies', () => {
-  const replies = changeRepliesOf({
-    key: 'k',
-    page: oldPage,
-    section: oldPage.sections[1],
-    rounds: [headerRound],
-    selected: null,
-  });
-
-  assert.deepEqual(replies.notes, []);
-  assert.deepEqual(replies.texts, ['Kürzer', 'Ruhiger', 'Mehr Produkte']);
 });
 
 test('note fields send the texts of the spec', () => {
