@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
@@ -13,107 +13,211 @@ const furtherPage = (name, section, set) => ({
 <section class="ende" data-section="ende" data-name="Ende"><h2>Bis bald</h2></section>`,
   'pages/team/content.css':
     '.leute, .mitte, .ziel, .ende { box-sizing: border-box; padding: 32px; } .leute, .mitte { height: 900px; } .ziel { min-height: 400px; background: rgb(214, 236, 255); } .ende { height: 900px; }',
+  'pages/team/changes.json': JSON.stringify({ asked: ['ziel'] }),
   [`data/${set}.json`]: JSON.stringify({ name: set, fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }] }),
 });
 
 const CASES = [
-  { name: 'shop', files: { ...SHOP, ...furtherPage('Kurse', 'Termine', 'kurse') }, round: 'regal' },
+  { name: 'shop', files: { ...SHOP, ...furtherPage('Kurse', 'Termine', 'kurse') }, round: 'regal', plain: 'fuss' },
   {
     name: 'club',
     files: { ...CLUB, ...furtherPage('Werkschau', 'Arbeiten', 'stuecke') },
     round: 'verein',
+    plain: 'spieltag',
   },
 ];
 const rowOf = (id) => id[0].toUpperCase() + id.slice(1);
 
-for (const { name, files, round } of CASES) {
+for (const { name, files, round, plain } of CASES) {
   const pageName = JSON.parse(files['pages/team/page.json']).name;
   const section = files['pages/team/content.html'].match(/data-section="ziel" data-name="([^"]+)"/u)[1];
 
-  test(`a chosen section comes into view: jump from the data board (${name})`, { timeout: 420_000 }, async (t) => {
-    const app = await openProduct(t, files);
-    const { page } = app;
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await writeRound(app.product, `${round}-round-1`, {
-      a: { ...copyOf(files, round), recommended: true },
-      b: copyOf(files, round),
-    });
-    await app.pick(rowOf(round));
-    await roundShown(app, { id: round, alternatives: ['a', 'b'], devices: BOTH });
-
-    const viewOf = () =>
-      page.evaluate(() => {
-        const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
-        const { top, bottom, left, right } = canvas.viewport().nativeElement.getBoundingClientRect();
-        const frame = document.querySelector('et-canvas iframe').getBoundingClientRect();
-
-        return {
-          top,
-          bottom,
-          left,
-          right,
-          frameTop: frame.top,
-          frameLeft: frame.left,
-          tx: canvas.tx(),
-          ty: canvas.ty(),
-        };
+  test(
+    `a chosen section comes into view: data board, explorer and canvas (${name})`,
+    { timeout: 420_000 },
+    async (t) => {
+      const app = await openProduct(t, files);
+      const { page } = app;
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await writeRound(app.product, `${round}-round-1`, {
+        a: { ...copyOf(files, round), recommended: true },
+        b: copyOf(files, round),
       });
-    const boxOf = async (selector) => {
-      const { frameTop, frameLeft } = await viewOf();
-      const box = await app
-        .canvas()
-        .locator(selector)
-        .evaluate((element) => element.getBoundingClientRect().toJSON());
+      await app.pick(rowOf(round));
+      await roundShown(app, { id: round, alternatives: ['a', 'b'], devices: BOTH });
 
-      return { left: box.left + frameLeft, right: box.right + frameLeft, top: box.top + frameTop };
-    };
-    const isAtTop = async (selector) => {
-      const view = await viewOf();
-      const box = await boxOf(selector);
+      const viewOf = () =>
+        page.evaluate(() => {
+          const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+          const { top, bottom, left, right } = canvas.viewport().nativeElement.getBoundingClientRect();
+          const frame = document.querySelector('et-canvas iframe').getBoundingClientRect();
 
-      return box.top >= view.top && box.top < view.top + 160 && box.left >= view.left && box.left < view.right;
-    };
-    const atTop = async (selector, what) => {
-      await waitFor(() => isAtTop(selector), what, 20_000).catch(async (error) => {
-        await app.shot(`reveal-${name}-failed`);
-        throw new Error(`${error.message}: ${JSON.stringify([await viewOf(), await boxOf(selector)])}`);
-      });
-      await page.waitForTimeout(1500);
-      assert.ok(await isAtTop(selector), `${what} and stays there`);
-    };
-    const desktopSection = '[data-frame-box="page:desktop"] [data-section="ziel"]';
-    const jump = async () => {
-      await page.getByRole('button', { name: 'Daten' }).first().click();
-      await page
-        .getByRole('button', { name: `${pageName} · ${section}` })
-        .first()
-        .click();
-    };
-    const phoneTop = () =>
-      app
-        .canvas()
-        .locator('[data-frame-box="page:phone"]')
-        .evaluate((box) => {
-          const screen = box.querySelector('[data-frame-scroll]').getBoundingClientRect();
-
-          return box.querySelector('[data-section="ziel"]').getBoundingClientRect().top - screen.top;
+          return {
+            top,
+            bottom,
+            left,
+            right,
+            frameTop: frame.top,
+            frameLeft: frame.left,
+            tx: canvas.tx(),
+            ty: canvas.ty(),
+          };
         });
+      const boxOf = async (selector) => {
+        const { frameTop, frameLeft } = await viewOf();
+        const box = await app
+          .canvas()
+          .locator(selector)
+          .evaluate((element) => element.getBoundingClientRect().toJSON());
 
-    await jump();
-    await atTop(desktopSection, 'a: the section of the other page is at the top');
-    const phone = await phoneTop();
-    assert.ok(phone > -2 && phone < 40, `a: the phone is scrolled to the section (${phone})`);
-    await app.shot(`reveal-${name}-a`);
+        return { left: box.left + frameLeft, right: box.right + frameLeft, top: box.top + frameTop };
+      };
+      const isAtTop = async (selector) => {
+        const view = await viewOf();
+        const box = await boxOf(selector);
 
-    await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).ty.set(0));
-    await page.waitForTimeout(300);
-    assert.ok(!(await isAtTop(desktopSection)), 'b: the section is away before the second jump');
-    await jump();
-    await atTop(desktopSection, 'b: the section of the shown page is at the top');
-    await app.shot(`reveal-${name}-b`);
+        return box.top >= view.top && box.top < view.top + 160 && box.left >= view.left && box.left < view.right;
+      };
+      const atTop = async (selector, what) => {
+        await waitFor(() => isAtTop(selector), what, 20_000).catch(async (error) => {
+          await app.shot(`reveal-${name}-failed`);
+          throw new Error(`${error.message}: ${JSON.stringify([await viewOf(), await boxOf(selector)])}`);
+        });
+        await page.waitForTimeout(1500);
+        assert.ok(await isAtTop(selector), `${what} and stays there`);
+      };
+      const desktopSection = '[data-frame-box="page:desktop"] [data-section="ziel"]';
+      const jump = async () => {
+        await page.getByRole('button', { name: 'Daten' }).first().click();
+        await page
+          .getByRole('button', { name: `${pageName} · ${section}` })
+          .first()
+          .click();
+      };
+      const phoneTop = () =>
+        app
+          .canvas()
+          .locator('[data-frame-box="page:phone"]')
+          .evaluate((box) => {
+            const screen = box.querySelector('[data-frame-scroll]').getBoundingClientRect();
 
-    assert.deepEqual(app.errors, []);
-  });
+            return box.querySelector('[data-section="ziel"]').getBoundingClientRect().top - screen.top;
+          });
+
+      await jump();
+      await atTop(desktopSection, 'a: the section of the other page is at the top');
+      const phone = await phoneTop();
+      assert.ok(phone > -2 && phone < 40, `a: the phone is scrolled to the section (${phone})`);
+      await app.shot(`reveal-${name}-a`);
+
+      await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).ty.set(0));
+      await page.waitForTimeout(300);
+      assert.ok(!(await isAtTop(desktopSection)), 'b: the section is away before the second jump');
+      await jump();
+      await atTop(desktopSection, 'b: the section of the shown page is at the top');
+      await app.shot(`reveal-${name}-b`);
+
+      const roundFrame = `[data-frame-box="section:${round}:r1:a:desktop"]`;
+      const putAway = async () => {
+        await page.keyboard.press('Escape');
+        await waitFor(async () => (await app.canvas().locator(roundFrame).count()) === 0, 'the round is put away');
+        await page.getByRole('button', { name: 'Einpassen' }).click();
+        await page.waitForTimeout(500);
+      };
+      const clickOnCanvas = async (id) => {
+        const spot = await app.canvas().locator(`[data-frame-box="page:desktop"] [data-section="${id}"]`).boundingBox();
+        await page.mouse.click(spot.x + spot.width / 2, spot.y + Math.min(60, spot.height / 2));
+        await page.waitForTimeout(1500);
+      };
+      const placeClose = async (id) => {
+        await page.evaluate(() => {
+          const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+          canvas.scale.set(0.5);
+          canvas.tx.set(0);
+          canvas.ty.set(0);
+        });
+        await page.waitForTimeout(300);
+        const view = await viewOf();
+        const box = await boxOf(`[data-frame-box="page:desktop"] [data-section="${id}"]`);
+        await page.evaluate(
+          ({ x, y }) => {
+            const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+            canvas.tx.set(x);
+            canvas.ty.set(y);
+          },
+          { x: view.left + 24 - box.left, y: view.bottom - 220 - box.top },
+        );
+        await page.waitForTimeout(300);
+      };
+      const unmoved = async (act, what) => {
+        const before = await viewOf();
+        await act();
+        const after = await viewOf();
+        assert.deepEqual([after.tx, after.ty], [before.tx, before.ty], what);
+      };
+
+      await app.pick(rowOf(round));
+      await atTop(roundFrame, 'c: the explorer click shows the round');
+      await putAway();
+      await app.pick(rowOf(round));
+      await atTop(roundFrame, 'c: the explorer click brings the round back into view');
+      await app.shot(`reveal-${name}-c`);
+
+      await putAway();
+      await unmoved(() => clickOnCanvas(plain), 'a canvas click without a round keeps the view');
+      await placeClose(plain);
+      await unmoved(() => clickOnCanvas(plain), 'a canvas click without a round keeps a close view');
+
+      await putAway();
+      await placeClose(round);
+      const close = await viewOf();
+      await clickOnCanvas(round);
+      const moved = await viewOf();
+      assert.notDeepEqual([moved.tx, moved.ty], [close.tx, close.ty], 'c: the round was off screen');
+      await atTop(roundFrame, 'c: a canvas click brings a round that is off screen into view');
+
+      await putAway();
+      const row = await page
+        .locator('et-tree')
+        .filter({ hasText: 'Startseite' })
+        .locator('.et-tree-node-label')
+        .filter({ has: page.locator(`[title="${rowOf(round)}"]`) })
+        .first()
+        .elementHandle();
+      const panned = await row.evaluate(async (label) => {
+        const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+        label.click();
+        for (let tries = 0; tries < 200 && !canvas.reveal(); tries++) await new Promise((done) => setTimeout(done));
+        const waiting = !!canvas.reveal() && canvas.reveal() !== canvas.settledReveal;
+        canvas
+          .viewport()
+          .nativeElement.dispatchEvent(new WheelEvent('wheel', { deltaX: 160, bubbles: true, cancelable: true }));
+
+        return { waiting, tx: canvas.tx(), ty: canvas.ty() };
+      });
+      assert.ok(panned.waiting, 'the pan comes while the reveal waits');
+      await waitFor(async () => (await app.canvas().locator(roundFrame).count()) === 1, 'the round is back');
+      await page.waitForTimeout(1500);
+      const kept = await viewOf();
+      assert.deepEqual([kept.tx, kept.ty], [panned.tx, panned.ty], 'the pan after the click is not undone');
+
+      const further = join(app.product, 'pages', 'team', 'ziel-round-1');
+      await mkdir(further, { recursive: true });
+      const [alternative] = files['pages/team/content.html'].match(/<section class="ziel".*<\/section>/u);
+      for (const id of ['a', 'b']) {
+        await writeFile(join(further, `${id}.html`), alternative);
+        await writeFile(join(further, `${id}.css`), '.ziel { min-height: 500px; background: rgb(214, 236, 255); }');
+        await writeFile(join(further, `${id}.json`), JSON.stringify({ name: id.toUpperCase(), why: 'Weil.' }));
+      }
+      await page.waitForTimeout(1500);
+      await jump();
+      const furtherRound = '[data-frame-box="section:ziel:r1:a:desktop"]';
+      await atTop(furtherRound, 'd: the jump from the data board shows the round');
+      await app.shot(`reveal-${name}-d`);
+
+      assert.deepEqual(app.errors, []);
+    },
+  );
 }
 
 for (const { name, files, round } of CASES) {
