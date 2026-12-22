@@ -95,6 +95,25 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   min-height: 0 !important;
 }
 
+/* The page's height, and the grid rows and gaps of the hidden siblings, would leave empty room around the component. */
+[data-studio-alone-fitted] {
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  grid-template-rows: none !important;
+  grid-auto-rows: auto !important;
+  row-gap: 0 !important;
+}
+
+[data-studio-page-height] {
+  height: var(--studio-page-height) !important;
+}
+
+/* Content that grows later must not run out of the component. */
+[data-studio-page-height='stretched'] {
+  min-height: min-content !important;
+}
+
 [data-studio-crop-hidden],
 [data-studio-crop-hidden] * {
   visibility: hidden !important;

@@ -5,6 +5,7 @@ import {
   ComponentRef,
   createComponent,
   DestroyRef,
+  DOCUMENT,
   effect,
   ElementRef,
   EnvironmentInjector,
@@ -23,7 +24,9 @@ import {
   animationFrames,
   catchError,
   filter,
+  fromEvent,
   map,
+  merge,
   of,
   race,
   skip,
@@ -297,6 +300,13 @@ export class DesignComponentSiteComponent {
         this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal: this.templateError() });
       },
     });
+    const document = inject(DOCUMENT);
+    merge(fromEvent(document.fonts, 'loadingdone'), fromEvent(this.elementRef.nativeElement, 'load', { capture: true }))
+      .pipe(
+        tap(() => this.showAlone()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
       this.layoutCount.update((count) => count + 1),
     );
