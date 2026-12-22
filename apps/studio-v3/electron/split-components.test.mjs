@@ -424,3 +424,171 @@ test('a rule that asks for a class the place has not is no other look, nor is on
     [],
   );
 });
+
+const widenedOf = (first, body, css = '') =>
+  splitComponentsOf(
+    { html: `<section data-section="more">${body}</section>`, css },
+    {
+      known: first.components.map(({ id, key, tag, html, css: own, slots, classes }) => ({
+        id,
+        key,
+        tag,
+        html,
+        css: own,
+        slots,
+        classes,
+      })),
+    },
+  );
+const shownOf = ({ components, widened, elements }) => [
+  components.map(({ id }) => id),
+  widened.map(({ id, uses, slots }) => [id, uses, slots.map((slot) => [slot.name, slot.type, slot.default])]),
+  [...elements[0].html.matchAll(/ studio-component-([^>]*?) class=/gu)].map(([, given]) => given),
+];
+
+test('a piece a known component has not makes it wider, its old inputs stay and the new one is off by itself', () => {
+  const css = '.cell { color: red; } .cell h3 { margin: 0; }';
+  const first = splitComponentsOf({ html: pageOf(cell('One') + cell('Two')), css });
+  const split = widenedOf(first, cell('Six', '<b class="mark">New</b>') + cell('Ten'), css);
+  assert.deepEqual(shownOf(split), [
+    [],
+    [
+      [
+        'cell',
+        1,
+        [
+          ['titel', 'text', undefined],
+          ['text', 'text', undefined],
+          ['mitmark', 'flag', false],
+        ],
+      ],
+    ],
+    ['cell titel="Six" text="Text Six" [mitmark]="true"', 'cell titel="Ten" text="Text Ten"'],
+  ]);
+  const [{ html, source, css: look }] = split.widened;
+  assert.equal(html, `${first.components[0].html}@if (mitmark()) {<b class="mark">New</b>}`);
+  assert.match(source, /mitmark = input\(false\)/u);
+  assert.equal(look, first.components[0].css);
+  const again = widenedOf({ components: split.widened }, cell('Six', '<b class="mark">Old</b>'), css);
+  assert.deepEqual(again.widened[0].slots.at(-1), { name: 'mark', type: 'text', default: 'New' });
+  assert.match(again.widened[0].source, /mark = input<unknown>\('New'\)/u);
+});
+
+test('what was the same in every place becomes an input with that as its default', () => {
+  const place = (text, { label = 'Buy', state = '', more = '<em>Tax</em>' } = {}) =>
+    `<li class="cell${state}"><h3 class="head${state}">${text}</h3><p>${text} it</p><button class="go" title="${label}">${label}</button>${more}</li>`;
+  const first = splitComponentsOf({ html: pageOf(place('One') + place('Two')), css: '' });
+  const split = widenedOf(first, place('Six', { label: 'Lend', state: ' is-on', more: '' }));
+  const [components, [[, , slots]], [given]] = shownOf(split);
+  assert.deepEqual(components, []);
+  assert.deepEqual(slots.slice(2), [
+    ['art', 'class', ''],
+    ['hinweis', 'text', 'Buy'],
+    ['mitzusatz', 'flag', true],
+  ]);
+  assert.equal(given, 'cell art="is-on" head="Six" text="Six it" hinweis="Lend" [mitzusatz]="false"');
+  assert.match(split.widened[0].source, /mitzusatz = input<boolean>\(true\)/u);
+  const back = widenedOf({ components: split.widened }, place('Ten'));
+  assert.deepEqual(shownOf(back), [[], [], ['cell head="Ten" text="Ten it"']]);
+});
+
+test('rows, a component inside and an outer value keep their inputs in a wider component', () => {
+  const list = (name, count, more = '') =>
+    `<div class="box"><h3>${name}</h3><ul class="rows">${Array.from({ length: count }, (_, at) => `<li class="row"><b>${name}${at}</b><i>${at}</i></li>`).join('')}</ul>${more}</div>`;
+  const first = splitComponentsOf({ html: pageOf(list('A', 2) + list('B', 4)), css: '' });
+  const box = first.components.find(({ id }) => id === 'box');
+  assert.ok(box.slots.some(({ type }) => type === 'rows'));
+  const split = widenedOf(first, list('C', 3, '<p>{{ sum() }}</p>'));
+  assert.deepEqual(split.components, []);
+  assert.deepEqual(
+    split.widened.map(({ id }) => id),
+    ['box'],
+  );
+  assert.deepEqual(split.widened[0].slots.slice(0, box.slots.length), box.slots);
+  assert.equal(split.widened[0].slots.length, box.slots.length + 2);
+  assert.match(split.elements[0].html, /\]="sum\(\)"/u);
+});
+
+test('a section made later joins a known component exactly where a split at once does', () => {
+  const old = cell('One') + cell('Two');
+  const first = splitComponentsOf({ html: pageOf(old), css: '' });
+  const other = (text) => `<li class="cell"><img src="${text}.png"><u>${text}</u><s>${text}</s><em>x</em></li>`;
+  const bodies = {
+    piece: cell('Six', '<i>x</i>') + cell('Ten', '<i>y</i>'),
+    title: cell('Six').replace('<h3>', '<h3 title="x">'),
+    outer: cell('Six', '<i>{{ sum() }}</i>'),
+    other: other('a') + other('b'),
+    bound: cell('Six').replace('<h3>', '<h3 [title]="a()">').replace('<p>', '<p title="x">'),
+  };
+  const joins = Object.entries(bodies).map(([name, body]) => {
+    const later = widenedOf(first, body);
+    const once = splitComponentsOf({ html: pageOf(old + body), css: '' });
+    assert.equal(later.widened.length === 1, once.components.length === 1 && once.components[0].uses > 2, name);
+
+    return later.widened.length;
+  });
+  assert.deepEqual(joins, [1, 1, 1, 0, 0]);
+});
+
+test('the css of the new piece comes with it, a rule that may change an existing place makes no wider component', () => {
+  const css = '.cell { color: red; } .cell h3 { margin: 0; }';
+  const first = splitComponentsOf({ html: pageOf(cell('One') + cell('Two')), css });
+  const more = cell('Six', '<b class="mark">New</b>') + cell('Ten', '<b class="mark">Now</b>');
+  const at = (rules) => widenedOf(first, more, `${css} ${rules}`);
+  const wide = at('.mark { top: 0; } .cell .mark { left: 0; } @media (min-width: 9px) { .mark { top: 1px; } }');
+  assert.deepEqual(wide.components, []);
+  assert.ok(wide.widened[0].css.startsWith(first.components[0].css));
+  assert.match(wide.widened[0].css, /\.mark \{ left: ?0/u);
+  assert.match(wide.widened[0].css, /@media \(min-width: 9px\) \{ \.mark/u);
+  for (const rules of [
+    '.cell p { top: 0; }',
+    '.cell { opacity: 0; }',
+    'section > .cell { opacity: 0; }',
+    '.cell > * { top: 0; }',
+    '.cell:has(.mark) p { top: 0; }',
+    '.cell:not(.no) p { top: 0; }',
+  ]) {
+    const split = at(rules);
+    assert.deepEqual([split.components.length, split.widened.length], [1, 0], rules);
+    assert.ok(
+      split.refused.some(({ reason }) => reason.startsWith('not one with cell: the rule')),
+      rules,
+    );
+  }
+  assert.deepEqual(widenedOf(first, more, '.cell { color: red; }').widened, []);
+});
+
+test('a rule for a state that no place has yet makes no other look, one for a state a place has does', () => {
+  const place = (text, state = '') => `<li class="cell"><h3 class="head${state}">${text}</h3><p>${text} it</p></li>`;
+  const css = '.cell { color: red; }';
+  const first = splitComponentsOf({ html: pageOf(place('One', ' is-on') + place('Two')), css });
+  const widerWith = (known, state) =>
+    widenedOf(
+      { components: known },
+      place('Six', ` ${state}`) + place('Ten', ' x').replace('</p>', '</p><i>!</i>'),
+      `${css} .${state} { opacity: 0; }`,
+    ).widened.length;
+  assert.deepEqual(first.components[0].classes, ['is-on']);
+  assert.equal(widerWith(first.components, 'is-off'), 1);
+  assert.equal(widerWith(first.components, 'is-on'), 0);
+  assert.equal(
+    widerWith(
+      first.components.map((one) => ({ ...one, classes: undefined })),
+      'is-off',
+    ),
+    0,
+  );
+});
+
+test('a state in a row counts as one that the component has', () => {
+  const box = (name, state = '') =>
+    `<div class="box"><h3>${name}</h3><ul>${['a', 'b', 'c'].map((one, at) => `<li class="row${at ? '' : state}">${name}${one}</li>`).join('')}</ul></div>`;
+  const first = splitComponentsOf({
+    html: pageOf(box('A', ' is-on') + box('B').replace(/<li[^>]*>Bc<.li>/u, '')),
+    css: '',
+  });
+  assert.deepEqual(
+    first.components.map(({ classes }) => classes),
+    [['is-on']],
+  );
+});

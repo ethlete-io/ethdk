@@ -49,7 +49,16 @@ export const laterSectionOf = ({ html, css, source }, name, options) => {
     html,
   );
   const first = splitComponentFilesOf({ html: without, css, source }, options);
-  const known = first.components.map(({ id, name, tag, html, css, slots }) => ({ id, name, tag, html, css, slots }));
+  const known = first.components.map(({ id, key, name, tag, html, css, slots, classes }) => ({
+    id,
+    key,
+    name,
+    tag,
+    html,
+    css,
+    slots,
+    classes,
+  }));
   const taken = Object.keys(first.files).flatMap((path) => /^elements\/([^/]+)\/[^/]+\.html$/u.exec(path)?.[1] ?? []);
   const second = splitComponentFilesOf({ html: alone, css, source }, { ...options, known, taken });
   const page = second.files[`${PAGE}.html`];

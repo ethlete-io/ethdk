@@ -335,7 +335,9 @@ const withRuns = (lists) => {
       .filter((node) => node.kind === 'element')
       .map(kindOfNode),
   );
+  const rows = new Set(lists.flat().flatMap((node) => (node.rows ? [node.of] : [])));
   const varying = [...kinds].filter((kind) => {
+    if (rows.has(kind)) return true;
     const counts = lists.map((list) => countOf(list, kind));
 
     return Math.max(...counts) > 1 && (new Set(counts).size > 1 || (kind.startsWith('component') && counts[0] > 2));
@@ -359,25 +361,219 @@ const namesIn = (value) =>
   value?.rows ? value.rows.flatMap((row) => Object.values(row).flatMap(namesIn)) : [...(value?.names ?? [])];
 const lastNameOf = (expression) => /([\w$]+)(?:\(\))?$/u.exec(expression)?.[1];
 
-/** Writes the one template of `places` into `out`; what differs between them, or reads a name from outside, becomes a slot. */
-const mergerOf = (count, prefix, isRow = false) => {
+/** The value that stands for the input `name` of a known component while its template is merged with new places. */
+const symbolOf = (name) => `\uE000${name}\uE001`;
+const symbolIn = (value) =>
+  /^(?:assets\/)?\uE000([^\uE000\uE001]+)\uE001$/u.exec(isStatic(value) ? value : (value?.expression ?? ''))?.[1];
+const holdsSymbol = (value) => (JSON.stringify(value) ?? '').includes('\uE000');
+const defaultOf = (value) =>
+  value === undefined
+    ? undefined
+    : JSON.parse(JSON.stringify(value, (name, own) => (name === 'names' ? undefined : own)));
+/** The attribute that gives a component this value; none where the input has it by itself. */
+const givenOf = (slots, name, value) => {
+  const own = slots.find((slot) => slot.name === name)?.default;
+  if (own === undefined) return attributeOf(name, value);
+  if (value === undefined) return ` [${name}]="undefined"`;
+
+  return JSON.stringify(defaultOf(value)) === JSON.stringify(own) ? '' : attributeOf(name, value);
+};
+
+/** A text or an element of a known component as the new places write it: with static values where theirs are static. */
+const writtenLike = (known, others) => {
+  if (known.kind === 'text') {
+    const isPlain = others.length > 0 && others.every(({ parts }) => parts.length === 1);
+    if (!isPlain || known.parts.length !== 3 || !symbolIn(known.parts[1])) return known;
+
+    return { ...known, parts: [`${known.parts[0]}${known.parts[1].expression}${known.parts[2]}`] };
+  }
+  if (known.kind !== 'element' || !others.length) return known;
+  const attributes = known.attributes.map((one) => {
+    if (one.name === 'class' && !isStatic(one.value))
+      return { ...one, value: one.value.expression.replace(/\{\{\s*(\uE000[^\uE001]+\uE001)\s*\}\}/gu, '$1') };
+    const [, attr, name] = /^\[(attr\.)?([\w-]+)\]$/u.exec(one.name) ?? [];
+    const pipe = /\s*\|\s*assetUrl\s*$/u;
+    const expression = one.value?.expression;
+    if (!name || !symbolIn({ expression: expression.replace(pipe, '') })) return one;
+    if (others.some((node) => node.attributes.some((own) => own.name === one.name))) return one;
+
+    return {
+      name,
+      source: one.source,
+      value: `${pipe.test(expression) ? 'assets/' : ''}${expression.replace(pipe, '')}`,
+      isAttribute: Boolean(attr),
+    };
+  });
+
+  return { ...known, attributes };
+};
+
+/**
+ * The template of a known component as a place of its own, for `mergerOf`: each input it reads is its `symbolOf`, a piece that an
+ * input shows is there with that input as `when`, and rows are a `run` of the one row with the input as `rows`.
+ */
+const knownPlaceOf = ({ key, tag, html, slots }, componentsById) => {
+  const types = new Map(slots.map(({ name, type }) => [name, type]));
+  const names = new Set([...types.keys(), ...[...html.matchAll(/\beintrag\.([\w$]+)/gu)].map(([, name]) => name)]);
+  const readIn = (isRow, expression) => {
+    const [, row, name, call] = /^(eintrag\.)?([\w$]+)(\(\))?$/u.exec(expression) ?? [];
+
+    return isRow ? (row && !call ? name : undefined) : !row && call && types.has(name) ? name : undefined;
+  };
+  const valueOf = (value, isRow) => {
+    if (!value || isStatic(value)) return value;
+    const pipe = /\s*\|\s*assetUrl\s*$/u;
+    const name = readIn(isRow, value.expression.replace(pipe, ''));
+    if (!name) return value;
+
+    return { expression: `${symbolOf(name)}${pipe.test(value.expression) ? ' | assetUrl' : ''}`, names: new Set() };
+  };
+  const attributeIn = (one, isRow) => {
+    const { name, value, event } = one;
+    if (isStatic(value)) return one;
+    const slot = event && /^([\w$]+)\.emit\(\$event\)$/u.exec(value.expression)?.[1];
+    if (slot && types.get(slot) === 'event')
+      return { ...one, value: { expression: symbolOf(slot), names: new Set(), event: true } };
+    if (name !== 'class') return { ...one, value: valueOf(value, isRow) };
+    const expression = value.expression.replace(/\{\{\s*([^{}]+?)\s*\}\}/gu, (text, own) => {
+      const read = readIn(isRow, own);
+
+      return read ? `{{ ${symbolOf(read)} }}` : text;
+    });
+
+    return { ...one, value: { ...value, expression } };
+  };
+  const hosted = (node, id) => {
+    const own = componentsById.get(id);
+    if (!own) throw new Refused(`the component ${id} is not known`);
+    const inputs = Object.fromEntries(own.slots.map((slot) => [slot.name, slot.default]));
+    const attributes = node.attributes.filter(({ name, value }) => {
+      const bare = name.replace(/^[[(]|[\])]$/gu, '');
+      if (Object.hasOwn(inputs, bare)) {
+        const literal = { true: true, false: false }[value?.expression];
+        inputs[bare] = literal ?? (value?.expression === 'undefined' ? undefined : value);
+
+        return false;
+      }
+
+      return name !== `studio-component-${id}`;
+    });
+    return { ...node, attributes, component: { id, slots: own.slots, inputs } };
+  };
+  const convert = (list, parent, isRow) =>
+    list.flatMap((node) => {
+      if (node.kind === 'text') return [{ ...node, parent, parts: node.parts.map((part) => valueOf(part, isRow)) }];
+      if (node.kind === 'block') {
+        const test = node.branches?.length === 1 && node.branches[0].test;
+        const shown = test && readIn(isRow, test.expression);
+        const [child, ...more] = shown ? convert(node.branches[0].children, parent, isRow) : [];
+        if (child && !more.length && !child.when && child.kind !== 'run' && types.get(shown) !== 'value')
+          return [{ ...child, when: shown }];
+        const rows = node.loop?.item === 'eintrag' && readIn(isRow, node.loop.list.expression);
+        if (rows && node.branches.length === 1 && ['rows', undefined].includes(isRow ? undefined : types.get(rows))) {
+          const items = convert(node.branches[0].children, parent, true);
+          if (items.length === 1) return [{ kind: 'run', of: kindOfNode(items[0]), items, rows, parent }];
+        }
+        const block = { ...node, parent };
+        if (node.loop) block.loop = { ...node.loop, list: valueOf(node.loop.list, isRow) };
+        block.branches = node.branches?.map((branch) => ({
+          ...branch,
+          test: valueOf(branch.test, isRow),
+          children: convert(branch.children, block, isRow),
+        }));
+        block.children = block.branches?.flatMap(({ children }) => children) ?? convert(node.children, block, isRow);
+
+        return [block];
+      }
+      const element = { ...node, parent, attributes: node.attributes.map((one) => attributeIn(one, isRow)) };
+      const bound = element.attributes.find(({ name, value }) => name === 'class' && !isStatic(value));
+      if (bound) element.own = element.classes = classesOf(bound.value.expression.replace(/\{\{[^}]*\}\}/gu, ''));
+      element.children = convert(node.children, element, isRow);
+      const id = node.attributes.map(({ name }) => /^studio-component-(.+)$/u.exec(name)?.[1]).find(Boolean);
+
+      return [id ? hosted(element, id) : element];
+    });
+  const steps = key.startsWith(`${tag}.`) ? [key] : key.split('>');
+  const root = steps.reduce((parent, step) => {
+    const [, name, own] = /^([^.]*)(?:\.(.+))?$/u.exec(step);
+    const classes = own ? [own] : [];
+
+    return { kind: 'element', tag: name || 'div', attributes: [], classes, own: classes, parent, children: [] };
+  }, null);
+  root.children = convert(treeOf(html), root, false);
+
+  return { place: root, types, names };
+};
+
+/**
+ * Whether the place is built as the known component: with or without its optional pieces, with as many rows as the place has, and
+ * with the markup of the components inside, as a page looks before it is cut.
+ */
+const isBuiltAs = (known, node, placeOf) => {
+  const countOf = (row) => {
+    let count = 0;
+    walk(node.children, (child) => (count += child.kind === 'element' && keyOf(child) === keyOf(row) ? 1 : 0));
+
+    return Math.max(count, 1);
+  };
+  const shaped = (own, isLean) => {
+    const inside = own.component ? placeOf(own.component.id) : own;
+    const children = (inside?.children ?? []).flatMap((child) => {
+      if (isLean && child.when) return [];
+      if (child.kind !== 'run') return [shaped(child, isLean)];
+
+      return new Array(countOf(child.items[0])).fill(shaped(child.items[0], isLean));
+    });
+
+    return { ...own, children, component: undefined };
+  };
+  const place = shaped(node, false);
+
+  return [true, false].some((isLean) => isAlike(shaped(known, isLean), place));
+};
+
+/**
+ * Writes the one template of `places` into `out`; what differs between them, or reads a name from outside, becomes a slot. With
+ * `known`, `{ types, names }` of the slots of a known component, the first place is that component (`knownPlaceOf`): its slots keep
+ * their names, and the value it has in a new slot is the default of that slot.
+ */
+const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()) => {
   const slots = [];
   const inner = new Set();
   const declare = (all) =>
     walk(all, ({ branches = [] }) => branches.forEach(({ names }) => names.forEach((name) => inner.add(name))));
   const slotOf = (values, hint, scope, type = 'text') => {
+    if (type === 'class')
+      for (const name of values.flatMap((value) => (isStatic(value) && !holdsSymbol(value) ? classesOf(value) : [])))
+        states.add(name);
     if (values.some((value) => namesIn(value).some((name) => name !== '$event' && scope.has(name))))
       throw new Refused('an expression that reads inner and outer names');
     const key = JSON.stringify([type, values]);
-    const known = slots.find((slot) => slot.key === key);
-    if (known) return known;
+    const found = slots.find((slot) => slot.key === key);
+    if (found) return found;
+    const old = known && symbolIn(values[0]);
+    if (old) {
+      if (slots.some((slot) => slot.name === old)) throw new Refused(`two values for the input ${old}`);
+      const slot = { key, name: old, values, type, read: isRow ? `eintrag.${old}` : `${old}()` };
+      slots.push(slot);
+
+      return slot;
+    }
+    if (known && holdsSymbol(values[0])) throw new Refused('a part of a known input differs');
+    if (known && namesIn(values[0]).length) throw new Refused('a default that reads a name');
+    if (known && isRow && values[0]) throw new Refused('a row that needs a default');
     if (isRow && values.some((value) => value?.event)) throw new Refused('an event in a row');
     let name = inputNameOf(hint);
     const base = FREE_NAMES[name] ?? (RESERVED.has(name) || HTML_ATTRIBUTES.has(name) ? `${name}wert` : name);
     name = base;
-    for (let number = 2; inner.has(name) || slots.some((slot) => slot.name === name); number++)
+    for (
+      let number = 2;
+      inner.has(name) || known?.names.has(name) || slots.some((slot) => slot.name === name);
+      number++
+    )
       name = `${base}${number}`;
     const slot = { key, name, values, type, read: isRow ? `eintrag.${name}` : `${name}()` };
+    if (known) slot.default = defaultOf(values[0]);
     slots.push(slot);
 
     return slot;
@@ -390,10 +586,12 @@ const mergerOf = (count, prefix, isRow = false) => {
   };
   const same = (values) => values.every((value) => JSON.stringify(value) === JSON.stringify(values[0]));
   const isOwn = (value, scope) =>
-    isStatic(value) ||
+    (isStatic(value) && !holdsSymbol(value)) ||
     value === undefined ||
     typeof value === 'boolean' ||
-    ((value.names || namesIn(value).length > 0) && namesIn(value).every((name) => scope.has(name)));
+    (!holdsSymbol(value) &&
+      (value.names || namesIn(value).length > 0) &&
+      namesIn(value).every((name) => scope.has(name)));
   const hintOf = (element, fallback) => {
     const [first] = element?.classes ?? [];
     if (first) {
@@ -460,6 +658,20 @@ const mergerOf = (count, prefix, isRow = false) => {
       })
       .join(' ');
   };
+  /** The flag of a piece that is optional in the known component already. */
+  const oldFlagOf = (name, column, at, scope) => {
+    const slot = slots.find((one) => one.name === name);
+    if ((known.types.get(name) ?? slot?.type ?? 'flag') === 'flag')
+      return slotOf(spread(at, [symbolOf(name), ...column.slice(1).map(Boolean)]), name, scope, 'flag');
+    const isShown = column.every((node, index) => {
+      const value = slot?.values[at[index]];
+
+      return !index || (node ? isSet(value) : value === undefined);
+    });
+    if (!slot || !isShown) throw new Refused(`a piece that ${name} does not show`);
+
+    return slot;
+  };
   const lists = (all, at, scope, owner) =>
     columnsOf(all.length > 1 ? withRuns(all) : all)
       .map((column) => {
@@ -471,6 +683,8 @@ const mergerOf = (count, prefix, isRow = false) => {
           scope,
           owner,
         );
+        const old = known && at[0] === 0 ? column[0]?.when : undefined;
+        if (old) return `@if (${oldFlagOf(old, column, at, scope).read}) {${text}}`;
         if (present.length === column.length || column.find(Boolean).kind === 'run') return text;
         const flag =
           slots
@@ -478,20 +692,35 @@ const mergerOf = (count, prefix, isRow = false) => {
             .find(
               (slot) =>
                 slot.type === 'text' &&
-                present.every((index) => isStatic(slot.values[at[index]]) && slot.values[at[index]]),
+                present.every(
+                  (index) =>
+                    isStatic(slot.values[at[index]]) && slot.values[at[index]] && !holdsSymbol(slot.values[at[index]]),
+                ),
             ) ?? slotOf(spread(at, column.map(Boolean)), `mit${hintOf(column.find(Boolean), 'zusatz')}`, scope, 'flag');
 
         return `@if (${flag.read}) {${text}}`;
       })
       .join('');
-  const nodes = (all, at, scope, owner) => {
+  const nodes = (given, at, scope, owner) => {
+    const isOld = Boolean(known) && at[0] === 0;
+    const all = isOld ? [writtenLike(given[0], given.slice(1)), ...given.slice(1)] : given;
     const [first] = all;
     if (first.kind === 'run') {
       const items = all.flatMap((run) => run.items);
-      const rows = mergerOf(items.length, prefix, true);
+      const rows = mergerOf(
+        items.length,
+        prefix,
+        true,
+        first.rows ? { types: new Map(), names: known.names } : null,
+        states,
+      );
       const text = rows.merge(items);
       let used = 0;
-      const values = all.map((run) => ({ rows: run.items.map(() => ({ ...rows.recordOf(used++) })) }));
+      const values = all.map((run) => {
+        const records = run.items.map(() => ({ ...rows.recordOf(used++) }));
+
+        return run.rows ? { expression: symbolOf(run.rows), names: new Set() } : { rows: records };
+      });
       const slot = slotOf(
         spread(at, values).map((value) => value ?? { rows: [] }),
         'eintraege',
@@ -574,13 +803,15 @@ const mergerOf = (count, prefix, isRow = false) => {
       }
       if (name === 'class') {
         const lists = values.map(classesOf);
-        const shared = lists[0].filter((one) => lists.every((list) => list.includes(one)));
+        const shared = lists[0].filter((one) => !holdsSymbol(one) && lists.every((list) => list.includes(one)));
         const rest = lists.map((list) => list.filter((one) => !shared.includes(one)).join(' '));
 
         return ` class="${[...shared, `{{ ${slotOf(spread(at, rest), 'art', scope, 'class').read} }}`].join(' ')}"`;
       }
       const isFile = name === 'src' && values.every((value) => value?.startsWith('assets/'));
-      const property = PROPERTIES.has(name) && values.every(isStatic) ? name : `attr.${name}`;
+      if (isOld && !isFile && holdsSymbol(values[0]) && values[0].startsWith('assets/'))
+        throw new Refused('an image that is no file of the product');
+      const property = PROPERTIES.has(name) && values.every(isStatic) && !given[0]?.isAttribute ? name : `attr.${name}`;
       const slot = slotOf(
         spread(at, values),
         ATTRIBUTE_NAMES[name] ?? name,
@@ -593,8 +824,9 @@ const mergerOf = (count, prefix, isRow = false) => {
     if (first.component) {
       const inputs = [...new Set(all.flatMap(({ component }) => Object.keys(component.inputs)))].map((name) => {
         const values = all.map(({ component }) => component.inputs[name]);
-        if (same(values) && isOwn(values[0], scope)) return attributeOf(name, values[0]);
-        const { type } = first.component.slots.find((slot) => slot.name === name);
+        const { slots: own } = first.component;
+        if (same(values) && isOwn(values[0], scope)) return givenOf(own, name, values[0]);
+        const { type } = own.find((slot) => slot.name === name);
         const slot = slotOf(spread(at, values), name, scope, type);
 
         return type === 'event' ? ` (${name})="${slot.name}.emit($event)"` : ` [${name}]="${slot.read}"`;
@@ -617,6 +849,7 @@ const mergerOf = (count, prefix, isRow = false) => {
 
   return {
     slots,
+    states,
     merge: (all) => {
       declare(all);
 
@@ -705,14 +938,20 @@ const areasOf = (tree) => {
 
 /**
  * The places that are built alike, as groups of two or more (a row of a repeat counts as more than one). `reused` are the groups
- * of the known components: they are no groups again, nor is anything inside them.
+ * of the known components: they are no groups again, nor is anything inside them. `claimed` are the places that widen one.
  */
-const groupsOf = (tree, same, refused, reused) => {
+const groupsOf = (tree, same, refused, reused, claimed) => {
   const joined = new Map(same.map(([from, to]) => [to, from]));
   const byKey = new Map();
   const isReused = (node) => Boolean(node && (node.component || isReused(node.parent)));
   walk(tree, (node) => {
-    if (isReused(node) || !canBeComponent(node) || ['option', 'svg', 'path', 'source'].includes(node.tag)) return;
+    if (
+      claimed.has(node) ||
+      isReused(node) ||
+      !canBeComponent(node) ||
+      ['option', 'svg', 'path', 'source'].includes(node.tag)
+    )
+      return;
     if (leavesOf(node) < 2 || isSingle(node)) return;
     const key = joined.get(keyOf(node)) ?? keyOf(node);
     if (isInStudio(node)) {
@@ -763,6 +1002,37 @@ const groupsOf = (tree, same, refused, reused) => {
     );
 
   return groups.filter((group) => !isList(group));
+};
+
+/** The places that a page split at once would have put into one group with a known component, each with the first one that fits. */
+const widerOf = (tree, known, same, isBarred) => {
+  const joined = new Map(same.map(([from, to]) => [to, from]));
+  const componentsById = new Map(known.map((one) => [one.id, one]));
+  const isTaken = (node) => Boolean(node && (node.component || isTaken(node.parent)));
+  const seeds = known.flatMap((one) => {
+    if (!one.key) return [];
+    try {
+      return [{ id: one.id, tag: one.tag, key: one.key, place: knownPlaceOf(one, componentsById).place, places: [] }];
+    } catch (error) {
+      if (error instanceof Refused) return [];
+      throw error;
+    }
+  });
+  walk(tree, (node) => {
+    if (!canBeComponent(node) || isTaken(node) || isInStudio(node) || leavesOf(node) < 2 || isSingle(node)) return;
+    const key = joined.get(keyOf(node)) ?? keyOf(node);
+    const seed = seeds.find(
+      (one) =>
+        one.key === key &&
+        one.tag === node.tag &&
+        !one.places.some((outer) => isInside(node, outer)) &&
+        !isBarred(node, one.id) &&
+        isBuiltAs(one.place, node, (id) => seeds.find((other) => other.id === id)?.place),
+    );
+    seed?.places.push(node);
+  });
+
+  return seeds.filter(({ places }) => places.length);
 };
 
 const depthOf = (node) => (node.parent ? depthOf(node.parent) + 1 : 0);
@@ -820,17 +1090,22 @@ const reuseOf = (tree, known, isBarred) => {
   return all.filter(({ places }) => places.length);
 };
 
-/** One stylesheet out of those of several places, each one's rules in its own order. */
-export const joinedCssOf = (sheets) => {
+const joinedRulesOf = (sheets) => {
   const all = [];
   for (const sheet of sheets) {
     let at = 0;
-    for (const rule of rulesOf(sheet)) {
+    for (const rule of sheet) {
       const known = all.findIndex(({ key }, index) => index >= at && key === rule.key);
       if (known < 0) all.splice(at++, 0, rule);
       else at = known + 1;
     }
   }
+
+  return all;
+};
+/** One stylesheet out of those of several places, each one's rules in its own order. */
+export const joinedCssOf = (sheets) => {
+  const all = joinedRulesOf(sheets.map(rulesOf));
   const lines = [];
   for (let index = 0; index < all.length; index++) {
     const { chain, selector, body } = all[index];
@@ -957,7 +1232,8 @@ const matcherOf = (slots, slotsById, isRow = false) => {
       else if (attributeOf(bare(name), passed).trim() !== source.trim()) return null;
     }
     const names = given.map(({ name }) => bare(name));
-    if (Object.entries(own).some(([name, value]) => !names.includes(name) && attributeOf(name, value))) return null;
+    if (Object.entries(own).some(([name, value]) => !names.includes(name) && givenOf(slotsById.get(id), name, value)))
+      return null;
 
     return now && { ...now, used: [...now.used, place] };
   };
@@ -1105,6 +1381,54 @@ const hasLookOf = (known, css, place) => {
   return at === rules.length;
 };
 
+/**
+ * What stands in a known component, the components inside it included, and what its css names: a place it has may have those around
+ * it. `more` are classes that a place may give it.
+ */
+const factsOfKnown = ({ place, css }, componentsById, more) => {
+  const facts = factsOf({ ...place, children: [] });
+  const add = (nodes) => {
+    walk(nodes, (node) => {
+      const own = factsOf({ ...node, parent: null, children: [] });
+      for (const tag of own.tags) facts.tags.add(tag);
+      for (const name of own.classes) facts.classes.add(name);
+      for (const [name, values] of own.attributes)
+        facts.attributes.set(name, [...(facts.attributes.get(name) ?? []), ...values]);
+      facts.isOpen ||= own.isOpen;
+      if (node.component) add(treeOf(componentsById.get(node.component.id).html));
+      if (node.kind === 'run') add(node.items);
+    });
+  };
+  add(place.children);
+  for (const name of [...more, ...rulesOf(css).flatMap(({ selector }) => classNamesIn(selector ?? ''))])
+    facts.classes.add(name);
+
+  return facts;
+};
+/** What `selector` asks for inside the component: what it asks of the host and around it may hold in any place. */
+const innerSelectorOf = (selector) => {
+  let own = selector;
+  for (let before; before !== own;) {
+    before = own;
+    own = own.replace(/::?(?!host)[\w-]+\([^()]*\)/gu, '');
+  }
+
+  return own.replace(/^.*:host(?:-context)?(?:\([^()]*\))?(?:[.#:[][^\s>+~]*)?/u, '');
+};
+/** The first rule that `sheets` bring and that may change a place the known component has already. */
+const foreignRuleOf = (known, sheets, facts) => {
+  const own = rulesOf(known);
+  const old = new Set(own);
+  const named = new Set(own.filter(({ selector }) => selector === null).map(({ body }) => /^[^{]*/u.exec(body)[0]));
+
+  return joinedRulesOf([own, ...sheets.map(rulesOf)]).find((rule) => {
+    if (old.has(rule)) return false;
+    if (rule.selector === null) return named.has(/^[^{]*/u.exec(rule.body)[0]);
+
+    return rule.body.trim() && canApply(innerSelectorOf(rule.selector), facts);
+  });
+};
+
 const TYPES = {
   flag: 'input(false)',
   rows: 'input<Record<string, unknown>[]>([])',
@@ -1112,30 +1436,38 @@ const TYPES = {
   attribute: 'input<string>()',
   event: 'output<unknown>()',
 };
+const DEFAULT_TYPES = { flag: 'boolean', rows: 'Record<string, unknown>[]', attribute: 'string | undefined' };
+const inputTextOf = ({ type, default: own }) =>
+  own === undefined || own === false || own === ''
+    ? (TYPES[type] ?? "input<unknown>('')")
+    : `input<${DEFAULT_TYPES[type] ?? 'unknown'}>(${sourceOf(own)})`;
 const sourceTextOf = (slots) =>
-  `export class Baustein {\n${slots.map(({ name, type }) => `  public readonly ${name} = ${TYPES[type] ?? "input<unknown>('')"};\n`).join('')}}\n`;
+  `export class Baustein {\n${slots.map((slot) => `  public readonly ${slot.name} = ${inputTextOf(slot)};\n`).join('')}}\n`;
+const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === undefined ? {} : { default: own }) });
 
 /**
  * Cuts a free page into its sections (`splitSectionsOf`) and makes every structure that stands on it at least twice, and every area
  * of a section with its own job, one component: `components` hold `{ id, key, name, tag, uses, html, css, source, inputs, slots }`, what differs between the places is an
  * input. `agent` is `{ names: { <key>: name }, same: [[key, key]] }`; what does not fit in it is ignored. `refused` names
  * the structures that stay copied, with the reason. `known` are components that stand already, `{ id, tag, html, css, slots }` as `components`
- * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
+ * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`. A known
+ * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
+ * `components` would (its `classes`, those its places give it, tell which rules may touch them), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  */
 export function splitComponentsOf(page, options = {}) {
   const banned = new Map();
-  const unlike = new Set();
+  const unlike = new Map();
   for (;;) {
     const { split, unplaced, others = [] } = cutOf(page, options, banned, unlike);
     if (!unplaced.size && !others.length) return split;
-    for (const place of others) unlike.add(place);
+    for (const [place, reason] of others) unlike.set(place, reason);
     for (const [at, reason] of unplaced) banned.set(at, reason);
   }
 }
 
 /**
  * One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason, and `others`
- * the places that look unlike the known component they were given, as `<offset> <id>`.
+ * the places that look unlike the known component they were given, as `[<offset> <id>, reason]`, with a `+` where they cannot widen it.
  */
 function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...options }, banned, unlike) {
   const tree = treeOf(html);
@@ -1186,6 +1518,7 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
         html: markup,
         source: sourceTextOf(merger.slots),
         slots: merger.slots,
+        classes: [...merger.states],
       };
       places.forEach((node, index) => (node.component = { id, slots: merger.slots, inputs: merger.recordOf(index) }));
       kept.push({ ...component, places });
@@ -1195,15 +1528,53 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
     }
   };
   const reused = reuseOf(tree, known, (node, id) => banned.has(node.at) || unlike.has(`${node.at} ${id}`));
-  groupsOf(tree, same, refused, reused)
+  const wider = widerOf(tree, known, same, (node, id) => {
+    if (banned.has(node.at)) return true;
+    const reason = unlike.get(`${node.at} ${id} +`);
+    if (reason && !refused.some((one) => one.key === keyOf(node) && one.reason === reason))
+      refused.push({ key: keyOf(node), reason });
+
+    return Boolean(reason);
+  });
+  const current = new Map(known.map((one) => [one.id, one]));
+  const widened = [];
+  const failed = [];
+  const widen = ({ id, places }) => {
+    const old = current.get(id);
+    try {
+      const { place, types, names } = knownPlaceOf(old, current);
+      const merger = mergerOf(places.length + 1, place.own[0] ?? places[0].own[0] ?? '', false, { types, names });
+      const markup = merger.mergeInside([place, ...places]);
+      if (holdsSymbol(markup)) throw new Refused('an input that would be lost');
+      const more = merger.slots.filter(({ name }) => !types.has(name));
+      const slots = [...old.slots, ...more.map(slotTextOf)];
+      const classes = [...new Set([...(old.classes ?? []), ...merger.states])];
+      const wide = { ...old, html: markup, slots, classes, source: sourceTextOf(slots) };
+      current.set(id, wide);
+      places.forEach((node, index) => (node.component = { id, slots, inputs: merger.recordOf(index + 1) }));
+      for (const node of reused.find((one) => one.id === id)?.places ?? [])
+        node.component = {
+          id,
+          slots,
+          inputs: { ...Object.fromEntries(more.map((slot) => [slot.name, slot.default])), ...node.component.inputs },
+        };
+      widened.push({ ...wide, places, seed: { place, css: old.css }, before: old.classes ?? classes });
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      failed.push(...places.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: ${error.message}`]));
+    }
+  };
+  const claimed = new Set(wider.flatMap(({ places }) => places));
+  [...wider, ...groupsOf(tree, same, refused, [...reused, ...wider], claimed)]
     .sort((a, b) => depth(b) - depth(a))
-    .forEach(build);
+    .forEach((group) => (claimed.has(group.places[0]) ? widen(group) : build(group)));
+  if (failed.length) return { unplaced: new Map(), others: failed };
   // A block refused as one of several places would come back here as a copy per place.
   const copied = new Set(refused.map(({ key }) => key));
   areasOf(tree)
     .filter(({ key }) => !copied.has(key))
     .forEach(build);
-  const placedGroups = [...reused, ...kept];
+  const placedGroups = [...reused, ...widened, ...kept];
   const marks = placedGroups.flatMap(({ places }) => places).sort((a, b) => a.at - b.at);
   const marked = marks.reduceRight(
     (text, node, index) => `${text.slice(0, node.at)} data-section="${PLACE}${index}"${text.slice(node.at)}`,
@@ -1227,14 +1598,32 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
   const styled = (text) => text.replaceAll(':where([data-section])', `:where(${hosts})`);
   const cssOf = (node) => styled(sheets.get(`${PLACE}${marks.indexOf(node)}`));
   const others = reused.flatMap(({ id, css: look, places }) =>
-    places.filter((node) => !hasLookOf(look, cssOf(node), node)).map(({ at }) => `${at} ${id}`),
+    places.filter((node) => !hasLookOf(look, cssOf(node), node)).map(({ at }) => [`${at} ${id}`, 'another look']),
   );
+  for (const one of widened) {
+    const { id, places, seed, before } = one;
+    const old = withoutHosts(seed.css);
+    const sheetsOf = places.map((node) => withoutHosts(cssOf(node)));
+    const foreign = foreignRuleOf(old, sheetsOf, factsOfKnown(seed, current, before));
+    const hostsBefore = [...seed.css.matchAll(/\[studio-component-([\w-]+)\]/gu)].map(([, own]) => own);
+    const all = [...new Set([...hostsBefore, ...placedGroups.map((group) => group.id)])];
+    const joined = joinedCssOf([old, ...sheetsOf]);
+    one.css = joined.replaceAll(
+      ':where([data-section])',
+      `:where(${['[data-section]', ...all.map((own) => `[studio-component-${own}]`)].join(', ')})`,
+    );
+    const reason = foreign
+      ? `the rule ${foreign.selector ?? foreign.body.slice(0, 40)} may change it`
+      : places.some((node, index) => !hasLookOf(joined, sheetsOf[index], node)) &&
+        'a rule of it is not on the new place';
+    if (reason) others.push(...places.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: ${reason}`]));
+  }
   if (others.length) return { unplaced, others };
   const placed = (text) =>
     marks.reduce((out, { component }, index) => {
       const id = `${PLACE}${index}`;
       const inputs = Object.entries(component.inputs)
-        .map(([name, value]) => attributeOf(name, value))
+        .map(([name, value]) => givenOf(component.slots, name, value))
         .join('');
 
       return out.replace(
@@ -1256,6 +1645,19 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], known = [], ...o
       css: joinedCssOf(places.map(cssOf)),
     })),
     reused: reused.map(({ id, places }) => ({ id, uses: places.length })),
+    widened: widened.map(({ id, key, name, tag, html: markup, css: look, source: code, slots, classes, places }) => ({
+      id,
+      key,
+      name,
+      tag,
+      uses: places.length,
+      html: markup,
+      css: look,
+      source: code,
+      inputs: slots.map((slot) => slot.name),
+      slots,
+      classes,
+    })),
     refused,
     uncut: split.uncut,
     reasons: split.reasons,
@@ -1278,6 +1680,11 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     files[`elements/${id}/${id}.css`] = css;
     if (code) files[`elements/${id}/${id}.component.ts`] = code;
   }
+  for (const { id, html, css, source: code } of split.widened) {
+    files[`components/${id}/${id}.html`] = html;
+    files[`components/${id}/${id}.css`] = css;
+    files[`components/${id}/${id}.component.ts`] = code;
+  }
   for (const { id, name, tag, html, css, source: code } of split.components) {
     files[`components/${id}/${id}.json`] = JSON.stringify({ name, tag });
     files[`components/${id}/${id}.html`] = html;
@@ -1289,6 +1696,7 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     files,
     components: split.components,
     reused: split.reused,
+    widened: split.widened,
     refused: split.refused,
     uncut: split.uncut,
     reasons: split.reasons,
