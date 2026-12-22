@@ -29,7 +29,7 @@ const HOST_NAMES = new Set([
 // Only `body` has it, and no Baustein stands on that.
 HOST_NAMES.delete('text');
 
-const escaped = (text) =>
+export const escaped = (text) =>
   text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('{', '&#123;');
 const classSuffixOf = (kind, id) => designClassOf([kind, id]).className.slice('Design'.length);
 const cleanedOf = (name) => (typeof name === 'string' ? name.normalize('NFC').replace(/\s+/gu, ' ').trim() : '');

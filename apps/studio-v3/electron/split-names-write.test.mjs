@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { serialized } from './adopt.mjs';
+import { useTextWriter } from './atomic-write.mjs';
+import { writeNames } from './split-names-write.mjs';
+import { finishedSplitOf, splitOf } from './split-start-page.mjs';
+import { finishReplaceFiles } from './start-page-replace.mjs';
+
+const card = (name, text) => `<li class="${name}"><h3>${text}</h3><p>${text} it</p></li>`;
+const sectionOf = (name, body) => `<section data-section="${name}" data-name="${name}">${body}</section>`;
+const listOf = (name) => `<ul>${card(name, `${name} a`)}${card(name, `${name} b`)}</ul>`;
+const PAGE = {
+  html: sectionOf('one', listOf('tile')) + sectionOf('two', listOf('box')),
+  css: '.tile { color: red; } .box { color: blue; }',
+};
+const NAMES = {
+  'components/tile': 'Angebot',
+  'components/tile.titel': 'Preis',
+  'elements/one': 'Auswahl',
+  'elements/two': 'Zwei & mehr',
+};
+const PAGE_HTML = 'pages/start/page.html';
+const COMMENT = { id: 'c1', step: 'startseite', round: null, option: 'aktuell', text: 'Größer' };
+
+const productOf = async (t, { names = NAMES, same = [], round = 2 } = {}) => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-names-write-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const split = splitOf(PAGE);
+  const answer = { names, same };
+  const finished = finishedSplitOf(split, answer);
+  const write = async (path, text) => {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), text);
+  };
+  for (const [path, text] of Object.entries(split.files)) await write(path, text);
+  await write('start/adopted.json', JSON.stringify({ startseite: round }));
+  await mkdir(join(folder, 'pages/start/layouts-round-2'));
+
+  return {
+    folder,
+    split,
+    finished,
+    write,
+    read: (path) => readFile(join(folder, path), 'utf8'),
+    named: () => writeNames(folder, { split, answer, round }),
+  };
+};
+
+const filesIn = async (folder) => {
+  const names = await readdir(folder, { recursive: true, withFileTypes: true });
+  const paths = names.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
+
+  return Object.fromEntries(
+    await Promise.all(paths.sort().map(async (path) => [path.slice(folder.length + 1), await readFile(path, 'utf8')])),
+  );
+};
+
+const splitFilesIn = async (folder) =>
+  Object.fromEntries(Object.entries(await filesIn(folder)).filter(([path]) => !path.startsWith('start/')));
+
+const KEPT_IDS = ['components/box', 'components/tile', 'elements/one', 'elements/two'];
+/** Only the visible names of the product changed: every id and every other text is the one before. */
+const assertLabelsOnly = async ({ folder, named }, labels) => {
+  const before = await filesIn(folder);
+  const { state, renamed } = await named();
+  assert.deepEqual([state, renamed], ['labels', {}]);
+  const after = await filesIn(folder);
+  assert.deepEqual(Object.keys(after), Object.keys(before));
+  for (const key of KEPT_IDS.filter((one) => existsSync(join(folder, one)))) {
+    const path = `${key}/${key.split('/')[1]}.json`;
+    const old = JSON.parse(before[path]);
+    assert.deepEqual(JSON.parse(after[path]), { ...old, name: labels[key] ?? old.name });
+  }
+  const plain = (text) => text.replace(/ data-name="[^"]*"/gu, '');
+  for (const path of Object.keys(after))
+    if (!path.endsWith('.json')) assert.equal(plain(after[path]), plain(before[path]), path);
+
+  return after;
+};
+const ALL_LABELS = { 'components/tile': 'Angebot', 'elements/one': 'Auswahl', 'elements/two': 'Zwei & mehr' };
+
+test('the names replace the split in one write, the folders of the old ids are gone', async (t) => {
+  const product = await productOf(t, { same: [['components/tile', 'components/box']] });
+  const { state, renamed } = await product.named();
+  assert.deepEqual([state, renamed], ['named', product.finished.renamed]);
+  const files = await splitFilesIn(product.folder);
+  assert.deepEqual(files, Object.fromEntries(Object.entries(product.finished.files).sort()));
+  assert.deepEqual((await readdir(join(product.folder, 'components'))).sort(), ['angebot']);
+});
+
+test('a write that stops in the middle is completed by the next one', async (t) => {
+  const { folder, finished, named } = await productOf(t);
+  let count = 0;
+  const restore = useTextWriter(async (path, text) => {
+    if (++count === 4) throw new Error('disk full');
+    await writeFile(path, text);
+  });
+  t.after(restore);
+  await assert.rejects(named(), /disk full/u);
+  restore();
+  await serialized(folder, () => finishReplaceFiles(folder));
+  const files = await splitFilesIn(folder);
+  assert.deepEqual(files, Object.fromEntries(Object.entries(finished.files).sort()));
+});
+
+test('a changed file: every id stays, the names change where the label is still the one of the split', async (t) => {
+  const product = await productOf(t);
+  await product.write(PAGE_HTML, (await product.read(PAGE_HTML)).replace('data-name="two"', 'data-name="Mein Teil"'));
+  const after = await assertLabelsOnly(product, ALL_LABELS);
+  assert.match(after[PAGE_HTML], /studio-element-one [^>]*data-name="Auswahl"/u);
+  assert.match(after[PAGE_HTML], /studio-element-two [^>]*data-name="Mein Teil"/u);
+});
+
+test('a changed label is kept, a name another Baustein has now is not given twice', async (t) => {
+  const product = await productOf(t);
+  await product.write('elements/one/one.json', JSON.stringify({ name: 'Meine Wahl', tag: 'section' }));
+  await product.write('components/box/box.json', JSON.stringify({ name: 'angebot', tag: 'li' }));
+  const after = await assertLabelsOnly(product, { 'elements/two': 'Zwei & mehr' });
+  assert.match(after[PAGE_HTML], /studio-element-one [^>]*data-name="one"/u);
+  assert.match(after[PAGE_HTML], /studio-element-two [^>]*data-name="Zwei &amp; mehr"/u);
+});
+
+test('a removed section takes only its own name with it', async (t) => {
+  const product = await productOf(t);
+  await rm(join(product.folder, 'elements/one'), { recursive: true });
+  await product.write(
+    PAGE_HTML,
+    (await product.read(PAGE_HTML)).replace(/<section studio-element-one.*?<\/section>/u, ''),
+  );
+  await assertLabelsOnly(product, ALL_LABELS);
+});
+
+for (const [what, path, text] of [
+  ['a comment on a section', 'comments/c1.json', JSON.stringify({ ...COMMENT, sectionId: 'one' })],
+  ['a round of a section', 'pages/start/one-round-1/a.html', '<p>x</p>'],
+  ['a round for a new section after one', 'pages/start/new-after-two-round-1/a.html', '<p>x</p>'],
+  ['a round that places a component', 'pages/start/hero-round-1/a.html', '<li studio-component-tile titel="x"></li>'],
+  ['a settled round of a section', 'pages/start/changes.json', JSON.stringify({ settledAt: { 'new:one': 1 } })],
+  ['another page that places a component', 'pages/shop/content.html', '<li studio-component-tile titel="x"></li>'],
+  ['a file of somebody beside a Baustein', 'components/tile/notes.md', 'x'],
+  ['a Baustein that has the new id', 'components/angebot/angebot.html', '<p>x</p>'],
+])
+  test(`${what} keeps every id, only the names change`, async (t) => {
+    const product = await productOf(t);
+    await product.write(path, text);
+    await assertLabelsOnly(product, ALL_LABELS);
+  });
+
+test('a comment or a round on what keeps its id does not hold the names back', async (t) => {
+  const product = await productOf(t, { names: { 'components/tile': 'Angebot', 'elements/one': 'One' } });
+  await product.write('comments/c1.json', JSON.stringify({ ...COMMENT, sectionId: 'one' }));
+  await product.write('pages/start/one-round-1/a.html', '<p>x</p>');
+  assert.equal((await product.named()).state, 'named');
+  assert.ok(existsSync(join(product.folder, 'components/angebot/angebot.html')));
+});
+
+for (const [what, act] of [
+  ['a new pick', ({ write }) => write('start/adopted.json', JSON.stringify({ startseite: 3 }))],
+  ['a new round of the page', ({ write }) => write('pages/start/layouts-round-3/a.html', '<p>x</p>')],
+])
+  test(`${what} drops a late answer whole`, async (t) => {
+    const product = await productOf(t);
+    await act(product);
+    const before = await filesIn(product.folder);
+    const { state, renamed } = await product.named();
+    assert.deepEqual([state, renamed], ['dropped', {}]);
+    assert.deepEqual(await filesIn(product.folder), before);
+  });
+
+test('an act of the person that is queued first counts', async (t) => {
+  const product = await productOf(t);
+  const act = serialized(product.folder, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await product.write('comments/c1.json', JSON.stringify({ ...COMMENT, sectionId: 'one' }));
+  });
+  assert.equal((await product.named()).state, 'labels');
+  await act;
+});

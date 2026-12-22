@@ -1,0 +1,171 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { serialized } from './adopt.mjs';
+import { writeAllAtomic } from './atomic-write.mjs';
+import { isGeneratedPage } from './bausteine.mjs';
+import {
+  layoutRoundNumberOf,
+  newSectionRoundDirOf,
+  pageFilesOf,
+  pageIdOf,
+  sectionRoundDirOf,
+  START_PAGE_ID,
+} from './page.mjs';
+import { bausteineOf, editedOf, escaped } from './split-rename.mjs';
+import { finishedSplitOf } from './split-start-page.mjs';
+import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
+
+const { dir: START_DIR, html: START_HTML, changes: CHANGES } = pageFilesOf(START_PAGE_ID);
+/** The folders of a product whose files can name a Baustein. */
+const NAMING_DIRS = ['pages', 'elements', 'components', 'comments'];
+const TEXT_FILE = /\.(?:html|css|ts|json)$/u;
+const BAUSTEIN_JSON = /^(?:elements|components)\/([^/]+)\/\1\.json$/u;
+const LIVE_HTML = /^(?:(?:elements|components)\/([^/]+)\/\1|pages\/[^/]+\/(?:page|content))\.html$/u;
+
+const readIfPresent = (path) =>
+  readFile(path, 'utf8').catch((error) => {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  });
+
+const productFilesOf = async (folder) => {
+  const texts = {};
+  const paths = new Set();
+  const isPast = (path) =>
+    dirname(path) === START_DIR && (path.endsWith('/previous') || layoutRoundNumberOf(path.split('/').at(-1)) !== null);
+  const walk = async (dir) => {
+    const entries = await readdir(join(folder, dir), { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!isPast(path)) await walk(path);
+      } else {
+        paths.add(path);
+        const text = TEXT_FILE.test(path) ? await readIfPresent(join(folder, path)) : null;
+        if (text !== null) texts[path] = text;
+      }
+    }
+  };
+  for (const dir of NAMING_DIRS) await walk(dir);
+
+  return { texts, paths };
+};
+
+const isPageNew = async (folder, round) => {
+  const adopted = JSON.parse((await readIfPresent(join(folder, 'start', 'adopted.json'))) ?? '{}');
+  const dirs = await readdir(join(folder, START_DIR)).catch(() => []);
+
+  return adopted.startseite !== round || dirs.some((dir) => layoutRoundNumberOf(dir) > round);
+};
+
+const isNamedIn = (keys, path, text) => {
+  const [, , roundDir = ''] = path.split('/');
+  const section = (newSectionRoundDirOf(roundDir) ?? sectionRoundDirOf(roundDir))?.section;
+  const isRecord = path.startsWith('comments/') || path === CHANGES;
+
+  return keys.some((key) => {
+    const [dir, id] = key.split('/');
+    if (section === id && path.startsWith('pages/')) return true;
+    if (isRecord && new RegExp(`"(?:new:)?${id}"`, 'u').test(text)) return true;
+
+    return new RegExp(`(?:studio-${dir.slice(0, -1)}-|${dir}/)${id}(?![\\w-])`, 'u').test(text);
+  });
+};
+
+/** True while the split stands as it was written and nothing beside it names, or stands in the way of, what `finished` renames. */
+const isUntouched = ({ texts, paths }, { split, finished }) => {
+  if (Object.entries(split.files).some(([path, text]) => texts[path] !== text)) return false;
+  const others = [...paths].filter((path) => !(path in split.files));
+  const dirsOf = (files) => new Set(Object.keys(files).map(dirname));
+  const [before, after] = [dirsOf(split.files), dirsOf(finished.files)];
+  const moved = [...before, ...after].filter((dir) => !before.has(dir) || !after.has(dir));
+  if (others.some((path) => moved.some((dir) => path.startsWith(`${dir}/`)))) return false;
+  const keys = [...new Set(Object.keys(finished.renamed).map((key) => key.split('.')[0]))];
+
+  return !others.some((path) => path in texts && isNamedIn(keys, path, texts[path]));
+};
+
+/** The writes that change only the visible names, of the Bausteine that still have the label of the split. */
+const labelWritesOf = (folder, texts, { split, finished }) => {
+  const live = Object.fromEntries(
+    Object.entries(texts).filter(
+      ([path]) =>
+        BAUSTEIN_JSON.test(path) ||
+        path.endsWith('.component.ts') ||
+        (LIVE_HTML.test(path) && !isGeneratedPage(folder, path)),
+    ),
+  );
+  const isNameInCss = Object.entries(texts).some(
+    ([path, text]) => path.endsWith('.css') && text.includes('[data-name'),
+  );
+  const bausteine = bausteineOf(live);
+  let entries = bausteine.flatMap((one) => {
+    const path = `${one.base}.json`;
+    const next = finished.renamed[one.key] ?? one.id;
+    const nextJson = finished.files[`${dirname(one.key)}/${next}/${next}.json`];
+    if (live[path] !== split.files[path] || !nextJson || (one.kind === 'element' && isNameInCss)) return [];
+    const label = JSON.parse(nextJson).name;
+
+    return label === one.name ? [] : [{ one, path, label }];
+  });
+  for (;;) {
+    const named = new Set(entries.map(({ one }) => one));
+    const used = new Set(bausteine.filter((one) => !named.has(one)).map(({ name }) => pageIdOf(name)));
+    const free = entries.filter(({ label }) => !used.has(pageIdOf(label)));
+    if (free.length === entries.length) break;
+    entries = free;
+  }
+
+  const edits = new Map();
+  for (const { one, label } of entries)
+    for (const { path, element } of one.places) {
+      const mark = element.attributes.find(({ name }) => name === 'data-name');
+      if (mark?.value !== one.name) continue;
+      const { start, end } = mark.sourceSpan;
+      const edit = { from: start.offset, to: end.offset, text: `data-name="${escaped(label)}"` };
+      edits.set(path, [...(edits.get(path) ?? []), edit]);
+    }
+
+  return [
+    ...entries.map(({ path, label }) => [
+      join(folder, path),
+      JSON.stringify({ ...JSON.parse(live[path]), name: label }),
+    ]),
+    ...[...edits].map(([path, all]) => [join(folder, path), editedOf(live[path], all)]),
+  ];
+};
+
+/**
+ * Writes the `answer` of a names turn over the split it was asked for: whole, in one journalled write, while nobody
+ * touched the split (`named`, `renamed` as `finishedSplitOf` returns it); else only the visible names, every id stays
+ * (`labels`); not at all once the start page has a newer round or pick than `round`, its number in `start/adopted.json`
+ * when the split was written (`dropped`).
+ */
+export const writeNames = (folder, { split, answer, round, finished = finishedSplitOf(split, answer) }) =>
+  serialized(folder, async () => {
+    await finishReplaceFiles(folder);
+    if (await isPageNew(folder, round)) return { state: 'dropped', renamed: {} };
+    const product = await productFilesOf(folder);
+    if (isUntouched(product, { split, finished })) {
+      const remove = [
+        ...new Set(
+          Object.keys(split.files)
+            .filter((path) => !(path in finished.files))
+            .map(dirname),
+        ),
+      ];
+      // New folders first, the page last: whoever reads in between finds every Baustein that is placed.
+      const orderOf = ([path]) => (path === START_HTML ? 2 : path in split.files ? 1 : 0);
+      const next = Object.entries(finished.files)
+        .filter(([path, text]) => split.files[path] !== text)
+        .sort((a, b) => orderOf(a) - orderOf(b));
+      if (next.length) await replaceFiles(folder, { next: Object.fromEntries(next), remove });
+
+      return { state: 'named', renamed: finished.renamed };
+    }
+    const labels = finished.joined.length ? finishedSplitOf(split, { names: answer?.names }) : finished;
+    const writes = labelWritesOf(folder, product.texts, { split, finished: labels });
+    if (writes.length) await writeAllAtomic(writes);
+
+    return { state: 'labels', renamed: {} };
+  });
