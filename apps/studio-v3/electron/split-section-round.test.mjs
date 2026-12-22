@@ -117,7 +117,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
         [`${own}/b.json`]: jsonOf('Ohne Vorlage'),
       },
     });
-    assert.equal(state.errors.length, 5, state.errors.join('\n'));
+    assert.equal(state.errors.length, 4, state.errors.join('\n'));
     const shown = Object.fromEntries(
       state.sectionRounds.map((round) => [
         round.after ? 'new' : 'own',
@@ -140,10 +140,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
       ],
     );
     assert.match(shown.own[0][2], /^a\.json ist ungültig: /u);
-    assert.equal(
-      shown.own[1][2],
-      'b.html ist ungültig: Die HTML-Datei fehlt oder ist leer\nb.css ist ungültig: Die CSS-Datei fehlt',
-    );
+    assert.equal(shown.own[1][2], 'b.html ist ungültig: Die HTML-Datei fehlt oder ist leer');
   });
 
   test(`${name}: a section nobody named gets no round, an unsplit free page shows none`, async (t) => {

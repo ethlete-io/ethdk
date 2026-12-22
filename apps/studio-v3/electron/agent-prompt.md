@@ -422,7 +422,7 @@ itself (do not write there in this step) and sends you "Icons „<name>“ über
 
 Write the first draft of the start page as two or three whole pages with a clearly different page idea each: first
 decide the ideas (what the first screen is, how people use the page, one element only this variant has), then build
-them. Every variant holds the full page with real content from the brief. A variant is a free page in three files in
+them. Every variant holds the full page with real content from the brief. A variant is a free page in these files in
 `pages/start/layouts-round-1/` (a further round: the next number), each named by the variant id (lowercase letters,
 digits and dashes):
 
@@ -431,7 +431,8 @@ digits and dashes):
   unique on the page) and `data-name="<German name>"` (e.g. `data-name="Kopfzeile"`; two parts never share one name): Studio selects, comments and
   changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
-- `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`).
+- `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`); when they say everything, write no
+  such file.
   State in a class is a `signal`; replace its value, never change it in place.
 - `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
   exactly one variant `"recommended": true`. That one also holds the round's `"note"` (a few words: what the round shows)
@@ -551,7 +552,8 @@ in `pages/<page id>/layouts-round-1/` (a further round: the next number):
 - `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
 - `<id>.html`: only the content; Studio draws the start page's header, navigation, footer and phone bar around it. Use no
   `data-area` but `main` and no `data-section` id of a frame section.
-- `<id>.css`: required, may be empty. The start page's css does not reach the content: write every rule it needs here.
+- `<id>.css`: only what utilities cannot say; without such a rule write no file. The start page's css does not reach the
+  content, so a rule the content needs stands here.
 - `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
   member of the start page's class. Studio writes the imports and the decorator.
 
@@ -574,7 +576,7 @@ change unasked and never write a round for a section the person did not name. St
 section below the page as desktop and phone. On the phone, the section must keep its main action within one-handed reach.
 
 `page.html` holds one empty tag per section (`<section studio-element-<element> data-section="<id>" …>`); the section
-itself is `elements/<element>/<element>.html`, `.css` and `.component.ts`. `<element>` can differ from `<id>`: read it
+itself is `elements/<element>/<element>.html`, plus `.css` and `.component.ts` where it has them. `<element>` can differ from `<id>`: read it
 from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
 
 A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change an older round, unless
@@ -586,7 +588,8 @@ Studio shows it while you write the next.
 "recommended": true }`, in the recommended one also the round's `"note"` and `"replies": ["<Antwort>", "<Antwort>"]`.
 - `<alternative id>.html`: the inside of the section, without its own tag, under the rules for page files above. Keep
   every `id` another part of the page points to.
-- `<alternative id>.css`: required, may be empty; `:host` is the section's own tag.
+- `<alternative id>.css`: only what utilities cannot say, with `:host` for the section's own tag; without such a rule
+  write no file.
 - `<alternative id>.component.ts`: only when the section needs members of its own; start from the class in
   `elements/<element>/<element>.component.ts` and keep every member the page passes in or reads. Studio writes the
   imports and the decorator. Files ending in `.page.*` are Studio's.

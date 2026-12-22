@@ -55,6 +55,30 @@ const addRound = async (product, number, ids) => {
   }
 };
 
+const LOOK = [
+  'display',
+  'color',
+  'background-color',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'margin',
+  'padding',
+  'gap',
+];
+
+/** The computed look of every element inside `section`, in document order. */
+const lookOf = (section) =>
+  section
+    .locator('*')
+    .evaluateAll(
+      (all, names) =>
+        all.map(
+          (element) => `${element.tagName} ${names.map((name) => getComputedStyle(element).getPropertyValue(name))}`,
+        ),
+      LOOK,
+    );
+
 const agentOf = async (t, { dir, project, section, component }) => {
   const bin = join(dir, 'bin');
   const gate = join(dir, 'answer-names');
@@ -187,7 +211,7 @@ for (const one of CASES) {
       const source = {
         html: await read(`${file}.html`),
         // An element whose rules all became utilities has no css file.
-        css: await read(`${file}.css`).catch(() => ''),
+        css: await read(`${file}.css`).catch(() => null),
         ts: await read(`${file}.component.ts`).catch(() => null),
       };
 
@@ -202,7 +226,7 @@ for (const one of CASES) {
       await mkdir(round, { recursive: true });
       for (const key of ['a', 'b']) {
         await writeFile(join(round, `${key}.html`), key === 'b' ? `${source.html}<p>Neue Zeile</p>` : source.html);
-        await writeFile(join(round, `${key}.css`), source.css);
+        if (source.css !== null) await writeFile(join(round, `${key}.css`), source.css);
         if (source.ts) await writeFile(join(round, `${key}.component.ts`), source.ts);
         await writeFile(
           join(round, `${key}.json`),
@@ -223,11 +247,14 @@ for (const one of CASES) {
         assert.equal(await drawn('b', device).locator('[data-alone-missing]').count(), 0);
       }
       await shot('8-section-round');
+      const lookBefore = await lookOf(frame('page:desktop').locator(`[data-section="${section.id}"]`));
       await page.locator(`[data-chip="section:${section.id}:r1:b:desktop"] [role="button"]`).click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(async () => (await read(`${file}.html`)).includes('Neue Zeile'), 'the pick is written');
       await waitFor(() => frame('page:desktop').getByText('Neue Zeile').isVisible(), 'the page shows the pick');
       await shot('9-section-picked');
+      const lookAfter = await lookOf(frame('page:desktop').locator(`[data-section="${section.id}"]`));
+      assert.deepEqual(lookAfter.slice(0, -1), lookBefore, 'the section keeps its look, the new line comes last');
 
       const order = async () =>
         [...(await read('pages/start/page.html')).matchAll(/data-section="([^"]*)"/gu)].map((one) => one[1]);

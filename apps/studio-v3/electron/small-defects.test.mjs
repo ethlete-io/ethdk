@@ -64,10 +64,9 @@ test('a free-page variant shows only once its html, css and json are all written
 
     assert.deepEqual(
       state.layoutRounds[0].variants.map((variant) => variant.id),
-      ['fertig'],
+      ['fertig', 'ohne-css'],
     );
     assert.deepEqual(state.errors, [
-      'pages/start/layouts-round-1/ohne-css.css ist ungültig: Die CSS-Datei fehlt',
       'pages/start/layouts-round-1/ohne-html.html ist ungültig: Die HTML-Datei fehlt oder ist leer',
     ]);
   } finally {

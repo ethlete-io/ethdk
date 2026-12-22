@@ -22,28 +22,26 @@ const stateWith = async (change) => {
 
 const roundOf = (state) => state.layoutRounds[0];
 
-test('a variant with its HTML but without its CSS file is reported with a German reason, also to the agent', async () => {
+test('a variant without a CSS file shows: utilities alone can style it', async () => {
   const state = await stateWith((round) => rm(join(round, 'pille.css')));
 
-  const line = state.errors.find((text) => text.includes('pille.css'));
-  assert.match(line, /pille\.css ist ungültig: Die CSS-Datei fehlt/u);
-  assert.ok(state.quietErrors.includes(line));
-  assert.ok(roundOf(state));
-
-  const { message, giveUp } = turnCheckOf({
-    tracker: checkTrackerOf(),
-    userTurn: 1,
-    questionErrors: [],
-    refusals: state.errors,
-    quietRefusals: state.quietErrors,
-    findings: [],
-  });
-  assert.match(message, /pille\.css ist ungültig: Die CSS-Datei fehlt/u);
-  assert.deepEqual(giveUp, []);
+  assert.deepEqual(state.errors, []);
+  assert.ok(roundOf(state).variants.some((variant) => variant.id === 'pille'));
 });
 
 test('a variant with CSS but no HTML file, or an empty HTML file, is reported too; an empty CSS file is fine', async () => {
   const missing = await stateWith((round) => rm(join(round, 'pille.html')));
+  assert.ok(roundOf(missing));
+  const { message, giveUp } = turnCheckOf({
+    tracker: checkTrackerOf(),
+    userTurn: 1,
+    questionErrors: [],
+    refusals: missing.errors,
+    quietRefusals: missing.quietErrors,
+    findings: [],
+  });
+  assert.match(message, /pille\.html ist ungültig/u);
+  assert.deepEqual(giveUp, []);
   assert.ok(missing.errors.some((text) => /pille\.html ist ungültig: Die HTML-Datei fehlt oder ist leer/u.test(text)));
 
   const empty = await stateWith((round) => writeFile(join(round, 'pille.html'), '  \n'));

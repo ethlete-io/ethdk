@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
-import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
+import { COMPONENTS_DIR, drawnCssOf, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.mjs';
@@ -286,16 +286,17 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
   const files = pageFilesOf(pageId);
   const toDir = join(folder, files.dir);
   const roundDir = join(toDir, `layouts-round-${round}`);
-  const [json, html, css, drawnSource] = await Promise.all(
-    ['json', 'html', 'css', 'component.ts'].map((ending) => readText(join(roundDir, `${id}.${ending}`))),
+  const [json, html, drawnSource] = await Promise.all(
+    ['json', 'html', 'component.ts'].map((ending) => readText(join(roundDir, `${id}.${ending}`))),
   );
+  const css = await drawnCssOf(roundDir, id);
   const { source, copies } =
     drawnSource === null
       ? { source: null, copies: [] }
       : await refusingPick(() => relocatedSourceOf({ source: drawnSource, fromDir: roundDir, toDir, roundDir }));
   const stands = existsSync(join(folder, files.page));
   const removed = stands ? await ownBausteineOf(folder, pageId, html) : [];
-  const split = await refusingPick(() => furtherSplitOf(folder, pageId, { html, css: css ?? '', source }, removed));
+  const split = await refusingPick(() => furtherSplitOf(folder, pageId, { html, css, source }, removed));
   if (dry) return null;
   const page = {
     free: true,
@@ -348,7 +349,7 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
     const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
     const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
     const html = await readText(join(roundDir, `${id}.html`));
-    const css = (await readText(join(roundDir, `${id}.css`))) ?? '';
+    const css = await drawnCssOf(roundDir, id);
     layoutVariantOf(text, id, { html: html ?? undefined, css });
     const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
     const variantSource = await readText(join(roundDir, freeDesignFilesOf(id).source));

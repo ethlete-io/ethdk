@@ -97,18 +97,16 @@ for (const [name, broken] of Object.entries(BROKEN)) {
 }
 
 test('a file a running agent has not written yet waits: no error frame', async (t) => {
-  for (const missing of ['pille.html', 'pille.css']) {
-    const { folder, start } = productOf(t);
-    const round = join(start, 'layouts-round-1');
-    cpSync(fixture, round, { recursive: true });
-    rmSync(join(round, missing));
-    const state = await startStateOf(folder);
-    assert.equal(
-      state.layoutRounds[0].variants.some(({ id }) => id === 'pille'),
-      false,
-    );
-    assert.equal(state.page, null);
-  }
+  const unwritten = productOf(t);
+  const round = join(unwritten.start, 'layouts-round-1');
+  cpSync(fixture, round, { recursive: true });
+  rmSync(join(round, 'pille.html'));
+  const drawing = await startStateOf(unwritten.folder);
+  assert.equal(
+    drawing.layoutRounds[0].variants.some(({ id }) => id === 'pille'),
+    false,
+  );
+  assert.equal(drawing.page, null);
 
   const { folder, start } = productOf(t);
   writeFileSync(join(start, 'page.json'), JSON.stringify({ free: true }));

@@ -3,6 +3,9 @@ import { join } from 'node:path';
 
 const readText = (path) => readFile(path, 'utf8').catch(() => null);
 
+/** The css of the drawing `id` in `dir`: a drawing styled by utilities alone has no css file. */
+export const drawnCssOf = async (dir, id) => (await readText(join(dir, `${id}.css`))) ?? '';
+
 /** The folder of a product's elements, one `<id>/` per element. */
 export const ELEMENTS_DIR = 'elements';
 

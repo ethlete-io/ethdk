@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bausteineIn, newComponentOf } from './bausteine.mjs';
-import { ELEMENTS_DIR } from './page-files.mjs';
+import { ELEMENTS_DIR, drawnCssOf } from './page-files.mjs';
 import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { ownFilesOf, pageFilesOf, sectionRoundDirOf, START_PAGE_ID } from './page.mjs';
@@ -100,11 +100,12 @@ export async function pickedSectionOf(folder, { pageId, section, roundDir, alter
     toDir: target.dir,
     roundDir: fromDir,
   });
+  const css = await drawnCssOf(fromDir, id);
   const drawn = {
     tag: target.tag,
     attributes: placedAttributesOf(element),
     html: textOf('html'),
-    css: textOf('css'),
+    css,
     source,
   };
   const cut = await componentsCutOf(folder, { drawn, target, element, bausteine, kindOf });

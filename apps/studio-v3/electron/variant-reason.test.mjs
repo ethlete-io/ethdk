@@ -10,15 +10,15 @@ import { startStateOf } from './product-state.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8', import.meta.url));
-const REASON = 'Studio zeigt die Variante „stoebern-offen“ (Runde 2 der Startseite) nicht: Die CSS-Datei fehlt.';
+const REASON =
+  'Studio zeigt die Variante „stoebern-offen“ (Runde 2 der Startseite) nicht: Die HTML-Datei fehlt oder ist leer.';
 
-const projectWithoutVariantCss = async (t) => {
+const projectWithoutVariantHtml = async (t) => {
   const project = await mkdtemp(join(tmpdir(), 'studio-variant-reason-'));
   t.after(() => rm(project, { recursive: true, force: true }));
   await cp(fixture, project, { recursive: true });
   const round = join(project, '.ethlete', 'design', 'tomflix', 'pages', 'start', 'layouts-round-2');
   await copyFile(join(round, 'stoebern.json'), join(round, 'stoebern-offen.json'));
-  await copyFile(join(round, 'stoebern.html'), join(round, 'stoebern-offen.html'));
 
   return { project, round, folder: join(project, '.ethlete', 'design', 'tomflix') };
 };
@@ -39,7 +39,7 @@ const watchOf = (t, project, options = {}) => {
 const errorsOf = (emitted) => emitted.filter((event) => event.type === 'error').map((event) => event.text);
 
 test('showing a product names the free-page variant Studio cannot load, and why, in the chat once', async (t) => {
-  const { project } = await projectWithoutVariantCss(t);
+  const { project } = await projectWithoutVariantHtml(t);
   const { watch, emitted } = watchOf(t, project);
 
   await watch.watchProduct('chat', 'tomflix');
@@ -51,7 +51,7 @@ test('showing a product names the free-page variant Studio cannot load, and why,
 });
 
 test('a file change read that overtakes showing the product still names the reason in the chat', async (t) => {
-  const { project } = await projectWithoutVariantCss(t);
+  const { project } = await projectWithoutVariantHtml(t);
   let reads = 0;
   const { watch, emitted } = watchOf(t, project, {
     stateOf: async (...args) => {
@@ -68,7 +68,7 @@ test('a file change read that overtakes showing the product still names the reas
 });
 
 test('a file change does not announce a variant the agent is still writing', async (t) => {
-  const { project, round } = await projectWithoutVariantCss(t);
+  const { project, round } = await projectWithoutVariantHtml(t);
   await rm(join(round, 'stoebern-offen.json'));
   const { watch, emitted } = watchOf(t, project);
   await watch.watchProduct('chat', 'tomflix');
@@ -80,8 +80,8 @@ test('a file change does not announce a variant the agent is still writing', asy
 });
 
 test('the reason reaches the chat when the agent gives up repairing the variant', async (t) => {
-  const { folder, round } = await projectWithoutVariantCss(t);
-  await writeFile(join(round, 'stoebern-offen.html'), '<main></main>');
+  const { folder, round } = await projectWithoutVariantHtml(t);
+  await writeFile(join(round, 'stoebern-offen.html'), ' ');
   const state = await startStateOf(folder);
   const tracker = checkTrackerOf();
   const turns = Array.from({ length: 4 }, () =>
@@ -95,7 +95,7 @@ test('the reason reaches the chat when the agent gives up repairing the variant'
     }),
   );
 
-  assert.match(turns[0].message, /stoebern-offen\.css ist ungültig: Die CSS-Datei fehlt/u);
+  assert.match(turns[0].message, /stoebern-offen\.html ist ungültig: Die HTML-Datei fehlt/u);
   assert.deepEqual(
     turns.flatMap((turn) => turn.giveUp),
     [REASON],

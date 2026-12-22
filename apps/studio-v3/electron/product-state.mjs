@@ -5,7 +5,7 @@ import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
-import { startPageFilesIn } from './page-files.mjs';
+import { drawnCssOf, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
 import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
@@ -386,16 +386,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const text = id === null ? null : await readText(join(folder, roundDir, file));
       if (text === null) continue;
       const html = await readText(join(folder, roundDir, `${id}.html`));
-      const css = await readText(join(folder, roundDir, `${id}.css`));
-      const missing = [
-        html === null || html.trim() === '' ? `${id}.html ist ungültig: Die HTML-Datei fehlt oder ist leer` : null,
-        css === null ? `${id}.css ist ungültig: Die CSS-Datei fehlt` : null,
-      ].filter(Boolean);
-      if (missing.length) {
-        const lines = missing.map((line) => `${roundDir}/${line}`);
-        errors.push(...lines);
-        quietErrors.push(...lines);
-        incomplete.push({ id, text, lines: missing });
+      const css = await drawnCssOf(join(folder, roundDir), id);
+      if (html === null || html.trim() === '') {
+        const missing = `${id}.html ist ungültig: Die HTML-Datei fehlt oder ist leer`;
+        errors.push(`${roundDir}/${missing}`);
+        quietErrors.push(`${roundDir}/${missing}`);
+        incomplete.push({ id, text, lines: [missing] });
         continue;
       }
       if (split) {

@@ -248,7 +248,7 @@ const splitEditHintOf = (id) => {
       ? ''
       : ` Ein Abschnitt ohne elements/-Ordner steht in ${dir}/content.html, .css und .component.ts. Einen Abschnitt des Rahmens änderst du als Runde in ${pageFilesOf(START_PAGE_ID).dir}/.`;
 
-  return `Einen Abschnitt änderst du nur als Runde in ${dir}/<id>-round-<n>/ mit den Dateien <alternative id>.json, .html, .css und bei Bedarf .component.ts. Sein heutiger Stand steht in elements/<element>/<element>.html, .css und .component.ts, dort schreibst du nie.${rest}`;
+  return `Einen Abschnitt änderst du nur als Runde in ${dir}/<id>-round-<n>/ mit den Dateien <alternative id>.json und .html, bei Bedarf .component.ts, und .css nur für das, was Utilities nicht sagen. Sein heutiger Stand steht in elements/<element>/: <element>.html und, wo es sie gibt, <element>.css und <element>.component.ts, dort schreibst du nie.${rest}`;
 };
 
 const pageReadHintOf = (folder, { id, name }) => {

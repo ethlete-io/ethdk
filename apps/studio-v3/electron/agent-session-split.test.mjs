@@ -31,8 +31,8 @@ test('a split start page names its sections in page order and where a change goe
 
   assert.match(message, /^- Abschnitte in pages\/start\/page\.html: liste \(elements\/liste\/\)$/mu);
   assert.match(message, /pages\/start\/<id>-round-<n>\//u);
-  assert.match(message, /<alternative id>\.json, \.html, \.css/u);
-  assert.match(message, /elements\/<element>\/<element>\.html/u);
+  assert.match(message, /<alternative id>\.json und \.html/u);
+  assert.match(message, /elements\/<element>\/: <element>\.html/u);
   assert.doesNotMatch(message, /page\.json/u);
 });
 
