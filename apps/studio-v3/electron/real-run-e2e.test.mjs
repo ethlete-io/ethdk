@@ -43,11 +43,11 @@ test(
       summary,
     );
     assert.ok(
-      rows.some((row) => row.includes('Seite Sammlung bauen')),
+      rows.some((row) => row.includes('Seite Kontakt bauen')),
       summary,
     );
     assert.ok(
-      rows.some((row) => row.includes('Seite sammlung Runde 1')),
+      rows.some((row) => row.includes('Seite kontakt Runde 1')),
       summary,
     );
     assert.ok(
