@@ -43,7 +43,9 @@ const declarationsOf = (css) => [...css.matchAll(/[\w-]+:\s[^;{}]+(?=;)/g)].map(
 
 const elementCssOf = async (product) => {
   const names = await readdir(join(product, 'elements'));
-  return Promise.all(names.map((name) => readFile(join(product, 'elements', name, `${name}.css`), 'utf8')));
+  return Promise.all(
+    names.map((name) => readFile(join(product, 'elements', name, `${name}.css`), 'utf8').catch(() => '')),
+  );
 };
 
 const fakeAgentOf = ({ start }) => `#!/usr/bin/env node
@@ -142,16 +144,20 @@ test(
       'the picked variant becomes the start page',
     );
     const picked = (file) => readFile(join(fixtures, 'tomflix-free-round', file), 'utf8');
+    const drawn = (await picked('pille.html'))
+      .replace('class="pille"', 'class="fixed top-[16px] left-[50%] flex [translate:-50%] gap-[16px] rounded-[999px]"')
+      .replace('class="regale"', 'class="grid gap-[32px] pt-[96px]"')
+      .replaceAll(/ class="(?:regal|fuss)"/gu, '');
     assert.equal(
       unindented(await wholeMarkupOf(product, await readFile(join(start, 'page.html'), 'utf8'))),
-      unindented(await picked('pille.html')),
+      unindented(drawn),
       'the start page and its elements together are the markup of the picked variant',
     );
     const css = [await readFile(join(start, 'page.css'), 'utf8'), ...(await elementCssOf(product))].join('\n');
     assert.deepEqual(
       declarationsOf(css),
-      declarationsOf(await picked('pille.css')),
-      'the start page and its elements carry the css of the picked variant and no other',
+      [],
+      'the start page and its elements carry no css next to the utilities of the picked variant',
     );
   },
 );

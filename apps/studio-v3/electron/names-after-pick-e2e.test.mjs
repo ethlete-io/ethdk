@@ -186,7 +186,8 @@ for (const one of CASES) {
       const file = `${folder}/${element}`;
       const source = {
         html: await read(`${file}.html`),
-        css: await read(`${file}.css`),
+        // An element whose rules all became utilities has no css file.
+        css: await read(`${file}.css`).catch(() => ''),
         ts: await read(`${file}.component.ts`).catch(() => null),
       };
 
