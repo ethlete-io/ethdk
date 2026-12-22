@@ -151,7 +151,7 @@ const runMachines = (command, wanted, remoteOpts) => {
     process.env.HEAVY_ROUTE !== 'off' &&
     !jobIsPinned(command) &&
     (preferred !== 'tank' || remoteOpts.movable || remoteOpts.fetch.length > 0);
-  const noMac = wanted !== 'mac' && jobMayNeedLinuxBrowser(command);
+  const noMac = wanted !== 'mac' && (jobStartsElectron(command) || jobMayNeedLinuxBrowser(command));
   let loaded = false;
   const order = machineOrder({
     preferred,
@@ -209,6 +209,7 @@ const remoteArgv = (target, suite, n, { fetch, env, forward, yarnCache, cpus }) 
   ...forward.flatMap((port) => ['--forward', port]),
   ...(yarnCache && target.machine === 'rack' ? ['--yarn-cache'] : []),
   ...(cpus ? ['--cpus', cpus] : []),
+  ...(target.electron && target.machine === 'rack' ? ['--electron'] : []),
   '--',
   suite,
 ];
@@ -252,13 +253,14 @@ const run = async (command, wanted, remoteOpts) => {
   const runTmp = runTmpDir();
   runTmpToRemove = runTmp;
   const env = { ...process.env, TMPDIR: runTmp };
+  const electron = jobStartsElectron(command);
   const attempts = [
     ...remotes.flatMap((machine) =>
       Array.from({ length: MACHINES[machine].slots }, (_, i) => ({
         machine,
         n: i + 1,
         argv: remoteArgv(
-          { machine, ...snapshot },
+          { machine, electron, ...snapshot },
           remoteSuite(command, snapshot.rel),
           i + 1,
           machine === 'rack' && visualRack ? visualRack.opts : remoteOpts,
@@ -355,8 +357,8 @@ for (let i = 0; i < own.length; i += 2) {
   else remoteOpts[key].push(own[i + 1]);
 }
 const wanted = wantedMachine ?? process.env.HEAVY_MACHINE;
-if (wanted && wanted !== 'tank' && jobStartsElectron(command)) {
-  console.error(`heavy: ${wanted} cannot start Electron (its chrome-sandbox is not set up), run it on tank`);
+if (wanted === 'mac' && jobStartsElectron(command)) {
+  console.error('heavy: Electron is not proven on mac, run it on rack or tank');
   process.exit(2);
 }
 if (remoteOpts.cpus && wanted !== 'rack') {

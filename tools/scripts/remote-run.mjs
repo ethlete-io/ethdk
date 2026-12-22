@@ -57,7 +57,7 @@ const PICTURE_SUITE = /--project[= ]visual\b|\bvisual\b|screenshot|golden|baseli
 
 const USAGE =
   'usage: remote-run.mjs --host rack|mac [--linux] [--ref <sha>] [--slot <name>] [--log <file>] [--fetch <path>]...' +
-  ' [--env <name>]... [--forward <port>]... [--yarn-cache] [--cpus <n>] -- <suite command>';
+  ' [--env <name>]... [--forward <port>]... [--yarn-cache] [--cpus <n>] [--electron] -- <suite command>';
 
 export const parseArgs = (argv) => {
   const split = argv.indexOf('--');
@@ -66,8 +66,9 @@ export const parseArgs = (argv) => {
   const opts = { host: undefined, ref: 'HEAD', slot: 'w1', log: undefined, fetch: [], env: [], forward: [], suite };
 
   for (let i = 0; i < own.length; i++) {
-    if (own[i] === '--linux' || own[i] === '--yarn-cache') {
-      opts[own[i] === '--linux' ? 'linux' : 'yarnCache'] = true;
+    const flag = { '--linux': 'linux', '--yarn-cache': 'yarnCache', '--electron': 'electron' }[own[i]];
+    if (flag) {
+      opts[flag] = true;
       continue;
     }
     const key = own[i].replace(/^--/, '');
@@ -116,6 +117,9 @@ export const parseArgs = (argv) => {
   if (opts.cpus && !(opts.linux && opts.host === 'rack')) {
     throw new Error('--cpus limits the rack Linux container only: use it with --host rack --linux');
   }
+  if (opts.electron && !(opts.linux && opts.host === 'rack')) {
+    throw new Error('--electron opens the sandbox of the rack Linux container only: use it with --host rack --linux');
+  }
   return opts;
 };
 
@@ -153,6 +157,9 @@ const envExports = (env, rackLinux) =>
 
 const cpuExports = (cpus) =>
   cpus ? `export RR_CPUS=${shellQuote(cpus)}\n  export WSLENV="RR_CPUS/u\${WSLENV:+:$WSLENV}"` : ':';
+
+const electronExports = (electron) =>
+  electron ? `export RR_ELECTRON=1\n  export WSLENV="RR_ELECTRON/u\${WSLENV:+:$WSLENV}"` : ':';
 
 const outTar = (runId) => `ethlete-rr/out-${runId}.tar`;
 
@@ -236,6 +243,7 @@ export const remoteScript = ({
   env = [],
   forward = [],
   cpus,
+  electron,
   caller,
   lfsList,
   guard = readFileSync(GUARD, 'utf8'),
@@ -274,6 +282,7 @@ main() {
   local mirror="$HOME/ethlete-mirror.git" work="$HOME/ethlete-rr/${slot}${linux ? '-linux' : ''}" sha=${shellQuote(sha)}
   ${envExports(env, rackLinux)}
   ${rackLinux ? cpuExports(cpus) : ':'}
+  ${rackLinux ? electronExports(electron) : ':'}
   ${
     bundle
       ? `git -C "$mirror" fetch --quiet --no-write-fetch-head "$HOME/${bundle}" "refs/remote-run/$sha-${runId}:refs/heads/remote-run-$sha-${runId}" || return 1
@@ -473,6 +482,7 @@ export const remoteRun = async (opts) => {
       env: (opts.env ?? []).map((name) => [name, process.env[name]]),
       forward: opts.forward ?? [],
       cpus: opts.cpus,
+      electron: opts.electron,
       caller,
       runId,
       sha,

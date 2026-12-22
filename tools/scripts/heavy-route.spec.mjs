@@ -556,7 +556,7 @@ test('a run waiting for a slot ends on the first SIGTERM, whenever it lands in t
   }
 });
 
-test('a job that starts Electron stays on tank and is never movable, a unit spec of the same folder may move', () => {
+test('an Electron test goes to rack, an app launch stays on tank, a unit spec of the same folder goes to mac', () => {
   const dir = realpathSync(tempDir('heavy-route-electron-'));
   mkdirSync(join(dir, 'apps/s/electron'), { recursive: true });
   writeFileSync(
@@ -567,14 +567,15 @@ test('a job that starts Electron stays on tank and is never movable, a unit spec
   const e2e = ['node', '--test', 'apps/s/electron/e2e.test.mjs'];
   const unit = ['node', '--test', 'apps/s/electron/unit.test.mjs'];
   assert.equal(jobStartsElectron(e2e, dir), true);
-  assert.equal(jobMachine(e2e, dir), 'tank');
-  assert.equal(jobIsPinned(e2e, dir), true);
+  assert.equal(jobMachine(e2e, dir), 'rack');
+  assert.equal(jobIsPinned(e2e), false);
   assert.equal(
     jobMachine(['node', '--test', 'apps/s/electron/unit.test.mjs', 'apps/s/electron/e2e.test.mjs'], dir),
-    'tank',
+    'rack',
   );
-  assert.equal(jobMachine(['node', '--test', 'apps/s/electron/*.test.mjs'], dir), 'tank');
+  assert.equal(jobMachine(['node', '--test', 'apps/s/electron/*.test.mjs'], dir), 'rack');
   assert.equal(jobMachine(['node', 'apps/s/electron/headless.mjs'], dir), 'tank');
+  assert.equal(jobIsPinned(['node', 'apps/s/electron/headless.mjs']), true);
   assert.equal(jobStartsElectron(unit, dir), false);
   assert.equal(jobMachine(unit, dir), 'mac');
   writeFileSync(join(dir, 'apps/s/electron/xvfb.test.mjs'), "import { startXvfb } from './xvfb-display.mjs';\n");
@@ -583,13 +584,14 @@ test('a job that starts Electron stays on tank and is never movable, a unit spec
     ['node', '--test', 'apps/s/electron/'],
     ['node', '--test', 'apps/s/electron/xvfb.test.mjs'],
     ['node', 'tools/scripts/studio-v3-electron-suite.mjs'],
+    ['yarn', 'test:studio-v3-electron'],
   ]) {
-    assert.equal(jobMachine(command, dir), 'tank', command.join(' '));
-    assert.equal(jobIsPinned(command, dir), true, command.join(' '));
+    assert.equal(jobMachine(command, dir), 'rack', command.join(' '));
+    assert.equal(jobIsPinned(command), false, command.join(' '));
   }
 });
 
-test('a spec that starts Electron only through an imported fixture stays off rack', () => {
+test('a spec that starts Electron only through an imported fixture stays off mac', () => {
   const dir = tempDir('heavy-electron-import-');
   const files = {
     'apps/s/electron/fixtures/app.mjs': "const headless = new URL('../headless.mjs', import.meta.url);\n",
@@ -600,13 +602,13 @@ test('a spec that starts Electron only through an imported fixture stays off rac
   for (const [path, source] of Object.entries(files)) writeFileSync(join(dir, path), source);
   const command = ['node', '--test', 'apps/s/electron/flow.test.mjs'];
   assert.equal(jobStartsElectron(command, dir), true);
-  assert.equal(jobMachine(command, dir), 'tank');
+  assert.equal(jobMachine(command, dir), 'rack');
   const env = { ...cleanEnv(), HEAVY_LOCK_PREFIX: join(dir, 'lock') };
-  const run = spawnSync(process.execPath, [heavy, 'run', '--on', 'rack', '--', ...command], {
+  const run = spawnSync(process.execPath, [heavy, 'run', '--on', 'mac', '--', ...command], {
     cwd: dir,
     env,
     encoding: 'utf8',
   });
   assert.equal(run.status, 2);
-  assert.match(run.stderr, /rack cannot start Electron/);
+  assert.match(run.stderr, /Electron is not proven on mac/);
 });

@@ -59,11 +59,13 @@ export const jobMayNeedLinuxBrowser = (command, cwd = process.cwd()) => {
 const STARTS_ELECTRON =
   /headless\.mjs|electron-headless|_electron\b|startXvfb|\.bin\/electron|studio-v\d-electron-suite/;
 const ELECTRON_DIR = /(^|\/)electron(\/|$)/;
+const LAUNCHES_APP = /(^|\/)headless\.mjs$|^studio-v\d:electron-headless$/;
+const ELECTRON_SUITE = /studio-v\d-electron-suite|^test:studio-v\d-electron$/;
 
 /**
  * Whether a command starts Electron: it names `headless.mjs` or `electron-headless`, or a spec file it names (or a
  * directory or glob under an `electron/` folder, which is read file by file) launches it, under `electron/` also
- * through a relative import. Electron cannot start on rack (no SUID sandbox helper), so such a job stays on tank.
+ * through a relative import. Electron is proven on rack and tank only, never on mac.
  */
 export const jobStartsElectron = (command, cwd = process.cwd()) => {
   const words = command
@@ -71,8 +73,7 @@ export const jobStartsElectron = (command, cwd = process.cwd()) => {
     .split(/\s+/)
     .filter(Boolean)
     .map((word) => word.replace(/['"]/g, ''));
-  if (words.some((word) => /(^|\/)headless\.mjs$|^studio-v\d:electron-headless$|studio-v\d-electron-suite/.test(word)))
-    return true;
+  if (words.some((word) => LAUNCHES_APP.test(word) || ELECTRON_SUITE.test(word))) return true;
   const startsElectron = (path) => {
     try {
       const source = readFileSync(path, 'utf8');
@@ -94,6 +95,12 @@ export const jobStartsElectron = (command, cwd = process.cwd()) => {
       }
     });
 };
+
+const launchesElectronApp = (command) =>
+  command
+    .join(' ')
+    .split(/\s+/)
+    .some((word) => LAUNCHES_APP.test(word.replace(/['"]/g, '')));
 
 const playwrightConfig = (words, cwd) => {
   const at = words.findIndex((word) => word === '--config' || word === '-c');
@@ -145,9 +152,9 @@ export const readVisualSeedNow = (top, env = process.env) => {
 
 /**
  * The machine a command runs on: visual jobs, builds, servers and anything that writes into the working tree stay on
- * tank, as does the Studio e2e (its design-host needs cargo, which only tank has); lint and unit tests go to rack; a
- * single spec file and WebKit go to mac. Unknown commands stay on tank. A Playwright visual project whose config pins
- * the time zone and greyscale text goes to rack.
+ * tank, as does the Studio e2e (its design-host needs cargo, which only tank has) and a launch of an Electron app;
+ * Electron tests, lint and unit tests go to rack; a single spec file and WebKit go to mac. Unknown commands stay on
+ * tank. A Playwright visual project whose config pins the time zone and greyscale text goes to rack.
  */
 export const jobMachine = (command, cwd = process.cwd()) => {
   const words = command.join(' ').split(/\s+/).filter(Boolean);
@@ -155,7 +162,8 @@ export const jobMachine = (command, cwd = process.cwd()) => {
   const verbs = words.filter((word) => !word.includes('/') && !SPEC_FILE.test(word)).join(' ');
   if (words.some((word) => WRITES_FILES.test(word))) return 'tank';
   if (PICTURE.test(verbs)) return visualRendersOnRack(command, cwd) ? 'rack' : 'tank';
-  if (NEEDS_CARGO.test(command.join(' ')) || jobStartsElectron(command, cwd)) return 'tank';
+  if (NEEDS_CARGO.test(command.join(' ')) || launchesElectronApp(command)) return 'tank';
+  if (jobStartsElectron(command, cwd)) return 'rack';
   if (WEBKIT.test(verbs)) return 'mac';
   if (TANK_JOB.test(verbs)) return 'tank';
   if (UNIT_JOB.test(verbs)) return specFiles.length === 1 && !jobMayNeedLinuxBrowser(command, cwd) ? 'mac' : 'rack';
@@ -262,14 +270,14 @@ const PINNED_JOB = /\b(serve|storybook|tauri|design|release|push-suite)\b/i;
  * Whether a command must run on tank whatever its load: it writes into the working tree, compares pictures, needs
  * cargo, or starts or reads a tank-local server or build.
  */
-export const jobIsPinned = (command, cwd = process.cwd()) => {
+export const jobIsPinned = (command) => {
   const words = command.join(' ').split(/\s+/).filter(Boolean);
   const verbs = words.filter((word) => !word.includes('/') && !SPEC_FILE.test(word)).join(' ');
   return (
     words.some((word) => WRITES_FILES.test(word)) ||
     PICTURE.test(verbs) ||
     NEEDS_CARGO.test(command.join(' ')) ||
-    jobStartsElectron(command, cwd) ||
+    launchesElectronApp(command) ||
     PINNED_JOB.test(verbs)
   );
 };

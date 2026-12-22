@@ -910,6 +910,22 @@ test('--cpus is a rack Linux option that reaches the docker run of the rack help
   assert.match(helper, /docker run [^\n]*"\$\{cpu_args\[@\]\}"/);
 });
 
+test('--electron opens the rack container for Electron with the narrow seccomp profile', () => {
+  assert.equal(parseArgs(['--host', 'rack', '--linux', '--electron', '--', 'true']).electron, true);
+  assert.throws(() => parseArgs(['--host', 'mac', '--linux', '--electron', '--', 'true']), /rack Linux container only/);
+
+  const options = { sha: 'abc', slot: 'w1', suite: 'true', host: 'rack', linux: true, rackHelper: 'x\n', guard: '' };
+  assert.match(remoteScript({ ...options, electron: true }), /export RR_ELECTRON=1/);
+  assert.doesNotMatch(remoteScript(options), /RR_ELECTRON/);
+
+  const helper = readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8');
+  assert.match(helper, /docker run [^\n]*"\$\{security_args\[@\]\}"/);
+  assert.doesNotMatch(helper, /--privileged|seccomp=unconfined/);
+  const profile = JSON.parse(readFileSync(join(dirname(SCRIPT), 'rack-seccomp.json'), 'utf8'));
+  assert.equal(profile.defaultAction, 'SCMP_ACT_ERRNO');
+  assert.deepEqual(profile.syscalls[0], { names: ['clone', 'setns', 'unshare'], action: 'SCMP_ACT_ALLOW' });
+});
+
 test('Studio scales the frame timeout using the rack quota on a 32-core host', () => {
   const source = readFileSync(
     new URL('../../libs/studio/src/lib/design/system/no-verdict.ts', import.meta.url),

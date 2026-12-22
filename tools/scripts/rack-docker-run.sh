@@ -68,7 +68,11 @@ done
 cpu_args=()
 [ -z "${RR_CPUS:-}" ] || cpu_args=(--cpus "$RR_CPUS" -e "RR_CPUS=$RR_CPUS")
 
-exec docker run --rm --init --ipc=host --label "ethlete-rr-slot=$slot" "${env_args[@]}" "${cpu_args[@]}" \
+# Electron's sandbox needs user namespaces: Docker's default seccomp profile plus clone, setns and unshare.
+security_args=()
+[ -z "${RR_ELECTRON:-}" ] || security_args=(--security-opt "seccomp=$work/tools/scripts/rack-seccomp.json")
+
+exec docker run --rm --init --ipc=host --label "ethlete-rr-slot=$slot" "${env_args[@]}" "${cpu_args[@]}" "${security_args[@]}" \
   --user "$(id -u):$(id -g)" -e HOME=/home/ubuntu \
   --add-host=host.docker.internal:host-gateway \
   -v "$work:/work" -w /work \

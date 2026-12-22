@@ -49,8 +49,13 @@ The container reaches services on the rack's Windows side or the distro at `host
 
 `heavy.mjs` picks the machine by job:
 
-- tank, 3 slots: visual jobs, builds, e2e, Studio, and anything with `--fix` or `--write`. At most 2 local e2e workers.
-- rack, 2 slots, Linux container: lint, typecheck, unit tests and coverage.
+- tank, 3 slots: visual jobs, builds, e2e, Studio (also a launch through `headless.mjs`), and anything with `--fix` or
+  `--write`. At most 2 local e2e workers.
+- rack, 2 slots, Linux container: lint, typecheck, unit tests, coverage and Electron tests (never mac). For an
+  Electron job `heavy.mjs` passes `remote-run --electron`, and the container runs with `rack-seccomp.json`: Docker
+  29.1.3's default profile plus `clone`, `setns` and `unshare`, which Electron's sandbox needs for user namespaces.
+  Pass `--electron` yourself when you call `remote-run.mjs` directly. After a Docker upgrade, rebuild the file from the
+  new default profile.
 - Mac, 1 slot: a single spec file and WebKit.
 
 A remote run gets a snapshot of the working tree, not only HEAD. A job falls back to tank when its machine is down
