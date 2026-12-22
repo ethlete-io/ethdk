@@ -16,6 +16,10 @@ import { splitSectionsOf } from './split-page.mjs';
 const FILE = 'page.html';
 const PLACE = 'split-place-';
 const ALIKE = 0.5;
+const ALIKE_IN_CLASS = 0.3;
+const SECTION_SHARE = 0.8;
+const HEAD_LEAVES = 4;
+const PICTURES = new Set(['img', 'picture', 'studio-media', 'et-picture']);
 const PROPERTIES = new Set(['src', 'alt', 'href', 'title', 'id', 'value', 'name', 'type', 'placeholder']);
 const RESERVED = new Set(
   'break case catch class const default delete do else enum export extends false finally for function if import in instanceof new null return static super switch this throw true try typeof var void while with let yield'.split(
@@ -266,7 +270,9 @@ const matchedOf = (a, b) => {
     0,
   );
 };
-const isAlike = (a, b) => matchedOf(a, b) / Math.max(leavesOf(a), leavesOf(b)) >= ALIKE;
+const isAlike = (a, b) =>
+  matchedOf(a, b) / Math.max(leavesOf(a), leavesOf(b)) >=
+  (a.classes.length && String(a.classes) === String(b.classes) ? ALIKE_IN_CLASS : ALIKE);
 
 /** Rows of one kind next to each other become one `run` where the places differ in their number. */
 const withRuns = (lists) => {
@@ -339,7 +345,7 @@ const mergerOf = (count, prefix, isRow = false) => {
   };
   const plain = ({ expression, event }) => ({ expression, ...(event ? { event } : {}) });
   const lists = (all, at, scope, owner) =>
-    columnsOf(withRuns(all))
+    columnsOf(all.length > 1 ? withRuns(all) : all)
       .map((column) => {
         const present = column.flatMap((node, index) => (node ? [index] : []));
         const from = slots.length;
@@ -511,23 +517,80 @@ const mergerOf = (count, prefix, isRow = false) => {
   };
 };
 
+const hasInside = (node, matches) => {
+  let found = false;
+  walk(node.children ?? [], (child) => (found ||= Boolean(matches(child))));
+
+  return found;
+};
+const isPicture = ({ tag }) => PICTURES.has(tag);
+/** The element that a chain of tags around one child ends in. */
+const coreOf = (node) =>
+  node.children?.length === 1 && node.children[0].kind === 'element' ? coreOf(node.children[0]) : node;
+/** One link, button or image with nothing else to it is no component, whatever tags stand around it. */
+const isSingle = (node) => {
+  const isControl = ['a', 'button', 'label'].includes(node.tag) || ['a', 'button', 'label'].includes(coreOf(node).tag);
+  if (isControl && leavesOf(node) < 3) return !hasInside(node, isPicture);
+  let pictures = 0;
+  walk(node.children, (child) => (pictures += isPicture(child) ? 1 : 0));
+
+  return pictures === 1 && !hasInside(node, (child) => child.kind !== 'element' || (child.isHost && !isPicture(child)));
+};
+const sectionOf = (node) => (!node || node.isSection ? node : sectionOf(node.parent));
+/** Most places are nearly all of the section they stand in: the section is the unit, not the block. */
+const isWholeSection = ({ places }) =>
+  places.filter((node) => {
+    const section = sectionOf(node.parent);
+
+    return section && !node.repeated && leavesOf(node) >= leavesOf(section) * SECTION_SHARE;
+  }).length >
+  places.length / 2;
+
+const canBeComponent = (node) =>
+  node.kind === 'element' &&
+  !node.isSection &&
+  !node.isHost &&
+  !node.tag.includes('-') &&
+  !node.attributes.some(({ name }) => name.startsWith('studio-') || name.startsWith('#')) &&
+  !hasInside(node, ({ isSection }) => isSection);
+const isHeading = ({ tag }) => /^h[1-6]$/u.test(tag ?? '');
+/**
+ * The areas of the sections with their own job, each as a group of one: a `nav` with two or more links, and the blocks of
+ * a section that has two or more of them and no heading over them, which would make them one topic. Blocks built alike are
+ * left out: each would be a copy.
+ */
+const areasOf = (tree) => {
+  const areas = [];
+  walk(tree, (section) => {
+    if (!section.isSection || isInStudio(section)) return;
+    const blocks = coreOf(section).children.filter((node) => node.kind === 'element' && !node.component);
+    const isNav = (node) => node.tag === 'nav' && leavesOf(node) > 1 && hasInside(node, ({ tag }) => tag === 'a');
+    const isBlock = (node) =>
+      leavesOf(node) >= 3 && !['p', 'svg', 'a', 'button', 'label'].includes(node.tag) && !isHeading(node);
+    const large = blocks.filter((node) => canBeComponent(node) && isBlock(node));
+    const isTopic = coreOf(section).children.some(
+      (node, index) =>
+        (!large.includes(node) || (!index && leavesOf(node) <= HEAD_LEAVES)) &&
+        (isHeading(node) || hasInside(node, isHeading)),
+    );
+    for (const node of blocks)
+      if (canBeComponent(node) && (isNav(node) || (!isTopic && large.length > 1 && large.includes(node))))
+        areas.push({ key: keyOf(node), places: [node] });
+  });
+
+  return areas.filter(
+    ({ key, places: [node] }) =>
+      !areas.some(({ key: other, places: [one] }) => one !== node && other === key && isAlike(one, node)),
+  );
+};
+
 /** The places that are built alike, as groups of two or more (a row of a repeat counts as more than one). */
 const groupsOf = (tree, same, refused) => {
   const joined = new Map(same.map(([from, to]) => [to, from]));
   const byKey = new Map();
   walk(tree, (node) => {
-    if (node.kind !== 'element' || node.isSection || node.isHost || node.tag.includes('-')) return;
-    if (['option', 'svg', 'path', 'source'].includes(node.tag)) return;
-    if (node.attributes.some(({ name }) => name.startsWith('studio-') || name.startsWith('#'))) return;
-    let hasSection = false;
-    walk(node.children, (child) => (hasSection ||= Boolean(child.isSection)));
-    const leaves = leavesOf(node);
-    if (hasSection || leaves < 2) return;
-    if (['a', 'button', 'label'].includes(node.tag) && leaves < 3) {
-      let hasPicture = false;
-      walk(node.children, (child) => (hasPicture ||= child.tag === 'img'));
-      if (!hasPicture) return;
-    }
+    if (!canBeComponent(node) || ['option', 'svg', 'path', 'source'].includes(node.tag)) return;
+    if (leavesOf(node) < 2 || isSingle(node)) return;
     const key = joined.get(keyOf(node)) ?? keyOf(node);
     if (isInStudio(node)) {
       const reason = 'a place inside a studio element';
@@ -548,6 +611,7 @@ const groupsOf = (tree, same, refused) => {
       (node) => !node.classes.length && node.children.length === 1 && inner.places.includes(node.children[0]),
     );
   groups = groups.filter((group) => !groups.some((other) => other !== group && onlyChild(group, other)));
+  groups = groups.filter((group) => !isWholeSection(group));
   // A piece that stands once in each place of another group repeats only because that one does.
   const isPiece = (group) =>
     groups.some((other) => {
@@ -566,6 +630,7 @@ const groupsOf = (tree, same, refused) => {
           children.every(
             (child) =>
               other.places.includes(child) ||
+              other.places.includes(coreOf(child)) ||
               (child.kind === 'block' && child.children.every((row) => other.places.includes(row))),
           ),
         ),
@@ -631,8 +696,8 @@ const sourceTextOf = (slots) =>
   `export class Baustein {\n${slots.map(({ name, type }) => `  public readonly ${name} = ${TYPES[type] ?? "input<unknown>('')"};\n`).join('')}}\n`;
 
 /**
- * Cuts a free page into its sections (`splitSectionsOf`) and makes every structure that stands on it at least twice one
- * component: `components` hold `{ id, key, name, tag, uses, html, css, source }`, what differs between the places is an
+ * Cuts a free page into its sections (`splitSectionsOf`) and makes every structure that stands on it at least twice, and every area
+ * of a section with its own job, one component: `components` hold `{ id, key, name, tag, uses, html, css, source }`, what differs between the places is an
  * input. `agent` is `{ names: { <key>: name }, same: [[key, key]] }`; what does not fit in it is ignored. `refused` names
  * the structures that stay copied, with the reason. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  */
@@ -661,12 +726,13 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
   const lead = /^[a-z0-9]+-/u.exec(firsts[0] ?? '')?.[0] ?? '';
   const shared = lead && firsts.filter((name) => name.startsWith(lead)).length > firsts.length * 0.8 ? lead : '';
   const depth = ({ places }) => Math.max(...places.map(depthOf));
-  for (const group of groupsOf(tree, same, refused).sort((a, b) => depth(b) - depth(a))) {
+  const build = (group) => {
     const { key, places } = group;
     const barred = places.find(({ at }) => banned.has(at));
     if (barred) {
       refused.push({ key, reason: banned.get(barred.at) });
-      continue;
+
+      return;
     }
     const [first] = /[\w-]+(?=>[^>]*$)|[\w-]+$/u.exec(key.replace(/^.*\./u, '')) ?? ['teil'];
     const own = places[0].classes[0] ?? first;
@@ -700,7 +766,15 @@ function cutOf({ html, css, source }, { agent = {}, taken = [], ...options }, ba
       if (!(error instanceof Refused)) throw error;
       refused.push({ key, reason: error.message });
     }
-  }
+  };
+  groupsOf(tree, same, refused)
+    .sort((a, b) => depth(b) - depth(a))
+    .forEach(build);
+  // A block refused as one of several places would come back here as a copy per place.
+  const copied = new Set(refused.map(({ key }) => key));
+  areasOf(tree)
+    .filter(({ key }) => !copied.has(key))
+    .forEach(build);
   const marks = kept.flatMap(({ places }) => places).sort((a, b) => a.at - b.at);
   const marked = marks.reduceRight(
     (text, node, index) => `${text.slice(0, node.at)} data-section="${PLACE}${index}"${text.slice(node.at)}`,

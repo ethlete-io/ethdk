@@ -160,3 +160,63 @@ test('a place that no component can stand in stays as it is, and the reason is n
   assert.deepEqual([components, refused.length], [[], 1]);
   assert.doesNotMatch(elements[0].html, /split-place|studio-component/u);
 });
+
+const area = (name, word) =>
+  `<div class="${name}"><p>${word}</p><img src="assets/${name}.png"><p>${word} more</p><a href="#">Go</a></div>`;
+
+test('a section of separate areas is split into them, texts, links and buttons stay', () => {
+  const html =
+    `<section data-section="head"><a href="#">Logo</a><nav class="menu"><a href="#">A</a><a href="#">B</a></nav><button>Me</button></section>` +
+    `<section data-section="top"><div class="wrap">${area('stage', 'One')}${area('side', 'Two')}<p>Text</p><a href="#">More</a></div></section>`;
+  const { components, elements } = splitComponentsOf({ html, css: '.stage { gap: 1px; } .stage p { margin: 0; }' });
+  assert.deepEqual(summaryOf({ components }), [
+    ['menu', 1, []],
+    ['stage', 1, []],
+    ['side', 1, []],
+  ]);
+  assert.match(
+    elements[1].html,
+    /<div studio-component-stage class="stage"><\/div>.*<p>Text<\/p><a href="#">More<\/a>/u,
+  );
+  assert.match(components[1].css, /:host\(\.stage\) p/u);
+});
+
+test('blocks under one heading are one topic and stay', () => {
+  const html = pageOf(`<div class="head"><h2>All</h2></div>${area('stage', 'One')}${area('side', 'Two')}`);
+  assert.deepEqual(splitComponentsOf({ html, css: '' }).components, []);
+});
+
+test('no component for one image, one link in tags of its own or a list of components', () => {
+  const link = '<li class="tag"><a href="#"><span>A</span><span>3</span></a></li>';
+  const picture = '<div class="shot"><i class="shade"></i><img src="assets/a.png"></div>';
+  const list = `<ul class="row">${cell('One')}${cell('Two')}</ul>`;
+  const split = splitComponentsOf({ html: pageOf(link + link + picture + picture + list + list), css: '' });
+  assert.deepEqual(
+    split.components.map(({ id }) => id),
+    ['cell'],
+  );
+});
+
+test('no component that is a whole section, its pieces become components', () => {
+  const block = (title) => `<div class="block"><h2>${title}</h2>${cell('One')}${cell('Two')}${cell('Three')}</div>`;
+  const html = ['a', 'b'].map((id) => `<section data-section="${id}">${block(id)}</section>`).join('');
+  const split = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(
+    split.components.map(({ id, uses }) => [id, uses]),
+    [['cell', 6]],
+  );
+});
+
+test('one class with another small piece is one component, not two', () => {
+  const head = (title, extra) => `<div class="head"><h2>${title}</h2>${extra}</div>`;
+  const html = pageOf(
+    head('A', '<p>Text</p>') +
+      head('B', '<p>Text b</p>') +
+      head('C', '<a href="#">All<i></i></a>') +
+      head('D', '<a href="#">More<i></i></a>'),
+  );
+  assert.deepEqual(
+    splitComponentsOf({ html, css: '' }).components.map(({ id, uses }) => [id, uses]),
+    [['head', 4]],
+  );
+});
