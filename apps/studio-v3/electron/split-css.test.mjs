@@ -47,11 +47,45 @@ test('a compound outside the Baustein stays before the host or becomes its conte
   assert.equal(css.reihe, '#an:checked ~ :host(.reihe) .titel { a: 2 }');
 });
 
-test('the look of a host goes to its Baustein, its place among others stays with the parent', () => {
-  assert.deepEqual(split('.reihe::before { a: 1 } .kopf + .reihe { a: 2 } body > .kopf { a: 3 } body { a: 4 }'), {
-    page: '.reihe::before { a: 1 } .kopf + .reihe { a: 2 } body > .kopf { a: 3 } body { a: 4 }',
-    reihe: ':host(.reihe)::before { a: 1 }',
-    kopf: ':host(.kopf) { a: 3 }',
+test('the look of a host goes only to its Baustein, what places it stays with the parent', () => {
+  assert.deepEqual(
+    split(
+      '.reihe::before { left: 0 } .kopf + .reihe { color: red; margin-top: 1px; z-index: 2 } body > .kopf { padding: 3px } body { color: blue }',
+    ),
+    {
+      page: '.kopf + .reihe { margin-top: 1px; z-index: 2 } body { color: blue }',
+      reihe: ':host(.reihe)::before { left: 0 } .kopf + :host(.reihe) { color: red }',
+      kopf: ':host(.kopf) { padding: 3px }',
+    },
+  );
+});
+
+test('a rule for the page root stays whole on the page', () => {
+  for (const root of [
+    ':root',
+    'html',
+    'body',
+    ':root:has(.titel)',
+    'body::before',
+    ':where(:root)',
+    ':is(html, :root)',
+  ])
+    assert.deepEqual(
+      split(`${root} { --tint: red; color: var(--tint) }`, '<section class="reihe" data-b="reihe"></section>'),
+      {
+        page: `${root} { --tint: red; color: var(--tint) }`,
+      },
+    );
+});
+
+test('a rule for a host and for another element of the page keeps its look off the host', () => {
+  const css = split(
+    '.box { margin: 0; color: red; @media (width < 9px) { order: 1; top: 2px; gap: 0 } }',
+    '<div class="box"></div><section class="box" data-b="a"></section>',
+  );
+  assert.deepEqual(css, {
+    page: '.box { margin: 0; @media (width < 9px) { order: 1; top: 2px } } .box:not(:where([data-section])) { color: red; @media (width < 9px) { gap: 0 } }',
+    a: ':host(.box) { color: red; @media (width < 9px) { gap: 0 } }',
   });
 });
 

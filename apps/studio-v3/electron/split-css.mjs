@@ -2,8 +2,13 @@ import postcss from 'postcss';
 
 const FORWARD_ONLY = /::?(?:before|after|first-line|first-letter)$|::[\w-]+(?:\([^)]*\))?$/iu;
 const ROOT = /^(?::root|html|body)$/iu;
+const ROOTS = String.raw`(?::root|html|body)(?![\w-])`;
+const ROOT_SUBJECT = new RegExp(`^(?:${ROOTS}|:(?:is|where)\\(\\s*${ROOTS}(?:\\s*,\\s*${ROOTS})*\\s*\\))`, 'iu');
 const KEYFRAMES = /keyframes$/iu;
 const GROUPS = new Set(['media', 'supports', 'container', 'layer', 'scope', 'starting-style']);
+
+const PLACING =
+  /^(?:margin|inset|grid-(?:row|column))(?:-|$)|^(?:grid-area|flex|flex-(?:grow|shrink|basis)|(?:align|justify|place)-self|position|top|right|bottom|left|z-index|order|float|clear)$/iu;
 
 /** `selector` as its compounds, each with the combinator before it (`''` for the first). */
 export const compoundsOf = (selector) => {
@@ -127,14 +132,28 @@ const rootlessOf = (parts) => {
   return parts.slice(from);
 };
 
-/** The places of one selector: the owners whose stylesheet needs it, each with the selector as that owner's view scopes it. */
-const selectorsOf = (selector, { elements, ownerOf, hostOf, canMatch }) => {
+const withoutHostsOf = (selector, hostMark) => {
+  const pseudo = FORWARD_ONLY.exec(selector)?.[0] ?? '';
+
+  return `${selector.slice(0, selector.length - pseudo.length)}:not(:where(${hostMark}))${pseudo}`;
+};
+
+/** The places of one selector as `{ owner, text, part }`: the owners whose stylesheet needs it, the selector as that owner's view scopes it, and which declarations go there (`all`, `placing` or `look`). */
+const selectorsOf = (selector, { elements, ownerOf, hostOf, canMatch, hostMark }) => {
   const given = compoundsOf(selector);
   const found = new Map();
-  const add = (owner, text) => found.set(owner, (found.get(owner) ?? new Set()).add(text));
-  if (ROOT.test(withoutPseudosOf(given.at(-1).text))) return new Map([[null, new Set([selector])]]);
+  let hosts = false;
+  const add = (owner, text) => {
+    const texts = found.get(owner) ?? found.set(owner, new Map()).get(owner);
+    const uses = texts.get(text) ?? texts.set(text, new Set()).get(text);
+    uses.add(hosts ? 'host' : 'other');
+  };
+  const looks = new Map();
+  if (ROOT_SUBJECT.test(given.at(-1).text)) return [{ owner: null, text: selector, part: 'all' }];
   const parts = rootlessOf(given);
   for (const element of elements) {
+    const hosted = hostOf(element);
+    hosts = hosted !== null;
     for (const path of matchesOf(parts, element, canMatch)) {
       const owner = ownerOf(element);
       if (owner === null) add(null, selector);
@@ -155,12 +174,25 @@ const selectorsOf = (selector, { elements, ownerOf, hostOf, canMatch }) => {
           else add(owner, textOf(parts));
         }
       }
-      const hosted = hostOf(element);
-      if (hosted !== null && parts.length === 1) add(hosted, hostedOf(parts[0].text));
+      if (hosts) {
+        const text = textOf([...parts.slice(0, -1), { ...parts.at(-1), text: hostedOf(parts.at(-1).text) }]);
+        looks.set(`${hosted} ${text}`, { owner: hosted, text, part: 'look' });
+      }
     }
   }
+  if (!found.size) return [{ owner: null, text: selector, part: 'all' }];
+  const places = [...found].flatMap(([owner, texts]) =>
+    [...texts].flatMap(([text, uses]) => {
+      if (!uses.has('host')) return [{ owner, text, part: 'all' }];
+      // What a pseudo-element of the tag looks like, its place included, is part of the Baustein.
+      const placing = FORWARD_ONLY.test(text) ? [] : [{ owner, text, part: 'placing' }];
+      const others = { owner, text: withoutHostsOf(text, hostMark), part: placing.length ? 'look' : 'all' };
 
-  return found.size ? found : new Map([[null, new Set([selector])]]);
+      return uses.has('other') ? [...placing, others] : placing;
+    }),
+  );
+
+  return [...places, ...looks.values()];
 };
 
 const hostElementOf = (element, hostOf) => {
@@ -171,20 +203,49 @@ const hostElementOf = (element, hostOf) => {
 };
 const sameHost = (a, b, hostOf) => hostElementOf(a, hostOf) === hostElementOf(b, hostOf);
 
+/** `rule` with only the declarations of `part`, nested ones included; null when none is left. */
+const partOf = (rule, part) => {
+  const clone = rule.clone();
+  if (part === 'all') return clone;
+  clone.walkDecls((decl) => {
+    const isPlacing = PLACING.test(decl.prop);
+    const isOwn = decl.parent === clone || decl.parent.type === 'atrule';
+    if (part === 'placing' ? !isPlacing : isOwn && isPlacing) decl.remove();
+  });
+  clone.walkComments((comment) => void comment.remove());
+  const prune = (node) => {
+    for (const child of [...(node.nodes ?? [])]) {
+      if (!child.nodes) continue;
+      prune(child);
+      if (!child.nodes.length) child.remove();
+    }
+  };
+  prune(clone);
+
+  return clone.nodes.length ? clone : null;
+};
+
 /**
  * Splits a page's css over its Bausteine, every stylesheet in the page's rule order. A rule goes to each owner that
  * holds an element it can match, so all rules of one element stay in one sheet and keep their cascade. `ownerOf` gives
  * the Baustein whose template an element stands in and `hostOf` the Baustein it is the host of (null: the page, none).
  * A compound outside the Baustein stays in the selector before its `:host(...)` or in a `:host-context(...)`; a rule
- * for the host alone goes to the page or parent and to the Baustein. `canMatch(element, compound)` says whether an
+ * for the host itself is divided: what places it (margin, position, grid or flex item) stays with the page or parent, its
+ * look goes to the Baustein. `hostMark` is the selector every host matches. `canMatch(element, compound)` says whether an
  * element can match a compound without its pseudo-classes at some time, by default whether it does now. Returns `owner -> css`, `null` for the page.
  */
 export function splitCssOf(
   css,
-  { document, ownerOf, hostOf, canMatch = (element, compound) => element.matches(compound) },
+  {
+    document,
+    ownerOf,
+    hostOf,
+    canMatch = (element, compound) => element.matches(compound),
+    hostMark = '[data-section]',
+  },
 ) {
   const root = postcss.parse(css);
-  const context = { elements: [...document.body.querySelectorAll('*')], ownerOf, hostOf, canMatch };
+  const context = { elements: [...document.body.querySelectorAll('*')], ownerOf, hostOf, canMatch, hostMark };
   const sheets = new Map([[null, postcss.root()]]);
   const sheetOf = (owner) => sheets.get(owner) ?? sheets.set(owner, postcss.root()).get(owner);
   const wrapperOf = (owner, chain) =>
@@ -203,10 +264,20 @@ export function splitCssOf(
     if (node.type === 'rule') {
       const owners = new Map();
       for (const selector of node.selectors)
-        for (const [owner, texts] of selectorsOf(selector, context))
-          owners.set(owner, [...(owners.get(owner) ?? []), ...texts]);
-      for (const [owner, texts] of owners)
-        wrapperOf(owner, chain).append(node.clone({ selector: [...new Set(texts)].join(', ') }));
+        for (const { owner, text, part } of selectorsOf(selector, context)) {
+          const kind = FORWARD_ONLY.test(selector) ? 'all' : part;
+          const key = JSON.stringify([owner, kind]);
+          const place = owners.get(key) ?? owners.set(key, { owner, part: kind, texts: new Set() }).get(key);
+          place.texts.add(text);
+        }
+      for (const { owner, part, texts } of owners.values()) {
+        const rule = partOf(node, part);
+        if (!rule) continue;
+        rule.selector = [...texts].join(', ');
+        const parent = wrapperOf(owner, chain);
+        if (parent.nodes.length) rule.raws.before ||= '\n';
+        parent.append(rule);
+      }
     } else if (node.type === 'atrule' && GROUPS.has(node.name) && node.nodes) {
       for (const child of node.nodes) visit(child, [...chain, node]);
     } else if (node.type === 'atrule' && KEYFRAMES.test(node.name)) keyframes.push({ node, chain });
