@@ -10,7 +10,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataReadsOf, dataSetIdsIn, withDataMembersOf } from './data-loops.mjs';
-import { sdkMatcher } from './sdk-hosts.mjs';
+import { sdkImportsOf, sdkMatcher } from './sdk-hosts.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
 import { expandStudioParts, STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES } from './studio-part-markup.mjs';
 
@@ -69,7 +69,7 @@ export function templateImportsOf(html, file = 'page.html', { kindOf = null, bau
   const { nodes, errors } = parseTemplate(media.html, file, { preserveWhitespaces: false });
   if (errors?.length) return { error: errors.map(String).join('\n'), imports: [], unknownElements: [] };
   const matcher = sdkMatcher();
-  const groups = new Set();
+  const sdkNames = new Set();
   const unknown = new Set();
   const elements = new Set();
   const used = new Set();
@@ -89,8 +89,8 @@ export function templateImportsOf(html, file = 'page.html', { kindOf = null, bau
       return;
     }
     let hit = false;
-    matcher.match(createCssSelectorFromNode(node), (_, group) => {
-      groups.add(group);
+    matcher.match(createCssSelectorFromNode(node), (_, sdkClass) => {
+      sdkNames.add(sdkClass.name);
       hit = true;
     });
     if (!hit && name.includes('-') && name !== 'ng-template' && name !== 'ng-container' && name !== 'ng-content') {
@@ -122,7 +122,7 @@ export function templateImportsOf(html, file = 'page.html', { kindOf = null, bau
   ];
 
   return {
-    imports: [...groups].sort(),
+    imports: sdkImportsOf(sdkNames),
     unknownElements: [...unknown].sort(),
     studioImports,
     ...(bausteine.length ? { used: [...used] } : {}),

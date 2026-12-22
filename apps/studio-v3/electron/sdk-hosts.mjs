@@ -1,6 +1,6 @@
 import { createCssSelectorFromNode, CssSelector, SelectorMatcher } from '@angular/compiler';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SDK_LIB = fileURLToPath(new URL('../../../libs/components/src/lib', import.meta.url));
@@ -26,7 +26,7 @@ export const sdkClasses = () => {
   return listed;
 };
 
-/** @type {SelectorMatcher<string> | null} */
+/** @type {SelectorMatcher<SdkClass> | null} */
 let registry = null;
 
 /** @param {string} at @returns {string[]} */
@@ -38,35 +38,58 @@ const sourceFilesOf = (at) =>
     return path.endsWith('.ts') && !path.endsWith('.spec.ts') ? [path] : [];
   });
 
-/** The SDK selectors of `@ethlete/components`, each answering with the `*_IMPORTS` group that exports it, or with its own class name when no group does. */
+/** The selectors of every public SDK component and directive, each answering with its class. */
 export const sdkMatcher = () => {
   if (registry) return registry;
-  const files = sourceFilesOf(SDK_LIB);
-  const selectorOf = new Map();
-  for (const file of files) {
-    for (const match of readFileSync(file, 'utf8').matchAll(/selector:\s*'([^']+)'[\s\S]*?export class (\w+)/gu)) {
-      selectorOf.set(match[2], match[1]);
-    }
-  }
-  /** @type {SelectorMatcher<string>} */
-  const matcher = new SelectorMatcher();
-  const grouped = new Set();
-  for (const file of files.filter((path) => path.endsWith('.imports.ts'))) {
-    for (const match of readFileSync(file, 'utf8').matchAll(/export const (\w+_IMPORTS) = \[([^\]]*)\]/gu)) {
-      for (const member of (match[2] ?? '').split(',').map((name) => name.trim())) {
-        const css = selectorOf.get(member);
-        if (!css) continue;
-        grouped.add(member);
-        matcher.addSelectables(CssSelector.parse(css), match[1]);
-      }
-    }
-  }
-  for (const { name, selector } of sdkClasses().filter((listed) => !grouped.has(listed.name))) {
-    matcher.addSelectables(CssSelector.parse(selector), name);
-  }
-  registry = matcher;
+  registry = new SelectorMatcher();
+  for (const sdkClass of sdkClasses()) registry.addSelectables(CssSelector.parse(sdkClass.selector), sdkClass);
 
-  return matcher;
+  return registry;
+};
+
+/** @typedef {{ name: string; folder: string; members: string[] }} SdkGroup */
+
+/** @type {{ groups: SdkGroup[]; folderOf: Map<string, string> } | null} */
+let importSources = null;
+
+const sdkSources = () => {
+  if (importSources) return importSources;
+  /** @type {SdkGroup[]} */
+  const groups = [];
+  /** @type {Map<string, string>} */
+  const folderOf = new Map();
+  for (const file of sourceFilesOf(SDK_LIB)) {
+    const text = readFileSync(file, 'utf8');
+    const folder = join(dirname(file), sep);
+    for (const [, name = ''] of text.matchAll(/^export class (\w+)/gmu)) folderOf.set(name, folder);
+    if (!file.endsWith('.imports.ts')) continue;
+    for (const [, name = '', list = ''] of text.matchAll(/export const (\w+_IMPORTS) = \[([^\]]*)\]/gu)) {
+      groups.push({ name, folder, members: list.split(',').map((member) => member.trim()) });
+    }
+  }
+  importSources = { groups, folderOf };
+
+  return importSources;
+};
+
+/** What a component imports to use the SDK classes `names`: the smallest `*_IMPORTS` group of each class's own SDK folder, or the class itself when that folder has none; a class another chosen group already brings adds nothing. @param {Iterable<string>} names */
+export const sdkImportsOf = (names) => {
+  const { groups, folderOf } = sdkSources();
+  /** @type {Map<string, Set<string>>} */
+  const needed = new Map();
+  for (const name of names) {
+    const [own] = groups
+      .filter(({ folder, members }) => members.includes(name) && folderOf.get(name)?.startsWith(folder))
+      .sort((a, b) => a.members.length - b.members.length);
+    const key = own?.name ?? name;
+    needed.set(key, (needed.get(key) ?? new Set()).add(name));
+  }
+  for (const [key, members] of [...needed].sort(([, a], [, b]) => a.size - b.size)) {
+    const others = groups.filter(({ name }) => name !== key && needed.has(name));
+    if ([...members].every((member) => others.some((group) => group.members.includes(member)))) needed.delete(key);
+  }
+
+  return [...needed.keys()].sort();
 };
 
 /** Whether an element or template node of a parsed template is the host of an SDK component or directive. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
@@ -79,22 +102,15 @@ export function isSdkHost(node) {
   return hit;
 }
 
-/** @type {SelectorMatcher<SdkClass> | null} */
-let classRegistry = null;
-
 /** What the generated list knows of an SDK host: the `name` it is written with (its tag, else its attribute) and its `inputs`; `null` for any other node. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function sdkHostOf(node) {
-  if (!classRegistry) {
-    classRegistry = new SelectorMatcher();
-    for (const sdkClass of sdkClasses()) classRegistry.addSelectables(CssSelector.parse(sdkClass.selector), sdkClass);
-  }
   /** @type {string[]} */
   const tags = [];
   /** @type {string[]} */
   const attributes = [];
   /** @type {Set<string>} */
   const inputs = new Set();
-  classRegistry.match(createCssSelectorFromNode(node), (selector, sdkClass) => {
+  sdkMatcher().match(createCssSelectorFromNode(node), (selector, sdkClass) => {
     if (selector.element?.includes('-') && selector.element !== 'ng-template') tags.push(selector.element);
     else if (selector.attrs[0]) attributes.push(selector.attrs[0]);
     for (const name of Object.keys(sdkClass.inputs)) inputs.add(name);

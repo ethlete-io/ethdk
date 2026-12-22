@@ -177,8 +177,8 @@ const SDK_IMPORTS_OF_KIND = {
   divider: ['DIVIDER_IMPORTS'],
   breadcrumb: ['BREADCRUMB_IMPORTS'],
   pagination: ['PAGINATION_IMPORTS'],
-  menu: ['BUTTON_IMPORTS', 'MENU_IMPORTS', 'SCHEDULER_EDIT_SURFACE_IMPORTS'],
-  'navigation-sheet': ['BUTTON_IMPORTS', 'OVERLAY_CONTENT_IMPORTS', 'SCHEDULER_EDIT_SURFACE_IMPORTS'],
+  menu: ['BUTTON_IMPORTS', 'MENU_IMPORTS'],
+  'navigation-sheet': ['BUTTON_IMPORTS', 'OVERLAY_CONTENT_IMPORTS'],
 };
 
 test('each expanded family carries its row host and needs the SDK imports of its kind', () => {

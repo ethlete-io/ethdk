@@ -1,9 +1,11 @@
 import { CssSelector } from '@angular/compiler';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
@@ -32,6 +34,42 @@ test('every public SDK selector gets an import from the template', () => {
     'ProgressStepsDirective',
   ]);
   assert.deepEqual(templateImportsOf(CAROUSEL).imports, ['CARD_IMPORTS', 'CAROUSEL_IMPORTS']);
+});
+
+test('no SDK selector pulls in the import group of an unrelated component', () => {
+  const lib = fileURLToPath(new URL('../../../libs/components/src/lib', import.meta.url));
+  /** @type {Map<string, string>} */
+  const folderOf = new Map();
+  for (const path of readdirSync(lib, { recursive: true, encoding: 'utf8' })) {
+    if (!path.endsWith('.ts') || path.endsWith('.spec.ts')) continue;
+    for (const [, name = ''] of readFileSync(join(lib, path), 'utf8').matchAll(/^export (?:const|class) (\w+)/gmu)) {
+      folderOf.set(name, `${dirname(path)}/`);
+    }
+  }
+  const isRelated = (group, host) => {
+    const [ofGroup = '', ofHost = ''] = [folderOf.get(group), folderOf.get(host)];
+
+    return ofHost.startsWith(ofGroup) || ofGroup.startsWith(ofHost);
+  };
+  const unrelated = sdkClasses().flatMap(({ name, selector }) =>
+    CssSelector.parse(selector).flatMap(({ element, attrs }) => {
+      const names = attrs.filter((_, index) => index % 2 === 0);
+      const tag = element ?? 'div';
+      const html = `<${[tag, ...names].join(' ')}>${tag === 'input' ? '' : `</${tag}>`}`;
+
+      return templateImportsOf(html)
+        .imports.filter((group) => !isRelated(group, name))
+        .map((group) => `${html} (${name}): ${group}`);
+    }),
+  );
+
+  assert.deepEqual(unrelated, []);
+  assert.deepEqual(
+    templateImportsOf(
+      '<et-tab-group><et-tab label="Eins">1</et-tab></et-tab-group><div etMenu><button et-button etMenuTrigger>Mehr</button><ng-template etMenuSurface><et-menu><button et-menu-item>Los</button></et-menu></ng-template></div><et-form-field><et-label>Name</et-label><et-input /></et-form-field>',
+    ).imports,
+    ['BUTTON_IMPORTS', 'FORM_FIELD_IMPORTS', 'INPUT_IMPORTS', 'MENU_IMPORTS', 'TAB_IMPORTS'],
+  );
 });
 
 test('a wrong SDK tag, directive or input is refused with the name it means', () => {
