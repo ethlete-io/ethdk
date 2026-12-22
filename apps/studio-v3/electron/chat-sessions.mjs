@@ -115,12 +115,12 @@ export const chatSessionsOf = ({
   };
 
   const eventQueue = queueOf();
-  const recordEvent = (key, productId, text) =>
+  const recordEvent = (key, productId, text, changeId = null) =>
     eventQueue.run(async () => {
       const session = sessions.get(key);
-      if (session) return record(session, (items) => withEventText(items, text));
+      if (session) return record(session, (items) => withEventText(items, text, changeId));
       const path = chatLogPathOf(productFolderOf(productId));
-      writeChatLog(path, withEventText(await readChatLog(path), text));
+      writeChatLog(path, withEventText(await readChatLog(path), text, changeId));
     });
 
   const answerNextPages = (key, productId, answers) =>
@@ -404,6 +404,7 @@ export const chatSessionsOf = ({
       silent = false,
       quiet = false,
       event = false,
+      changeId = null,
       settles = false,
       step = null,
       context = null,
@@ -429,7 +430,7 @@ export const chatSessionsOf = ({
       const recorded = answers
         ? (items) => withAnswers(items, answers)
         : event
-          ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
+          ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text, changeId)
           : (items) => withUserText(withoutNextPages(items), text, comments);
       if (!silent) record(session, recorded);
       emit({ key, type: 'busy', busy: true });

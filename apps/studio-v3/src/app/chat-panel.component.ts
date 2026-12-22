@@ -61,7 +61,23 @@ const linesOf = (questions: Question[], answers: Answers) =>
               </div>
             }
             @case ('event') {
-              <div class="self-center px-4 text-center text-xs text-et-surface-text-muted">{{ item.text }}</div>
+              <div
+                class="flex flex-wrap items-center justify-center gap-x-1 self-center px-4 text-center text-xs text-et-surface-text-muted"
+              >
+                {{ item.text }}
+                @if (item.changeId && item.changeId === chat().undoId) {
+                  <button
+                    [disabled]="chat().busy"
+                    (click)="undo.emit(item.changeId)"
+                    et-button
+                    type="button"
+                    variant="transparent"
+                    size="xs"
+                  >
+                    Rückgängig
+                  </button>
+                }
+              </div>
             }
             @case ('agent') {
               <div class="mr-4 text-sm whitespace-pre-wrap">{{ item.text }}</div>
@@ -280,6 +296,7 @@ export class ChatPanelComponent {
   public draftDelete = output<string>();
   public reply = output<string>();
   public noteSend = output<{ chip: NoteChip; note: string }>();
+  public undo = output<string>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
   protected draft = signal('');

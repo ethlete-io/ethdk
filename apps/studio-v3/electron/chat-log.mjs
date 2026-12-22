@@ -52,8 +52,11 @@ export const withUserText = (items, text, comments = []) => [
   comments.length ? { kind: 'user', id: randomUUID(), text, comments } : { kind: 'user', id: randomUUID(), text },
 ];
 
-/** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. */
-export const withEventText = (items, text) => [...items, { kind: 'event', id: randomUUID(), text }];
+/** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. `changeId` names the change of the page it reports. */
+export const withEventText = (items, text, changeId = null) => [
+  ...items,
+  { kind: 'event', id: randomUUID(), text, ...(changeId ? { changeId } : {}) },
+];
 
 export function withQuestions(items, set) {
   if (set.questions.length === 0) return items;

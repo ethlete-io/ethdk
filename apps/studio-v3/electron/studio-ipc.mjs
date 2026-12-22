@@ -19,6 +19,7 @@ import {
   adoptPrinciple,
   checkedPageIdOf,
   setPartReason,
+  undoChange,
   markAsked,
   markComponentAsked,
   moveSection,
@@ -48,6 +49,9 @@ const confirmedIn = async (start, answers) => {
 };
 
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
+const UNDONE_PICK =
+  'Studio hat diese Änderung zurückgenommen: die Dateien stehen wieder wie davor, und die Alternativen ihrer Runde sind wieder offen. Zeichne jetzt nichts. Lies die Dateien neu, bevor du an der Seite weiterarbeitest.';
+
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
 export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {}, onProject = () => undefined }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
@@ -183,6 +187,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
 
   const actedPageIdOf = (key, productId, pageId) =>
     checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
+  const changeOf = (text, pageId) => ({ id: randomUUID(), text, pageId });
+  const noteChange = async (key, productId, { id, text }) => {
+    emit({ key, type: 'noted', text, changeId: id });
+    await recordEvent(key, productId, text, id);
+  };
   releaseBoardStatesOnNavigation(window.webContents);
 
   const handlers = {
@@ -241,18 +250,37 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       await emitStart(key, productId);
     },
     'section:move': async (_event, { key, productId, section, delta, text, pageId = null }) => {
-      await moveSection(productFolderOf(productId), section, delta, actedPageIdOf(key, productId, pageId));
-      await recordEvent(key, productId, text);
+      const change = changeOf(text, actedPageIdOf(key, productId, pageId));
+      await moveSection(productFolderOf(productId), section, delta, change.pageId, change);
+      await noteChange(key, productId, change);
       await emitStart(key, productId);
     },
     'section:drop': async (_event, { key, productId, section, text, pageId = null }) => {
-      const broken = await dropSection(productFolderOf(productId), section, actedPageIdOf(key, productId, pageId));
-      await recordEvent(key, productId, text);
+      const change = changeOf(text, actedPageIdOf(key, productId, pageId));
+      const broken = await dropSection(productFolderOf(productId), section, change.pageId, change);
+      await noteChange(key, productId, change);
       if (broken) {
         await recordEvent(key, productId, broken);
         emit({ key, type: 'noted', text: broken });
       }
       await emitStart(key, productId);
+    },
+    'change:undo': async (_event, { key, productId, id }) => {
+      const at = run.generation;
+      if (await isTurnOpenIn(productId)) throw new Error('Rückgängig geht wieder, sobald der Agent fertig ist.');
+      const { text: undone, pageId, pick } = await undoChange(productFolderOf(productId), id);
+      const text = `Rückgängig gemacht: ${undone}`;
+      if (isCurrent(at)) emit({ key, type: 'noted', text });
+      watch.showPage(key, productId, pageId);
+      if (pick) {
+        await emitStart(key, productId);
+        await send(key, productId, text, { event: true, quiet: true, instruction: UNDONE_PICK, at });
+
+        return;
+      }
+      await recordEvent(key, productId, text);
+      await emitStart(key, productId);
+      emit({ key, type: 'busy', busy: false });
     },
     'option:adopt': async (
       _event,
@@ -280,7 +308,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const shown = seenRounds
         ?.find((candidate) => isRoundOf(candidate, { section, number: round, component, after }))
         ?.alternatives.find((candidate) => candidate.id === id);
+      const change = { ...changeOf(text, pageId), pick: true };
       const adopted = await adoptOption(folder, {
+        change,
         step,
         round,
         id,
@@ -300,7 +330,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         return repairs.refused(key, { productId, folder, pick: { pageId, round, id }, reason: adopted.refusal, at });
       }
       const { replyRepeatsEvent, picked } = adopted;
-      if (isCurrent(at)) emit({ key, type: 'noted', text });
+      if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
       if (step === 'startseite' && !section && !partId) repairs.picked(key);
       const pickedStartPage = step === 'startseite' && !section && !partId && pageId === START_PAGE_ID;
       if (pickedStartPage) names.stop(folder);
@@ -326,6 +356,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         await send(key, productId, text, {
           asks: finishedPage ? nextPagesSetOf((await startStateOf(folder)).missingPages) : null,
           event: true,
+          changeId: change.id,
           settles: true,
           quiet: replyRepeatsEvent,
           step: again ? step : null,

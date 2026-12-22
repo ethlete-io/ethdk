@@ -30,6 +30,7 @@ import { spacingCssOf } from './spacing.mjs';
 import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { queueOf } from './queue.mjs';
+import { forgetUndo, keepingUndo, undoneFilesOf } from './undo.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
 import {
   readJson,
@@ -53,11 +54,13 @@ export async function adoptOption(folder, request) {
   }
   if (request.step === 'startseite' && !request.section) {
     const picked = await adoptLayoutVariant(folder, state, request);
+    await forgetUndo(folder);
 
     return { replyRepeatsEvent: false, ...(picked ? { picked } : {}) };
   }
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
   await writeAdopted(folder, state, request);
+  await forgetUndo(folder);
   const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[request.step]] ?? []).map((round) => round.number));
   const path = join(folder, 'start', 'adopted.json');
   await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), [request.step]: newest }, null, 2)}\n`);
@@ -146,7 +149,7 @@ const withoutAskedOf = async (folder, pageId, section) => {
 async function adoptSectionAlternative(
   folder,
   state,
-  { section, round, id, shown: seen, after = false, component = false, pageId = START_PAGE_ID },
+  { section, round, id, shown: seen, after = false, component = false, pageId = START_PAGE_ID, change = null },
 ) {
   checkedPageIdOf(pageId);
   const { free } = await splitStartPageOf(folder);
@@ -164,7 +167,7 @@ async function adoptSectionAlternative(
     throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   }
 
-  return serialized(folder, async () => {
+  return changing(folder, change, async () => {
     const fresh = await startStateOf(folder, { pageId });
     const freshRounds = sectionRoundsOn(fresh, pageId);
     const shownRound = freshRounds.find(isRound);
@@ -399,12 +402,12 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
   });
 }
 
-async function adoptPartAlternative(folder, state, { partId, round, id }) {
+async function adoptPartAlternative(folder, state, { partId, round, id, change = null }) {
   const shown = state.partRounds.find((candidate) => candidate.partId === partId && candidate.number === round);
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
     throw new Error(`Alternative ${id} aus Runde ${round} von ${partId} nicht gefunden`);
   }
-  await serialized(folder, async () => {
+  await changing(folder, change, async () => {
     const fresh = await startStateOf(folder);
     const alternative = fresh.partRounds
       .find((candidate) => candidate.partId === partId && candidate.number === round)
@@ -445,6 +448,23 @@ const queueFor = (folder) => {
 
 /** Runs `task` after every earlier task of the same product folder: page and changes files never see two writers. */
 export const serialized = (folder, task) => queueFor(folder).run(task);
+
+const changing = (folder, change, task) =>
+  serialized(folder, async () => {
+    await finishReplaceFiles(folder);
+
+    return keepingUndo(folder, change, task);
+  });
+
+/** Takes back the newest change of the page, which has to be `id`; the files stand as before it. Resolves that `change`. */
+export const undoChange = (folder, id) =>
+  serialized(folder, async () => {
+    await finishReplaceFiles(folder);
+    const { change, next, remove } = await undoneFilesOf(folder, id);
+    await replaceFiles(folder, { next, remove });
+
+    return change;
+  });
 
 const briefPathOf = (folder) => join(folder, 'start', 'brief.json');
 
@@ -511,16 +531,16 @@ export const markComponentAsked = (folder, id) =>
 export const writesSettled = (folder) => queueFor(folder).settled();
 
 /** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in the html that holds its own sections; the frame stays. */
-export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>
-  serialized(folder, async () => {
+export const moveSection = (folder, section, delta, pageId = START_PAGE_ID, change = null) =>
+  changing(folder, change, async () => {
     await ownSectionsOf(folder, pageId, section);
     const { movedPageOf } = await import('./split-edit.mjs');
     await writeAtomic(join(folder, ownFilesOf(pageId).html), movedPageOf(folder, { pageId, section, delta }));
   });
 
 /** Removes an own section of page `pageId` (the start page by default): the tag leaves its html, and the element's folder goes when nothing else uses it; its leftover round files are ignored from then on. Resolves one sentence on what no longer works without it, or ''. */
-export const dropSection = (folder, section, pageId = START_PAGE_ID) =>
-  serialized(folder, async () => {
+export const dropSection = (folder, section, pageId = START_PAGE_ID, change = null) =>
+  changing(folder, change, async () => {
     const sections = await ownSectionsOf(folder, pageId, section);
     const { droppedSectionOf } = await import('./split-drop.mjs');
     const { next, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });

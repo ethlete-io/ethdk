@@ -353,6 +353,7 @@ export type StartState = {
   settled: { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
+  undoId?: string | null;
 };
 
 type CommentDraft = {
@@ -397,7 +398,8 @@ type AdoptRequest = {
 
 export type ChatItem =
   | { kind: 'user'; id: string; text: string; comments?: StudioComment[] }
-  | { kind: 'agent' | 'event' | 'error' | 'thinking'; id: string; text: string }
+  | { kind: 'agent' | 'error' | 'thinking'; id: string; text: string }
+  | { kind: 'event'; id: string; text: string; changeId?: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null; next?: boolean };
 
 type RoundVariantStatus = {
@@ -453,6 +455,7 @@ export type Chat = {
   settled: { kind: 'section' | 'part' | 'new' | 'component'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
+  undoId: string | null;
 };
 
 type StudioEvent =
@@ -464,7 +467,7 @@ type StudioEvent =
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
   | { key: string; type: 'thinking-finished'; id: string; text: string }
   | { key: string; type: 'error'; text: string }
-  | { key: string; type: 'noted'; text: string }
+  | { key: string; type: 'noted'; text: string; changeId?: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet; next?: boolean }
   | ({ key: string; type: 'start' } & StartState);
@@ -518,6 +521,7 @@ type StudioApi = {
   showPage: (request: { key: string; productId: string; pageId: string }) => Promise<void>;
   moveSection: (request: SectionRequest & { delta: -1 | 1; text: string }) => Promise<void>;
   dropSection: (request: SectionRequest & { text: string }) => Promise<void>;
+  undoChange: (request: { key: string; productId: string; id: string }) => Promise<void>;
   addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
@@ -635,6 +639,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         settled: action.settled ?? [],
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
+        undoId: action.undoId ?? null,
       };
     case 'sent':
       return {
@@ -654,7 +659,10 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ],
       };
     case 'noted':
-      return { ...chat, items: [...chat.items, { kind: 'event', id: nextId(), text: action.text }] };
+      return {
+        ...chat,
+        items: [...chat.items, { kind: 'event', id: nextId(), text: action.text, changeId: action.changeId }],
+      };
     case 'next-page-answered':
       return {
         ...chat,
@@ -728,6 +736,7 @@ const reduce = (state: State, action: Action): State => {
       settled: [],
       comments: [],
       adoptedUpTo: {},
+      undoId: null,
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };
@@ -838,7 +847,6 @@ class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.local$.next({ key: chat.key, type: 'noted', text: request.text });
     this.call(chat.key, (api) => api.moveSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
   }
 
@@ -846,8 +854,16 @@ class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.local$.next({ key: chat.key, type: 'noted', text: request.text });
     this.call(chat.key, (api) => api.dropSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
+  }
+
+  /** Takes back the newest change of the page, `id`. */
+  public undoChange(chat: Chat, id: string) {
+    const productId = chat.productId;
+    if (!productId) return;
+
+    this.local$.next({ key: chat.key, type: 'busy', busy: true });
+    this.call(chat.key, (api) => api.undoChange({ key: chat.key, productId, id }));
   }
 
   public showPage(chat: Chat, pageId: string) {

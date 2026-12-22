@@ -45,6 +45,7 @@ import { principlesOf } from './principles.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingRoundNumberOf } from './spacing.mjs';
 import { adoptedPairingOf, pairingRoundOf, typographyRoundNumberOf } from './typography.mjs';
+import { undoIdOf } from './undo.mjs';
 
 export const readJson = (path) =>
   readFile(path, 'utf8').then(
@@ -775,6 +776,7 @@ export async function startStateOf(
     settled,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: newRoundsOf.has(pageId) ? { ...adoptedUpTo, startseite: 0 } : adoptedUpTo,
+    undoId: await undoIdOf(folder),
     errors: [...new Set(errors)],
     quietErrors: [...new Set(quietErrors)],
   };
