@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pagesWithBausteine } from './bausteine.mjs';
 import { withoutDesignReloads } from '../design-components.vite.mts';
 import { designSourceRefusalOf } from '../design-source-fence.mts';
 import { explorerOf } from '../src/app/explorer-tree.ts';
@@ -206,3 +207,35 @@ test('an image a Baustein takes as input, also in rows, is found with its label'
     ],
   );
 });
+
+for (const { name, html, source, given, left } of [
+  {
+    name: 'shop',
+    html: '<b>{{ sorte() }}</b>@if (neu()) {<i>Neu</i>}',
+    source: "export class Karte { public sorte = input('Huila'); public neu = input(true); }",
+    given: '[sorte]="\'Sidamo\'"',
+    left: ['<b>Huila</b><i>Neu</i>', '<b>Sidamo</b><i>Neu</i>'],
+  },
+  {
+    name: 'club',
+    html: '<a [title]="ort()">{{ gegner() }}</a>',
+    source: "export class Karte { public gegner = input('Nord'); public ort = input('Hafen'); }",
+    given: '[gegner]="\'Süd\'"',
+    left: ['<a title="Hafen">Nord</a>', '<a title="Hafen">Süd</a>'],
+  },
+])
+  test(`${name}: a place that gives no input shows the default of the Baustein`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'bausteine-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const folder = join(root, 'produkt');
+    await writeSplitPage(folder, {
+      'components/karte/karte.html': html,
+      'components/karte/karte.component.ts': source,
+    });
+    const free = { html: `<p studio-component-karte></p><p studio-component-karte ${given}></p>`, css: '' };
+    const [{ page }] = pagesWithBausteine(folder, [{ id: 'start', page: { free } }]);
+    assert.deepEqual(
+      [...page.free.html.matchAll(/<p[^>]*>(.*?)<\/p>/gu)].map(([, text]) => text),
+      left,
+    );
+  });

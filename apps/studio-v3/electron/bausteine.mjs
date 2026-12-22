@@ -177,8 +177,10 @@ const withBausteineHtml = (html, bausteine) => {
       if (!element.hasAttribute(baustein.attribute) || open.includes(baustein)) continue;
       const own = element.children.length;
       const markup = readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8');
+      const sourceFile = join(baustein.dir, `${baustein.id}.component.ts`);
+      const source = existsSync(sourceFile) ? readFileSync(sourceFile, 'utf8') : '';
       const given = [...element.attributes].map(({ name, value }) => [name, value]);
-      element.insertAdjacentHTML('beforeend', filledTemplateOf(markup, given));
+      element.insertAdjacentHTML('beforeend', filledTemplateOf(markup, given, source));
       for (const child of [...element.children].slice(own)) fill(child, [...open, baustein]);
     }
   };
