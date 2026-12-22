@@ -155,16 +155,18 @@ async function adoptSectionAlternative(
     }
     const pagePath = join(folder, files.page);
     const changesPath = join(folder, files.changes);
+    const ownerRounds =
+      ownerId === pageId ? freshRounds : sectionRoundsOn(await startStateOf(folder, { pageId: ownerId }), ownerId);
     const newest = Math.max(
       round,
-      ...freshRounds
+      ...ownerRounds
         .filter((candidate) => candidate.section === section && Boolean(candidate.after) === after)
         .map((candidate) => candidate.number),
     );
     const settleKey = settleKeyOf(section, after);
     const storedChanges = await readJson(changesPath);
     const settledAt = settledAtOf(storedChanges);
-    const otherOpen = freshRounds.some(
+    const otherOpen = ownerRounds.some(
       (candidate) =>
         candidate.section === section &&
         Boolean(candidate.after) !== after &&

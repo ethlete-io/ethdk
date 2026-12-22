@@ -166,3 +166,25 @@ test("a round of the start page's header is shown on the further page and a pick
     assert.deepEqual([state.sectionRounds, state.errors], [[], []]);
   }
 });
+
+test('a header picked from the further page leaves the open round for a new section after it on the start page', async (t) => {
+  const { folder, write, read } = await openProduct(t);
+  const round = (dir, more = {}) => ({
+    [`${dir}/a.json`]: JSON.stringify({ name: 'a', why: 'Weil.', recommended: true, ...more }),
+    [`${dir}/a.html`]: FILES['elements/kopf/kopf.html'],
+    [`${dir}/a.css`]: '',
+  });
+  await startStateOf(folder);
+  await markAsked(folder, 'team', ['kopf']);
+  await write({
+    ...round('pages/start/kopf-round-1'),
+    'pages/start/kopf-round-1/a.component.ts': FILES['elements/kopf/kopf.component.ts'],
+    ...round('pages/start/new-after-kopf-round-1', { section: { id: 'hinweis', name: 'Hinweis' } }),
+  });
+  const openOf = async () =>
+    (await startStateOf(folder)).sectionRounds.map(({ section, after = false }) => [section, after]);
+  assert.equal((await openOf()).length, 2);
+  await adoptOption(folder, { step: 'startseite', section: 'kopf', round: 1, id: 'a', pageId: 'team' });
+  assert.deepEqual(JSON.parse(await read('pages/start/changes.json')).asked, ['kopf']);
+  assert.deepEqual(await openOf(), [['kopf', true]]);
+});
