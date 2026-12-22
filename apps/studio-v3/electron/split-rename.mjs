@@ -43,7 +43,8 @@ const inputNameOf = (name) =>
 const sourceOf = (path, text) => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 const classOf = (file) => file.statements.find(ts.isClassDeclaration);
 
-const editedOf = (text, edits) => {
+/** `text` with each of `edits` (`{ from, to, text }`) put in; they must not overlap. */
+export const editedOf = (text, edits) => {
   const all = new Map(edits.map((edit) => [edit.from, edit]));
   let out = '';
   let at = 0;
@@ -63,6 +64,7 @@ const readTemplate = (html, path) => {
   const expressions = [];
   const declared = new Set();
   let current = null;
+  let loops = 0;
   const inExpression = (value, span, visit) => {
     if (value?.source === undefined || !span) return visit();
     current = { source: value.source, from: span.start.offset, to: span.end.offset, reads: [] };
@@ -74,8 +76,13 @@ const readTemplate = (html, path) => {
     new (class extends CombinedRecursiveAstVisitor {
       visitElement(element) {
         for (const { name } of element.attributes)
-          for (const [, kind, id] of name.matchAll(MARK)) places.push({ kind, id, element, path });
+          for (const [, kind, id] of name.matchAll(MARK)) places.push({ kind, id, element, path, isInLoop: loops > 0 });
         super.visitElement(element);
+      }
+      visitForLoopBlock(block) {
+        loops++;
+        super.visitForLoopBlock(block);
+        loops--;
       }
       visitBoundAttribute(input) {
         inExpression(input.value, input.valueSpan, () => super.visitBoundAttribute(input));
@@ -132,10 +139,12 @@ const readEditsOf = (html, { expressions }, names) => {
 };
 
 const isInput = ({ type }) => type === undefined || type === BindingType.Property || type === BindingType.TwoWay;
-const givenOn = ({ attributes, inputs, outputs }) => [...attributes, ...inputs.filter(isInput), ...outputs];
-const spanTextOf = ({ keySpan }) => keySpan?.toString() ?? '';
+/** What stands on a tag: its attributes, input bindings and output bindings. */
+export const givenOn = ({ attributes, inputs, outputs }) => [...attributes, ...inputs.filter(isInput), ...outputs];
+/** The name of something from `givenOn` as it is written. */
+export const spanTextOf = ({ keySpan }) => keySpan?.toString() ?? '';
 
-/** The Bausteine a split wrote into `files`: each with the `key` an answer names it by, its label, tag, `html`, `inputs` and the `places` (`{ path, element }`) its tag stands at. */
+/** The Bausteine a split wrote into `files`: each with the `key` an answer names it by, its label, tag, `html`, `inputs` and the `places` (`{ path, element, isInLoop }`) its tag stands at. */
 export const bausteineOf = (files) => {
   const templates = new Map(
     Object.entries(files)
