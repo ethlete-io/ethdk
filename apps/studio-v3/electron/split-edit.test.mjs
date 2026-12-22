@@ -225,3 +225,57 @@ for (const { what, html, css = '', own = '', moves } of MOVES) {
     });
   });
 }
+
+for (const { name, section, html, css, next } of [
+  {
+    name: 'shop',
+    section: 'regal',
+    html: '<header data-section="kopf" data-name="Kopf"><h2>Kopf</h2></header>\n<main class="spalte"><section class="regal" data-section="regal" data-name="Regal"><h2>Regal</h2><p>Huila</p></section>\n<section data-section="hinweis" data-name="Hinweis"><h2>Hinweis</h2></section></main>',
+    css: '.spalte { width: 900px; } .regal { margin-top: 8px; padding: 32px; } .regal p { color: gold; } h2 { color: navy; }',
+    next: '.spalte { width: 900px; } .regal { margin-top: 8px; } h2 { color: navy; }',
+  },
+  {
+    name: 'club',
+    section: 'kader',
+    html: '<article class="feld" data-section="spieltag" data-name="Spieltag"><p>Samstag</p></article>\n<article class="feld" data-section="kader" data-name="Kader"><p>Mika</p></article>\n<footer data-section="fuss" data-name="Fuss"><p>Hafen</p></footer>',
+    css: '.feld { order: 2; background: gold; }',
+    next: '.feld { order: 2; } .feld:not(:where([studio-element-kader])) { background: gold; }',
+  },
+])
+  test(`${name}: a replaced plain section of the start page keeps its place and leaves the old look`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'plain-start-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const product = join(root, 'produkt');
+    const dir = `pages/start/${section}-round-1`;
+    await writeSplitPage(product, {
+      'pages/start/page.html': html,
+      'pages/start/page.css': css,
+      'pages/start/page.component.ts': 'export class Seite {}',
+      'pages/start/changes.json': JSON.stringify({ asked: [section] }),
+      ...alternative(dir, 'a', '<h3>Eins</h3>'),
+      ...alternative(dir, 'b', '<h3>Zwei</h3>'),
+    });
+    const squashed = (text) => text.replace(/\s+/gu, ' ').trim();
+    const placed = html.replace(
+      new RegExp(`<(\\w+)( [^>]*data-section="${section}"[^>]*>).*?</\\1>`, 'u'),
+      `<$1 studio-element-${section}$2</$1>`,
+    );
+    const shown = await startStateOf(product);
+    assert.deepEqual([shown.errors, shown.refusals], [[], []]);
+    const before = await textsUnder(product);
+    assert.equal(before[`${dir}/b.page.html`], placed);
+    assert.equal(squashed(before[`${dir}/b.page.css`]), next);
+
+    await adoptOption(product, { step: 'startseite', section, round: 1, id: 'b', pageId: 'start' });
+    const state = await startStateOf(product);
+    const now = await textsUnder(product);
+    assert.deepEqual([state.errors, state.refusals, state.sectionRounds], [[], [], []]);
+    assert.equal(state.page.component.error, undefined);
+    assert.deepEqual(
+      state.page.sections.map(({ id }) => id),
+      shown.page.sections.map(({ id }) => id),
+    );
+    assert.equal(now['pages/start/page.html'], placed);
+    assert.equal(squashed(now['pages/start/page.css']), next);
+    assert.equal(now[`elements/${section}/${section}.html`], '<h3>Zwei</h3>');
+  });
