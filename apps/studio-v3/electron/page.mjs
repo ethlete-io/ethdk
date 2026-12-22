@@ -8,6 +8,7 @@ import {
   partChildErrorsOf,
   scopedCssOf,
 } from '../src/app/free-section.ts';
+import { markCurrentPage } from '../src/app/current-page.ts';
 import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { freeSectionsOf, outermostSectionsOf } from '../src/canvas/free-page-frame.ts';
 import { repliesOf } from './replies.mjs';
@@ -501,23 +502,11 @@ export const frameOf = (startPage) =>
       }
     : null;
 
-const CURRENT_CLASS = /(?<![\w-])(?:is-|ist-)?(?:active|current|aktiv|selected)(?![\w-])/iu;
-const PAGE_LINKS = 'a, button, [role="link"]';
-
-const currentClassOf = (elements) =>
-  elements.flatMap((element) => [...element.classList]).find((className) => CURRENT_CLASS.test(className));
-
-const markedCurrent = (elements, isCurrent) => {
-  const marker = currentClassOf(elements);
-  for (const element of elements) {
-    if (marker) element.classList.remove(marker);
-    element.removeAttribute('aria-current');
-    if (!element.getAttribute('class')?.trim()) element.removeAttribute('class');
-  }
-  const current = elements.find(isCurrent);
-  if (!current) return;
-  if (marker) current.classList.add(marker);
-  current.setAttribute('aria-current', 'page');
+const LINK_WRITER = {
+  addClass: (element, name) => element.classList.add(name),
+  removeClass: (element, name) => element.classList.remove(name),
+  setAttribute: (element, name, value) => element.setAttribute(name, value),
+  removeAttribute: (element, name) => element.removeAttribute(name),
 };
 
 /** `html` with the current-page state moved to the link of page `pageId`. Links carry `data-page="<page folder>"`; only those change (the "current" class the agent used and `aria-current`). A section without any `data-page` falls back to the nav link whose text is `name`. Other elements and navs stay as written. */
@@ -525,18 +514,7 @@ export const currentPageMarkedIn = (html, pageId, name) => {
   if (!/<nav\b|data-page/iu.test(html)) return html;
   const container = new JSDOM('').window.document.createElement('template');
   container.innerHTML = html;
-  const marked = [...container.content.querySelectorAll('[data-page]')];
-  if (marked.length) {
-    markedCurrent(marked, (element) => element.getAttribute('data-page') === pageId);
-  } else {
-    const wanted = name.trim().toLowerCase();
-    for (const nav of container.content.querySelectorAll('nav')) {
-      const links = [...nav.querySelectorAll(PAGE_LINKS)];
-      const matches = (link) => link.textContent.trim().toLowerCase() === wanted;
-      const hasMark = links.some((link) => currentClassOf([link]));
-      if (hasMark && links.some(matches)) markedCurrent(links, matches);
-    }
-  }
+  markCurrentPage(container.content, { pageId, name, renderer: LINK_WRITER });
 
   return container.innerHTML;
 };

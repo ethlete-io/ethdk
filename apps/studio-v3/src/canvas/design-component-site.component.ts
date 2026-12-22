@@ -22,6 +22,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animationFrames, catchError, defer, map, of, skip, Subject, switchMap, take, tap } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
+import { markCurrentPage, pageIdOfPath } from '../app/current-page';
 import { designHostStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
 import {
@@ -213,6 +214,7 @@ export class DesignComponentSiteComponent {
       this.alone();
       this.crop();
       untracked(() => {
+        this.showCurrentPage();
         this.showAlone();
         this.showCrop();
       });
@@ -284,6 +286,12 @@ export class DesignComponentSiteComponent {
       bausteine: this.bausteinFolders(),
     });
     this.error.set(`${baustein ? `${baustein}: ` : ''}${firstLineOf(error)}`);
+  }
+
+  private showCurrentPage() {
+    const pageId = pageIdOfPath(this.file());
+    if (!pageId || !this.ref) return;
+    markCurrentPage(this.host().nativeElement, { pageId, name: this.page()?.name ?? '', renderer: this.renderer });
   }
 
   private showAlone() {
@@ -397,6 +405,7 @@ export class DesignComponentSiteComponent {
     this.host().nativeElement.replaceChildren(element);
     ref.changeDetectorRef.detectChanges();
     this.appRef.attachView(ref.hostView);
+    this.showCurrentPage();
     this.showAlone();
     this.showCrop();
   }

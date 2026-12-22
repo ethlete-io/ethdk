@@ -121,6 +121,24 @@ test('page links built as SDK buttons get the current state', () => {
   assert.deepEqual(currentOf(document), ['Filme']);
 });
 
+test('every navigation of a page marks its own link: header, footer and phone bar', () => {
+  const nav = (tag, name) =>
+    `<${tag} class="${name}"><a data-page="start" class="is-active">Start</a><a data-page="sammlung">Sammlung</a></${tag}>`;
+  const document = topHtmlOf(`${nav('nav', 'oben')}${nav('nav', 'fuss')}${nav('div', 'leiste')}`);
+  assert.deepEqual(activeOf(document), ['Sammlung', 'Sammlung', 'Sammlung']);
+  assert.deepEqual(currentOf(document), ['Sammlung', 'Sammlung', 'Sammlung']);
+});
+
+test('a logo link to the start page does not take the mark of the navigation link', () => {
+  const links = '<a data-page="start" class="is-active">Start</a><a data-page="sammlung">Sammlung</a>';
+  const logo = '<a data-page="start" class="logo">Logo</a>';
+  for (const html of [`${logo}<nav>${links}</nav>`, `<nav>${logo}${links}</nav>`]) {
+    const document = topHtmlOf(html, 'start', 'Start');
+    assert.deepEqual(activeOf(document), ['Start']);
+    assert.deepEqual(currentOf(document), ['Start']);
+  }
+});
+
 test('without data-page the nav link with the page name stays the fallback', () => {
   const document = topHtmlOf('<nav><a class="is-active">Start</a><a>Sammlung</a></nav>');
   assert.deepEqual(activeOf(document), ['Sammlung']);
