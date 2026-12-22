@@ -68,6 +68,26 @@ const pictureOf = (element, inRepeat, rowHooks) => {
   );
 };
 
+/** The video's own `studio-media` tag stays, so the page's css on it takes effect; `canvas.css` gives it the box and 16:9. */
+/** @param {Element} element @param {string} rowHooks */
+const videoOf = (element, rowHooks) => {
+  const label = read(element, 'label');
+  const boundLabel = boundOf(element, 'label');
+  const aspect = read(element, 'aspect');
+  const ratio = aspectRatioOf(aspect);
+  const texts = boundLabel
+    ? attr('[attr.aria-label]', `(${boundLabel}) || null`) + attr('[attr.title]', `(${boundLabel}) || null`)
+    : attr('aria-label', label) + attr('title', label);
+  const lookup = `"" | studioMedia: { label: ${boundLabel ? `(${boundLabel}) ?? ''` : literalOf(label)}, aspect: ${literalOf(ratio ? aspect : '16:9')} }`;
+
+  return (
+    `@if (${lookup}; as studioImage) {` +
+    `<studio-media${classAndDeviceOf(element)}${rowHooks} data-media="video" role="img"${texts}` +
+    (ratio ? ` style="aspect-ratio: ${ratio}"` : '') +
+    ` [style.background-image]="'url(\\'' + studioImage.url + '\\')'"></studio-media> }`
+  );
+};
+
 /** @param {string} html @param {string} file */
 export function expandStudioMedia(html, file) {
   if (!MEDIA.test(html)) return { html, media: false, rows: false };
@@ -88,9 +108,10 @@ export function expandStudioMedia(html, file) {
       visitElement(element) {
         const hooks = rowHooks.get(element) ?? '';
         if (element.name === 'studio-media') {
-          const picture = pictureOf(element, inRepeat, hooks);
-          if (picture) {
-            replace(element.sourceSpan, picture);
+          const media =
+            read(element, 'kind') === 'video' ? videoOf(element, hooks) : pictureOf(element, inRepeat, hooks);
+          if (media) {
+            replace(element.sourceSpan, media);
             pictures++;
           }
 

@@ -192,6 +192,13 @@ div:where([data-free-body]) {
     display: block;
     width: 100%;
   }
+
+  [data-design-host] studio-media[data-media] {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-size: cover;
+  }
 }
 
 /* Studio's utilities stay out of a design frame, whose classes mean the page's own css or the product's Tailwind.

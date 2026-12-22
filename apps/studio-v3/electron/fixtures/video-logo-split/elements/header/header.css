@@ -1,0 +1,7 @@
+:host(.bar){padding:var(--space-3) var(--space-7) 0}
+.pill{max-width:120rem;margin-inline:auto;display:flex;align-items:center;gap:var(--space-4);padding:var(--space-1) var(--space-1) var(--space-1) var(--space-4);border-radius:999px;background:var(--material-surface);backdrop-filter:blur(var(--material-blur));border:1px solid var(--material-edge)}
+.brand{display:flex;align-items:center;height:3.2rem;margin-inline-end:auto}
+.brand studio-logo{height:100%}
+.links{display:none;gap:var(--space-4)}
+.links a{color:var(--et-surface-text-muted);text-decoration:none;font-size:var(--font-size-sm);font-weight:600}
+.links a:hover{color:var(--et-surface-text)}@container (min-width: 760px){.links{display:flex}}

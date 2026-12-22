@@ -1,0 +1,23 @@
+{
+  "name": "news",
+  "fields": {
+    "category": "category",
+    "title": "title",
+    "teaser": "teaser",
+    "date": "date"
+  },
+  "rows": [
+    {
+      "category": "category 1",
+      "title": "title 1",
+      "teaser": "teaser 1",
+      "date": "date 1"
+    },
+    {
+      "category": "category 2",
+      "title": "title 2",
+      "teaser": "teaser 2",
+      "date": "date 2"
+    }
+  ]
+}

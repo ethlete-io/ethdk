@@ -1,0 +1,20 @@
+{
+  "name": "kurznews",
+  "fields": {
+    "tag": "tag",
+    "title": "title",
+    "time": "time"
+  },
+  "rows": [
+    {
+      "tag": "tag 1",
+      "title": "title 1",
+      "time": "time 1"
+    },
+    {
+      "tag": "tag 2",
+      "title": "title 2",
+      "time": "time 2"
+    }
+  ]
+}

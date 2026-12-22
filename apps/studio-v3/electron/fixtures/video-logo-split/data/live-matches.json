@@ -1,0 +1,26 @@
+{
+  "name": "live-matches",
+  "fields": {
+    "minute": "minute",
+    "home": "home",
+    "score": "score",
+    "away": "away",
+    "state": "state"
+  },
+  "rows": [
+    {
+      "minute": "minute 1",
+      "home": "home 1",
+      "score": "score 1",
+      "away": "away 1",
+      "state": "state 1"
+    },
+    {
+      "minute": "minute 2",
+      "home": "home 2",
+      "score": "score 2",
+      "away": "away 2",
+      "state": "state 2"
+    }
+  ]
+}

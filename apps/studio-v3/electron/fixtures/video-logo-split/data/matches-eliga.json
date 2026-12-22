@@ -1,0 +1,26 @@
+{
+  "name": "matches-eliga",
+  "fields": {
+    "home": "home",
+    "score": "score",
+    "away": "away",
+    "info": "info",
+    "state": "state"
+  },
+  "rows": [
+    {
+      "home": "home 1",
+      "score": "score 1",
+      "away": "away 1",
+      "info": "info 1",
+      "state": "state 1"
+    },
+    {
+      "home": "home 2",
+      "score": "score 2",
+      "away": "away 2",
+      "info": "info 2",
+      "state": "state 2"
+    }
+  ]
+}

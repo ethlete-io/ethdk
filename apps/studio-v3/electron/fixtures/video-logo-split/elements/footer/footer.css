@@ -1,0 +1,9 @@
+:host(.foot){padding:var(--space-6) var(--space-7) var(--space-5);border-top:1px solid var(--et-surface-border)}
+.wrap{max-width:120rem;margin-inline:auto;display:grid;gap:var(--space-4)}
+.brand{display:grid;gap:var(--space-2);justify-items:start}
+.brand studio-logo{height:3.2rem}
+.brand p{margin:0;max-width:32rem;color:var(--et-surface-text-muted);font-size:var(--font-size-sm)}
+.links{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4)}
+.links a{color:var(--et-surface-text);text-decoration:none;font-size:var(--font-size-sm)}
+small{color:var(--et-surface-text-muted);font-size:var(--font-size-xs)}@container (min-width: 900px){.wrap{grid-template-columns:1fr auto;align-items:start}
+small{grid-column:1 / -1}}

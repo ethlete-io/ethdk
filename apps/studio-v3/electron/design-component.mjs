@@ -92,7 +92,15 @@ export function templateImportsOf(html, file = TEMPLATE, { kindOf = null, bauste
       groups.add(group);
       hit = true;
     });
-    if (!hit && name.includes('-') && name !== 'ng-template' && name !== 'ng-container' && name !== 'ng-content') {
+    const isVideoPlaceholder = name === 'studio-media' && node.attributes.some((a) => a.name === 'data-media');
+    if (
+      !hit &&
+      !isVideoPlaceholder &&
+      name.includes('-') &&
+      name !== 'ng-template' &&
+      name !== 'ng-container' &&
+      name !== 'ng-content'
+    ) {
       unknown.add(name);
     }
   };

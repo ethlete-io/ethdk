@@ -1,17 +1,17 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
+const splitPage = fileURLToPath(new URL('./fixtures/video-logo-split', import.meta.url));
 const shot = process.env['STUDIO_V3_VIDEO_LOGO_SHOT'];
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
@@ -27,7 +27,6 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-const pageFixture = readFileSync(new URL('./fixtures/video-logo-page.json', import.meta.url), 'utf8');
 const PRODUCT = 'product-a';
 
 test(
@@ -37,9 +36,7 @@ test(
     const dir = await mkdtemp(join(tmpdir(), 'studio-video-logo-'));
     const project = join(dir, 'project');
     await cp(source, project, { recursive: true });
-    const startDir = join(project, '.ethlete/design', PRODUCT, 'pages/start');
-    await mkdir(startDir, { recursive: true });
-    await writeFile(join(startDir, 'page.json'), pageFixture);
+    await cp(splitPage, join(project, '.ethlete/design', PRODUCT), { recursive: true });
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,
@@ -77,11 +74,11 @@ test(
     const root = await waitFor(async () => {
       const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
-      return frame && (await frame.locator('[data-frame-id="page:phone"] [data-section-id="footer"]').count())
+      return frame && (await frame.locator('[data-frame-id="page:phone"] [data-section="footer"]').count())
         ? frame
         : null;
     }, 'page frames');
-    const sectionOf = (device, id) => root.locator(`[data-frame-box="page:${device}"] [data-section-id="${id}"]`);
+    const sectionOf = (device, id) => root.locator(`[data-frame-box="page:${device}"] [data-section="${id}"]`);
 
     for (const device of ['phone', 'desktop']) {
       const video = sectionOf(device, 'stream').locator('[data-media="video"]').first();
@@ -89,6 +86,14 @@ test(
       await page.waitForTimeout(500);
       const box = await video.boundingBox();
       assert.ok(box.height > 0, `${device}: the video placeholder has a height (${box.height})`);
+      const drawn = await video.evaluate((element) => {
+        const { backgroundImage, borderTopLeftRadius } = getComputedStyle(element);
+
+        return { tag: element.localName, backgroundImage, radius: parseFloat(borderTopLeftRadius) };
+      });
+      assert.equal(drawn.tag, 'studio-media', `${device}: the page's css on the tag still matches`);
+      assert.match(drawn.backgroundImage, /^url\("data:image\/svg/u, `${device}: the placeholder is drawn`);
+      assert.ok(drawn.radius > 0, `${device}: the page's radius on studio-media takes effect (${drawn.radius})`);
       if (device === 'phone') {
         assert.ok(
           Math.abs(box.width / box.height - 16 / 9) < 0.05,
