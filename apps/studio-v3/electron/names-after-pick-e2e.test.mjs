@@ -166,7 +166,7 @@ for (const one of CASES) {
   const { id, section, component } = one;
 
   test(
-    `${id}: a section round, its pick, a move and a leave-out work on a page with its better names`,
+    `${id}: a section round, its pick, a move, a leave-out and a new page round work on a page with its better names`,
     { timeout: 300_000 },
     async (t) => {
       const studio = await studioOf(t, one);
@@ -244,6 +244,26 @@ for (const one of CASES) {
       );
       await waitFor(async () => (await row(section.next).count()) === 0, 'its row is gone');
       await shot('11-left-out');
+
+      await addRound(product, 2, ['seite', 'zweite']);
+      await row('Startseite').first().click();
+      await studio.pickVariant('r2:seite');
+      await waitFor(async () => (await order()).includes(section.id), 'the new page is written');
+      assert.deepEqual((await order()).toSorted(), before.toSorted());
+      for (const device of ['desktop', 'phone']) {
+        const placed = frame(`page:${device}`).locator(`[data-section="${section.id}"]`);
+        await waitFor(() => placed.isVisible(), `the new page paints (${device})`);
+        assert.ok((await placed.innerText()).trim(), `its section has text (${device})`);
+        assert.equal(await frame(`page:${device}`).getByText('Neue Zeile').count(), 0);
+      }
+      await studio.open();
+      await waitFor(
+        async () => (await row(section.next).count()) + (await row(section.name).count()),
+        'its section has a row again',
+      );
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await page.waitForTimeout(1_000);
+      await shot('12-new-round-picked');
     },
   );
 }
