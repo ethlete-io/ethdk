@@ -388,16 +388,6 @@ const pairOf = ({
   });
 };
 
-/** The room in px around a part shown alone, on every side: a focus ring and a small shadow stay visible. */
-export const PART_RIM = 16;
-
-/** The size of a part shown alone, its rim included. */
-export type PartSize = { width: number; height: number };
-
-const PART_ALONE = 'data-part-id=';
-
-export const isPartAlone = (alone: string | null | undefined) => !!alone?.startsWith(PART_ALONE);
-
 /** `current` with the `measured` frame heights; a height of 0 is a page not drawn yet, so that frame keeps its last height. */
 export const measuredHeightsOf = (
   current: Readonly<Record<string, number>>,
