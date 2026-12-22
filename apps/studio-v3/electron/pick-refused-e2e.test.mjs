@@ -71,7 +71,7 @@ CASES.forEach((one, index) => {
     { timeout: 600_000 },
     async (t) => {
       const studio = await studioOf(t, one);
-      const { read, shows, button, product } = studio;
+      const { read, shows, product } = studio;
       const [further] = one.pages;
       const html = await read(`${START}/seite.html`);
       await writeFile(join(product, START, 'seite.html'), flawed(html));
