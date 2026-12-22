@@ -1,5 +1,6 @@
 import {
   BindingType,
+  DomElementSchemaRegistry,
   parseTemplate,
   TmplAstElement,
   TmplAstRecursiveVisitor,
@@ -8,7 +9,7 @@ import {
 import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
-import { isSdkHost } from './sdk-hosts.mjs';
+import { isSdkHost, sdkClasses, sdkHostOf } from './sdk-hosts.mjs';
 import { STUDIO_ELEMENT_HELPERS } from './studio-part-markup.mjs';
 
 const PART_TAG = 'studio-part';
@@ -85,6 +86,95 @@ const walk = (nodes, visit, inSection = false) => {
     })(),
     /** @type {any} */ (nodes),
   );
+};
+
+const DOM = new DomElementSchemaRegistry();
+/** Inputs of the directives `@angular/common` and `@angular/forms` export, which a page may import itself. */
+const ANGULAR_INPUT = /^(?:ng[A-Z]|form[A-Z])/u;
+const SDK_ATTRIBUTE = /^et(?:-|[A-Z])/u;
+const STUDIO_SDK_LIKE = new Set(['etSheetTrigger']);
+
+/** @param {string} a @param {string} b */
+const distanceOf = (a, b) => {
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (const [i, char] of [...a].entries()) {
+    const next = [i + 1];
+    for (const [j, other] of [...b].entries()) {
+      next.push(Math.min((next[j] ?? 0) + 1, (row[j + 1] ?? 0) + 1, (row[j] ?? 0) + (char === other ? 0 : 1)));
+    }
+    row = next;
+  }
+
+  return row.at(-1) ?? 0;
+};
+
+/** The one of `names` a mistyped `name` most likely means. @param {string} name @param {string[]} names */
+const nearestOf = (name, names) => {
+  const [best] = names
+    .map((candidate) => ({ candidate, distance: distanceOf(name.toLowerCase(), candidate.toLowerCase()) }))
+    .sort((a, b) => a.distance - b.distance);
+
+  return best && best.distance <= (name.length < 6 ? 1 : 2) ? best.candidate : null;
+};
+
+const sdkTagsOf = () => sdkClasses().flatMap(({ selector }) => selector.match(/(?<![[\w-])et-[\w-]+/gu) ?? []);
+
+const sdkAttributesOf = () => [
+  ...sdkClasses().flatMap(({ selector }) => [...selector.matchAll(/\[([\w-]+)/gu)].map((match) => match[1] ?? '')),
+  ...sdkClasses().flatMap(({ inputs }) => Object.keys(inputs)),
+  ...STUDIO_SDK_LIKE,
+];
+
+/** SDK directives and inputs a template writes that the generated list does not hold. @param {unknown[]} nodes */
+const sdkNameRefusalsOf = (nodes) => {
+  const lines = new Set();
+  const attributes = sdkAttributesOf();
+  const known = new Set(attributes);
+  /** @param {any} node @param {string} tag */
+  const check = (node, tag) => {
+    const host = sdkHostOf(node);
+    const isBaustein = [...node.attributes, ...node.inputs].some(({ name }) => BAUSTEIN_ATTRIBUTE.test(name));
+    const bound = node.inputs.filter(({ type }) => type === BindingType.Property || type === BindingType.TwoWay);
+    for (const { name } of [...node.attributes, ...bound]) {
+      if (SDK_ATTRIBUTE.test(name) && !known.has(name)) {
+        const near = nearestOf(name, attributes);
+        lines.add(`<${tag} ${name}>: "${name}" gibt es im SDK nicht${near ? `, meinst du "${near}"?` : ''}`);
+      }
+    }
+    if (!host || isBaustein) return;
+    const isKnown = (/** @type {string} */ name) =>
+      host.inputs.includes(name) ||
+      (known.has(name) && SDK_ATTRIBUTE.test(name)) ||
+      (tag !== 'ng-template' && DOM.hasProperty(tag, DOM.getMappedPropName(name), []));
+    for (const { name } of bound) {
+      if (isKnown(name) || ANGULAR_INPUT.test(name) || SDK_ATTRIBUTE.test(name)) continue;
+      const near = nearestOf(name, host.inputs);
+      const hint = near ? `, meinst du "${near}"?` : host.inputs.length ? `; es gibt ${host.inputs.join(', ')}` : '';
+      lines.add(`<${tag} [${name}]>: ${host.name} hat die Eingabe "${name}" nicht${hint}`);
+    }
+    for (const { name } of node.attributes) {
+      const near =
+        isKnown(name) || SDK_ATTRIBUTE.test(name) || name.includes('-') ? null : nearestOf(name, host.inputs);
+      if (near) lines.add(`<${tag} ${name}>: ${host.name} hat die Eingabe "${name}" nicht, meinst du "${near}"?`);
+    }
+  };
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      /** @override @param {TmplAstElement} element */
+      visitElement(element) {
+        check(element, element.name);
+        super.visitElement(element);
+      }
+      /** @override @param {import('@angular/compiler').TmplAstTemplate} template */
+      visitTemplate(template) {
+        if (template.tagName === 'ng-template') check(template, template.tagName);
+        super.visitTemplate(template);
+      }
+    })(),
+    /** @type {any} */ (nodes),
+  );
+
+  return [...lines];
 };
 
 /** @param {unknown[]} nodes */
@@ -184,7 +274,7 @@ const bausteinRefusalsOf = (nodes, bausteine) => {
 
 /**
  * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
- * selector matches, `studio-*` tags Studio does not handle, and, with `kindOf` (see `partKindsOf`), `studio-part`s with
+ * selector matches, SDK directives and inputs the generated list does not hold, `studio-*` tags Studio does not handle, and, with `kindOf` (see `partKindsOf`), `studio-part`s with
  * an unknown ref, a part `expanded` (the template after `expandStudioParts`) still holds because its row breaks, and,
  * with `free`, a part outside every `data-section`; a picture without an asset; a `studio-repeat` or `studio-field` Studio cannot expand and, with
  * `sets` (the product's data sets by id), a repeat over a missing set or a field its set lacks. With
@@ -208,12 +298,14 @@ export function designRefusalsOf(
     unknown.add(name);
   });
   for (const name of [...unknown].sort()) {
+    const near = nearestOf(name, sdkTagsOf());
     refusals.push(
       name.startsWith('studio-')
         ? `<${name}> ist kein Studio-Element: nimm eines von ${HANDLED_STUDIO_TAGS.join(', ')}`
-        : `<${name}> ist kein SDK-Element: nimm einen Selektor aus @ethlete/components oder normales HTML`,
+        : `<${name}> ist kein SDK-Element: ${near ? `meinst du <${near}>?` : 'nimm einen Selektor aus @ethlete/components oder normales HTML'}`,
     );
   }
+  refusals.push(...sdkNameRefusalsOf(original));
   if (kindOf) {
     const refs = new Set();
     walk(original, (element, inSection) => {

@@ -271,7 +271,7 @@ test("a free page template marks only its own elements, never an SDK host, and a
   const html =
     '<header><button et-button>Los</button><et-carousel><p>a</p></et-carousel><div etCarouselItem></div></header>';
   const marked =
-    '<header data-free-el><button et-button>Los</button><et-carousel><p data-free-el>a</p></et-carousel><div etCarouselItem></div></header>';
+    '<header data-free-el><button data-part-id="" data-sdk="et-button" et-button>Los</button><et-carousel data-part-id="" data-sdk="et-carousel"><p data-free-el>a</p></et-carousel><div data-part-id="" data-sdk="etCarouselItem" etCarouselItem></div></header>';
   assert.equal(
     designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html'),
     marked,

@@ -1,0 +1,73 @@
+import { CssSelector } from '@angular/compiler';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { designTemplateTransform } from '../design-source-fence.mts';
+import { templateImportsOf } from './design-component.mjs';
+import { designRefusalsOf } from './design-refusals.mjs';
+import { sdkClasses, sdkHostOf } from './sdk-hosts.mjs';
+
+const CAROUSEL = `<section data-section="regal"><et-carousel itemSize="third"><ng-template [etCarouselSlide]="neueWare()" let-one><et-card variant="filled">{{ one.titel }}</et-card></ng-template></et-carousel>@for (one of neueWare(); track $index) {<et-card>{{ one.titel }}</et-card>}</section>`;
+
+const refusalsOf = (html) => designRefusalsOf(html, 'page.html');
+
+test('every public SDK selector gets an import from the template', () => {
+  const missing = sdkClasses().filter(({ selector }) =>
+    CssSelector.parse(selector).some(({ element, attrs }) => {
+      const names = attrs.filter((_, index) => index % 2 === 0);
+      const html = `<${[element ?? 'div', ...names].join(' ')}>${element === 'input' ? '' : `</${element ?? 'div'}>`}`;
+
+      return templateImportsOf(html).imports.length === 0;
+    }),
+  );
+
+  assert.deepEqual(
+    missing.map(({ name, selector }) => `${name} ${selector}`),
+    [],
+  );
+  assert.deepEqual(templateImportsOf('<ol etProgressSteps><li etProgressStep></li></ol>').imports, [
+    'ProgressStepDirective',
+    'ProgressStepsDirective',
+  ]);
+  assert.deepEqual(templateImportsOf(CAROUSEL).imports, ['CARD_IMPORTS', 'CAROUSEL_IMPORTS']);
+});
+
+test('a wrong SDK tag, directive or input is refused with the name it means', () => {
+  assert.deepEqual(refusalsOf(CAROUSEL), []);
+  assert.deepEqual(
+    refusalsOf(
+      '<et-form-field><et-label>Name</et-label><et-input [(value)]="name" /></et-form-field><button et-button type="button" size="sm" [disabled]="busy" [attr.aria-label]="x" (click)="go()">Los</button><et-tab-group class="reiter" id="r" fit="fill"><et-tab label="Eins">1</et-tab></et-tab-group>',
+    ),
+    [],
+  );
+  assert.match(refusalsOf('<et-carousell></et-carousell>')[0], /meinst du <et-carousel>\?/u);
+  assert.match(refusalsOf('<et-carousel [itemsize]="x"></et-carousel>')[0], /"itemsize" nicht, meinst du "itemSize"/u);
+  assert.match(refusalsOf('<et-card varient="filled">x</et-card>')[0], /"varient" nicht, meinst du "variant"/u);
+  assert.match(refusalsOf('<et-card [glow]="true">x</et-card>')[0], /"glow" nicht; es gibt .*variant/u);
+  assert.match(
+    refusalsOf('<et-carousel><ng-template etCarouselSlid>x</ng-template></et-carousel>')[0],
+    /meinst du "etCarouselSlide"/u,
+  );
+});
+
+test('the canvas marks SDK hosts and rows at compile time, the file stays as written', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sdk-direct-'));
+  try {
+    const product = join(root, '.ethlete/design/laden');
+    const file = join(product, 'pages/start/page.html');
+    await mkdir(join(product, 'pages/start'), { recursive: true });
+    await mkdir(join(product, 'data'));
+    await writeFile(join(product, 'data/neue-ware.json'), '{"name":"Ware","fields":{"titel":"Titel"},"rows":[]}');
+    await writeFile(file, CAROUSEL);
+    const markup = designTemplateTransform(CAROUSEL, file);
+
+    assert.match(markup, /<et-carousel data-part-id="" data-sdk="et-carousel" itemSize="third">/u);
+    assert.match(markup, /<et-card(?=[^>]* data-sdk="et-card")(?=[^>]* data-set="neue-ware")/u);
+    assert.equal(await readFile(file, 'utf8'), CAROUSEL);
+    assert.equal(sdkHostOf({ name: 'p', attributes: [], inputs: [], outputs: [] }), null);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

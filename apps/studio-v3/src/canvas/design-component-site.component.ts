@@ -60,7 +60,13 @@ import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
-import { freeSectionDomOf, holdFreePageNavigation, partIdAtIn, renderedSectionAt } from './free-section-dom';
+import {
+  freeSectionDomOf,
+  holdFreePageNavigation,
+  partIdAtIn,
+  renderedSectionAt,
+  sdkNameAtIn,
+} from './free-section-dom';
 import { FrameViewportDirective } from './frame-viewport';
 import { PartCut, partAloneIn } from './part-alone';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
@@ -397,12 +403,16 @@ export class DesignComponentSiteComponent {
     });
   }
 
-  /** The name of the free page section under a canvas point. */
+  /** The name of the free page section under a canvas point, with the SDK component it writes directly there. */
   public sectionAt(point: { x: number; y: number }) {
     const page = this.page();
     const section = renderedSectionAt(this.sectionDom, point);
 
-    return page && section ? sectionLabelOf(page, section) : null;
+    if (!page || !section) return null;
+
+    return [sectionLabelOf(page, section), sdkNameAtIn(this.elementRef.nativeElement, point)]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   /** The part under a canvas point, the innermost one: a button in a card beats the card. */
