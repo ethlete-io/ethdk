@@ -1,9 +1,0 @@
-{
-  "name": "Weiterschauen-Karte",
-  "props": {
-    "image": "asset",
-    "title": "text",
-    "meta": "text",
-    "progress": "text"
-  }
-}

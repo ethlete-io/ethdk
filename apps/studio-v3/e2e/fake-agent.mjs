@@ -7,8 +7,6 @@ const fixtures = fileURLToPath(new URL('../electron/fixtures/', import.meta.url)
 const fixture = (name) => join(fixtures, name);
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
-const EXTRACT_MARKER = 'Studio zerlegt die gewählte Seite in Bausteine.';
-const EXTRACT_REPAIR = 'Studio hat die Bausteine nicht übernommen';
 const NAMES_MARKER = 'Give names to the building blocks of one web page';
 const PRODUCT_ID = 'fake-produkt';
 let created = null;
@@ -131,16 +129,6 @@ const reply = (text) => {
   emit({ type: 'result', subtype: 'success', is_error: false, result: text });
 };
 
-const extract = (staging) => {
-  cpSync(process.env.FAKE_AGENT_EXTRACT_FIXTURE || fixture('b1979-components'), staging, { recursive: true });
-  if (process.env.FAKE_AGENT_EXTRACT !== 'drop') return;
-  const path = join(staging, 'elements', 'titelbild', 'titelbild.html');
-  const html = readFileSync(path, 'utf8');
-  const last = html.lastIndexOf('<studio-use part="navi-kachel"');
-  const end = html.indexOf('</studio-use>', last) + '</studio-use>'.length;
-  writeFileSync(path, html.slice(0, last) + html.slice(end));
-};
-
 /** With `FAKE_AGENT_NAMES_GATE` the names wait until that file exists. */
 const replyNames = () => {
   const gate = process.env.FAKE_AGENT_NAMES_GATE;
@@ -169,13 +157,7 @@ const scripted = (entry, folder) => {
 };
 
 const turn = (text) => {
-  if (text.includes(EXTRACT_MARKER)) {
-    extract(process.cwd());
-
-    return reply('Bausteine angelegt.');
-  }
   if (text.includes(NAMES_MARKER)) return replyNames();
-  if (text.includes(EXTRACT_REPAIR)) return reply('Nichts zu korrigieren.');
   const root = join(process.env.FAKE_AGENT_PROJECT, '.ethlete', 'design');
   if (text.includes(KICKOFF)) return reply('Was möchtest du gestalten?');
   if (process.cwd() === root && !created) {

@@ -1,7 +1,0 @@
-{
-  "name": "Suche",
-  "props": {
-    "variant": "text",
-    "only": "text"
-  }
-}
