@@ -1,0 +1,97 @@
+<input class="sr" type="radio" name="ort" id="o-alle" checked />
+<input class="sr" type="radio" name="ort" id="o-heim" />
+<input class="sr" type="radio" name="ort" id="o-aus" />
+
+<header class="kopf flex items-center justify-between gap-4 px-6 py-3 max-md:flex-col max-md:items-stretch max-md:px-4" data-section="kopf" data-name="Kopfzeile">
+  <a class="verein no-underline text-inherit" href="#"><img src="assets/images/wappen.svg" alt="" />SV Eichenbach 1921</a>
+  <div class="mannschaften" role="group" aria-label="Mannschaft">
+    @for (team of teams; track team.id) {
+      <button type="button" [class.aktiv]="mannschaft() === team.id" [attr.aria-pressed]="mannschaft() === team.id" (click)="mannschaft.set(team.id)">{{ team.name }}</button>
+    }
+  </div>
+</header>
+
+<section class="spieltag grid grid-cols-3 gap-4 px-6 py-6 max-md:grid-cols-1 max-md:px-4" data-section="spieltag" data-name="Spieltag">
+  @let naechstes = spiele()[0];
+  <div class="anzeige col-span-2 max-md:col-span-1">
+    <p class="live m-0"><i></i>Nächstes Spiel</p>
+    <h1 class="m-0">{{ naechstes.heim ? 'SV Eichenbach' : naechstes.gegner }} gegen {{ naechstes.heim ? naechstes.gegner : 'SV Eichenbach' }}</h1>
+    <p class="m-0">{{ naechstes.tag }} · {{ naechstes.zeit }} Uhr · {{ naechstes.platz }}</p>
+    <div class="flex gap-3">
+      <studio-part ref="button-karten">Karten sichern</studio-part>
+      <studio-part ref="chip-liga">Kreisliga Ost</studio-part>
+    </div>
+  </div>
+  <div class="platz-kachel">
+    <p class="m-0">Tabellenplatz</p>
+    <strong>{{ eigenerPlatz() }}.</strong>
+    <p class="m-0">{{ punkte(eigene()) }} Punkte aus {{ eigene().spiele }} Spielen</p>
+  </div>
+</section>
+
+<section class="tabellenblock px-6 py-4 max-md:px-4" data-section="tabelle" data-name="Tabelle">
+  <h2 class="mt-0">Tabelle</h2>
+  <table class="tabelle">
+    <thead>
+      <tr><th>Platz</th><th class="name">Verein</th><th class="nur-breit">Sp.</th><th class="nur-breit">Tore</th><th>Punkte</th></tr>
+    </thead>
+    <tbody>
+      @for (zeile of tabelle(); track zeile.verein; let index = $index) {
+        <tr [class.eigen]="zeile.wir" [class.aufstieg]="index < 2">
+          <td>{{ index + 1 }}</td>
+          <td class="name">{{ zeile.verein }}</td>
+          <td class="nur-breit">{{ zeile.spiele }}</td>
+          <td class="nur-breit">{{ zeile.tore }}</td>
+          <td><strong>{{ punkte(zeile) }}</strong></td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  <p class="legende m-0"><i></i>Aufstiegsplätze</p>
+</section>
+
+<section class="spielplan px-6 py-4 max-md:px-4" data-section="spielplan" data-name="Spielplan">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 class="m-0">Spielplan</h2>
+    <div class="filter" role="group" aria-label="Spielort">
+      <label for="o-alle">Alle</label>
+      <label for="o-heim">Heim</label>
+      <label for="o-aus">Auswärts</label>
+    </div>
+  </div>
+  <ul class="spiele">
+    @for (spiel of spiele(); track spiel.tag) {
+      <li class="spiel" [class.heim]="spiel.heim" [class.auswaerts]="!spiel.heim">
+        <span class="wann">{{ spiel.tag }}, {{ spiel.zeit }}</span>
+        <span class="gegner">{{ spiel.gegner }}</span>
+        <span class="ort">{{ spiel.heim ? 'Heim' : 'Auswärts' }}</span>
+      </li>
+    }
+  </ul>
+</section>
+
+<section class="meldungen px-6 py-4 max-md:px-4" data-section="meldungen" data-name="Vereinsnachrichten">
+  <h2 class="mt-0">Aus dem Verein</h2>
+  <studio-repeat set="meldungen" class="meldungsraster">
+    <article class="meldung">
+      <p class="datum m-0"><studio-field name="datum"></studio-field></p>
+      <h3 class="m-0"><studio-field name="titel"></studio-field></h3>
+      <p class="m-0"><studio-field name="text"></studio-field></p>
+    </article>
+  </studio-repeat>
+</section>
+
+<section class="training px-6 py-4 max-md:px-4" data-section="training" data-name="Training">
+  <h2 class="mt-0">Trainingszeiten</h2>
+  @for (gruppe of training; track gruppe.name) {
+    <details class="gruppe" [open]="gruppe.id === mannschaft()">
+      <summary>{{ gruppe.name }}</summary>
+      <p class="m-0">{{ gruppe.zeiten }} · {{ gruppe.platz }}</p>
+    </details>
+  }
+</section>
+
+<footer class="fuss flex justify-between gap-4 px-6 py-6 max-md:flex-col max-md:px-4" data-section="fuss" data-name="Fußzeile">
+  <p class="m-0">SV Eichenbach 1921 e. V. · Am Sportgelände 3 · 73557 Eichenbach</p>
+  <p class="m-0">Nächster Anstoß: {{ naechstes.tag }}, {{ naechstes.zeit }} Uhr</p>
+</footer>

@@ -1,0 +1,22 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Ausgewogen",
+  "why": "Genug Luft ohne Leerraum.",
+  "recommended": true,
+  "base": 4,
+  "steps": [
+    2,
+    3,
+    4,
+    6,
+    9,
+    14,
+    16
+  ],
+  "radius": {
+    "sm": 6,
+    "md": 10,
+    "lg": 16
+  }
+}

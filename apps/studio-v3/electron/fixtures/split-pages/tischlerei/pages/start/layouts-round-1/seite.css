@@ -1,0 +1,294 @@
+:root {
+  --fuge: 1px solid var(--surface-border);
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--et-font-family);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--et-font-family-heading);
+}
+
+.sr {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kopf {
+  border-bottom: var(--fuge);
+}
+
+.kopf a {
+  color: inherit;
+}
+
+.marke {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: var(--font-size-lg);
+}
+
+.kopf nav a {
+  padding: 8px 0;
+  text-decoration: none;
+}
+
+.kopf nav a[aria-current='true'] {
+  text-decoration: underline 3px var(--primary);
+  text-underline-offset: 8px;
+}
+
+.anruf {
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: var(--fuge);
+  border-radius: var(--et-radius-full);
+}
+
+.knopf {
+  display: inline-block;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 11px 20px;
+  border: 1px solid var(--primary);
+  border-radius: var(--et-radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kopf a.knopf,
+.auftakt a.knopf {
+  color: var(--on-primary);
+}
+
+.knopf.still,
+.auftakt a.knopf.still {
+  background: transparent;
+  color: var(--primary);
+}
+
+.knopf.still[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.auftakt {
+  display: grid;
+  grid-template-columns: 5fr 6fr;
+  gap: var(--space-5);
+  align-items: center;
+  padding-top: var(--space-6);
+  padding-bottom: var(--space-4);
+}
+
+.auftakt-text {
+  display: grid;
+  gap: var(--space-3);
+  animation: herein 0.5s ease-out;
+}
+
+.auftakt h1 {
+  font-size: var(--font-size-4xl);
+  line-height: 1.1;
+}
+
+@keyframes herein {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.vorzeile {
+  color: var(--accent);
+  font-size: var(--font-size-sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.auftakt-bild {
+  width: 100%;
+  border-radius: var(--et-radius-md);
+}
+
+.reiter {
+  display: flex;
+  gap: 4px;
+}
+
+.reiter label {
+  padding: 8px 14px;
+  border: var(--fuge);
+  border-radius: var(--et-radius-full);
+  cursor: pointer;
+}
+
+#w-alle:checked ~ .werke label[for='w-alle'],
+#w-kueche:checked ~ .werke label[for='w-kueche'],
+#w-moebel:checked ~ .werke label[for='w-moebel'],
+#w-treppe:checked ~ .werke label[for='w-treppe'] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+#w-kueche:checked ~ .werke .werk:not([data-art='kueche']),
+#w-moebel:checked ~ .werke .werk:not([data-art='moebel']),
+#w-treppe:checked ~ .werke .werk:not([data-art='treppe']) {
+  display: none;
+}
+
+.hinweis {
+  display: none;
+  padding: 10px 14px;
+  border-left: 4px solid var(--accent);
+  background: var(--surface-elevated);
+}
+
+#w-kueche:checked ~ .anfrage .hinweis-kueche,
+#w-treppe:checked ~ .anfrage .hinweis-treppe {
+  display: block;
+}
+
+.werkraster {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.werk {
+  margin: 0;
+}
+
+.werk img {
+  width: 100%;
+  border-radius: var(--et-radius-md);
+}
+
+.werk figcaption {
+  display: grid;
+  padding-top: 8px;
+}
+
+.werk figcaption span,
+.ab {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.angebote {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.angebot {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--fuge);
+  border-radius: var(--et-radius-md);
+}
+
+.angebot.gewaehlt {
+  border-color: var(--primary);
+  background: var(--surface-elevated);
+}
+
+.frage {
+  max-width: 720px;
+  border-bottom: var(--fuge);
+  padding: 12px 0;
+}
+
+.frage summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.frage[open] summary {
+  color: var(--primary);
+}
+
+.formular {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.formular:has(input:invalid:not(:placeholder-shown)) {
+  border-left: 3px solid var(--danger);
+}
+
+.feld {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.feld input,
+.feld select,
+.feld textarea {
+  min-height: 44px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: var(--fuge);
+  border-radius: var(--et-radius-sm);
+  background: var(--surface-elevated);
+  color: inherit;
+  font: inherit;
+}
+
+.breit {
+  grid-column: 1 / -1;
+}
+
+.formular .knopf {
+  justify-self: start;
+}
+
+.danke {
+  color: var(--success);
+}
+
+.fuss {
+  border-top: var(--fuge);
+  color: var(--text-muted);
+}
+
+@media (max-width: 767px) {
+  .auftakt,
+  .angebote,
+  .formular {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auftakt h1 {
+    font-size: var(--font-size-3xl);
+  }
+
+  .werkraster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .formular .knopf {
+    justify-self: stretch;
+  }
+}

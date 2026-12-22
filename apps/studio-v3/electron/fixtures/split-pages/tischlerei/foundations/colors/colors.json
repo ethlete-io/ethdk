@@ -1,0 +1,24 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Hauptfarben",
+  "why": "Ruhig und lesbar.",
+  "recommended": true,
+  "colors": {
+    "primary": "#355239",
+    "accent": "#8a5a2c",
+    "background": "#faf7f2",
+    "surface": "#efe9df",
+    "border": "#d6cdbd",
+    "text": "#22261f",
+    "textMuted": "#5f6459",
+    "success": "#2f7d4f",
+    "warning": "#a86a12",
+    "danger": "#b3322b",
+    "material": {
+      "alpha": 0.7,
+      "blur": 16,
+      "edge": 0.14
+    }
+  }
+}

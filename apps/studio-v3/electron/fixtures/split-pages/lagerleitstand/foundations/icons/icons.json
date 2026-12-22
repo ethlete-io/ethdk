@@ -1,0 +1,20 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Kontur",
+  "why": "Schlichte Linien.",
+  "recommended": true,
+  "set": "lucide",
+  "style": "Kontur 2 px, runde Enden",
+  "licence": "ISC",
+  "cardIcons": [
+    "home",
+    "search",
+    "arrow-right"
+  ],
+  "icons": [
+    "home",
+    "search",
+    "arrow-right"
+  ]
+}

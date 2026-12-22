@@ -1,0 +1,26 @@
+{
+  "name": "Meldungen",
+  "source": "Vereinsverwaltung",
+  "fields": {
+    "datum": "Datum",
+    "titel": "Titel",
+    "text": "Text"
+  },
+  "rows": [
+    {
+      "datum": "18. Dezember",
+      "titel": "Winterfeier im Vereinsheim",
+      "text": "Ab 18 Uhr mit Ehrungen für 25 Jahre Mitgliedschaft."
+    },
+    {
+      "datum": "12. Dezember",
+      "titel": "Flutlicht ist saniert",
+      "text": "Der Nebenplatz hat jetzt sparsame Strahler, Training bis 21 Uhr."
+    },
+    {
+      "datum": "5. Dezember",
+      "titel": "Schiedsrichter gesucht",
+      "text": "Der Verein übernimmt Lehrgang und Ausrüstung."
+    }
+  ]
+}

@@ -1,0 +1,246 @@
+:root {
+  --streifen: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+body {
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--et-font-family);
+}
+
+.sr {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kopf {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.verein {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.verein img {
+  width: 44px;
+  height: 44px;
+}
+
+.mannschaften {
+  display: flex;
+  gap: 4px;
+}
+
+.mannschaften button {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid currentColor;
+  border-radius: var(--et-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mannschaften button.aktiv {
+  background: var(--on-primary);
+  color: var(--primary);
+}
+
+.anzeige,
+.platz-kachel {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding: var(--space-4);
+  border-radius: var(--et-radius-lg);
+  background: var(--surface-elevated);
+}
+
+.live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+
+.live i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: blinken 1.4s infinite;
+}
+
+@keyframes blinken {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.platz-kachel {
+  text-align: center;
+  justify-items: center;
+}
+
+.platz-kachel strong {
+  font-size: 6.4rem;
+  line-height: 1;
+  color: var(--primary);
+}
+
+.tabelle {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabelle th,
+.tabelle td {
+  padding: 10px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.tabelle .name {
+  text-align: left;
+  width: 100%;
+}
+
+.tabelle tr.aufstieg td:first-child {
+  box-shadow: inset 4px 0 var(--success);
+}
+
+.tabelle tr.eigen {
+  background: var(--streifen);
+}
+
+.tabelle tbody tr:has(strong):hover {
+  background: var(--surface-elevated);
+}
+
+.legende {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.legende i {
+  width: 4px;
+  height: 14px;
+  background: var(--success);
+}
+
+.filter {
+  display: flex;
+  gap: 4px;
+}
+
+.filter label {
+  padding: 8px 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--et-radius-full);
+  cursor: pointer;
+}
+
+#o-alle:checked ~ .spielplan label[for='o-alle'],
+#o-heim:checked ~ .spielplan label[for='o-heim'],
+#o-aus:checked ~ .spielplan label[for='o-aus'] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+#o-heim:checked ~ .spielplan .spiel.auswaerts,
+#o-aus:checked ~ .spielplan .spiel.heim {
+  display: none;
+}
+
+.spiele {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spiel {
+  display: grid;
+  grid-template-columns: 200px 1fr auto;
+  gap: var(--space-3);
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.spiel.heim .ort {
+  color: var(--success);
+}
+
+.wann,
+.ort,
+.datum {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.gegner {
+  font-weight: 600;
+}
+
+.meldungsraster {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.meldung {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding: var(--space-4);
+  border-top: 4px solid var(--accent);
+  background: var(--surface-elevated);
+}
+
+.gruppe {
+  border-bottom: 1px solid var(--surface-border);
+  padding: 12px 0;
+}
+
+.gruppe summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.gruppe[open] summary {
+  color: var(--primary);
+}
+
+.fuss {
+  color: var(--text-muted);
+  border-top: 1px solid var(--surface-border);
+}
+
+@media (max-width: 767px) {
+  .nur-breit {
+    display: none;
+  }
+
+  .spiel {
+    grid-template-columns: 1fr auto;
+  }
+
+  .spiel .wann {
+    grid-column: 1 / -1;
+  }
+
+  .meldungsraster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,106 @@
+<input class="sr" type="radio" name="werkart" id="w-alle" checked />
+<input class="sr" type="radio" name="werkart" id="w-kueche" />
+<input class="sr" type="radio" name="werkart" id="w-moebel" />
+<input class="sr" type="radio" name="werkart" id="w-treppe" />
+
+<header class="kopf flex items-center justify-between px-6 py-4 max-md:px-4" data-section="kopf" data-name="Kopfzeile">
+  <a class="marke no-underline text-inherit" href="#"><studio-icon name="leaf"></studio-icon>Tischlerei Brandner</a>
+  <nav class="flex items-center gap-4 max-md:hidden" aria-label="Hauptnavigation" data-only="desktop">
+    <a href="#werke" [attr.aria-current]="bereich() === 'werke' ? 'true' : null" (click)="bereich.set('werke')">Arbeiten</a>
+    <a href="#leistungen" [attr.aria-current]="bereich() === 'leistungen' ? 'true' : null" (click)="bereich.set('leistungen')">Leistungen</a>
+    <a href="#fragen" [attr.aria-current]="bereich() === 'fragen' ? 'true' : null" (click)="bereich.set('fragen')">Fragen</a>
+    <button type="button" class="knopf" (click)="bereich.set('anfrage'); nameFeld.focus()">Anfragen</button>
+  </nav>
+  <a class="anruf no-underline max-md:flex hidden" href="tel:+4983311234" data-only="phone"><studio-icon name="phone"></studio-icon>Anrufen</a>
+</header>
+
+<section class="auftakt px-6 max-md:px-4" data-section="auftakt" data-name="Auftakt">
+  @let jahre = heute - gegruendet;
+  <div class="auftakt-text">
+    <p class="vorzeile m-0">Memmingen · seit {{ gegruendet }}</p>
+    <h1 class="m-0">Holz, das bleibt. Möbel nach Maß aus unserer Werkstatt.</h1>
+    <p class="m-0 text-lg">Seit {{ jahre }} Jahren bauen wir Küchen, Treppen und Einzelstücke aus heimischem Holz.</p>
+    <div class="flex flex-wrap gap-3">
+      <a class="knopf no-underline" href="#anfrage">Projekt besprechen</a>
+      <a class="knopf still no-underline" href="#werke">Arbeiten ansehen</a>
+    </div>
+  </div>
+  <img class="auftakt-bild" src="assets/images/werkbank.svg" alt="Hobelbank mit Werkzeug und Eichenbohle" />
+</section>
+
+<section class="werke px-6 py-6 max-md:px-4" id="werke" data-section="werke" data-name="Arbeiten">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <h2 class="m-0">Zuletzt gebaut</h2>
+    <div class="reiter" role="group" aria-label="Art der Arbeit">
+      <label for="w-alle">Alle</label>
+      <label for="w-kueche">Küchen</label>
+      <label for="w-moebel">Möbel</label>
+      <label for="w-treppe">Treppen</label>
+    </div>
+  </div>
+  <div class="werkraster">
+    @for (werk of werke; track werk.titel) {
+      <figure class="werk" [attr.data-art]="werk.art">
+        <img [src]="'assets/images/' + werk.bild | assetUrl" [alt]="werk.titel" />
+        <figcaption><strong>{{ werk.titel }}</strong><span>{{ werk.ort }} · {{ werk.holz }}</span></figcaption>
+      </figure>
+    }
+  </div>
+</section>
+
+<section class="leistungen px-6 py-6 max-md:px-4" id="leistungen" data-section="leistungen" data-name="Leistungen">
+  <h2 class="mt-0">Was wir für dich bauen</h2>
+  <ul class="angebote">
+    @for (eintrag of angebote; track eintrag.wert) {
+      <li class="angebot" [class.gewaehlt]="leistung() === eintrag.wert">
+        <h3 class="m-0">{{ eintrag.name }}</h3>
+        <p class="m-0">{{ eintrag.text }}</p>
+        <p class="m-0 ab">ab {{ eintrag.ab }} · {{ eintrag.dauer }}</p>
+        <button type="button" class="knopf still" [attr.aria-pressed]="leistung() === eintrag.wert" (click)="waehle(eintrag.wert)">Dafür anfragen</button>
+      </li>
+    }
+  </ul>
+</section>
+
+<section class="ablauf px-6 py-6 max-md:px-4" id="fragen" data-section="fragen" data-name="Fragen">
+  <h2 class="mt-0">Häufige Fragen</h2>
+  <details class="frage" open>
+    <summary>Wie lange dauert ein Möbelstück?</summary>
+    <p>Vom Aufmaß bis zum Einbau rechnen wir sechs bis zehn Wochen, bei Küchen etwas länger.</p>
+  </details>
+  <details class="frage">
+    <summary>Arbeitet ihr auch mit eigenem Holz?</summary>
+    <p>Ja, wenn es trocken gelagert wurde. Wir messen die Holzfeuchte vor dem ersten Schnitt.</p>
+  </details>
+  <details class="frage">
+    <summary>Was kostet das Aufmaß?</summary>
+    <p>Im Umkreis von 30 Kilometern nichts. Darüber hinaus berechnen wir nur die Fahrt.</p>
+  </details>
+</section>
+
+<section class="anfrage px-6 py-6 max-md:px-4" id="anfrage" data-section="anfrage" data-name="Anfrage">
+  <h2 class="mt-0">Deine Anfrage</h2>
+  <p class="hinweis hinweis-kueche">Für Küchen bitte einen Grundriss mit Maßen beilegen.</p>
+  <p class="hinweis hinweis-treppe">Für Treppen brauchen wir die Geschosshöhe.</p>
+  <form class="formular" (submit)="$event.preventDefault(); gesendet.set(true)">
+    <label class="feld">Name<input #nameFeld type="text" required autocomplete="name" /></label>
+    <label class="feld">Telefon oder E-Mail<input type="text" required autocomplete="email" /></label>
+    <label class="feld">Worum geht es?
+      <select (change)="waehle(art.value)" #art>
+        @for (eintrag of angebote; track eintrag.wert) {
+          <option [value]="eintrag.wert" [selected]="leistung() === eintrag.wert">{{ eintrag.name }}</option>
+        }
+      </select>
+    </label>
+    <label class="feld breit">Beschreibung<textarea rows="4" placeholder="Maße, Holzart, gewünschter Termin"></textarea></label>
+    <button type="submit" class="knopf">Anfrage senden</button>
+  </form>
+  @if (gesendet()) {
+    <p class="danke" role="status">Danke! Wir melden uns innerhalb von zwei Werktagen zu {{ gewaehlt().name }}.</p>
+  }
+</section>
+
+<footer class="fuss flex justify-between gap-4 px-6 py-6 max-md:flex-col max-md:px-4" data-section="fuss" data-name="Fußzeile">
+  <p class="m-0">Tischlerei Brandner · Allgäuer Straße 31 · 87700 Memmingen</p>
+  <p class="m-0">Meisterbetrieb seit {{ jahre }} Jahren</p>
+</footer>

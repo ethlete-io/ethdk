@@ -1,0 +1,15 @@
+{
+  "parts": {
+    "button-karten": {
+      "name": "Karten",
+      "kind": "button",
+      "appearance": {}
+    },
+    "chip-liga": {
+      "name": "Liga",
+      "kind": "chip",
+      "appearance": {}
+    }
+  },
+  "settledAt": {}
+}

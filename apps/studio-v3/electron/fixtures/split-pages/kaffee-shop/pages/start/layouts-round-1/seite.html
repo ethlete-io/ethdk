@@ -1,0 +1,109 @@
+<header class="kopf sticky top-0 flex items-center justify-between gap-4 px-6 py-3 max-md:px-4" data-section="kopf" data-name="Kopfzeile">
+  <a class="marke font-heading text-xl no-underline text-inherit" href="#">Bohnenwerk</a>
+  <nav class="flex gap-4 max-md:hidden" aria-label="Hauptnavigation" data-only="desktop">
+    <a class="weg" href="#sortiment" aria-current="page">Kaffee</a>
+    <a class="weg" href="#abo">Abo</a>
+    <a class="weg" href="#roesterei">Rösterei</a>
+  </nav>
+  <div class="flex items-center gap-3">
+    <button type="button" class="rund" aria-label="Kaffee suchen" (click)="suchfeld.focus()"><studio-icon name="search"></studio-icon></button>
+    <a class="korb no-underline text-inherit" href="#korb" [class.voll]="anzahl() > 0"><studio-icon name="bag"></studio-icon><span class="zaehler">{{ anzahl() }}</span><span class="max-md:hidden">{{ euro(summe()) }}</span></a>
+  </div>
+</header>
+
+<section class="auftakt grid grid-cols-2 items-center gap-6 px-6 py-6 max-md:grid-cols-1 max-md:px-4" data-section="auftakt" data-name="Auftakt">
+  <div>
+    <p class="vorzeile m-0">Frisch geröstet am Dienstag</p>
+    <h1 class="m-0 text-4xl max-md:text-3xl">Kaffee aus kleinen Röstungen, direkt aus Lindau</h1>
+    <p class="text-lg">Wir rösten zweimal die Woche und verschicken am selben Tag. Ab 40 € liefern wir ohne Versandkosten.</p>
+    <a class="knopf no-underline" href="#sortiment">Zum Sortiment</a>
+  </div>
+  <img class="bild" src="assets/images/roesterei.svg" alt="Röstmaschine mit Kühlsieb" />
+</section>
+
+<div class="laden grid gap-6 px-6 py-6 max-md:px-4" id="sortiment">
+  <section class="filter" data-section="filter" data-name="Filter">
+    <form class="filterform" aria-label="Kaffee filtern" (submit)="$event.preventDefault()">
+      <label class="feld">
+        <span>Suche</span>
+        <input #suchfeld type="search" placeholder="Name oder Herkunft" [value]="suche()" (input)="suche.set(suchfeld.value)" />
+      </label>
+      <fieldset>
+        <legend>Röstung</legend>
+        @for (wahl of roestungen; track wahl.wert) {
+          <label class="wahl"><input type="radio" name="roestung" [value]="wahl.wert" [checked]="roestung() === wahl.wert" (change)="roestung.set(wahl.wert)" /><span>{{ wahl.name }}</span></label>
+        }
+      </fieldset>
+      <details open class="mehr">
+        <summary>Preis und Mahlgrad</summary>
+        <label class="feld">
+          <span>Höchstpreis: {{ euro(hoechstpreis()) }}</span>
+          <input #regler type="range" min="900" max="2200" step="100" [value]="hoechstpreis()" (input)="hoechstpreis.set(+regler.value)" />
+        </label>
+        <fieldset>
+          <legend>Mahlgrad</legend>
+          <label class="wahl"><input type="radio" name="mahlgrad" checked (change)="mahlgrad.set('ganze Bohne')" /><span>Ganze Bohne</span></label>
+          <label class="wahl"><input type="radio" name="mahlgrad" (change)="mahlgrad.set('gemahlen')" /><span>Gemahlen</span></label>
+        </fieldset>
+      </details>
+      <p class="treffer m-0" role="status">{{ treffer().length }} von {{ sorten.length }} Sorten</p>
+    </form>
+  </section>
+
+  <section class="regal" data-section="sortiment" data-name="Sortiment">
+    <h2 class="mt-0">Unsere Sorten <small>({{ treffer().length }})</small></h2>
+    <ul class="karten grid grid-cols-3 gap-4 max-md:grid-cols-1">
+      @for (sorte of treffer(); track sorte.id) {
+        <li class="karte" [class.neu]="sorte.neu" [class.im-korb]="mengeVon(sorte.id) > 0">
+          <img [src]="'assets/images/' + sorte.bild | assetUrl" [alt]="'Tüte ' + sorte.name" />
+          @if (sorte.neu) {
+            <studio-part ref="badge-neu">Neu</studio-part>
+          }
+          <h3 class="m-0">{{ sorte.name }}</h3>
+          <p class="herkunft m-0">{{ sorte.herkunft }} · {{ sorte.noten }}</p>
+          <p class="preis m-0"><strong>{{ euro(sorte.preis) }}</strong> <span>250 g, {{ mahlgrad() }}</span></p>
+          <studio-part ref="button-korb" (click)="lege(sorte.id)">In den Korb</studio-part>
+        </li>
+      } @empty {
+        <li class="leer">Keine Sorte passt zu diesem Filter. Hebe den Höchstpreis an oder wähle eine andere Röstung.</li>
+      }
+    </ul>
+  </section>
+</div>
+
+<section class="korbzeile mx-6 flex items-center justify-between gap-4 p-4 max-md:mx-4 max-md:flex-col max-md:items-stretch" id="korb" data-section="korb" data-name="Warenkorb">
+  <div>
+    <h2 class="m-0">Dein Korb</h2>
+    @let versandfrei = summe() >= 4000;
+    <p class="m-0">
+      @if (anzahl() === 0) {
+        Noch nichts drin.
+      } @else {
+        {{ anzahl() }} × Kaffee für {{ euro(summe()) }}
+      }
+    </p>
+  </div>
+  <div class="balken" role="progressbar" aria-label="Versandkostenfrei ab 40 Euro" [attr.aria-valuenow]="summe() / 100" aria-valuemin="0" aria-valuemax="40"><i [style.width.%]="fortschritt()"></i></div>
+  <button type="button" class="knopf" [disabled]="anzahl() === 0" (click)="warenkorb.set({})">Korb leeren</button>
+</section>
+
+<footer class="fuss grid grid-cols-3 gap-4 px-6 py-6 max-md:grid-cols-1 max-md:px-4" id="roesterei" data-section="fuss" data-name="Fußzeile">
+  <div>
+    <h3 class="m-0">Rösterei</h3>
+    <p>Seestraße 14, 88131 Lindau<br />Di bis Sa, 10 bis 18 Uhr</p>
+  </div>
+  <div id="abo">
+    <h3 class="m-0">Abo</h3>
+    <p>Alle zwei Wochen eine neue Sorte, jederzeit kündbar.</p>
+  </div>
+  <div>
+    <h3 class="m-0">Versand</h3>
+    <p>
+      @if (versandfrei) {
+        Deine Bestellung kommt versandkostenfrei.
+      } @else {
+        4,90 € innerhalb Deutschlands, ab 40 € frei.
+      }
+    </p>
+  </div>
+</footer>

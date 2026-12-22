@@ -1,0 +1,15 @@
+{
+  "parts": {
+    "button-drucken": {
+      "name": "Drucken",
+      "kind": "button",
+      "appearance": {}
+    },
+    "badge-zone": {
+      "name": "Zone",
+      "kind": "badge",
+      "appearance": {}
+    }
+  },
+  "settledAt": {}
+}

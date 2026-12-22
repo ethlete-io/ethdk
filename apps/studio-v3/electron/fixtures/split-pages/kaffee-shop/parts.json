@@ -1,0 +1,15 @@
+{
+  "parts": {
+    "badge-neu": {
+      "name": "Neu-Abzeichen",
+      "kind": "badge",
+      "appearance": {}
+    },
+    "button-korb": {
+      "name": "In den Korb",
+      "kind": "button",
+      "appearance": {}
+    }
+  },
+  "settledAt": {}
+}

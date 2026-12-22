@@ -1,0 +1,17 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "DM Sans",
+  "why": "Freundlich und gut lesbar.",
+  "recommended": true,
+  "heading": {
+    "font": "DM Sans",
+    "fallback": "sans-serif",
+    "weight": 700
+  },
+  "body": {
+    "font": "DM Sans",
+    "fallback": "sans-serif",
+    "weight": 400
+  }
+}
