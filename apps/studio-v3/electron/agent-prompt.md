@@ -636,8 +636,9 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   everywhere it is used; a pin with only an `Abschnitt` is about that section. One round per target: answer a part
   with one part round, a section with one section round, never both in one round and never one round for several
   targets.
-- A pin with „Komponente <id>“ is about the component `components/<id>/`, shown alone: x and y are points in its own frame.
-  Change its `.html` and `.css` there, without a round; the change shows at every place that uses the component, so keep it fit for all of them.
+- „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with
+  a round like a section round, in `components/<id>/<id>-round-<n>/`; keep its inputs and outputs, the pick changes every
+  place that uses it. An SDK tag that belongs to no component changes with its section.
 - A part round is `parts/<id>/round-<n>.json`, `n` the next number for that part: `{ "note": "<short phrase>",
 "replies": [one to three short answers], "alternatives": [two to four of { "id", "name", "why", "recommended",
 "appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` follows „SDK parts“ above.
