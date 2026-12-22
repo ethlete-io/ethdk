@@ -193,6 +193,8 @@ const CASES = [
     files: SHOP,
     frame: { kopf: BOTH, fuss: BOTH },
     texts: { start: 'Frisch geröstet', team: 'Wir rösten' },
+    rows: ['Kopf', 'Leute', 'Fuss'],
+    own: 'Leute',
     navs: 2,
   },
   {
@@ -200,12 +202,14 @@ const CASES = [
     files: CLUB,
     frame: { kopf: BOTH, fuss: BOTH, leiste: ['phone'] },
     texts: { start: 'Gegen Nord', team: 'Der Kader' },
+    rows: ['Kopf', 'Kader', 'Fuss', 'Leiste'],
+    own: 'Kader',
     navs: 2,
     lateBinding: true,
   },
 ];
 
-for (const { name, files, frame, texts, navs, lateBinding = false } of CASES) {
+for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } of CASES) {
   test(
     `a further page shows the frame of the start page with its own link marked (${name})`,
     { timeout: 420_000 },
@@ -217,6 +221,15 @@ for (const { name, files, frame, texts, navs, lateBinding = false } of CASES) {
           const marks = await marksOn(app, device);
           assert.deepEqual([device, marks], [device, Array(navs).fill(pageId)]);
         }
+      };
+      const rowsUnderTeam = async () => {
+        const titles = await app.page
+          .locator('et-tree')
+          .filter({ hasText: 'Startseite' })
+          .locator('.et-tree-node-label [title]')
+          .evaluateAll((labels) => labels.map((label) => label.getAttribute('title')));
+
+        return titles.slice(titles.indexOf('Team') + 1);
       };
       const paintedFrame = async () => {
         const painted = {};
@@ -252,6 +265,11 @@ for (const { name, files, frame, texts, navs, lateBinding = false } of CASES) {
 
       await app.open('Team', texts.team);
       await areMarked('team');
+      await waitFor(
+        async () => (await rowsUnderTeam()).join() === ['Bausteine', ...rows].join(),
+        `the tree lists ${rows.join(', ')} under Team`,
+        10_000,
+      );
       await app.shot(`${name}-team`);
       const onTeam = await paintedFrame();
       for (const device of BOTH)
@@ -261,6 +279,11 @@ for (const { name, files, frame, texts, navs, lateBinding = false } of CASES) {
       );
       assert.deepEqual(counts, Object.fromEntries(Object.keys(counts).map((key) => [key, 0])));
       if (lateBinding) for (const index of [1, 2, 0]) await activate(index, 'team');
+      await app.page
+        .locator('.et-tree-node-label')
+        .filter({ has: app.page.locator(`[title="${own}"]`) })
+        .click();
+      await app.page.getByText(`Team › ${own}`).waitFor({ timeout: 10_000 });
 
       const file = join(app.product, 'pages/start/page.html');
       const html = await readFile(file, 'utf8');
