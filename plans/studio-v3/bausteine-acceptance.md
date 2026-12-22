@@ -41,6 +41,8 @@ judgement part of 4 are Tom's.
 
 ## Principles that bind this
 
+[principles.md](principles.md) holds. For this page it means:
+
 - Studio never predicts a layout: the reference list below is a test oracle for doc and Tom only. It never goes
   into a prompt, a check, a fixture rule or an example list that steers the agent.
 - Rules live in the agent prompt plus one lean check that the agent fixes before Tom sees the result; a finding

@@ -5,25 +5,9 @@ duplicate parts (Hörbar rehearsals 12–15: 2–5 episode parts per run), while
 built one clean part system (scratchpad experiments, 16.12.). v3 is a new app; it copies only v2's technical
 base (rendering, SDK link, `.ethlete/design` folder format) and changes the build method.
 
-## Principles (against v2's sprawl; Tom 17.12.)
+## Principles
 
-Every v3 feature, including what is taken over from v1/v2, is checked against these before it is built.
-
-- One part system: a part exists because a page uses it; reuse before new; never two parts for one job.
-- Parts plan first, markup second (Tom 17.12., Q5; from the 16.12. Hörbar run, where a code agent that planned
-  all parts in `parts.md` first built one `episode-card` and kept it over two change rounds, while v2 built 2-5).
-  The part records from C4 are that plan: before a new section (C1 on) the agent lists its elements there,
-  matches them to existing parts, then writes markup. Agent-internal; the human sees it only in the part board.
-- No autonomous loop and no sketch/ready machinery: the agent works in the open chat, one step at a time, and
-  Tom accepts each step.
-- Rules live in the agent prompt plus one lean check of the finished result, which the agent fixes before Tom
-  sees it. A finding never becomes its own round, sketch or question.
-- Studio never predicts a layout (Tom 19.12.): no fixed set of layout cases, no Studio default for how an area looks
-  or behaves (also on the phone), no example list that steers the agent. Studio gives the structure; the design and
-  its responsive behaviour belong to the agent. Test brief: hardcore brutalism must stay possible.
-- SDK first (with the SDK base): SDK components and SDK theming, never a hand-built control or colour.
-- What the human sees is the design and the decision at hand; tool internals and overviews stay agent-internal.
-- A v1/v2 feature comes over only as its rule or model, never as its code or its machinery.
+In [principles.md](principles.md), the only place for them. Every v3 feature is checked against them before it is built.
 
 ## Decisions (Tom, 16.12.)
 
@@ -653,6 +637,11 @@ and one session that draws all variants and sees every round as a picture. The d
   the page draft are shortened for good; taste, structure, phone patterns and sample copy go, "use the SDK parts" stays. Then
   check runs: two other unlike products, plus the film product with the brief of the free Opus pages word for word, to see
   whether the rest of the gap is the person's own words (his guess: "dass es schlicht nur noch vom prompt abhängt").
+- Group 2 (Tom 23.12. was worried that it breaks the principles): cards, slides and nav items are only examples of what test 12
+  showed. The one rule is general: the same build at least twice on the page is one component, wherever it stands, also
+  inside an SDK part or a loop. No code, prompt, check or fixture rule names a kind of element ("card", "slide", "nav");
+  Studio predicts no layout. Proof on at least two unlike products that are not the film product, and a test per rule that
+  changes only names, texts and tag kinds of a page and expects the same split.
 - F19, F20: a clear small wish is done directly with undo; a round only for a real choice or on request; a wish for one
   screen size leaves the other as it is.
 
