@@ -48,6 +48,14 @@ const settled = async (page) => {
 const logoSvg = (name, color) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60"><circle cx="30" cy="30" r="20" fill="${color}"/><text x="62" y="40" font-family="Inter" font-size="28" fill="${color}">${name}</text></svg>`;
 
+/** The steps after the logo: its step, the adopt message before it, the round file, its fixture and how many placeholders the step opens with. */
+const LATER_STEPS = [
+  ['farben', 'Logo „', 'colors-round-1.json', 'colors-round-glass.json', 3],
+  ['schrift', 'Farben „', 'typography-round-1.json', 'typography-round-1.json', 4],
+  ['abstaende', 'Schrift „', 'spacing-round-1.json', 'spacing-round-1.json', 3],
+  ['icons', 'Abstände „', 'icons-round-1.json', 'icons-round-1.json', 3],
+];
+
 const PRODUCTS = [
   { id: 'zahnpasta-shop', brand: 'Frischling', color: '#4f7a5c', logos: ['a', 'b', 'c'] },
   { id: 'lagerleitstand', brand: 'Halle 9', color: '#1d4ed8', logos: ['a', 'b', 'c', 'd'] },
@@ -111,8 +119,8 @@ const foundationStudioOf = async (t, { brand }) => {
 
 for (const one of PRODUCTS) {
   test(
-    `${one.id}: a logo round and a colour round stand as placeholders, and the view stays when results land`,
-    { timeout: 300_000 },
+    `${one.id}: every foundation round stands as placeholders as tall as its view, and the view stays when results land`,
+    { timeout: 420_000 },
     async (t) => {
       const { page, take, script, gate, open } = await foundationStudioOf(t, one);
       const svgPathOf = (id) => `start/logo-round-1-${id}.svg`;
@@ -125,13 +133,19 @@ for (const one of PRODUCTS) {
       }));
       const [first, ...others] = one.logos;
       const svgOf = (id) => [svgPathOf(id), logoSvg(one.brand, one.color)];
+      const laterRounds = [];
+      for (const [step, when, file, fixtureName, placeholders] of LATER_STEPS) {
+        laterRounds.push({
+          step,
+          placeholders,
+          when,
+          gate: gate(step),
+          files: { [`start/${file}`]: await readFile(fixture(fixtureName), 'utf8') },
+          say: 'Gezeichnet.',
+        });
+      }
       await script([
-        {
-          when: 'Logo „Zeichen 1“ übernommen',
-          gate: gate('colours'),
-          files: { 'start/colors-round-1.json': await readFile(fixture('colors-round-glass.json'), 'utf8') },
-          say: 'Drei Paletten gezeichnet.',
-        },
+        ...laterRounds,
         {
           when: 'Richtung „Ruhiger Salbei“ übernommen',
           steps: [
@@ -174,23 +188,32 @@ for (const one of PRODUCTS) {
         assert.deepEqual(boxesOf(view), boxesOf(drawing), `${step}: every logo stands at its placeholder`);
       }
 
-      await take();
-      await drawnIn(page, 3);
-      const colours = await settled(page);
-      const canvas = page.frames().find((frame) => frame.url().includes('canvas.html'));
-      await waitFor(
-        async () => (await canvas.locator('[data-drawing]').count()) === 3,
-        'three drawn placeholders',
-        10_000,
-      );
-      await shot(page, `${one.id}-colour-1-drawing`);
-      await open('colours');
-      await drawnIn(page, 0);
-      const coloursAfter = await settled(page);
-      await shot(page, `${one.id}-colour-2-after`);
-      t.diagnostic(JSON.stringify({ colours, coloursAfter }));
-      assert.ok(coloursAfter.frames.length > 1, 'the palettes landed');
-      assert.deepEqual(cameraOf(coloursAfter), cameraOf(colours), 'colours: zoom and position');
+      for (const { step, placeholders } of laterRounds) {
+        await take();
+        await drawnIn(page, placeholders);
+        const stepDrawing = await settled(page);
+        const canvas = page.frames().find((frame) => frame.url().includes('canvas.html'));
+        await waitFor(
+          async () => (await canvas.locator('[data-drawing]').count()) === placeholders,
+          `${step}: drawn placeholders`,
+          10_000,
+        );
+        await shot(page, `${one.id}-${step}-1-drawing`);
+        await open(step);
+        await drawnIn(page, 0);
+        const stepAfter = await settled(page);
+        await shot(page, `${one.id}-${step}-2-after`);
+        t.diagnostic(`${step} ${JSON.stringify({ drawing: stepDrawing, after: stepAfter })}`);
+        assert.deepEqual(cameraOf(stepAfter), cameraOf(stepDrawing), `${step}: zoom and position`);
+        const placed = boxesOf(stepDrawing).slice(0, stepAfter.frames.length);
+        const landed = boxesOf(stepAfter);
+        if (step === 'abstaende') {
+          const placeOf = ({ x, y, w }) => ({ x, y, w });
+          assert.deepEqual(landed.map(placeOf), placed.map(placeOf), `${step}: every result stands at its placeholder`);
+        } else {
+          assert.deepEqual(landed, placed, `${step}: every result stands at its placeholder, at its size`);
+        }
+      }
     },
   );
 }

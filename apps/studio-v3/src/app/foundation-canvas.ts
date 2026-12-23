@@ -1,10 +1,24 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; node cannot resolve an extensionless value import
 import type { CanvasOption, CanvasRound } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { AdoptedDirection, Chat, GuideStep, SiteIcons } from './studio-bridge';
+import type { AdoptedDirection, Chat, GuideStep, PaletteColors, SiteIcons } from './studio-bridge';
 import { adoptedSiteOf } from './logo-canvas.ts';
 
 type Foundation = { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null };
+
+/** Stands in for a palette still being drawn, so its hidden view is as tall as with a real one. */
+const BLANK_PALETTE: PaletteColors = {
+  primary: '#000000',
+  accent: '#000000',
+  background: '#000000',
+  surface: '#000000',
+  border: '#000000',
+  text: '#000000',
+  textMuted: '#000000',
+  success: '#000000',
+  warning: '#000000',
+  danger: '#000000',
+};
 
 /** The canvas of the Farben, Schrift, Abstände or Icons step; null for any other step or one whose earlier steps are not adopted. */
 export const foundationCanvasOf = (
@@ -48,7 +62,12 @@ export const foundationCanvasOf = (
         replies: round.replies,
         title: 'Abstände',
         plural: 'Abstandsskalen',
-        options: round.scales.map((scale) => ({ ...scale, ...site, spacing: scale, view })),
+        options: round.scales.map((scale) => ({
+          ...scale,
+          ...site,
+          spacing: scale.inWork ? site.spacing : scale,
+          view,
+        })),
       })),
       current: { ...currentOf(chat.spacing ?? chat.typography), view },
       adoptedRound: chat.spacing?.round ?? null,
@@ -65,7 +84,12 @@ export const foundationCanvasOf = (
         replies: round.replies,
         title: 'Schrift',
         plural: 'Schriftpaare',
-        options: round.pairings.map((pairing) => ({ ...pairing, ...site, typography: pairing, view })),
+        options: round.pairings.map((pairing) => ({
+          ...pairing,
+          ...site,
+          typography: pairing.inWork ? site.typography : pairing,
+          view,
+        })),
       })),
       current: { ...currentOf(chat.typography ?? chat.colors), view },
       adoptedRound: chat.typography?.round ?? null,
@@ -82,7 +106,12 @@ export const foundationCanvasOf = (
         replies: round.replies,
         title: 'Farben',
         plural: 'Paletten',
-        options: round.palettes.map((palette) => ({ ...palette, ...site, palette: palette.colors, view })),
+        options: round.palettes.map((palette) => ({
+          ...palette,
+          ...site,
+          palette: palette.inWork ? BLANK_PALETTE : palette.colors,
+          view,
+        })),
       })),
       current: { ...currentOf(chat.colors ?? adopted), view },
       adoptedRound: chat.colors?.round ?? null,

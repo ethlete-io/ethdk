@@ -100,7 +100,10 @@ type PaletteMaterial = { alpha: number; blur: number; edge: number };
 
 export type Palette = { id: string; name: string; why: string; recommended: boolean; colors: PaletteColors };
 
-type PaletteRound = { number: number; note: string; replies: string[]; palettes: Palette[] };
+/** An option of a round that the agent still draws. */
+type Drawn = { inWork?: boolean };
+
+type PaletteRound = { number: number; note: string; replies: string[]; palettes: (Palette & Drawn)[] };
 
 type AdoptedPalette = Palette & { round: number };
 
@@ -115,7 +118,7 @@ export type Pairing = {
   body: TypeFace;
 };
 
-type PairingRound = { number: number; note: string; replies: string[]; pairings: Pairing[] };
+type PairingRound = { number: number; note: string; replies: string[]; pairings: (Pairing & Drawn)[] };
 
 type AdoptedPairing = Pairing & { round: number };
 
@@ -131,7 +134,7 @@ export type SpacingScale = {
   radius: SpacingRadius;
 };
 
-type ScaleRound = { number: number; note: string; replies: string[]; scales: SpacingScale[] };
+type ScaleRound = { number: number; note: string; replies: string[]; scales: (SpacingScale & Drawn)[] };
 
 type AdoptedScale = SpacingScale & { round: number };
 
@@ -336,7 +339,6 @@ type CommentDraft = {
   x: number;
   y: number;
   text: string;
-  partId?: string;
   pageId?: string;
   componentId?: string;
   sectionId?: string;

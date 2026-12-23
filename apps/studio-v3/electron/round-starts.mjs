@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { agentStepsOf } from './agent-status.mjs';
+import { ICON_NAMES } from './icons.mjs';
 import {
   isRoundOf,
   layoutRoundNumberOf,
@@ -59,6 +60,12 @@ const FOUNDATIONS = {
     file: /^start\/icons-round-(\d+)\.json$/u,
   },
 };
+
+/** The `iconSvgs` key of the empty icons a placeholder set shows, so its hidden view is as tall as with drawn ones. */
+const BLANK_ICONS = 'placeholder';
+
+const blankIcons = () =>
+  Object.fromEntries(ICON_NAMES.map((name) => [name, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>']));
 
 const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
 const SECTION_FILE =
@@ -414,9 +421,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         [optionsKey]: labelsOf(label, { to: Math.max(count, entry.ids.length) }).map((option) => ({
           ...placeholderOf({ ...option, drawing }),
           colors: null,
+          ...(entry.kind === 'icons' ? { svgKey: BLANK_ICONS } : {}),
         })),
       };
       shown = { ...shown, [roundsKey]: [...rounds, round].sort((a, b) => a.number - b.number) };
+      if (entry.kind === 'icons') shown = { ...shown, iconSvgs: { ...shown.iconSvgs, [BLANK_ICONS]: blankIcons() } };
     }
 
     return shown;

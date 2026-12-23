@@ -167,42 +167,46 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
               />
-            } @else if (frame.view?.name === 'farben' && !frame.drawing) {
+            } @else if (frame.view?.name === 'farben') {
               <et-farben-view
                 #site
                 [view]="frame.view"
                 [direction]="frame.direction"
                 [palette]="frame.palette"
                 [typography]="frame.typography"
+                [class.invisible]="frame.drawing"
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
-            } @else if (frame.view?.name === 'schrift' && !frame.drawing) {
+            } @else if (frame.view?.name === 'schrift') {
               <et-schrift-view
                 #site
                 [direction]="frame.direction"
                 [palette]="frame.palette"
                 [typography]="frame.typography"
+                [class.invisible]="frame.drawing"
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
-            } @else if (frame.view?.name === 'abstaende' && !frame.drawing) {
+            } @else if (frame.view?.name === 'abstaende') {
               <et-abstaende-view
                 #site
                 [direction]="frame.direction"
                 [palette]="frame.palette"
                 [typography]="frame.typography"
                 [spacing]="frame.spacing"
+                [class.invisible]="frame.drawing"
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
-            } @else if (frame.view?.name === 'icons' && !frame.drawing) {
+            } @else if (frame.view?.name === 'icons') {
               <et-icons-view
                 #site
                 [view]="frame.view"
                 [direction]="frame.direction"
                 [typography]="frame.typography"
                 [icons]="frame.icons"
+                [class.invisible]="frame.drawing"
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
@@ -332,7 +336,6 @@ export class CanvasFramesComponent {
       return {
         sectionId,
         sectionName: this.siteOf(frameId)?.sectionAt(point) ?? null,
-        partId: pageSite?.partIdAt(point) ?? null,
         components: sections?.componentPlacesAt(point) ?? [],
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
       };
