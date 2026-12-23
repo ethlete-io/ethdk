@@ -348,11 +348,14 @@ for (const one of CASES) {
     await studio.close('names');
     const asked = (await studio.asked()).length;
     const before = (await studio.ids()).components;
+    const noted = new Set(studio.events.map(({ changeId }) => changeId));
     await studio.wish();
     await studio.call('chat:send', { text: 'Mach daraus eine Reihe.' });
-    const added = async () => (await studio.ids()).components.filter((id) => !before.includes(id));
-    await until(async () => (await added()).length, 'the component of the change');
-    const [id, ...others] = await added();
+    await until(
+      () => studio.events.some(({ type, changeId }) => type === 'noted' && changeId && !noted.has(changeId)),
+      'the change in the page',
+    );
+    const [id, ...others] = (await studio.ids()).components.filter((component) => !before.includes(component));
     assert.deepEqual(others, []);
     const numbered = (await studio.inputs(id)).filter((input) => /\d$/u.test(input));
     assert.equal(numbered.length, 1);
