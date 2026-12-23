@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { BOTH, CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
-import { REPAIR_FAILED_TEXT, REPAIR_TEXT, REPAIRED_TEXT } from './pick-repair.mjs';
+import { REPAIR_FAILED_TEXT, REPAIR_TEXT } from './pick-repair.mjs';
 
 const START = 'pages/start/layouts-round-1';
 const FLAW = '<p>{{ fehlt }}</p>';
@@ -30,7 +30,7 @@ const says = (studio, expected) =>
     60_000,
   ).catch(async () => assert.deepEqual(await chatOf(studio), expected));
 
-/** Takes the refused variant, waits for the agent's one repair turn and returns once the chat says how it went. */
+/** Takes the refused variant once and waits for the agent's repair turn; returns the chat lines the next pick follows on. */
 const refusedPick = async (studio, { prefix, dir, html, isFixed, before, step }) => {
   const gate = join(studio.product, `gate-${step}`);
   const repair = {
@@ -46,9 +46,10 @@ const refusedPick = async (studio, { prefix, dir, html, isFixed, before, step })
   assert.deepEqual(await studio.boxes(), boxes);
   await studio.shot(`${step}-1-refused`);
   await writeFile(gate, '');
-  const lines = [...before, REPAIR_TEXT, isFixed ? REPAIRED_TEXT : REPAIR_FAILED_TEXT];
+  if (isFixed) return [...before, REPAIR_TEXT];
+  const lines = [...before, REPAIR_TEXT, REPAIR_FAILED_TEXT];
   await says(studio, lines);
-  await studio.shot(`${step}-2-${isFixed ? 'repaired' : 'failed'}`);
+  await studio.shot(`${step}-2-failed`);
 
   return lines;
 };
@@ -87,8 +88,10 @@ CASES.forEach((one, index) => {
         before: history,
         step: 'start',
       });
-      assert.ok(!existsSync(join(product, 'pages/start/page.html')));
-      await studio.take(isStartFixed ? 'r1:seite' : 'r1:zweite');
+      if (!isStartFixed) {
+        assert.ok(!existsSync(join(product, 'pages/start/page.html')));
+        await studio.take('r1:zweite');
+      }
       lines = await assertStands(studio, 'start', lines);
       await studio.shot('start-3-picked');
 
@@ -96,9 +99,12 @@ CASES.forEach((one, index) => {
       const dir = `pages/${further.id}/layouts-round-1`;
       const drawn = turn.files[`${dir}/b.html`];
       turn.files[`${dir}/b.html`] = flawed(drawn);
+      const openFlaws = studio.page.getByText('Wählen lässt sie sich erst ohne diesen Fehler.');
+      const flawsBefore = await openFlaws.count();
       await studio.script([turn]);
       await studio.build(further.name);
       for (const id of ['a', 'b']) for (const device of BOTH) await shows(`r1:${id}:${device}`, further.text);
+      await waitFor(async () => (await openFlaws.count()) > flawsBefore, 'the check of the round gave up', 60_000);
       lines = await refusedPick(studio, {
         prefix: 'r1:b',
         dir,
@@ -107,8 +113,10 @@ CASES.forEach((one, index) => {
         before: lines,
         step: 'further',
       });
-      assert.ok(!existsSync(join(product, `pages/${further.id}/page.html`)));
-      await studio.take(isStartFixed ? 'r1:a' : 'r1:b');
+      if (isStartFixed) {
+        assert.ok(!existsSync(join(product, `pages/${further.id}/page.html`)));
+        await studio.take('r1:a');
+      }
       await assertStands(studio, further.id, lines);
       await studio.shot('further-3-picked');
     },

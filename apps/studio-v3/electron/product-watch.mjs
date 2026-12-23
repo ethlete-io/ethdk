@@ -348,6 +348,7 @@ export const productWatchOf = ({
     announceWanted.clear();
     releasedFindings.clear();
     sizeFindings.clear();
+    splitFindings.clear();
     lockedProducts.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();

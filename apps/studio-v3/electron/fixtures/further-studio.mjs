@@ -248,7 +248,9 @@ export const studioOf = async (t, one, { args } = {}) => {
     },
     take: async (prefix) => {
       await fit();
-      await page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
+      await page
+        .locator(`[data-chip="${prefix}:desktop"] [role="button"]:not([aria-disabled])`)
+        .click({ timeout: 60_000 });
       await button('Übernehmen').click();
     },
   };

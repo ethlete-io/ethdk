@@ -134,6 +134,12 @@ const studioWith = async (t, { id, component, section, answer }) => {
     repair: (file) => writeFile(join(dir, 'repair'), JSON.stringify(file)),
     sent: async () => (await readFile(join(dir, 'chat.jsonl'), 'utf8').catch(() => '')).split('\n').filter(Boolean),
     said: () => events.filter(({ type }) => type === 'text').map(({ text }) => text),
+    noted: () => events.filter(({ type }) => type === 'noted').map(({ text }) => text),
+    isHeld: () =>
+      events
+        .findLast(({ type }) => type === 'start')
+        .layoutRounds.at(-1)
+        .variants.some(({ inWork }) => inWork),
     open: (name) => writeFile(join(dir, name), ''),
     asked: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && !end),
     ended: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && end),
@@ -151,29 +157,113 @@ const studioWith = async (t, { id, component, section, answer }) => {
 const BROKEN = '<main data-section="kopf" data-name="Kopf"><p>{ offen</p></main>\n';
 const isRepair = (text) => text.includes('nicht in Bausteine zerlegen');
 
-for (const one of CASES)
-  for (const isFixed of [true, false])
-    test(`${one.id}: a refused pick gets one repair turn, which ${isFixed ? 'works' : 'fails'}`, async (t) => {
-      const studio = await studioWith(t, one);
-      const path = join(studio.folder, `${ROUND}1/seite.html`);
-      const html = await readFile(path, 'utf8');
-      for (const ending of ['html', 'css', 'component.ts', 'json'])
-        await cp(join(studio.folder, `${ROUND}1/seite.${ending}`), join(studio.folder, `${ROUND}1/zweite.${ending}`));
-      await writeFile(path, BROKEN);
-      await studio.open('chat');
-      await studio.open('names');
-      await studio.pick(1);
+const breakVariant = async (studio) => {
+  const path = join(studio.folder, `${ROUND}1/seite.html`);
+  const html = await readFile(path, 'utf8');
+  for (const ending of ['html', 'css', 'component.ts', 'json'])
+    await cp(join(studio.folder, `${ROUND}1/seite.${ending}`), join(studio.folder, `${ROUND}1/zweite.${ending}`));
+  await writeFile(path, BROKEN);
 
-      assert.deepEqual(studio.said(), [REPAIR_TEXT]);
-      assert.deepEqual(await studio.ids(), { elements: [], components: [] });
-      await studio.repair(isFixed ? { to: path, html } : {});
-      await until(() => studio.said().length > 1, 'the end of the repair');
-      assert.equal(studio.said()[1], isFixed ? REPAIRED_TEXT : REPAIR_FAILED_TEXT);
-      await delay(500);
-      // The turn check asks again for a variant that is still refused, as often as for any round finding.
-      assert.equal((await studio.sent()).filter(isRepair).length, isFixed ? 1 : 3);
+  return { to: path, html };
+};
+const linesOf = (studio, line) => studio.said().filter((text) => text === line).length;
 
-      await studio.pick(1, isFixed ? {} : { id: 'zweite' });
-      assert.ok((await studio.ids()).elements.length);
-      assert.equal(studio.said().filter((text) => text === REPAIR_TEXT).length, 1);
-    });
+for (const one of CASES) {
+  test(`${one.id}: a refused pick is made again by itself once the agent repaired the variant`, async (t) => {
+    const studio = await studioWith(t, one);
+    const repaired = await breakVariant(studio);
+    await studio.open('chat');
+    await studio.open('names');
+    await studio.pick(1);
+
+    assert.deepEqual(studio.said(), [REPAIR_TEXT]);
+    assert.deepEqual(await studio.ids(), { elements: [], components: [] });
+    await studio.repair(repaired);
+    await until(async () => (await studio.ids()).elements.length, 'the pick made again');
+    await until(() => studio.noted().length, 'the line of the pick');
+    await until(
+      async () => (await studio.sent()).some((text) => text.includes('Seite gewählt.')),
+      'the agent hears it',
+    );
+    await delay(500);
+    assert.deepEqual(studio.noted(), ['Seite gewählt.']);
+    assert.deepEqual(
+      studio.said().filter((text) => text !== 'Gut.'),
+      [REPAIR_TEXT],
+    );
+    assert.equal((await studio.sent()).filter(isRepair).length, 1);
+  });
+
+  test(`${one.id}: a refused pick the agent cannot repair is not made again`, async (t) => {
+    const studio = await studioWith(t, one);
+    await breakVariant(studio);
+    await studio.open('chat');
+    await studio.open('names');
+    await studio.pick(1);
+    await studio.repair({});
+    await until(() => linesOf(studio, REPAIR_FAILED_TEXT), 'the end of the repair');
+    await delay(500);
+    // The repair turn, then the turn check asks as often as for any round finding.
+    assert.equal((await studio.sent()).filter(isRepair).length, 4);
+    assert.deepEqual(await studio.ids(), { elements: [], components: [] });
+
+    await studio.pick(1, { id: 'zweite' });
+    assert.ok((await studio.ids()).elements.length);
+    assert.equal(linesOf(studio, REPAIR_TEXT), 1);
+  });
+
+  test(`${one.id}: a repaired pick waits for the person once they wrote something else meanwhile`, async (t) => {
+    const studio = await studioWith(t, one);
+    const repaired = await breakVariant(studio);
+    await studio.open('chat');
+    await studio.pick(1);
+    const wish = studio.call('chat:send', { text: 'Mach die Überschrift kleiner.', step: 'startseite' });
+    await studio.repair(repaired);
+    await wish;
+    await until(() => linesOf(studio, REPAIRED_TEXT), 'the end of the repair');
+    await delay(500);
+    assert.deepEqual(await studio.ids(), { elements: [], components: [] });
+    assert.deepEqual(studio.noted(), []);
+  });
+
+  test(`${one.id}: the pick the person made during the repair stays`, async (t) => {
+    const studio = await studioWith(t, one);
+    const repaired = await breakVariant(studio);
+    await studio.open('chat');
+    await studio.open('names');
+    await studio.pick(1);
+    await studio.pick(1, { id: 'zweite', text: 'Zweite gewählt.' });
+    await studio.repair(repaired);
+    await until(
+      async () => (await studio.sent()).some((text) => text.includes('Zweite gewählt.')),
+      'the agent hears it',
+    );
+    await delay(1000);
+    assert.deepEqual(studio.noted(), ['Zweite gewählt.']);
+    assert.deepEqual(
+      studio.said().filter((text) => text !== 'Gut.'),
+      [REPAIR_TEXT],
+    );
+  });
+
+  test(`${one.id}: the check after a turn holds a variant Studio cannot split until the agent repaired it`, async (t) => {
+    const studio = await studioWith(t, one);
+    const repaired = await breakVariant(studio);
+    await studio.open('chat');
+    await studio.call('chat:send', { text: 'Wie weit bist du?', step: 'startseite' });
+    await until(async () => (await studio.sent()).some(isRepair), 'the agent hears of the variant');
+    await until(() => studio.isHeld(), 'the variant is held');
+    const [asked] = (await studio.sent()).filter(isRepair);
+    assert.match(asked, /pages\/start\/layouts-round-1\/seite\.html/u);
+    assert.doesNotMatch(asked, /zweite\.html/u);
+    assert.doesNotMatch(asked, /Die Person hat die Variante/u);
+    await studio.repair(repaired);
+    await until(() => !studio.isHeld(), 'the variant is free');
+    assert.equal((await studio.sent()).filter(isRepair).length, 1);
+    assert.deepEqual(
+      studio.said().filter((text) => text !== 'Gut.'),
+      [],
+    );
+    assert.deepEqual(await studio.ids(), { elements: [], components: [] });
+  });
+}

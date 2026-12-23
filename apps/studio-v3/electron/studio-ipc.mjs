@@ -193,6 +193,7 @@ export function registerStudioIpc({
   const repairs = pickRepairsOf({
     say,
     send,
+    pickAgain: (request) => handlers['option:adopt'](null, request),
     isTurnOpen: (key) => chat.liveSession(key)?.openTurns.open ?? false,
   });
 
@@ -364,7 +365,7 @@ export function registerStudioIpc({
       if (adopted.refusal) {
         console.error(`Studio v3: the pick ${id} of ${productId} is refused: ${adopted.refusal}`);
 
-        return repairs.refused(key, { productId, folder, pick: { pageId, round, id }, reason: adopted.refusal, at });
+        return repairs.refused({ key, productId, step, round, id, text, pageId, folder, reason: adopted.refusal, at });
       }
       const { replyRepeatsEvent, picked } = adopted;
       if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
@@ -529,6 +530,16 @@ export function registerStudioIpc({
     'board:force-states',
     'board:release-states',
   ]);
+  const changesProduct = new Set([
+    'option:adopt',
+    'change:undo',
+    'section:move',
+    'section:drop',
+    'image:swap',
+    'data:rows',
+    'chat:send',
+    'chat:answer',
+  ]);
   const duringSwitch = new Set([
     'project:get',
     'project:open',
@@ -541,6 +552,7 @@ export function registerStudioIpc({
       ? bare
       : async (...args) => {
           if (run.switching) throw new Error('Das Projekt wird gerade gewechselt.');
+          if (changesProduct.has(channel)) repairs.changed(args[1].productId);
 
           return bare(...args);
         };
