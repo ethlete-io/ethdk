@@ -26,7 +26,15 @@ export const logoCanvasOf = (
 ): { rounds: CanvasRound[]; current: CanvasOption; adoptedRound: number | null } => {
   const site = adoptedSiteOf(chat, direction);
   const logo = chat.logo;
-  const view = { name: 'logo', ground: site.palette } as const;
+  const viewOf = (key: string) =>
+    ({
+      name: 'logo',
+      ground: site.palette,
+      drawings: {
+        small: chat.logoSvgs[`${key}:small`] ?? null,
+        inverse: chat.logoSvgs[`${key}:inverse`] ?? null,
+      },
+    }) as const;
 
   return {
     rounds: chat.logoRounds.map((round) => ({
@@ -38,11 +46,11 @@ export const logoCanvasOf = (
       options: round.logos.map((choice) => ({
         ...choice,
         ...site,
-        view,
-        logo: chat.logoSvgs[[round.number, choice.id].join(':')] ?? (choice.inWork ? BLANK_LOGO : null),
+        view: viewOf(`${round.number}:${choice.id}`),
+        logo: chat.logoSvgs[`${round.number}:${choice.id}`] ?? (choice.inWork ? BLANK_LOGO : null),
       })),
     })),
-    current: { ...(logo ?? direction), recommended: false, ...site, view },
+    current: { ...(logo ?? direction), recommended: false, ...site, view: viewOf('adopted') },
     adoptedRound: logo?.round ?? null,
   };
 };

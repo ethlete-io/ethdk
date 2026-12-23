@@ -7,6 +7,7 @@ export type FoundationView = {
   name: 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo';
   ground: PaletteColors | null;
   set?: { name: string; style: string };
+  drawings?: { small: string | null; inverse: string | null };
 };
 
 export type CanvasOption = {

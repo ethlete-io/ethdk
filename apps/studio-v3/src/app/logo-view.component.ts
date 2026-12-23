@@ -30,7 +30,7 @@ const FAVICON_SIZES_PX = [32, 16];
             >
               <span class="text-[3rem] font-semibold">{{ ground.name }}</span>
               <div class="flex h-[10rem] px-4 py-2">
-                <img [src]="url" class="h-full w-full object-contain" alt="Logo" />
+                <img [src]="ground.src" class="h-full w-full object-contain" alt="Logo" />
               </div>
             </div>
           }
@@ -42,7 +42,13 @@ const FAVICON_SIZES_PX = [32, 16];
           </div>
           @for (size of FAVICON_SIZES_PX; track size) {
             <div [etSiteSection]="'Favicon ' + size + ' px'" class="flex flex-col gap-3">
-              <img [src]="url" [style.width.px]="size" [style.height.px]="size" class="object-contain" alt="Logo" />
+              <img
+                [src]="smallUrl()"
+                [style.width.px]="size"
+                [style.height.px]="size"
+                class="object-contain"
+                alt="Logo"
+              />
               <span class="text-[3rem] font-semibold">Favicon {{ size }} px</span>
             </div>
           }
@@ -66,24 +72,27 @@ export class LogoViewComponent {
   protected style = computed(() =>
     siteStyleOf(this.direction(), { palette: this.view().ground, typography: this.typography(), spacing: null }),
   );
-  protected url = computed(() => {
-    const svg = this.logo();
-
-    return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
-  });
+  protected url = computed(() => dataUrlOf(this.logo()));
+  protected smallUrl = computed(() => dataUrlOf(this.view().drawings?.small) ?? this.url());
+  private inverseUrl = computed(() => dataUrlOf(this.view().drawings?.inverse) ?? this.url());
   protected grounds = computed(() => {
     const { background, primary, text } = this.view().ground ?? this.direction().colors;
-    const labelled = (name: string, color: string) => ({
-      name,
-      color,
-      ink: toneStyleOf(color)['--et-tone-on-fill-rest'],
-    });
+    const labelled = ({ name, color, inverse }: { name: string; color: string; inverse?: boolean }) => {
+      const ink = toneStyleOf(color)['--et-tone-on-fill-rest'];
+      const dark = ink === 'rgb(255 255 255)';
+
+      return { name, color, ink, src: inverse || dark ? this.inverseUrl() : this.url() };
+    };
 
     return [
-      labelled('Hintergrund', background),
-      { name: 'Fläche', color: this.style()['--et-surface-next-background'], ink: text },
-      labelled('Primär', primary),
-      labelled('Dunkel', darkerOf(background, text)),
+      labelled({ name: 'Hintergrund', color: background }),
+      {
+        ...labelled({ name: 'Fläche', color: this.view().ground?.surface ?? background }),
+        color: this.style()['--et-surface-next-background'],
+        ink: text,
+      },
+      labelled({ name: 'Primär', color: primary, inverse: true }),
+      labelled({ name: 'Dunkel', color: darkerOf(background, text) }),
     ];
   });
 
@@ -91,3 +100,6 @@ export class LogoViewComponent {
     return sectionNameAt(this.sections(), point);
   }
 }
+
+const dataUrlOf = (svg: string | null | undefined) =>
+  svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;

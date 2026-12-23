@@ -80,7 +80,7 @@ test('the icons view names each set once with its style; before an adopt there i
 });
 
 test('the logo step draws its own view on the adopted palette; "Aktuell" has no logo before an adopt', () => {
-  const view = { name: 'logo', ground: colors };
+  const view = { name: 'logo', ground: colors, drawings: { small: null, inverse: null } };
   const rounds = [{ number: 2, note: '', replies: [], logos: [{ id: 'a', name: 'L' }] }];
   const before = { ...chat, logo: null, logoSvgs: { '2:a': '<svg/>' }, logoRounds: rounds };
 
@@ -90,4 +90,37 @@ test('the logo step draws its own view on the adopted palette; "Aktuell" has no 
   assert.equal(canvas.current.logo, null);
   assert.deepEqual(canvas.rounds[0].options[0].view, view);
   assert.equal(canvas.rounds[0].options[0].logo, '<svg/>');
+});
+
+test('each logo carries its own small and inverse drawing to the view, and a missing one stays null', () => {
+  const logos = [
+    { id: 'a', name: 'both' },
+    { id: 'b', name: 'small only' },
+    { id: 'c', name: 'none' },
+  ];
+  const logoSvgs = {
+    adopted: '<main/>',
+    'adopted:small': '<small/>',
+    'adopted:inverse': '<inverse/>',
+    '2:a': '<a/>',
+    '2:a:small': '<a-small/>',
+    '2:a:inverse': '<a-inverse/>',
+    '2:b': '<b/>',
+    '2:b:small': '<b-small/>',
+    '2:c': '<c/>',
+  };
+  const logoRounds = [{ number: 2, note: '', replies: [], logos }];
+
+  const canvas = logoCanvasOf({ ...chat, logo: null, logoSvgs, logoRounds }, adopted);
+  const { frames } = roundsLayoutOf({ ...canvas, expanded: new Set([2]) });
+
+  assert.deepEqual(
+    frames.map((frame) => [frame.logo, frame.view.drawings]),
+    [
+      ['<main/>', { small: '<small/>', inverse: '<inverse/>' }],
+      ['<a/>', { small: '<a-small/>', inverse: '<a-inverse/>' }],
+      ['<b/>', { small: '<b-small/>', inverse: null }],
+      ['<c/>', { small: null, inverse: null }],
+    ],
+  );
 });
