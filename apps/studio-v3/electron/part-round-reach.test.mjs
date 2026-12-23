@@ -39,14 +39,6 @@ test('a pin whose section left the page has lost its anchor, a moved section kee
   assert.equal(pinAnchorHeld(frame(['hero', 'header']), pin), true);
 });
 
-test('a pin on a part holds by its section, whatever part it names', () => {
-  const pin = { sectionId: 'hero', partId: 'primary-button' };
-
-  assert.equal(pinAnchorHeld(frame(['hero']), pin), true);
-  assert.equal(pinAnchorHeld(frame(['header']), pin), false);
-  assert.equal(pinAnchorHeld(frame(['hero']), { partId: 'primary-button' }), true);
-});
-
 test('a pin on a round frame is not re-anchored', () => {
   assert.equal(pinAnchorHeld({ round: 1, page: page('card') }, { sectionId: 'hero' }), true);
 });
@@ -89,7 +81,6 @@ test('the canvas leaves out a pin whose anchor is gone', () => {
 test('a new pin on the current page records its offset inside the section', () => {
   const place = pinPlaceOf({
     frame: { w: 1280, round: null, page: page('header', 'hero') },
-    partId: null,
     sectionId: 'hero',
     sectionY: 41.6,
   });
@@ -126,13 +117,8 @@ test('a card clipped by its row does not claim the visible gutter', () => {
   assert.equal(innermostPartOf(hits, { x: 280, y: 100 }), 'card');
 });
 
-test('the pin form and the sent message name the part', () => {
-  const label = pinLabelOf({ frame: 'Desktop', section: 'Bühne', part: 'Hauptbutton' });
-
-  assert.equal(label, 'Desktop · Bühne · Hauptbutton');
-  assert.equal(pinLabelOf({ frame: 'Desktop', section: 'Bühne', part: null }), 'Desktop · Bühne');
-  assert.match(
-    messageWithCommentsOf('', [commentOf(minimalComment({ section: 'Bühne · Hauptbutton' }))]),
-    /Bereich Bühne · Hauptbutton/,
-  );
+test('the pin form and the sent message name the frame and its section', () => {
+  assert.equal(pinLabelOf({ frame: 'Desktop', section: 'Bühne' }), 'Desktop · Bühne');
+  assert.equal(pinLabelOf({ frame: 'Desktop', section: null }), 'Desktop');
+  assert.match(messageWithCommentsOf('', [commentOf(minimalComment({ section: 'Bühne' }))]), /Bereich Bühne/);
 });

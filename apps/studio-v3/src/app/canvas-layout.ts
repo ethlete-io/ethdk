@@ -1082,9 +1082,9 @@ export const pinPlaceOf = ({
   };
 };
 
-/** The pin form's heading and the "Bereich" of the sent message: the frame, its section and the part under the pin, e.g. "Desktop · Bühne · Hauptbutton". */
-export const pinLabelOf = ({ frame, section, part }: { frame: string; section: string | null; part: string | null }) =>
-  [frame, section, part].filter(Boolean).join(' · ');
+/** The pin form's heading and the "Bereich" of the sent message: the frame and its section, e.g. "Desktop · Bühne". */
+export const pinLabelOf = ({ frame, section }: { frame: string; section: string | null }) =>
+  [frame, section].filter(Boolean).join(' · ');
 
 /** The row heading of an open round: its number, its title and the agent's note, whichever exist. */
 export const roundHeadingOf = (round: { number: number; title: string; note: string }) =>

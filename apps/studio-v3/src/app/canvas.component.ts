@@ -34,7 +34,7 @@ import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import { ComponentPlace, MarkedComponent } from './canvas-messages';
 import { FrameOutline } from './page-outline';
-import { framePickOf, PART_NAME, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
+import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
   CanvasInput,
   CanvasPoint,
@@ -1346,7 +1346,6 @@ export class CanvasComponent {
       label: pinLabelOf({
         frame: hit.frame.label,
         section,
-        part: place.partId ? PART_NAME : null,
       }),
     });
     requestAnimationFrame(() => this.commentField()?.focus());

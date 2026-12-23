@@ -82,7 +82,6 @@ import {
   markedSectionOf,
   pickedComponentOf,
   sectionPickableOf,
-  PART_NAME,
   nodeStepOf,
   NoteChip,
   noteSendOf,
@@ -1734,7 +1733,6 @@ export class StudioShellComponent {
         pinLabelOf({
           frame: '',
           section: alone?.name ?? section,
-          part: partId ? PART_NAME : null,
         }) || null,
       ...(partId ? { partId } : {}),
       ...(chat.pageId && chat.pageId !== START_PAGE_ID ? { pageId: chat.pageId } : {}),

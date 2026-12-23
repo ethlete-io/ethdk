@@ -506,9 +506,6 @@ export const newSectionRoundsOf = (
       alternatives: round.alternatives.map((alternative) => ({ alternative, section: shownOf(section, alternative) })),
     }));
 
-/** What a pin on a part is called; the person never sees its id. */
-export const PART_NAME = 'Bauteil';
-
 type RoundTarget = { kind: 'section' | 'new' | 'component'; targetId: string; number: number };
 
 /** The target of the newest round in `next` that `previous` did not have: the one an agent reply just answered. */
