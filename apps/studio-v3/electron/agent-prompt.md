@@ -570,7 +570,7 @@ from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or
 
 A wish with one clear result is a direct change: a section round with a single alternative whose `.json` also holds
 `"direct": true`, without `recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows
-its `name` as the line in the chat: name what changed („Button entfernt“), not the look. Change only what the wish names,
+its `name` as the line in the chat: name what changed, not the look. Change only what the wish names,
 from the section as it stands. Reply only when the change adds or removes something on one frame width: say which.
 A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
 or `"only": "desktop"`, and Studio refuses it when the page looks different on the other size. Leave `only` out for a wish
