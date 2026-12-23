@@ -148,6 +148,7 @@ const studioWith = async ({
   bad = {},
   dialog = {},
   renderCheck = null,
+  openRender = null,
   fixture = null,
   steps = false,
   workerTimeoutMs,
@@ -189,7 +190,11 @@ const studioWith = async ({
       isDestroyed: () => false,
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
-    layoutFanOut: { ...(renderCheck ? { renderCheck } : {}), ...(workerTimeoutMs ? { workerTimeoutMs } : {}) },
+    layoutFanOut: {
+      ...(renderCheck ? { renderCheck } : {}),
+      ...(openRender ? { openRender } : {}),
+      ...(workerTimeoutMs ? { workerTimeoutMs } : {}),
+    },
   });
   const jsonl = (name) => readFile(join(dir, name), 'utf8').then(completeJsonlLines, () => []);
   const call = (name, request) => handlers.get(name)({}, request);
@@ -551,6 +556,31 @@ test(
     }
   },
 );
+
+test('the render window opens when the round starts, before a variant is drawn', { timeout: 60_000 }, async () => {
+  const calls = [];
+  const studio = await studioWith({
+    openRender: () => calls.push('open'),
+    renderCheck: async (_state, _round, variantId) => {
+      calls.push(variantId);
+
+      return { frames: [], findings: [] };
+    },
+  });
+  try {
+    await studio.call('product:watch', studio.request);
+    await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+    assert.deepEqual(calls, [], 'no window before the round');
+    await studio.open('parent-1');
+    await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+    assert.deepEqual(calls, ['open']);
+    await Promise.all(['kopfleiste-1', 'pille-1', 'seitenleiste-1'].map((gate) => studio.open(gate)));
+    await until(() => announcements(studio.events).length === 1, 'the announcement');
+    assert.deepEqual(calls.filter((call) => call === 'open').length, 1);
+  } finally {
+    await studio.close();
+  }
+});
 
 test(
   'the measured phone defects of a rendered variant go to its worker in the one repair turn and settle after it',

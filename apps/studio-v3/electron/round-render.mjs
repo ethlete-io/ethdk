@@ -78,7 +78,7 @@ const withTimeout = (promise, ms, what) => {
   ]).finally(() => clearTimeout(timer));
 };
 
-/** One hidden offscreen canvas window of a fixed size, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also renders the phone's first screen at device height (`screen: true`), a second time with its menu or navigation sheet open when it has one (`open: true`), and writes a PNG of each frame there, returned as `shots`. `renderBitmaps` returns each frame's `shots` as one raw BGRA `bitmap` of the whole frame instead; with `device` only that frame, its animations stopped, with the box of each of its `sections`. Frames larger than the window, or outside it, are captured in window-sized tiles. */
+/** One hidden offscreen canvas window of a fixed size, reused and serialised across variants. `open()` loads it ahead of the first render. `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also renders the phone's first screen at device height (`screen: true`), a second time with its menu or navigation sheet open when it has one (`open: true`), and writes a PNG of each frame there, returned as `shots`. `renderBitmaps` returns each frame's `shots` as one raw BGRA `bitmap` of the whole frame instead; with `device` only that frame, its animations stopped, with the box of each of its `sections`. Frames larger than the window, or outside it, are captured in window-sized tiles. */
 export function roundRenderOf({
   BrowserWindow,
   nativeImage,
@@ -329,5 +329,9 @@ export function roundRenderOf({
     ready = null;
   };
 
-  return { render, renderBitmaps, stop };
+  const open = () => {
+    windowReady().catch(() => undefined);
+  };
+
+  return { open, render, renderBitmaps, stop };
 }

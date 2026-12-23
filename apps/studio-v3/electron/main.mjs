@@ -165,7 +165,7 @@ async function openWindow(url) {
     dialog,
     app,
     window: studioWindow,
-    layoutFanOut: { renderCheck: roundRender.render },
+    layoutFanOut: { renderCheck: roundRender.render, openRender: roundRender.open },
     renderBitmaps: roundRender.renderBitmaps,
     onProject: (root) => {
       project = root;

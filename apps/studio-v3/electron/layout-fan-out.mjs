@@ -159,6 +159,7 @@ export function layoutFanOutOf({
   spawnAgent = agentOf,
   workerTimeoutMs = WORKER_TIMEOUT_MS,
   renderCheck = null,
+  openRender = null,
   starts = null,
   now = () => performance.now(),
 }) {
@@ -237,6 +238,7 @@ export function layoutFanOutOf({
       closed: false,
     };
     rounds.set(folder, round);
+    openRender?.();
     if (renderCheck) round.shotDir = await shotDirOf(round);
     if (!live(round)) return void dropShots(round);
     await mkdir(join(folder, round.dir), { recursive: true });

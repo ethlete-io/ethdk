@@ -117,6 +117,31 @@ test('a slow load of the window does not use up the time of the renders that wai
   assert.equal(opened(), 1);
 });
 
+test('a window opened ahead is the one the first render uses', async () => {
+  const { BrowserWindow, opened } = slowWindowsOf({ loadMs: 100 });
+  const renderer = roundRenderOf({ BrowserWindow, url: 'file:///x/', timeoutMs: 100, staleGraceMs: 10 });
+
+  renderer.open();
+  assert.equal(opened(), 1);
+  assert.deepEqual(await renderer.render({}, 1, 'a'), { frames: [] });
+  assert.equal(opened(), 1);
+});
+
+test('a window opened ahead that fails to load is opened again by the next render', async () => {
+  const { BrowserWindow, opened } = slowWindowsOf({
+    loadMs: 10,
+    loads: (count) => {
+      if (count === 1) throw new Error('load failed');
+    },
+  });
+  const renderer = roundRenderOf({ BrowserWindow, url: 'file:///x/', timeoutMs: 100, staleGraceMs: 10 });
+
+  renderer.open();
+  await delay(30);
+  assert.deepEqual(await renderer.render({}, 1, 'a'), { frames: [] });
+  assert.equal(opened(), 2);
+});
+
 test('a load over its own limit goes on for the next render and is not started again', async () => {
   const { BrowserWindow, opened } = slowWindowsOf({ loadMs: 300 });
   const renderer = roundRenderOf({
