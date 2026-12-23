@@ -374,9 +374,8 @@ you "Abstände „<name>“ übernommen.". That starts the step Icons.
 Write the first icon round as
 `start/icons-round-1.json` (then `icons-round-2.json`, …; never change an older round) and reply in at most two
 sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). The canvas shows each icon set on the adopted
-direction's sample site in the adopted colours, fonts and spacing: in the navigation, in the button and on the
-three cards.
+Chat in a step). The canvas shows each icon set as a sheet of
+every icon with its name, in the adopted colours and fonts.
 
 ```
 {
@@ -398,8 +397,8 @@ three cards.
   `"recommended": true`. The app shows a shipped set under its own name: do not add a name to it.
 - A set you draw yourself is as good an option as a shipped one; offer one when the direction asks for a line or
   character no shipped set has. It has `"set": "drawn"`, a short German `name` and `style` (e.g. „Kontur 1,5 px,
-  eckige Enden“), and its icons as files `start/icons-round-<n>/<id>/<icon name>.svg`: at least `arrow-right` and the
-  three `cardIcons`, best every name of the list below, all in one consistent style. Each file is one
+  eckige Enden“), and its icons as files `start/icons-round-<n>/<id>/<icon name>.svg`: every name of the list
+  below, all in one consistent style. Each file is one
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="…">` with shapes only (`path`, `rect`, `circle`, `ellipse`, `line`,
   `polyline`, `polygon`, `g`); `fill` and `stroke` are only `currentColor` or `none` (the page colours the icon); no
   `style`, links, images, gradients or text; below 8 kB. Studio leaves out a file that breaks this and tells you why.
@@ -413,8 +412,7 @@ three cards.
 
 <!-- block:icon-names -->
 
-- `cardIcons` holds three names from this list, one for each card of the sample site in order; choose them for the
-  card titles of this product.
+- `cardIcons` holds three names from this list; choose them for this product.
 - A rejection or change wish in the chat in this step answers with a new icon round.
 
 When the person adopts a set, Studio writes it into `foundations/icons/` and the icon files into `assets/icons/`

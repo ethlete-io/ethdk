@@ -36,6 +36,7 @@ import { DirectionSiteComponent } from '../app/direction-site.component';
 import { FarbenViewComponent } from '../app/farben-view.component';
 import { SchriftViewComponent } from '../app/schrift-view.component';
 import { AbstaendeViewComponent } from '../app/abstaende-view.component';
+import { IconsViewComponent } from '../app/icons-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
 import { FrameScopeDirective } from './frame-scope';
@@ -80,7 +81,8 @@ type FrameSite =
   | DirectionSiteComponent
   | FarbenViewComponent
   | SchriftViewComponent
-  | AbstaendeViewComponent;
+  | AbstaendeViewComponent
+  | IconsViewComponent;
 
 const isPageSite = (site: FrameSite | null | undefined): site is DesignComponentSiteComponent =>
   site instanceof DesignComponentSiteComponent;
@@ -192,6 +194,16 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
+            } @else if (frame.view?.name === 'icons' && !frame.drawing) {
+              <et-icons-view
+                #site
+                [view]="frame.view"
+                [direction]="frame.direction"
+                [typography]="frame.typography"
+                [icons]="frame.icons"
+                [style.min-height.px]="FRAME_MIN_H"
+                [attr.data-frame-id]="frame.id"
+              />
             } @else if (!frame.page && (!frame.drawing || (frame.logo && !frame.device))) {
               <et-direction-site
                 #site
@@ -225,6 +237,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
     FarbenViewComponent,
     SchriftViewComponent,
     AbstaendeViewComponent,
+    IconsViewComponent,
     FrameScopeDirective,
     FrameViewportDirective,
   ],

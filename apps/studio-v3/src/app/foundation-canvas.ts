@@ -19,6 +19,9 @@ export const foundationCanvasOf = (
   const currentOf = (own: object): CanvasOption => ({ ...(own as CanvasOption), recommended: false, ...site });
 
   if (step === 'icons' && chat.colors && chat.typography) {
+    const viewOf = ({ name, style }: { name: string; style: string }) =>
+      ({ name: 'icons', ground: site.palette, set: { name, style } }) as const;
+
     return {
       rounds: chat.iconRounds.map((round) => ({
         number: round.number,
@@ -30,9 +33,10 @@ export const foundationCanvasOf = (
           ...choice,
           ...site,
           icons: iconsOf(choice.svgKey, round.cardIcons),
+          view: viewOf(choice),
         })),
       })),
-      current: currentOf(chat.icons ?? chat.spacing ?? chat.typography),
+      current: chat.icons ? { ...currentOf(chat.icons), view: viewOf(chat.icons) } : null,
       adoptedRound: chat.icons?.round ?? null,
     };
   }

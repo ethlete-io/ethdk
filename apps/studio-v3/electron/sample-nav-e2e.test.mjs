@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { ICON_NAMES } from './icons.mjs';
 
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
@@ -74,24 +75,30 @@ const openStudio = async (t) => {
   );
   await page.setViewportSize({ width: 1400, height: 900 });
 
-  return page;
+  return { page, start };
 };
 
 test(
-  'the sample page shows the brief words as navigation, with no filler and no icon, also in the Icons step',
+  'the Icons step shows each set with every icon by name and no sample page, the Richtung step keeps its navigation',
   { timeout: 240_000 },
   async (t) => {
-    const page = await openStudio(t);
+    const { page, start } = await openStudio(t);
 
     const canvas = page.frameLocator('iframe').first();
+    const sheet = canvas.locator('et-icons-view').first();
+    await sheet.waitFor({ state: 'attached', timeout: 60_000 });
+    for (const name of ICON_NAMES) assert.ok((await sheet.getByText(name, { exact: true }).count()) === 1, name);
+    assert.equal(await canvas.locator('et-direction-site').count(), 0);
+    assert.equal(await canvas.getByText('Zutaten').count(), 0);
+    if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] });
+
+    await writeFile(join(start, 'questions.json'), JSON.stringify({ step: 'richtung', questions: [] }));
     const first = canvas.getByText('Zutaten', { exact: true }).first();
     await first.waitFor({ state: 'attached', timeout: 60_000 });
     const navigation = first.locator('..');
     assert.deepEqual(await navigation.locator('> span').allTextContents(), ['Zutaten', 'Verpackung', 'Geschichte']);
     assert.equal(await navigation.locator('span span').count(), 0);
-    assert.ok((await canvas.locator('[style*="mask"]').count()) > 0, 'icon data is loaded in the Icons step');
     assert.equal(await navigation.locator('[style*="mask"]').count(), 0);
     assert.equal(await canvas.getByText('Angebot').count(), 0);
-    if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] });
   },
 );

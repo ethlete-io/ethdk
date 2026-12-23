@@ -22,7 +22,6 @@ const BLOCK_OF = {
 const NOT_A_PROMPT_LIST = new Set([
   'NOT_SPLIT_REFUSAL',
   'ICON_SETS',
-  'SITE_ICONS',
   'ICONS_DIR',
   'DRAWN_SET',
   'ADOPTED_SVGS',

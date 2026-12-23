@@ -61,8 +61,19 @@ test('the farben, schrift and abstaende steps show their own view, on the ground
       [view, view],
     );
   }
+});
 
-  for (const step of ['icons']) {
-    assert.equal(foundationCanvasOf(chat, { step, adopted }).current.view, undefined);
-  }
+test('the icons view names each set once with its style; before an adopt there is no Aktuell', () => {
+  const set = { id: 'e', svgKey: 'other', name: 'Set', style: 'fein' };
+  const rounds = [{ ...chat.iconRounds[0], sets: [set] }];
+  const view = { name: 'icons', ground: colors };
+
+  const canvas = foundationCanvasOf(
+    { ...chat, icons: { ...icons, style: 'kantig' }, iconRounds: rounds },
+    { step: 'icons', adopted },
+  );
+
+  assert.deepEqual(canvas.current.view, { ...view, set: { name: 'I', style: 'kantig' } });
+  assert.deepEqual(canvas.rounds[0].options[0].view, { ...view, set: { name: 'Set', style: 'fein' } });
+  assert.equal(foundationCanvasOf({ ...chat, icons: null }, { step: 'icons', adopted }).current, null);
 });

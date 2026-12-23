@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
-import { SITE_ICONS } from './icons.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/round-1.json', import.meta.url), 'utf8');
 
@@ -95,6 +94,13 @@ test('a sample with one or five navigation words is refused', () => {
   assert.throws(() => directionRoundOf(withNav(['a', 'b', 'c', 'd', 'e']), 1), /zwei bis vier Wörter/);
 });
 
-test('the sample site loads no icon for its navigation links', () => {
-  assert.deepEqual(SITE_ICONS, ['arrow-right']);
+test('the sample site draws no icon on its navigation links', () => {
+  const site = readFileSync(new URL('../src/app/direction-site.component.ts', import.meta.url), 'utf8');
+  const navigation = site.slice(
+    site.indexOf('etSiteSection="Navigation"'),
+    site.indexOf('etSiteSection="Kopfbereich"'),
+  );
+
+  assert.match(navigation, /sample\.nav/u);
+  assert.doesNotMatch(navigation, /icon|mask/iu);
 });
