@@ -72,6 +72,20 @@ test('logo files are named by round and id, and an adopted logo reads back', () 
   assert.equal(adopted.round, 1);
 });
 
+test('an adopted logo names its small and inverse drawing, and one without them still reads', () => {
+  const parsed = logoRoundOf(round, 1);
+  const json = (drawings) => JSON.stringify(adoptedLogoJsonOf(parsed, parsed.logos[0], drawings));
+  const both = adoptedLogoOf(json(['small', 'inverse']));
+
+  assert.equal(logoFileOf(2, 'b', 'small'), 'logo-round-2-b-small.svg');
+  assert.equal(logoFileOf(2, 'b', 'inverse'), 'logo-round-2-b-inverse.svg');
+  assert.equal(both.small, 'logo-small.svg');
+  assert.equal(both.inverse, 'logo-inverse.svg');
+  assert.ok(!('inverse' in adoptedLogoOf(json(['small']))));
+  assert.ok(!('small' in adoptedLogoOf(json())));
+  assert.throws(() => adoptedLogoOf(JSON.stringify({ ...both, small: '../x.svg' })));
+});
+
 test('the logo step comes right after Richtung, before Farben', () => {
   assert.equal(laterStepOf('richtung', 'logo'), 'logo');
   assert.equal(laterStepOf('logo', 'farben'), 'farben');

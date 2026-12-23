@@ -23,7 +23,10 @@ after(() => rmSync(project, { recursive: true, force: true }));
 
 const copyLogoRound = (start) => {
   copyFileSync(fixture('logo-round-1.json'), join(start, 'logo-round-1.json'));
-  for (const id of ['a', 'b', 'c']) copyFileSync(fixture('logo-round-1-a.svg'), join(start, `logo-round-1-${id}.svg`));
+  for (const id of ['a', 'b', 'c']) {
+    copyFileSync(fixture('logo-round-1-a.svg'), join(start, `logo-round-1-${id}.svg`));
+    copyFileSync(fixture('logo-round-1-a-small.svg'), join(start, `logo-round-1-${id}-small.svg`));
+  }
 };
 
 const productAfterRichtung = async (name) => {
@@ -95,6 +98,58 @@ test('before Farben exists the logo screen draws each logo on the direction colo
   assert.equal(canvas.adoptedRound, null);
 });
 
+test('a pick writes the drawings of the logo and removes those the new one does not have', async () => {
+  const folder = await productAfterRichtung('zeichnungen');
+  const start = join(folder, 'start');
+  copyLogoRound(start);
+  copyFileSync(fixture('logo-round-1-a.svg'), join(start, 'logo-round-1-a-inverse.svg'));
+  const asset = (name) => readFile(join(folder, 'assets', name), 'utf8').catch(() => null);
+
+  const drawn = await startStateOf(folder);
+  assert.deepEqual(drawn.errors, []);
+  assert.deepEqual(Object.keys(drawn.logoSvgs).sort(), [
+    '1:a',
+    '1:a:inverse',
+    '1:a:small',
+    '1:b',
+    '1:b:small',
+    '1:c',
+    '1:c:small',
+  ]);
+
+  await adoptOption(folder, { step: 'logo', round: 1, id: 'a' });
+  const first = await startStateOf(folder);
+  assert.equal(first.logo.small, 'logo-small.svg');
+  assert.equal(first.logo.inverse, 'logo-inverse.svg');
+  assert.match(await asset('logo-small.svg'), /^<svg /);
+  assert.equal(first.logoSvgs['adopted:small'], drawn.logoSvgs['1:a:small']);
+  assert.equal(first.logoSvgs['adopted:inverse'], drawn.logoSvgs['1:a:inverse']);
+
+  await adoptOption(folder, { step: 'logo', round: 1, id: 'b' });
+  const second = await startStateOf(folder);
+  assert.ok(!('inverse' in second.logo));
+  assert.equal(await asset('logo-inverse.svg'), null);
+  assert.equal(second.logoSvgs['adopted:inverse'], undefined);
+  assert.deepEqual(second.errors, []);
+});
+
+test('a missing small drawing is reported for an open round, and an adopted logo without one loads', async () => {
+  const folder = await productAfterRichtung('ohne-small');
+  const start = join(folder, 'start');
+  copyLogoRound(start);
+  rmSync(join(start, 'logo-round-1-b-small.svg'));
+
+  assert.deepEqual((await startStateOf(folder)).errors, ['start/logo-round-1-b-small.svg fehlt']);
+
+  await adoptOption(folder, { step: 'logo', round: 1, id: 'b' });
+  const state = await startStateOf(folder);
+  assert.deepEqual(state.errors, []);
+  assert.equal(state.logo.id, 'b');
+  assert.ok(!('small' in state.logo));
+  assert.match(state.logoSvgs.adopted, /^<svg /);
+  assert.equal(state.logoSvgs['adopted:small'], undefined);
+});
+
 const until = async (check) => {
   for (let tries = 0; tries < 200; tries++) {
     if (await check()) return;
@@ -127,7 +182,10 @@ process.stdin.on('data', (chunk) => {
   const text = JSON.parse(chunk.toString().trim()).message.content;
   appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
   if (text.startsWith('Schritt Logo.')) {
-    for (const id of ['a', 'b', 'c']) copyFileSync(fixture('logo-round-1-a.svg'), join(start, 'logo-round-1-' + id + '.svg'));
+    for (const id of ['a', 'b', 'c']) {
+      copyFileSync(fixture('logo-round-1-a.svg'), join(start, 'logo-round-1-' + id + '.svg'));
+      copyFileSync(fixture('logo-round-1-a-small.svg'), join(start, 'logo-round-1-' + id + '-small.svg'));
+    }
     copyFileSync(fixture('logo-round-1.json'), join(start, 'logo-round-1.json'));
   }
   if (text.startsWith('Schritt Farben.')) copyFileSync(fixture('colors-round-1.json'), join(start, 'colors-round-1.json'));
@@ -177,6 +235,7 @@ setInterval(() => undefined, 1000);
     assert.match(farben.text, /^Schritt Farben\./);
     assert.match(farben.text, /^- foundations\/logo\/logo\.json: \{/m, 'the step message carries the adopted logo');
     assert.match(farben.text, /^- assets\/logo\.svg: <svg/m);
+    assert.match(farben.text, /^- assets\/logo-small\.svg: <svg/m);
     assert.doesNotMatch(farben.text, /foundations\/colors/);
   } finally {
     stop();

@@ -237,6 +237,7 @@ test('a logo stays a placeholder until its picture lands, and a fourth one gets 
   const session = sessionOf();
   starts.open('chat', 'p', { kind: 'logo' });
   for (const id of ['a', 'b', 'c', 'd']) starts.event(session, write(`start/logo-round-1-${id}.svg`));
+  for (const file of ['a-small', 'a-inverse']) starts.event(session, write(`start/logo-round-1-${file}.svg`));
   assert.equal(starts.marked('p', { logoRounds: [] }, () => session).logoRounds[0].logos.length, 4);
   const logos = [
     { id: 'a', name: 'Hobel' },

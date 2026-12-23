@@ -277,8 +277,16 @@ export function logoRoundNumberOf(fileName) {
   return match ? Number(match[1]) : null;
 }
 
-/** The SVG file one logo of a round is drawn in, below `start/`. */
-export const logoFileOf = (number, id) => `logo-round-${number}-${id}.svg`;
+/** The drawings a logo may carry beside the main one. */
+export const LOGO_DRAWINGS = ['small', 'inverse'];
+
+const suffixOf = (drawing) => (drawing ? `-${drawing}` : '');
+
+/** The file below `assets/` of one drawing of the adopted logo; without `drawing` the main one. */
+export const logoAssetOf = (drawing) => `logo${suffixOf(drawing)}.svg`;
+
+/** The SVG file one logo of a round is drawn in, below `start/`; without `drawing` the main one. */
+export const logoFileOf = (number, id, drawing) => `logo-round-${number}-${id}${suffixOf(drawing)}.svg`;
 
 const textOf = (value, where) => {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${where} fehlt`);
@@ -322,10 +330,27 @@ export function adoptedLogoOf(text) {
   const data = JSON.parse(text);
   if (!data || typeof data.round !== 'number') throw new Error('"round" fehlt');
   if (typeof data.id !== 'string' || !ID.test(data.id)) throw new Error('"id" fehlt');
-  if (data.file !== 'logo.svg') throw new Error('"file" muss logo.svg sein');
+  if (data.file !== logoAssetOf()) throw new Error('"file" muss logo.svg sein');
+  const drawings = LOGO_DRAWINGS.filter((drawing) => data[drawing] !== undefined).map((drawing) => {
+    if (data[drawing] !== logoAssetOf(drawing)) throw new Error(`"${drawing}" muss ${logoAssetOf(drawing)} sein`);
 
-  return { round: data.round, id: data.id, name: textOf(data.name, '"name"'), why: data.why ?? '', file: data.file };
+    return [drawing, data[drawing]];
+  });
+
+  return {
+    round: data.round,
+    id: data.id,
+    name: textOf(data.name, '"name"'),
+    why: data.why ?? '',
+    file: data.file,
+    ...Object.fromEntries(drawings),
+  };
 }
 
-/** The `foundations/logo/logo.json` content for one adopted logo; the SVG lands in `assets/logo.svg`. */
-export const adoptedLogoJsonOf = (round, logo) => ({ round: round.number, ...logo, file: 'logo.svg' });
+/** The `foundations/logo/logo.json` content for one adopted logo; `drawings` are the further ones it has, in `assets/`. */
+export const adoptedLogoJsonOf = (round, logo, drawings = []) => ({
+  round: round.number,
+  ...logo,
+  file: logoAssetOf(),
+  ...Object.fromEntries(drawings.map((drawing) => [drawing, logoAssetOf(drawing)])),
+});

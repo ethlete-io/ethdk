@@ -314,6 +314,8 @@ test('the first message of a step carries the product facts, so the agent need n
   await put('foundations/colors/colors.json', { colors: { primary: '#123456' } });
   await put('foundations/icons/icons.json', { set: 'lucide', icons: ['heart', 'star'] });
   await put('assets/logo.svg', '<svg viewBox="0 0 10 10"/>');
+  await put('assets/logo-small.svg', '<svg viewBox="0 0 4 4"/>');
+  await put('assets/logo-inverse.svg', '<svg viewBox="0 0 8 8"/>');
   await put('data/serien.json', { name: 'Serien', fields: { titel: 'Titel', umfang: 'Umfang' }, rows: [] });
   await writeSplitPage(folder);
 
@@ -323,6 +325,8 @@ test('the first message of a step carries the product facts, so the agent need n
   assert.match(message, /foundations\/colors\/colors\.json: \{"colors":\{"primary":"#123456"\}\}/u);
   assert.match(message, /"icons":\["heart","star"\]/u);
   assert.match(message, /assets\/logo\.svg: <svg viewBox="0 0 10 10"\/>/u);
+  assert.match(message, /assets\/logo-small\.svg: <svg viewBox="0 0 4 4"\/>/u);
+  assert.match(message, /assets\/logo-inverse\.svg: <svg viewBox="0 0 8 8"\/>/u);
   assert.match(message, /Datensatz data\/serien\.json: Felder titel, umfang/u);
   assert.match(message, /^- Abschnitte in pages\/start\/page\.html: liste \(elements\/liste\/\)$/mu);
   assert.doesNotMatch(message, /page\.json/u);

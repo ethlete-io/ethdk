@@ -28,7 +28,7 @@ const FOUNDATIONS = {
     optionsKey: 'logos',
     label: 'Logo',
     count: 3,
-    file: /^start\/logo-round-(\d+)(?:-([a-z0-9-]+)\.svg|\.json)$/u,
+    file: /^start\/logo-round-(\d+)(?:-([a-z0-9-]+?)(?:-(?:small|inverse))?\.svg|\.json)$/u,
   },
   farben: {
     roundsKey: 'colorRounds',

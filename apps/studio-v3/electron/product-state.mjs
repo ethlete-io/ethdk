@@ -8,7 +8,7 @@ import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
 import { drawnCssOf, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
-import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
+import { adoptedLogoOf, LOGO_DRAWINGS, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
   layoutRoundNumberOf,
   layoutRoundOf,
@@ -630,10 +630,11 @@ export async function startStateOf(
   const readPages = pagesWithBausteine(folder, pages);
   const iconSvgs = await iconSvgsOf(folder, iconRounds, icons, errors);
   const byNumber = (a, b) => a.number - b.number;
+  const adoptedUpTo = adoptedUpToOf(await readJson(join(start, 'adopted.json')));
   const logoSvgs = {};
-  const drawn = async (path, label, key) => {
+  const drawn = async (path, label, key, required = true) => {
     const source = await readText(path);
-    if (source === null) return errors.push(`${label} fehlt`);
+    if (source === null) return required && errors.push(`${label} fehlt`);
     try {
       logoSvgs[key] = await logoSvgOf(source, { heading: typography?.heading ?? LOGO_HEADING });
     } catch (error) {
@@ -642,13 +643,25 @@ export async function startStateOf(
   };
   for (const round of logoRounds) {
     for (const choice of round.logos) {
+      const key = `${round.number}:${choice.id}`;
       const file = logoFileOf(round.number, choice.id);
-      await drawn(join(start, file), `start/${file}`, `${round.number}:${choice.id}`);
+      await drawn(join(start, file), `start/${file}`, key);
+      // Rounds up to the adopted one are never changed again, so one without a small drawing is left as it is.
+      const isOpen = round.number > (adoptedUpTo.logo ?? 0);
+      for (const drawing of LOGO_DRAWINGS) {
+        const further = logoFileOf(round.number, choice.id, drawing);
+        const required = drawing === 'small' && isOpen;
+        await drawn(join(start, further), `start/${further}`, `${key}:${drawing}`, required);
+      }
     }
   }
-  if (logo) await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
+  if (logo) {
+    await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
+    for (const drawing of LOGO_DRAWINGS.filter((one) => logo[one])) {
+      await drawn(join(folder, 'assets', logo[drawing]), `assets/${logo[drawing]}`, `adopted:${drawing}`);
+    }
+  }
 
-  const adoptedUpTo = adoptedUpToOf(await readJson(join(start, 'adopted.json')));
   const brief = await readJson(join(start, 'brief.json'));
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
   const images = imagesOf(readPages, imageRecord ?? {}, dataRowsOf(dataSets));

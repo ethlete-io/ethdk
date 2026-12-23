@@ -22,6 +22,8 @@ const ADOPTED_FILES = [
   'start/direction.json',
   'foundations/logo/logo.json',
   'assets/logo.svg',
+  'assets/logo-small.svg',
+  'assets/logo-inverse.svg',
   'foundations/colors/colors.json',
   'foundations/typography/typography.json',
   'foundations/spacing/spacing.json',

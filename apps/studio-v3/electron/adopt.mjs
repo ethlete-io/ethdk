@@ -7,7 +7,7 @@ import { COMPONENTS_DIR, drawnCssOf, ELEMENTS_DIR, startPageFilesIn } from './pa
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.mjs';
-import { adoptedLogoJsonOf } from './logo.mjs';
+import { adoptedLogoJsonOf, LOGO_DRAWINGS, logoAssetOf } from './logo.mjs';
 import {
   isPageId,
   freePageOf,
@@ -634,10 +634,19 @@ async function writeAdopted(folder, state, { step, round, id }) {
     const assets = join(folder, 'assets');
     await mkdir(logo, { recursive: true });
     await mkdir(assets, { recursive: true });
-    await writeAllAtomic([
-      [join(assets, 'logo.svg'), `${svg}\n`],
-      [join(logo, 'logo.json'), `${JSON.stringify(adoptedLogoJsonOf(logoRound, choice), null, 2)}\n`],
-    ]);
+    const svgOf = (drawing) => state.logoSvgs[`${round}:${id}:${drawing}`];
+    const drawings = LOGO_DRAWINGS.filter(svgOf);
+    const json = `${JSON.stringify(adoptedLogoJsonOf(logoRound, choice, drawings), null, 2)}\n`;
+    await serialized(folder, () =>
+      replaceFiles(folder, {
+        next: {
+          [`assets/${logoAssetOf()}`]: `${svg}\n`,
+          ...Object.fromEntries(drawings.map((drawing) => [`assets/${logoAssetOf(drawing)}`, `${svgOf(drawing)}\n`])),
+          [relative(folder, join(logo, 'logo.json'))]: json,
+        },
+        remove: LOGO_DRAWINGS.filter((drawing) => !svgOf(drawing)).map((drawing) => `assets/${logoAssetOf(drawing)}`),
+      }),
+    );
     return;
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);
