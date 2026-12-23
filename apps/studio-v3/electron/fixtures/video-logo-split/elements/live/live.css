@@ -6,4 +6,4 @@
 .m{display:flex;align-items:center;gap:var(--space-2);white-space:nowrap;font-size:var(--font-size-sm)}
 .state{min-width:3.2rem;font-weight:700;color:var(--et-surface-text)}
 [data-row="halbzeit"] .state{color:var(--et-surface-text-muted)}
-.score{font-variant-numeric:tabular-nums}
+.score{font-variant-numeric:tabular-nums}.match{--et-card-border-radius:999px}
