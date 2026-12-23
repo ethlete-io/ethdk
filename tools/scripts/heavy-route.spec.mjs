@@ -306,6 +306,27 @@ test('a worktree of the other repo shares the remote slots of its main checkout'
   assert.equal(call.argv[call.argv.indexOf('--slot') + 1], 'heavy-other-repo-1');
 });
 
+test('a clone of a local repo, also a clone of that clone, shares the remote slots of the source repository', () => {
+  const { dir, repo, runHeavy, remoteCalls } = setup();
+  const clone = join(dir, 'heavy-c7');
+  const second = join(dir, 'heavy-keep4');
+  git(dir, 'clone', '--quiet', repo, clone);
+  git(dir, 'clone', '--quiet', `file://${clone}`, second);
+  for (const cwd of [clone, second]) assert.equal(runHeavy(['--', 'npx', 'nx', 'lint', 'cli'], cwd).status, 5);
+  assert.deepEqual(
+    remoteCalls().map((call) => call.argv[call.argv.indexOf('--slot') + 1]),
+    ['heavy-other-repo-1', 'heavy-other-repo-1'],
+  );
+});
+
+test('a repo whose origin is not a local repository keeps its own folder name for its slots', () => {
+  const { repo, runHeavy, remoteCalls } = setup();
+  git(repo, 'remote', 'add', 'origin', 'git@github.com:acme/another-name.git');
+  assert.equal(runHeavy(['--', 'npx', 'nx', 'lint', 'cli']).status, 5);
+  const [call] = remoteCalls();
+  assert.equal(call.argv[call.argv.indexOf('--slot') + 1], 'heavy-other-repo-1');
+});
+
 test('a rack job runs on tank when rack is down', () => {
   const { runHeavy, remoteCalls, entries } = setup({ sshExit: 255 });
   const result = runHeavy(['--', 'sh', '-c', 'echo lint-ran-local; exit 3']);
@@ -371,7 +392,7 @@ test('a movable job leaves a loaded tank for the first usable remote, and waits 
 });
 
 test('a machine whose WSL fails or whose disk is full is unusable', () => {
-  assert.match(probeScript('rack'), /df -Pk \/c/);
+  assert.match(probeScript('rack'), /df -Pk \/f \| .*disk=F:/);
   assert.match(probeScript('rack'), /wsl\.exe -d ethlete --exec bash -c .*docker info/);
   assert.doesNotMatch(probeScript('mac'), /wsl/);
   const ok = 'free_kb=99999999 disk=C:\nfree_kb=99999999 disk=wsl\nheavy-probe-ok\n';

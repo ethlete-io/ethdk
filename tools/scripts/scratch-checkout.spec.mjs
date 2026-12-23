@@ -76,6 +76,15 @@ test('scratchCheckout copies uncommitted edits, links dependencies and leaves no
   assert.deepEqual(scopeSelfLinks(repo), []);
 });
 
+test('scratchCheckout names the source repo as origin of the copy and lets nothing be pushed there', (t) => {
+  const repo = makeRepo(t);
+  const dir = join(tempFor(t, 'scratch-out-'), 'copy');
+  scratchCheckout(repo, dir);
+  const git = (...args) => spawnSync('git', args, { cwd: dir, env: gitEnv(), encoding: 'utf8' });
+  assert.equal(git('config', 'remote.origin.url').stdout.trim(), realpathSync(repo));
+  assert.notEqual(git('push', 'origin', 'HEAD:refs/heads/from-scratch').status, 0);
+});
+
 test('scratchCheckout --commit copies the files of that commit, never the working tree, and records its hash', (t) => {
   const repo = makeRepo(t);
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();

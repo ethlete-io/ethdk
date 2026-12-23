@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HOSTS } from './remote-run.mjs';
 import { splitSuite } from './studio-v3-electron-suite.mjs';
 
@@ -185,6 +186,34 @@ const SNAPSHOT_IDENTITY = {
   GIT_COMMITTER_EMAIL: 'heavy@localhost',
 };
 
+const gitCommonDir = (dir, env) => {
+  const result = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+    cwd: dir,
+    encoding: 'utf8',
+    env,
+  });
+  return result.status === 0 ? result.stdout.trim() : undefined;
+};
+
+const sourceCommonDir = (commonDir, env) => {
+  const own = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('GIT_')));
+  const seen = new Set();
+  let current = commonDir;
+  while (!seen.has(current)) {
+    seen.add(current);
+    const url = spawnSync('git', [`--git-dir=${current}`, 'config', 'remote.origin.url'], {
+      encoding: 'utf8',
+      env: own,
+    }).stdout?.trim();
+    if (!url) break;
+    const path = url.startsWith('file://') ? fileURLToPath(url) : resolve(dirname(current), url);
+    const origin = existsSync(path) && gitCommonDir(path, own);
+    if (!origin) break;
+    current = origin;
+  }
+  return current;
+};
+
 /**
  * Commits the working tree of the repo around `cwd` (tracked and untracked, not ignored) through a private index, so
  * a remote run sees what a local run would. The shared index and HEAD stay untouched. Undefined outside a git repo.
@@ -199,7 +228,8 @@ export const snapshotWorkingTree = (cwd = process.cwd(), env = process.env) => {
   const sharedIndex = top && git(['rev-parse', '--path-format=absolute', '--git-path', 'index']);
   const commonDir = top && git(['rev-parse', '--path-format=absolute', '--git-common-dir']);
   if (!head || !sharedIndex || !commonDir) return undefined;
-  const repo = (basename(commonDir) === '.git' ? basename(dirname(commonDir)) : basename(commonDir, '.git')).replace(
+  const source = sourceCommonDir(commonDir, env);
+  const repo = (basename(source) === '.git' ? basename(dirname(source)) : basename(source, '.git')).replace(
     /[^\w.-]/g,
     '-',
   );
@@ -230,11 +260,11 @@ const freeLine = (disk, path) => `echo "free_kb=$(df -Pk ${path} | awk 'NR==2{pr
 /**
  * The script a machine runs to show it can take a run: it prints the free space of every disk a run writes to and
  * ends with PROBE_OK only when the run's shell works. On rack that is the WSL distro with Docker, whose disk image
- * lives on C:.
+ * lives on F:.
  */
 export const probeScript = (machine) =>
   MACHINES[machine].linux
-    ? `${freeLine('C:', '/c')}
+    ? `${freeLine('F:', '/f')}
 MSYS_NO_PATHCONV=1 wsl.exe -d ethlete --exec bash -c '${freeLine('wsl', '"$HOME"').replaceAll("'", `'\\''`)}; docker info >/dev/null 2>&1 && echo ${PROBE_OK}' </dev/null
 `
     : `${freeLine('home', '"$HOME"')}

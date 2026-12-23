@@ -32,13 +32,14 @@ Windows-side mirror (`/mnt/c/Users/trbor/ethlete-mirror.git`, which `remote-run.
 in the Linux checkout: the Windows worktree's modules hold Windows binaries.
 
 Git reads the mirror on `/mnt/c` through 9p at about 150 objects/s (a first fetch did not finish in 17 min), so the
-script copies the mirror's objects to `~/rack-linux/mirror.git` on ext4 and fetches the whole history of `<sha>` from there (`rr_checkout` in `remote-guard.sh`; a depth-limited fetch hid the commits behind a merge's second parent from `<parent>..<sha>` checks).
+script copies the mirror's objects to `~/rack-linux/mirror-<slot>.git` on ext4 and fetches the whole history of `<sha>` from there (`rr_checkout` in `remote-guard.sh`; a depth-limited fetch hid the commits behind a merge's second parent from `<parent>..<sha>` checks).
 The CI image has no C linker or Rust, and Studio e2e builds its design host with cargo: the script builds a local
 `rack-linux-ci:<digest>` image on top of the pinned one (build-essential, tmux, rustup minimal) once per digest and setup revision (the `-rN` tag suffix, bumped when the Dockerfile changes). The agent-sessions specs need tmux; without it 73 of 102 tests skipped. Browsers
 and fonts stay those of the pin. `target/` survives `git clean`, the cargo registry lives in `~/rack-linux/.cache`.
 
 The container runs as the distro user (uid 1000, `ubuntu` in the image) so the checkout stays writable; corepack
-and the yarn cache live in `~/rack-linux/.cache`. `remote-run.mjs --host rack --linux` writes the working-tree copy
+and the yarn caches (one per slot) live in `~/rack-linux/.cache`. The WSL disk image lies on F:, which `heavy.mjs`
+probes for free space. `remote-run.mjs --host rack --linux` writes the working-tree copy
 of the script to `C:\Users\trbor\ethlete-rr\` after its bundle transfer, then calls it from Git Bash with
 `MSYS_NO_PATHCONV=1 wsl.exe -d ethlete -- bash /mnt/c/Users/trbor/ethlete-rr/rack-docker-run.sh <sha> <slot> -- <suite>`
 (without `MSYS_NO_PATHCONV` Git Bash rewrites `/mnt/c/...` to `C:/Program Files/Git/mnt/c/...`).
@@ -59,7 +60,9 @@ The container reaches services on the rack's Windows side or the distro at `host
 - Mac, 1 slot: a single spec file and WebKit.
 
 A remote run gets a snapshot of the working tree, not only HEAD. A job falls back to tank when its machine is down
-or full. `--on <machine>` or `HEAVY_ROUTE=off` overrides the pick. Light jobs take no slot: one design check of one
+or full. A remote slot is `heavy-<repo>-<n>`: `<repo>` is the folder of the source repository, followed through every
+local-path `origin`, so worktrees, clones and `scratch:checkout` copies reuse its slots. The lock of number `<n>`
+is per machine, so two runs never share a slot. `--on <machine>` or `HEAVY_ROUTE=off` overrides the pick. Light jobs take no slot: one design check of one
 part, one spec file, one e2e `--case`.
 
 For a remote suite that needs a service on tank, pass `--forward <port>` before `--` (repeat per port): the remote

@@ -45,6 +45,17 @@ export const commitCopy = (dir) => {
   return {};
 };
 
+const nameOrigin = (dir, repo) => {
+  for (const args of [
+    ['remote', 'add', 'origin', repo],
+    ['remote', 'set-url', '--push', 'origin', 'no-push-from-a-scratch-copy'],
+  ]) {
+    const result = spawnSync('git', args, { cwd: dir, env: ownGitEnv(), encoding: 'utf8' });
+    if (result.status !== 0) return { error: `git remote in the copy: ${result.stderr.trim()}` };
+  }
+  return {};
+};
+
 /** The scratch directory a call with no target uses: on the home disk, never in the temp dir. */
 export const defaultScratchDir = (home = homedir(), now = Date.now()) =>
   join(home, '.cache/ethlete-scratch', `scratch-${now}`);
@@ -153,6 +164,8 @@ export const scratchCheckout = (repo, dir, { expire = {}, commit } = {}) => {
   mkdirSync(join(dir, 'node_modules/.design-explore'), { recursive: true });
   const committed = commitCopy(dir);
   if (committed.error) return { error: committed.error };
+  const named = nameOrigin(dir, realpathSync(repo));
+  if (named.error) return { error: named.error };
   const escape = storeEscapes(repo, dir);
   if (escape) return { error: escape };
   return { dir };
