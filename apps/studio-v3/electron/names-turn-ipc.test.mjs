@@ -325,8 +325,10 @@ for (const one of CASES) {
     assert.equal(numbered.length, 1);
     await studio.answer({ [`components/${id}`]: 'Ware', [`components/${id}.${numbered[0]}`]: 'Zusatz' });
     await studio.open('names');
-    await until(async () => (await studio.ids()).components.includes('ware'), 'the name of the new component');
-    assert.ok((await studio.inputs('ware')).includes('zusatz'));
+    await until(
+      async () => (await studio.inputs('ware').catch(() => [])).includes('zusatz'),
+      'the names of the new component and its input',
+    );
     assert.equal((await studio.asked()).length, asked + 1);
   });
 
