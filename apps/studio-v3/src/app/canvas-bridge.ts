@@ -97,7 +97,7 @@ export const NO_POINT_INFO: CanvasPointInfo = {
   sectionId: null,
   sectionName: null,
   partId: null,
-  componentId: null,
+  components: [],
   sectionTop: null,
 };
 

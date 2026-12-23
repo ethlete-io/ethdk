@@ -123,11 +123,11 @@ test('an answer needs a whole id; its payload is checked by the query that asked
   assert.equal(canvasMessageOf({ kind: 'ipc', channel: 'project:open' }), null);
   assert.equal(canvasMessageOf('input'), null);
 
-  const info = { sectionId: 's', sectionName: null, partId: 'p', componentId: 'c', sectionTop: 12 };
+  const info = { sectionId: 's', sectionName: null, partId: 'p', components: [{ id: 'c', at: 1 }], sectionTop: 12 };
   assert.deepEqual(pointInfoOf({ ...info, more: 1 }), info);
   assert.equal(pointInfoOf({ ...info, sectionTop: '12' }), null);
   assert.equal(pointInfoOf({ ...info, partId: undefined }), null);
-  assert.equal(pointInfoOf({ ...info, componentId: undefined }), null);
+  assert.equal(pointInfoOf({ ...info, components: [{ id: 'c' }] }), null);
   assert.deepEqual(sectionRectsOf([{ left: 1, right: 2, top: 3, bottom: 4 }]), [
     { left: 1, right: 2, top: 3, bottom: 4 },
   ]);
@@ -154,7 +154,7 @@ test('a handshake message names its canvas document, and a ready message acknowl
 const CANVAS_ORIGIN = 'studio-canvas://canvas';
 const SHELL_ORIGIN = 'http://localhost:4200';
 const DOCUMENT = 'document-1';
-const INFO = { sectionId: 's', sectionName: 'S', partId: 'p', componentId: null, sectionTop: 4 };
+const INFO = { sectionId: 's', sectionName: 'S', partId: 'p', components: [], sectionTop: 4 };
 
 const messageEvent = (fields) => Object.assign(new Event('message'), { ports: [], ...fields });
 const nextMessage = (port, ms = 500) =>
@@ -517,6 +517,7 @@ const DATA_SET = {
 const CONTENT = {
   frames: [FRAME],
   selectedId: null,
+  markedComponent: { id: 'c', places: [1, 0] },
   designImageUrls: { poster: '/@fs/project/.ethlete/design/product/assets/images/poster.png?v=1' },
   dataSets: [DATA_SET],
   sdkBase: true,

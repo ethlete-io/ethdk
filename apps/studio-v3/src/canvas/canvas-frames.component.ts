@@ -55,6 +55,7 @@ const OUTLINE_MUTATIONS: MutationObserverInit = {
 const EMPTY: CanvasContent = {
   frames: [],
   selectedId: null,
+  markedComponent: null,
   designImageUrls: {},
   dataSets: [],
   sdkBase: false,
@@ -141,6 +142,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [spacing]="frame.spacing"
                 [page]="frame.page"
                 [marked]="frame.marked"
+                [markedComponent]="content().markedComponent"
                 [alone]="frame.page.alone ?? null"
                 [crop]="frame.page.crop ?? null"
                 [dataSets]="content().dataSets"
@@ -265,7 +267,7 @@ export class CanvasFramesComponent {
         sectionId,
         sectionName: this.siteOf(frameId)?.sectionAt(point) ?? null,
         partId: pageSite?.partIdAt(point) ?? null,
-        componentId: pageSite?.componentIdAt(point) ?? null,
+        components: sections?.componentPlacesAt(point) ?? [],
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
       };
     },

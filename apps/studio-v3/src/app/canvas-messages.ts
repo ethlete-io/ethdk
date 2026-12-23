@@ -42,11 +42,18 @@ export type CanvasPointerInput = {
 export type CanvasInput =
   CanvasPointerInput | { type: 'escape' } | { type: 'frame-scroll'; frameId: string; top: number };
 
+/** A component place in a section, by its number among those of the same component there. */
+export type ComponentPlace = { id: string; at: number };
+
+/** The component place that is marked in its section, with the places that repeat it: the first one shown carries the mark. */
+export type MarkedComponent = { id: string; places: readonly number[] };
+
 export type CanvasPointInfo = {
   sectionId: string | null;
   sectionName: string | null;
   partId: string | null;
-  componentId: string | null;
+  /** The component places there, the outermost first. */
+  components: ComponentPlace[];
   sectionTop: number | null;
 };
 
@@ -64,6 +71,7 @@ export type CanvasView = {
 export type CanvasContent = {
   frames: readonly CanvasFrame[];
   selectedId: string | null;
+  markedComponent: MarkedComponent | null;
   /** A free page's asset paths with their `data:` URLs. */
   designImageUrls: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
@@ -293,12 +301,14 @@ const outlineEntryAt =
     if (!entry || name === null || depth > MAX_DATA_DEPTH) return null;
     const component = entry['component'] === undefined ? undefined : textOf(entry['component']);
     const children = entry['children'] === undefined ? undefined : listOf(entry['children'], outlineEntryAt(depth + 1));
+    const places = entry['places'] === undefined ? undefined : listOf(entry['places'], finiteOf);
     const image = entry['image'] === undefined ? undefined : textOf(entry['image']);
-    if (component === null || children === null || image === null) return null;
+    if (component === null || places === null || children === null || image === null) return null;
 
     return {
       name,
       ...(component !== undefined && { component }),
+      ...(places && { places }),
       ...(entry['picture'] === true && { picture: true as const }),
       ...(image !== undefined && { image }),
       ...(children && { children }),
@@ -505,9 +515,16 @@ const contentOf = (value: unknown): CanvasContent | null => {
     sdkBase: content?.['sdkBase'] === true,
   };
   const selectedId = nullableOf(content?.['selectedId'], stringOf);
-  if (hasNull(fields) || selectedId === undefined) return null;
+  const markedComponent = nullableOf(content?.['markedComponent'], (value): MarkedComponent | null => {
+    const marked = plainOf(value);
+    const id = textOf(marked?.['id']);
+    const places = listOf(marked?.['places'], finiteOf);
 
-  return { ...(fields as Omit<CanvasContent, 'selectedId'>), selectedId };
+    return id !== null && places ? { id, places } : null;
+  });
+  if (hasNull(fields) || selectedId === undefined || markedComponent === undefined) return null;
+
+  return { ...(fields as Omit<CanvasContent, 'selectedId' | 'markedComponent'>), selectedId, markedComponent };
 };
 
 /** A command the shell sent over its port, rebuilt from checked fields; null for any other kind, query kind or shape. */
@@ -548,19 +565,25 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   const sectionId = nullableOf(info['sectionId'], textOf);
   const sectionName = nullableOf(info['sectionName'], textOf);
   const partId = nullableOf(info['partId'], textOf);
-  const componentId = nullableOf(info['componentId'], textOf);
+  const components = listOf(info['components'], (item): ComponentPlace | null => {
+    const place = plainOf(item);
+    const id = textOf(place?.['id']);
+    const at = finiteOf(place?.['at']);
+
+    return id === null || at === null ? null : { id, at };
+  });
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
   if (
     sectionId === undefined ||
     sectionName === undefined ||
     partId === undefined ||
-    componentId === undefined ||
+    components === null ||
     sectionTop === undefined
   ) {
     return null;
   }
 
-  return { sectionId, sectionName, partId, componentId, sectionTop };
+  return { sectionId, sectionName, partId, components, sectionTop };
 };
 
 /** The canvas's answer to a section rects query, or null when it does not have that shape. */

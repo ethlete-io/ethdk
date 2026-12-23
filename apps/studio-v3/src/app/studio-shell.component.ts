@@ -23,6 +23,7 @@ import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.compon
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
 import { CommentEvent, CanvasComponent, ViewTarget } from './canvas.component';
+import { ComponentPlace } from './canvas-messages';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
   FrameOutline,
@@ -31,6 +32,7 @@ import {
   outlineNodeValueOf,
   OutlineRow,
   outlineRowIn,
+  outlineWayTo,
   outlineRowsOf,
   PageOutlines,
   sectionOutlineOf,
@@ -75,6 +77,7 @@ import {
   boardViewNameOf,
   boardValueOf,
   explorerOf,
+  deeperPlacesOf,
   markedSectionOf,
   pickedComponentOf,
   sectionPickableOf,
@@ -566,7 +569,9 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
               >
                 <ng-template let-node etTreeNodeDef>
                   <span
-                    [etRevealRow]="group.id === 'komponenten' && group.value === node.value"
+                    [etRevealRow]="
+                      group.value === node.value && (group.id === 'komponenten' || markedPlace()?.value === node.value)
+                    "
                     class="flex min-w-0 items-baseline gap-x-2"
                   >
                     @if (componentValues().has(node.value)) {
@@ -655,6 +660,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [sdkBase]="current.base === 'sdk'"
             [busy]="current.busy"
             [changeMode]="changeMode()"
+            [markedComponent]="markedComponent()"
             [sectionTools]="sectionTools()"
             (viewChange)="rememberZoom($event)"
             (choose)="choose($event)"
@@ -834,7 +840,8 @@ export class StudioShellComponent {
     number: number;
     section: string;
   } | null = null;
-  private sectionPick = signal<{ key: string; section: string } | null>(null);
+  /** `components` are the component places marked in the section, from the outermost to the marked one. */
+  private sectionPick = signal<{ key: string; section: string; components?: readonly ComponentPlace[] } | null>(null);
   protected changeMode = computed(() => this.step() === 'startseite' && !!this.chat()?.page);
   public markedSection = computed(() => {
     const chat = this.chat();
@@ -877,13 +884,6 @@ export class StudioShellComponent {
 
     return replacing && replacing.key === chat?.key && replacing.section === section?.id ? section : null;
   });
-  protected sectionTools = computed(() => {
-    const chat = this.chat();
-    const page = chat?.page;
-    const marked = this.markedSection();
-
-    return this.changeMode() && page && marked ? sectionToolsOf(page, marked) : null;
-  });
   /** What each drawn section holds, by the tree value of the section, and the pictures in no section, by that of „Aufbau“. */
   private outlineRows = computed(() => {
     const outlines = this.outlines();
@@ -918,6 +918,36 @@ export class StudioShellComponent {
         ];
       }),
     );
+  });
+  private markedPlaces = computed(() => {
+    const section = this.markedSection();
+    const rows = this.outlineRows().get(sectionNodeValueOf(this.chat()?.pageId, section ?? '')) ?? [];
+    const found = (section ? (this.sectionPick()?.components ?? []) : []).map((place) => ({
+      place,
+      row: outlineWayTo(rows, place).at(-1),
+    }));
+    const lost = found.findIndex(({ row }) => !row);
+
+    return lost < 0 ? found : found.slice(0, lost);
+  });
+  /** The component place marked in the page, with its row under „Aufbau“. */
+  protected markedPlace = computed(() => {
+    const { place, row } = this.markedPlaces().at(-1) ?? {};
+    if (!place || !row || this.step() !== 'startseite' || this.selection()?.variant) return null;
+
+    return { id: place.id, at: place.at, value: row.value, label: row.label, places: row.places ?? [] };
+  });
+  protected sectionTools = computed(() => {
+    const chat = this.chat();
+    const page = chat?.page;
+    const marked = this.markedSection();
+
+    return this.changeMode() && page && marked && !this.markedPlace() ? sectionToolsOf(page, marked) : null;
+  });
+  protected markedComponent = computed(() => {
+    const marked = this.markedPlace();
+
+    return marked && { id: marked.id, places: [marked.at, ...marked.places] };
   });
   private componentTree = computed(() => componentTreeOf(this.chat()?.pages ?? []));
   private componentRows = computed(() => flatComponentRowsOf(this.componentTree()));
@@ -1035,7 +1065,7 @@ export class StudioShellComponent {
               ? marked
                 ? outlinePick?.section === sectionNodeValueOf(pageId, marked)
                   ? outlinePick.value
-                  : sectionNodeValueOf(pageId, marked)
+                  : (this.markedPlace()?.value ?? sectionNodeValueOf(pageId, marked))
                 : node === 'startseite'
                   ? pageNodeValueOf(pageId)
                   : node
@@ -1722,14 +1752,30 @@ export class StudioShellComponent {
     if (!selection && this.changeMode()) this.sectionPick.set(null);
   }
 
-  protected pickSection(section: string) {
+  protected pickSection({ section, components }: { section: string; components: readonly ComponentPlace[] }) {
     const key = this.chat()?.key;
     if (!key) return;
+    const pageId = this.chat()?.pageId ?? START_PAGE_ID;
+    const sectionValue = sectionNodeValueOf(pageId, section);
+    const rows = this.outlineRows().get(sectionValue) ?? [];
+    const listed = components.filter((place) => outlineWayTo(rows, place).length);
+    const places = section === this.markedSection() ? deeperPlacesOf(this.markedPlaces().at(-1)?.place, listed) : [];
+    const [marked] = places.slice(-1);
+    if (marked) {
+      const above = outlineWayTo(rows, marked).slice(0, -1);
+      const opened = [
+        pageNodeValueOf(pageId),
+        outlineNodeValueOf(pageId),
+        sectionValue,
+        ...above.map((row) => row.value),
+      ];
+      this.foldedByHand.update((folded) => new Map([...folded, ...opened.map((row) => [row, true] as const)]));
+    }
 
     this.outlinePick.set(null);
     this.componentPick.set(null);
     this.replacing.set(null);
-    this.sectionPick.set({ key, section });
+    this.sectionPick.set({ key, section, components: places });
     this.selection.set(null);
     this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
   }
@@ -1833,10 +1879,15 @@ export class StudioShellComponent {
     if (event.key === 'Escape') {
       if (this.canvas()?.endOperate()) return;
 
+      const above = this.markedPlace() ? this.markedPlaces().slice(0, -1) : null;
       this.selection.set(null);
       this.pendingReveal.set(null);
       this.replacing.set(null);
-      if (this.changeMode()) this.sectionPick.set(null);
+      if (this.changeMode()) {
+        this.sectionPick.update((pick) =>
+          pick && above ? { ...pick, components: above.map(({ place }) => place) } : null,
+        );
+      }
     } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
     else if (event.key === '+' || event.key === '=') this.canvas()?.zoomBy(1.25);
     else if (event.key === '-') this.canvas()?.zoomBy(1 / 1.25);
@@ -1923,7 +1974,8 @@ export class StudioShellComponent {
       step: this.step(),
       context: this.plainContext(),
       contextSection: this.chatContextSection(),
-      contextComponent: this.step() === 'startseite' ? (this.aloneComponent()?.id ?? null) : null,
+      contextComponent:
+        this.step() === 'startseite' ? (this.aloneComponent()?.id ?? this.markedPlace()?.id ?? null) : null,
       frameErrors: this.frameErrors(),
       comments: this.drafts(),
     });
@@ -1951,7 +2003,7 @@ export class StudioShellComponent {
     const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
     if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
-    if (section) return `${words.adopted} › ${section}`;
+    if (section) return [words.adopted, section, this.markedPlace()?.label].filter(Boolean).join(' › ');
     const alone = step === 'startseite' ? this.aloneComponent() : null;
     if (alone) return `${words.adopted} › ${alone.name}`;
     const result = this.resultOf(step);

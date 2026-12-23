@@ -57,7 +57,8 @@ import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
-import { componentIdAtIn, freeSectionDomOf, partIdAtIn, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
+import { MarkedComponent } from '../app/canvas-messages';
+import { freeSectionDomOf, partIdAtIn, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
 import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-themes';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
@@ -195,6 +196,8 @@ export class DesignComponentSiteComponent {
   /** Whether the product builds on the SDK: its palette is then registered as SDK themes. */
   public sdkBase = input(false);
   public marked = input<string | null>(null);
+  /** The component place in the marked section that carries the mark instead of it. */
+  public markedComponent = input<MarkedComponent | null>(null);
   /** The attribute of the Baustein to show alone, out of the page it is placed on. */
   public alone = input<string | null>(null);
   /** The id of the section to crop the page to: the page stays laid out as a whole, only that section's box shows. */
@@ -259,7 +262,12 @@ export class DesignComponentSiteComponent {
   protected markedRect = computed(() => {
     this.layoutCount();
 
-    return this.freePage() ? this.sectionDom.markedRectOf(this.marked()) : null;
+    if (!this.freePage()) return null;
+    const component = this.markedComponent();
+
+    return component
+      ? this.sectionDom.componentRectOf(this.marked(), component)
+      : this.sectionDom.markedRectOf(this.marked());
   });
   protected dataBlocks = computed(() => {
     this.layoutCount();
@@ -414,10 +422,6 @@ export class DesignComponentSiteComponent {
   /** The part under a canvas point, the innermost one: a button in a card beats the card. */
   public partIdAt(point: { x: number; y: number }) {
     return partIdAtIn(this.elementRef.nativeElement, point);
-  }
-
-  public componentIdAt(point: { x: number; y: number }) {
-    return componentIdAtIn(this.elementRef.nativeElement, point);
   }
 
   private remount() {

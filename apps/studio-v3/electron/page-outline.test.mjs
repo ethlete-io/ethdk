@@ -3,7 +3,14 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
-import { openedRowsOf, outlineRowsOf, outlineUnionOf, withUndrawnImages } from '../src/app/page-outline.ts';
+import { deeperPlacesOf } from '../src/app/explorer-tree.ts';
+import {
+  openedRowsOf,
+  outlineRowsOf,
+  outlineUnionOf,
+  outlineWayTo,
+  withUndrawnImages,
+} from '../src/app/page-outline.ts';
 
 const source = stripTypeScriptTypes(
   readFileSync(new URL('../src/canvas/page-outline-dom.ts', import.meta.url), 'utf8'),
@@ -249,4 +256,46 @@ test('desktop and phone are one tree, equal rows have values of their own, many 
   assert.equal(new Set(children.map(({ value }) => value)).size, 50);
   assert.deepEqual(openedRowsOf({ value: 'a', children }), []);
   assert.deepEqual(openedRowsOf({ value: 'a', children: children.slice(0, 3) }), ['a']);
+});
+
+const NAMES = new Map([
+  ['karte', 'Karte'],
+  ['stand', 'Stand'],
+]);
+const labelsTo = (entries, place) =>
+  outlineWayTo(outlineRowsOf(entries, { parent: 'start/a', names: NAMES }), place).map(({ label }) => label);
+const card = (name) =>
+  `<article studio-component-karte><h3 class="big">${name}</h3><p studio-component-stand><b>Seit ${name}</b></p></article>`;
+
+test('each place of a repeated component leads to its own row, a copy for the eye to the row it repeats', async () => {
+  const cards = CARDS.map(card).join('');
+  const found = await outlineOf(`<div>${cards}</div>`);
+  assert.deepEqual(labelsTo(found, { id: 'karte', at: 1 }), ['Karte · Bruno']);
+  assert.deepEqual(labelsTo(found, { id: 'stand', at: 2 }), ['Karte · Cleo', 'Stand']);
+  assert.deepEqual(labelsTo(found, { id: 'stand', at: 3 }), []);
+
+  const copied = await outlineOf(`<div><div>${cards}</div><div aria-hidden="true">${cards}</div></div>`);
+  assert.deepEqual(labelsTo(copied, { id: 'karte', at: 4 }).at(-1), 'Karte · Bruno');
+  assert.deepEqual(labelsTo(copied, { id: 'stand', at: 5 }).at(-2), 'Karte · Cleo');
+});
+
+test('a place only the phone draws leads to the row of the equal one on the desktop', () => {
+  const use = (name, at) => ({ name, component: 'karte', places: [at] });
+  const union = outlineUnionOf(
+    [{ name: 'Reihe', children: [use('Alma', 0), use('Bruno', 1)] }],
+    [use('Alma', 2), use('Bruno', 3)],
+  );
+  assert.equal(labelsTo(union, { id: 'karte', at: 3 }).at(-1), 'Karte · Bruno');
+});
+
+test('a click in the marked section marks the outermost component, each further one the next inside', () => {
+  const hit = [
+    { id: 'karte', at: 1 },
+    { id: 'stand', at: 1 },
+  ];
+  assert.deepEqual(deeperPlacesOf(undefined, hit), hit.slice(0, 1));
+  assert.deepEqual(deeperPlacesOf(hit[0], hit), hit);
+  assert.deepEqual(deeperPlacesOf(hit[1], hit), hit);
+  assert.deepEqual(deeperPlacesOf({ id: 'karte', at: 0 }, hit), hit.slice(0, 1));
+  assert.deepEqual(deeperPlacesOf(hit[0], []), []);
 });

@@ -379,6 +379,13 @@ export const framePickOf = ({
   return section ? { kind: 'section', section } : { kind: 'none' };
 };
 
+/** The component places from the outermost to the marked one after a click on `hit` in the marked section: the outermost there first, then one further in with each click on the marked one. */
+export const deeperPlacesOf = <T extends { id: string; at: number }>(marked: T | undefined, hit: readonly T[]) => {
+  const depth = marked ? hit.findIndex(({ id, at }) => id === marked.id && at === marked.at) : -1;
+
+  return hit.slice(0, depth + 2);
+};
+
 export type SectionTools = { up: boolean; down: boolean; drop: boolean; isFixed?: true };
 
 /** Up and down move a section only where the page's `moves` allows it; the page keeps at least one section of its own. A section without `moves` is one of the start page's frame and stays in its place (`isFixed`). */

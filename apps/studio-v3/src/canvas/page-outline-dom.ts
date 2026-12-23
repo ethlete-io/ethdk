@@ -41,9 +41,23 @@ export const componentIdOf = (element: Element) => {
   return null;
 };
 
+/** The component places in `section`, each with its number among those of the same component in page order. */
+export const componentPlacesIn = (section: Element) => {
+  const counts = new Map<string, number>();
+
+  return [...section.querySelectorAll('*')].flatMap((element) => {
+    const id = componentIdOf(element);
+    if (!id) return [];
+    const at = counts.get(id) ?? 0;
+    counts.set(id, at + 1);
+
+    return [{ element, id, at }];
+  });
+};
+
 const markOf = (element: Element) => componentIdOf(element) ?? element.getAttribute('data-sdk');
 
-const isDrawn = (element: Element) =>
+export const isDrawn = (element: Element) =>
   element.checkVisibility({ visibilityProperty: true }) || getComputedStyle(element).display === 'contents';
 
 const isSeen = (element: Element) => {
@@ -64,18 +78,38 @@ const contentOf = (element: Element) => {
   return content.some(Boolean) ? content.join('|') : '';
 };
 
-/** Whether `element` is there for the eye alone and repeats what stands beside it. */
-const isCopy = (element: Element) => {
-  if (element.getAttribute('aria-hidden') !== 'true') return false;
+/** What stands beside `element` and is repeated by it for the eye alone. */
+const originalOf = (element: Element) => {
+  if (element.getAttribute('aria-hidden') !== 'true') return undefined;
   const content = contentOf(element);
+  if (!content) return undefined;
 
-  return (
-    !!content &&
-    [...(element.parentElement?.children ?? [])].some(
-      (other) =>
-        other.getAttribute('aria-hidden') !== 'true' && contentOf(other) === content && isDrawn(other) && isSeen(other),
-    )
+  return [...(element.parentElement?.children ?? [])].find(
+    (other) =>
+      other.getAttribute('aria-hidden') !== 'true' && contentOf(other) === content && isDrawn(other) && isSeen(other),
   );
+};
+
+const componentElementsOf = (element: Element) => [element, ...element.querySelectorAll('*')].filter(componentIdOf);
+
+/** What an entry says of each component place in `section`; a place in a copy counts to the one it repeats. */
+const usesIn = (section: Element) => {
+  const uses = new Map(
+    componentPlacesIn(section).map(({ element, id, at }) => [element, { component: id, places: [at] }]),
+  );
+  if (!uses.size) return uses;
+  for (const copy of [...section.querySelectorAll('[aria-hidden="true"]')].reverse()) {
+    const copies = componentElementsOf(copy);
+    const original = copies.length ? originalOf(copy) : undefined;
+    const originals = original ? componentElementsOf(original) : [];
+    originals.forEach((element, index) => {
+      const use = uses.get(element);
+      const copied = copies[index] && uses.get(copies[index]);
+      if (use && copied && use.component === copied.component) use.places.push(...copied.places);
+    });
+  }
+
+  return uses;
 };
 
 const isInline = (element: Element) => getComputedStyle(element).display.startsWith('inline');
@@ -276,6 +310,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   const groups = new Map<OutlineEntry, Found[]>();
   const worths = new Map<Element, Map<string, number>>();
   const fieldLabels = fieldLabelsIn(section);
+  const uses = usesIn(section);
   let left = MAX_ENTRIES;
 
   /** Those of `found` in `element` whose words tell it from the equal rows beside it; all of them where there are none. */
@@ -321,7 +356,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
 
     return [
       {
-        entry: { name, ...(component && { component }) },
+        entry: { name, ...uses.get(field) },
         kind: 'thing',
         prominence: prominenceOf(field),
         source: field,
@@ -343,7 +378,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
 
     return [
       {
-        entry: { name, ...(component && { component }), ...childrenOf(inner) },
+        entry: { name, ...uses.get(element), ...childrenOf(inner) },
         kind: isThing ? 'thing' : 'words',
         prominence: prominenceOf(element),
         source: element,
@@ -371,7 +406,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
 
       return [
         {
-          entry: { name, ...(component && { component }) },
+          entry: { name, ...uses.get(element) },
           kind: 'thing',
           prominence: prominenceOf(element),
           source: element,
@@ -396,7 +431,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     const loudest = loudestOf(single.filter(({ kind }) => kind === 'words')) ?? loudestOf(single) ?? loudestOf(telling);
     const name = label || loudest?.entry.name || '';
     const inner = flattened(found, { groups, name });
-    const entry = { name, ...(component && { component }), ...childrenOf(inner) };
+    const entry = { name, ...uses.get(element), ...childrenOf(inner) };
     if (!isThing) groups.set(entry, inner);
 
     return [
@@ -411,7 +446,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   };
 
   const read = (element: Element): Found[] => {
-    if (left <= 0 || !isDrawn(element) || isCopy(element)) return [];
+    if (left <= 0 || !isDrawn(element) || originalOf(element)) return [];
     if (element instanceof SVGElement) return readPicture(element);
     const found = isField(element)
       ? readField(element)

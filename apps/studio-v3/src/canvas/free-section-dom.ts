@@ -1,7 +1,8 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
 import { signalElementMutations } from '@ethlete/core';
+import { MarkedComponent } from '../app/canvas-messages';
 import { innermostPartOf, rectHolds, shownRectOf } from '../app/canvas-layout';
-import { componentIdOf } from './page-outline-dom';
+import { componentPlacesIn, isDrawn } from './page-outline-dom';
 import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermostSectionsOf } from './free-page-frame';
 
 const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
@@ -65,6 +66,20 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
 
       return hit ? freeSectionIdOf(hit) : null;
     },
+    /** The component places under a canvas point, from the outermost in its section to the innermost. */
+    componentPlacesAt: (point: { x: number; y: number }) => {
+      const section = shownSectionElementsOf().find((element) => rectHolds(element.getBoundingClientRect(), point));
+      const places = section ? componentPlacesIn(section).filter(({ element }) => isDrawn(element)) : [];
+      const hit = innermostPartOf(
+        places.map(({ element }, index) => ({ partId: `${index}`, rect: shownRectOf(element as HTMLElement) })),
+        point,
+      );
+      const innermost = hit === null ? null : places[Number(hit)]?.element;
+
+      return innermost
+        ? places.filter(({ element }) => element.contains(innermost)).map(({ id, at }) => ({ id, at }))
+        : [];
+    },
     sectionRectOf: (id: string) =>
       shownSectionElementsOf()
         .filter((element) => freeSectionIdOf(element) === id)
@@ -86,6 +101,19 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
       const element = sectionElementOf(id);
 
       return element ? localRectOf(element) : null;
+    },
+    /** The shown rect of the first of `places` that a section shows. */
+    componentRectOf: (id: string | null, { id: component, places }: MarkedComponent): LocalRect | null => {
+      const section = sectionElementOf(id);
+      const drawn = section ? componentPlacesIn(section).filter((place) => place.id === component) : [];
+      for (const at of places) {
+        const element = drawn.find((place) => place.at === at)?.element as HTMLElement | undefined;
+        const shown = element && isDrawn(element) ? shownRectOf(element, host) : null;
+        if (element && shown && shown.right > shown.left && shown.bottom > shown.top)
+          return localRectOf(element, shown);
+      }
+
+      return null;
     },
     /** The data blocks of a section, one per list around what its rows show, each with its rect in the coordinates of `host`. */
     dataBlocksOf: (id: string | null) => {
@@ -122,17 +150,6 @@ export const partIdAtIn = (host: HTMLElement, point: { x: number; y: number }) =
       partId: element.dataset['partId'] ?? '',
       rect,
     })),
-    point,
-  );
-
-/** The innermost component place under a canvas point under `host`, also one inside an SDK component. */
-export const componentIdAtIn = (host: HTMLElement, point: { x: number; y: number }) =>
-  innermostPartOf(
-    [...host.querySelectorAll<HTMLElement>('*')].flatMap((element) => {
-      const partId = componentIdOf(element);
-
-      return partId ? [{ partId, rect: shownRectOf(element) }] : [];
-    }),
     point,
   );
 

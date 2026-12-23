@@ -32,6 +32,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
+import { ComponentPlace, MarkedComponent } from './canvas-messages';
 import { FrameOutline } from './page-outline';
 import { framePickOf, PART_NAME, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
@@ -482,6 +483,7 @@ export class CanvasComponent {
   public designImageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
   public sdkBase = input(false);
+  public markedComponent = input<MarkedComponent | null>(null);
   public busy = input(false);
   public changeMode = input(false);
   public sectionTools = input<SectionTools | null>(null);
@@ -491,7 +493,7 @@ export class CanvasComponent {
   public commentEdit = output<{ id: string; text: string }>();
   public commentDelete = output<string>();
   public adopt = output();
-  public pickSection = output<string>();
+  public pickSection = output<{ section: string; components: readonly ComponentPlace[] }>();
   public sectionMove = output<-1 | 1>();
   public sectionDrop = output();
   public sectionReplace = output();
@@ -799,6 +801,7 @@ export class CanvasComponent {
         {
           frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
           selectedId: this.selection()?.id ?? null,
+          markedComponent: this.markedComponent(),
           designImageUrls: this.designImageUrls(),
           dataSets: this.dataSets(),
           sdkBase: this.sdkBase(),
@@ -954,14 +957,14 @@ export class CanvasComponent {
     const changeMode = this.changeMode();
     const bridge = this.bridge();
     if (!event || !bridge || framePickOf({ changeMode, frame, section: null }).kind !== 'none') {
-      this.pickFrame(frame, { section: null, changeMode });
+      this.pickFrame(frame, { section: null, components: [], changeMode });
 
       return;
     }
     bridge
       .pointInfoAt$(frame.id, this.canvasPointOf(event))
       .pipe(
-        tap(({ sectionId }) => this.pickFrame(frame, { section: sectionId, changeMode })),
+        tap(({ sectionId, components }) => this.pickFrame(frame, { section: sectionId, components, changeMode })),
         catchError(() => EMPTY),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -1071,9 +1074,16 @@ export class CanvasComponent {
     if (readmitted.size) this.hungFrames.set(new Set([...hung].filter((id) => !readmitted.has(id))));
   }
 
-  private pickFrame(frame: CanvasFrame, { section, changeMode }: { section: string | null; changeMode: boolean }) {
+  private pickFrame(
+    frame: CanvasFrame,
+    {
+      section,
+      components,
+      changeMode,
+    }: { section: string | null; components: readonly ComponentPlace[]; changeMode: boolean },
+  ) {
     const pick = framePickOf({ changeMode, frame, section });
-    if (pick.kind === 'section') this.pickSection.emit(pick.section);
+    if (pick.kind === 'section') this.pickSection.emit({ section: pick.section, components });
     if (pick.kind !== 'frame') return;
 
     this.choose.emit({
@@ -1320,7 +1330,8 @@ export class CanvasComponent {
     hit: NonNullable<ReturnType<typeof this.canvasHitOf>>,
     { point, scale, info }: { point: CanvasPoint; scale: number; info: CanvasPointInfo },
   ) {
-    const { partId, componentId, sectionId, sectionTop } = info;
+    const { partId, components, sectionId, sectionTop } = info;
+    const componentId = components.at(-1)?.id ?? null;
     this.commentText.set('');
     const sectionY = sectionTop === null ? null : (point.y - sectionTop) / scale;
     const place = pinPlaceOf({ frame: hit.frame, partId, componentId, sectionId, sectionY });

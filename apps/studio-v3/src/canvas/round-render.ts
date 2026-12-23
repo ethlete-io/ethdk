@@ -599,6 +599,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
   const contentOf = (input: RoundRenderInput, frames: CanvasFrame[]): CanvasContent => ({
     frames,
     selectedId: null,
+    markedComponent: null,
     designImageUrls: input.state.designImageUrls ?? {},
     dataSets: input.state.dataSets,
     sdkBase: input.state.base === 'sdk',

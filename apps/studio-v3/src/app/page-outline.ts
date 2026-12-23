@@ -3,6 +3,8 @@ export type OutlineEntry = {
   name: string;
   /** The component it is a use of. */
   component?: string;
+  /** The numbers of the places it stands for, among those of `component` in the section. */
+  places?: number[];
   picture?: true;
   /** The id of the product's image it shows. */
   image?: string;
@@ -19,7 +21,14 @@ export type FrameOutline = {
 /** The outlines of the drawn pages, by page file and device. */
 export type PageOutlines = Readonly<Record<string, Partial<Record<FrameOutline['device'], FrameOutline['sections']>>>>;
 
-export type OutlineRow = { value: string; label: string; component?: string; image?: string; children: OutlineRow[] };
+export type OutlineRow = {
+  value: string;
+  label: string;
+  component?: string;
+  places?: number[];
+  image?: string;
+  children: OutlineRow[];
+};
 
 const OUTLINE_VALUE_PREFIX = 'aufbau:';
 
@@ -85,9 +94,36 @@ const unionWithin = (
   return merged.map(({ entry }) => entry);
 };
 
+const usesIn = (entries: readonly OutlineEntry[]): OutlineEntry[] =>
+  entries.flatMap((entry) => [...(entry.places ? [entry] : []), ...usesIn(entry.children ?? [])]);
+
+/** `entries` with the places only `other` has, each at the equal entry with the same count. */
+const withPlacesOf = (entries: OutlineEntry[], other: readonly OutlineEntry[]) => {
+  const placeOf = ({ component }: OutlineEntry, at: number) => `${component}|${at}`;
+  const had = new Set(usesIn(entries).flatMap((entry) => (entry.places ?? []).map((at) => placeOf(entry, at))));
+  const added = new Map(
+    identified(usesIn(other)).map(({ id, entry }) => [
+      id,
+      (entry.places ?? []).filter((at) => !had.has(placeOf(entry, at))),
+    ]),
+  );
+  const ids = new Map(identified(usesIn(entries)).map(({ id, entry }) => [entry, id]));
+  const joined = (entry: OutlineEntry): OutlineEntry => {
+    const more = added.get(ids.get(entry) ?? '') ?? [];
+
+    return {
+      ...entry,
+      ...(more.length && { places: [...(entry.places ?? []), ...more] }),
+      ...(entry.children && { children: entry.children.map(joined) }),
+    };
+  };
+
+  return [...added.values()].some(({ length }) => length) ? entries.map(joined) : entries;
+};
+
 /** One section as both devices show it, in the order of `first`: what only `second` shows follows its predecessor there. */
 export const outlineUnionOf = (first: readonly OutlineEntry[], second: readonly OutlineEntry[]) =>
-  unionWithin(first, { second, known: new Set(allIdentitiesOf(first)) });
+  withPlacesOf(unionWithin(first, { second, known: new Set(allIdentitiesOf(first)) }), second);
 
 /** What the page in `file` shows in section `id`, on desktop and phone together. */
 export const sectionOutlineOf = (outlines: PageOutlines, { file, id }: { file: string | undefined; id: string }) => {
@@ -142,18 +178,19 @@ export const outlineRowsOf = (
     return {
       value,
       label,
-      ...(named ? { component: entry.component } : {}),
+      ...(named ? { component: entry.component, ...(entry.places && { places: entry.places }) } : {}),
       ...(entry.image ? { image: entry.image } : {}),
       children: only && !isRepeated ? outlineRowsOf(entry.children ?? [], { parent: value, names }) : [],
     };
   });
 };
 
-const sizeOf = (rows: readonly OutlineRow[]): number =>
-  rows.reduce((sum, { children }) => sum + 1 + sizeOf(children), 0);
+type Nested = { value: string; children: readonly Nested[] };
+
+const sizeOf = (rows: readonly Nested[]): number => rows.reduce((sum, { children }) => sum + 1 + sizeOf(children), 0);
 
 /** The rows that start open under a row that holds `rows`, itself included. */
-export const openedRowsOf = ({ value, children }: Pick<OutlineRow, 'value' | 'children'>): string[] =>
+export const openedRowsOf = ({ value, children }: Nested): string[] =>
   children.length && sizeOf(children) <= MANY ? [value, ...children.flatMap(openedRowsOf)] : [];
 
 /** The tree value of the „Aufbau“ list under page `pageId`. */
@@ -169,4 +206,15 @@ export const outlineRowIn = (rows: readonly OutlineRow[], value: string): Outlin
   }
 
   return null;
+};
+
+/** The rows from the outermost one of `rows` down to the one of the component place `place`; empty when none has it. */
+export const outlineWayTo = (rows: readonly OutlineRow[], place: { id: string; at: number }): OutlineRow[] => {
+  for (const row of rows) {
+    if (row.component === place.id && row.places?.includes(place.at)) return [row];
+    const way = outlineWayTo(row.children, place);
+    if (way.length) return [row, ...way];
+  }
+
+  return [];
 };
