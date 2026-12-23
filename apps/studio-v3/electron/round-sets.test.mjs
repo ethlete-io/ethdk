@@ -9,6 +9,7 @@ import { adoptDirect, adoptOption, pickRefusalOf, undoChange } from './adopt.mjs
 import { dataReadsOf, dataSetIdsIn } from './data-loops.mjs';
 import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
+import { standingSplitOf, writeNames } from './split-names-write.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const setOf = (...rows) => ({ name: 'Reihe', fields: { titel: 'Titel' }, rows: rows.map((titel) => ({ titel })) });
@@ -288,4 +289,54 @@ for (const one of PICKS) {
     assert.deepEqual(picked.errors, []);
     assert.deepEqual(listedIn(picked), ['reihe']);
   });
+
+  for (const replaces of [false, true])
+    test(`${one.name}: the names after the pick of a ${replaces ? 'changed' : 'new'} section keep the rows of its moved set`, async (t) => {
+      const { folder, stored, rowsIn, dir, id } = await productIn(t, (folder) =>
+        writeSectionPick(folder, one, { replaces }),
+      );
+      const listWith = (text) =>
+        `<div class="stufen">@for (one of reihe(); track one.titel) {<article class="stufe"><strong>{{ one.titel }}</strong><p>${text}</p></article>}</div>`;
+      await writeFiles(folder, {
+        'data/reihe.json': JSON.stringify(setOf('Alt')),
+        [`${dir}/fresh.html`]: `<h2>Ablauf</h2>${listWith('Schritt')}${listWith('Weg')}`,
+        [`${dir}/data/fresh.json`]: JSON.stringify({ sets: { reihe: setOf('Neu', 'Auch neu') } }),
+      });
+      const { picked } = await take(folder, {
+        section: replaces ? one.section : 'new-sections',
+        id: 'fresh',
+        after: !replaces,
+      });
+      const usesOf = async () => {
+        const state = await startStateOf(folder);
+        assert.deepEqual(state.errors, []);
+        assert.deepEqual(listedIn(state), ['reihe-2']);
+
+        return state.dataSets.find((set) => set.id === 'reihe-2').uses;
+      };
+      const uses = await usesOf();
+      assert.ok(uses.length, 'the picked section reads the moved set');
+
+      const split = await standingSplitOf(folder, { open: new Map(), ...picked });
+      const names = Object.fromEntries([...split.asked.keys()].map((key, at) => [key, `Name ${'ABCDEFGH'[at]}`]));
+      const { state, renamed } = await writeNames(folder, { split, answer: { names, same: [] } });
+      assert.equal(state, 'named');
+
+      const html = await readFile(join(folder, `elements/${id}/${id}.html`), 'utf8');
+      const placed = /studio-component-([\w-]+)/u.exec(html)[1];
+      assert.ok(Object.values(renamed).includes(placed), `the component in the rows has its new id: ${placed}`);
+      assert.equal(html.match(/of reihe2\(\)/gu).length, 2);
+      assert.match(
+        await readFile(join(folder, `elements/${id}/${id}.component.ts`), 'utf8'),
+        /reihe2 = injectStudioRows\('reihe-2'\)/u,
+      );
+      assert.deepEqual(await usesOf(), uses);
+      assert.deepEqual([await rowsIn('reihe'), await rowsIn('reihe-2')], [['Alt'], ['Neu', 'Auch neu']]);
+
+      await undoChange(folder, 'wahl');
+      assert.deepEqual(await stored(), ['reihe.json']);
+      const undone = await startStateOf(folder);
+      assert.deepEqual(undone.errors, []);
+      assert.deepEqual(listedIn(undone), []);
+    });
 }
