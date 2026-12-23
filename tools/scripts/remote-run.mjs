@@ -138,8 +138,8 @@ const FORWARD_PROXY =
  */
 export const withForward = (suite, ports, caller) =>
   ports.length
-    ? `exec {rr_fd}< <(node -e ${shellQuote(FORWARD_PROXY)} ${ports.join(',')} ${shellQuote(caller)}); rr_fwd=$!; ` +
-      `read -r -u $rr_fd _ || echo '[remote-run] --forward did not start' >&2; (${suite})` +
+    ? `exec 9< <(sh -c 'echo $$; exec "$@"' sh node -e ${shellQuote(FORWARD_PROXY)} ${ports.join(',')} ${shellQuote(caller)}); ` +
+      `read -r -u 9 rr_fwd; read -r -u 9 _ || echo '[remote-run] --forward did not start' >&2; (${suite})` +
       `; rr_code=$?; kill $rr_fwd 2>/dev/null; (exit $rr_code)`
     : suite;
 

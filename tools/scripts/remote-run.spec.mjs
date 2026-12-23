@@ -696,7 +696,10 @@ echo '[rack-linux] suite exit 0 after 0s'
 test('--forward lets the suite reach a server of the caller through 127.0.0.1', async () => {
   const { createServer } = await import('node:net');
   const server = createServer((socket) => socket.end('from-caller'));
-  await new Promise((resolve) => server.listen(0, '127.0.0.2', resolve));
+  const listenOn = (host) =>
+    new Promise((resolve) => server.once('error', () => resolve(false)).listen(0, host, () => resolve(true)));
+  const caller = (await listenOn('127.0.0.2')) ? '127.0.0.2' : '::1';
+  if (caller === '::1') assert.ok(await listenOn(caller));
   const { port } = server.address();
   const work = mkdtempSync(join(tmpdir(), 'remote-run-forward-'));
   const home = join(work, 'home');
@@ -715,7 +718,7 @@ test('--forward lets the suite reach a server of the caller through 127.0.0.1', 
     host: 'mac',
     linux: false,
     forward: [port],
-    caller: '127.0.0.2',
+    caller,
   });
   try {
     const { spawn } = await import('node:child_process');

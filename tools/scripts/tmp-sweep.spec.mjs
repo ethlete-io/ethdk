@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tempDir } from './temp-dir.mjs';
-import { isSweptTmpName, removeRunTmp, runTmpDir, sweepTargets, unitFiles } from './tmp-sweep.mjs';
+import { isSweptTmpName, openPathsOf, removeRunTmp, runTmpDir, sweepTargets, unitFiles } from './tmp-sweep.mjs';
 
 const HOUR = 60 * 60 * 1000;
 const now = Date.now();
@@ -165,4 +165,22 @@ test('a run temp dir links the shared caches and goes away after the run unless 
     readdirSync(root).some((name) => name.startsWith('heavy-run-')),
     false,
   );
+});
+
+test('without /proc a folder a live process works in stays, and nothing goes when the open paths are unknown', async () => {
+  const dir = realpathSync(tempDir('tmp-sweep-noproc-'));
+  const noProc = join(dir, 'no-proc');
+  const used = join(dir, 'used');
+  mkdirSync(used);
+  const child = spawn(process.execPath, ['-e', 'console.log(); setTimeout(() => {}, 60000)'], { cwd: used });
+  try {
+    await new Promise((resolve) => child.stdout.once('data', resolve));
+    assert.equal(removeRunTmp(used, openPathsOf(noProc)), false);
+    assert.equal(removeRunTmp(used, openPathsOf(noProc, join(dir, 'no-lsof'))), false);
+    assert.ok(existsSync(used));
+  } finally {
+    child.kill();
+    await new Promise((resolve) => child.once('close', resolve));
+  }
+  assert.equal(removeRunTmp(used, openPathsOf(noProc)), true);
 });

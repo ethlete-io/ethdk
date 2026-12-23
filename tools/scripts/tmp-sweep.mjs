@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -89,7 +90,18 @@ const touchedSince = (path, cutoff) => {
   return names.some((name) => touchedSince(join(path, name), cutoff));
 };
 
-export const openPathsOf = (proc = '/proc') => {
+const lsofPathsOf = (lsof) => {
+  const result = spawnSync(lsof, ['-n', '-P', '-w', ...(process.platform === 'linux' ? ['-Ki'] : []), '-Fn'], {
+    encoding: 'utf8',
+    maxBuffer: 1024 ** 3,
+  });
+  const paths = (result.stdout ?? '').split('\n').flatMap((line) => (line.startsWith('n/') ? [line.slice(1)] : []));
+  return result.error || !paths.length ? null : paths;
+};
+
+/** The paths live processes have open, from /proc or else lsof; null when neither can tell. */
+export const openPathsOf = (proc = '/proc', lsof = 'lsof') => {
+  if (!existsSync(proc)) return lsofPathsOf(lsof);
   const paths = [];
   for (const pid of readdirSync(proc).filter((name) => /^\d+$/.test(name))) {
     const read = (link) => {
@@ -111,7 +123,8 @@ export const openPathsOf = (proc = '/proc') => {
   return paths;
 };
 
-const usedBy = (path, openPaths) => openPaths.some((open) => open === path || open.startsWith(`${path}/`));
+const usedBy = (path, openPaths) =>
+  openPaths === null || openPaths.some((open) => open === path || open.startsWith(`${path}/`));
 
 export const sweepTargets = ({ tmpRoot, claudeTmp, now, maxAgeMs = MAX_AGE_MS, openPaths }) => {
   const cutoff = now - maxAgeMs;
