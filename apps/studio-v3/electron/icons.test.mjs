@@ -24,7 +24,7 @@ import { laterStepOf } from './questions.mjs';
 const fixture = readFileSync(new URL('./fixtures/icons-round-1.json', import.meta.url), 'utf8');
 const withSets = (sets) => JSON.stringify({ ...JSON.parse(fixture), sets });
 
-test('a real icon round keeps its sets, card icons and one recommendation', () => {
+test('a real icon round keeps its sets and one recommendation', () => {
   const round = iconRoundOf(fixture, 1);
   const raw = JSON.parse(fixture);
 
