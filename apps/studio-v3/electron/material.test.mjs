@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { materialVarsOf, siteStyleOf } from '../src/app/direction-theme.ts';
+import { drawnMaterialOf, materialVarsOf, siteStyleOf } from '../src/app/direction-theme.ts';
 import { adoptedPaletteOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptOption } from './adopt.mjs';
 
@@ -63,5 +63,17 @@ test('a fake agent run of the Farben step: the adopted glass palette writes the 
     assert.equal(colorsCssOf(adopted), css);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an opaque material without blur and edge is no material to draw', () => {
+  assert.equal(drawnMaterialOf({ material: { alpha: 1, blur: 0, edge: 0 } }), null);
+  assert.equal(drawnMaterialOf({}), null);
+  for (const material of [
+    { alpha: 0.9, blur: 0, edge: 0 },
+    { alpha: 1, blur: 4, edge: 0 },
+    { alpha: 1, blur: 0, edge: 0.1 },
+  ]) {
+    assert.deepEqual(drawnMaterialOf({ material }), material);
   }
 });

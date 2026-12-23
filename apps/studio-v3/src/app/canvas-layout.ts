@@ -213,6 +213,7 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
   const rows: CanvasRow[] = [];
   const frames: CanvasFrame[] = [];
   let y = 0;
+  let width = FRAME_W;
   let gapAfter = 0;
 
   const startRow = (
@@ -234,13 +235,21 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
     }[],
   ) => {
     y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
+    const sideBySide = options.every(({ option }) => option.view);
+    let x = 0;
+    let rowH = 0;
     options.forEach(({ option, idBase, selectId, round, adoptedRound, kind, targetId }, index) => {
-      if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
-      y += CHIP_H * unit;
+      if (index && !sideBySide) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
+      if (!index || !sideBySide) y += CHIP_H * unit;
       const h = heightOf(idBase);
-      frames.push(frameOf(option, { idBase, selectId, round, adoptedRound, x: 0, y, h, kind, targetId }));
-      y += h;
+      const frame = frameOf(option, { idBase, selectId, round, adoptedRound, x, y, h, kind, targetId });
+      frames.push(frame);
+      width = Math.max(width, x + frame.w);
+      rowH = Math.max(rowH, h);
+      if (sideBySide) x += frame.w + VARIANT_GAP;
+      else y += h;
     });
+    if (sideBySide) y += rowH;
     gapAfter = ROW_GAP;
   };
 
@@ -287,7 +296,7 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
     }
   }
 
-  return { rows, frames, bounds: { width: FRAME_W, height: y }, zoom };
+  return { rows, frames, bounds: { width, height: y }, zoom };
 };
 
 export { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W };

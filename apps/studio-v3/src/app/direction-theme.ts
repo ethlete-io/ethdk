@@ -186,6 +186,13 @@ export const materialVarsOf = ({ surface, border, text, material }: PaletteColor
   };
 };
 
+/** The material a palette shows as a panel of its own, or null. */
+export const drawnMaterialOf = (palette: PaletteColors | null) => {
+  const material = palette?.material;
+
+  return material && (material.alpha < 1 || material.blur > 0 || material.edge > 0) ? material : null;
+};
+
 const paletteStyleOf = (direction: Direction, palette: PaletteColors | null): Record<string, string> => {
   if (!palette) {
     const style = directionStyleOf(direction);

@@ -120,6 +120,32 @@ test('a round after Übernehmen shows next to Aktuell, the rounds before it stay
   assert.equal(continued.rows[1].toggle, null);
 });
 
+const viewOptionOf = (id) => ({ ...directionOf(id), view: { name: 'farben', ground: null } });
+
+test('the options of a round with a view stand in one row below Aktuell, at equal tops', () => {
+  const viewed = roundsLayoutOf({
+    rounds: [1, 2].map((number) => ({ ...directionRound(number), options: ['a', 'b', 'c'].map(viewOptionOf) })),
+    current: viewOptionOf('b'),
+    expanded: new Set([1]),
+    heights: { 'r2:b': LUFTIG_MEASURED_IN_APP },
+  });
+  const [current, ...newest] = viewed.frames.slice(0, 4);
+  const older = viewed.frames.slice(4);
+
+  assert.equal(new Set(newest.map((frame) => frame.y)).size, 1);
+  assert.ok(newest[0].y >= current.y + current.h);
+  for (let index = 1; index < newest.length; index++) {
+    assert.ok(newest[index].x >= newest[index - 1].x + newest[index - 1].w);
+  }
+  assert.ok(viewed.rows.at(-1).y >= newest[0].y + LUFTIG_MEASURED_IN_APP);
+  assert.deepEqual(
+    older.map((frame) => frame.x),
+    newest.map((frame) => frame.x),
+  );
+  assert.equal(viewed.bounds.width, newest.at(-1).x + newest.at(-1).w);
+  assert.equal(viewed.bounds.height, older[0].y + older[0].h);
+});
+
 const ZOOMS = [0.1, 0.24, 0.68, 1, 4];
 const richtungRounds = (expanded, zoom) =>
   roundsLayoutOf({
