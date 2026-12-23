@@ -72,6 +72,9 @@ const readTemplate = (html) => {
   const skipped = new Set();
   const shorthands = new Set();
   const unread = new Set();
+  /** The handlers of the outputs of a component, whose `$event` may be a value of the page. */
+  const outputs = new Set();
+  let isOutput = false;
   let isListener = false;
   let parameters = [];
 
@@ -91,7 +94,7 @@ const readTemplate = (html) => {
       const target = bound.getExpressionTarget(ast);
       if (target instanceof TmplAstLetDeclaration) return isShared(target.value.ast ?? target.value);
 
-      return ast.name !== '$event' && !(target instanceof TmplAstReference);
+      return (ast.name !== '$event' || isOutput) && !(target instanceof TmplAstReference);
     }
     if (ast instanceof PropertyRead || ast instanceof SafePropertyRead)
       return !DOM_NAMES.has(ast.name) && isShared(ast.receiver);
@@ -113,7 +116,13 @@ const readTemplate = (html) => {
       }
       super.visitBoundAttribute(attribute);
     }
+    visitElement(element) {
+      if (element.attributes.some(({ name }) => name.startsWith('studio-component-')))
+        for (const output of element.outputs) outputs.add(output);
+      super.visitElement(element);
+    }
     visitBoundEvent(event) {
+      isOutput = outputs.has(event);
       const handler = event.handler.ast ?? event.handler;
       isListener = true;
       if (event.type !== ParsedEventType.TwoWay) for (const part of unreadIn(handler)) unread.add(part);
@@ -123,6 +132,7 @@ const readTemplate = (html) => {
       } else read.isFixed = true;
       super.visitBoundEvent(event);
       isListener = false;
+      isOutput = false;
     }
     visitLetDeclaration(node) {
       read.lets.set(node.name, node.value.ast ?? node.value);

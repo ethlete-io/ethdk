@@ -218,7 +218,7 @@ test(
       await writeFile(join(product, 'data', `${move.set}.json`), dataSetOf(move, move.rows));
       const [, second, last] = move.states;
       const page = {
-        html: `<section data-section="board">@for (state of ['${move.states.join("', '")}']; track state) {<div class="column"><h2>{{ state }}</h2><ul>@for (row of ${move.set}(); track row.title) {@if (row.state === state) {<li class="row"><h3>{{ row.title }}</h3><p>{{ $any(row).by }}</p><button type="button" class="next" (click)="$any(row).state = '${second}'">Next</button><div etMenu><button et-button etMenuTrigger type="button">Choose</button><ng-template etMenuSurface><et-menu>@for (one of people; track one) {<button et-menu-item type="button" (click)="$any(row).state = '${last}'">{{ one }}</button>}</et-menu></ng-template></div></li>}}</ul></div>}</section>`,
+        html: `<section data-section="board">@for (state of ['${move.states.join("', '")}']; track state) {<div class="column"><h2>{{ state }}</h2><ul>@for (row of ${move.set}(); track row.title) {@if (row.state === state) {<li class="row"><h3>{{ row.title }}</h3><p>{{ $any(row).by }}</p><button type="button" class="next" (click)="$any(row).state = '${second}'">Next</button><div etMenu><button et-button etMenuTrigger type="button">Choose</button><ng-template etMenuSurface><et-menu>@for (one of people; track one) {<button et-menu-item type="button" (click)="$any(row).by = one; $any(row).state = '${last}'">{{ one }}</button>}</et-menu></ng-template></div></li>}}</ul></div>}</section>`,
         css: '.row { padding: 200px 20px; }',
         source: `import { injectStudioRows } from 'studio:design';\nexport class Page {\n  protected readonly ${move.set} = injectStudioRows('${move.set}');\n  protected readonly people = ${JSON.stringify(move.people)};\n}\n`,
       };
@@ -237,7 +237,14 @@ test(
       const columns = () =>
         frame.evaluate((element) =>
           [...element.querySelectorAll('.column')].map((column) =>
-            [...column.querySelectorAll('h3')].map((title) => title.textContent).join(', '),
+            [...column.querySelectorAll('.row')]
+              .map((row) =>
+                [...row.querySelectorAll('h3, p')]
+                  .map(({ textContent }) => textContent)
+                  .join(' ')
+                  .trim(),
+              )
+              .join(', '),
           ),
         );
       // Longer than Studio takes to answer a new height with the content of the frame.
@@ -268,7 +275,7 @@ test(
       const moved = [
         [`${one}, ${two}`, three, ''],
         [two, `${one}, ${three}`, ''],
-        ['', `${one}, ${three}`, two],
+        ['', `${one}, ${three}`, `${two} ${MOVES[id].people[0]}`],
         [`${one}, ${two}, ${MOVES[id].more.title}`, three, ''],
       ];
       assert.deepEqual(acted, { whole: moved, split: moved }, id);

@@ -381,7 +381,7 @@ test('a loop inside a component keeps its item and track, its list is an input',
   assert.match(split.elements[0].html, /\[news\]="olds\(\)"/u);
 });
 
-test('a method or a track that reads an inner and an outer name is refused, also in a component inside; other outer reads become inputs', () => {
+test('a method that is shown or a track that reads an inner and an outer name is refused, also in a component inside; the rest is cut', () => {
   const reasonsOf = (inner, head = 'one of all(); track one.id') => {
     const box = (title) => `<div class="box"><h2>${title}</h2>@for (${head}) {${inner}}</div>`;
     const { components, refused } = splitComponentsOf({ html: pageOf(box('A') + box('B')), css: '' });
@@ -392,7 +392,7 @@ test('a method or a track that reads an inner and an outer name is refused, also
   assert.deepEqual(reasonsOf('<p>{{ price(one) }}</p>'), refusedBox);
   assert.deepEqual(reasonsOf('@if (one.id === chosen()) {<p>x</p>}'), [['box'], []]);
   assert.deepEqual(reasonsOf('<p [title]="one.name + chosen()">x</p>'), [['box'], []]);
-  assert.deepEqual(reasonsOf('<p (click)="choose(one)">x</p>'), refusedBox);
+  assert.deepEqual(reasonsOf('<p (click)="choose(one)">x</p>'), [['box'], []]);
   assert.deepEqual(reasonsOf('<p>x</p>', 'one of all(); track keyOf(one)'), refusedBox);
   const row = (text) => `<div class="row"><b>${text}</b><i>x</i></div>`;
   assert.deepEqual(reasonsOf(row('{{ price(one) }}')), [['row'], ['div.box']]);
@@ -1018,46 +1018,71 @@ test('an SDK input that differs is an input of the component, a place without it
   );
 });
 
-test('a handler that mixes names of the component and of the page stays inside, each outer name is an input', () => {
-  const orderOf = (handler, order = 'order') =>
-    `<li class="order"><h3>{{ ${order}.title }}</h3>@for (worker of workers(); track worker.id) {<button type="button" (click)="${handler}">{{ worker.name }}</button>}</li>`;
-  const workshop = (handler) =>
-    splitComponentsOf({ html: pageOf(`@for (order of orders(); track order.id) {${orderOf(handler)}}`), css: '' });
-  const handlerOf = ({ components, refused }) => {
-    assert.deepEqual(refused, []);
+const handlersOf = (html, name = 'click') =>
+  [...html.matchAll(new RegExp(`\\(${name}\\)="([^"]*)"`, 'gu'))].map(([, handler]) => handler);
 
-    return /\(click\)="([^"]*)"/u.exec(components.at(-1).html)[1];
-  };
-  assert.equal(
-    handlerOf(workshop('$any(order).by = worker.name; order.steps[worker.id] = $event')),
-    '$any(order()).by = worker.name; order().steps[worker.id] = $event',
-  );
-  assert.equal(handlerOf(workshop('chosen.set(worker.id)')), 'chosen().set(worker.id)');
-  assert.equal(
-    handlerOf(workshop('chosen.set(chosen() === worker.id ? null : worker.id)')),
-    'chosen().set(chosen()() === worker.id ? null : worker.id)',
-  );
-  for (const handler of [
-    'choose(worker)',
-    'save(); order.by = worker.name',
-    'last = worker.id',
-    'chosen.update((old) => old + worker.id)',
-  ])
-    assert.deepEqual(
-      workshop(handler).refused.map(({ key }) => key),
-      ['li.order'],
-      handler,
-    );
+/** Rows with a list of their own: `handler` stands in the list and reads names of both sides. */
+const FORMS = [
+  ['a write', 'row.by = one', 'one', 'row.by = $event'],
+  ['several writes', "row.by = one.name; row.state = 'C'", 'one', "row.by = $event.name; row.state = 'C'"],
+  ['a key', 'row.steps[one.id] = $event', '{ one, event: $event }', 'row.steps[$event.one.id] = $event.event'],
+  ['a signal', 'chosen.set(chosen() === one ? null : one)', 'one', 'chosen.set(chosen() === $event ? null : $event)'],
+  ['a condition', 'one.free ? (row.by = one) : ask(row)', 'one', '$event.free ? (row.by = $event) : ask(row)'],
+  ['a method', 'save(); choose(one, row)', 'one', 'save(); choose($event, row)'],
+  ['a field of the page', 'last = one.id', 'one', 'last = $event.id'],
+  ['an arrow function', 'chosen.update((old) => old + one.id)', 'one', 'chosen.update((old) => old + $event.id)'],
+  [
+    'its own parameter',
+    'chosen.update((one) => one + row.id + $index)',
+    '$index',
+    'chosen.update((one) => one + row.id + $event)',
+  ],
+  ['a shorthand', 'row.last = { one, $index: 1 }', 'one', 'row.last = { one: $event, $index: 1 }'],
+  ['a template text', 'row.by = `${one.name}!`', 'one', 'row.by = `${$event.name}!`'],
+  ['a place in the list', 'row.at = $index', '$index', 'row.at = $event'],
+  ['an element', "row.note = field.value; field.value = ''", 'field', "row.note = $event.value; $event.value = ''"],
+  [
+    'an element and the list',
+    'row.note = field.value + one',
+    '{ field, one }',
+    'row.note = $event.field.value + $event.one',
+  ],
+  [
+    'a DOM event',
+    '$event.stopPropagation(); row.by = one',
+    '{ event: $event, one }',
+    '$event.event.stopPropagation(); row.by = $event.one',
+  ],
+];
+const formOf = (handler, row) =>
+  `<li class="${row}"><h3>{{ ${row}.title }}</h3>@for (one of people(); track $index) {<input #field /><button type="button" (click)="${handler}">{{ one }}</button>}</li>`;
 
-  const written = 'first.by = worker.name; chosen.set(worker.id)';
-  const twice = pageOf(orderOf(written, 'first') + orderOf(written.replace('first', 'second'), 'second'));
-  const split = splitComponentsOf({ html: twice, css: '' });
-  assert.equal(handlerOf(split), 'first().by = worker.name; chosen().set(worker.id)');
-  assert.match(split.elements[0].html, /\[first\]="first".*\[first\]="second"/u);
-  const known = split.components.map((one) => ({ ...one, key: undefined }));
-  const later = splitComponentsOf({ html: twice.replaceAll('chosen', 'picked'), css: '' }, { known });
+for (const [row, rows] of [
+  ['order', 'orders'],
+  ['member', 'members'],
+])
+  test(`a handler in a component sends its own names and the page writes the ${row}`, () => {
+    for (const [form, written, sent, around] of FORMS) {
+      const ofRow = (text) => text.replaceAll(/\brow\b/gu, row);
+      const html = pageOf(`@for (${row} of ${rows}(); track ${row}.id) {${formOf(ofRow(written), row)}}`);
+      const { components, elements, refused } = splitComponentsOf({ html, css: '' });
+      assert.deepEqual(refused, [], form);
+      assert.deepEqual(handlersOf(components.at(-1).html), [`beiclick.emit(${sent})`], form);
+      assert.deepEqual(handlersOf(elements[0].html, 'beiclick'), [ofRow(around)], form);
+    }
+  });
+
+test('places whose handlers differ share the output, also with a known component', () => {
+  const page = (...handlers) => pageOf(handlers.map((handler) => formOf(handler, 'order')).join(''));
+  const first = splitComponentsOf({ html: page('a.by = one', "b.by = one; b.state = 'B'"), css: '' });
+  assert.deepEqual(handlersOf(first.components[0].html), ['beiclick.emit(one)']);
+  assert.deepEqual(handlersOf(first.elements[0].html, 'beiclick'), ['a.by = $event', "b.by = $event; b.state = 'B'"]);
+  const known = first.components.map((one) => ({ ...one, key: undefined }));
+  const later = splitComponentsOf({ html: page('last = one.id', 'save()'), css: '' }, { known });
   assert.deepEqual([later.reused, later.components], [[{ id: 'order', uses: 2 }], []]);
-  assert.match(later.elements[0].html, /\[chosen\]="picked"/u);
+  assert.deepEqual(handlersOf(later.elements[0].html, 'beiclick'), ['last = $event.id', 'save()']);
+  const other = splitComponentsOf({ html: page('c.at = $index', 'd.at = $index'), css: '' }, { known });
+  assert.deepEqual(other.reused, []);
 });
 
 test('a component inside a component passes on what mixes the names of both sides', () => {
@@ -1070,6 +1095,6 @@ test('a component inside a component passes on what mixes the names of both side
   assert.deepEqual([components.map(({ id }) => id), refused], [['player', 'team'], []]);
   assert.match(
     components[1].html,
-    /\[bezeichnung\]="player\.name \+ bezeichnung2\(\)" \[bezeichnung2\]="player\.name" \(beiclick\)="player\.team = team\(\)\.id"/u,
+    /\[bezeichnung\]="player\.name \+ bezeichnung2\(\)" \[bezeichnung2\]="player\.name" \(beiclick\)="beiclick\.emit\(player\)"/u,
   );
 });

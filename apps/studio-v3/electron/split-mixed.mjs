@@ -1,5 +1,4 @@
 import {
-  Binary,
   Call,
   ImplicitReceiver,
   KeyedRead,
@@ -33,6 +32,7 @@ export const namesOf = (ast) => {
   return names;
 };
 
+const unescapedOf = (expression) => expression.replaceAll('&quot;', '"').replaceAll('&amp;', '&');
 const astOf = (expression, parse = 'parseBinding') => {
   const at = new ParseLocation(new ParseSourceFile(expression, 'expression'), 0, 0, 0);
   const { ast, errors } = new Parser(new Lexer())[parse](expression, new ParseSourceSpan(at, at), 0);
@@ -46,7 +46,7 @@ const astOf = (expression, parse = 'parseBinding') => {
  * page that takes an inner value.
  */
 export const outerPartsOf = (expression, isInner) => {
-  const source = expression.replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+  const source = unescapedOf(expression);
   const ast = astOf(source);
   if (!ast) return null;
   const found = [];
@@ -82,62 +82,87 @@ export const outerPartsOf = (expression, isInner) => {
   return canCut ? cutAt(source, found) : null;
 };
 
-/**
- * As `outerPartsOf`, for a handler: the parts are the bare outer names, so that it reads and writes them when it runs, not when
- * the page is drawn. Null too where it assigns to an outer name itself or calls one that may be a method, which would lose its
- * `this`. `isPart` tells by their text the reads that are inputs already.
- */
-export const handlerPartsOf = (expression, isInner, isPart = null) => {
-  const source = expression.replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+const EVENT = '$event';
+
+/** What a handler reads: `inner`, the reads of a name of `isInner` or of its `$event`, and `outer`, the other names; null where it cannot be read. */
+const handlerReadsOf = (source, isInner) => {
   const ast = astOf(source, 'parseAction');
   if (!ast) return null;
-  const found = [];
-  const called = new Set();
-  const signals = new Set();
-  let canCut = true;
-  const isOuterName = (node) =>
-    node instanceof PropertyRead && isOwnMember(node.receiver) && node.name !== ANY && !isInner(node.name);
-  const readCall = ({ receiver, args }) => {
-    if (!isPart && isOuterName(receiver)) {
-      called.add(receiver.name);
-      canCut &&= !args.length;
-    }
-  };
+  const inner = [];
+  const outer = new Set();
+  const shorthands = new Set();
+  let parameters = [];
   new (class extends RecursiveAstVisitor {
-    visit(node, context) {
-      const isFound = isPart
-        ? READS.some((kind) => node instanceof kind) && isPart(source.slice(node.sourceSpan.start, node.sourceSpan.end))
-        : isOuterName(node);
-      if (isFound) found.push({ span: node.sourceSpan, names: namesOf(node) });
-      else node.visit(this, context);
-    }
     visitPropertyRead(read, context) {
-      if (isOuterName(read.receiver)) signals.add(read.receiver.name);
+      const { name, receiver, sourceSpan } = read;
+      if (receiver instanceof ImplicitReceiver && !parameters.includes(name)) {
+        if (name === EVENT || isInner(name))
+          inner.push({ name, start: sourceSpan.start, isShorthand: shorthands.has(read) });
+        else if (name !== ANY) outer.add(name);
+      }
       super.visitPropertyRead(read, context);
     }
-    visitCall(call, context) {
-      readCall(call);
-      super.visitCall(call, context);
-    }
-    visitSafeCall(call, context) {
-      readCall(call);
-      super.visitSafeCall(call, context);
-    }
-    visitBinary(binary, context) {
-      canCut &&= !(Binary.isAssignmentOperation(binary.operation) && isOuterName(binary.left));
-      super.visitBinary(binary, context);
-    }
     visitLiteralMap(map, context) {
-      canCut &&= !map.keys.some(({ isShorthandInitialized }) => isShorthandInitialized);
+      map.keys.forEach((key, index) => key.isShorthandInitialized && shorthands.add(map.values[index]));
       super.visitLiteralMap(map, context);
     }
-    visitArrowFunction() {
-      canCut = false;
+    visitArrowFunction(ast, context) {
+      const outer = parameters;
+      parameters = [...outer, ...ast.parameters.map(({ name }) => name)];
+      super.visitArrowFunction(ast, context);
+      parameters = outer;
     }
   })().visit(ast);
 
-  // Only a function that also has members of its own, such as `open.set`, is safe to call without its class: a signal.
-  return canCut && [...called].every((name) => signals.has(name)) ? cutAt(source, found) : null;
+  return inner.every(({ name, start }) => source.startsWith(name, start))
+    ? { inner: inner.sort((a, b) => a.start - b.start), outer }
+    : null;
+};
+const keyIn = (names, name) => {
+  const bare = name.replace(/^\$/u, '');
+
+  return bare !== name && (!bare || names.includes(bare)) ? name : bare;
+};
+
+/** The names that `handlers` of one component need from inside it, which its output has to send; null where one cannot be read. */
+export const sentNamesOf = (handlers, isInner) => {
+  const reads = handlers.map((handler) => handlerReadsOf(unescapedOf(handler), isInner));
+  if (reads.some((own) => !own)) return null;
+  const names = [...new Set(reads.flatMap(({ inner }) => inner.map(({ name }) => name)))];
+
+  return names.length ? names : [EVENT];
+};
+
+/** What an output emits for `names`: the value of one, or an object that holds them. */
+export const sentTextOf = (names) =>
+  names.length === 1
+    ? names[0]
+    : `{ ${names.map((name) => (keyIn(names, name) === name ? name : `${keyIn(names, name)}: ${name}`)).join(', ')} }`;
+
+/** The output and the names it sends in a handler that only emits (`sentTextOf`), or null. */
+export const emitIn = (handler) => {
+  const [, output, one, several] = /^([\w$]+)\.emit\((?:([\w$]+)|\{ ([\w$:, ]+) \})\)$/u.exec(handler) ?? [];
+
+  return output ? { output, names: one ? [one] : several.split(', ').map((own) => own.split(': ').at(-1)) } : null;
+};
+
+/** `value`, a handler inside a component, as the page around it writes it, with `names` read from what the output sends; null where it needs another one. */
+export const handlerAroundOf = ({ expression }, names, isInner) => {
+  const source = unescapedOf(expression);
+  const { inner, outer } = handlerReadsOf(source, isInner) ?? {};
+  if (!inner || inner.some(({ name }) => !names.includes(name))) return null;
+  let text = '';
+  let end = 0;
+  for (const { name, start, isShorthand } of inner) {
+    const sent = names.length === 1 ? EVENT : `${EVENT}.${keyIn(names, name)}`;
+    text += `${source.slice(end, start)}${isShorthand ? `${name}: ` : ''}${sent}`;
+    end = start + name.length;
+  }
+  return {
+    expression: text + source.slice(end),
+    names: new Set([...outer, ...(inner.length ? [EVENT] : [])]),
+    event: true,
+  };
 };
 
 const cutAt = (source, found) => {

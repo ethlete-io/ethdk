@@ -10,7 +10,7 @@ import {
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { isSdkHost, sdkHostOf, sdkRowsOf, UNSET } from './sdk-hosts.mjs';
-import { handlerPartsOf, namesOf, outerPartsOf } from './split-mixed.mjs';
+import { emitIn, handlerAroundOf, namesOf, outerPartsOf, sentNamesOf, sentTextOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
 import { elementsOf } from './tailwind-css.mjs';
 
@@ -473,9 +473,9 @@ const knownPlaceOf = ({ key, tag, html, slots, elementClasses }, componentsById)
   const attributeIn = (one, isRow) => {
     const { name, value, event } = one;
     if (isStatic(value)) return one;
-    const slot = event && /^([\w$]+)\.emit\(\$event\)$/u.exec(value.expression)?.[1];
-    if (slot && types.get(slot) === 'event')
-      return { ...one, value: { expression: symbolOf(slot), names: new Set(), event: true } };
+    const sent = event && emitIn(value.expression);
+    if (sent && types.get(sent.output) === 'event')
+      return { ...one, value: { expression: symbolOf(sent.output), names: new Set(), event: true, sent: sent.names } };
     if (name !== 'class') return { ...one, value: valueOf(value, isRow) };
     const expression = value.expression.replace(/\{\{\s*([^{}]+?)\s*\}\}/gu, (text, own) => {
       const read = readIn(isRow, own);
@@ -657,12 +657,9 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
   /** An expression that reads names of both sides with each outer read as an input; null where that is not what differs. */
   const mixedOf = (values, at, scope) => {
     const isInner = (name) => scope.has(name);
-    const isMixed = (value) =>
-      value?.expression &&
-      !holdsSymbol(value) &&
-      namesIn(value).some((name) => isInner(name) && !(value.event && name === '$event'));
+    const isMixed = (value) => value?.expression && !holdsSymbol(value) && namesIn(value).some(isInner);
     if (!values.every(isMixed)) return null;
-    const cuts = values.map(({ expression, event }) => (event ? handlerPartsOf : outerPartsOf)(expression, isInner));
+    const cuts = values.map(({ expression }) => outerPartsOf(expression, isInner));
     if (cuts.some((cut) => !cut) || !same(cuts.map(({ texts }) => texts))) return null;
     const [{ texts, parts }] = cuts;
 
@@ -672,6 +669,25 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
 
       return `${text}${slotOf(spread(at, own), hint, scope, 'value').read}${after}`;
     });
+  };
+  /** A handler as an output: it sends the names known inside, and the page around the component does every write. */
+  const emitOf = (values, hint, at, scope) => {
+    const isInner = (name) => scope.has(name);
+    const handlers = values.filter((value) => value && !holdsSymbol(value));
+    const sent =
+      values.find((value) => value?.sent)?.sent ??
+      sentNamesOf(
+        handlers.map(({ expression }) => expression),
+        isInner,
+      );
+    const around = values.map((value) =>
+      handlers.includes(value)
+        ? sent && handlerAroundOf(value, sent, isInner)
+        : value && { ...plain(value), event: true },
+    );
+    if (around.includes(null)) throw new Refused('a handler that needs a name its output does not send');
+
+    return `${slotOf(spread(at, around), hint, scope, 'event').name}.emit(${sentTextOf(sent)})`;
   };
   /** The head of a block: as written where all of it is known inside, else an input. */
   const headOf = (values, at, scope, fallback) => {
@@ -888,26 +904,18 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
       if (bound && values.some((value) => isStatic(value) || !value))
         throw new Refused(`${name} bound in one place only`);
       if (bound) {
-        const event = given[0].event;
-        const mixed = mixedOf(event ? values.map((value) => ({ ...value, event })) : values, at, scope);
+        if (isEvent) return ` ${name}="${emitOf(values, `bei${name}`, at, scope)}"`;
+        const mixed = mixedOf(values, at, scope);
         if (mixed) return ` ${name}="${mixed.replaceAll('"', '&quot;')}"`;
         const pipe = /\|\s*assetUrl\s*$/u;
         const isAsset = values.every((value) => pipe.test(value.expression));
         const own = values.map((value) => ({
           expression: isAsset ? value.expression.replace(pipe, '').trim() : value.expression,
           names: value.names,
-          ...(event ? { event } : {}),
         }));
-        const slot = slotOf(
-          spread(at, own),
-          event ? `bei${name}` : (/([\w$]+)$/u.exec(own[0].expression)?.[1] ?? name),
-          scope,
-          event ? 'event' : 'value',
-        );
+        const slot = slotOf(spread(at, own), /([\w$]+)$/u.exec(own[0].expression)?.[1] ?? name, scope, 'value');
 
-        return event
-          ? ` ${name}="${slot.name}.emit($event)"`
-          : ` ${name}="${slot.read}${isAsset ? ' | assetUrl' : ''}"`;
+        return ` ${name}="${slot.read}${isAsset ? ' | assetUrl' : ''}"`;
       }
       if (name === 'class') {
         const lists = values.map(classesOf);
@@ -935,11 +943,11 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
         const { slots: own } = first.component;
         if (same(values) && isOwn(values[0], scope)) return givenOf(own, name, values[0]);
         const { type } = own.find((slot) => slot.name === name);
+        if (type === 'event') return ` (${name})="${emitOf(values, name, at, scope)}"`;
         const mixed = mixedOf(values, at, scope);
-        if (mixed) return attributeOf(name, { expression: mixed, event: type === 'event' });
-        const slot = slotOf(spread(at, values), name, scope, type);
+        if (mixed) return attributeOf(name, { expression: mixed });
 
-        return type === 'event' ? ` (${name})="${slot.name}.emit($event)"` : ` [${name}]="${slot.read}"`;
+        return ` [${name}]="${slotOf(spread(at, values), name, scope, type).read}"`;
       });
 
       return `<${first.tag} studio-component-${first.component.id}${attributes.join('')}${inputs.join('')}></${first.tag}>`;
@@ -1265,10 +1273,8 @@ const matcherOf = (slots, slotsById, isRow = false) => {
     if (known.expression === place.expression) return env;
     const isInput = (name) => (isRow ? name === 'eintrag' : types.has(name));
     const isInner = (name) => !isInput(name);
-    const own = known.event
-      ? handlerPartsOf(known.expression, isInner, (expression) => read({ expression }))
-      : outerPartsOf(known.expression, isInner);
-    const given = own && (known.event ? handlerPartsOf : outerPartsOf)(place.expression, (name) => scope.has(name));
+    const own = outerPartsOf(known.expression, isInner);
+    const given = own && outerPartsOf(place.expression, (name) => scope.has(name));
     if (!given || String(own.texts) !== String(given.texts)) return null;
 
     return own.parts.reduce((now, part, index) => {
@@ -1276,6 +1282,12 @@ const matcherOf = (slots, slotsById, isRow = false) => {
 
       return slot ? bind(now, slot, given.parts[index], scope) : null;
     }, env);
+  };
+  /** A handler of a place as the output of the known component that sends what it needs. */
+  const emitted = ({ output, names }, place, scope, env) => {
+    const around = handlerAroundOf(place, names, (name) => scope.has(name));
+
+    return around && bind(env, output, around, scope);
   };
   const head = (known, place, scope, env) => {
     if (!known || !place) return known === place ? env : null;
@@ -1316,11 +1328,11 @@ const matcherOf = (slots, slotsById, isRow = false) => {
       return bind(env, slot, own.filter((one) => !classesOf(shared).includes(one)).join(' '), scope);
     }
     if (known.event) {
-      const slot = /^([\w$]+)\.emit\(\$event\)$/u.exec(value.expression)?.[1];
       if (!place?.event) return null;
-      if (types.get(slot) === 'event') return bind(env, slot, { ...plain(place.value), event: true }, scope);
+      const sent = emitIn(value.expression);
+      if (types.get(sent?.output) === 'event') return emitted(sent, place.value, scope, env);
 
-      return mixed({ ...value, event: true }, place.value, scope, env);
+      return value.expression === place.value.expression ? env : null;
     }
     const pipe = /\s*\|\s*assetUrl\s*$/u;
     const isAsset = pipe.test(value.expression);
@@ -1362,8 +1374,11 @@ const matcherOf = (slots, slotsById, isRow = false) => {
     const { inputs: own } = place.component;
     for (const { name, value, source, event } of given) {
       const passed = own[bare(name)];
-      const slot = event ? /^([\w$]+)\.emit\(\$event\)$/u.exec(value.expression)?.[1] : !isStatic(value) && read(value);
-      if (slot && (!event || types.get(slot) === 'event')) now &&= bind(now, slot, passed, scope);
+      const sent = event && emitIn(value.expression);
+      const slot = !event && !isStatic(value) && read(value);
+      if (types.get(sent?.output) === 'event')
+        now &&= passed ? emitted(sent, passed, scope, now) : bind(now, sent.output, passed, scope);
+      else if (slot) now &&= bind(now, slot, passed, scope);
       else if (attributeOf(bare(name), passed).trim() !== source.trim()) return null;
     }
     const names = given.map(({ name }) => bare(name));

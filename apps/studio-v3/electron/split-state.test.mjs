@@ -97,3 +97,11 @@ test('a ref whose property another section shows is state no signal holds; its o
   assert.equal(stateOf(`${field.replace('OWN', '{{ field.value }}')}<p data-section="result">x</p>`), false);
   assert.equal(stateOf(`${field}<p data-section="result"><i (click)="field.focus()"></i></p>`), false);
 });
+
+test('a write to what a component sends is a write to the state of the page', () => {
+  const stateOf = (attribute, handler) => hasPlainState([pageOf(`<li ${attribute} (chosen)="${handler}"></li>`, '')]);
+  assert.equal(stateOf('studio-component-order', '$event.by = 1'), true);
+  assert.equal(stateOf('studio-component-order', '$event.steps.push(1)'), true);
+  assert.equal(stateOf('studio-component-order', '$event.stopPropagation()'), false);
+  assert.equal(stateOf('class="order"', '$event.by = 1'), false);
+});
