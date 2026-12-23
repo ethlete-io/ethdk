@@ -32,12 +32,12 @@ test('the split of a page is complete before anything answers', () => {
 
 const marked = (html, name) => html.replaceAll('<li', `<li data-component="${name}"`);
 
-test('a component the agent marked keeps its name and stays alone, whatever the names turn says', () => {
+test('a component the agent marked keeps its name and stays alone, whatever the names turn says, its inputs get names', () => {
   const split = splitOf({
     ...PAGE,
     html: sectionOf('one', marked(listOf('tile'), 'Weg')) + sectionOf('two', listOf('box')),
   });
-  assert.ok(!split.prompt.includes('## components/weg\n'));
+  assert.match(split.prompt, /## components\/weg\nName now: Weg \(stands\)\.[^\n]+\n- titel: "tile a"\n/u);
   assert.ok(split.prompt.includes('## components/box\n'));
   const { components, joined, renamed, skipped, unjoined } = finishedSplitOf(split, {
     names: { 'components/weg': 'Pfad', 'components/weg.titel': 'Ziel', 'components/box': 'Kiste' },
@@ -50,17 +50,19 @@ test('a component the agent marked keeps its name and stays alone, whatever the 
       ['Kiste', 2],
     ],
   );
-  assert.deepEqual([joined, renamed], [[], { 'components/box': 'kiste' }]);
+  assert.deepEqual([joined, renamed], [[], { 'components/box': 'kiste', 'components/weg.titel': 'ziel' }]);
   assert.deepEqual(
     skipped.map(({ key }) => key),
-    ['components/weg', 'components/weg.titel'],
+    ['components/weg'],
   );
   assert.equal(unjoined.length, 1);
 });
 
-test('a page whose components are all marked asks for no names', () => {
+test('a page whose components are all marked asks for the names of their inputs, without inputs for none', () => {
   const html = sectionOf('one', marked(listOf('tile'), 'Weg')) + sectionOf('two', marked(listOf('box'), 'Kiste'));
-  assert.equal(splitOf({ ...PAGE, html }).prompt, null);
+  assert.match(splitOf({ ...PAGE, html }).prompt, /## components\/weg\n[\s\S]+## components\/kiste\n/u);
+  const plain = sectionOf('one', `<ul>${marked(card('tile', 'x').repeat(2), 'Weg')}</ul>`);
+  assert.equal(splitOf({ html: plain, css: '' }).prompt, null);
 });
 
 test('no mark is left in the files of a split, however it is written and where it is refused', () => {

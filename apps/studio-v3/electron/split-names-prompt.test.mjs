@@ -49,7 +49,7 @@ test('the prompt asks which components are one thing, in the answer the splitter
 
 test('a long page cuts the markup and keeps every key, a very long one leaves out the last blocks', () => {
   const long = namesPromptOf({ files: filesOf(`<p>${'word '.repeat(5000)}</p>`) });
-  assert.ok(long.length < 6000 && long.length > 5500, String(long.length));
+  assert.ok(long.length <= 8000 && long.length > 7500, String(long.length));
   assert.match(long, /## components\/flex\n[\s\S]*word w?o?r?d?…\n\n## elements\/top\n[\s\S]*<components\/flex>$/u);
 
   const many = Object.fromEntries(
@@ -59,18 +59,18 @@ test('a long page cuts the markup and keeps every key, a very long one leaves ou
     ]).flat(),
   );
   const cut = namesPromptOf({ files: { ...filesOf('<b></b>'), ...many } });
-  assert.ok(cut.length < 6000, String(cut.length));
+  assert.ok(cut.length <= 8000, String(cut.length));
   assert.match(cut, /## components\/flex\n/u);
   assert.equal(namesPromptOf({ files: { 'pages/start/page.html': '<p></p>' } }), null);
 });
 
-test('the prompt of every fixture page holds each block and stays below 6000 characters', (t) => {
+test('the prompt of every fixture page holds each block and stays within 8000 characters', (t) => {
   for (const id of readdirSync(PAGES)) {
     const read = (type) => readFileSync(join(PAGES, id, `pages/start/layouts-round-1/seite.${type}`), 'utf8');
     const split = splitComponentFilesOf({ html: read('html'), css: read('css'), source: read('component.ts') });
     const prompt = namesPromptOf(split);
     t.diagnostic(`${id}: ${prompt.length} characters, ${prompt.split('…').length - 1} cuts`);
-    assert.ok(prompt.length < 6000, `${id}: ${prompt.length}`);
+    assert.ok(prompt.length <= 8000, `${id}: ${prompt.length}`);
     for (const { key } of bausteineOf(split.files)) assert.ok(prompt.includes(`## ${key}\n`), `${id}: ${key}`);
   }
 });

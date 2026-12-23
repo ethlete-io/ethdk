@@ -142,7 +142,7 @@ const joinedSplitOf = ({ source, options, plain, marked }, asked) => {
 /**
  * A whole page (`{ html, css, source }`) split into sections and components: `files` are complete and draw the page as it was,
  * `elements` and `components` list what is in them, `prompt` asks an agent for `{ names, same }` (null when there is nothing
- * to name). `marked` are the keys of the components the agent named itself: they keep name and build. The answer goes to `finishedSplitOf`, with this result. `options` are those of `splitComponentFilesOf`.
+ * to name). `marked` are the keys of the components the agent named itself: they keep name and build, their inputs get names. The answer goes to `finishedSplitOf`, with this result. `options` are those of `splitComponentFilesOf`.
  */
 export function splitOf(page, options = {}) {
   const source = signalStateOf(page);
@@ -181,7 +181,7 @@ export function finishedSplitOf(split, answer) {
     return input === null ? null : `${headOf(key.split('.')[0])}.${input}`;
   };
   const given = answer?.names && typeof answer.names === 'object' && !Array.isArray(answer.names) ? answer.names : {};
-  const isMarked = ([key]) => split.marked.has(key.split('.')[0]);
+  const isMarked = ([key]) => split.marked.has(key);
   const entries = Object.entries(given);
   const { names, askedBy, skipped } = namesAfter(
     Object.fromEntries(entries.filter((entry) => !isMarked(entry))),

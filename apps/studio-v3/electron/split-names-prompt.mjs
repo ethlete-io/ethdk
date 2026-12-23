@@ -1,7 +1,7 @@
 import { BindingType, parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { bausteineOf, editedOf, givenOn, spanTextOf } from './split-rename.mjs';
 
-const PROMPT_LENGTH = 5900;
+const PROMPT_LENGTH = 8000;
 const VALUE_LENGTH = 60;
 /** Below this a cut markup says nothing about its Baustein. */
 const MARKUP_LENGTH = 40;
@@ -20,7 +20,7 @@ A good name:
 - has no number at the end. Two blocks never get the same name or two names that mean the same; the same holds for the values of one block.
 A value's name says what it holds; the name of an action says what it does for that person.
 
-Name every key and value whose name now breaks a rule. Leave out one whose name is good already.
+Name every key and value whose name now breaks a rule. Leave out one whose name is good already. A block whose name "stands" keeps it and is in no group: name only its values, by the same rules.
 
 Two or more components are the same when a person would call each of them the same kind of thing, although their content differs or one holds a piece more. Only a like look, or one standing inside the other, is not enough. All components of one group have the same tag: never join two with different tags. List the keys of each such group in "same" and name only its first key; leave "same" empty when there is none, or when you are not sure.
 
@@ -86,12 +86,12 @@ const sharesOf = (lengths, budget) => {
 
 /**
  * The prompt that asks an agent for the names of a split (see `splitComponentFilesOf`) and for its components that are one thing: `{ names, same }`.
- * It stays below 6000 characters: long markup is cut first, then the last blocks are left out, which keep Studio's names.
- * The components in `marked` (their keys) have the agent's own name and are not asked for. Null when the split has nothing to name, or when all its components are marked.
+ * It stays within 8000 characters: long markup is cut first, then the last blocks are left out, which keep Studio's names.
+ * The components in `marked` (their keys) have the agent's own name: only their inputs are asked for. Null when the split has nothing to name, or when all its components are marked and have no input.
  */
 export function namesPromptOf({ files, marked = new Set() }) {
   const all = bausteineOf(files).sort((a, b) => a.kind.localeCompare(b.kind));
-  const bausteine = all.filter(({ key }) => !marked.has(key));
+  const bausteine = all.filter(({ key, inputs }) => !marked.has(key) || inputs.length);
   if (!bausteine.length || (marked.size && !bausteine.some(({ kind }) => kind === 'component'))) return null;
   const standing = all.filter(({ key }) => marked.has(key)).map(({ name }) => name);
   const rules = standing.length
@@ -102,7 +102,7 @@ export function namesPromptOf({ files, marked = new Set() }) {
   for (const baustein of bausteine) {
     const head = [
       `## ${baustein.key}`,
-      `Name now: ${baustein.name}. Tag: ${baustein.tag}. Used ${useOf(baustein.places)}.`,
+      `Name now: ${baustein.name}${marked.has(baustein.key) ? ' (stands)' : ''}. Tag: ${baustein.tag}. Used ${useOf(baustein.places)}.`,
       ...valueLinesOf(baustein),
     ];
     const text = `\n\n${head.join('\n')}\n`;
