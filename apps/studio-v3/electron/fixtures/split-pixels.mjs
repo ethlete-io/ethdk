@@ -47,7 +47,7 @@ const writeBoth = async (design, page, key, change) => {
     const start = join(product, 'start');
     for (const file of await readdir(start).catch(() => []))
       if (/^icons-round-/u.test(file)) await rm(join(start, file), { recursive: true });
-    await writeFiles(product, { ...own, ...(source ? { 'pages/start/page.component.ts': source } : {}) });
+    await writeFiles(product, { ...(source ? { 'pages/start/page.component.ts': source } : {}), ...own });
     await writeFile(join(product, 'product.json'), JSON.stringify({ name: `${key}-${side}` }));
   }
 
@@ -117,7 +117,7 @@ async function* chunkPixelsOf(t, pages, { shotDir, change, act }) {
         return operated.count();
       }, `${product} in use`);
 
-      return act(page, frame);
+      return act(page, frame, join(design, product));
     }
     await studio.locator('iframe[src*="canvas.html"]').evaluate((iframe) => {
       iframe.popover = 'manual';
@@ -207,7 +207,7 @@ async function* chunkPixelsOf(t, pages, { shotDir, change, act }) {
  * Draws each of `pages` whole and split in the same Studio, both as Angular components, and yields per page
  * `{ id, crossing, devices: { desktop, phone } }`: the `bitmapDiffOf` of the full page height, the number of pictures
  * that show in both and the page height, or `error` when a side does not paint. `change` edits the split files before they are drawn.
- * With `act(page, frame)` nothing is measured: it runs on the desktop frame of each side while that is in use, and a row holds `acted: { whole, split }`.
+ * With `act(page, frame, folder)` nothing is measured: it runs on the desktop frame of each side, the product in `folder`, while that is in use, and a row holds `acted: { whole, split }`.
  */
 export async function* splitPixelsOf(pages, { shotDir = null, change = null, act = null } = {}) {
   for (let from = 0; from < pages.length; from += PAGES_PER_STUDIO) {

@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -170,5 +170,110 @@ test(
     }
     t.diagnostic(JSON.stringify(done));
     assert.equal(done.length, 2);
+  },
+);
+
+/** Rows of the product that stand by their state: a button and an entry of a menu write that state, which moves the row and changes the height. */
+const MOVES = {
+  workshop: {
+    set: 'jobs',
+    states: ['Open', 'At work', 'Finished'],
+    rows: [
+      { title: 'Oak door', state: 'Open' },
+      { title: 'Stairs', state: 'Open' },
+      { title: 'Shelf', state: 'At work' },
+    ],
+    more: { title: 'Table', state: 'Open' },
+    people: ['Mia', 'Noah'],
+  },
+  club: {
+    set: 'members',
+    states: ['Asked', 'Trial', 'Joined'],
+    rows: [
+      { title: 'Kim', state: 'Asked' },
+      { title: 'Alex', state: 'Asked' },
+      { title: 'Robin', state: 'Trial' },
+    ],
+    more: { title: 'Sam', state: 'Asked' },
+    people: ['Coach A', 'Coach B'],
+  },
+};
+const dataSetOf = ({ set }, rows) =>
+  JSON.stringify({ name: set, source: 'Test', fields: { title: 'Title', state: 'State' }, rows });
+
+test(
+  'a click that writes a row moves it, also from a menu, until Studio sends other rows',
+  { timeout: 300_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-split-rows-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const base = join(checkedInCase, '.ethlete/design/tomflix');
+    const pages = [];
+    for (const [id, move] of Object.entries(MOVES)) {
+      const product = join(dir, id);
+      await cp(join(PAGES, 'lagerleitstand'), product, { recursive: true });
+      await cp(join(base, 'start'), join(product, 'start'), { recursive: true });
+      await cp(join(base, 'assets/fonts'), join(product, 'assets/fonts'), { recursive: true });
+      await mkdir(join(product, 'data'));
+      await writeFile(join(product, 'data', `${move.set}.json`), dataSetOf(move, move.rows));
+      const [, second, last] = move.states;
+      const page = {
+        html: `<section data-section="board">@for (state of ['${move.states.join("', '")}']; track state) {<div class="column"><h2>{{ state }}</h2><ul>@for (row of ${move.set}(); track row.title) {@if (row.state === state) {<li class="row"><h3>{{ row.title }}</h3><p>{{ $any(row).by }}</p><button type="button" class="next" (click)="$any(row).state = '${second}'">Next</button><div etMenu><button et-button etMenuTrigger type="button">Choose</button><ng-template etMenuSurface><et-menu>@for (one of people; track one) {<button et-menu-item type="button" (click)="$any(row).state = '${last}'">{{ one }}</button>}</et-menu></ng-template></div></li>}}</ul></div>}</section>`,
+        css: '.row { padding: 200px 20px; }',
+        source: `import { injectStudioRows } from 'studio:design';\nexport class Page {\n  protected readonly ${move.set} = injectStudioRows('${move.set}');\n  protected readonly people = ${JSON.stringify(move.people)};\n}\n`,
+      };
+      const html = join(product, 'pages/start/layouts-round-1/seite.html');
+      await writeFile(html, page.html);
+      await writeFile(html.replace(/html$/u, 'css'), page.css);
+      await writeFile(html.replace(/html$/u, 'component.ts'), page.source);
+      const { files, components } = splitComponentFilesOf(page);
+      assert.ok(
+        components.some((one) => one.id === 'row'),
+        id,
+      );
+      pages.push({ id, html, product, files, move });
+    }
+    const act = async ({ move }, frame, folder) => {
+      const columns = () =>
+        frame.evaluate((element) =>
+          [...element.querySelectorAll('.column')].map((column) =>
+            [...column.querySelectorAll('h3')].map((title) => title.textContent).join(', '),
+          ),
+        );
+      // Longer than Studio takes to answer a new height with the content of the frame.
+      const settled = () => new Promise((resolve) => setTimeout(resolve, 900));
+      const seen = [await columns()];
+      await frame.locator('.column >> nth=0 >> .next').first().click({ timeout: 20_000 });
+      await settled();
+      seen.push(await columns());
+      await frame.locator('.column >> nth=0 >> [etMenuTrigger]').first().click({ timeout: 20_000 });
+      await frame
+        .page()
+        .frameLocator('iframe[src*="canvas.html"]')
+        .locator('[et-menu-item]')
+        .first()
+        .click({ timeout: 20_000 });
+      await settled();
+      seen.push(await columns());
+      await writeFile(join(folder, 'data', `${move.set}.json`), dataSetOf(move, [...move.rows, move.more]));
+      await frame.getByText(move.more.title).waitFor({ timeout: 20_000 });
+      seen.push(await columns());
+
+      return seen;
+    };
+    const done = [];
+    for await (const { id, error, acted } of splitPixelsOf(pages, { change: (_, page) => page.files, act })) {
+      assert.equal(error, undefined, id);
+      const [one, two, three] = MOVES[id].rows.map(({ title }) => title);
+      const moved = [
+        [`${one}, ${two}`, three, ''],
+        [two, `${one}, ${three}`, ''],
+        ['', `${one}, ${three}`, two],
+        [`${one}, ${two}, ${MOVES[id].more.title}`, three, ''],
+      ];
+      assert.deepEqual(acted, { whole: moved, split: moved }, id);
+      done.push(id);
+    }
+    assert.deepEqual(done, Object.keys(MOVES));
   },
 );

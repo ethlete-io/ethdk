@@ -209,9 +209,9 @@ export class DesignComponentSiteComponent {
   public device = input.required<FrameDevice>();
   public width = input.required<number>();
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
-  private data = computed<StudioData>(
-    () => Object.assign(Object.create(null), Object.fromEntries(this.dataSets().map(({ id, rows }) => [id, rows]))),
-    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  /** The rows as Studio sent them. A design writes to its rows, so they are no measure for whether Studio sent others. */
+  private sentRows = computed(() =>
+    JSON.stringify(Object.fromEntries(this.dataSets().map(({ id, rows }) => [id, rows]))),
   );
   private themes = computed(() => (this.sdkBase() ? productThemesOf(this.direction(), this.palette()) : null), {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
@@ -281,7 +281,7 @@ export class DesignComponentSiteComponent {
       untracked(() => this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal }));
     });
     effect(() => {
-      this.data();
+      this.sentRows();
       untracked(() => {
         if (this.hasRuntimeError) this.remount();
       });
@@ -558,13 +558,14 @@ export class DesignComponentSiteComponent {
     this.placings$.next(null);
     this.hasRuntimeError = false;
     const hasThemes = this.sdkBase();
+    const rows = computed<StudioData>(() => Object.assign(Object.create(null), JSON.parse(this.sentRows())));
     const elementInjector = Injector.create({
       providers: [
         ...(hasThemes ? provideFrameThemes(this.themes) : []),
         provideFrameOverlays(this.elementRef.nativeElement, () => this.ref?.injector),
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_PARTS, useValue: this.parts },
-        { provide: STUDIO_DATA, useValue: this.data },
+        { provide: STUDIO_DATA, useValue: rows },
         { provide: STUDIO_ASSETS, useValue: studioAssetsOf(this.file, this.imageUrls) },
         {
           provide: STUDIO_BRAND,
