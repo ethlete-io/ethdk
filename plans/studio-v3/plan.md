@@ -1070,3 +1070,10 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 20.12. Tom (Q22 ok): r2 moved the product forward. B1931b and B1930 part 5b are dropped (r2: one refusal, no
   hand-built control); B1932 step 2 (one parallel session per variant) is built next. B1934 closes with the
   recorder and the r1 replay; the old runs as cases fall away with B1930 part 5b.
+- 23.12. Tom runs test 13; findings in plans/studio-v3/test-13-findings.md (G1: empty "Aktuell" frame on a step with nothing adopted
+  yet). He allowed work beside his test (11:30); G1 is being repaired.
+- 23.12. Tom (Q1 ok): B2030, the SDK colour system for a product with the SDK base (extends F26; without the base the plain
+  variables stay). Order: (1) the product holds its SDK surface and colour themes as a file, the one source for Studio's
+  frames, the pages and the app; the own names in `colors.css` go; (2) the colour step shows the surface levels on each
+  other with text, border and tint, and each colour with its states; (3) the agent sets the levels itself and uses them on
+  the pages (`etProvideSurface`), named in the prompt. Right after B2023b. Details: test-13-findings.md G2.
