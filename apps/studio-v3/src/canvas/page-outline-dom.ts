@@ -446,7 +446,8 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   };
 
   const read = (element: Element): Found[] => {
-    if (left <= 0 || !isDrawn(element) || originalOf(element)) return [];
+    if (left <= 0 || element.hasAttribute('data-placeholder-label') || !isDrawn(element) || originalOf(element))
+      return [];
     if (element instanceof SVGElement) return readPicture(element);
     const found = isField(element)
       ? readField(element)
