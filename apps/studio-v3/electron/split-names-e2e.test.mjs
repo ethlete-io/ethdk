@@ -189,7 +189,9 @@ const studioOf = async (t, { dir, project }) => {
 };
 
 const choose = async ({ page, tree, readyIds }, { id, name }, { frame, rowsIn }) => {
-  await rowsIn(tree, name).first().click({ timeout: 30_000 });
+  await rowsIn(rowsIn === componentRowsIn ? page : tree, name)
+    .first()
+    .click({ timeout: 30_000 });
   await page.waitForTimeout(2_500);
   await waitFor(async () => (await readyIds()).some((ready) => ready.startsWith(frame)), `${id} paints`);
 };
@@ -203,7 +205,7 @@ const assertStays = async ({ page, tree, canvas }, { shot, chosen, land }) => {
   const recorder = await recorderOf(canvas);
   const pictures = picturesOf(page, clip);
   await land();
-  await tree.locator(`[title="${chosen.next}"]`).first().waitFor({ timeout: 30_000 });
+  await page.locator(`nav[aria-label="Explorer"] [title="${chosen.next}"]`).first().waitFor({ timeout: 30_000 });
   await page.waitForTimeout(4_000);
   const shots = await pictures.stop();
   const entries = await recorder.stop();
