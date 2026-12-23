@@ -197,7 +197,7 @@ const choose = async ({ page, tree, readyIds }, { id, name }, { frame, rowsIn })
 };
 
 /** Runs `land`, which brings the names, and asserts that the row, the frames and the view of `chosen` stay. */
-const assertStays = async ({ page, tree, canvas }, { shot, chosen, land }) => {
+const assertStays = async ({ page, canvas }, { shot, chosen, land }) => {
   const loads = [];
   page.on('framenavigated', (frame) => loads.push(frame.url()));
   const clip = await page.locator('et-canvas').boundingBox();
