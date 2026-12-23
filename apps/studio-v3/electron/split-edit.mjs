@@ -15,6 +15,7 @@ import {
   withNewSectionOf,
   withSectionNameOf,
 } from './section-preview.mjs';
+import { pickedSetsOf } from './round-sets.mjs';
 import { cutWithKnownOf } from './split-kept.mjs';
 import { filledOf, knownIn, pickedKnownFilesOf } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
@@ -131,8 +132,14 @@ export async function pickedSectionOf(
       : replacedPageCssOf(folder, { pageId, html: pageHtml, section, mark: `studio-element-${target.id}` });
   const fromDir = join(folder, roundDir);
   const textOf = (ending) => readFileSync(join(fromDir, `${id}.${ending}`), 'utf8');
-  const { source, copies } = await relocatedSourceOf({
+  const picked = await pickedSetsOf(folder, {
+    file: join(fromDir, `${id}.html`),
+    html: textOf('html'),
     source: textOf('component.ts'),
+    isShared: after,
+  });
+  const { source, copies } = await relocatedSourceOf({
+    source: picked.source,
     fromDir,
     toDir: target.dir,
     roundDir: fromDir,
@@ -141,7 +148,7 @@ export async function pickedSectionOf(
   const drawn = {
     tag: target.tag ?? 'div',
     attributes: placedAttributesOf(element),
-    html: textOf('html'),
+    html: picked.html,
     css,
     source,
   };
@@ -173,6 +180,7 @@ export async function pickedSectionOf(
 
   return {
     entries: [
+      ...picked.files,
       ...copies,
       ...Object.entries({ ...pieces, ...record }).map(([path, text]) => [join(folder, path), text]),
       ...(current

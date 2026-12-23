@@ -47,10 +47,11 @@ export async function keepingUndo(folder, change, task) {
   const isSame = before.size === after.size && [...before].every(([path, text]) => after.get(path) === text);
   if (isSame) return result;
   const files = Object.fromEntries([...before].filter(([path, text]) => !ROUND.test(path) || after.get(path) !== text));
+  const newSets = [...after.keys()].filter((path) => path.startsWith(`${DATA_DIR}/`) && !before.has(path));
   const kept = await changesIn(folder);
   const path = join(folder, UNDO_DIR, `${(kept.at(-1)?.number ?? 0) + 1}_${change.id}.json`);
   await mkdir(dirname(path), { recursive: true });
-  await writeAtomic(path, JSON.stringify({ ...change, files }));
+  await writeAtomic(path, JSON.stringify({ ...change, files, newSets }));
   for (const old of kept.slice(0, Math.max(0, kept.length + 1 - KEPT_CHANGES))) await rm(join(folder, old.path));
 
   return result;
@@ -63,12 +64,13 @@ export const forgetUndo = (folder) => rm(join(folder, UNDO_DIR), { recursive: tr
 export async function undoneFilesOf(folder, id) {
   const newest = (await changesIn(folder)).at(-1);
   if (newest?.id !== id) throw new Error('Das ist nicht mehr die letzte Änderung.');
-  const { files, ...change } = JSON.parse(await readFile(join(folder, newest.path), 'utf8'));
+  const { files, newSets = [], ...change } = JSON.parse(await readFile(join(folder, newest.path), 'utf8'));
   const now = await filesIn(folder);
   const folderOf = (path) => path.split('/').slice(0, 2).join('/');
   const known = new Set(Object.keys(files).map(folderOf));
   const added = [...now.keys()].flatMap((path) => {
-    if (path in files || path.startsWith(`${DATA_DIR}/`)) return [];
+    if (path in files) return [];
+    if (path.startsWith(`${DATA_DIR}/`)) return newSets.includes(path) ? [path] : [];
     if (known.has(folderOf(path))) return ROUND.test(path) ? [] : [path];
 
     return path.startsWith(`${PAGES_DIR}/`) ? [] : [folderOf(path)];

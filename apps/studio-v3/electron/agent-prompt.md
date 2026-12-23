@@ -527,8 +527,9 @@ bindings, each in place of the plain attribute, never next to it.
 
 A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
 
-Lists that come from a server (products, dates, news) are data sets, never fixed copy: `data/<id>.json`, in a page round
-`<round folder>/data/<variant id>.json` as `{ "sets": { "<id>": <data set> } }` with the new sets of that variant, each as
+Lists that come from a server (products, dates, news) are data sets, never fixed copy. In every round, also a direct
+change, the new sets of a variant or alternative stand in `<round folder>/data/<its id>.json` as
+`{ "sets": { "<id>": <data set> } }`; Studio moves those the picked one reads to `data/<id>.json`. Each data set is
 
 `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Termin-API>", "fields": { "<feld>": "<Bezeichnung>" },
 "images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with German dummy rows

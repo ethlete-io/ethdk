@@ -15,16 +15,18 @@ import { sdkRowsOf } from './sdk-hosts.mjs';
 /** @typedef {{ set: string; sectionId: string }} Read */
 /** @typedef {{ set: string; sectionId: string; fields: Set<string>; imageFields: Set<string>; elements: TmplAstElement[] }} Loop */
 
-const LAYOUT_ROUND_FOLDER = /^layouts-round-\d+$/u;
+const ROUND_FOLDER = /(?:^|\/)(?:pages|components)\/[^/]+\/[a-z0-9-]+-round-[1-9]\d*$/u;
 
 /**
- * The file with the own data sets of the page round variant that `file` (its template or class) belongs to; null for any other file.
+ * The file with the own data sets of the variant or alternative of a round that `file` (its template or class) belongs to; null for any other file.
  * @param {string} file
  */
 export const ownSetsFileOf = (file) => {
   const dir = dirname(file);
 
-  return LAYOUT_ROUND_FOLDER.test(basename(dir)) ? join(dir, 'data', `${basename(file).split('.')[0]}.json`) : null;
+  return ROUND_FOLDER.test(dir.replaceAll('\\', '/'))
+    ? join(dir, 'data', `${basename(file).split('.')[0]}.json`)
+    : null;
 };
 
 /**
@@ -40,7 +42,7 @@ const ownSetIdsIn = (file) => {
 };
 
 /**
- * The ids of the data sets under `<productDir>/data`, and with `file` also those its page round variant brings along.
+ * The ids of the data sets under `<productDir>/data`, and with `file` also those its variant or alternative brings along.
  * @param {string} productDir
  * @param {string | null} [file]
  */

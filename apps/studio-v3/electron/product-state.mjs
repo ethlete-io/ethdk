@@ -286,14 +286,14 @@ const withUnreadableOf = (round, broken, { section, number, after, component, pa
   };
 };
 
-/** The alternatives of split pages in `sectionRounds` as `{ id, page }`, each page the alternative's own free html. */
+/** The alternatives of split pages in `sectionRounds` as `{ id, page }`, each page the alternative's own free html and data sets. */
 const splitAlternativesOf = (sectionRounds) =>
   sectionRounds.flatMap((round) =>
-    round.alternatives.map(({ id, name, free }) => ({
+    round.alternatives.map(({ id, name, free, component }) => ({
       id,
       name,
       number: `${roundKindOf(round)}:${round.section}:${round.number}`,
-      page: { free },
+      page: { free, component },
     })),
   );
 
@@ -337,7 +337,7 @@ export async function startStateOf(
     }
   };
   const quietErrors = [];
-  /** The data sets a page round variant brings along, as written; an unreadable file is reported and counts as none. */
+  /** The data sets a variant or alternative brings along, as written; an unreadable file is reported and counts as none. */
   const ownSetsOf = async (roundDir, id) => {
     const file = `${roundDir}/data/${id}.json`;
 
@@ -347,6 +347,34 @@ export async function startStateOf(
     Object.keys(sets).length
       ? { ...component, dataSets: Object.entries(sets).map(([id, set]) => dataSetOf(JSON.stringify(set), id)) }
       : component;
+  const clashLinesOf = (clashing, roundDir, id) =>
+    clashing.map(
+      (set) =>
+        `Der Datensatz "${set}" in ${roundDir}/data/${id}.json hat die id eines anderen Datensatzes, den ein gemeinsamer Teil dieser Seite liest: gib ihm eine neue id.`,
+    );
+  const withClashes = (component, clashes) => {
+    if (!clashes.length) return component;
+    const refusals = [...(component.refusals ?? []), ...clashes];
+
+    return { ...component, error: component.error ?? refusals.join('\n'), refusals };
+  };
+  const withAlternativeSetsOf = async (round, roundDir) => {
+    const { clashingSetsAroundOf } = await import('./round-sets.mjs');
+    const alternatives = await Promise.all(
+      round.alternatives.map(async (alternative) => {
+        const { around = [], ...component } = alternative.component;
+        const sets = await ownSetsOf(roundDir, alternative.id);
+        const clashing = await clashingSetsAroundOf(folder, { around, sets });
+
+        return {
+          ...alternative,
+          component: withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, alternative.id)), sets),
+        };
+      }),
+    );
+
+    return { ...round, alternatives };
+  };
   const framedVariantOf = async (roundDir, { id, html, css, start: framedBy, names }) => {
     const { writeFramedVariant } = await import('./further-files.mjs');
     const content = { html, css };
@@ -362,20 +390,13 @@ export async function startStateOf(
       );
       const sets = await ownSetsOf(roundDir, id);
       const { clashingSetsOf } = await import('./round-sets.mjs');
-      const clashes = (await clashingSetsOf(folder, { page: page.html, content: html, sets })).map(
-        (set) =>
-          `Der Datensatz "${set}" in ${roundDir}/data/${id}.json hat die id eines anderen Datensatzes, den ein gemeinsamer Teil dieser Seite liest: gib ihm eine neue id.`,
-      );
-      const refusals = [...(component.refusals ?? []), ...clashes];
+      const clashing = await clashingSetsOf(folder, { page: page.html, content: html, sets });
 
       return {
         content,
         html: page.html,
         css: page.css,
-        component: withOwnSets(
-          clashes.length ? { ...component, error: component.error ?? refusals.join('\n'), refusals } : component,
-          sets,
-        ),
+        component: withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, id)), sets),
       };
     } catch (error) {
       return { content, error: error.message };
@@ -567,13 +588,16 @@ export async function startStateOf(
             gone: goneOf(changes),
           });
           round = read.round
-            ? await withSectionPreviewsOf(read.round, {
-                folder,
-                pageId: id,
+            ? await withAlternativeSetsOf(
+                await withSectionPreviewsOf(read.round, {
+                  folder,
+                  pageId: id,
+                  roundDir,
+                  page,
+                  contentAt: generated?.contentAt,
+                }),
                 roundDir,
-                page,
-                contentAt: generated?.contentAt,
-              })
+              )
             : read.round;
           const refused = read.errors.map(({ id: brokenId, message }) => ({
             id: brokenId,
