@@ -190,7 +190,7 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
       >
         <ng-content />
       </div>
-      <div class="pointer-events-none absolute inset-0">
+      <div (pointerdown)="holdPress($event)" class="pointer-events-none absolute inset-0">
         @for (row of rowsOnScreen(); track row.id) {
           <div
             [style.top.px]="row.top"
@@ -639,6 +639,7 @@ export class CanvasComponent {
   private start = { x: 0, y: 0 };
 
   private last = { x: 0, y: 0 };
+  private pressedLabel: HTMLElement | null = null;
   constructor() {
     this.viewUpdates$
       .pipe(
@@ -888,6 +889,16 @@ export class CanvasComponent {
     element.scrollTop = 0;
   }
 
+  protected holdPress(event: PointerEvent) {
+    this.pressedLabel =
+      event
+        .composedPath()
+        .find(
+          (node): node is HTMLElement =>
+            node instanceof HTMLElement && (node.tagName === 'BUTTON' || node.role === 'button'),
+        ) ?? null;
+  }
+
   protected toggleRound(round: number) {
     this.expanded.update((current) => {
       const next = new Set(current);
@@ -1030,11 +1041,19 @@ export class CanvasComponent {
 
   protected endPan(event: PointerEvent) {
     const wasClick = this.pressed && !this.dragging();
+    const label = this.pressedLabel;
+    this.pressedLabel = null;
     this.pressed = false;
     this.dragging.set(false);
     if (!wasClick || event.type === 'pointercancel') return;
 
     this.operating.set(null);
+    // Rows and chips move while frames are measured: a release beside the pressed one gives no click of its own.
+    if (label && !event.composedPath().includes(label)) {
+      label.click();
+
+      return;
+    }
     if (this.tool() === 'comment') {
       this.openComment(event);
     } else if (event.target === this.viewport().nativeElement) {

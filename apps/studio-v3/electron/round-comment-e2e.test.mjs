@@ -212,8 +212,7 @@ for (const one of CASES) {
       await page
         .getByRole('button', { name: /Runde 1 · 2/u })
         .last()
-        // The rows move while the new round's frames are measured: a row that moves between press and release takes no click.
-        .press('Enter');
+        .click();
       await page.getByRole('button', { name: /Runde 1 · 2/u }).waitFor({ state: 'detached' });
       await fit();
       await shot('4-after-section-round-2');
@@ -234,6 +233,47 @@ for (const one of CASES) {
       await pinOf('Allein im Leeren').waitFor();
       await shot('6-component-sent');
       assert.equal((await canvas.locator('[data-frame-box]').count()) > 0, true);
+    },
+  );
+
+  test(
+    `${id}: a press on an older round opens it although its row moves away before the release`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, product, sectionRow, painted, shot, pickVariant } = await studioOf(t, one);
+      await pickVariant('r1:seite');
+      await waitFor(
+        () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
+        'the pick splits the page',
+      );
+      await writeFile(join(product, 'pages/start/changes.json'), JSON.stringify({ asked: [section.id] }));
+      await writeRound(product, `${section.id}-round-1`);
+      await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
+      await sectionRow(section.name).first().click({ timeout: 30_000 });
+      await painted(`new:${section.id}:r1:b:desktop`);
+
+      const older = page.getByRole('button', { name: /Runde 1 · 2/u });
+      await page.waitForTimeout(1_000);
+      await older.hover();
+      const at = await older.boundingBox();
+      await page.mouse.down();
+      await writeFile(
+        join(product, `pages/start/new-after-${section.id}-round-1/b.css`),
+        ':host { display: block; padding: 24px 24px 900px; }',
+      );
+      await waitFor(
+        async () => Math.abs((await older.boundingBox()).y - at.y) > at.height * 2,
+        'the row moves under the press',
+        30_000,
+      );
+      await page.mouse.up();
+      await shot('7-moved-under-press');
+      await waitFor(
+        () => page.locator('[data-row] button[aria-expanded="true"]').count(),
+        'the pressed round opens',
+        10_000,
+      );
+      await painted(`section:${section.id}:r1:a:desktop`);
     },
   );
 }
