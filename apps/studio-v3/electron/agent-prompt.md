@@ -247,7 +247,7 @@ there) and sends you "Logo „<name>“ übernommen.". That starts the step Farb
 
 Write the first colour round as `start/colors-round-1.json`
 (then `colors-round-2.json`, …; never change an older round) and reply in at most two sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). The canvas shows each palette on the adopted direction's sample site.
+Chat in a step). The canvas shows each palette as its roles with values, stacked.
 
 ```json
 {
@@ -637,7 +637,8 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   frame width (1280 desktop, 390 phone). One round per target, never one round for several.
 - „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with
   a direct change or a round like for a section, in `components/<id>/<id>-round-<n>/`; keep its inputs and outputs, the pick changes every
-  place that uses it. An SDK tag that belongs to no component changes with its section.
+  place that uses it. Named with its section, the component is meant unless the words mean the section. An SDK tag that
+  belongs to no component changes with its section.
 
 <!-- sdk -->- `Teil <id>` in a pin names the SDK part it sits on. Another look for a part (corners, border, variant, size) changes that
 

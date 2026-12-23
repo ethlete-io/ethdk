@@ -68,6 +68,8 @@ export const foundationCanvasOf = (
   }
 
   if (step === 'farben') {
+    const view = { name: 'farben', ground: site.palette } as const;
+
     return {
       rounds: chat.colorRounds.map((round) => ({
         number: round.number,
@@ -75,9 +77,9 @@ export const foundationCanvasOf = (
         replies: round.replies,
         title: 'Farben',
         plural: 'Paletten',
-        options: round.palettes.map((palette) => ({ ...palette, ...site, palette: palette.colors })),
+        options: round.palettes.map((palette) => ({ ...palette, ...site, palette: palette.colors, view })),
       })),
-      current: currentOf(chat.colors ?? adopted),
+      current: { ...currentOf(chat.colors ?? adopted), view },
       adoptedRound: chat.colors?.round ?? null,
     };
   }

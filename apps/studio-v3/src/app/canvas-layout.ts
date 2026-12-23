@@ -2,6 +2,9 @@
 import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale, StartPage } from './studio-bridge';
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts';
 
+/** The view a foundation step draws in place of the sample site, on `ground`, the palette adopted now. */
+export type FoundationView = { name: 'farben'; ground: PaletteColors | null };
+
 export type CanvasOption = {
   id: string;
   name: string;
@@ -15,6 +18,7 @@ export type CanvasOption = {
   page?: StartPage | null;
   inWork?: boolean;
   drawing?: string | null;
+  view?: FoundationView;
 };
 
 /** `new` is a round that adds a section after `targetId`; its rounds and frame ids are apart from the rounds of that section itself. */
@@ -46,6 +50,7 @@ export type CanvasFrame = {
   typography: Pairing | null;
   spacing: SpacingScale | null;
   icons: SiteIcons | null;
+  view: FoundationView | null;
   logo: string | null;
   page: StartPage | null;
   kind: RoundKind | null;
@@ -169,6 +174,7 @@ const frameOf = (
     typography: option.typography,
     spacing: option.spacing,
     icons: option.icons,
+    view: option.view ?? null,
     logo: option.logo ?? null,
     page: option.page ?? null,
     kind,

@@ -482,6 +482,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     typography: nullable('typography', dataOf<NonNullable<CanvasFrame['typography']>>),
     spacing: nullable('spacing', dataOf<NonNullable<CanvasFrame['spacing']>>),
     icons: nullable('icons', dataOf<NonNullable<CanvasFrame['icons']>>),
+    view: nullable('view', dataOf<NonNullable<CanvasFrame['view']>>),
     logo: nullable('logo', stringOf),
     page: nullable('page', dataOf<NonNullable<CanvasFrame['page']>>),
     kind: nullable('kind', (item) => oneOf<NonNullable<CanvasFrame['kind']>>(item, ROUND_KINDS)),

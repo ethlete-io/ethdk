@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { roundsLayoutOf } from '../src/app/canvas-layout.ts';
 import { foundationCanvasOf } from '../src/app/foundation-canvas.ts';
 
 const colors = { primary: '#112233', background: '#ffffff', text: '#000000' };
@@ -46,3 +47,20 @@ for (const [step, field, expected] of [
     assert.partialDeepStrictEqual(option[field], expected);
   });
 }
+
+test('only the farben step shows its own view, on the ground of the adopted palette, and its frames carry it', () => {
+  const farben = foundationCanvasOf(chat, { step: 'farben', adopted });
+  const view = { name: 'farben', ground: colors };
+
+  assert.deepEqual(farben.current.view, view);
+  assert.deepEqual(farben.rounds[0].options[0].view, view);
+  for (const step of ['schrift', 'abstaende', 'icons']) {
+    assert.equal(foundationCanvasOf(chat, { step, adopted }).current.view, undefined);
+  }
+
+  const { frames } = roundsLayoutOf({ ...farben, expanded: new Set([2]) });
+  assert.deepEqual(
+    frames.map((frame) => frame.view),
+    [view, view],
+  );
+});

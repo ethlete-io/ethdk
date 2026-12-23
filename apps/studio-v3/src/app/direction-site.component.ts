@@ -23,7 +23,7 @@ export const maskOf = (svg: string | undefined): Record<string, string> | null =
     : null;
 
 @Directive({ selector: '[etSiteSection]' })
-class SiteSectionDirective {
+export class SiteSectionDirective {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   public name = input.required<string>({ alias: 'etSiteSection' });
@@ -36,7 +36,7 @@ class SiteSectionDirective {
 }
 
 /** The innermost marked section under a viewport point, e.g. "Überschrift". */
-const sectionNameAt = (sections: readonly SiteSectionDirective[], point: { x: number; y: number }) =>
+export const sectionNameAt = (sections: readonly SiteSectionDirective[], point: { x: number; y: number }) =>
   sections
     .filter((section) => section.contains(point))
     .at(-1)

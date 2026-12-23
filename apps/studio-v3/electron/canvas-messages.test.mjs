@@ -486,6 +486,7 @@ const FRAME = {
   typography: null,
   spacing: null,
   icons: null,
+  view: null,
   logo: null,
   page: { sections: [{ id: 's', name: 'S' }], replies: [] },
   kind: 'section',
