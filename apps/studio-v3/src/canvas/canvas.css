@@ -64,50 +64,14 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   min-height: calc(100 * var(--studio-vh));
 }
 
-/* A part shown alone fits its frame to its content: a fixed element there is laid out in flow, or the frame has no
-   height. Set by the frame only, never written to the part. */
-[data-studio-in-flow] {
-  position: relative !important;
-  inset: auto !important;
+/* The page keeps its room around a Baustein shown alone; its frame is cropped to it. */
+[data-studio-alone-path] :not([data-studio-alone-path], [data-studio-alone], [data-studio-alone] *) {
+  visibility: hidden !important;
 }
 
-:where([data-studio-in-flow='absolute']) {
-  width: fit-content;
-}
-
-/* The hidden siblings of a grid or flex item leave it another track or share than on the page. */
-[data-studio-page-width] {
-  width: var(--studio-page-width) !important;
-  min-width: var(--studio-page-width) !important;
-  max-width: var(--studio-page-width) !important;
-  justify-self: start !important;
-}
-
-[data-studio-alone-path] > :not([data-studio-alone-path], [data-studio-alone]) {
-  display: none !important;
-}
-
-[data-design-host][data-studio-alone-path] > * {
-  min-height: 0 !important;
-}
-
-/* The page's height, and the grid rows and gaps of the hidden siblings, would leave empty room around the component. */
-[data-studio-alone-fitted] {
-  height: auto !important;
-  min-height: 0 !important;
-  aspect-ratio: auto !important;
-  grid-template-rows: none !important;
-  grid-auto-rows: auto !important;
-  row-gap: 0 !important;
-}
-
-[data-studio-page-height] {
-  height: var(--studio-page-height) !important;
-}
-
-/* Content that grows later must not run out of the component. */
-[data-studio-page-height='stretched'] {
-  min-height: min-content !important;
+/* The frame box is only as wide as the Baustein, the page's container queries need the width of the page. */
+[data-design-host][data-studio-page-width] {
+  container: studio-free-page / inline-size;
 }
 
 [data-studio-crop-hidden],

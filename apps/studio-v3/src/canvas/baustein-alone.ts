@@ -3,13 +3,13 @@ import { AngularRenderer } from '@ethlete/core';
 
 const PATH_ATTRIBUTE = 'data-studio-alone-path';
 const TARGET_ATTRIBUTE = 'data-studio-alone';
-const IN_FLOW_ATTRIBUTE = 'data-studio-in-flow';
-const WIDTH_ATTRIBUTE = 'data-studio-page-width';
-const WIDTH_PROPERTY = '--studio-page-width';
-const FITTED_ATTRIBUTE = 'data-studio-alone-fitted';
-const HEIGHT_ATTRIBUTE = 'data-studio-page-height';
-const HEIGHT_PROPERTY = '--studio-page-height';
-const COMPONENT_PREFIX = 'studio-component-';
+
+export type AloneBox = { left: number; top: number; width: number; height: number };
+
+export const isSameBox = (a: AloneBox | null, b: AloneBox | null) =>
+  a === b || (!!a && !!b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height);
+
+type Edges = { left: number; top: number; right: number; bottom: number };
 
 const isShownIn = (host: HTMLElement, element: HTMLElement) => {
   for (let current: HTMLElement | null = element; current && current !== host; current = current.parentElement) {
@@ -28,84 +28,110 @@ const ancestorsIn = (host: HTMLElement, element: HTMLElement) => {
   return ancestors;
 };
 
-const SCROLLS = /auto|scroll/u;
-
-/** The used width and height of `element` in px, by its own `box-sizing`; NaN for an inline box or one without a box. */
-const sizeOf = (element: HTMLElement) => {
-  const style = getComputedStyle(element);
-  const width = Number.parseFloat(style.width);
-  const height = Number.parseFloat(style.height);
-  if (style.boxSizing === 'border-box' || !SCROLLS.test(style.overflow)) return { width, height };
-  const bordersX = Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.borderRightWidth);
-  const bordersY = Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.borderBottomWidth);
-
-  // The used size leaves out a scrollbar, the css properties take it in.
-  return {
-    width: width + Math.max(0, Math.round(element.offsetWidth - element.clientWidth - bordersX)),
-    height: height + Math.max(0, Math.round(element.offsetHeight - element.clientHeight - bordersY)),
-  };
-};
-
-/** Shows of the page under `host` only the first shown Baustein that `attribute` places, inside its bare ancestors, so its inputs, projected content, context css and size stay the page's; a component's ancestors end with it, a section's keep their height; false when the page shows none, then nothing of the page shows. */
+/** Shows of the page under `host` only the first shown Baustein that `attribute` places; the rest of the page keeps its room, so the Baustein looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
 export const showBausteinAlone = (
   host: HTMLElement,
   { attribute, renderer }: { attribute: string; renderer: AngularRenderer },
 ) => {
-  for (const name of [
-    PATH_ATTRIBUTE,
-    TARGET_ATTRIBUTE,
-    IN_FLOW_ATTRIBUTE,
-    WIDTH_ATTRIBUTE,
-    FITTED_ATTRIBUTE,
-    HEIGHT_ATTRIBUTE,
-  ]) {
+  for (const name of [PATH_ATTRIBUTE, TARGET_ATTRIBUTE]) {
     for (const element of [host, ...host.querySelectorAll<HTMLElement>(`[${name}]`)]) {
       renderer.removeAttribute(element, name);
     }
   }
-  const target = [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => isShownIn(host, element));
-  const ancestors = target ? ancestorsIn(host, target) : [];
-  const positions = target
-    ? [target, ...ancestors, ...target.querySelectorAll<HTMLElement>('*')].map((element) => ({
-        element,
-        position: getComputedStyle(element).position,
-        outer: element === target || ancestors.includes(element),
-      }))
-    : [];
-  const pageWidth = sizeOf(host).width;
-  // An ancestor wider than the page scrolls there; held that wide, it would make the frame scroll.
-  const widths = [...[...ancestors].reverse(), ...(target ? [target] : [])]
-    .map((element) => ({ element, width: sizeOf(element).width }))
-    .filter(({ element, width }) => element === target || width <= pageWidth);
-  const isComponent = attribute.startsWith(COMPONENT_PREFIX);
-  const pageHeight = target && isComponent ? sizeOf(target).height : Number.NaN;
+  const target =
+    [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => isShownIn(host, element)) ?? null;
   renderer.setAttribute(host, PATH_ATTRIBUTE, '');
-  if (!target) return false;
+  if (!target) return null;
   renderer.setAttribute(target, TARGET_ATTRIBUTE, '');
-  for (const ancestor of ancestors) {
+  for (const ancestor of ancestorsIn(host, target)) {
     renderer.setAttribute(ancestor, PATH_ATTRIBUTE, '');
-    if (isComponent) renderer.setAttribute(ancestor, FITTED_ATTRIBUTE, '');
     for (const node of ancestor.childNodes) {
       if (node instanceof Text && node.data.trim()) node.data = '';
     }
   }
-  for (const { element, position, outer } of positions) {
-    if (position === 'fixed' || (outer && position === 'absolute')) {
-      renderer.setAttribute(element, IN_FLOW_ATTRIBUTE, position);
-    }
-  }
-  // Outermost first: a held ancestor gives the boxes in it their width back.
-  for (const { element, width } of widths) {
-    if (!(Math.abs(sizeOf(element).width - width) > 0.5)) continue;
-    renderer.setCssProperty(element, WIDTH_PROPERTY, `${width}px`);
-    renderer.setAttribute(element, WIDTH_ATTRIBUTE, '');
-  }
-  // After the widths: they decide where the text wraps.
-  const ownHeight = sizeOf(target).height;
-  if (Math.abs(ownHeight - pageHeight) > 0.5) {
-    renderer.setCssProperty(target, HEIGHT_PROPERTY, `${pageHeight}px`);
-    renderer.setAttribute(target, HEIGHT_ATTRIBUTE, ownHeight < pageHeight ? 'stretched' : 'limited');
+
+  return target;
+};
+
+const overlapOf = (a: Edges, b: Edges): Edges => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
+
+const unionOf = (a: Edges, b: Edges): Edges =>
+  b.right <= b.left || b.bottom <= b.top
+    ? a
+    : {
+        left: Math.min(a.left, b.left),
+        top: Math.min(a.top, b.top),
+        right: Math.max(a.right, b.right),
+        bottom: Math.max(a.bottom, b.bottom),
+      };
+
+const NO_SHADOW = /^rgba\(0, 0, 0, 0\)|inset/u;
+
+const withShadowsOf = (rect: Edges, { shadows, scale }: { shadows: string; scale: number }) =>
+  shadows === 'none'
+    ? rect
+    : shadows
+        .split(/,\s*(?![^(]*\))/u)
+        .filter((shadow) => !NO_SHADOW.test(shadow))
+        .map((shadow) => (shadow.match(/-?[\d.]+(?=px)/gu) ?? []).map((length) => Number(length) * scale))
+        .reduce((edges, [x = 0, y = 0, blur = 0, spread = 0]) => {
+          const reach = blur + spread;
+
+          return unionOf(edges, {
+            left: rect.left + x - reach,
+            top: rect.top + y - reach,
+            right: rect.right + x + reach,
+            bottom: rect.bottom + y + reach,
+          });
+        }, rect);
+
+/** The edges of all that `element` draws within `clip`, also what stands out of its own box. */
+const drawnEdgesOf = (element: Element, { clip, scale }: { clip: Edges; scale: number }): Edges => {
+  const style = getComputedStyle(element);
+  const rect = element.getBoundingClientRect();
+  const nothing = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  if (style.display === 'none' || style.opacity === '0') return nothing;
+  const isVisible = style.visibility === 'visible';
+  let edges = isVisible
+    ? unionOf(nothing, overlapOf(withShadowsOf(rect, { shadows: style.boxShadow, scale }), clip))
+    : nothing;
+  const inner = overlapOf(clip, {
+    left: style.overflowX === 'visible' ? -Infinity : rect.left,
+    right: style.overflowX === 'visible' ? Infinity : rect.right,
+    top: style.overflowY === 'visible' ? -Infinity : rect.top,
+    bottom: style.overflowY === 'visible' ? Infinity : rect.bottom,
+  });
+  for (const node of element.childNodes) {
+    if (node instanceof Element) edges = unionOf(edges, drawnEdgesOf(node, { clip: inner, scale }));
+    if (!isVisible || !(node instanceof Text) || !node.data.trim()) continue;
+    const range = element.ownerDocument.createRange();
+    range.selectNodeContents(node);
+    edges = unionOf(edges, overlapOf(range.getBoundingClientRect(), inner));
   }
 
-  return true;
+  return edges;
+};
+
+/** The elements whose size decides the box of `target` on the page under `host`. */
+export const aloneBoxPartsOf = (host: HTMLElement, target: HTMLElement | null) =>
+  target ? [host, target, ...target.querySelectorAll('*')] : [host];
+
+/** The box of `target` on the page under `host` in whole px, with all it draws outside its own box; null while it has none. */
+export const aloneBoxOf = (host: HTMLElement, target: HTMLElement): AloneBox | null => {
+  const page = host.getBoundingClientRect();
+  const scale = host.offsetWidth ? page.width / host.offsetWidth : 0;
+  if (!scale) return null;
+  const clip = { left: page.left, right: page.right, top: -Infinity, bottom: Infinity };
+  const edges = unionOf(target.getBoundingClientRect(), drawnEdgesOf(target, { clip, scale }));
+  const left = Math.floor((edges.left - page.left) / scale + 0.01);
+  const top = Math.floor((edges.top - page.top) / scale + 0.01);
+  const width = Math.ceil((edges.right - page.left) / scale - 0.01) - left;
+  const height = Math.ceil((edges.bottom - page.top) / scale - 0.01) - top;
+
+  return width > 0 && height > 0 ? { left, top, width, height } : null;
 };

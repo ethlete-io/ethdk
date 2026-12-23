@@ -501,6 +501,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     minH: number('minH'),
     contentH: number('contentH'),
     fit: flag('fit'),
+    ...(frame['pageW'] === undefined ? {} : { pageW: number('pageW') }),
   };
 
   return Object.values(fields).includes(undefined) ? null : (fields as CanvasFrame);

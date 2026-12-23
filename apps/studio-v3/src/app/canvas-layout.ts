@@ -73,6 +73,8 @@ export type CanvasFrame = {
   y: number;
   w: number;
   h: number;
+  /** The width the page is laid out in, when the frame shows only a component of it and is as wide as that. */
+  pageW?: number;
   /** The width the frame's label may take, when it is more than the frame's own. */
   labelW?: number;
   minH: number;
@@ -310,6 +312,9 @@ const PAGE_PHONE_GAP = 160;
 /** The key in the measured heights of section `sectionId` as it stands on the page frame `frameId`. */
 export const sectionHeightKeyOf = (frameId: string, sectionId: string) => `${frameId}/${encodeURIComponent(sectionId)}`;
 
+/** The key in the measured heights of the width of the component that the frame `frameId` shows alone. */
+export const aloneWidthKeyOf = (frameId: string) => `${frameId}:width`;
+
 type PairInput = {
   option: CanvasOption;
   idBase: string;
@@ -362,8 +367,9 @@ const pairOf = ({
   ].filter(({ suffix }) => (devicePages ? devicePages[suffix] : !only || only === suffix));
   let x = left;
 
-  return shown.map(({ suffix, label, w }, index) => {
+  return shown.map(({ suffix, label, w: pageW }, index) => {
     const id = `${idBase}:${suffix}`;
+    const w = (component && heights[aloneWidthKeyOf(id)]) || pageW;
     const contentH = contentOf(suffix);
     const page = devicePages?.[suffix];
     const frame = frameOf(page ? { ...option, page } : option, {
@@ -391,7 +397,7 @@ const pairOf = ({
       device: suffix,
       marked,
       w,
-      ...(component ? { component } : {}),
+      ...(component ? { component, pageW } : {}),
       ...(round !== null && shown.length === 1 ? { labelW: PAGE_DESKTOP_W } : {}),
     };
   });
@@ -1044,6 +1050,7 @@ export const pinPlaceOf = ({
   sectionY?: number | null;
   frame: {
     w: number;
+    pageW?: number;
     round?: number | null;
     kind?: RoundKind | null;
     targetId?: string | null;
@@ -1058,7 +1065,7 @@ export const pinPlaceOf = ({
   newSection?: true;
   width: number;
 } => {
-  if (frame.component) return { componentId: frame.component.id, width: frame.w };
+  if (frame.component) return { componentId: frame.component.id, width: frame.pageW ?? frame.w };
 
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
   if (owned?.kind === 'component' && owned.targetId) return { componentId: owned.targetId, width: frame.w };

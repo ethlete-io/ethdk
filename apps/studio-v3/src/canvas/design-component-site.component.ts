@@ -50,7 +50,7 @@ import {
   SpacingScale,
   StartPage,
 } from '../app/studio-bridge';
-import { showBausteinAlone } from './baustein-alone';
+import { AloneBox, aloneBoxOf, aloneBoxPartsOf, isSameBox, showBausteinAlone } from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
@@ -122,16 +122,19 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
       <pre [attr.data-design-error]="frameId()" hidden>{{ error }}</pre>
     }
     <div
-      [class.contents]="!crop()"
-      [class.overflow-clip]="crop()"
-      [style.height.px]="crop() ? (cropBox()?.height ?? 0) : null"
+      [class.contents]="!crop() && !alone()"
+      [class.overflow-clip]="crop() || alone()"
+      [style.width.px]="alone() ? (aloneBox()?.width ?? 0) : null"
+      [style.height.px]="alone() ? (aloneBox()?.height ?? 0) : crop() ? (cropBox()?.height ?? 0) : null"
     >
       <div
         #host
         [attr.data-design-host]="frameId()"
         [attr.data-free-root]="freePage() ? '' : null"
         [style]="hostStyle()"
-        [style.transform]="cropShift()"
+        [attr.data-studio-page-width]="alone() ? width() : null"
+        [style.width.px]="alone() ? width() : null"
+        [style.transform]="pageShift()"
       ></div>
     </div>
     @if (aloneMissing() || cropMissing()) {
@@ -246,8 +249,17 @@ export class DesignComponentSiteComponent {
   private cropped = signal<SectionCrop | null>(null);
   protected cropMissing = computed(() => !!this.crop() && this.ready() && !this.error() && !this.cropped());
   protected cropBox = computed(() => (this.crop() && !this.error() ? this.cropped() : null));
-  protected cropShift = computed(() => (this.crop() ? `translateY(${-(this.cropBox()?.top ?? 0)}px)` : null));
+  private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
+  /** The Baustein shown alone, as the page draws it; null while the frame shows none. */
+  public aloneBox = computed(() => (this.alone() && !this.error() ? this.measuredAlone() : null));
+  protected pageShift = computed(() => {
+    const alone = this.aloneBox();
+    if (alone) return `translate(${-alone.left}px, ${-alone.top}px)`;
+
+    return this.crop() ? `translateY(${-(this.cropBox()?.top ?? 0)}px)` : null;
+  });
   private stopCropWatch: (() => void) | null = null;
+  private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
   private shownAlone: string | null = null;
   private layoutCount = signal(0);
@@ -396,6 +408,7 @@ export class DesignComponentSiteComponent {
     this.destroyRef.onDestroy(() => {
       stopObserving();
       this.stopCropWatch?.();
+      this.stopAloneWatch?.();
       this.frames.settle(this.frameId(), true);
       unregister();
       this.unmount();
@@ -467,9 +480,14 @@ export class DesignComponentSiteComponent {
     const isRenamed = !!this.shownAlone && this.shownAlone !== alone;
     // The page with the new name is still on its way: until it mounts, the old page keeps the Baustein on the canvas.
     if (isRenamed && !isPlacedIn(alone, { file: this.file(), type: this.type })) return;
-    const isShown = showBausteinAlone(this.host().nativeElement, { attribute: alone, renderer: this.renderer });
-    this.shownAlone = isShown ? alone : null;
-    this.aloneMissing.set(!isShown);
+    const host = this.host().nativeElement;
+    const target = showBausteinAlone(host, { attribute: alone, renderer: this.renderer });
+    this.shownAlone = target ? alone : null;
+    this.aloneMissing.set(!target);
+    const measure = () => this.measuredAlone.set(target && aloneBoxOf(host, target));
+    this.stopAloneWatch?.();
+    measure();
+    this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
   }
 
   private showCrop() {
@@ -495,6 +513,9 @@ export class DesignComponentSiteComponent {
   private unmount() {
     this.aloneMissing.set(false);
     this.shownAlone = null;
+    this.stopAloneWatch?.();
+    this.stopAloneWatch = null;
+    this.measuredAlone.set(null);
     this.stopCropWatch?.();
     this.stopCropWatch = null;
     this.cropped.set(null);

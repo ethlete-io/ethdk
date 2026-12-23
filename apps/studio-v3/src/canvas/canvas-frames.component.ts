@@ -29,7 +29,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { auditTime, filter, fromEvent, merge, Subject, tap } from 'rxjs';
-import { FRAME_MIN_H, observeBorderBoxes, sectionHeightKeyOf, sectionTopInFrameOf } from '../app/canvas-layout';
+import {
+  aloneWidthKeyOf,
+  FRAME_MIN_H,
+  observeBorderBoxes,
+  sectionHeightKeyOf,
+  sectionTopInFrameOf,
+} from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
 import { FrameOutline } from '../app/page-outline';
 import { DirectionSiteComponent } from '../app/direction-site.component';
@@ -163,7 +169,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [icons]="frame.icons"
                 [logo]="frame.logo"
                 [device]="frame.device ?? 'desktop'"
-                [width]="frame.w"
+                [width]="frame.pageW ?? frame.w"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
               />
@@ -434,6 +440,12 @@ export class CanvasFramesComponent {
       untracked(() => this.measured?.(this.measureOf()));
     });
 
+    // The width of a component shown alone changes no box the observer below watches.
+    effect(() => {
+      if (!this.aloneWidths().length) return;
+      untracked(() => this.measured?.(this.measureOf({ includeHeights: true })));
+    });
+
     effect((onCleanup) => {
       const elements = this.shownSites().map(({ element }) => element);
       const sections = this.pageSites().flatMap(({ site }) => site.sectionDom.sectionElementsOf());
@@ -593,6 +605,7 @@ export class CanvasFramesComponent {
               Math.max(element.offsetHeight, element.scrollHeight),
             ]),
             ...this.sectionHeights(),
+            ...this.aloneWidths(),
           ])
         : null,
       sectionTops: this.sectionTops(),
@@ -617,6 +630,13 @@ export class CanvasFramesComponent {
           sectionHeightKeyOf(element.dataset['frameId'] ?? '', id),
           cropOf(element, section)?.height ?? 0,
         ]),
+    );
+  }
+
+  /** The page's width while the frame shows no component: its note needs the room. */
+  private aloneWidths() {
+    return this.pageSites().flatMap(({ site }) =>
+      site.alone() ? [[aloneWidthKeyOf(site.frameId()), site.aloneBox()?.width ?? site.width()]] : [],
     );
   }
 

@@ -13,6 +13,7 @@ import { splitComponentFilesOf } from './split-components.mjs';
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_V3_ALONE_SIZE_SHOTS'];
 const DEVICES = ['desktop', 'phone'];
+const SIDES = ['left', 'above', 'right', 'below'];
 
 /** `html` with the agent's component mark on the first element that starts with each tag of `marks`. */
 const markedIn = (html, marks) =>
@@ -47,7 +48,7 @@ const projectOf = async (dir, { id, marks = {}, extraCss = '' }) => {
   return join(dir, 'project');
 };
 
-/** The size of the first shown place of each component in the frame `frameId`, null for one the frame does not show; `below` is the room under it, `ending` how much of it the paddings, borders and margins around it take. */
+/** The size of the first shown place of each component in the frame `frameId`, null for one the frame does not show; `left`, `above`, `right` and `below` are the room between it and the edges of its frame. */
 const sizesIn = (canvas, frameId, ids) =>
   canvas.locator(`[data-frame-id="${frameId}"][data-ready]`).evaluate(
     (frame, ids) =>
@@ -61,28 +62,16 @@ const sizesIn = (canvas, frameId, ids) =>
           const outer = box.getBoundingClientRect();
           const own = target.getBoundingClientRect();
           const zoom = outer.width / box.offsetWidth;
-          let ending = Number.parseFloat(getComputedStyle(target).marginBottom);
-          for (
-            let around = target.parentElement;
-            !around.matches('[data-design-host]');
-            around = around.parentElement
-          ) {
-            const { paddingBottom, borderBottomWidth, marginBottom } = getComputedStyle(around);
-            ending += [paddingBottom, borderBottomWidth, marginBottom].reduce(
-              (sum, value) => sum + parseFloat(value),
-              0,
-            );
-          }
 
           return [
             id,
             {
               width: target.offsetWidth ?? own.width / zoom,
               height: target.offsetHeight ?? own.height / zoom,
-              above: (own.top - outer.top) / zoom,
-              below: (outer.bottom - own.bottom) / zoom,
-              ending,
-              frame: box.offsetHeight,
+              left: (own.left - outer.left) / zoom - box.clientLeft,
+              above: (own.top - outer.top) / zoom - box.clientTop,
+              right: (outer.right - own.right) / zoom - box.clientLeft,
+              below: (outer.bottom - own.bottom) / zoom - box.clientTop,
             },
           ];
         }),
@@ -146,6 +135,25 @@ const PRODUCTS = [
     shown: [{ id: 'angebot' }, { id: 'bildraster' }],
   },
   {
+    id: 'lagerleitstand',
+    name: 'lagerleitstand with a section pulled over the one before',
+    extraCss: `
+.kennzahlen { margin-top: -120px; }
+.kennzahl { position: relative; }
+.kennzahl span { position: absolute; top: -30px; left: 0; height: 20px; line-height: 20px; }`,
+    shown: [{ id: 'kennzahl', outside: { above: 30 } }],
+  },
+  {
+    id: 'tischlerei',
+    name: 'tischlerei with a section pulled over the one before',
+    marks: { bildraster: '<div class="werkraster"' },
+    extraCss: `
+.werke { margin-top: -120px; padding-top: 0; }
+.werk { box-shadow: -12px 0 32px 0 rgb(0 0 0 / 0.4); }
+.werkraster { margin-top: -90px; }`,
+    shown: [{ id: 'werk', outside: { left: 44, above: 32, right: 20, below: 32 } }],
+  },
+  {
     id: 'kaffee-shop',
     marks: { aufklapper: '<details open class="mehr"', kopfnavigation: '<nav class="flex gap-4 max-md:hidden"' },
     shown: [{ id: 'karte' }, { id: 'fuss' }, { id: 'aufklapper' }, { id: 'kopfnavigation', devices: ['desktop'] }],
@@ -154,7 +162,7 @@ const PRODUCTS = [
 
 for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
   test(
-    `a component of the split ${name} page is alone as large as on its page, in a frame that ends with it`,
+    `a component of the split ${name} page is alone as large as on its page, in a frame that ends with it on every side`,
     {
       timeout: 600_000,
     },
@@ -171,16 +179,19 @@ for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
         );
       }
       const differing = [];
-      for (const { id: component, devices = DEVICES } of shown) {
+      for (const { id: component, devices = DEVICES, outside = {} } of shown) {
         await pick(component, devices);
         for (const device of devices) {
           const expected = onPage[device][component];
           const measure = async () =>
             (await sizesIn(canvas, `component-${component}:${device}`, [component]))[component];
+          // The page cuts what stands out of it on its left and right, not above and below.
+          const roomOf = (side) =>
+            ['left', 'right'].includes(side) ? Math.min(outside[side] ?? 0, expected[side]) : (outside[side] ?? 0);
           const fits = (alone) =>
             Math.abs(expected.width - alone.width) <= 1 &&
             Math.abs(expected.height - alone.height) <= 1 &&
-            Math.abs(alone.below - alone.ending) <= 2;
+            SIDES.every((side) => Math.abs(alone[side] - roomOf(side)) <= 2);
           const alone = await waitFor(
             async () => {
               const size = await measure();
