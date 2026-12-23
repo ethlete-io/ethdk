@@ -790,7 +790,10 @@ export const pinsOnCanvasOf = (
       (candidate) =>
         candidate.round === pin.round &&
         candidate.optionId === pin.option &&
-        (candidate.round !== null || candidate.component?.id === pin.componentId) &&
+        (candidate.round !== null ||
+          (candidate.component
+            ? candidate.component.id === pin.componentId && !pin.sectionId
+            : !pin.componentId || !!pin.sectionId)) &&
         frameHoldsTarget(candidate, pin) &&
         (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null)) &&
         (candidate.device === null || candidate.round === null || candidate.device === (pin.device ?? 'desktop')),
@@ -1012,13 +1015,15 @@ export const innermostPartOf = (hits: readonly PartHit[], point: { x: number; y:
   );
 };
 
-/** The fields a pin carries about where it sits: the part and section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round; on a component shown alone it names that component only. */
+/** The fields a pin carries about where it sits: the part and section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round; on a component shown alone it names that component only, and inside a component place on the page it names the component beside the section. */
 export const pinPlaceOf = ({
   frame,
   partId,
+  componentId = null,
   sectionId,
   sectionY = null,
 }: {
+  componentId?: string | null;
   sectionY?: number | null;
   frame: {
     w: number;
@@ -1042,11 +1047,13 @@ export const pinPlaceOf = ({
 
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
   if (owned?.kind === 'component' && owned.targetId) return { componentId: owned.targetId, width: frame.w };
-  const part = owned ? null : partId;
+  const component = !owned && (frame.round ?? null) === null && sectionId ? componentId : null;
+  const part = owned || component ? null : partId;
   const ownsSection = owned?.kind === 'section' || owned?.kind === 'new';
   const section = ownsSection ? owned.targetId : sectionId;
 
   return {
+    ...(component ? { componentId: component } : {}),
     ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
     ...(owned?.kind === 'new' ? { newSection: true as const } : {}),

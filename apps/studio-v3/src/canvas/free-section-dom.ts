@@ -1,6 +1,7 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
 import { signalElementMutations } from '@ethlete/core';
 import { innermostPartOf, rectHolds, shownRectOf } from '../app/canvas-layout';
+import { componentIdOf } from './page-outline-dom';
 import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermostSectionsOf } from './free-page-frame';
 
 const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
@@ -121,6 +122,17 @@ export const partIdAtIn = (host: HTMLElement, point: { x: number; y: number }) =
       partId: element.dataset['partId'] ?? '',
       rect,
     })),
+    point,
+  );
+
+/** The innermost component place under a canvas point under `host`, also one inside an SDK component. */
+export const componentIdAtIn = (host: HTMLElement, point: { x: number; y: number }) =>
+  innermostPartOf(
+    [...host.querySelectorAll<HTMLElement>('*')].flatMap((element) => {
+      const partId = componentIdOf(element);
+
+      return partId ? [{ partId, rect: shownRectOf(element) }] : [];
+    }),
     point,
   );
 

@@ -58,6 +58,40 @@ test('a comment beside a component names none', () => {
   assert.doesNotMatch(messageWithCommentsOf('', [commentOf(pinOf({ componentId: undefined }))]), /Komponente/u);
 });
 
+test('a comment inside a component place on the page stores the component beside its section', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'component-pins-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const [frame] = wholePage.frames;
+  const place = pinPlaceOf({ frame, partId: 'knopf', componentId: 'karte', sectionId: 'liste', sectionY: 12 });
+  assert.deepEqual(place, { componentId: 'karte', sectionId: 'liste', sectionY: 12, width: 1280 });
+
+  await addComment(folder, pinOf({ ...place }));
+  const { comments } = await readComments(folder);
+  assert.deepEqual(targetOf(comments[0]), { kind: 'component', id: 'karte' });
+  assert.match(
+    messageWithCommentsOf('', comments),
+    /, Komponente karte, Abschnitt liste, Breite 1280, Bereich Karte,/u,
+  );
+});
+
+test('outside a section the page names no component, and a round keeps its own target', () => {
+  const [frame] = wholePage.frames;
+  assert.deepEqual(pinPlaceOf({ frame, partId: null, componentId: 'karte', sectionId: null }), { width: 1280 });
+  const round = { w: 1280, round: 2, kind: 'section', targetId: 'liste' };
+  assert.deepEqual(pinPlaceOf({ frame: round, partId: null, componentId: 'karte', sectionId: 'liste' }), {
+    sectionId: 'liste',
+    width: 1280,
+  });
+});
+
+test('the pin of a component on a section shows on the page, not where the component stands alone', () => {
+  const pins = [pinOf({ sectionId: 'liste' })];
+  const withSection = pageLayoutOf({ option: { ...option, page: { ...page, sections: [{ id: 'liste' }] } } });
+
+  assert.deepEqual(shownOn(withSection, pins), ['pin']);
+  assert.deepEqual(shownOn(aloneOf({ id: 'karte', name: 'Karte' }), pins), []);
+});
+
 test('the pin of a component shows only where that component stands alone', () => {
   const pins = [pinOf(), pinOf({ id: 'on-page', componentId: undefined })];
 

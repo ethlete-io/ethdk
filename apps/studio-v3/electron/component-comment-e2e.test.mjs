@@ -23,10 +23,11 @@ const CASES = [
     id: 'tischlerei',
     section: { id: 'fragen', name: 'Fragen', next: 'Gut zu wissen' },
     component: { id: 'frage', name: 'Wie lange dauert ein Möbelstück?', next: 'Häufige Frage' },
+    scrolls: /<details class="frage"[^]*<\/details>/u,
   },
 ];
 
-const productOf = async (dir, id) => {
+const productOf = async (dir, { id, scrolls }) => {
   const { project } = await canvasProductOf(dir);
   const product = join(project, '.ethlete', 'design', 'produkt-a');
   const base = join(checkedInCase, '.ethlete/design/tomflix');
@@ -37,6 +38,14 @@ const productOf = async (dir, id) => {
   await rm(join(product, 'start/agent-sessions.json'), { force: true });
   await cp(join(base, 'assets/fonts'), join(product, 'assets/fonts'), { recursive: true });
   await writeFile(join(product, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+  if (scrolls) {
+    const file = join(product, 'pages/start/layouts-round-1/seite.html');
+    const html = await readFile(file, 'utf8');
+    await writeFile(
+      file,
+      html.replace(scrolls, (items) => `<et-scrollable>${items}</et-scrollable>`),
+    );
+  }
   await addRound(product, 1, ['seite', 'zweite']);
 
   return { project, product };
@@ -82,7 +91,7 @@ const agentOf = async (t, { dir, project, section, component }) => {
 
 const studioOf = async (t, one) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-component-comment-'));
-  const { project, product } = await productOf(dir, one.id);
+  const { project, product } = await productOf(dir, one);
   const agent = await agentOf(t, { ...one, dir, project });
   const { page } = await launchCanvasApp(t, { dir, project });
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -203,6 +212,69 @@ for (const one of CASES) {
       await componentRow(component.next).first().click();
       await pin.waitFor();
       assert.equal(await pin.count(), 1);
+    },
+  );
+}
+
+for (const one of CASES) {
+  const { id, component } = one;
+
+  test(
+    `${id}: a comment pinned inside a component on the page belongs to that component`,
+    { timeout: 300_000 },
+    async (t) => {
+      const studio = await studioOf(t, one);
+      const { page, product, canvas, componentRow, read, shot } = studio;
+      const pin = page.locator(`[data-pin][title="${TEXT}"]`);
+      const stored = async () => {
+        const [file] = await readdir(join(product, 'comments'));
+
+        return JSON.parse(await read(`comments/${file}`));
+      };
+      await studio.pickVariant('r1:seite');
+      await studio.open();
+      const place = canvas.locator(`[data-frame-id="page:desktop"] [studio-component-${component.id}]`).first();
+      await place.waitFor({ timeout: 30_000 });
+      if (one.scrolls)
+        assert.equal(await place.evaluate((element) => !!element.closest('et-scrollable')), true, 'in an SDK part');
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await page.waitForTimeout(1_000);
+
+      const at = await place.boundingBox();
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
+      await field.fill(TEXT);
+      await page.getByText(`Desktop · ${component.name}`).first().waitFor();
+      await shot('5-page-box');
+      await field.press('Enter');
+      await pin.waitFor();
+      const comment = await stored();
+      assert.equal(comment.componentId, component.id);
+      assert.ok(comment.sectionId, 'the section stays stored');
+      assert.equal(comment.section, component.name);
+      await shot('6-page-pin');
+
+      await studio.answerNames();
+      await componentRow(component.next).first().waitFor({ timeout: 30_000 });
+      const renamed = await waitFor(
+        async () => {
+          const after = await stored();
+
+          return after.section === component.next && after;
+        },
+        'the comment follows the better name',
+        30_000,
+      );
+      assert.ok(await read(`components/${renamed.componentId}/${renamed.componentId}.html`));
+      await page.reload();
+      await page.getByText('Startseite', { exact: true }).first().click({ timeout: 90_000 });
+      await pin.waitFor({ timeout: 60_000 });
+      await shot('7-page-pin-after-reload');
+
+      await page.getByRole('button', { name: '1 Kommentar senden' }).click();
+      const line = `, Komponente ${renamed.componentId}, Abschnitt ${renamed.sectionId}, Breite 1280, Bereich ${component.next}, Punkt`;
+      await waitFor(async () => (await studio.turns()).includes(line), 'the agent is told both');
     },
   );
 }

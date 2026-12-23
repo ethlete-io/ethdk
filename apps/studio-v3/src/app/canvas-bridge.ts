@@ -93,7 +93,13 @@ export type CanvasRemote = {
 };
 
 const ANSWER_TIMEOUT_MS = 1000;
-export const NO_POINT_INFO: CanvasPointInfo = { sectionId: null, sectionName: null, partId: null, sectionTop: null };
+export const NO_POINT_INFO: CanvasPointInfo = {
+  sectionId: null,
+  sectionName: null,
+  partId: null,
+  componentId: null,
+  sectionTop: null,
+};
 
 type CanvasAnswer = { revision: number; id: number; answer: unknown };
 

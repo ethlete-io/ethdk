@@ -123,10 +123,11 @@ test('an answer needs a whole id; its payload is checked by the query that asked
   assert.equal(canvasMessageOf({ kind: 'ipc', channel: 'project:open' }), null);
   assert.equal(canvasMessageOf('input'), null);
 
-  const info = { sectionId: 's', sectionName: null, partId: 'p', sectionTop: 12 };
+  const info = { sectionId: 's', sectionName: null, partId: 'p', componentId: 'c', sectionTop: 12 };
   assert.deepEqual(pointInfoOf({ ...info, more: 1 }), info);
   assert.equal(pointInfoOf({ ...info, sectionTop: '12' }), null);
   assert.equal(pointInfoOf({ ...info, partId: undefined }), null);
+  assert.equal(pointInfoOf({ ...info, componentId: undefined }), null);
   assert.deepEqual(sectionRectsOf([{ left: 1, right: 2, top: 3, bottom: 4 }]), [
     { left: 1, right: 2, top: 3, bottom: 4 },
   ]);
@@ -153,7 +154,7 @@ test('a handshake message names its canvas document, and a ready message acknowl
 const CANVAS_ORIGIN = 'studio-canvas://canvas';
 const SHELL_ORIGIN = 'http://localhost:4200';
 const DOCUMENT = 'document-1';
-const INFO = { sectionId: 's', sectionName: 'S', partId: 'p', sectionTop: 4 };
+const INFO = { sectionId: 's', sectionName: 'S', partId: 'p', componentId: null, sectionTop: 4 };
 
 const messageEvent = (fields) => Object.assign(new Event('message'), { ports: [], ...fields });
 const nextMessage = (port, ms = 500) =>

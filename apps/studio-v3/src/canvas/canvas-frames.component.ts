@@ -265,6 +265,7 @@ export class CanvasFramesComponent {
         sectionId,
         sectionName: this.siteOf(frameId)?.sectionAt(point) ?? null,
         partId: pageSite?.partIdAt(point) ?? null,
+        componentId: pageSite?.componentIdAt(point) ?? null,
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
       };
     },

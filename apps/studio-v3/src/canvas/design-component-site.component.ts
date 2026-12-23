@@ -57,7 +57,7 @@ import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
-import { freeSectionDomOf, partIdAtIn, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
+import { componentIdAtIn, freeSectionDomOf, partIdAtIn, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
 import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-themes';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
@@ -414,6 +414,10 @@ export class DesignComponentSiteComponent {
   /** The part under a canvas point, the innermost one: a button in a card beats the card. */
   public partIdAt(point: { x: number; y: number }) {
     return partIdAtIn(this.elementRef.nativeElement, point);
+  }
+
+  public componentIdAt(point: { x: number; y: number }) {
+    return componentIdAtIn(this.elementRef.nativeElement, point);
   }
 
   private remount() {

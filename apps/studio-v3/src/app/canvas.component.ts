@@ -1320,11 +1320,12 @@ export class CanvasComponent {
     hit: NonNullable<ReturnType<typeof this.canvasHitOf>>,
     { point, scale, info }: { point: CanvasPoint; scale: number; info: CanvasPointInfo },
   ) {
-    const { partId, sectionId, sectionTop } = info;
-    const section = hit.frame.component?.name ?? info.sectionName;
+    const { partId, componentId, sectionId, sectionTop } = info;
     this.commentText.set('');
     const sectionY = sectionTop === null ? null : (point.y - sectionTop) / scale;
-    const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, sectionY });
+    const place = pinPlaceOf({ frame: hit.frame, partId, componentId, sectionId, sectionY });
+    const placed = hit.frame.page?.components?.find(({ id }) => id === place.componentId);
+    const section = hit.frame.component?.name ?? placed?.name ?? info.sectionName;
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
       editId: null,

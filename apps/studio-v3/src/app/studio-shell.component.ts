@@ -1723,7 +1723,7 @@ export class StudioShellComponent {
     chat: Chat,
     { frame, x, y, section, partId, componentId, sectionId, sectionY, newSection, width, text }: CommentEvent,
   ) {
-    const alone = componentId ? this.aloneComponent() : null;
+    const alone = frame.component ? this.aloneComponent() : null;
     this.bridge.addComment(chat, {
       step: this.step(),
       round: frame.round,

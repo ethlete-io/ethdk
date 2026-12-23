@@ -32,7 +32,7 @@ const isPunctuation = (text: string) => /^[\p{P}\s]+$/u.test(text);
 
 const cut = (text: string) => (text.length > MAX_NAME ? `${text.slice(0, MAX_NAME - 1).trimEnd()}…` : text);
 
-const componentIdOf = (element: Element) => {
+export const componentIdOf = (element: Element) => {
   for (const name of element.getAttributeNames()) {
     const id = COMPONENT_ATTRIBUTE.exec(name)?.[1];
     if (id) return id;

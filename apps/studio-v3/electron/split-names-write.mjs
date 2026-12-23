@@ -190,7 +190,21 @@ const labelWritesOf = (folder, texts, { split, finished }) => {
       edits.set(path, [...(edits.get(path) ?? []), edit]);
     }
 
+  const comments = Object.entries(texts).flatMap(([path, text]) => {
+    const comment = commentIn(path, text);
+    const renamed =
+      comment &&
+      entries.find(
+        ({ one }) => one.kind === 'component' && one.id === comment.componentId && one.name === comment.section,
+      );
+
+    return renamed
+      ? [[join(folder, path), `${JSON.stringify({ ...comment, section: renamed.label }, null, 2)}\n`]]
+      : [];
+  });
+
   return [
+    ...comments,
     ...entries.map(({ path, label }) => [
       join(folder, path),
       JSON.stringify({ ...JSON.parse(live[path]), name: label }),

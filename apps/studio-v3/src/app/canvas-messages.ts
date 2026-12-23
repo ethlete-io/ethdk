@@ -46,6 +46,7 @@ export type CanvasPointInfo = {
   sectionId: string | null;
   sectionName: string | null;
   partId: string | null;
+  componentId: string | null;
   sectionTop: number | null;
 };
 
@@ -545,12 +546,19 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   const sectionId = nullableOf(info['sectionId'], textOf);
   const sectionName = nullableOf(info['sectionName'], textOf);
   const partId = nullableOf(info['partId'], textOf);
+  const componentId = nullableOf(info['componentId'], textOf);
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
-  if (sectionId === undefined || sectionName === undefined || partId === undefined || sectionTop === undefined) {
+  if (
+    sectionId === undefined ||
+    sectionName === undefined ||
+    partId === undefined ||
+    componentId === undefined ||
+    sectionTop === undefined
+  ) {
     return null;
   }
 
-  return { sectionId, sectionName, partId, sectionTop };
+  return { sectionId, sectionName, partId, componentId, sectionTop };
 };
 
 /** The canvas's answer to a section rects query, or null when it does not have that shape. */
