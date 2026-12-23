@@ -303,7 +303,9 @@ export class CanvasFramesComponent {
   private outlineChanges$ = new Subject<void>();
   private sentOutlines = new Map<string, string>();
   private input: ((input: CanvasInput) => void) | null = null;
-  private pointerHeld = false;
+  /** Who got the last press; it keeps the release and its click too, wherever the pointer is by then. */
+  private press: 'frame' | 'studio' | null = null;
+  private pressedBox: HTMLElement | null = null;
   /** The sites a measure counts: a frame that still shows the file before has none. */
   private shownSites = computed(() => {
     const elements = this.siteElements();
@@ -403,7 +405,7 @@ export class CanvasFramesComponent {
 
       merge(...HELD_TYPES.map((type) => fromEvent<MouseEvent>(win, type, { capture: true, passive: false })))
         .pipe(
-          filter((event) => !this.operates(event)),
+          filter((event) => !this.belongsToFrame(event)),
           tap((event) => {
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -524,21 +526,50 @@ export class CanvasFramesComponent {
     this.appRef.tick();
   }
 
-  private operates(event: Event) {
+  private operatedBox() {
     const operating = this.inputMode().operating;
-    const box = operating
-      ? this.frameBoxes().find((ref) => ref.nativeElement.dataset['frameBox'] === operating)?.nativeElement
-      : null;
 
-    return !!box && event.target instanceof Node && box.contains(event.target);
+    return operating
+      ? (this.frameBoxes().find((ref) => ref.nativeElement.dataset['frameBox'] === operating)?.nativeElement ?? null)
+      : null;
+  }
+
+  private operates(event: Event) {
+    return event.target instanceof Node && !!this.operatedBox()?.contains(event.target);
+  }
+
+  private belongsToFrame(event: MouseEvent) {
+    const isKeyboardClick = event.type === 'click' && event.detail === 0;
+
+    return this.press && !isKeyboardClick ? this.press === 'frame' : this.operates(event);
+  }
+
+  private trackPress(event: MouseEvent) {
+    if (event.type === 'pointerdown') {
+      this.pressedBox = this.operates(event) ? this.operatedBox() : null;
+      this.press = this.pressedBox ? 'frame' : 'studio';
+    }
+    if (event.type === 'pointerup' || event.type === 'pointercancel') this.pressedBox = null;
+    if ((event.type !== 'pointermove' && event.type !== 'wheel') || event.buttons !== 0) return;
+    if (this.pressedBox) this.endLostPress(event);
+    // `mouseup` and `click` follow `pointerup`: clearing the press there would hand them to the wrong side.
+    this.press = null;
+  }
+
+  /** The release never reached the canvas document, so the page still waits for the end of its drag. */
+  private endLostPress({ clientX, clientY }: MouseEvent) {
+    const box = this.pressedBox;
+    this.pressedBox = null;
+    const end = { bubbles: true, clientX, clientY };
+    box?.dispatchEvent(new PointerEvent('pointercancel', { ...end, pointerType: 'mouse', isPrimary: true }));
+    box?.dispatchEvent(new MouseEvent('mouseup', end));
   }
 
   private forwardPointer(event: MouseEvent) {
     const wheel = event instanceof WheelEvent ? event : null;
-    if (!this.pointerHeld && !wheel?.ctrlKey && this.operates(event)) return;
+    this.trackPress(event);
+    if (!wheel?.ctrlKey && this.belongsToFrame(event)) return;
 
-    if (event.type === 'pointerdown') this.pointerHeld = true;
-    if (event.type === 'pointerup' || event.type === 'pointercancel') this.pointerHeld = false;
     if (event.type !== 'pointerdown') event.preventDefault();
     event.stopImmediatePropagation();
     this.input?.({
