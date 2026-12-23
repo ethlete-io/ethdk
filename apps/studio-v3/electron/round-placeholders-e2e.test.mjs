@@ -167,11 +167,13 @@ for (const one of PRODUCTS) {
           say: 'Die Logos stehen.',
         },
       ]);
+      const aktuell = page.locator('[data-row="current"]');
       await take();
       await drawnIn(page, 3);
       await open('named');
       await drawnIn(page, one.logos.length);
       const drawing = await settled(page);
+      assert.equal(await aktuell.count(), 0, 'logo: no "Aktuell" while the first round is open');
       await shot(page, `${one.id}-logo-1-drawing`);
       await open('first');
       await drawnIn(page, one.logos.length - 1);
@@ -192,6 +194,7 @@ for (const one of PRODUCTS) {
         await take();
         await drawnIn(page, placeholders);
         const stepDrawing = await settled(page);
+        assert.equal(await aktuell.count(), step === 'farben' ? 1 : 0, `${step}: "Aktuell" while the round is open`);
         const canvas = page.frames().find((frame) => frame.url().includes('canvas.html'));
         await waitFor(
           async () => (await canvas.locator('[data-drawing]').count()) === placeholders,
@@ -214,6 +217,11 @@ for (const one of PRODUCTS) {
           assert.deepEqual(landed, placed, `${step}: every result stands at its placeholder, at its size`);
         }
       }
+
+      await page.locator('et-tree').getByText('Logo', { exact: true }).first().click();
+      await aktuell.waitFor({ timeout: 30_000 });
+      await settled(page);
+      await shot(page, `${one.id}-logo-4-adopted`);
     },
   );
 }

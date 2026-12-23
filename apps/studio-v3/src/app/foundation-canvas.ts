@@ -69,7 +69,7 @@ export const foundationCanvasOf = (
           view,
         })),
       })),
-      current: { ...currentOf(chat.spacing ?? chat.typography), view },
+      current: chat.spacing ? { ...currentOf(chat.spacing), view } : null,
       adoptedRound: chat.spacing?.round ?? null,
     };
   }
@@ -91,7 +91,7 @@ export const foundationCanvasOf = (
           view,
         })),
       })),
-      current: { ...currentOf(chat.typography ?? chat.colors), view },
+      current: chat.typography ? { ...currentOf(chat.typography), view } : null,
       adoptedRound: chat.typography?.round ?? null,
     };
   }

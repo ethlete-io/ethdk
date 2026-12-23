@@ -94,7 +94,7 @@ test('before Farben exists the logo screen draws each logo on the direction colo
     assert.equal(option.typography, null);
     assert.equal(option.icons, null);
   }
-  assert.equal(canvas.current.id, state.adopted.id);
+  assert.equal(canvas.current, null);
   assert.equal(canvas.adoptedRound, null);
 });
 

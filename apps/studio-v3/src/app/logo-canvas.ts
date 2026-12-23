@@ -23,7 +23,7 @@ const BLANK_LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>'
 export const logoCanvasOf = (
   chat: LogoChat,
   direction: AdoptedDirection,
-): { rounds: CanvasRound[]; current: CanvasOption; adoptedRound: number | null } => {
+): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const site = adoptedSiteOf(chat, direction);
   const logo = chat.logo;
   const viewOf = (key: string) =>
@@ -50,7 +50,7 @@ export const logoCanvasOf = (
         logo: chat.logoSvgs[`${round.number}:${choice.id}`] ?? (choice.inWork ? BLANK_LOGO : null),
       })),
     })),
-    current: { ...(logo ?? direction), recommended: false, ...site, view: viewOf('adopted') },
+    current: logo ? { ...logo, recommended: false, ...site, view: viewOf('adopted') } : null,
     adoptedRound: logo?.round ?? null,
   };
 };

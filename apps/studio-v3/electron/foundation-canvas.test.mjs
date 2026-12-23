@@ -79,15 +79,53 @@ test('the icons view names each set once with its style; before an adopt there i
   assert.equal(foundationCanvasOf({ ...chat, icons: null }, { step: 'icons', adopted }).current, null);
 });
 
-test('the logo step draws its own view on the adopted palette; "Aktuell" has no logo before an adopt', () => {
+const UNADOPTED = [
+  { product: 'tischlerei', direction: { id: 'holz', name: 'Warmes Holz' } },
+  { product: 'lagerleitstand', direction: { id: 'klar', name: 'Klare Kante' } },
+];
+
+for (const { product, direction } of UNADOPTED) {
+  test(`${product}: "Aktuell" stands only once the step has its own adopted choice`, () => {
+    const round = { number: 1, note: '', replies: [] };
+    const fresh = {
+      colors: null,
+      typography: null,
+      spacing: null,
+      icons: null,
+      logo: null,
+      iconSvgs: {},
+      logoSvgs: {},
+      colorRounds: [],
+      typographyRounds: [],
+      spacingRounds: [],
+      iconRounds: [],
+      logoRounds: [{ ...round, logos: [{ id: 'a', name: product }] }],
+    };
+    const withColors = { ...fresh, colors: palette };
+    const withType = { ...withColors, typography: pairing };
+    const stepped = (chat, step) => foundationCanvasOf(chat, { step, adopted: direction });
+
+    assert.equal(logoCanvasOf(fresh, direction).current, null);
+    assert.equal(stepped(withColors, 'schrift').current, null);
+    assert.equal(stepped(withType, 'abstaende').current, null);
+    assert.equal(stepped(withType, 'icons').current, null);
+    assert.equal(stepped(fresh, 'farben').current.id, direction.id);
+
+    const logo = { id: 'a', name: product, round: 1 };
+    assert.equal(logoCanvasOf({ ...fresh, logo }, direction).current.name, product);
+    assert.equal(stepped(withType, 'schrift').current.id, pairing.id);
+    assert.equal(stepped({ ...withType, spacing: scale }, 'abstaende').current.id, scale.id);
+  });
+}
+
+test('the logo step draws its own view on the adopted palette; "Aktuell" has no frame before an adopt', () => {
   const view = { name: 'logo', ground: colors, drawings: { small: null, inverse: null } };
   const rounds = [{ number: 2, note: '', replies: [], logos: [{ id: 'a', name: 'L' }] }];
   const before = { ...chat, logo: null, logoSvgs: { '2:a': '<svg/>' }, logoRounds: rounds };
 
   const canvas = logoCanvasOf(before, adopted);
 
-  assert.deepEqual(canvas.current.view, view);
-  assert.equal(canvas.current.logo, null);
+  assert.equal(canvas.current, null);
   assert.deepEqual(canvas.rounds[0].options[0].view, view);
   assert.equal(canvas.rounds[0].options[0].logo, '<svg/>');
 });
@@ -111,7 +149,8 @@ test('each logo carries its own small and inverse drawing to the view, and a mis
   };
   const logoRounds = [{ number: 2, note: '', replies: [], logos }];
 
-  const canvas = logoCanvasOf({ ...chat, logo: null, logoSvgs, logoRounds }, adopted);
+  const logo = { id: 'a', name: 'both', round: 2 };
+  const canvas = logoCanvasOf({ ...chat, logo, logoSvgs, logoRounds }, adopted);
   const { frames } = roundsLayoutOf({ ...canvas, expanded: new Set([2]) });
 
   assert.deepEqual(
