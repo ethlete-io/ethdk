@@ -934,3 +934,59 @@ test('an SDK input that differs is an input of the component, a place without it
     [['cell', { name: 'variant', type: 'value', default: 'filled' }]],
   );
 });
+
+test('a handler that mixes names of the component and of the page stays inside, each outer name is an input', () => {
+  const orderOf = (handler, order = 'order') =>
+    `<li class="order"><h3>{{ ${order}.title }}</h3>@for (worker of workers(); track worker.id) {<button type="button" (click)="${handler}">{{ worker.name }}</button>}</li>`;
+  const workshop = (handler) =>
+    splitComponentsOf({ html: pageOf(`@for (order of orders(); track order.id) {${orderOf(handler)}}`), css: '' });
+  const handlerOf = ({ components, refused }) => {
+    assert.deepEqual(refused, []);
+
+    return /\(click\)="([^"]*)"/u.exec(components.at(-1).html)[1];
+  };
+  assert.equal(
+    handlerOf(workshop('$any(order).by = worker.name; order.steps[worker.id] = $event')),
+    '$any(order()).by = worker.name; order().steps[worker.id] = $event',
+  );
+  assert.equal(handlerOf(workshop('chosen.set(worker.id)')), 'chosen().set(worker.id)');
+  assert.equal(
+    handlerOf(workshop('chosen.set(chosen() === worker.id ? null : worker.id)')),
+    'chosen().set(chosen()() === worker.id ? null : worker.id)',
+  );
+  for (const handler of [
+    'choose(worker)',
+    'save(); order.by = worker.name',
+    'last = worker.id',
+    'chosen.update((old) => old + worker.id)',
+  ])
+    assert.deepEqual(
+      workshop(handler).refused.map(({ key }) => key),
+      ['li.order'],
+      handler,
+    );
+
+  const written = 'first.by = worker.name; chosen.set(worker.id)';
+  const twice = pageOf(orderOf(written, 'first') + orderOf(written.replace('first', 'second'), 'second'));
+  const split = splitComponentsOf({ html: twice, css: '' });
+  assert.equal(handlerOf(split), 'first().by = worker.name; chosen().set(worker.id)');
+  assert.match(split.elements[0].html, /\[first\]="first".*\[first\]="second"/u);
+  const known = split.components.map((one) => ({ ...one, key: undefined }));
+  const later = splitComponentsOf({ html: twice.replaceAll('chosen', 'picked'), css: '' }, { known });
+  assert.deepEqual([later.reused, later.components], [[{ id: 'order', uses: 2 }], []]);
+  assert.match(later.elements[0].html, /\[chosen\]="picked"/u);
+});
+
+test('a component inside a component passes on what mixes the names of both sides', () => {
+  const player = `<li class="player"><b [title]="player.name + team.name">{{ player.name }}</b><button type="button" (click)="player.team = team.id">In</button></li>`;
+  const team = `<div class="team"><h2>{{ team.name }}</h2><ul>@for (player of players(); track player.id) {${player}}</ul></div>`;
+  const { components, refused } = splitComponentsOf({
+    html: pageOf(`@for (team of teams(); track team.id) {${team}}`),
+    css: '',
+  });
+  assert.deepEqual([components.map(({ id }) => id), refused], [['player', 'team'], []]);
+  assert.match(
+    components[1].html,
+    /\[bezeichnung\]="player\.name \+ bezeichnung2\(\)" \[bezeichnung2\]="player\.name" \(beiclick\)="player\.team = team\(\)\.id"/u,
+  );
+});

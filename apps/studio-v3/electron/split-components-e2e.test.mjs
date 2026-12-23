@@ -108,3 +108,67 @@ test('a section shows what a click in another one changes, as the whole page doe
   }
   assert.deepEqual(done, Object.keys(STATES));
 });
+
+/** A list in a repeated thing whose buttons write to the row around it and set a signal of the page. */
+const MIXED = {
+  workshop: {
+    list: "orders = [{ id: 1, name: 'Door', by: '' }, { id: 2, name: 'Stairs', by: '' }]; people = [{ id: 7, name: 'Kim' }, { id: 8, name: 'Alex' }];",
+    write: 'row.by = one.name; chosen.set(chosen() === one.id ? 0 : one.id)',
+  },
+  club: {
+    list: "orders = [{ id: 1, name: 'Under 12', by: '' }, { id: 2, name: 'Women', by: '' }]; people = [{ id: 3, name: 'Hall' }, { id: 4, name: 'Pitch' }];",
+    write: '$any(row).by = one.name; chosen.set(one.id + row.id)',
+  },
+};
+
+test(
+  'a handler in a component writes to the row and the signal of the page around it',
+  { timeout: 300_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-split-mixed-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const base = join(checkedInCase, '.ethlete/design/tomflix');
+    const pages = [];
+    for (const [id, { list, write }] of Object.entries(MIXED)) {
+      const product = join(dir, id);
+      await cp(join(PAGES, 'lagerleitstand'), product, { recursive: true });
+      await cp(join(base, 'start'), join(product, 'start'), { recursive: true });
+      await cp(join(base, 'assets/fonts'), join(product, 'assets/fonts'), { recursive: true });
+      const page = {
+        html: `<section data-section="list"><p>Chosen {{ chosen() }}</p><ul>@for (row of orders; track row.id) {<li class="row"><h3>{{ row.name }}</h3><p>{{ row.by }}</p>@for (one of people; track one.id) {<button type="button" (click)="${write}">{{ one.name }}</button>}</li>}</ul></section>`,
+        css: '.row { padding: 20px; }',
+        source: `import { signal } from '@angular/core';\nexport class Page {\n  chosen = signal(0); ${list}\n}\n`,
+      };
+      const html = join(product, 'pages/start/layouts-round-1/seite.html');
+      await writeFile(html, page.html);
+      await writeFile(html.replace(/html$/u, 'css'), page.css);
+      await writeFile(html.replace(/html$/u, 'component.ts'), page.source);
+      const { files, components } = splitComponentFilesOf(page);
+      assert.deepEqual(
+        components.map((one) => one.id),
+        ['row'],
+        id,
+      );
+      pages.push({ id, html, product, files });
+    }
+    const act = async (_, frame) => {
+      const states = [await stateOf(frame)];
+      for (const at of [3, 0, 0]) {
+        await frame.locator('li.row button').nth(at).click({ timeout: 20_000 });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        states.push(await stateOf(frame));
+      }
+
+      return states;
+    };
+    const done = [];
+    for await (const { id, error, acted } of splitPixelsOf(pages, { change: (_, page) => page.files, act })) {
+      assert.equal(error, undefined, id);
+      assert.notDeepEqual(acted.whole[1], acted.whole[0], id);
+      assert.deepEqual(acted.split, acted.whole, id);
+      done.push([id, acted.split.map(([text]) => text)]);
+    }
+    t.diagnostic(JSON.stringify(done));
+    assert.equal(done.length, 2);
+  },
+);

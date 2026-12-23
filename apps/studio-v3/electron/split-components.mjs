@@ -12,7 +12,7 @@ import {
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { isSdkHost, sdkHostOf, sdkRowsOf, UNSET } from './sdk-hosts.mjs';
-import { namesOf, outerPartsOf } from './split-mixed.mjs';
+import { handlerPartsOf, namesOf, outerPartsOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 import { elementsOf } from './tailwind-css.mjs';
@@ -699,11 +699,12 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
   /** An expression that reads names of both sides with each outer read as an input; null where that is not what differs. */
   const mixedOf = (values, at, scope) => {
     const isInner = (name) => scope.has(name);
-    if (
-      values.some((value) => !value?.expression || value.event || holdsSymbol(value) || !namesIn(value).some(isInner))
-    )
-      return null;
-    const cuts = values.map(({ expression }) => outerPartsOf(expression, isInner));
+    const isMixed = (value) =>
+      value?.expression &&
+      !holdsSymbol(value) &&
+      namesIn(value).some((name) => isInner(name) && !(value.event && name === '$event'));
+    if (!values.every(isMixed)) return null;
+    const cuts = values.map(({ expression, event }) => (event ? handlerPartsOf : outerPartsOf)(expression, isInner));
     if (cuts.some((cut) => !cut) || !same(cuts.map(({ texts }) => texts))) return null;
     const [{ texts, parts }] = cuts;
 
@@ -929,9 +930,9 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
       if (bound && values.some((value) => isStatic(value) || !value))
         throw new Refused(`${name} bound in one place only`);
       if (bound) {
-        const mixed = mixedOf(values, at, scope);
-        if (mixed) return ` ${name}="${mixed.replaceAll('"', '&quot;')}"`;
         const event = given[0].event;
+        const mixed = mixedOf(event ? values.map((value) => ({ ...value, event })) : values, at, scope);
+        if (mixed) return ` ${name}="${mixed.replaceAll('"', '&quot;')}"`;
         const pipe = /\|\s*assetUrl\s*$/u;
         const isAsset = values.every((value) => pipe.test(value.expression));
         const own = values.map((value) => ({
@@ -976,6 +977,8 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
         const { slots: own } = first.component;
         if (same(values) && isOwn(values[0], scope)) return givenOf(own, name, values[0]);
         const { type } = own.find((slot) => slot.name === name);
+        const mixed = mixedOf(values, at, scope);
+        if (mixed) return attributeOf(name, { expression: mixed, event: type === 'event' });
         const slot = slotOf(spread(at, values), name, scope, type);
 
         return type === 'event' ? ` (${name})="${slot.name}.emit($event)"` : ` [${name}]="${slot.read}"`;
@@ -1316,8 +1319,11 @@ const matcherOf = (slots, slotsById, isRow = false) => {
   const mixed = (known, place, scope, env) => {
     if (known.expression === place.expression) return env;
     const isInput = (name) => (isRow ? name === 'eintrag' : types.has(name));
-    const own = outerPartsOf(known.expression, (name) => !isInput(name));
-    const given = own && outerPartsOf(place.expression, (name) => scope.has(name));
+    const isInner = (name) => !isInput(name);
+    const own = known.event
+      ? handlerPartsOf(known.expression, isInner, (expression) => read({ expression }))
+      : outerPartsOf(known.expression, isInner);
+    const given = own && (known.event ? handlerPartsOf : outerPartsOf)(place.expression, (name) => scope.has(name));
     if (!given || String(own.texts) !== String(given.texts)) return null;
 
     return own.parts.reduce((now, part, index) => {
@@ -1369,7 +1375,7 @@ const matcherOf = (slots, slotsById, isRow = false) => {
       if (!place?.event) return null;
       if (types.get(slot) === 'event') return bind(env, slot, { ...plain(place.value), event: true }, scope);
 
-      return place.value.expression === value.expression ? env : null;
+      return mixed({ ...value, event: true }, place.value, scope, env);
     }
     const pipe = /\s*\|\s*assetUrl\s*$/u;
     const isAsset = pipe.test(value.expression);
