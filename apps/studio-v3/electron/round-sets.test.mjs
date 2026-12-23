@@ -260,7 +260,7 @@ for (const one of PICKS) {
       change: { id: 'direkt', text: 'Direkt', pageId: 'start' },
       isOpen: false,
     });
-    assert.equal(isTaken, true);
+    assert.ok(isTaken);
     assert.deepEqual(await stored(), ['reihe-2.json', 'reihe.json']);
     assert.deepEqual([await rowsIn('reihe'), await rowsIn('reihe-2')], [['Alt'], ['Neu']]);
     const picked = await startStateOf(folder);

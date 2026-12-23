@@ -444,13 +444,13 @@ export const undoChange = (folder, id) =>
     return change;
   });
 
-/** Takes the direct round `round` of page `pageId` over; the page stays as it was and the round goes when Studio cannot. Resolves whether it is in the page. */
+/** Takes the direct round `round` of page `pageId` over; the page stays as it was and the round goes when Studio cannot. Resolves `{ picked }` as `adoptOption` does, or null when it is not in the page. */
 export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => {
   const { section, number, component = false } = round;
   const [alternative] = round.alternatives;
   try {
     if (isOpen || round.alternatives.length > 1 || alternative.unreadable) throw new Error('its checks are open');
-    await adoptOption(folder, {
+    const { picked } = await adoptOption(folder, {
       change,
       step: 'startseite',
       round: number,
@@ -460,7 +460,7 @@ export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => 
       pageId,
     });
 
-    return true;
+    return { picked };
   } catch (error) {
     console.error(`Studio v3: the direct change ${section} ${number} is dropped: ${error.message}`);
     const owners = component ? [componentRoundsOf(section)] : [pageFilesOf(pageId), pageFilesOf(START_PAGE_ID)];
@@ -469,7 +469,7 @@ export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => 
       .find((one) => existsSync(join(folder, one)));
     if (dir) await serialized(folder, () => replaceFiles(folder, { next: {}, remove: [dir] }));
 
-    return false;
+    return null;
   }
 };
 

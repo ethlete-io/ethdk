@@ -60,7 +60,8 @@ for (const id of ['angebot', 'stoerungen']) {
     assert.deepEqual(roundFindingsOf({ state }), []);
     assert.deepEqual(state.directPages, ['start']);
 
-    assert.equal(await adoptDirect(folder, { pageId: 'start', round, change, isOpen: false }), true);
+    const { picked } = await adoptDirect(folder, { pageId: 'start', round, change, isOpen: false });
+    assert.ok(picked.written.includes(`elements/${id}/${id}.html`));
     assert.equal(await readFile(join(folder, `elements/${id}/${id}.html`), 'utf8'), '<h1>Eins</h1>');
     assert.deepEqual((await startStateOf(folder)).directPages, []);
 
@@ -80,7 +81,7 @@ for (const id of ['angebot', 'stoerungen']) {
       const folder = await folderOf(t, productOf(id, alternatives));
       const before = await filesOf(folder);
       const [round] = (await startStateOf(folder)).sectionRounds;
-      assert.equal(await adoptDirect(folder, { pageId: 'start', round, change, isOpen }), false);
+      assert.equal(await adoptDirect(folder, { pageId: 'start', round, change, isOpen }), null);
       const after = await startStateOf(folder);
       assert.deepEqual(await filesOf(folder), before);
       assert.deepEqual([after.sectionRounds, after.undoId], [[], null]);

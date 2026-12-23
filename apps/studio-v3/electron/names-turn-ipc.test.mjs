@@ -301,6 +301,13 @@ for (const one of CASES) {
           await writeFile(join(dir, `${id}.json`), JSON.stringify({ name: id, why: 'Weil.', section }));
         }
       },
+      wish: async () => {
+        const dir = join(studio.folder, `pages/start/${one.section}-round-1`);
+        await mkdir(dir, { recursive: true });
+        await writeFile(join(dir, 'a.html'), NEW_SECTIONS.a);
+        await writeFile(join(dir, 'a.css'), 'h2 { margin: 0; }');
+        await writeFile(join(dir, 'a.json'), JSON.stringify({ name: 'Neue Reihe', why: 'Weil.', direct: true }));
+      },
       take: async (id) => {
         const before = (await studio.ids()).components;
         await studio.pick(1, { section: 'new-sections', after: true, id });
@@ -321,6 +328,32 @@ for (const one of CASES) {
     const [id, ...others] = await studio.take('a');
     assert.deepEqual(others, []);
     assert.match(id, /^baustein-\d+$/u);
+    const numbered = (await studio.inputs(id)).filter((input) => /\d$/u.test(input));
+    assert.equal(numbered.length, 1);
+    await studio.answer({ [`components/${id}`]: 'Ware', [`components/${id}.${numbered[0]}`]: 'Zusatz' });
+    await studio.open('names');
+    await until(
+      async () => (await studio.inputs('ware').catch(() => [])).includes('zusatz'),
+      'the names of the new component and its input',
+    );
+    assert.equal((await studio.asked()).length, asked + 1);
+  });
+
+  test(`${one.id}: a direct change names its component and its numbered input`, async (t) => {
+    const studio = await withNewSections(t);
+    await studio.pick(1);
+    await studio.open('names');
+    await until(async () => studio.logged.some((line) => line.endsWith(': named')), 'the names of the start page');
+    await until(studio.chatIdle, 'the chat idle');
+    await studio.close('names');
+    const asked = (await studio.asked()).length;
+    const before = (await studio.ids()).components;
+    await studio.wish();
+    await studio.call('chat:send', { text: 'Mach daraus eine Reihe.' });
+    const added = async () => (await studio.ids()).components.filter((id) => !before.includes(id));
+    await until(async () => (await added()).length, 'the component of the change');
+    const [id, ...others] = await added();
+    assert.deepEqual(others, []);
     const numbered = (await studio.inputs(id)).filter((input) => /\d$/u.test(input));
     assert.equal(numbered.length, 1);
     await studio.answer({ [`components/${id}`]: 'Ware', [`components/${id}.${numbered[0]}`]: 'Zusatz' });

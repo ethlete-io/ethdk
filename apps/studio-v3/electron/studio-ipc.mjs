@@ -246,6 +246,16 @@ export function registerStudioIpc({
     await recordEvent(key, productId, text, id);
   };
 
+  /** Asks for the names of what `picked` brought into `productId`; they are written once `handed` settled and no turn is open. */
+  const nameParts = (key, productId, picked, handed = Promise.resolve()) =>
+    names.start(productFolderOf(productId), {
+      productId,
+      picked,
+      handed,
+      isTurnOpen: () => isTurnOpenIn(productId),
+      onWritten: () => emitStart(key, productId),
+    });
+
   /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. */
   const takeDirect = async (key, productId) => {
     const at = run.generation;
@@ -261,10 +271,12 @@ export function registerStudioIpc({
         const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
         const change = { ...changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId), pick: true };
         const isOpen = open.some((finding) => finding.round === sectionRoundTagOf(round));
-        const isTaken = await adoptDirect(folder, { pageId, round, change, isOpen });
+        const taken = await adoptDirect(folder, { pageId, round, change, isOpen });
         if (!isCurrent(at)) return;
-        if (isTaken) await noteChange(key, productId, change);
-        else say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`);
+        if (taken) {
+          nameParts(key, productId, taken.picked);
+          await noteChange(key, productId, change);
+        } else say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`);
       }
     }
     if (directPages.length) await emitStart(key, productId);
@@ -462,15 +474,7 @@ export function registerStudioIpc({
       const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;
       if (pickedStartPage) names.stop(folder);
       const handed = Promise.withResolvers();
-      if (picked && isCurrent(at)) {
-        names.start(folder, {
-          productId,
-          picked,
-          handed: handed.promise,
-          isTurnOpen: () => isTurnOpenIn(productId),
-          onWritten: () => emitStart(key, productId),
-        });
-      }
+      if (picked && isCurrent(at)) nameParts(key, productId, picked, handed.promise);
       try {
         await settleQuestions(key, productId);
         await emitStart(key, productId);
