@@ -1,5 +1,5 @@
 import { basename, dirname, join, relative } from 'node:path';
-import { frameDiffOf } from './frame-diff.mjs';
+import { frameDiffOf, steadyDiffOf } from './frame-diff.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { sectionRoundTagOf } from './round-check.mjs';
 
@@ -7,6 +7,7 @@ const OTHER_SIZE = { phone: 'desktop', desktop: 'phone' };
 const SIZE_TEXT = { phone: 'Mobil', desktop: 'Desktop' };
 const ROUND = 1;
 const PAGE_NOW = 'jetzt';
+const AGAIN = 'nochmal';
 
 /** `id` differs for each component: a frame that keeps its id counts as ready with the component drawn before, and the shot shows that one. */
 const shotOf = async ({ state, id, component, device, renderBitmaps }) => {
@@ -48,19 +49,20 @@ export const needsStartPage = ({ folder, state }) =>
     alternatives.some((one) => one.only && one.component?.file && isOfStartPage(one, { folder, pageId: state.pageId })),
   );
 
-/** Per alternative file in `state` its findings: none, or that it changes the page on the other screen size than the one it names in `only`. The whole page counts, so a component on several places and a rule that leaks out of the section are found. Only an alternative with `only` is rendered. */
+/** Per alternative file in `state` its findings: none, or that it changes the page on the other screen size than the one it names in `only`. The whole page counts, so a component on several places and a rule that leaks out of the section are found. Only an alternative with `only` is rendered. One that differs is drawn a second time, and so is the page: what either does not draw the same way twice is no change. */
 export const sizeFindingsOf = async ({ folder, state, renderBitmaps }) => {
   const found = new Map();
   const pageNow = new Map();
-  const shownNow = (device) => {
-    if (!pageNow.has(device)) {
+  const shownNow = (device, id = PAGE_NOW) => {
+    const key = `${id}:${device}`;
+    if (!pageNow.has(key)) {
       pageNow.set(
-        device,
-        twice(() => shotOf({ state, id: PAGE_NOW, component: state.page.component, device, renderBitmaps })),
+        key,
+        twice(() => shotOf({ state, id, component: state.page.component, device, renderBitmaps })),
       );
     }
 
-    return pageNow.get(device);
+    return pageNow.get(key);
   };
   for (const round of state.sectionRounds ?? []) {
     for (const alternative of round.alternatives) {
@@ -71,10 +73,14 @@ export const sizeFindingsOf = async ({ folder, state, renderBitmaps }) => {
       const device = OTHER_SIZE[only];
       try {
         const before = await shownNow(device);
-        const after = await twice(() =>
-          shotOf({ state, id: `${round.section}-${round.number}-${id}`, component, device, renderBitmaps }),
-        );
-        const diff = frameDiffOf(before, after);
+        const shownAfter = (suffix = '') =>
+          twice(() =>
+            shotOf({ state, id: `${round.section}-${round.number}-${id}${suffix}`, component, device, renderBitmaps }),
+          );
+        const after = await shownAfter();
+        if (!frameDiffOf(before, after)) continue;
+        const pageAgain = await shownNow(device, `${PAGE_NOW}-${AGAIN}`);
+        const diff = steadyDiffOf([before, pageAgain], [after, await shownAfter(`-${AGAIN}`)]);
         if (!diff) continue;
         const file = join(dirname(relative(folder, component.file)), id);
         found.set(component.file, [
