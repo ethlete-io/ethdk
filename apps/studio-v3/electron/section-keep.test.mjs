@@ -246,12 +246,12 @@ for (const { name, tag, label } of [
   const usesIn = (html) => html.split(' studio-component-hinweis').length - 1;
   const section = (key, body) => `<section data-section="${key}" data-name="${key}">${body}</section>`;
 
-  const drawnOver = async (t, { first = word('Neu', mark), other = first, body, isShared = true }) => {
+  const drawnOver = async (t, { first, other = first ?? word('Alt', mark), body, isShared = true }) => {
     const root = await mkdtemp(join(tmpdir(), 'studio-section-keep-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const product = join(root, '.ethlete', 'design', 'produkt-a');
     const rest = section('unten', `<p>Rest</p>${isShared ? other : ''}`);
-    const html = `<main>${section('oben', `<p>Kopf</p>${first}`)}${rest}</main>`;
+    const html = `<main>${section('oben', `<p>Kopf</p>${first ?? word('Neu', mark)}`)}${rest}</main>`;
     const { files } = splitOf(await tailwindPageOf(product, { html, css }));
     assert.ok(files['components/hinweis/hinweis.html']);
     await writeFiles(product, {
