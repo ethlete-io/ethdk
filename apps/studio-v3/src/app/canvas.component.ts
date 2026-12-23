@@ -13,6 +13,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
 import {
@@ -76,6 +77,7 @@ import {
   zoomToFitHeight,
   draftAtOf,
   draftHeldBy,
+  labelledYOf,
   layoutGeometryKey,
   revealShiftOf,
   rowPanOf,
@@ -190,9 +192,10 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
       >
         <ng-content />
       </div>
-      <div (pointerdown)="holdPress($event)" class="pointer-events-none absolute inset-0">
+      <div class="pointer-events-none absolute inset-0">
         @for (row of rowsOnScreen(); track row.id) {
           <div
+            #canvasLabel
             [style.top.px]="row.top"
             [style.left.px]="row.left"
             [style.transform]="labelTransform()"
@@ -221,6 +224,7 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
         }
         @for (chip of chipsOnScreen(); track chip.frame.id) {
           <div
+            #canvasLabel
             [style.left.px]="chip.left"
             [style.top.px]="chip.top"
             [style.width.px]="chip.width"
@@ -336,87 +340,92 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
       }
     </div>
     <div
-      (pointerdown)="$event.stopPropagation()"
-      class="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
-      etAutoSurface
+      #bottomTools
+      class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col-reverse items-center gap-3.5 pb-4"
     >
-      <button
-        [pressed]="tool() === 'move'"
-        (click)="tool.set('move')"
-        et-button
-        type="button"
-        size="sm"
-        variant="transparent"
-        color="surface"
-        aria-label="Bewegen (V)"
-      >
-        <i etIcon="studio-cursor"></i>
-      </button>
-      <button
-        [pressed]="tool() === 'comment'"
-        (click)="tool.set('comment')"
-        et-button
-        type="button"
-        size="sm"
-        variant="transparent"
-        color="surface"
-        aria-label="Kommentar (C)"
-      >
-        <i etIcon="studio-comment"></i>
-      </button>
-      @if (selection()?.variant) {
-        <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-        <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
-          Übernehmen
-        </button>
-      }
-    </div>
-    @if (!selection()?.variant && sectionTools(); as tools) {
       <div
         (pointerdown)="$event.stopPropagation()"
-        class="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+        class="pointer-events-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
         etAutoSurface
       >
-        @if (!tools.isFixed) {
-          <button
-            [disabled]="busy() || !tools.up"
-            (click)="sectionMove.emit(-1)"
-            et-button
-            type="button"
-            size="xs"
-            variant="transparent"
-            color="surface"
-          >
-            Nach oben
-          </button>
-          <button
-            [disabled]="busy() || !tools.down"
-            (click)="sectionMove.emit(1)"
-            et-button
-            type="button"
-            size="xs"
-            variant="transparent"
-            color="surface"
-          >
-            Nach unten
-          </button>
-          <button
-            [disabled]="busy() || !tools.drop"
-            (click)="sectionDrop.emit()"
-            et-button
-            type="button"
-            size="xs"
-            variant="transparent"
-            color="surface"
-          >
-            Weglassen
+        <button
+          [pressed]="tool() === 'move'"
+          (click)="tool.set('move')"
+          et-button
+          type="button"
+          size="sm"
+          variant="transparent"
+          color="surface"
+          aria-label="Bewegen (V)"
+        >
+          <i etIcon="studio-cursor"></i>
+        </button>
+        <button
+          [pressed]="tool() === 'comment'"
+          (click)="tool.set('comment')"
+          et-button
+          type="button"
+          size="sm"
+          variant="transparent"
+          color="surface"
+          aria-label="Kommentar (C)"
+        >
+          <i etIcon="studio-comment"></i>
+        </button>
+        @if (selection()?.variant) {
+          <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
+          <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
+            Übernehmen
           </button>
         }
-        <button [disabled]="busy()" (click)="sectionReplace.emit()" et-button type="button" size="xs">
-          Durch etwas anderes ersetzen
-        </button>
       </div>
-    }
+      @if (!selection()?.variant && sectionTools(); as tools) {
+        <div
+          (pointerdown)="$event.stopPropagation()"
+          class="pointer-events-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+          etAutoSurface
+        >
+          @if (!tools.isFixed) {
+            <button
+              [disabled]="busy() || !tools.up"
+              (click)="sectionMove.emit(-1)"
+              et-button
+              type="button"
+              size="xs"
+              variant="transparent"
+              color="surface"
+            >
+              Nach oben
+            </button>
+            <button
+              [disabled]="busy() || !tools.down"
+              (click)="sectionMove.emit(1)"
+              et-button
+              type="button"
+              size="xs"
+              variant="transparent"
+              color="surface"
+            >
+              Nach unten
+            </button>
+            <button
+              [disabled]="busy() || !tools.drop"
+              (click)="sectionDrop.emit()"
+              et-button
+              type="button"
+              size="xs"
+              variant="transparent"
+              color="surface"
+            >
+              Weglassen
+            </button>
+          }
+          <button [disabled]="busy()" (click)="sectionReplace.emit()" et-button type="button" size="xs">
+            Durch etwas anderes ersetzen
+          </button>
+        </div>
+      }
+    </div>
     <div
       (pointerdown)="$event.stopPropagation()"
       class="absolute right-4 bottom-4 flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
@@ -503,6 +512,8 @@ export class CanvasComponent {
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private commentBox = viewChild<ElementRef<HTMLElement>>('commentBox');
+  private canvasLabels = viewChildren<ElementRef<HTMLElement>>('canvasLabel');
+  private bottomTools = viewChild.required<ElementRef<HTMLElement>>('bottomTools');
   private readonly canvasSource = injectStudioBridge().canvasUrl;
   protected readonly canvasUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(this.canvasSource);
   private bridge = signal<CanvasRemote | null>(null);
@@ -525,6 +536,7 @@ export class CanvasComponent {
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
   private commentBoxSize = signalElementDimensions(this.commentBox);
+  private bottomToolsSize = signalElementDimensions(this.bottomTools);
   protected commentText = signal('');
   private draft = signal<CommentBoxState | null>(null);
   public scale = signal(1);
@@ -542,6 +554,7 @@ export class CanvasComponent {
   private fittedKey = signal('');
   private settledReveal: RevealRequest | null = null;
   private fitGeometry = '';
+  private shownLayoutAt: ((zoom: number) => CanvasLayout) | null = null;
   private restoredKey: string | null = null;
   private pageKey = '';
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
@@ -625,7 +638,10 @@ export class CanvasComponent {
         box: commentBoxPlacementOf({
           anchor: { left, top },
           box: { width: measured?.width || COMMENT_BOX_W, height: measured?.height ?? 0 },
-          viewport: { width: viewport.width, height: viewport.height },
+          viewport: {
+            width: viewport.width,
+            height: viewport.height - (this.bottomToolsSize().client?.height ?? 0),
+          },
         }),
         label: draft.label,
         number: draft.number,
@@ -639,7 +655,6 @@ export class CanvasComponent {
   private start = { x: 0, y: 0 };
 
   private last = { x: 0, y: 0 };
-  private pressedLabel: HTMLElement | null = null;
   constructor() {
     this.viewUpdates$
       .pipe(
@@ -674,6 +689,7 @@ export class CanvasComponent {
       const layoutAt = this.layoutAt();
       const geometry = layoutGeometryKey(layoutAt(1));
       untracked(() => {
+        this.holdInPlace(layoutAt);
         if (geometry === this.fitGeometry) return;
         this.fitGeometry = geometry;
         const element = this.viewport().nativeElement;
@@ -889,16 +905,6 @@ export class CanvasComponent {
     element.scrollTop = 0;
   }
 
-  protected holdPress(event: PointerEvent) {
-    this.pressedLabel =
-      event
-        .composedPath()
-        .find(
-          (node): node is HTMLElement =>
-            node instanceof HTMLElement && (node.tagName === 'BUTTON' || node.role === 'button'),
-        ) ?? null;
-  }
-
   protected toggleRound(round: number) {
     this.expanded.update((current) => {
       const next = new Set(current);
@@ -1041,19 +1047,11 @@ export class CanvasComponent {
 
   protected endPan(event: PointerEvent) {
     const wasClick = this.pressed && !this.dragging();
-    const label = this.pressedLabel;
-    this.pressedLabel = null;
     this.pressed = false;
     this.dragging.set(false);
     if (!wasClick || event.type === 'pointercancel') return;
 
     this.operating.set(null);
-    // Rows and chips move while frames are measured: a release beside the pressed one gives no click of its own.
-    if (label && !event.composedPath().includes(label)) {
-      label.click();
-
-      return;
-    }
     if (this.tool() === 'comment') {
       this.openComment(event);
     } else if (event.target === this.viewport().nativeElement) {
@@ -1242,7 +1240,29 @@ export class CanvasComponent {
     );
   }
 
+  /** The heading row or frame the person works at: the one whose label is under the pointer, else the one the comment box is on. */
+  private heldId() {
+    const label = this.canvasLabels().find(({ nativeElement }) => nativeElement.matches(':hover'))?.nativeElement;
+    const draft = this.draft();
+
+    return label?.dataset['row'] ?? label?.dataset['chip'] ?? draft?.place?.frame.id ?? draft?.editFrameId ?? null;
+  }
+
+  private holdInPlace(layoutAt: (zoom: number) => CanvasLayout) {
+    const shownAt = this.shownLayoutAt;
+    this.shownLayoutAt = layoutAt;
+    const id = this.heldId();
+    if (!shownAt || !id) return;
+
+    const scale = this.scale();
+    const from = labelledYOf(shownAt(scale), id);
+    const to = labelledYOf(layoutAt(scale), id);
+    if (from !== null && to !== null) this.ty.update((ty) => ty + (from - to) * scale);
+  }
+
   private panToRow(rowId: string) {
+    if (this.heldId()) return;
+
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     if (layoutAt(1).bounds.width * this.scale() > element.clientWidth) {

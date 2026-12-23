@@ -1118,6 +1118,10 @@ export const draftHeldBy = (
 export const layoutGeometryKey = (layout: CanvasLayout) =>
   [...layout.frames.map((frame) => `${frame.id}:${frame.x},${frame.y},${frame.w},${frame.h}`)].join('|');
 
+/** The top of the heading row or frame `id` of `layout`, or null when the layout has neither. */
+export const labelledYOf = (layout: CanvasLayout, id: string) =>
+  (layout.rows.find((row) => row.id === id) ?? layout.frames.find((frame) => frame.id === id))?.y ?? null;
+
 /** The vertical translation that puts the heading row `rowId` of `layout` at `padding` from the top of the viewport at `scale`, or null when the layout has no such row. */
 export const rowPanOf = (
   layout: CanvasLayout,

@@ -159,6 +159,11 @@ for (const one of CASES) {
 
         return Promise.all(files.map(async (file) => JSON.parse(await readFile(join(folder, file), 'utf8'))));
       };
+      const pressOlderRound = async () => {
+        const older = page.getByRole('button', { name: /Runde 1 · 2/u }).last();
+        await older.hover();
+        await older.click();
+      };
       const newA = `new:${section.id}:r1:a:desktop`;
       const oldA = `section:${section.id}:r1:a:desktop`;
 
@@ -177,7 +182,7 @@ for (const one of CASES) {
       await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
       await sectionRow(section.name).first().click({ timeout: 30_000 });
       await painted(newA);
-      await page.getByRole('button', { name: /Runde 1 · 2/u }).click();
+      await pressOlderRound();
       await painted(oldA);
       await fit();
       await shot('0-rounds');
@@ -209,11 +214,7 @@ for (const one of CASES) {
 
       await writeRound(product, `${section.id}-round-2`);
       await pinOf('Alt im Leeren').waitFor({ state: 'detached', timeout: 30_000 });
-      await page
-        .getByRole('button', { name: /Runde 1 · 2/u })
-        .last()
-        // A mouse click is still lost here at times while the new round's frames are measured.
-        .press('Enter');
+      await pressOlderRound();
       await page.getByRole('button', { name: /Runde 1 · 2/u }).waitFor({ state: 'detached' });
       await fit();
       await shot('4-after-section-round-2');
@@ -238,10 +239,10 @@ for (const one of CASES) {
   );
 
   test(
-    `${id}: a press on an older round opens it although its row moves away before the release`,
+    `${id}: an older round stays under the pointer while the rounds above it are measured, so a press opens it`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, product, sectionRow, painted, shot, pickVariant } = await studioOf(t, one);
+      const { page, product, sectionRow, painted, boxOf, shot, pickVariant } = await studioOf(t, one);
       await pickVariant('r1:seite');
       await waitFor(
         () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
@@ -251,30 +252,91 @@ for (const one of CASES) {
       await writeRound(product, `${section.id}-round-1`);
       await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
       await sectionRow(section.name).first().click({ timeout: 30_000 });
-      await painted(`new:${section.id}:r1:b:desktop`);
-
-      const older = page.getByRole('button', { name: /Runde 1 · 2/u });
+      const above = `new:${section.id}:r1:b:desktop`;
+      await painted(above);
       await page.waitForTimeout(1_000);
+
+      const older = page.locator('[data-row="round-1"] button');
+      const growAbove = async (padding) => {
+        const { height } = await boxOf(above);
+        await writeFile(
+          join(product, `pages/start/new-after-${section.id}-round-1/b.css`),
+          `:host { display: block; padding: 24px 24px ${padding}px; }`,
+        );
+        await waitFor(async () => (await boxOf(above)).height > height + 50, 'the round above grows', 30_000);
+        await page.waitForTimeout(500);
+      };
+      const isOpen = (open) =>
+        waitFor(
+          async () => (await older.getAttribute('aria-expanded')) === String(open),
+          `the pressed round is ${open ? 'open' : 'closed'}`,
+          10_000,
+        );
+
       await older.hover();
-      const at = await older.boundingBox();
+      await growAbove(600);
       await page.mouse.down();
-      await writeFile(
-        join(product, `pages/start/new-after-${section.id}-round-1/b.css`),
-        ':host { display: block; padding: 24px 24px 900px; }',
-      );
-      await waitFor(
-        async () => Math.abs((await older.boundingBox()).y - at.y) > at.height * 2,
-        'the row moves under the press',
-        30_000,
-      );
       await page.mouse.up();
-      await shot('7-moved-under-press');
-      await waitFor(
-        () => page.locator('[data-row] button[aria-expanded="true"]').count(),
-        'the pressed round opens',
-        10_000,
-      );
+      await isOpen(true);
       await painted(`section:${section.id}:r1:a:desktop`);
+      await page.mouse.down();
+      await growAbove(1_200);
+      await page.mouse.up();
+      await isOpen(false);
+      await shot('7-stayed-under-press');
+
+      await writeRound(product, `${section.id}-round-2`);
+      await page.locator('[data-row="round-2"]').waitFor({ timeout: 30_000 });
+      await painted(`section:${section.id}:r2:b:desktop`);
+      await page.waitForTimeout(1_000);
+      await page.mouse.down();
+      await page.mouse.up();
+      await isOpen(true);
+    },
+  );
+
+  test(
+    `${id}: the buttons of a comment box near the bottom of the canvas stay free of the toolbars`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, sectionRow, field, boxOf, pinOf, shot, pickVariant } = await studioOf(t, one);
+      await pickVariant('r1:seite');
+      await sectionRow(section.name).first().click({ timeout: 30_000 });
+      await page.getByRole('button', { name: 'Durch etwas anderes ersetzen' }).waitFor();
+      await page.waitForTimeout(1_000);
+
+      const view = await page.locator('iframe[title="Canvas"]').boundingBox();
+      const x = view.x + view.width / 2 - 100;
+      /** Drags the page frame under the point `fromBottom` above the canvas' lower edge and opens a comment there. */
+      const boxAt = async (fromBottom) => {
+        const y = view.y + view.height - fromBottom;
+        const frame = await boxOf('page:desktop');
+        const shift = Math.min(0, y - 60 - frame.y) || Math.max(0, y + 20 - frame.y - frame.height);
+        if (shift) {
+          const from = view.y + view.height / 2;
+          await page.mouse.move(x, from);
+          await page.mouse.down();
+          await page.mouse.move(x, from + shift, { steps: 4 });
+          await page.mouse.up();
+        }
+        await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+        await page.mouse.click(x, y);
+        await field.waitFor();
+        await page.waitForTimeout(300);
+
+        return page.locator('div.w-80').filter({ has: field }).boundingBox();
+      };
+      const { height } = await boxAt(view.height / 2);
+      await page.getByRole('button', { name: 'Abbrechen' }).click();
+      const box = await boxAt(height + 12);
+      await shot('8-box-near-the-bottom');
+      for (const name of ['Durch etwas anderes ersetzen', 'Bewegen (V)', 'Verkleinern']) {
+        const tool = await page.getByRole('button', { name }).boundingBox();
+        assert.ok(box.y + box.height <= tool.y, `the box ends at ${box.y + box.height}, ${name} starts at ${tool.y}`);
+      }
+      await field.fill('Ganz unten');
+      await page.getByRole('button', { name: 'Hinzufügen' }).click({ timeout: 5_000 });
+      await pinOf('Ganz unten').waitFor();
     },
   );
 }
