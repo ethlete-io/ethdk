@@ -20,7 +20,7 @@ const FILES = {
   'components/logo/logo.css': 'b { color: red; }',
   'pages/start/page.json': '{ "free": true, "split": true }',
   'pages/start/page.html': START_HTML,
-  'pages/start/page.css': 'main { padding: 10px; }',
+  'pages/start/page.css': 'body { padding: 10px; }',
   'pages/start/page.component.ts': 'export class DesignShopPageStart {\n  offen = signal(false);\n}\n',
   'pages/team/page.json': '{ "free": true, "split": true, "name": "Team" }',
   'pages/team/content.html': '<section data-section="leute"><h1>{{ zahl }} Leute</h1></section>',
@@ -67,7 +67,7 @@ test("a further page is read in the start page's frame and a second read writes 
     state.page.components.map(({ id, pages }) => [id, pages]),
     [['logo', ['start', 'team']]],
   );
-  assert.match(await read('pages/team/page.css'), /main \{[^}]*\}\s*h1 \{/u);
+  assert.match(await read('pages/team/page.css'), /body \{[^}]*\}\s*h1 \{/u);
   const source = await read('pages/team/page.component.ts');
   assert.match(source, /import \{ DesignShopElementKopf \} from '\.\.\/\.\.\/elements\/kopf\/kopf\.component';/u);
   assert.match(source, /offen = signal\(false\);\s*zahl = 3;/u);

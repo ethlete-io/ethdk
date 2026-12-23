@@ -17,10 +17,10 @@ const baustein = (dir, id, { html, css, source, ...meta }) => ({
 export const element = (id, meta) => baustein('elements', id, { page: 'start', ...meta });
 
 export const SHOP = {
-  'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-name="Kopf" [laden]="laden"></header>
+  'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-shared data-name="Kopf" [laden]="laden"></header>
 <main class="spalten"><aside studio-element-filter data-section="filter" data-name="Filter" [sorten]="sorten"></aside>
 <section studio-element-regal data-section="regal" data-name="Regal" [titel]="titel" [sorten]="sorten" (gewaehlt)="merke($event)"></section></main>
-<footer studio-element-fuss data-section="fuss" data-name="Fuss"></footer>`,
+<footer studio-element-fuss data-section="fuss" data-shared data-name="Fuss"></footer>`,
   'pages/start/page.css':
     'body { font-family: Georgia, serif; background: rgb(250, 244, 232); color: rgb(38, 30, 24); padding-top: 72px; } .spalten { display: grid; grid-template-columns: 300px 1fr; } @media (max-width: 600px) { .spalten { grid-template-columns: 1fr; } }',
   'pages/start/page.component.ts':

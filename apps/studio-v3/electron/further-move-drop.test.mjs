@@ -34,8 +34,8 @@ const PAGES = [
       ...element('kopf', '<a data-page="start">Start</a><a href="#karte">Karte</a>', 'header'),
       ...element('anfahrt', '<h2 id="karte">Anfahrt</h2>'),
       'pages/team/page.json': TEAM,
-      'pages/team/content.html': `<section data-section="leute" data-name="Leute"><h1>{{ zahl }} Leute</h1><p>{{ weg.titel }}</p></section>
-<section studio-element-anfahrt #weg data-section="anfahrt" data-name="Anfahrt"></section>
+      'pages/team/content.html': `<div class="spalte"><section data-section="leute" data-name="Leute"><h1>{{ zahl }} Leute</h1><p>{{ weg.titel }}</p></section>
+<section studio-element-anfahrt #weg data-section="anfahrt" data-name="Anfahrt"></section></div>
 `,
       'pages/team/content.css': '.spalte { display: grid; grid-template-columns: 2fr 1fr; }',
       'pages/team/content.component.ts': 'export class Inhalt {\n  protected readonly zahl = 3;\n}\n',

@@ -10,6 +10,7 @@ import {
   TmplAstElement,
   TmplAstLetDeclaration,
   TmplAstRecursiveVisitor,
+  TmplAstText,
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { furtherClassOf, memberNamesOf, missingMembersOf } from './further-class.mjs';
@@ -172,14 +173,20 @@ const cut = (html, spans) => {
   return text + html.slice(at);
 };
 
-/** The nodes between which the content stands, from the first to the last one that holds a content section. */
-const contentRangeOf = (nodes) => {
+/** The nodes between which the content stands, from the first to the last one that holds a content section. Only a wrapper that holds a section of `isShared` is entered: it places a shared part. */
+const contentRangeOf = (nodes, isShared) => {
   const holding = nodes.filter((node) => has(node, isContent));
   const [only] = holding;
-  if (holding.length === 1 && !isSection(only) && (only instanceof TmplAstElement || has(only, isFrameSection)))
-    return contentRangeOf(childrenOf(only));
+  if (holding.length === 1 && !isSection(only) && has(only, isShared))
+    return contentRangeOf(childrenOf(only), isShared);
 
   return nodes.slice(nodes.indexOf(only), nodes.indexOf(holding.at(-1)) + 1);
+};
+
+const isOneElement = (html) => {
+  const [root, ...more] = nodesOf(html, 'content.html').filter((node) => !(node instanceof TmplAstText));
+
+  return root instanceof TmplAstElement && !more.length;
 };
 
 const readsOf = (expression) => {
@@ -343,14 +350,13 @@ const startCssOf = (css, html, bausteine) => {
  */
 export function furtherPageFilesOf({ start, content, without = [], bausteine = [], isReplaced = false }) {
   const nodes = nodesOf(start.html, 'page.html');
-  const range = contentRangeOf(nodes);
   const isLeftOut = (section) => without.includes(staticOf(section, 'data-section'));
+  const isShared = (section) => isFrameSection(section) && !isLeftOut(section);
+  const range = contentRangeOf(nodes, isShared);
   const removed = [];
   const remove = (node, inRange) => {
     if (node instanceof TmplAstLetDeclaration) return;
-    const isOut = isSection(node)
-      ? isContent(node) || isLeftOut(node)
-      : inRange && !has(node, (section) => isFrameSection(section) && !isLeftOut(section));
+    const isOut = isSection(node) ? isContent(node) || isLeftOut(node) : inRange && !has(node, isShared);
     if (isOut) removed.push(node);
     else if (!isSection(node)) for (const child of childrenOf(node)) remove(child, inRange);
   };
@@ -365,7 +371,10 @@ export function furtherPageFilesOf({ start, content, without = [], bausteine = [
 
   const MARK = '<studio-content></studio-content>';
   const firstContent = removed.filter((node) => inRange.has(node) || has(node, isContent))[0];
-  const spans = removed.map((node) => [...spanOf(node), node === firstContent ? MARK : '']);
+  const own = content.html.trim();
+  const isInWrapper = range.length > 0 && !nodes.includes(range[0]);
+  const place = isInWrapper && !isOneElement(own) ? `<div>${MARK}</div>` : MARK;
+  const spans = removed.map((node) => [...spanOf(node), node === firstContent ? place : '']);
   const skeleton = cut(start.html, spans) + (firstContent ? '' : `\n${MARK}`);
   const contentRefs = refsIn(nodesOf(content.html, 'content.html'));
   const goneRefs = [...refsIn(removed)].filter((name) => !contentRefs.has(name));
@@ -374,7 +383,6 @@ export function furtherPageFilesOf({ start, content, without = [], bausteine = [
   const missing = missingMembersOf(start.source, (name) => goneRefs.includes(name) || goneClasses.includes(name));
   const frame = withoutNames(skeleton, new Set([...goneRefs, ...missing]));
 
-  const own = content.html.trim();
   const html = frame.html.replace(MARK, () => (isReplaced ? markedContentOf(own) : own));
   const css = isReplaced
     ? [frameOnlyCssOf(cssOn(start.css, html, frame.html)), contentOnlyCssOf(content.css)]

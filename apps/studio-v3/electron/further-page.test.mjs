@@ -72,6 +72,41 @@ test('two content sections beside frame sections on the page itself make room fo
   );
 });
 
+const furtherOf = (html, content, without) =>
+  furtherPageFilesOf({
+    start: { html, css: '', source: 'export class Seite {}' },
+    content: { html: content, css: '', source: null },
+    without,
+  })
+    .html.replace(/\s+/gu, ' ')
+    .trim();
+
+const TWO = '<section data-section="a">A</section>\n<section data-section="b">B</section>';
+
+test('a wrapper of the content with no shared part in it does not go along', () => {
+  const html = `<header data-section="kopf" data-shared></header>
+<main class="zweispaltig"><aside data-section="filter"></aside><section data-section="regal"></section></main>
+<footer data-section="fuss" data-shared></footer>`;
+  assert.equal(
+    furtherOf(html, TWO),
+    `<header data-section="kopf" data-shared></header> ${TWO.replace('\n', ' ')} <footer data-section="fuss" data-shared></footer>`,
+  );
+});
+
+test('beside a shared part the content stays together in the one place the start page had for it', () => {
+  const html = `<div class="werkzeug"><aside data-section="wege" data-shared></aside>
+<div class="arbeit"><section data-section="liste"></section><section data-section="notiz"></section></div></div>`;
+  assert.equal(
+    furtherOf(html, TWO),
+    `<div class="werkzeug"><aside data-section="wege" data-shared></aside> <div>${TWO.replace('\n', ' ')}</div></div>`,
+  );
+  assert.equal(
+    furtherOf(html, '<section data-section="a">A</section>'),
+    '<div class="werkzeug"><aside data-section="wege" data-shared></aside> <section data-section="a">A</section></div>',
+  );
+  assert.equal(furtherOf(html, TWO, ['wege']), TWO.replace('\n', ' '));
+});
+
 test('`without` leaves a frame section out, with what only it needs', () => {
   const { html, source } = furtherPageFilesOf({ start: SHOP, content: CONTENT, without: ['kopf', 'fuss'] });
   assert.doesNotMatch(html, /header|footer/u);
@@ -91,11 +126,11 @@ test('the content brings its own class; a name the frame already has is refused'
 const keptOn = (body, css) =>
   furtherPageFilesOf({
     start: {
-      html: '<header data-section="top" data-shared></header>\n<main><section data-section="old"></section></main>',
+      html: '<header data-section="top" data-shared></header>\n<section data-section="old"></section>',
       css,
       source: 'export class Seite {}',
     },
-    content: { html: body, css: '', source: null },
+    content: { html: `<main>${body}</main>`, css: '', source: null },
   }).css;
 
 const BODY = `<section class="a" data-section="one" data-rule="a > b + c"><h2>Titel</h2><p>Text</p></section>
