@@ -116,9 +116,11 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
   selector: 'et-design-component-site',
   template: `
     @if (error(); as error) {
-      <pre [attr.data-design-error]="frameId()" class="m-0 p-4 font-mono text-sm whitespace-pre-wrap text-red-400">{{
-        error
-      }}</pre>
+      <p class="m-0 p-4 text-sm text-red-400">
+        Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.
+      </p>
+      <!-- round-render reads the text of this hidden box for the agent's repair -->
+      <pre [attr.data-design-error]="frameId()" hidden>{{ error }}</pre>
     }
     <div
       [class.contents]="!crop()"

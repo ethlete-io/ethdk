@@ -118,7 +118,7 @@ test(
     await waitFor(async () => (await canvas.locator('.neu').count()) === 4, 'the update in place', 15_000);
     const fire = async (type) => {
       await canvas.locator('[data-design-host] .karte').first().dispatchEvent(type);
-      await errors.first().waitFor({ timeout: 15_000 });
+      await errors.first().waitFor({ state: 'attached', timeout: 15_000 });
     };
     await fire('spaet');
     assert.deepEqual(
