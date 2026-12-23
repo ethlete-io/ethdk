@@ -591,7 +591,8 @@ Studio shows it while you write the next.
 - `<alternative id>.json`: `{ "name": "<kurzer Name der Alternative>", "why": "Ein Satz, warum diese Alternative passt.",
 "recommended": true }`, in the recommended one also the round's `"note"` and `"replies": ["<Antwort>", "<Antwort>"]`.
 - `<alternative id>.html`: the inside of the section, without its own tag, under the rules for page files above. Keep
-  every `id` another part of the page points to.
+  every `id` another part of the page points to, and every `studio-component-*` tag with its inputs; only a component the
+  wish changes is written out, with its `data-component` name.
 - `<alternative id>.css`: only what utilities cannot say, with `:host` for the section's own tag; without such a rule
   write no file.
 - `<alternative id>.component.ts`: only when the section needs members of its own; start from the class in

@@ -26,7 +26,7 @@ import {
 } from './page.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
-import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage } from './start-page-replace.mjs';
+import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage, unusedAfterOf } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { queueOf } from './queue.mjs';
 import { forgetUndo, keepingUndo, undoneFilesOf } from './undo.mjs';
@@ -140,6 +140,9 @@ const withoutAskedOf = async (folder, pageId, section) => {
   return [[path, `${JSON.stringify({ ...stored, asked: left.length ? left : undefined }, null, 2)}\n`]];
 };
 
+const withoutFolders = (files, folders) =>
+  Object.fromEntries(Object.entries(files).filter(([path]) => !folders.some((dir) => path.startsWith(`${dir}/`))));
+
 async function adoptSectionAlternative(
   folder,
   state,
@@ -205,13 +208,15 @@ async function adoptSectionAlternative(
     const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
     const changed = [...entries.filter((_, index) => !isWritten[index]), ...otherPage];
     const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
+    const next = {
+      ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
+      [files.changes]: `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
+    };
+    const unused = await unusedAfterOf(folder, { next });
     await replaceFiles(folder, {
-      next: {
-        ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
-        [files.changes]: `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
-      },
+      next: withoutFolders(next, unused),
       // The record describes the replaced markup: a later split would put the new look in its place.
-      remove: component ? [join(files.dir, `${section}.split.json`)] : [],
+      remove: [...unused, ...(component ? [join(files.dir, `${section}.split.json`)] : [])],
     });
 
     return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }) };
@@ -533,7 +538,8 @@ export const dropSection = (folder, section, pageId = START_PAGE_ID, change = nu
     const sections = await ownSectionsOf(folder, pageId, section);
     const { droppedSectionOf } = await import('./split-drop.mjs');
     const { next, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
-    await replaceFiles(folder, { next, remove });
+    const unused = await unusedAfterOf(folder, { next, remove });
+    await replaceFiles(folder, { next: withoutFolders(next, unused), remove: [...remove, ...unused] });
 
     return broken;
   });

@@ -11,6 +11,7 @@ import {
   settleKeyOf,
   START_PAGE_ID,
 } from './page.mjs';
+import { ELEMENTS_DIR } from './page-files.mjs';
 import { readJson, readText, startStateOf } from './product-state.mjs';
 
 const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
@@ -94,7 +95,7 @@ export async function replaceFiles(folder, { next, remove, previous = null }) {
   await finishReplaceFiles(folder);
 }
 
-const reachedFrom = async (folder, markups, bausteine) => {
+const reachedFrom = async (folder, markups, bausteine, textOf = (path) => readText(join(folder, path))) => {
   const reached = new Set();
   const open = [...markups];
   while (open.length) {
@@ -102,7 +103,7 @@ const reachedFrom = async (folder, markups, bausteine) => {
     for (const baustein of bausteine) {
       if (reached.has(baustein) || !new RegExp(`\\s${baustein.attribute}(?=[\\s=/>])`, 'u').test(markup)) continue;
       reached.add(baustein);
-      open.push((await readText(join(baustein.dir, `${baustein.id}.html`))) ?? '');
+      open.push((await textOf(relative(folder, join(baustein.dir, `${baustein.id}.html`)))) ?? '');
     }
   }
 
@@ -123,6 +124,40 @@ export const ownBausteineOf = async (folder, pageId, next = '') => {
   const reached = await reachedFrom(folder, await markupsOf([ownFilesOf(pageId).html]), bausteine);
 
   return [...reached].filter((baustein) => !kept.has(baustein)).map(({ dir }) => relative(folder, dir));
+};
+
+/** Whether the html at `path` is of a section round that `changesOf` (the text of a changes file by its path) calls settled. */
+const isSettledRound = async (path, changesOf) => {
+  const [root, id, dir] = path.split('/');
+  const after = newSectionRoundDirOf(dir);
+  const round = root === PAGES_DIR && (after ?? sectionRoundDirOf(dir));
+  if (!round) return false;
+  const settledAt = settledAtOf(JSON.parse((await changesOf(pageFilesOf(id).changes)) ?? '{}'));
+
+  return round.number <= (settledAt[settleKeyOf(round.section, Boolean(after))] ?? 0);
+};
+
+/** The folders of the components that a page, a section or an open round reaches now and none does once `next` (`{ path: text }`) is written and `remove` is gone. */
+export const unusedAfterOf = async (folder, { next, remove = [] }) => {
+  const components = bausteineIn(folder, basename(folder)).filter(({ kind }) => kind === 'component');
+  if (!components.length) return [];
+  const paths = (await Promise.all([PAGES_DIR, ELEMENTS_DIR].map((dir) => filesUnder(folder, dir)))).flat();
+  const reachedIn = async (all, textOf) => {
+    const markups = [];
+    for (const path of all) {
+      if (!path.endsWith('.html') || path.split('/').includes(PREVIOUS) || isGeneratedPage(folder, path)) continue;
+      if (!(await isSettledRound(path, textOf))) markups.push((await textOf(path)) ?? '');
+    }
+
+    return reachedFrom(folder, markups, components, textOf);
+  };
+  const isGone = (path) => remove.some((own) => path === own || path.startsWith(`${own}/`));
+  const stored = (path) => readText(join(folder, path));
+  const before = await reachedIn(paths, stored);
+  const left = [...new Set([...paths.filter((path) => !isGone(path)), ...Object.keys(next)])];
+  const after = await reachedIn(left, async (path) => next[path] ?? stored(path));
+
+  return [...before].filter((one) => !after.has(one)).map(({ dir }) => relative(folder, dir));
 };
 
 const settledChangesOf = async (folder, pageId) => {
