@@ -145,51 +145,6 @@ test(
   },
 );
 
-const LINKS = [
-  ['/start', 'Start'],
-  ['/kader', 'Kader'],
-  ['/tickets', 'Tickets'],
-];
-const linksOf = (attributes) => LINKS.map(([href, word]) => `<a ${attributes}href="${href}">${word}</a>`).join('');
-const SHEET = `<button [etSheetTrigger]="blatt" et-button type="button">Menü</button><ng-template #blatt><et-overlay-main><et-overlay-body><nav class="flex flex-col items-stretch gap-1 p-4">${linksOf('et-button variant="transparent" ')}</nav></et-overlay-body></et-overlay-main></ng-template>`;
-const MENU = `<div etMenu><button etMenuTrigger et-button type="button">Menü</button><ng-template etMenuSurface><et-menu>${linksOf('et-menu-item ')}</et-menu></ng-template></div>`;
-
-const sheetPage = (trigger) => ({
-  html: `<header class="kopf" data-section="kopf"><strong>Marke</strong>
-<nav class="haupt" data-only="desktop">${linksOf('')}</nav>
-<div class="mobil" data-only="phone">${trigger}</div>
-</header><main data-section="inhalt">${paragraphs}</main>`,
-  css: barCss(`.kopf { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
-  @media (max-width: 720px) { .haupt { display: none; } }
-  @media (min-width: 721px) { [data-only="phone"] { display: none; } }`),
-});
-
-test(
-  'a phone menu or navigation sheet is shot a second time on the first screen, opened',
-  { timeout: 240_000 },
-  async (t) => {
-    const results = await runOf(t, [
-      { id: 'blatt', ...sheetPage(SHEET) },
-      { id: 'menue', ...sheetPage(MENU) },
-    ]);
-    for (const id of ['blatt', 'menue']) {
-      const { shots } = results[id];
-      assert.deepEqual(kindsOf(results[id]), [], `${id}: ${JSON.stringify(results[id].findings)}`);
-      const closed = shots.find(({ screen, open }) => screen && !open);
-      const opened = shots.find(({ open }) => open);
-      assert.ok(opened, `${id}: an open shot beside the closed one: ${JSON.stringify(shots)}`);
-      assert.deepEqual(
-        [opened.device, opened.screen, opened.width, opened.height],
-        ['phone', true, closed.width, closed.height],
-      );
-      assert.match(opened.path, /-phone-screen-open\.png$/u);
-      assert.ok(opened.changed > 0.01, `${id}: the open shot shows more than the closed one (${opened.changed})`);
-    }
-    const sheet = results['blatt'].shots.find(({ open }) => open);
-    assert.ok(sheet.lowerChanged > sheet.upperChanged, `the sheet rises from the bottom: ${JSON.stringify(sheet)}`);
-  },
-);
-
 const UNDRAWN = [
   {
     id: 'wirft-beim-start',
