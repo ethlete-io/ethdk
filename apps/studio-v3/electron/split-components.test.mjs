@@ -1,3 +1,4 @@
+import { Scanner } from '@tailwindcss/oxide';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
@@ -229,11 +230,38 @@ test('a mark on a tag that cannot be a component is refused with the reason', ()
   ]);
 });
 
-test('a place the agent forgot to mark joins the marked ones it is built like', () => {
-  const html = pageOf(marked(cell('One'), 'Eintrag') + cell('Two') + cell('Three'));
+test('unmarked places join a marked place with the same build and look', () => {
+  const html = pageOf(marked(cell('One'), 'Teil') + cell('Two') + cell('Three'));
+  const { components } = splitComponentsOf({ html, css: '' });
   assert.deepEqual(
-    splitComponentsOf({ html, css: '' }).components.map(({ name, uses }) => [name, uses]),
-    [['Eintrag', 3]],
+    components.map(({ name, uses }) => [name, uses]),
+    [['Teil', 3]],
+  );
+});
+
+test('unmarked places with a different look form their own repeat', () => {
+  const variant = (word) => cell(word).replace('<h3>', '<h3 class="other">');
+  const html = pageOf(marked(cell('One'), 'Teil') + variant('Two') + variant('Three'));
+  const { components } = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(
+    components.map(({ name, uses }) => [name, uses]),
+    [
+      ['Teil', 1],
+      ['Baustein', 2],
+    ],
+  );
+});
+
+test('unmarked places with a different contextual rule stay separate even with the same classes', () => {
+  const html = sectionOf('one', marked(cell('One'), 'Teil')) + sectionOf('two', cell('Two') + cell('Three'));
+  const css = '[data-section="one"] h3 { opacity: .7; }';
+  const { components } = splitComponentsOf({ html, css });
+  assert.deepEqual(
+    components.map(({ name, uses }) => [name, uses]),
+    [
+      ['Teil', 1],
+      ['Baustein', 2],
+    ],
   );
 });
 
@@ -448,7 +476,10 @@ test('a place with a state of its own is the same component, a state inside it a
     css: '',
   });
   assert.equal(inside.components[0].uses, 3);
-  assert.match(inside.components[0].html, /class="\{\{ art\(\) \}\}" \[attr\.aria-current\]="\w+\(\)"/u);
+  assert.match(
+    inside.components[0].html,
+    /class="\{\{ zustand\(\) \? `on` : `` \}\}" \[attr\.aria-current\]="\w+\(\)"/u,
+  );
 });
 
 test('a state on a tag around one block leaves the block the component', () => {
@@ -458,6 +489,87 @@ test('a state on a tag around one block leaves the block the component', () => {
     splitComponentsOf({ html, css: '' }).components.map(({ id, uses }) => [id, uses]),
     [['tile', 3]],
   );
+});
+
+for (const [outer, first, second] of [
+  ['article', 'h3', 'p'],
+  ['li', 'div', 'div'],
+]) {
+  test(`one named flag controls matching class differences inside ${outer} and is read on reuse`, () => {
+    const token = outer === 'article' ? "after:content-['x']" : 'after:content-["x"]';
+    const quote = outer === 'article' ? '"' : "'";
+    const variant = (word, on) =>
+      `<${outer} class="unit"><${first} class=${quote}a ${on ? token : 'opacity-50'}${quote}>${word}</${first}><${second} class="b ${on ? 'font-bold' : 'font-normal'}">=${word}</${second}></${outer}>`;
+    const selector = token.replace(/[^\w-]/gu, '\\$&');
+    const css = `.a.${selector} { opacity: 1; } .a.opacity-50 { opacity: .5; }`;
+    const { components, elements } = splitComponentsOf({ html: pageOf(variant('A', true) + variant('B', false)), css });
+    assert.equal(components.length, 1);
+    const [component] = components;
+    const states = component.slots.filter(({ type }) => type === 'flag');
+    assert.equal(states.length, 1);
+    assert.ok(component.slots.every(({ type }) => type !== 'class'));
+    const [state] = states;
+    assert.equal(component.html.split(`${state.name}()`).length, 3);
+    assert.ok(component.html.includes(token));
+    const candidates = new Scanner({}).scanFiles([{ content: component.html, extension: 'html' }]);
+    for (const candidate of [token, 'opacity-50', 'font-bold', 'font-normal'])
+      assert.ok(candidates.includes(candidate), candidate);
+    assert.match(component.css, /opacity: 1/u);
+    assert.match(component.css, /opacity: \.5/u);
+    assert.match(elements[0].html, new RegExp(`\\[${state.name}\\]="true"`, 'u'));
+    assert.match(elements[0].html, new RegExp(`\\[${state.name}\\]="false"`, 'u'));
+    for (const on of [true, false]) {
+      const next = splitComponentsOf({ html: pageOf(variant('C', on)), css }, { known: components });
+      assert.deepEqual(next.reused, [{ id: component.id, uses: 1 }]);
+      assert.deepEqual(next.widened, []);
+      assert.match(next.elements[0].html, new RegExp(`\\[${state.name}\\]="${!on}"`, 'u'));
+      const filled = filledTemplateOf(component.html, [[`[${state.name}]`, String(!on)]], component.source);
+      assert.ok(filled.includes(`class="a ${on ? token.replaceAll('"', '&quot;') : 'opacity-50'}"`), filled);
+      assert.match(filled, on ? /class="b font-bold"/u : /class="b font-normal"/u);
+    }
+  });
+}
+
+test('independent class changes keep unmarked repeats in separate groups', () => {
+  const place = (word, a, b) => `<div class="unit"><p class="a ${a}">${word}</p><p class="b ${b}">=${word}</p></div>`;
+  const html = pageOf(place('A', 'x', 'y') + place('B', 'x', 'z') + place('C', 'w', 'y') + place('D', 'w', 'z'));
+  const { components } = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(
+    components.map(({ uses, slots }) => [uses, slots.filter(({ type }) => type === 'flag').length]),
+    [
+      [2, 1],
+      [2, 1],
+    ],
+  );
+});
+
+test('a later section leaves a place out of a known component that a split at once leaves out too', () => {
+  const place = (word, a, b) => `<div class="unit"><p class="a ${a}">${word}</p><p class="b ${b}">=${word}</p></div>`;
+  const start = place('A', 'x', 'y') + place('B', 'x', 'z');
+  const later = place('C', 'w', 'y');
+  const usesOf = ({ components }) => components.map(({ uses }) => uses);
+  assert.deepEqual(usesOf(splitComponentsOf({ html: pageOf(start + later), css: '' })), [2]);
+  const { components: known } = splitComponentsOf({ html: pageOf(start), css: '' });
+  const next = splitComponentsOf({ html: pageOf(place('D', 'x', 'z') + later), css: '' }, { known });
+  assert.deepEqual([next.reused, next.widened], [[{ id: known[0].id, uses: 1 }], []]);
+  assert.ok(next.elements[0].html.includes(later), next.elements[0].html);
+});
+
+test('an inner group is built before every containing place of its outer group', () => {
+  const inner = marked('<div class="inside"><b>A</b><p>B</p></div>', 'Innen');
+  const outer = (text, more = '') =>
+    marked(`<div class="outside"><h2>${text}</h2><p>=${text}</p>${more}</div>`, 'Aussen');
+  const html = pageOf(outer('A', inner) + `<div><div><div>${outer('B')}</div></div></div>`);
+  const { components, elements } = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(
+    components.map(({ id }) => id),
+    ['innen', 'aussen'],
+  );
+  const outside = components[1];
+  assert.match(outside.html, /@if \(\w+\(\)\) \{<div studio-component-innen/u);
+  const [flag] = outside.slots.filter(({ type }) => type === 'flag');
+  assert.ok(elements[0].html.includes(`[${flag.name}]="true"`));
+  assert.ok(elements[0].html.includes(`[${flag.name}]="false"`));
 });
 
 test('an @if inside a component keeps its branches, its condition is one input for all that read it', () => {
@@ -678,11 +790,11 @@ test('what was the same in every place becomes an input with that as its default
   const [components, [[, , slots]], [given]] = shownOf(split);
   assert.deepEqual(components, []);
   assert.deepEqual(slots.slice(2), [
-    ['art', 'class', ''],
+    ['zustand', 'flag', false],
     ['hinweis', 'text', 'Buy'],
     ['mitzusatz', 'flag', true],
   ]);
-  assert.equal(given, 'cell art="is-on" head="Six" text="Six it" hinweis="Lend" [mitzusatz]="false"');
+  assert.equal(given, 'cell [zustand]="true" head="Six" text="Six it" hinweis="Lend" [mitzusatz]="false"');
   assert.match(split.widened[0].source, /mitzusatz = input<boolean>\(true\)/u);
   const back = widenedOf({ components: split.widened }, place('Ten'));
   assert.deepEqual(shownOf(back), [[], [], ['cell head="Ten" text="Ten it"']]);

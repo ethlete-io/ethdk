@@ -1,5 +1,9 @@
 import {
+  Conditional,
+  Interpolation,
+  LiteralPrimitive,
   parseTemplate,
+  TemplateLiteral,
   TmplAstBoundText,
   TmplAstElement,
   TmplAstForLoopBlock,
@@ -69,12 +73,13 @@ const STUDIO_INPUTS = {
 };
 /** What a Studio element does without the attribute, where an empty value does something else. */
 const STUDIO_DEFAULTS = { fit: 'cover' };
-const ATTRIBUTE_NAMES = { src: 'bild', href: 'ziel', alt: 'alternativtext', class: 'art', title: 'hinweis' };
+const ATTRIBUTE_NAMES = { src: 'bild', href: 'ziel', alt: 'alternativtext', title: 'hinweis' };
 
 const COMPONENT_KEY = /^components\//u;
 
 /** A difference no input can carry: the places stay as they are. */
 class Refused extends Error {}
+class DifferentLooks extends Refused {}
 
 const wordOf = (text) =>
   text
@@ -88,6 +93,20 @@ const classesOf = (value) => (value ?? '').split(/\s+/u).filter(Boolean);
 const escaped = (text) =>
   text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('{', '&#123;');
 const quoted = (text) => `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n')}'`;
+const classLiteral = (text) =>
+  '`' + text.replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${') + '`';
+const classExpressionOf = (choices, otherwise) =>
+  choices.reduceRight((rest, { read, value }) => `${read} ? ${classLiteral(value)} : ${rest}`, classLiteral(otherwise));
+const classAttributeOf = (choices, otherwise) => {
+  const expression = classExpressionOf(choices, otherwise);
+  const singleQuotes = expression.includes('"') && !expression.includes("'");
+  const quote = singleQuotes ? "'" : '"';
+  const text = escaped(expression);
+
+  return ` class=${quote}{{ ${singleQuotes ? text.replaceAll('&quot;', '"') : text} }}${quote}`;
+};
+const affectsClasses = (name) =>
+  /^(?:\[\(?|bind(?:on)?-)?(?:attr\.)?(?:class(?:name)?|ngclass)(?:\)?\])?$/iu.test(name);
 const isStatic = (value) => typeof value === 'string';
 /** @returns {string} the expression a parent's template writes for `value`: a text, a flag, `{ expression }` or `{ rows }` */
 const sourceOf = (value) => {
@@ -138,6 +157,23 @@ const treeOf = (html) => {
     expression: html.slice(ast.sourceSpan.start, ast.sourceSpan.end).trim(),
     names: namesOf(ast),
   });
+  const classStateOf = (ast) => {
+    if (!(ast instanceof Interpolation) || ast.expressions.length !== 1 || ast.strings.some(Boolean)) return;
+    const literalOf = (one) => {
+      if (one instanceof TemplateLiteral && !one.expressions.length) return one.elements[0].text;
+      if (one instanceof LiteralPrimitive && typeof one.value === 'string') return one.value;
+    };
+    const choices = [];
+    let tail = ast.expressions[0];
+    while (tail instanceof Conditional) {
+      const value = literalOf(tail.trueExp);
+      if (value === undefined) return;
+      choices.push({ read: expressionOf(tail.condition).expression, value });
+      tail = tail.falseExp;
+    }
+    const otherwise = literalOf(tail);
+    if (choices.length && otherwise !== undefined) return { choices, otherwise };
+  };
   const childrenOf = (list, parent, repeated) =>
     list
       .map((node) => read(node, parent, repeated))
@@ -165,10 +201,12 @@ const treeOf = (html) => {
         ...node.attributes.map((one) => ({ name: one.name, source: textAt(one.sourceSpan), value: one.value })),
         ...[...node.inputs, ...node.outputs].map((one) => {
           const source = textAt(one.sourceSpan);
+          const name = /^[^=]+/u.exec(source)[0].trim();
 
           return {
-            name: /^[^=]+/u.exec(source)[0].trim(),
+            name,
             source,
+            classState: name === 'class' ? classStateOf(one.value?.ast) : undefined,
             value: {
               ...expressionOf(one.value ?? one.handler),
               expression: /=\s*(["'])([\s\S]*)\1\s*$/u.exec(source)?.[2] ?? '',
@@ -362,7 +400,7 @@ const isAlike = (a, b) =>
 const nameByOwnClasses = (tree) => {
   for (let level = tree; level.length; level = level.flatMap(({ children }) => children ?? [])) {
     const mates = Map.groupBy(
-      level.filter((node) => node.kind === 'element' && leavesOf(node) > 1),
+      level.filter((node) => node.kind === 'element' && (leavesOf(node) > 1 || isLink(node))),
       pathOf,
     );
     for (const nodes of mates.values())
@@ -432,6 +470,15 @@ const givenOf = (slots, name, value) => {
   return JSON.stringify(defaultOf(value)) === JSON.stringify(own) ? '' : attributeOf(name, value);
 };
 
+const chosenClasses = ({ choices, otherwise }, value) => {
+  const own = classesOf(value).toSorted().join(' ');
+  const matches = (one) => classesOf(one).toSorted().join(' ') === own;
+  const at = choices.findIndex(({ value }) => matches(value));
+  if (at < 0 && !matches(otherwise)) return null;
+
+  return choices.map(({ read }, index) => [read, index === at]);
+};
+
 /** A text or an element of a known component as the new places write it: with static values where theirs are static. */
 const writtenLike = (known, others) => {
   if (known.kind === 'text') {
@@ -442,7 +489,7 @@ const writtenLike = (known, others) => {
   }
   if (known.kind !== 'element' || !others.length) return known;
   const attributes = known.attributes.map((one) => {
-    if (one.name === 'class' && !isStatic(one.value))
+    if (one.name === 'class' && !one.classState && !isStatic(one.value))
       return { ...one, value: one.value.expression.replace(/\{\{\s*(\uE000[^\uE001]+\uE001)\s*\}\}/gu, '$1') };
     const [, attr, name] = /^\[(attr\.)?([\w-]+)\]$/u.exec(one.name) ?? [];
     const pipe = /\s*\|\s*assetUrl\s*$/u;
@@ -488,6 +535,18 @@ const knownPlaceOf = ({ key, tag, html, slots, elementClasses }, componentsById)
     if (sent && types.get(sent.output) === 'event')
       return { ...one, value: { expression: symbolOf(sent.output), names: new Set(), event: true, sent: sent.names } };
     if (name !== 'class') return { ...one, value: valueOf(value, isRow) };
+    if (one.classState) {
+      const { choices, otherwise } = one.classState;
+      const reads = choices.map(({ read }) => readIn(isRow, read));
+      if (reads.every(Boolean))
+        return {
+          ...one,
+          classState: {
+            choices: choices.map((choice, index) => ({ ...choice, read: symbolOf(reads[index]) })),
+            otherwise,
+          },
+        };
+    }
     const expression = value.expression.replace(/\{\{\s*([^{}]+?)\s*\}\}/gu, (text, own) => {
       const read = readIn(isRow, own);
 
@@ -542,7 +601,7 @@ const knownPlaceOf = ({ key, tag, html, slots, elementClasses }, componentsById)
       }
       const element = { ...node, parent, attributes: node.attributes.map((one) => attributeIn(one, isRow)) };
       const bound = element.attributes.find(({ name, value }) => name === 'class' && !isStatic(value));
-      if (bound && !element.classes.length)
+      if (bound && !bound.classState && !element.classes.length)
         element.own = element.classes = classesOf(bound.value.expression.replace(/\{\{[^}]*\}\}/gu, ''));
       element.children = convert(node.children, element, isRow);
       const id = node.attributes.map(({ name }) => /^studio-component-(.+)$/u.exec(name)?.[1]).find(Boolean);
@@ -606,6 +665,9 @@ const mergerOf = (
 ) => {
   const slots = [];
   const inner = new Set();
+  let checkLook = false;
+  let look;
+  let hasOldState = false;
   const declare = (all) =>
     walk(all, ({ branches = [], names: own = [] }) =>
       [own, ...branches.map(({ names }) => names)].flat().forEach((name) => inner.add(name)),
@@ -655,6 +717,92 @@ const mergerOf = (
     return all;
   };
   const same = (values) => values.every((value) => JSON.stringify(value) === JSON.stringify(values[0]));
+  const trackLook = (values, at) => {
+    if (!checkLook) return;
+    const kinds = [...new Set(values)];
+    if (kinds.length > 2) throw new DifferentLooks('more than one class state');
+    if (kinds.length < 2) return;
+    const pattern = JSON.stringify(
+      spread(
+        at,
+        values.map((value) => value === values[0]),
+      ),
+    );
+    if (hasOldState || (look && look !== pattern)) throw new DifferentLooks('independent class states');
+    look = pattern;
+  };
+  const classesIn = (given, values, at, scope) => {
+    const old = given[0]?.classState;
+    if (old && old.choices.every(({ read }) => holdsSymbol(read))) {
+      if (values.slice(1).some((value) => value !== undefined && !isStatic(value)))
+        throw new Refused('a class state with another binding');
+      const variants = values.slice(1).map((value) => value ?? '');
+      const matches = variants.map((value) => chosenClasses(old, value));
+      const newValues = [...new Set(variants.filter((_, index) => !matches[index]))];
+      hasOldState = true;
+      if (checkLook && look) throw new DifferentLooks('independent class states');
+      const knownClasses = new Set([old.otherwise, ...old.choices.map(({ value }) => value)].flatMap(classesOf));
+      const extra = newValues.map((value) => {
+        for (const token of classesOf(value)) if (!knownClasses.has(token)) states.add(token);
+        const flags = [false, ...variants.map((one, index) => !matches[index] && one === value)];
+
+        return { value, read: slotOf(spread(at, flags), 'zustand', scope, 'flag').read };
+      });
+      const choices = old.choices.map(({ read, value }, index) => ({
+        value,
+        read: slotOf(
+          spread(at, [read, ...matches.map((one) => one?.[index][1] ?? false)]),
+          symbolIn(read),
+          scope,
+          'flag',
+        ).read,
+      }));
+
+      return classAttributeOf([...extra, ...choices], old.otherwise);
+    }
+    if (values.some((value) => value !== undefined && !isStatic(value)))
+      throw new DifferentLooks('a class binding that needs a value from outside');
+    if (holdsSymbol(values[0])) {
+      const lists = values.map(classesOf);
+      const shared = lists[0].filter((one) => !holdsSymbol(one) && lists.every((list) => list.includes(one)));
+      const rest = lists.map((list) => list.filter((one) => !shared.includes(one)).join(' '));
+      const slot = slotOf(spread(at, rest), 'art', scope, 'class');
+
+      return ` class="${[...shared, `{{ ${slot.read} }}`].join(' ')}"`;
+    }
+    const variants = values.map((value) => value ?? '');
+    trackLook(variants, at);
+    const distinct = [...new Set(variants)];
+    if (distinct.length === 1) return distinct[0] ? attributeOf('class', distinct[0]) : '';
+    const lists = distinct.map(classesOf);
+    for (const token of lists.flat()) if (!lists.every((list) => list.includes(token))) states.add(token);
+    const otherwise = distinct.includes('') ? '' : distinct[0];
+    const choices = distinct
+      .filter((value) => value !== otherwise)
+      .map((value) => {
+        const flags = spread(
+          at,
+          variants.map((variant) => variant === value),
+        );
+        const inverted =
+          distinct.length === 2 &&
+          slots.find(
+            (slot) =>
+              slot.type === 'flag' &&
+              flags.every((flag, index) => slot.values[index] === (flag === undefined ? undefined : !flag)),
+          );
+
+        return {
+          read: inverted?.read ?? slotOf(flags, 'zustand', scope, 'flag').read,
+          value,
+          inverted: Boolean(inverted),
+        };
+      });
+    if (choices.length === 1 && choices[0].inverted)
+      return classAttributeOf([{ ...choices[0], value: otherwise }], choices[0].value);
+
+    return classAttributeOf(choices, otherwise);
+  };
   const isOwn = (value, scope) =>
     (isStatic(value) && !holdsSymbol(value)) ||
     value === undefined ||
@@ -904,6 +1052,8 @@ const mergerOf = (
         isOwn(values[0], scope)
       )
         return ` ${given[0].source}`;
+      if (name === 'class') return classesIn(given, values, at, scope);
+      if (affectsClasses(name)) throw new DifferentLooks('a class binding that needs a value from outside');
       const studioInput = STUDIO_INPUTS[first.tag]?.[name];
       if (studioInput && values.every((value) => value === undefined || isStatic(value))) {
         const own = values.map((value) => value ?? STUDIO_DEFAULTS[name]);
@@ -941,13 +1091,6 @@ const mergerOf = (
 
         return ` ${name}="${slot.read}${isAsset ? ' | assetUrl' : ''}"`;
       }
-      if (name === 'class') {
-        const lists = values.map(classesOf);
-        const shared = lists[0].filter((one) => !holdsSymbol(one) && lists.every((list) => list.includes(one)));
-        const rest = lists.map((list) => list.filter((one) => !shared.includes(one)).join(' '));
-
-        return ` class="${[...shared, `{{ ${slotOf(spread(at, rest), 'art', scope, 'class').read} }}`].join(' ')}"`;
-      }
       const isFile = name === 'src' && values.every((value) => value?.startsWith('assets/'));
       if (isOld && !isFile && holdsSymbol(values[0]) && values[0].startsWith('assets/'))
         throw new Refused('an image that is no file of the product');
@@ -967,6 +1110,7 @@ const mergerOf = (
         const { slots: own } = first.component;
         if (same(values) && isOwn(values[0], scope)) return givenOf(own, name, values[0]);
         const { type } = own.find((slot) => slot.name === name);
+        if (type === 'class' && !symbolIn(values[0])) throw new DifferentLooks('a nested class input that differs');
         if (type === 'event') return ` (${name})="${emitOf(values, name, at, scope)}"`;
         const mixed = mixedOf(values, at, scope);
         if (mixed) return attributeOf(name, { expression: mixed });
@@ -999,8 +1143,13 @@ const mergerOf = (
 
       return nodes(all, range(all), new Set(['$event', ...refsIn(all)]), null);
     },
-    mergeInside: (all) => {
+    mergeInside: (all, oneLook = false) => {
+      checkLook = oneLook;
       declare(all);
+      trackLook(
+        all.map(({ classes }) => classes.join(' ')),
+        range(all),
+      );
 
       return lists(
         all.map(({ children }) => children),
@@ -1140,13 +1289,34 @@ const hasComponentSize = (node, repeats, paintsBox) => {
 
   return isControl(node) ? isInNavigation(node.parent) : pieces.length === 2 && paintsBox(node.at);
 };
+const lookAttributesOf = (node) =>
+  (node?.attributes ?? [])
+    .filter(({ name }) => affectsClasses(name) || /^(?:\[(?:attr\.)?)?(?:class\.|style\b)/iu.test(name))
+    .map(({ name, value }) => [name, sourceOf(value)])
+    .toSorted(([a], [b]) => a.localeCompare(b));
+
+const hasSameLook = (a, b) =>
+  String(a?.classes ?? []) === String(b?.classes ?? []) &&
+  JSON.stringify(lookAttributesOf(a)) === JSON.stringify(lookAttributesOf(b)) &&
+  columnsOf([a?.children ?? [], b?.children ?? []]).every(([one, two]) => hasSameLook(one, two));
+
+const oneLook = (places, known = null) => {
+  try {
+    mergerOf(places.length, '', false, known).mergeInside(places, true);
+    return true;
+  } catch (error) {
+    if (error instanceof Refused) return !(error instanceof DifferentLooks);
+    throw error;
+  }
+};
+
 /**
  * The components of the page as groups of places. The mark of the agent names one and says where it stands, once or often.
  * What has no mark is one when it is built and styled alike at least twice (a row of a repeat counts as more than one).
  * `reused` are the groups of the known components: they are no groups again, nor is anything inside them. `claimed` are the
  * places that widen one.
  */
-const groupsOf = (tree, rules, joined, refused, reused, claimed, paintsBox) => {
+const groupsOf = (tree, rules, joined, refused, reused, claimed, isBarred, paintsBox) => {
   const isReused = (node) => Boolean(node && (node.component || isReused(node.parent)));
   const marked = [];
   const nodes = [];
@@ -1166,22 +1336,36 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed, paintsBox) => {
     else marked.push({ key: keyOf(node), name: node.mark, places: [node] });
   });
   const byKey = new Map();
-  const fits = (node, [seed]) =>
-    seed.tag === node.tag && !isInside(node, seed) && !isInside(seed, node) && isAlike(seed, node);
+  const fits = (node, places) =>
+    places[0].tag === node.tag &&
+    places.every((one) => !isInside(node, one) && !isInside(one, node)) &&
+    isAlike(places[0], node);
   const small = new Set(nodes.filter((node) => !hasComponentSize(node, true, paintsBox)));
   for (const node of nodes) {
     if (small.has(node)) continue;
     const key = joined.get(keyOf(node)) ?? keyOf(node);
-    const named = marked.find((group) => group.key === key && fits(node, group.places));
+    const named = marked.find(
+      ({ key: own, places }) =>
+        own === key &&
+        fits(node, places) &&
+        !isBarred(node, places[0]) &&
+        places.filter((place) => place.mark).every((place) => hasSameLook(place, node)),
+    );
+    if (named) {
+      named.places.push(node);
+      continue;
+    }
     const clusters = byKey.get(key) ?? byKey.set(key, []).get(key);
-    const cluster = named?.places ?? clusters.find((places) => fits(node, places));
+    const cluster = clusters.find((places) => fits(node, places) && oneLook([...places, node]));
     if (cluster) cluster.push(node);
     else clusters.push([node]);
   }
   // A place that holds less than the places it is built like is still one of them.
   for (const node of small) {
     if (isControl(coreOf(node))) continue;
-    const cluster = byKey.get(joined.get(keyOf(node)) ?? keyOf(node))?.find((places) => fits(node, places));
+    const cluster = byKey
+      .get(joined.get(keyOf(node)) ?? keyOf(node))
+      ?.find((places) => fits(node, places) && oneLook([...places, node]));
     if (cluster) cluster.splice(0, Infinity, ...[...cluster, node].toSorted((a, b) => a.at - b.at));
   }
   const sized = marked.flatMap((group) => {
@@ -1508,6 +1692,18 @@ const matcherOf = (slots, slotsById, isRow = false) => {
       return String(classesOf(value).toSorted()) === String(classesOf(place.value).toSorted()) ? env : null;
     }
     if (name === 'class') {
+      if (known.classState) {
+        if (known.classState.choices.some(({ read: expression }) => !read({ expression })))
+          return place?.source === source ? env : null;
+        if (place && !isStatic(place.value)) return null;
+        const matches = chosenClasses(known.classState, place?.value);
+        if (!matches) return null;
+        return matches.reduce((now, [expression, value]) => {
+          const slot = read({ expression });
+
+          return slot ? bind(now, slot, value, scope) : null;
+        }, env);
+      }
       const [, shared, expression] = /^([^{]*)\{\{\s*([^{}]+?)\s*\}\}$/u.exec(value.expression) ?? [];
       const slot = expression && read({ expression });
       if (!slot) return place?.source === source ? env : null;
@@ -1674,11 +1870,14 @@ const factsOf = (place) => {
     tags.add(node.tag);
     isOpen ||= node.isHost || node.tag.startsWith('studio-');
     if (['details', 'dialog'].includes(node.tag)) attributes.set('open', [{}]);
-    for (const { name, value } of node.attributes) {
+    for (const { name, value, classState } of node.attributes) {
       const written = name.replace(/^\[(?:attr\.)?|\]$/gu, '');
       if (written.startsWith('class.')) classes.add(written.slice(6));
       const bare = written.toLowerCase();
-      if (/^(?:class|classname|ngclass)$/u.test(bare))
+      if (classState)
+        for (const token of [classState.otherwise, ...classState.choices.map(({ value }) => value)].flatMap(classesOf))
+          classes.add(token);
+      else if (/^(?:class|classname|ngclass)$/u.test(bare))
         for (const word of (isStatic(value) ? value : value.expression).split(/[\s'"`{}[\],:]+/u)) classes.add(word);
       attributes.set(bare, [...(attributes.get(bare) ?? []), value]);
     }
@@ -1910,6 +2109,22 @@ const joinedOf = (split, made, same, cut) => {
 };
 
 /** The groups of a page with those that a plan makes one as one group, or why that cannot be (`broken`). */
+const insideOut = (groups) => {
+  const rest = [...groups].sort((a, b) => depth(b) - depth(a));
+  const ordered = [];
+  while (rest.length) {
+    const next = rest.findIndex((group) =>
+      rest.every(
+        (other) => other === group || !other.places.some((node) => group.places.some((outer) => isInside(node, outer))),
+      ),
+    );
+    if (next < 0) break;
+    ordered.push(...rest.splice(next, 1));
+  }
+
+  return { ordered, rest };
+};
+
 const plannedOf = (tree, groups, plan) => {
   const nodes = new Map();
   walk(tree, (node) => node.kind === 'element' && nodes.set(node.at, node));
@@ -1929,19 +2144,10 @@ const plannedOf = (tree, groups, plan) => {
       return { broken: 'too little of them is the same' };
   }
   const taken = new Set(joins.flatMap(({ places }) => places));
-  const rest = [...groups.filter(({ places }) => !taken.has(places[0])), ...joins].sort((a, b) => depth(b) - depth(a));
-  const ordered = [];
-  while (rest.length) {
-    const next = rest.findIndex((group) =>
-      rest.every(
-        (other) => other === group || !other.places.some((node) => group.places.some((outer) => isInside(node, outer))),
-      ),
-    );
-    if (next < 0) return { broken: 'one holds the other through a third' };
-    ordered.push(...rest.splice(next, 1));
-  }
+  const { ordered, rest } = insideOut([...groups.filter(({ places }) => !taken.has(places[0])), ...joins]);
+  if (rest.length) return { broken: 'one holds the other through a third' };
 
-  return { groups: ordered };
+  return { ordered };
 };
 
 /** What a component is called until the names turn says its role. */
@@ -1973,6 +2179,8 @@ function cutOf(
   const ids = new Set([...taken, ...known.map(({ id }) => id), ...[...planned.values()].map(({ id }) => id)]);
   const names = new Set([...known, ...planned.values()].map(({ name }) => name));
   const joins = [];
+  const matchedMarks = new Map();
+  const markedKey = (node, seed) => `${node.at} ${seed.at} marked`;
   let broken = null;
   const firsts = [];
   const namingClassOf = (node) => node.own?.find((name) => !isUtility(name));
@@ -2027,6 +2235,10 @@ function cutOf(
       places.forEach((node, index) => (node.component = { id, slots: merger.slots, inputs: merger.recordOf(index) }));
       kept.push({ ...component, places });
       if (group.isJoin) joins.push(places);
+      if (mark) {
+        const [seed] = places;
+        for (const node of places) if (!node.mark) matchedMarks.set(node, seed);
+      }
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       refused.push({ key, reason: error.message });
@@ -2083,6 +2295,12 @@ function cutOf(
     try {
       if (old.isUnused && !reused.some((one) => one.id === id)) return void rebuild(old, places);
       const { place, types, names } = knownPlaceOf(old, current);
+      const alike = [place, ...(reused.find((one) => one.id === id)?.places ?? [])];
+      const other = places.filter(
+        (node) => !node.mark && !(oneLook([...alike, node], { types, names }) && alike.push(node)),
+      );
+      if (other.length)
+        return void failed.push(...other.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: another look`]));
       const merger = mergerOf(places.length + 1, place.own[0] ?? places[0].own[0] ?? '', false, { types, names });
       const markup = merger.mergeInside([place, ...places]);
       if (holdsSymbol(markup)) throw new Refused('an input that would be lost');
@@ -2106,6 +2324,7 @@ function cutOf(
     }
   };
   const claimed = new Set(wider.flatMap(({ places }) => places));
+  const isMarkedBarred = (node, seed) => banned.has(node.at) || unlike.has(markedKey(node, seed));
   const groups = [
     ...wider,
     ...groupsOf(
@@ -2115,12 +2334,14 @@ function cutOf(
       refused,
       [...reused, ...wider],
       claimed,
+      isMarkedBarred,
       boxPaintOf({ html, css, source, utilityCssOf }),
     ),
-  ].sort((a, b) => depth(b) - depth(a));
-  const order = plan ? plannedOf(tree, groups, plan) : { groups };
+  ];
+  const order = plan ? plannedOf(tree, groups, plan) : insideOut(groups);
   if (order.broken) return { unplaced: new Map(), broken: order.broken };
-  order.groups.forEach((group) => (claimed.has(group.places[0]) ? widen(group) : build(group)));
+  for (const { key } of order.rest ?? []) refused.push({ key, reason: 'one holds the other through a third' });
+  order.ordered.forEach((group) => (claimed.has(group.places[0]) ? widen(group) : build(group)));
   if (broken) return { unplaced: new Map(), broken };
   if (failed.length) return { unplaced: new Map(), others: failed };
   const placedGroups = [...reused, ...widened, ...kept];
@@ -2160,6 +2381,12 @@ function cutOf(
   const others = reused.flatMap(({ id, css: look, places }) =>
     places.filter((node) => !hasLookOf(look, cssOf(node), node)).map(({ at }) => [`${at} ${id}`, 'another look']),
   );
+  for (const [node, seed] of matchedMarks) {
+    const own = cssOf(node);
+    const marked = cssOf(seed);
+    if (!hasLookOf(own, marked, seed) || !hasLookOf(marked, own, node))
+      others.push([markedKey(node, seed), 'another look']);
+  }
   for (const one of widened) {
     const { id, places, seed, before } = one;
     if (!seed) {
@@ -2188,6 +2415,13 @@ function cutOf(
       return { unplaced, broken: 'a rule of one would change the other' };
   }
   if (others.length) return { unplaced, others };
+  const changesOf = (id) => {
+    const wide = widened.find((one) => one.id === id);
+    if (!wide) return 0;
+    const before = new Set(known.find((one) => one.id === id).slots.map(({ name }) => name));
+
+    return 1 + wide.slots.filter(({ name }) => !before.has(name)).length;
+  };
   const placed = (text) =>
     marks.reduce((out, { component }, index) => {
       const id = `${PLACE}${index}`;
@@ -2215,6 +2449,7 @@ function cutOf(
     })),
     reused: reused.map(({ id, places }) => ({ id, uses: places.length })),
     taken: [...reused, ...widened].flatMap(({ places }) => places.map(({ at }) => at)),
+    changes: [...reused, ...widened].flatMap(({ id, places }) => places.map(() => changesOf(id))),
     widened: widened.map(({ id, key, name, tag, html: markup, css: look, source: code, slots, places, ...more }) => ({
       id,
       key,
@@ -2279,6 +2514,7 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
     reused: split.reused,
     widened: split.widened,
     taken: split.taken,
+    changes: split.changes,
     refused: split.refused,
     uncut: split.uncut,
     reasons: split.reasons,

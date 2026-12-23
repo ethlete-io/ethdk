@@ -140,7 +140,7 @@ test('an input keeps its name through a join that calls it something else, or it
     },
     same: [PAIR],
   });
-  assert.deepEqual(components[0].inputs, ['art', 'ueberschrift', 'artB', 'menge']);
+  assert.deepEqual(components[0].inputs, ['zustand', 'ueberschrift', 'menge']);
   assert.match(files['elements/two/two.html'], /ueberschrift="box a"[^>]* menge="One"/u);
   assert.equal(renamed[`components/tile.${inputsOf('tile')[0]}`], 'ueberschrift');
   assert.deepEqual(skipped, [{ key: 'components/box.gone', reason: 'the joined component has no such input' }]);
@@ -150,4 +150,15 @@ test('an input keeps its name through a join that calls it something else, or it
   const result = finishedSplitOf(twice, { names: { 'components/box.titel': 'Wort' }, same: [PAIR] });
   assert.equal(result.joined.length, 1);
   assert.ok(!result.components[0].inputs.includes('wort'), result.components[0].inputs);
+});
+
+test('the names turn gives a class state its name in the template and at every use', () => {
+  const place = (word, state) =>
+    `<li class="part"><h3 class="a ${state}">${word}</h3><p class="b ${state}">=${word}</p></li>`;
+  const split = splitOf({ html: sectionOf('one', place('A', 'x') + place('B', 'y')), css: '' });
+  const result = finishedSplitOf(split, { names: { 'components/part.zustand': 'Betont' } });
+  assert.ok(result.components[0].inputs.includes('betont'));
+  const markup = result.files['components/baustein/baustein.html'];
+  assert.equal(markup.match(/\bbetont\(\)/gu)?.length, 2);
+  assert.match(result.files['elements/one/one.html'], /\[betont\]="false".*\[betont\]="true"/u);
 });

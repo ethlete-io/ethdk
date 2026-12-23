@@ -48,10 +48,7 @@ const NAMES = {
       { beiclick: 'Auftrag öffnen', nr: 'Nummer', classspaet: 'verspätet', classarbeit: 'in Arbeit' },
     ],
     'components/nav': ['Menüpunkt', { bedingung: 'hat Hinweis', marker: 'Hinweis' }],
-    'components/kennzahl': [
-      'Tageswert',
-      { text: 'Bezeichnung', titel: 'Zahl', mittitel: 'mit Zahl', mitsaeulen: 'mit Verlauf' },
-    ],
+    'components/kennzahl': ['Tageswert', { text: 'Bezeichnung', titel: 'Zahl' }],
     'components/table': ['Spaltentitel'],
   },
   sportverein: {

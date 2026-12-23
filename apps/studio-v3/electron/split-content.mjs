@@ -23,7 +23,7 @@ const contentCutOf = (pageId, whole, { taken, known, sets }) => {
     ...(content.source ? { [own.source]: content.source } : {}),
   };
 
-  return { files, reasons: split.reasons, cutHtml: content.html, taken: split.taken };
+  return { files, reasons: split.reasons, cutHtml: content.html, taken: split.taken, changes: split.changes };
 };
 
 /**

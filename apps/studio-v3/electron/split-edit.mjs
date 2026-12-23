@@ -55,6 +55,7 @@ const wholeOf = ({ html, css, names }) => ({
   files: {},
   components: [],
   taken: [],
+  changes: [],
 });
 
 /** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */

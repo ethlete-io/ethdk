@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
+import { filledTemplateOf } from './baustein-inputs.mjs';
 import { LOOKS, newLookOf, oldLookOf, writeLater, writeLook } from './fixtures/picked-look.mjs';
 import { PICKS, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -157,9 +158,15 @@ for (const look of LOOKS) {
     const { product, later } = await openedIn(t, 'farbe');
     const html = await later(oldLookOf(look));
     const [id] = placesIn(html);
-    const itself = id === piece ? '' : await readFile(join(product, `components/${id}/${id}.html`), 'utf8');
-    assert.match(`${html}${itself}`, /rgb\(20_90_160\)/u);
-    assert.doesNotMatch(`${html}${itself}`, /rgb\(160_40_20\)/u);
+    const read = (ending) => readFile(join(product, `components/${id}/${id}.${ending}`), 'utf8');
+    const [component, source] = await Promise.all([read('html'), read('component.ts')]);
+    const places = html.match(new RegExp(`<\\w+ studio-component-${id}[^>]*>`, 'gu'));
+    for (const place of places) {
+      const inputs = [...place.matchAll(/ (\[?[\w-]+\]?)="([^"]*)"/gu)].map(([, name, value]) => [name, value]);
+      const shown = `${place}${filledTemplateOf(component, inputs, source)}`;
+      assert.match(shown, /rgb\(20_90_160\)/u);
+      assert.doesNotMatch(shown, /rgb\(160_40_20\)/u);
+    }
   });
 }
 

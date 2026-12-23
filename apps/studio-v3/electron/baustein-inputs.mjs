@@ -2,13 +2,16 @@ import {
   ASTWithSource,
   Call,
   CombinedRecursiveAstVisitor,
+  Conditional,
   ImplicitReceiver,
+  Interpolation,
   LiteralArray,
   LiteralMap,
   LiteralPrimitive,
   parseTemplate,
   PropertyRead,
   SafePropertyRead,
+  TemplateLiteral,
   TmplAstBoundText,
   TmplAstElement,
   TmplAstForLoopBlock,
@@ -30,6 +33,19 @@ const nodesOf = (html) => {
 const valueOf = (ast, scope) => {
   if (ast instanceof ASTWithSource) return valueOf(ast.ast, scope);
   if (ast instanceof LiteralPrimitive) return { value: ast.value };
+  if (ast instanceof Conditional) {
+    const test = valueOf(ast.condition, scope);
+
+    return test && valueOf(test.value ? ast.trueExp : ast.falseExp, scope);
+  }
+  if (ast instanceof TemplateLiteral || ast instanceof Interpolation) {
+    const strings = ast instanceof TemplateLiteral ? ast.elements.map(({ text }) => text) : ast.strings;
+    const values = ast.expressions.map((one) => valueOf(one, scope));
+
+    return values.every(Boolean)
+      ? { value: strings.map((text, index) => text + (values[index]?.value ?? '')).join('') }
+      : null;
+  }
   if (ast instanceof LiteralArray) {
     const items = ast.expressions.map((one) => valueOf(one, scope));
 
@@ -73,7 +89,8 @@ const filled = (html, nodes, scope, from, to) => {
     if (node instanceof TmplAstElement) {
       for (const input of node.inputs) {
         const { start: first, end: last } = input.sourceSpan;
-        const [, name] = /^\[([\w-]+)\]/u.exec(html.slice(first.offset, last.offset)) ?? [];
+        const [, binding] = /^\[([\w-]+)\]/u.exec(html.slice(first.offset, last.offset)) ?? [];
+        const name = binding ?? (input.name === 'class' && input.value.ast instanceof Interpolation ? 'class' : null);
         const found = name && valueOf(input.value, scope);
         if (!found) continue;
         const { value } = found;

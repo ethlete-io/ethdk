@@ -154,7 +154,9 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     const startIds = { elements: await ids('elements'), components: await ids('components') };
     const start = await read('pages/start/page.html');
     const markups = await Promise.all(startIds.elements.map((one) => read(`elements/${one}/${one}.html`)));
-    const [ofStart] = markups.join('').match(/<(\w+) studio-component-(?:(?! [[(])[^>])*><\/\1>/u);
+    const [ofStart] = markups
+      .join('')
+      .match(/<(\w+) studio-component-(?:(?! [[(])[^>]| \[\w+\]="(?:true|false)")*><\/\1>/u);
     const more = `${ROWS}<section data-section="vom-start">${ofStart}</section></main>`;
     await round('team', 1, { ...team, html: TEAM.replace('</main>', more), css: TEAM_CSS + ROWS_CSS });
     await pick('team', 1);
