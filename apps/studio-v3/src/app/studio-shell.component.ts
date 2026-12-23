@@ -153,6 +153,8 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
   return page && section ? sectionLabelOf(page, section) : null;
 };
 
+type SectionPick = { key: string; section: string; components?: readonly ComponentPlace[] };
+
 const canvasOf = (
   chat: Chat | null,
   {
@@ -705,7 +707,7 @@ export class StudioShellComponent {
     section: string;
   } | null = null;
   /** `components` are the component places marked in the section, from the outermost to the marked one. */
-  private sectionPick = signal<{ key: string; section: string; components?: readonly ComponentPlace[] } | null>(null);
+  private sectionPick = signal<SectionPick | null>(null);
   protected changeMode = computed(() => this.step() === 'startseite' && !!this.chat()?.page);
   public markedSection = computed(() => {
     const chat = this.chat();
@@ -721,6 +723,8 @@ export class StudioShellComponent {
     pageId: string;
     id: string;
     renamesBefore: number;
+    /** What was marked on the page when the round came; undefined when the component was opened alone. */
+    from?: SectionPick | null;
   } | null>(null);
   public aloneComponent = computed(() => {
     const chat = this.chat();
@@ -1101,6 +1105,8 @@ export class StudioShellComponent {
       row: newest ? roundRowIdOf(newest) : null,
     };
   });
+  protected chatContext = computed(() => this.contextOf(true));
+  private plainContext = computed(() => this.contextOf(false));
   protected replies = computed<ChatReplies | null>(() => {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
@@ -1109,6 +1115,21 @@ export class StudioShellComponent {
     const asked = this.chat()?.items.some((item) => item.kind === 'questions' && item.next && !item.answered);
     const missing = asked ? [] : (this.chat()?.missingPages ?? []);
     const turn = this.chat()?.items.length ?? 0;
+    const place = this.markedPlace();
+    const placed = place && page?.components?.find(({ id }) => id === place.id);
+    if (key && page && marked && placed && this.changeMode()) {
+      return withPageChipsOf(
+        changeComponentRepliesOf({
+          key,
+          page,
+          component: placed,
+          rounds: this.chat()?.sectionRounds ?? [],
+          selected: null,
+          marked: { context: this.plainContext() ?? '', section: marked.id },
+        }),
+        { missingPages: missing, turn },
+      );
+    }
     if (key && page && marked && this.changeMode()) {
       return withPageChipsOf(
         changeRepliesOf({
@@ -1143,8 +1164,6 @@ export class StudioShellComponent {
 
     return { key: `${key}:${this.step()}:${newest.number}`, texts: newest.replies };
   });
-  protected chatContext = computed(() => this.contextOf(true));
-  private plainContext = computed(() => this.contextOf(false));
   public chatContextSection = computed(() => {
     const step = this.step();
     if (step !== 'startseite') return null;
@@ -1230,10 +1249,20 @@ export class StudioShellComponent {
       ];
       untracked(() => {
         const previous = chat && this.seenRounds?.key === chat.key ? this.seenRounds.rounds : null;
-        this.seenRounds = chat ? { key: chat.key, rounds } : null;
+        const goneComponentRounds = (previous ?? []).filter(
+          (seen) =>
+            seen.kind === 'component' &&
+            !rounds.some(
+              ({ kind, targetId, number }) =>
+                kind === seen.kind && targetId === seen.targetId && number === seen.number,
+            ),
+        );
+        this.seenRounds = chat ? { key: chat.key, rounds: [...rounds, ...goneComponentRounds] } : null;
         const answered = chat && previous && this.changeMode() ? answeredTargetOf(previous, rounds) : null;
         if (!chat || !answered) return;
 
+        const before = this.componentPick();
+        const from = this.aloneComponent() ? before?.from : this.sectionPick();
         this.selection.set(null);
         this.componentPick.set(null);
         if (answered.kind === 'component') {
@@ -1243,6 +1272,7 @@ export class StudioShellComponent {
             pageId: chat.pageId ?? START_PAGE_ID,
             id: answered.targetId,
             renamesBefore: chat.renames.length,
+            from,
           });
         } else {
           this.sectionPick.set({ key: chat.key, section: answered.targetId });
@@ -1537,6 +1567,11 @@ export class StudioShellComponent {
         text: `Komponente „${name}“: „${variant.label}“ übernommen.`,
       });
       this.selection.set(null);
+      const from = this.componentPick()?.from;
+      if (from !== undefined) {
+        this.componentPick.set(null);
+        this.sectionPick.set(from);
+      }
 
       return;
     }

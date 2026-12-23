@@ -604,26 +604,28 @@ export const changeRepliesOf = ({
     selected,
   );
 
-/** The reply chips of a component's rounds, the same as for a section. */
+/** The reply chips of a component's rounds, the same as for a section; `marked` is its place on the page when it is marked there. */
 export const changeComponentRepliesOf = ({
   key,
   page,
   component,
   rounds,
   selected,
+  marked = null,
 }: {
   key: string;
   page: StartPage;
   component: { id: string; name: string };
   rounds: readonly SectionRound[];
   selected: PickedVariant | null;
+  marked?: { context: string; section: string } | null;
 }): ChangeReplies =>
   repliesOfTarget(
     {
       replyKey: `${key}:${replyScopeOf(page)}:change:component:${component.id}`,
       name: component.name,
-      context: `Komponente „${component.name}“`,
-      contextSection: null,
+      context: marked?.context ?? `Komponente „${component.name}“`,
+      contextSection: marked?.section ?? null,
       contextComponent: component.id,
       rounds: rounds.filter((round) => isRoundsOf(round, { section: component.id, component: true })),
     },
