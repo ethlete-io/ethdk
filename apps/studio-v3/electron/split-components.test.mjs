@@ -168,37 +168,120 @@ test('a place that no component can stand in stays as it is, and the reason is n
 const area = (name, word) =>
   `<div class="${name}"><p>${word}</p><img src="assets/${name}.png"><p>${word} more</p><a href="#">Go</a></div>`;
 
-test('a section of separate areas is split into them, texts, links and buttons stay', () => {
-  const html =
-    `<section data-section="head"><a href="#">Logo</a><nav class="menu"><a href="#">A</a><a href="#">B</a></nav><button>Me</button></section>` +
-    `<section data-section="top"><div class="wrap">${area('stage', 'One')}${area('side', 'Two')}<p>Text</p><a href="#">More</a></div></section>`;
-  const { components, elements } = splitComponentsOf({ html, css: '.stage { gap: 1px; } .stage p { margin: 0; }' });
-  assert.deepEqual(summaryOf({ components }), [
-    ['menu', 1, []],
-    ['stage', 1, []],
-    ['side', 1, []],
-  ]);
-  assert.match(
-    elements[1].html,
-    /<div studio-component-stage class="stage"><\/div>.*<p>Text<\/p><a href="#">More<\/a>/u,
+const marked = (html, name) => html.replace(/^<[\w-]+/u, `$& data-component="${name}"`);
+
+test('an area is a component where the agent marks it, under the name it gives; without a mark it stays', () => {
+  const css = '.stage { gap: 1px; } .stage p { margin: 0; }';
+  const pageWith = (stage, side) =>
+    pageOf(`<div class="wrap"><h2>All</h2>${stage}${side}<p>Text</p><a href="#">More</a></div>`);
+  const [stage, side] = [area('stage', 'One'), area('side', 'Two')];
+  assert.deepEqual(splitComponentsOf({ html: pageWith(stage, side), css }).components, []);
+  const html = pageWith(marked(stage, 'Offene Aufträge'), marked(side, 'Heute im Haus'));
+  const { components, elements } = splitComponentsOf({ html, css });
+  assert.deepEqual(
+    components.map(({ id, name, uses }) => [id, name, uses]),
+    [
+      ['offene-auftraege', 'Offene Aufträge', 1],
+      ['heute-im-haus', 'Heute im Haus', 1],
+    ],
   );
-  assert.match(components[1].css, /:host\(\.stage\) p/u);
+  assert.match(
+    elements[0].html,
+    /<div studio-component-offene-auftraege class="stage"><\/div>.*<p>Text<\/p><a href="#">More<\/a>/u,
+  );
+  assert.match(components[0].css, /:host\(\.stage\) p/u);
 });
 
-test('blocks under one heading are one topic and stay', () => {
-  const html = pageOf(`<div class="head"><h2>All</h2></div>${area('stage', 'One')}${area('side', 'Two')}`);
-  assert.deepEqual(splitComponentsOf({ html, css: '' }).components, []);
+test('the mark makes a thing of one piece a component, and joins places that are built or styled differently', () => {
+  const html = pageOf(
+    '<a class="go" href="#a" data-component="Weg">A</a><a class="now big" href="#b" data-component="Weg"><i>1</i>B</a>' +
+      '<p class="go">Text</p><p class="go">Text b</p>',
+  );
+  const split = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(
+    split.components.map(({ name, uses }) => [name, uses]),
+    [['Weg', 2]],
+  );
 });
 
-test('no component for one image, one link in tags of its own or a list of components', () => {
+test('no mark is left in the files of a split, nor on a tag that cannot be a component, and the reason is named', () => {
+  const html = `<section data-section="list" data-name="List" data-component="Liste">${marked(cell('One'), 'Eintrag')}<b [title]="'a'" data-component='Wort'>x</b></section>`;
+  const { files, refused } = splitComponentFilesOf({ html, css: '' });
+  assert.doesNotMatch(JSON.stringify(files), /data-component/u);
+  assert.deepEqual(refused, [{ key: 'section', reason: 'Liste: a component cannot stand on this tag' }]);
+});
+
+test('a place the agent forgot to mark joins the marked ones it is built like', () => {
+  const html = pageOf(marked(cell('One'), 'Eintrag') + cell('Two') + cell('Three'));
+  assert.deepEqual(
+    splitComponentsOf({ html, css: '' }).components.map(({ name, uses }) => [name, uses]),
+    [['Eintrag', 3]],
+  );
+});
+
+test('a mark with the name of a known component places it, also where the piece is built differently', () => {
+  const first = splitComponentsOf({
+    html: pageOf(marked(cell('One'), 'Eintrag') + marked(cell('Two'), 'Eintrag')),
+    css: '',
+  });
+  const known = first.components;
+  const html = pageOf(marked('<li class="other"><h3>Three</h3><em>new</em></li>', 'Eintrag'));
+  const next = splitComponentsOf({ html, css: '' }, { known });
+  assert.deepEqual(next.components, []);
+  assert.deepEqual(
+    next.widened.map(({ id, uses }) => [id, uses]),
+    [['eintrag', 1]],
+  );
+});
+
+test('a repeated thing is a component also when it is one image or one link; a list of components is none', () => {
   const link = '<li class="tag"><a href="#"><span>A</span><span>3</span></a></li>';
   const picture = '<div class="shot"><i class="shade"></i><img src="assets/a.png"></div>';
   const list = `<ul class="row">${cell('One')}${cell('Two')}</ul>`;
   const split = splitComponentsOf({ html: pageOf(link + link + picture + picture + list + list), css: '' });
-  assert.deepEqual(
-    split.components.map(({ id }) => id),
-    ['cell'],
-  );
+  assert.deepEqual(split.components.map(({ id }) => id).sort(), ['cell', 'shot', 'tag']);
+});
+
+test('repeated tags without a look of their own are no component, a rule that finds them by more than the tag is a look', () => {
+  const html = pageOf('<ul class="plan"><li><b>A</b><i>1</i></li><li><b>B</b><i>2</i></li></ul>');
+  const countOf = (css) => splitComponentsOf({ html, css }).components.length;
+  assert.equal(countOf(''), 0);
+  assert.equal(countOf('li, b { margin: 0; } * { padding: 0; } .plan { gap: 1px; }'), 0);
+  assert.equal(countOf('.plan li { margin: 0; }'), 1);
+});
+
+test('names, texts and kinds of tags do not change a split', () => {
+  const drawn = ({ row, box, head, line, names: [a, b, c], words }) => {
+    const item = (word) => `<${row} class="${a}"><${head}>${word}</${head}><${line}>${word} 2</${line}></${row}>`;
+    const block = (word) => `<${box} class="${b}"><${line}>${word}</${line}><${line}>${word} 3</${line}></${box}>`;
+
+    return pageOf(
+      item(words[0]) +
+        item(words[1]) +
+        marked(block(words[2]), 'Teil') +
+        `<${box} class="${c}">@for (one of list; track one) {<${row}><${line} class="${c}-in">{{ one }}</${line}><b>x</b></${row}>}</${box}>`,
+    );
+  };
+  const shapeOf = (page) =>
+    splitComponentsOf({ html: drawn(page), css: '' }).components.map(({ uses, inputs }) => [uses, inputs.length]);
+  const one = {
+    row: 'li',
+    box: 'nav',
+    head: 'h3',
+    line: 'a',
+    names: ['card', 'menu', 'slides'],
+    words: ['Shop', 'Cart', 'Home'],
+  };
+  const two = {
+    row: 'div',
+    box: 'div',
+    head: 'em',
+    line: 'span',
+    names: ['q', 'zz', 'k'],
+    words: ['Säge', 'Amt', 'Tor'],
+  };
+  assert.equal(shapeOf(one).length, 3);
+  assert.deepEqual(shapeOf(one), shapeOf(two));
 });
 
 test('no component that is a whole section, its pieces become components', () => {
