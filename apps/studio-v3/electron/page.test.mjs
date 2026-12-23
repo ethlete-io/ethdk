@@ -172,7 +172,7 @@ test('the prompt draws a further page of a split start page as free files', () =
   assert.match(further, /^Asked for a further page, draw it as a round of two or three whole variants/u);
   for (const file of ['json', 'html', 'css', 'component.ts']) assert.ok(further.includes(`- \`<id>.${file}\`:`), file);
   assert.match(further, /start page's css does not reach the content/u);
-  assert.match(further, /A wish about the whole further page is its next round/u);
+  assert.match(further, /A wish about the whole further page is answered with whole variants/u);
   assert.match(further, /A wish about one section is a section round/u);
 });
 

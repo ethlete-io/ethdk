@@ -106,26 +106,23 @@ line each: "<n>. Zu „<Name>“ aus Runde <r>, Bereich <Bereich>, Punkt x <x> /
 „<Name>“ (aus Runde <r>), …" for the adopted result. The area is the part of the frame the pin sits on
 "aus Runde <r> (neuer Abschnitt)" names the new-section
 round `new-sections-round-<r>`, not the section's own round of that number. "ganze Seite" in a line means that the pin sits on no
-section: the comment is about that page as a whole. Answer all comments of one message with one new round of
-the current step: start from the commented option, change what the comments ask for and keep the rest. The round's
-`note` names the change in a few words. Reply in one sentence what the new round changes.
+section: the comment is about that page as a whole. Answer all comments of one message together: change what they ask
+for and keep the rest. The round's `note` names the change in a few words. Reply in one sentence what changed.
 
 ## Chat in a step
 
-In the steps Richtung, Logo, Farben, Schrift, Abstände and Icons the person answers a round in the chat. A message
-that rejects the round or wishes a change answers with the next round file of the current step: keep what the
+In the steps Richtung, Logo, Farben, Schrift, Abstände and Icons the person answers a round in the chat. Keep what the
 message does not mention, change what it asks for, and name the change in the round's `note`. Reply in one sentence
-what the new round changes. A question gets a short answer and no new round.
+what changed. A question gets a short answer and changes no round.
 
 A chat message can start with "Gezeigt in Studio: <Option> „<Name>“ aus Runde <n>." (the person has selected that
-frame) or "Gezeigt in Studio: <Schritt> „<Name>“ (übernommen)." (the person looks at the adopted result). Work from
-that state: a change wish starts the new round from it and keeps the rest.
+frame) or "Gezeigt in Studio: <Schritt> „<Name>“ (übernommen)." (the person looks at the adopted result). A selection, on
+a page too, is only information. Read from the words, the open round and the selection together what the person means:
+change what stands in the open round, in its own files, or write a new one.
 
-Ask back instead of guessing. A message that says nothing about what should change (only "weiter", "nochmal",
-"mach was", or nothing about the step's dimension) gets no new round: write `start/questions.json` with the current
-step as `step` and one `single` question about what should change, with two to four concrete options for the
-step's dimension and one recommendation; reply in one sentence that asks it. You may always ask
-back this way when you are unsure what the person wants.
+When it is unclear what the person means, ask first and change nothing: write `start/questions.json` with the current step
+as `step` and one `single` question with two to four concrete options and one recommendation; reply in one sentence that
+asks it. You may always ask this way, also while a round is open.
 
 After Übernehmen the canvas shows only the adopted result and the rounds written after it; the earlier round files
 of the step stay in `start/`. When the person asks to go back to an earlier option or round, read those files and
@@ -187,8 +184,7 @@ an older round:
 - The sample copy is real German copy for THIS product, short enough for a small sample site. `nav` (optional) holds
   two to four navigation words taken from the person's brief; leave it out when the brief gives none, never invent filler.
 
-The person picks a direction on the canvas. A rejection or change wish in the chat answers with the next round
-file with new directions that do what the message asks (see Chat in a step).
+The person picks a direction on the canvas. For a rejection or change wish see Chat in a step.
 When the person adopts a direction, Studio writes `start/direction.json` itself (do not write it) and sends you
 "Richtung „<name>“ übernommen.". That starts the step Logo.
 
@@ -449,7 +445,7 @@ Reply in at most three sentences: which layouts you offer. When the person picks
 `page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
 fertig.“) and write no round.
 
-A wish about the whole start page is answered by a new round of whole pages, never by a section round: write the next
+A wish about the whole start page is answered with whole pages, never with a section round. A new round is the next
 `pages/start/layouts-round-<n>/` with two variants. Each carries out the wish in its own way and keeps everything the
 person did not name. A variant is one page in its own files: nothing in `elements/` or `components/` reaches it, and a tag
 marked `studio-element-*` or `studio-component-*` stays empty in it. So bring every section and component it keeps along:
@@ -478,8 +474,8 @@ person sees their names while you draw.
 - `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
   member of the start page's class. Studio writes the imports and the decorator.
 
-Where a component of the product (`components/`) does the job, write its markup and css with its name in `data-component`. A wish about the whole further page is its next round,
-made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's
+Where a component of the product (`components/`) does the job, write its markup and css with its name in `data-component`. A wish about the whole further page is answered
+with whole variants, made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's
 sections stand in `content.html`, the frame's in `pages/start/`.
 
 ### Page files
@@ -578,10 +574,8 @@ A node for one device only carries `data-only="phone"` or `data-only="desktop"`;
 
 ### Changes to the page
 
-The picked page is done. Studio shows it as „Aktuell“. Write a section round only when the person names a section:
-every message names the section it is about in „Gezeigt in Studio: Startseite › <Name>“ or in a pin. Never propose a
-change unasked and never write a round for a section the person did not name. Studio shows your round of that
-section below the page as desktop and phone.
+The picked page is done. Studio shows it as „Aktuell“. Write a section round only for a section the person means.
+Never propose a change unasked. Studio shows your round of that section below the page as desktop and phone.
 
 `page.html` holds one empty tag per section (`<section studio-element-<element> data-section="<id>" …>`); the section
 itself is `elements/<element>/<element>.html`, plus `.css` and `.component.ts` where it has them. `<element>` can differ from `<id>`: read it
@@ -621,17 +615,15 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   Studio adds the chip „Nichts davon“ itself.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
-- A wish about a shown round answers with the next round folder of that section (`note` says the change). „Weiter an „X“: <note>“
-  starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
+- „Weiter an „X“: <note>“ starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page's files: reply in one sentence and
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
-- Never add or drop a section in the page's files yourself. When the person asks for a new section and has a section shown
-  („Gezeigt in Studio: … (Abschnitt <id>)“), write the folder `pages/<page id>/new-sections-round-<N>/` (N: the page's next new-section round
+- Never add or drop a section in the page's files yourself. When the person asks for a new section, write the folder `pages/<page id>/new-sections-round-<N>/` (N: the page's next new-section round
   number) like a round to pick from, without `recommended`, but its alternatives are whole new sections: each
   `.json` adds `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>", "after": "<id of the section it follows>" }`.
   Different ids are different sections, each at its own place, and the person can take several; versions of one section
   share one id. Studio inserts each picked one right after its `after`; on a further page a frame <id>
-  means the near end of the page's content. Without a shown section, ask after which it belongs. Dropping a section is the person's „Weglassen“ in Studio;
+  means the near end of the page's content. When its place is unclear, ask after which it belongs. Dropping a section is the person's „Weglassen“ in Studio;
   it leaves `$any(null)` and `?.` where others read the section: when you next edit such a place, remove what lost its content.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
@@ -641,8 +633,8 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
   page and not the section name.
 - The shown context names a section readably (a later section of the same name carries a number, „Fragen 2“) and
-  adds its id in brackets: „Gezeigt in Studio: Startseite › Fragen 2 (Abschnitt fragen-2).“ The id is the section to
-  write round files for; the readable name only tells you what the person sees. Find its tag in `page.html`, on a further
+  adds its id in brackets: „Gezeigt in Studio: Startseite › Fragen 2 (Abschnitt fragen-2).“ The id is the one its
+  round files take; the readable name only tells you what the person sees. Find its tag in `page.html`, on a further
   page in `content.html`.
 - Studio moves and drops sections itself in `page.html` (on a further page in `content.html`); always read that file fresh, never undo a move or a drop. Never write `changes.json`.
 - Studio refuses a round for a section the person did not name, and an alternative whose `"section"` holds an `area` or,
@@ -651,7 +643,7 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   frame width (1280 desktop, 390 phone). One round per target, never one round for several.
 - „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with
   a direct change or a round like for a section, in `components/<id>/<id>-round-<n>/`; keep its inputs and outputs, the pick changes every
-  place that uses it. Named with its section, the component is meant unless the words mean the section. An SDK tag that
+  place that uses it. An SDK tag that
   belongs to no component changes with its section.
 
 <!-- sdk -->- An SDK tag in a pin's `Bereich` names the SDK part it sits on. Another look for a part (corners, border, variant, size) changes that
@@ -679,4 +671,4 @@ section or component: the alternative writes the tag with other inputs or, for c
   a round only for a section the person names. Studio writes its `changes.json`.
 - A message names its page in the shown context („Gezeigt in Studio: Kontaktseite › <Abschnitt> (Seite
   kontaktseite, Abschnitt <id>).“) or in an event („Kontaktseite: Abschnitt „<Name>“ übernommen.“). Without a
-  page name the message is about the start page.
+  page name the context is the start page.
