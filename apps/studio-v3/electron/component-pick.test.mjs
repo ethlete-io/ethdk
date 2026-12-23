@@ -171,18 +171,18 @@ const ROWS = [
     product: PICKS[0],
     built: 'no class and no word of its own',
     row: '<span class="{{ reihe.wort }}">@if (reihe.wort) {<studio-icon name="mail" class="shrink-0" />} @else {<studio-icon name="phone" class="shrink-0" />}<span>{{ reihe.wort }}</span></span>',
-    made: [],
+    made: [['baustein-4', 'Baustein 4']],
   },
   {
     product: PICKS[1],
     built: 'a word of its own',
     row: '<span class="{{ reihe.wort }}"><em class="shrink-0">Anrufen</em><b>{{ reihe.wort }}</b></span>',
-    made: [['anrufen', 'Anrufen']],
+    made: [['baustein-3', 'Baustein 3']],
   },
 ];
 
 for (const { product: one, built, row, made } of ROWS) {
-  test(`${one.name}: the pick lifts a repeated piece with ${built} only under a name a person understands`, async (t) => {
+  test(`${one.name}: the pick lifts a repeated piece with ${built} and leaves its name to the names turn`, async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'studio-component-row-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const product = join(root, '.ethlete', 'design', 'produkt-a');
