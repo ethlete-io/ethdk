@@ -592,7 +592,15 @@ const isBuiltAs = (known, node, placeOf) => {
  * `known`, `{ types, names }` of the slots of a known component, the first place is that component (`knownPlaceOf`): its slots keep
  * their names, and the value it has in a new slot is the default of that slot.
  */
-const mergerOf = (count, prefix, isRow = false, known = null, states = new Set(), elementClasses = []) => {
+const mergerOf = (
+  count,
+  prefix,
+  isRow = false,
+  known = null,
+  states = new Set(),
+  elementClasses = [],
+  renames = new Map(),
+) => {
   const slots = [];
   const inner = new Set();
   const declare = (all) =>
@@ -611,7 +619,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
     const old = known && symbolIn(values[0]);
     if (old) {
       if (slots.some((slot) => slot.name === old)) throw new Refused(`two values for the input ${old}`);
-      const slot = { key, name: old, values, type, read: isRow ? `eintrag.${old}` : `${old}()` };
+      const slot = { key, first: old, name: old, values, type, read: isRow ? `eintrag.${old}` : `${old}()` };
       slots.push(slot);
 
       return slot;
@@ -625,11 +633,13 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
     name = base;
     for (
       let number = 2;
-      inner.has(name) || known?.names.has(name) || slots.some((slot) => slot.name === name);
+      inner.has(name) || known?.names.has(name) || slots.some((slot) => slot.first === name);
       number++
     )
       name = `${base}${number}`;
-    const slot = { key, name, values, type, read: isRow ? `eintrag.${name}` : `${name}()` };
+    const first = name;
+    name = renames.get(isRow ? `eintrag.${first}` : first) ?? first;
+    const slot = { key, first, name, values, type, read: isRow ? `eintrag.${name}` : `${name}()` };
     if (known) slot.default = defaultOf(values[0]);
     slots.push(slot);
 
@@ -828,6 +838,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
         first.rows ? { types: new Map(), names: known.names } : null,
         states,
         elementClasses,
+        renames,
       );
       const text = rows.merge(items);
       let used = 0;
@@ -977,6 +988,7 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
 
   return {
     slots,
+    inner,
     states,
     elementClasses,
     merge: (all) => {
@@ -998,6 +1010,52 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
   };
 };
 
+/** The inputs, outputs and row values that the template of a component reads, in document order, by the kind of place that reads them. */
+const readsOf = (html, names) => {
+  const reads = new Map();
+  const add = (place, value) => {
+    for (const [, row, name] of (value?.expression ?? '').matchAll(/(?<![\w$.])(eintrag\.)?([\w$]+)/gu)) {
+      if (!row && !names.has(name)) continue;
+      const key = `${place} ${row ?? ''}`;
+      reads.set(key, [...(reads.get(key) ?? []), `${row ?? ''}${name}`]);
+    }
+  };
+  walk(treeOf(html), (node) => {
+    for (const { name, value } of node.attributes ?? []) add(`${node.tag} ${name}`, value);
+    for (const part of node.parts ?? []) add(`${node.parent?.tag} text`, part);
+    add('subject', node.subject);
+    add('list', node.loop?.list);
+    for (const { test, cases = [] } of node.branches ?? []) [test, ...cases].forEach((one) => add('test', one));
+  });
+
+  return reads;
+};
+
+/** The names of `old` for what the new template `html` reads, by the names it has there: only where both read as much at a kind of place. */
+const keptNamesOf = (old, { html, slots, inner }) => {
+  const before = readsOf(old.html, new Set(old.slots.map(({ name }) => name)));
+  const now = readsOf(html, new Set(slots.map(({ name }) => name)));
+  const pairs = new Map();
+  for (const [place, names] of now) {
+    const own = before.get(place);
+    if (own?.length !== names.length) continue;
+    names.forEach((name, index) => pairs.set(name, new Set([...(pairs.get(name) ?? []), own[index]])));
+  }
+  const all = new Set([...now.values()].flat());
+  const kept = new Map([...pairs].flatMap(([name, [own, ...more]]) => (more.length ? [] : [[name, own]])));
+  for (;;) {
+    const lost = [...kept].find(
+      ([name, own]) =>
+        inner.has(own.replace('eintrag.', '')) ||
+        [...kept].some(([other, to]) => other !== name && to === own) ||
+        (own !== name && all.has(own) && !kept.has(own)),
+    );
+    if (!lost) break;
+    kept.delete(lost[0]);
+  }
+
+  return new Map([...kept].map(([name, own]) => [name, own.replace('eintrag.', '')]));
+};
 const hasInside = (node, matches) => {
   let found = false;
   walk(node.children ?? [], (child) => (found ||= Boolean(matches(child))));
@@ -1661,6 +1719,7 @@ const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === 
  * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
  * `components` would (its `classes`, those its places give it, tell which rules may touch them, its `elementClasses` are the names each element had on the pages), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  * A known one with `isReplaced` stood in the markup this page replaces: a place built like it is it, also under another class.
+ * With `isUnused` nothing else uses it: its changed places build it anew, and `widened` holds it with what they need alone.
  * `same` is an agent's word on which components are one thing, `[["components/<id>", "components/<id>"], ...]`: `joined` holds
  * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
  */
@@ -1881,9 +1940,34 @@ function cutOf(
   const current = new Map(known.map((one) => [one.id, one]));
   const widened = [];
   const failed = [];
+  const rebuild = (old, places) => {
+    const { id } = old;
+    const prefix = places[0].own[0] ?? '';
+    const mergedWith = (renames) => {
+      const merger = mergerOf(places.length, prefix, false, null, new Set(), [], renames);
+
+      return { ...merger, html: merger.mergeInside(places) };
+    };
+    const first = mergedWith();
+    const merger = mergedWith(keptNamesOf(old, first));
+    const slots = merger.slots.map(({ name, type }) => ({ name, type }));
+    const next = {
+      ...old,
+      key: keyOf(places[0]),
+      html: merger.html,
+      slots,
+      classes: [...merger.states],
+      elementClasses: merger.elementClasses,
+      source: sourceTextOf(merger.slots),
+    };
+    current.set(id, next);
+    places.forEach((node, index) => (node.component = { id, slots, inputs: merger.recordOf(index) }));
+    widened.push({ ...next, places });
+  };
   const widen = ({ id, places }) => {
     const old = current.get(id);
     try {
+      if (old.isUnused && !reused.some((one) => one.id === id)) return void rebuild(old, places);
       const { place, types, names } = knownPlaceOf(old, current);
       const merger = mergerOf(places.length + 1, place.own[0] ?? places[0].own[0] ?? '', false, { types, names });
       const markup = merger.mergeInside([place, ...places]);
@@ -1955,6 +2039,10 @@ function cutOf(
   );
   for (const one of widened) {
     const { id, places, seed, before } = one;
+    if (!seed) {
+      one.css = joinedCssOf(places.map(cssOf));
+      continue;
+    }
     const old = withoutHosts(seed.css);
     const sheetsOf = places.map((node) => withoutHosts(cssOf(node)));
     const foreign = foreignRuleOf(old, sheetsOf, factsOfKnown(seed, current, before));

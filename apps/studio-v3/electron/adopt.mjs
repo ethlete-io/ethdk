@@ -196,6 +196,9 @@ async function adoptSectionAlternative(
     );
     const asked = askedOf(storedChanges).filter((askedId) => otherOpen || askedId !== section);
     const otherPage = isAtFrame ? await withoutAskedOf(folder, after ? START_PAGE_ID : pageId, section) : [];
+    const changesOf = (older = {}) => ({
+      [files.changes]: `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
+    });
     const { pickedSectionOf } = await import('./split-edit.mjs');
     const { entries, settled } = await pickedSectionOf(folder, {
       pageId: ownerId,
@@ -204,13 +207,14 @@ async function adoptSectionAlternative(
       alternative,
       after,
       component,
+      unusedAfter: (written) => unusedAfterOf(folder, { next: { ...written, ...changesOf() } }),
     });
     const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
     const changed = [...entries.filter((_, index) => !isWritten[index]), ...otherPage];
     const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
     const next = {
       ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
-      [files.changes]: `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
+      ...changesOf(older),
     };
     const unused = await unusedAfterOf(folder, { next });
     await replaceFiles(folder, {

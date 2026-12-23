@@ -50,12 +50,21 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     `<section data-section="${key}" data-name="${key}"><p>Kopf</p>${around(inner(words, mark))}${extra}<p>Ende</p></section>`;
   const idsIn = (html) => [...html.matchAll(/ studio-component-([\w-]+)/gu)].map(([, one]) => one);
 
-  const openOf = async (t, { isShared = false, frame = plain, isOnOtherPage = false } = {}) => {
+  const openOf = async (t, { isShared = false, frame = plain, isOnOtherPage = false, inputs = {} } = {}) => {
     const root = await mkdtemp(join(tmpdir(), 'studio-section-keep-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const product = join(root, '.ethlete', 'design', 'produkt-a');
     const page = `<main>${bar('oben', '', frame)}${isShared ? bar('unten', '<b>Mehr</b>') : '<section data-section="unten" data-name="unten"><p>Rest</p></section>'}</main>`;
     const { files } = splitOf(await tailwindPageOf(product, { html: page, css, source: frame.source }));
+    for (const [from, to] of Object.entries(inputs))
+      for (const path of Object.keys(files).filter((one) =>
+        /^(?:components|elements)\/.*\.(?:html|ts|split\.json)$/u.test(one),
+      ))
+        files[path] = files[path]
+          .replaceAll(`[${from}]`, `[${to}]`)
+          .replaceAll(`${from}()`, `${to}()`)
+          .replaceAll(`readonly ${from} =`, `readonly ${to} =`)
+          .replaceAll(`"name":"${from}"`, `"name":"${to}"`);
     const [placedTag] = new RegExp(`<${tag} studio-component-${id}[^]*?</${tag}>`, 'u').exec(
       files['elements/oben/oben.html'],
     );
@@ -161,6 +170,34 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     const frame = FRAMES['inside an SDK part'];
     const { ids } = await pickOf(t, frame.around(frame.inner(words.slice(0, 3), '', 'weit reihe')), { frame });
     assert.deepEqual(ids, [id]);
+  });
+
+  for (const [where, frame] of Object.entries({ 'on its own': plain, ...FRAMES }))
+    for (const [how, own, look] of [
+      ['not marked', '', 'reihe'],
+      ['marked', mark, 'reihe'],
+      ['under another first class', '', 'weit reihe'],
+    ])
+      test(`${name}: a changed component ${where} that nothing else uses is built anew under its name, ${how}`, async (t) => {
+        const html = frame.around(frame.inner(words.slice(0, 3), own, look));
+        const { ids, product, textOf } = await pickOf(t, html, { frame });
+        assert.deepEqual([ids, await readdir(join(product, 'components'))], [[id], [id]]);
+        assert.equal(JSON.parse(await textOf(`components/${id}/${id}.json`)).name, area);
+        const built = await textOf(`components/${id}/${id}.html`);
+        assert.equal(built.split(`<${piece} `).length - 1, 3);
+        assert.doesNotMatch(built, /@(?:if|for)/u);
+        assert.doesNotMatch(await textOf('elements/oben/oben.html'), /="(?:\[\]|false|undefined)?"/u);
+      });
+
+  test(`${name}: a component built anew keeps the names of its inputs`, async (t) => {
+    const frame = FRAMES['in a loop'];
+    const html = frame.around(frame.inner(words, '', 'weit reihe'));
+    const { ids, textOf } = await pickOf(t, html, { frame, inputs: { w0: 'erstes', w1: 'zweites' } });
+    assert.deepEqual(ids, [id]);
+    assert.match(
+      await textOf('elements/oben/oben.html'),
+      /\[erstes\]="one\.w0" \[zweites\]="one\.w1" \[w2\]="one\.w2"/u,
+    );
   });
 
   test(`${name}: a component another page holds too stays as it is there, changed or gone here`, async (t) => {

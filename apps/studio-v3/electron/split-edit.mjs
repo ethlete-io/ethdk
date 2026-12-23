@@ -45,7 +45,7 @@ const placedAttributesOf = (element) =>
 const wholeOf = ({ html, css }) => ({ html, css, files: {}, components: [], taken: [] });
 
 /** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
-const componentsCutOf = async (folder, { drawn, replaced, target, element, component, bausteine }) => {
+const componentsCutOf = async (folder, { drawn, replaced, unused, target, element, component, bausteine }) => {
   const convert = (section) => tailwindSectionOf(folder, section);
   // Each place of a component has its own classes on the tag, so no split can tell which rules for it apply.
   if (component && /:host\(/u.test(drawn.css)) return wholeOf(await convert(drawn));
@@ -56,7 +56,15 @@ const componentsCutOf = async (folder, { drawn, replaced, target, element, compo
     const placesIt = (markup, id) => new RegExp(`\\sstudio-component-${id}(?=[\\s=/>])`, 'u').test(markup);
     const known = knownIn(folder)
       .filter(({ id }) => !component || id !== target.id)
-      .map((one) => ({ ...one, isReplaced: placesIt(replaced, one.id) && !placesIt(drawn.html, one.id) }));
+      .map((one) => {
+        const isUnused = unused.includes(join('components', one.id));
+
+        return {
+          ...one,
+          isUnused,
+          isReplaced: isUnused || (placesIt(replaced, one.id) && !placesIt(drawn.html, one.id)),
+        };
+      });
     const cut = (section) => ({
       ...(splitSectionOf({ ...section, id: target.id }, { known, taken }) ?? wholeOf(section)),
       cutHtml: section.html,
@@ -70,10 +78,10 @@ const componentsCutOf = async (folder, { drawn, replaced, target, element, compo
   }
 };
 
-/** What a pick of `alternative` (from `roundDir`, a round of `section`, of a new section after it with `after`) writes on the split page `pageId`; or of the component `section` with `component`, which leaves the page as it is; a section that is plain markup becomes an element, and its pieces take the components of the product, or become new ones: `entries` (`[absolute path, text]`, the page last, so a stopped write shows no section without its files) and `settled`, the older rounds of a new section's id that count as done. Throws when the alternative cannot stand on the page. */
+/** What a pick of `alternative` (from `roundDir`, a round of `section`, of a new section after it with `after`) writes on the split page `pageId`; or of the component `section` with `component`, which leaves the page as it is; a section that is plain markup becomes an element, and its pieces take the components of the product, or become new ones: `entries` (`[absolute path, text]`, the page last, so a stopped write shows no section without its files) and `settled`, the older rounds of a new section's id that count as done. `unusedAfter` names the folders of the components nothing uses any more once the files it is given (`{ path: text }`) are written. Throws when the alternative cannot stand on the page. */
 export async function pickedSectionOf(
   folder,
-  { pageId, section, roundDir, alternative, after, component: isComponent },
+  { pageId, section, roundDir, alternative, after, component: isComponent, unusedAfter },
 ) {
   const { id, name, section: own, component, unreadable } = alternative;
   if (unreadable || component?.error) {
@@ -123,6 +131,7 @@ export async function pickedSectionOf(
   const cut = await componentsCutOf(folder, {
     drawn,
     replaced,
+    unused: await unusedAfter({ [relative(folder, pagePath)]: nextHtml, [relative(folder, ownPath)]: drawn.html }),
     target,
     element,
     component: isComponent,
