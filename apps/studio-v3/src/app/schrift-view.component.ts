@@ -13,7 +13,7 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
       [style]="style()"
       [style.background-color]="colors().background"
       [style.color]="colors().text"
-      class="flex flex-1 flex-col gap-8 p-8"
+      class="flex flex-1 flex-col gap-6 p-8"
     >
       <div class="grid grid-cols-2 gap-8">
         @for (face of faces(); track face.role) {
@@ -34,17 +34,21 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
         @for (step of STEPS; track step.step) {
           <div
             [etSiteSection]="'Größe ' + step.step"
-            class="grid grid-cols-[14rem_1fr_1fr] items-center gap-4 border-t border-(--et-surface-border) py-2"
+            class="grid grid-cols-2 items-center gap-8 border-t border-(--et-surface-border) py-1"
           >
-            <span class="text-[2rem]">{{ step.step }} · {{ step.px }} px</span>
-            @for (face of faces(); track face.role) {
-              <span
-                [style.font-family]="face.family"
-                [style.font-weight]="face.weight"
-                [style.font-size.px]="step.px"
-                class="leading-tight whitespace-nowrap"
-                >Abcdefg 123</span
-              >
+            @for (face of faces(); track face.role; let first = $first) {
+              <div class="flex items-center gap-4">
+                @if (first) {
+                  <span class="w-[10rem] shrink-0 text-[2rem] leading-none">{{ step.step }}<br />{{ step.px }} px</span>
+                }
+                <span
+                  [style.font-family]="face.family"
+                  [style.font-weight]="face.weight"
+                  [style.font-size.px]="step.px"
+                  class="leading-tight whitespace-nowrap"
+                  >Abcdefg 123</span
+                >
+              </div>
             }
           </div>
         }
