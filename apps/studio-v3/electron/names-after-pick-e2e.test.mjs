@@ -288,7 +288,8 @@ for (const one of CASES) {
       const before = await order();
       const at = before.indexOf(section.id);
       await sectionRow(section.next).first().click();
-      const height = await heightOf();
+      // The outline of the picked page arrives late and builds the rows anew: a row read in that moment has no box.
+      const height = await waitFor(heightOf, 'its row has a place');
       for (const device of ['desktop', 'phone'])
         assert.ok(
           await mounted[device].evaluate((element) => element.isConnected),

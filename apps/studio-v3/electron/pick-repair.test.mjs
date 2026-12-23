@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -131,7 +131,11 @@ const studioWith = async (t, { id, component, section, answer }) => {
     events,
     logged,
     stop,
-    repair: (file) => writeFile(join(dir, 'repair'), JSON.stringify(file)),
+    // The fake agent reads the file as soon as it exists: written in place, it can find it empty and die.
+    repair: async (file) => {
+      await writeFile(join(dir, 'repair.part'), JSON.stringify(file));
+      await rename(join(dir, 'repair.part'), join(dir, 'repair'));
+    },
     sent: async () => (await readFile(join(dir, 'chat.jsonl'), 'utf8').catch(() => '')).split('\n').filter(Boolean),
     said: () => events.filter(({ type }) => type === 'text').map(({ text }) => text),
     noted: () => events.filter(({ type }) => type === 'noted').map(({ text }) => text),
