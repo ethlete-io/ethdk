@@ -25,7 +25,7 @@ test('the split of a page is complete before anything answers', () => {
     { id: 'one', name: 'one' },
     { id: 'two', name: 'two' },
   ]);
-  assert.deepEqual(split.components[0], { id: 'tile', name: 'Tile', uses: 2, inputs: ['titel', 'text'] });
+  assert.deepEqual(split.components[0], { id: 'tile', name: 'tile a', uses: 2, inputs: ['titel', 'text'] });
   assert.ok(split.prompt.includes('## components/tile\n'));
   assert.equal(splitOf({ html: '<p>x</p>', css: '' }).prompt, null);
 });

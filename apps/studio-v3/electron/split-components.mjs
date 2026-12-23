@@ -1749,13 +1749,48 @@ const plannedOf = (tree, groups, plan) => {
   return { groups: ordered };
 };
 
+const SAID_IN = ['aria-label', 'label', 'title', 'alt', 'placeholder'];
+const NAME_LENGTH = 40;
+
+/** What `text` says in the length of a name, null when it holds no word. */
+const wordsOf = (text) => {
+  const words = text.trim().replace(/\s+/gu, ' ');
+  if (!/\p{L}/u.test(words)) return null;
+  if (words.length <= NAME_LENGTH) return words;
+
+  return `${words.slice(0, NAME_LENGTH).replace(/\s+\S*$/u, '')} …`;
+};
+
+const describedBy = ({ attributes = [] }) =>
+  SAID_IN.map((name) => attributes.find((one) => one.name === name)?.value)
+    .filter(isStatic)
+    .map(wordsOf)
+    .find(Boolean);
+
+/** What the page itself says of `place`: its own label, else the first text in it, else the first description in it. */
+const saidOf = (place) => {
+  const texts = [];
+  const descriptions = [];
+  walk(place.children, (node) => {
+    if (node.kind === 'text') texts.push(node.parts.every(isStatic) ? wordsOf(node.parts.join('')) : null);
+    else descriptions.push(describedBy(node));
+  });
+
+  return describedBy(place) ?? [...texts, ...descriptions].find(Boolean) ?? null;
+};
+
 /**
  * One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason, and `others`
  * the places that look unlike the known component they were given, as `[<offset> <id>, reason]`, with a `+` where they cannot widen it.
  */
-function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [], plan, ...options }, banned, unlike) {
+function cutOf(
+  { html, css, source, names: classNames },
+  { agent = {}, taken = [], known = [], plan, ...options },
+  banned,
+  unlike,
+) {
   const tree = treeOf(html);
-  if (names) nameElements(tree, html, names);
+  if (classNames) nameElements(tree, html, classNames);
   nameByOwnClasses(tree);
   const keys = new Set();
   walk(tree, (node) => node.kind === 'element' && keys.add(keyOf(node)));
@@ -1766,6 +1801,7 @@ function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [
   const kept = [];
   const planned = new Map(plan?.groups.flat().map((one) => [one.ats[0], one]));
   const ids = new Set([...taken, ...known.map(({ id }) => id), ...[...planned.values()].map(({ id }) => id)]);
+  const names = new Set([...known, ...planned.values()].map(({ name }) => name));
   const joins = [];
   let broken = null;
   const firsts = [];
@@ -1790,9 +1826,13 @@ function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [
         .replace(/[-_]+/gu, ' ')
         .trim();
     const before = planned.get(places[0].at);
-    const name = before?.name ?? mark ?? base[0].toUpperCase() + base.slice(1);
-    let id = before?.id ?? (wordOf(name) || 'teil');
-    for (let number = 2; !before && ids.has(id); number++) id = `${wordOf(name) || 'teil'}-${number}`;
+    const written = mark ?? base[0].toUpperCase() + base.slice(1);
+    const said = mark || (typeof given === 'string' && given.trim()) ? null : saidOf(places[0]);
+    let name = before?.name ?? said ?? written;
+    for (let number = 2; !before && said && names.has(name); number++) name = `${said} ${number}`;
+    names.add(name);
+    let id = before?.id ?? (wordOf(written) || 'teil');
+    for (let number = 2; !before && ids.has(id); number++) id = `${wordOf(written) || 'teil'}-${number}`;
     const merger = mergerOf(places.length, own);
     try {
       const markup = merger.mergeInside(places);

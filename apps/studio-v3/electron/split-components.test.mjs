@@ -48,8 +48,8 @@ test('a row of a loop is a component, what it reads from outside an input and it
 test('single buttons and once used pieces stay; wrong agent data changes nothing, a name is taken', () => {
   const html = pageOf(`<button class="go">A</button><button class="go">B</button>${cell('One')}${cell('Two')}`);
   const names = (agent) => splitComponentsOf({ html, css: '' }, { agent }).components.map(({ name }) => name);
-  assert.deepEqual(names({}), ['Cell']);
-  assert.deepEqual(names({ names: { nothing: 'X', 'li.cell': 4 }, same: [['li.cell', 'li.gone'], 3] }), ['Cell']);
+  assert.deepEqual(names({}), ['One']);
+  assert.deepEqual(names({ names: { nothing: 'X', 'li.cell': 4 }, same: [['li.cell', 'li.gone'], 3] }), ['One']);
   assert.deepEqual(names({ names: { 'li.cell': 'Karte' } }), ['Karte']);
 });
 
@@ -1097,4 +1097,17 @@ test('a component inside a component passes on what mixes the names of both side
     components[1].html,
     /\[bezeichnung\]="player\.name \+ bezeichnung2\(\)" \[bezeichnung2\]="player\.name" \(beiclick\)="beiclick\.emit\(player\)"/u,
   );
+});
+
+test('a component without a name of the agent is called by what the page says, not by a class or tag', () => {
+  const namesOf = (body) => splitComponentsOf({ html: pageOf(body), css: '' }).components.map(({ name }) => name);
+  const pair = (tag, inner) =>
+    `<${tag} class="m-0 flex">${inner('Drehen')}</${tag}><${tag} class="m-0 flex">${inner('Brennen')}</${tag}>`;
+  assert.deepEqual(namesOf(pair('li', (word) => `<h3>${word}</h3><p>${word} am Montag</p>`)), ['Drehen']);
+  assert.deepEqual(namesOf(pair('div', (word) => `<b>1</b><i>${word}</i><u>x</u>`)), ['Drehen']);
+  assert.deepEqual(
+    namesOf(pair('div', (word) => `<img src="a.png" alt="${word} im Hof"><b>{{ one.a }}</b><i>{{ one.b }}</i>`)),
+    ['Drehen im Hof'],
+  );
+  assert.deepEqual(namesOf(pair('div', (word) => `<b>ab {{ one.a }}</b><i>${word}</i>`)), ['Drehen']);
 });
