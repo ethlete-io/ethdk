@@ -339,6 +339,7 @@ type CommentDraft = {
   x: number;
   y: number;
   text: string;
+  partId?: string;
   pageId?: string;
   componentId?: string;
   sectionId?: string;
