@@ -210,7 +210,6 @@ const FILES = [
   [/^(foundations|assets)\/icons\//, 'Liest die Icons', 'Schreibt die Icons'],
   [/^pages\/[^/]+\/layouts-round-\d+\//, 'Liest eine Variante', 'Zeichnet eine Variante'],
   [/^(pages|components)\/[^/]+\/[^/]+-round-\d+\//, 'Liest eine Alternative', 'Zeichnet eine Alternative'],
-  [/^parts\/[^/]+\/round-\d+\.json$/, 'Liest die Alternativen', 'Zeichnet Alternativen'],
   [/^pages\//, 'Liest die Seite', 'Schreibt die Seite'],
   [/^(foundations\/logo\/|assets\/logo\.svg$)/, 'Liest das Logo', 'Schreibt das Logo'],
 ];

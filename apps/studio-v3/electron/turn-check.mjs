@@ -17,7 +17,6 @@ const REFUSED_FILE_NAMES = [
   [/spacing\.json$/u, 'die Abstände'],
   [/icons\.json$/u, 'die Icons'],
   [/logo/u, 'das Logo'],
-  [/parts\.json$|parts\//u, 'die Teile'],
   [/^comments\//u, 'ein Kommentar'],
   [/^pages\/start\/layouts-round-/u, 'die Entwürfe der Startseite'],
   [/^pages\/[^/]+\/layouts-round-/u, 'die Entwürfe der Seite'],
