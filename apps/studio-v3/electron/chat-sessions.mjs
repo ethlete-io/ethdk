@@ -489,7 +489,7 @@ export const chatSessionsOf = ({
         onPersonWrote(session);
       }
       const recorded = answers
-        ? (items) => withAnswers(items, answers)
+        ? (items) => withAnswers(items, answers, pictures)
         : event
           ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text, changeId)
           : (items) => withUserText(withoutNextPages(items), text, { comments, about, pictures });

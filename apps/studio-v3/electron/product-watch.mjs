@@ -6,6 +6,7 @@ import { pastedUrlsOf } from './chat-pictures.mjs';
 import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { questionSetOf } from './questions.mjs';
+import { pictureQuestionAvailable } from './picture-question.mjs';
 import { queueOf } from './queue.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
 import { pickRefusalOf } from './adopt.mjs';
@@ -268,6 +269,8 @@ export const productWatchOf = ({
     try {
       const set = questionSetOf(text);
       if (set.questions.some((question) => question.id in answers)) return;
+      if (set.picturesFor && !(await pictureQuestionAvailable(set, target.folder, items, answers))) return;
+      if (target.generation !== run.generation || questionsHeldFor(productId)) return;
       if (
         items.some(
           (item) => item.kind === 'questions' && !item.next && JSON.stringify(item.set) === JSON.stringify(set),

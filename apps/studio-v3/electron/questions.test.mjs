@@ -14,6 +14,7 @@ const { outputText } = ts.transpileModule(panelSource, {
 });
 const panelExports = {};
 const panelImports = {
+  '@angular/common': {},
   '@angular/core': angular,
   '@ethlete/components': { provideIcons: () => [] },
   './comment-drafts': commentDrafts,

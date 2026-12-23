@@ -69,7 +69,7 @@ export type Question = {
   freeText: boolean;
 };
 
-type QuestionSet = { step: GuideStep; questions: Question[] };
+type QuestionSet = { step: GuideStep; questions: Question[]; picturesFor?: string };
 
 export type Answers = Record<string, string[]>;
 
@@ -421,7 +421,14 @@ export type ChatItem =
     }
   | { kind: 'agent' | 'error' | 'thinking'; id: string; text: string }
   | { kind: 'event'; id: string; text: string; changeId?: string }
-  | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null; next?: boolean };
+  | {
+      kind: 'questions';
+      id: string;
+      set: QuestionSet;
+      answered: Answers | null;
+      next?: boolean;
+      pictures?: ChatPicture[];
+    };
 
 type RoundVariantStatus = {
   id: string;
@@ -543,7 +550,14 @@ type StudioApi = {
     picked: PickedPicture[];
     messageId: string;
   }) => Promise<void>;
-  answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
+  answer: (request: {
+    key: string;
+    productId: string | null;
+    answers: Answers;
+    text: string;
+    picked: PickedPicture[];
+    messageId: string;
+  }) => Promise<void>;
   answerNextPage: (request: { key: string; productId: string; answers: Answers }) => Promise<void>;
   agentSettings: (claudeConfigDir?: string) => Promise<AgentSettingsView>;
   setAgentSettings: (settings: AgentSettings) => Promise<AgentSettings>;
@@ -593,7 +607,7 @@ type Action =
   | { key: string; type: 'pictures-dropped' }
   | { key: string; type: 'pasted-dropped'; path: string }
   | { key: string; type: 'pasted-shown'; urls: Record<string, string> }
-  | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string }
+  | { key: string; type: 'answered'; itemId: string; answers: Answers; picked: PickedPicture[] }
   | { key: string; type: 'next-page-answered'; itemId: string; answers: Answers };
 
 type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
@@ -625,7 +639,9 @@ const withPicked = (current: PickedPictures, { pictures, refused }: PickedPictur
 
 const withStoredPictures = (items: ChatItem[], { id, pictures }: { id: string; pictures: ChatPicture[] }) =>
   items.flatMap((item) => {
-    if (item.id !== id || item.kind !== 'user') return [item];
+    if (item.id !== id) return [item];
+    if (item.kind === 'questions') return [{ ...item, pictures }];
+    if (item.kind !== 'user') return [item];
 
     return pictures.length || item.text || item.comments?.length ? [{ ...item, pictures }] : [];
   });
@@ -769,6 +785,12 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         busy: true,
         status: null,
         round: null,
+        picked: action.picked.length
+          ? {
+              pictures: chat.picked.pictures.filter((picture) => !action.picked.includes(picture)),
+              refused: null,
+            }
+          : chat.picked,
         items: chat.items.map((item) =>
           item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
         ),
@@ -1125,8 +1147,14 @@ class StudioBridge {
 
   public answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {
     const { itemId, answers, text } = input;
-    this.local$.next({ key: chat.key, type: 'answered', itemId, answers, text });
-    this.call(chat.key, (api) => api.answer({ key: chat.key, productId: chat.productId, answers, text }));
+    const item = chat.items.find(({ id }) => id === itemId);
+    const pictureQuestion = item?.kind === 'questions' && item.set.picturesFor ? item.set.questions[0] : undefined;
+    const skipsPictures = pictureQuestion && answers[pictureQuestion.id]?.[0] === 'skip';
+    const picked = skipsPictures ? [] : chat.picked.pictures.filter((picture) => goesAlong(chat, picture));
+    this.local$.next({ key: chat.key, type: 'answered', itemId, answers, picked });
+    this.call(chat.key, (api) =>
+      api.answer({ key: chat.key, productId: chat.productId, answers, text, picked, messageId: itemId }),
+    );
   }
 
   public answerNextPage(chat: Chat, { itemId, answers }: { itemId: string; answers: Answers }) {

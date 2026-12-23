@@ -134,12 +134,12 @@ const replyNames = () => {
   return reply(process.env.FAKE_AGENT_NAMES || '{ "names": {}, "same": [] }');
 };
 
-/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say, gate, steps }`: the first entry whose `when` a message contains writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, starts, files }`) run first, one after the other; `starts` names files the agent begins to write. */
+/** `FAKE_AGENT_SCRIPT` names a JSON list of `{ when, files, say, gate, steps }`: the first entry whose `when` (a text or a list of texts) a message contains writes its files into the product, once the file `gate` exists. Its `steps` (`{ gate, starts, files }`) run first, one after the other; `starts` names files the agent begins to write. */
 const entryOf = (text) => {
   const path = process.env.FAKE_AGENT_SCRIPT;
 
   return path && existsSync(path)
-    ? JSON.parse(readFileSync(path, 'utf8')).find(({ when }) => text.includes(when))
+    ? JSON.parse(readFileSync(path, 'utf8')).find(({ when }) => [when].flat().every((part) => text.includes(part)))
     : null;
 };
 

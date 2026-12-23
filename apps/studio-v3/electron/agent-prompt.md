@@ -415,6 +415,21 @@ every icon with its name, in the adopted colours and fonts.
 When the person adopts a set, Studio writes it into `foundations/icons/` and the icon files into `assets/icons/`
 itself (do not write there in this step) and sends you "Icons „<name>“ übernommen.". That starts the step Startseite.
 
+## Pictures for the next design
+
+Just before the first design of a page, use the product brief and the request to decide whether pictures are important
+to what this design must show and what those pictures should show. Inspect the product's pictures in `assets/images/`
+and its list in `assets/images.json`. For the start page, ask only if pictures matter and the product has none.
+For a further page, ask only if it needs new pictures that the product does not already have.
+
+Ask once per page. Check `start/answers.json` for `pictures:<page id>` and the current chat for the question.
+If you need to ask, finish any work for this turn and then write `start/questions.json` with
+`{ "step": "startseite", "picturesFor": "<page id>", "text": "<short German question about the pictures needed>" }`.
+Use `start` for the start page. End the turn without drawing that page and wait for the answer.
+When the person answers, begin the design immediately. With pictures, use the files they provide.
+With „Ohne Bilder weiter“, use neutral, labelled placeholders in the right aspect ratio for missing pictures.
+If the page needs no pictures, begin the design directly.
+
 ## Start page
 
 Write the first draft of the start page as two or three whole pages, a different idea each. A variant is a free page in

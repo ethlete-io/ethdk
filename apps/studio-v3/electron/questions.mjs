@@ -1,4 +1,5 @@
 import { checkedPrincipleOf, checkedProposalOf } from './principles.mjs';
+import { isPageId } from './page.mjs';
 
 export const GUIDE_STEPS = [
   'start',
@@ -16,6 +17,32 @@ export const GUIDE_STEPS = [
 export const laterStepOf = (a, b) => (GUIDE_STEPS.indexOf(a) >= GUIDE_STEPS.indexOf(b) ? a : b);
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
+
+const pictureSetOf = ({ picturesFor, text, step, questions }) => {
+  const wording = text ?? questions?.[0]?.text;
+  if (step !== 'startseite' || !isPageId(picturesFor) || !isText(wording)) {
+    throw new Error('Eine Bilderfrage braucht "step": "startseite", eine Seiten-id in "picturesFor" und "text"');
+  }
+
+  return {
+    step,
+    picturesFor,
+    questions: [
+      {
+        id: `pictures:${picturesFor}`,
+        text: wording,
+        options: [
+          { id: 'add', label: 'Mit Bildern weiter' },
+          { id: 'skip', label: 'Ohne Bilder weiter' },
+        ],
+        recommended: [],
+        why: '',
+        choice: 'single',
+        freeText: false,
+      },
+    ],
+  };
+};
 
 const optionOf = (option, index) => {
   if (!option || !isText(option.id) || !isText(option.label)) {
@@ -98,6 +125,7 @@ export function questionSetOf(text, { principles = null } = {}) {
   if (!data || !GUIDE_STEPS.includes(data.step)) {
     throw new Error(`"step" muss ${GUIDE_STEPS.join(', ')} sein`);
   }
+  if (data.picturesFor !== undefined) return pictureSetOf(data);
   const questions = (Array.isArray(data.questions) ? data.questions : []).map(questionOf);
   if (principles) {
     for (const question of questions) {

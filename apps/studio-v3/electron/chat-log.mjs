@@ -82,10 +82,17 @@ export const withoutOpenQuestions = (items) => items.filter((item) => !(item.kin
 
 export const settledQuestionsPathOf = (productFolder) => join(productFolder, 'start', 'questions.settled');
 
-export function withAnswers(items, answers) {
-  const index = items.findLastIndex((item) => item.kind === 'questions' && !item.answered);
+export function withAnswers(items, answers, pictures = []) {
+  const index = items.findLastIndex(
+    (item) =>
+      item.kind === 'questions' && !item.answered && item.set.questions.some(({ id }) => Object.hasOwn(answers, id)),
+  );
 
-  return index === -1 ? items : items.map((item, at) => (at === index ? { ...item, answered: answers } : item));
+  return index === -1
+    ? items
+    : items.map((item, at) =>
+        at === index ? { ...item, answered: answers, ...(pictures.length ? { pictures } : {}) } : item,
+      );
 }
 
 /** Studio's own question after a finished page: which of the pages the brief still names comes next. */

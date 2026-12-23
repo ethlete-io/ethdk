@@ -43,11 +43,11 @@ import { namesAgentOf } from './split-names-turn.mjs';
 import { queueOf } from './queue.mjs';
 import { randomUUID } from 'node:crypto';
 
-const confirmedIn = async (start, answers) => {
+const questionSetIn = async (start) => {
   try {
-    return confirmedPrinciplesOf(questionSetOf(await readText(join(start, 'questions.json'))), answers);
+    return questionSetOf(await readText(join(start, 'questions.json')));
   } catch {
-    return [];
+    return null;
   }
 };
 
@@ -616,22 +616,33 @@ export function registerStudioIpc({
         at,
       });
     },
-    'chat:answer': async (_event, { key, productId, answers, text }) => {
+    'chat:answer': async (_event, { key, productId, answers, text, picked = [], messageId = null }) => {
       const at = run.generation;
       const session = chat.liveSession(key);
       const id = session?.productId ?? productId;
-      let step = null;
-      if (id) {
-        const start = join(productFolderOf(id), 'start');
+      const folder = id ? productFolderOf(id) : null;
+      const start = folder && join(folder, 'start');
+      const set = start && (await questionSetIn(start));
+      const page = set?.picturesFor;
+      const pictureAnswer = page && answers[set.questions[0].id]?.[0];
+      const skip = pictureAnswer === 'skip';
+      const { pictures, pasted } = await picturesOf({ key, productId: id, messageId, folder }, skip ? [] : picked);
+      if (!isCurrent(at)) return;
+      if (start) {
         const path = join(start, 'answers.json');
         await mkdir(start, { recursive: true });
         await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
-        step = (await readJson(join(start, 'questions.json')))?.step ?? null;
-        for (const principle of await confirmedIn(start, answers)) {
-          await adoptPrinciple(productFolderOf(id), principle);
+        for (const principle of set ? confirmedPrinciplesOf(set, answers) : []) {
+          await adoptPrinciple(folder, principle);
         }
       }
-      await send(key, id, text, { answers, step, at });
+      const step = set?.step ?? null;
+      const firstRound = pictureAnswer && page === START_PAGE_ID ? await fanOut.firstRoundOf(folder, step) : {};
+      opened(key, id, firstRound);
+      const lead = pictureAnswer
+        ? `Beginne jetzt mit der Seite „${page}“. ${skip ? 'Nutze für fehlende Bilder neutrale Platzhalter mit Beschriftung im passenden Seitenverhältnis. ' : ''}Frag für diesen Entwurf nicht erneut nach Bildern. Antwort:`
+        : null;
+      await send(key, id, text, { answers, step, pictures, pasted, lead, ...firstRound, at });
     },
   };
   const unrecorded = new Set([

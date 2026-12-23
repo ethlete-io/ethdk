@@ -26,7 +26,7 @@ const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with one idea per variant instead of the variant files. */
-const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. In this turn write no file. Name a different idea for each variant and answer with only this JSON, no other text:
+const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. First follow "Pictures for the next design". If you need to ask, write only the question file, reply in one short German sentence and end the turn. Otherwise write no file. Name a different idea for each variant and answer with only this JSON, no other text:
 {"variants": [{"id": "<variant id>", "name": "<Name>", "recommended": true, "direction": "<the idea>", "why": "<the idea in one short German sentence>"}]}
 Ids of lowercase letters, digits and dashes, exactly one with "recommended": true.`;
 
@@ -210,7 +210,8 @@ export function layoutFanOutOf({
     chat.releaseBusy(session);
   };
 
-  const start = async (key, session, { result, text: held = null, request = null }) => {
+  const start = async (key, session, { result, text: held = null, request = null, asksForPictures = false }) => {
+    if (asksForPictures) return fallBack(key, session, held);
     const folder = join(session.root, session.productId);
     const at = session.generation;
     const dir = pageFilesOf(START_PAGE_ID).dir;

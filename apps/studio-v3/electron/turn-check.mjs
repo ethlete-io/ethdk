@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { questionSetOf } from './questions.mjs';
+import { pictureQuestionAvailable } from './picture-question.mjs';
 import { boundProductOf, reservedByOthersOf } from './product-claim.mjs';
 import { storeBaseReporting } from './sdk-base.mjs';
 import { sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
@@ -199,7 +200,8 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
 
     bound();
     await emitStart(key, session.productId);
-    const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
+    const folder = productFolderOf(session.productId);
+    const text = await readText(join(folder, 'start', 'questions.json'));
     if (!active() || isEnded()) return;
     const questionErrors = [];
     if (text !== null && text !== session.questions) {
@@ -207,10 +209,19 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       session.questions = text;
       if (text !== session.settledQuestions) {
         try {
-          const brief = await readJson(join(productFolderOf(session.productId), 'start', 'brief.json'));
-          if (!active()) return;
-          if (text === session.questions && text !== session.settledQuestions) {
-            queueQuestions(session, questionSetOf(text, { principles: principlesOf(brief) }));
+          const brief = await readJson(join(folder, 'start', 'brief.json'));
+          const set = questionSetOf(text, { principles: principlesOf(brief) });
+          const available =
+            !set.picturesFor ||
+            (await pictureQuestionAvailable(
+              set,
+              folder,
+              session.items,
+              await readJson(join(folder, 'start', 'answers.json')),
+            ));
+          if (!active() || isEnded()) return;
+          if (available && text === session.questions && text !== session.settledQuestions) {
+            queueQuestions(session, set);
           }
         } catch (error) {
           // An open turn may still be writing the file; its own after-turn check reads it again.
@@ -222,7 +233,6 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
         }
       }
     }
-    const folder = productFolderOf(session.productId);
     const state = await startStateOf(folder, { pageId: shownPageIdFor(key, session.productId) });
     const hidden = await Promise.all(
       state.directPages.filter((pageId) => pageId !== state.pageId).map((pageId) => startStateOf(folder, { pageId })),
@@ -256,7 +266,11 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     if (!message) {
       const brief = session.layoutBrief;
       session.layoutBrief = null;
-      if (brief) await fanOut.start(key, session, brief);
+      if (brief)
+        await fanOut.start(key, session, {
+          ...brief,
+          asksForPictures: !!session.pendingQuestions?.get(false)?.picturesFor,
+        });
       else await looks?.run(key, session);
       return;
     }

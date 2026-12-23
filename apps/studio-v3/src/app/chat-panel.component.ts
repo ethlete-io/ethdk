@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import {
   ACCORDION_IMPORTS,
@@ -66,6 +67,29 @@ const linesOf = (questions: Question[], answers: Answers) =>
 @Component({
   selector: 'et-chat-panel',
   template: `
+    <ng-template #sentPictures let-pictures>
+      @if (pictures?.length) {
+        <ul class="flex flex-wrap gap-1 py-1" aria-label="Bilder">
+          @for (picture of thumbnailsOf(pictures); track $index) {
+            <li class="size-14 overflow-hidden rounded-md bg-et-surface-background">
+              @if (picture.url) {
+                <img
+                  [src]="picture.url"
+                  [alt]="picture.name"
+                  [title]="picture.title"
+                  class="size-full object-cover"
+                  loading="lazy"
+                  decoding="async"
+                />
+              }
+            </li>
+          }
+          @if (pictures && pictures.length > MAX_THUMBNAILS) {
+            <li class="flex h-14 items-center px-1 text-xs">und {{ pictures.length - MAX_THUMBNAILS }} weitere</li>
+          }
+        </ul>
+      }
+    </ng-template>
     @if (isDropTarget()) {
       <div class="pointer-events-none absolute inset-0 z-10 flex bg-et-surface-background p-2" data-drop-target>
         <span
@@ -91,29 +115,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
                 @if (item.text) {
                   <span class="whitespace-pre-wrap">{{ item.text }}</span>
                 }
-                @if (item.pictures?.length) {
-                  <ul class="flex flex-wrap gap-1 py-1" aria-label="Bilder">
-                    @for (picture of thumbnailsOf(item.pictures); track $index) {
-                      <li class="size-14 overflow-hidden rounded-md bg-et-surface-background">
-                        @if (picture.url) {
-                          <img
-                            [src]="picture.url"
-                            [alt]="picture.name"
-                            [title]="picture.title"
-                            class="size-full object-cover"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        }
-                      </li>
-                    }
-                    @if (item.pictures && item.pictures.length > MAX_THUMBNAILS) {
-                      <li class="flex h-14 items-center px-1 text-xs">
-                        und {{ item.pictures.length - MAX_THUMBNAILS }} weitere
-                      </li>
-                    }
-                  </ul>
-                }
+                <ng-container *ngTemplateOutlet="sentPictures; context: { $implicit: item.pictures }" />
                 @for (comment of item.comments ?? []; track comment.id) {
                   <span class="text-xs whitespace-pre-wrap">
                     {{ $index + 1 }} · {{ comment.optionName }}{{ comment.section ? ' · ' + comment.section : '' }}:
@@ -158,6 +160,46 @@ const linesOf = (questions: Question[], answers: Answers) =>
                   @for (line of answerLines(item); track $index) {
                     <span>{{ line }}</span>
                   }
+                  <ng-container *ngTemplateOutlet="sentPictures; context: { $implicit: item.pictures }" />
+                </div>
+              } @else if (item.set.picturesFor) {
+                <div class="flex flex-col gap-2 rounded-lg border border-et-surface-border p-3">
+                  <span class="text-sm font-semibold">{{ item.set.questions[0]?.text }}</span>
+                  <div class="flex flex-wrap gap-2" role="group" aria-label="Bilder für den Entwurf">
+                    <button
+                      [disabled]="chat().busy"
+                      (click)="picturesPick.emit()"
+                      et-button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      color="surface"
+                    >
+                      Bilder
+                    </button>
+                    @if (filePictures().length) {
+                      <button
+                        [disabled]="chat().busy"
+                        (click)="answerPictures(item, 'add')"
+                        et-button
+                        type="button"
+                        size="sm"
+                      >
+                        Mit Bildern weiter
+                      </button>
+                    }
+                    <button
+                      [disabled]="chat().busy"
+                      (click)="answerPictures(item, 'skip')"
+                      et-button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      color="surface"
+                    >
+                      Ohne Bilder weiter
+                    </button>
+                  </div>
                 </div>
               } @else {
                 <div class="flex flex-col gap-4 rounded-lg border border-et-surface-border p-3">
@@ -392,6 +434,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
     CHOICE_FIELD_IMPORTS,
     FORM_FIELD_IMPORTS,
     ICON_IMPORTS,
+    NgTemplateOutlet,
     RADIO_GROUP_IMPORTS,
     TEXTAREA_IMPORTS,
   ],
@@ -541,6 +584,18 @@ export class ChatPanelComponent {
 
   protected answerLines(item: ChatItem) {
     return item.kind === 'questions' && item.answered ? linesOf(item.set.questions, item.answered) : [];
+  }
+
+  protected answerPictures(item: Extract<ChatItem, { kind: 'questions' }>, value: 'add' | 'skip') {
+    const [question] = item.set.questions;
+    if (!question || item.answered || this.chat().busy || (value === 'add' && !this.filePictures().length)) return;
+
+    this.answer.emit({
+      itemId: item.id,
+      answers: { [question.id]: [value] },
+      text: value === 'add' ? 'Mit Bildern weiter' : 'Ohne Bilder weiter',
+    });
+    this.dismissReplies();
   }
 
   protected submit(item: ChatItem) {
