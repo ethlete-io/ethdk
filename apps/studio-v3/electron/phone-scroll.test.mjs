@@ -12,7 +12,6 @@ import {
   scrollStoreWith,
   scrollsOfScope,
   scrollToSectionOf,
-  wheelOutcomeOf,
 } from '../src/app/canvas-layout.ts';
 import { zoomKeyOf } from '../src/app/view-key.ts';
 
@@ -33,12 +32,12 @@ const optionOf = (id) => ({
 
 const TEETIME_MEASURED = { 'page:desktop': 1412, 'page:phone': 2523 };
 
-test('on the TeeTime start page the phone frame is one phone screen high', () => {
+test('on the TeeTime start page the phone frame is as tall as the desktop frame', () => {
   const layout = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
   const [desktop, phone] = layout.frames;
 
   assert.equal(desktop.h, 1412);
-  assert.equal(phone.h, 844);
+  assert.equal(phone.h, 1412);
   assert.equal(layout.bounds.height, desktop.y + desktop.h);
 });
 
@@ -47,10 +46,10 @@ test('the phone frame keeps its measured content height as the room to scroll', 
   const [desktop, phone] = layout.frames;
 
   assert.equal(scrollMaxOf(desktop), 0);
-  assert.equal(scrollMaxOf(phone), 2523 - 844);
+  assert.equal(scrollMaxOf(phone), 2523 - 1412);
 });
 
-test('a phone frame shorter than a phone screen keeps its own height and does not scroll', () => {
+test('a phone page shorter than its desktop frame keeps its own height and does not scroll', () => {
   const layout = pageLayoutOf({ option: optionOf('page'), heights: { 'page:desktop': 2000, 'page:phone': 600 } });
   const phone = layout.frames[1];
 
@@ -78,7 +77,7 @@ const TEST4_LAYOUTS_MEASURED = {
   'r1:zwei-spalten:phone': 5808,
 };
 
-test('on the test-4 start-page layouts every phone frame is at most one phone screen high and scrolls the rest', () => {
+test('on the test-4 start-page layouts every phone frame is at most as tall as its desktop frame and scrolls the rest', () => {
   const layout = pageVariantsLayoutOf({
     rounds: [
       {
@@ -97,17 +96,19 @@ test('on the test-4 start-page layouts every phone frame is at most one phone sc
   for (const id of ['kinosaal', 'seitenleiste', 'zwei-spalten']) {
     const desktop = frameOf(`r1:${id}:desktop`);
     const phone = frameOf(`r1:${id}:phone`);
-    assert.ok(phone.h <= 844, `${id}: phone ${phone.h} is taller than a phone screen`);
+    assert.ok(phone.h <= desktop.h, `${id}: phone ${phone.h} is taller than desktop ${desktop.h}`);
     assert.equal(phone.y, desktop.y);
   }
   const phone = frameOf('r1:zwei-spalten:phone');
-  assert.equal(phone.h, 844);
-  assert.equal(scrollMaxOf(phone), 5808 - 844);
-  assert.equal(frameOf('r1:kinosaal:phone').h, 844);
+  assert.equal(phone.h, 3437);
+  assert.equal(scrollMaxOf(phone), 5808 - 3437);
+  assert.equal(frameOf('r1:kinosaal:phone').h, 2548);
 });
 
+const LONG_PHONE_MEASURED = { 'page:desktop': 844, 'page:phone': 2523 };
+
 test('jumping to a hidden section puts its top at the top of the phone frame, never past its end', () => {
-  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: LONG_PHONE_MEASURED });
   const phone = frames[1];
   const at = { offset: 0, height: 300, coverTop: 0, coverBottom: 0 };
 
@@ -118,7 +119,7 @@ test('jumping to a hidden section puts its top at the top of the phone frame, ne
 });
 
 test('jumping to a section that is fully visible leaves the phone frame where it is', () => {
-  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: LONG_PHONE_MEASURED });
   const phone = frames[1];
   const at = { offset: 0, height: 300, coverTop: 0, coverBottom: 0 };
 
@@ -131,7 +132,7 @@ test('jumping to a section that is fully visible leaves the phone frame where it
 });
 
 test('a header and a bottom bar over the page take their room from the phone frame', () => {
-  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: LONG_PHONE_MEASURED });
   const phone = frames[1];
   const at = { offset: 0, height: 300, coverTop: 72, coverBottom: 60 };
 
@@ -175,7 +176,7 @@ test('only bars at the edges of the screen cover it, one below the other', () =>
 });
 
 test('a section higher than the free room starts right below the header', () => {
-  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const { frames } = pageLayoutOf({ option: optionOf('page'), heights: LONG_PHONE_MEASURED });
   const phone = frames[1];
   const at = { offset: 700, height: 900, coverTop: 72, coverBottom: 60 };
 
@@ -184,7 +185,7 @@ test('a section higher than the free room starts right below the header', () => 
 });
 
 test('a pin on the scrolled phone frame moves with the content and hides once scrolled out', () => {
-  const layout = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const layout = pageLayoutOf({ option: optionOf('page'), heights: LONG_PHONE_MEASURED });
   const phone = layout.frames[1];
   const pins = [
     { id: 'k1', step: 'startseite', round: null, option: 'phone', x: 10, y: 1500, text: 'Größer', sentAt: null },
@@ -198,7 +199,7 @@ test('a pin on the scrolled phone frame moves with the content and hides once sc
 });
 
 test('a pin on a section follows the section through the phone frame scroll', () => {
-  const layout = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const layout = pageLayoutOf({ option: optionOf('page'), heights: LONG_PHONE_MEASURED });
   const phone = layout.frames[1];
   const sectionId = page.sections[0].id;
   const pins = [
@@ -224,46 +225,14 @@ test('a pin on a section follows the section through the phone frame scroll', ()
 });
 
 test('a comment draft on the scrolled phone frame sits where its content is shown', () => {
-  const layout = pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+  const layout = pageLayoutOf({ option: optionOf('page'), heights: LONG_PHONE_MEASURED });
   const phone = layout.frames[1];
   const at = draftAtOf(layout, { frame: phone, x: 5, y: 1300, scrolls: { [phone.id]: 1000 } });
 
   assert.deepEqual(at, { x: phone.x + 5, y: phone.y + 300 });
 });
 
-const layoutOfPage = () => pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
-
-test('a horizontal swipe over a scrollable phone frame pans the canvas and scrolls nothing', () => {
-  const layout = layoutOfPage();
-  const phone = layout.frames[1];
-  const outcome = wheelOutcomeOf(layout, {
-    point: { x: phone.x + 50, y: phone.y + 50 },
-    ctrl: false,
-    deltaX: 40,
-    deltaY: 0,
-    scale: 1,
-    scrolls: {},
-  });
-
-  assert.equal(outcome.pan, -40);
-  assert.equal(outcome.scroll, null);
-});
-
-test('a plain wheel over a phone frame that cannot scroll zooms the canvas', () => {
-  const layout = pageLayoutOf({ option: optionOf('page'), heights: { 'page:desktop': 2000, 'page:phone': 600 } });
-  const phone = layout.frames[1];
-  const outcome = wheelOutcomeOf(layout, {
-    point: { x: phone.x + 50, y: phone.y + 50 },
-    ctrl: false,
-    deltaX: 0,
-    deltaY: 100,
-    scale: 1,
-    scrolls: {},
-  });
-
-  assert.equal(outcome.scroll, null);
-  assert.equal(outcome.zoom, 100);
-});
+const layoutOfPage = () => pageLayoutOf({ option: optionOf('page'), heights: LONG_PHONE_MEASURED });
 
 test('phone scroll offsets are kept per product and page', () => {
   const store = scrollStoreWith({}, { scope: 'product-a:startseite', offsets: { 'page:phone': 700 } });

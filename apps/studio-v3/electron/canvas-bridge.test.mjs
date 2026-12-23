@@ -10,6 +10,7 @@ import { stopApp } from './fixtures/stop-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { canvasProductOf, launchCanvasApp, openCanvas } from './fixtures/canvas-app.mjs';
+import { dragScrollbar } from './fixtures/drag-scrollbar.mjs';
 
 const shot = process.env['STUDIO_V3_CANVAS_BRIDGE_SHOT'];
 const remountShot = process.env['STUDIO_V3_FRAME_REMOUNT_SHOT'];
@@ -211,15 +212,13 @@ test(
       };
       window.restoreCanvasPostMessage = () => (MessagePort.prototype.postMessage = postMessage);
     });
-    await root.locator(`${host(phone)} .hoehe`).evaluate((element) => (element.style.height = '2400px'));
+    await root.locator(`${host(phone)} .hoehe`).evaluate((element) => (element.style.height = '4800px'));
     await waitFor(
       () => page.evaluate(() => window.canvasCommands.includes('content')),
       'the shell receives the phone height',
     );
     await page.evaluate(() => window.canvasCommands.splice(0));
-    const target = await root.locator(`${host(phone)} .marke`).boundingBox();
-    await page.mouse.move(target.x + 4, target.y + target.height / 2);
-    await page.mouse.wheel(0, 100);
+    await dragScrollbar(page, { frame: root.locator(`[data-frame-box="${phone}"]`), distance: 100 });
     await waitFor(() => phoneScroll.evaluate((element) => element.scrollTop > 0), 'the phone scrolls');
     const scrollCommands = await page.evaluate(() => window.canvasCommands.splice(0));
     const width = await box.evaluate((element) => element.getBoundingClientRect().width);
@@ -340,7 +339,7 @@ test(
     const html = join(roundDir, 'variante-a.html');
     await writeFile(
       css,
-      `${await readFile(css, 'utf8')}\n.hoehe { height: 2400px; background: #dbeafe; color: #172554; font: 68px sans-serif; padding-top: 300px; }\n`,
+      `${await readFile(css, 'utf8')}\n.hoehe { height: 2400px; background: #dbeafe; color: #172554; font: 68px sans-serif; padding-top: 300px; }\n@media (min-width: 601px) { .hoehe { height: 1200px; } }\n`,
     );
     await writeFile(
       html,

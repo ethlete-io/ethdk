@@ -69,7 +69,6 @@ import {
   scrollsOfScope,
   ScrollStore,
   scrollStoreWith,
-  wheelOutcomeOf,
   editDraftAtOf,
   scrollToSectionOf,
   viewShowsFrame,
@@ -95,6 +94,7 @@ import {
   roundBoxOf,
   unmeasuredPage,
 } from './canvas-reveal';
+import { CanvasScrollbarComponent } from './canvas-scrollbar.component';
 
 export type ViewTarget = { productId: string; step: GuideStep; pageId?: string | null };
 
@@ -153,6 +153,8 @@ const FIT_TOOLS_GAP = 10;
 const CLICK_SLOP = 3;
 const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;
+const SCROLLBAR_GAP = 4;
+const FRAME_BORDERS = 2;
 
 const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
   ...frame,
@@ -266,6 +268,18 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
           </div>
         }
       </div>
+      @for (bar of scrollbarsOnScreen(); track bar.frame.id) {
+        <et-canvas-scrollbar
+          [style.left.px]="bar.left"
+          [style.top.px]="bar.top"
+          [style.height.px]="bar.height"
+          [frameHeight]="bar.frame.h"
+          [contentHeight]="bar.contentHeight"
+          [offset]="bar.offset"
+          [attr.data-scrollbar]="bar.frame.id"
+          (offsetChange)="scrollFrame(bar.frame.id, $event)"
+        />
+      }
       @for (group of markGroups(); track group.key) {
         <div [class.invisible]="group.frameId === operated()" class="contents">
           @for (change of group.changing; track change.key) {
@@ -493,7 +507,15 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, ICON_IMPORTS, INPUT_IMPORTS, TEXTAREA_IMPORTS, AutoSurfaceDirective],
+  imports: [
+    CanvasScrollbarComponent,
+    BUTTON_IMPORTS,
+    FORM_FIELD_IMPORTS,
+    ICON_IMPORTS,
+    INPUT_IMPORTS,
+    TEXTAREA_IMPORTS,
+    AutoSurfaceDirective,
+  ],
   providers: [provideIcons(MINUS_ICON, PLUS_ICON, CURSOR_ICON, COMMENT_ICON, FIT_ICON)],
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
@@ -647,6 +669,19 @@ export class CanvasComponent {
       left: this.tx() + pin.x * this.scale(),
       top: this.ty() + pin.y * this.scale(),
     })),
+  );
+
+  protected scrollbarsOnScreen = computed(() =>
+    this.layout()
+      .frames.filter((frame) => scrollMaxOf(frame) > 0 && !frame.inWork && frame.id !== this.operated())
+      .map((frame) => ({
+        frame,
+        contentHeight: frame.h + scrollMaxOf(frame),
+        offset: this.scrollOf(frame),
+        left: this.tx() + (frame.x + frame.w + FRAME_BORDERS) * this.scale() + SCROLLBAR_GAP,
+        top: this.ty() + frame.y * this.scale(),
+        height: (frame.h + FRAME_BORDERS) * this.scale(),
+      })),
   );
 
   private changingOnScreen = computed(() => {
@@ -1072,32 +1107,13 @@ export class CanvasComponent {
     event.preventDefault();
     this.pointerRests = false;
     const rect = this.viewport().nativeElement.getBoundingClientRect();
-    const outcome = wheelOutcomeOf(this.layout(), {
-      point: {
-        x: (event.clientX - rect.left - this.tx()) / this.scale(),
-        y: (event.clientY - rect.top - this.ty()) / this.scale(),
-      },
-      ctrl: event.ctrlKey,
-      deltaX: event.deltaX,
-      deltaY: event.deltaY,
-      scale: this.scale(),
-      scrolls: this.scrolls(),
-    });
-    if (outcome.pan) {
+    if (event.deltaX) {
       this.dropReveal();
-      this.tx.update((value) => value + outcome.pan);
+      this.tx.update((value) => value - event.deltaX);
       this.viewMoved = true;
     }
-    const scroll = outcome.scroll;
-    if (scroll) {
-      this.scrollStore.update((store) =>
-        scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [scroll.frameId]: scroll.offset } }),
-      );
-
-      return;
-    }
-    if (outcome.zoom) {
-      this.zoomBy(Math.exp(-outcome.zoom * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    if (event.deltaY) {
+      this.zoomBy(Math.exp(-event.deltaY * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top });
     }
   }
 
@@ -1142,6 +1158,12 @@ export class CanvasComponent {
       if (hit) this.chooseFrame(hit.frame, event);
       else this.choose.emit(null);
     }
+  }
+
+  protected scrollFrame(frameId: string, top: number) {
+    this.scrollStore.update((store) =>
+      scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [frameId]: top } }),
+    );
   }
 
   private canvasOffset() {
@@ -1210,9 +1232,7 @@ export class CanvasComponent {
       return;
     }
     if (input.type === 'frame-scroll') {
-      this.scrollStore.update((store) =>
-        scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [input.frameId]: input.top } }),
-      );
+      this.scrollFrame(input.frameId, input.top);
 
       return;
     }

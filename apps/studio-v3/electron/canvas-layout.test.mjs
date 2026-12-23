@@ -201,7 +201,7 @@ test('a remembered view scrolled past the only frame of a shorter layout shows n
 
 const page = { sections: [{ id: 'header', name: 'Kopf' }], free: { html: '', css: '' }, replies: [] };
 
-test('the start page lays out as a wide desktop frame and a narrow phone frame side by side, the phone one phone screen high', () => {
+test('the start page lays out as a wide desktop frame and a narrow phone frame side by side, the phone no taller than the desktop', () => {
   const layout = pageLayoutOf({
     option: { ...directionOf('page'), page },
     heights: { 'page:desktop': 2400, 'page:phone': 4100 },
@@ -212,7 +212,7 @@ test('the start page lays out as a wide desktop frame and a narrow phone frame s
     layout.frames.map((frame) => [frame.optionId, frame.w, frame.h]),
     [
       ['desktop', 1280, 2400],
-      ['phone', 390, 844],
+      ['phone', 390, 2400],
     ],
   );
   assert.equal(phone.y, desktop.y);
@@ -220,6 +220,54 @@ test('the start page lays out as a wide desktop frame and a narrow phone frame s
   assert.equal(layout.bounds.width, phone.x + phone.w);
   assert.equal(layout.bounds.height, desktop.y + desktop.h);
   assert.ok(layout.frames.every((frame) => frame.page === page && frame.round === null));
+});
+
+// Tom's decision of 16.12. and 23.12.: the phone frame is coupled to the height of the desktop frame beside it.
+test('the phone frame is as tall as its page, at most as tall as the desktop frame, on the page and in a round', () => {
+  const heightsOf = (id, desktop, phone) => ({ [`${id}:desktop`]: desktop, [`${id}:phone`]: phone });
+  const framesOf = (desktop, phone) => ({
+    page: pageLayoutOf({ option: { ...directionOf('page'), page }, heights: heightsOf('page', desktop, phone) }).frames,
+    round: pageVariantsLayoutOf({
+      rounds: [
+        {
+          number: 1,
+          note: '',
+          title: 'Seite',
+          plural: 'Seiten',
+          replies: [],
+          options: [{ ...directionOf('a'), page }],
+        },
+      ],
+      heights: heightsOf('r1:a', desktop, phone),
+    }).frames,
+  });
+
+  for (const [name, heights, expected] of [
+    ['longer than the desktop', [2400, 4100], [2400, 2400]],
+    ['shorter than the desktop', [2400, 1700], [2400, 1700]],
+    ['longer than a short desktop', [700, 1700], [700, 700]],
+  ]) {
+    for (const [place, frames] of Object.entries(framesOf(...heights))) {
+      assert.deepEqual(
+        frames.map((frame) => frame.h),
+        expected,
+        `${place}: ${name}`,
+      );
+    }
+  }
+});
+
+test('a page that only a phone shows keeps its own height', () => {
+  const { frames } = pageLayoutOf({
+    option: { ...directionOf('page'), page },
+    heights: { 'page:phone': 2100 },
+    devicePages: { phone: page },
+  });
+
+  assert.deepEqual(
+    frames.map((frame) => [frame.device, frame.h]),
+    [['phone', 2100]],
+  );
 });
 
 test('a comment on the phone frame of the start page pins on the phone frame', () => {

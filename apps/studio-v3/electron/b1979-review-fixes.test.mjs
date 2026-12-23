@@ -17,7 +17,7 @@ test('the render layout can keep a phone frame as tall as its own content', () =
   const phoneOf = (capPhone) =>
     pageVariantsLayoutOf({ rounds: [round], heights, capPhone }).frames.find((frame) => frame.id === 'r1:a:phone');
 
-  assert.equal(phoneOf(true).h, 844);
+  assert.equal(phoneOf(true).h, 1000);
   assert.equal(phoneOf(false).h, 4000);
 });
 

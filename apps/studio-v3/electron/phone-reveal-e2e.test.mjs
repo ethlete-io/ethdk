@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { dragScrollbar } from './fixtures/drag-scrollbar.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const TEAM = {
@@ -11,11 +12,15 @@ const TEAM = {
 <section class="anfahrt" data-section="anfahrt" data-name="Anfahrt"><h2>So findest du uns</h2></section>
 <section class="ende" data-section="ende" data-name="Ende"><h2>Bis bald</h2></section>`,
   'pages/team/content.css':
-    '.leute, .anfahrt, .ende { box-sizing: border-box; padding: 32px; } .leute { height: 500px; background: rgb(255, 246, 214); } .anfahrt { height: 320px; background: rgb(214, 236, 255); } .ende { height: 900px; }',
+    '.leute, .anfahrt, .ende { box-sizing: border-box; height: 150px; padding: 32px; } .leute { background: rgb(255, 246, 214); } .anfahrt { background: rgb(214, 236, 255); } @media (max-width: 600px) { .leute { height: 500px; } .anfahrt { height: 320px; } .ende { height: 900px; } }',
 };
+/** The heights on the phone; on the desktop every section is low, so the phone page is longer than the frame beside it. */
 const heightsOf = (heights) =>
   Object.entries(heights)
-    .map(([id, height]) => ` [data-section="${id}"] { box-sizing: border-box; height: ${height}px; min-height: 0; }`)
+    .map(
+      ([id, height]) =>
+        ` [data-section="${id}"] { box-sizing: border-box; height: 150px; min-height: 0; } @media (max-width: 600px) { [data-section="${id}"] { height: ${height}px; } }`,
+    )
     .join('');
 const productOf = (files, heights) => ({
   ...files,
@@ -24,7 +29,7 @@ const productOf = (files, heights) => ({
     /data-section="(?:kopf|fuss|leiste)"/gu,
     '$& data-shared',
   ),
-  'pages/start/page.css': `${files['pages/start/page.css']} body { padding-bottom: 900px; }${heightsOf(heights)}`,
+  'pages/start/page.css': `${files['pages/start/page.css']} body { box-sizing: border-box; min-height: 844px; } @media (max-width: 600px) { body { padding-bottom: 900px; } }${heightsOf(heights)}`,
 });
 
 const STICKY_SHOP = {
@@ -76,6 +81,7 @@ const phoneOf = ({ canvas }, id) =>
         top: Math.round((rect.top - screen.top) / scale),
         bottom: Math.round((rect.bottom - screen.top) / scale),
         room: Math.round(((bar?.top ?? screen.bottom) - screen.top) / scale),
+        barGap: Math.round((screen.bottom - (bar?.bottom ?? screen.bottom)) / scale),
       };
     }, id);
 
@@ -105,6 +111,7 @@ for (const { name, files, start, header, bar } of CASES) {
         const atRest = await settled(first);
         assert.equal(atRest.offset, 0);
         assert.equal(atRest.room < 844, bar, 'the bottom bar is over the page');
+        assert.equal(atRest.barGap, 0, 'the bar stands at the bottom edge of the frame');
         assert.ok(isVisible(atRest), JSON.stringify(atRest));
         assert.deepEqual(await choose(first), atRest, `${first} is visible, the page stays at its top`);
 
@@ -115,9 +122,7 @@ for (const { name, files, start, header, bar } of CASES) {
 
         assert.equal((await choose(first)).top, header, `${first} stands right below the header again`);
 
-        const spot = await phone.boundingBox();
-        await app.page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
-        await app.page.mouse.wheel(0, 60);
+        await dragScrollbar(app.page, { frame: phone, distance: 60 });
         const scrolled = await settled(last);
         assert.ok(scrolled.offset > 0 && isVisible(scrolled), JSON.stringify(scrolled));
         assert.deepEqual(await choose(last), scrolled, `${last} is visible, the page stays where it is`);

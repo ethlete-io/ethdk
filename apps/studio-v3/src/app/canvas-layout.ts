@@ -368,6 +368,7 @@ const pairOf = ({
     { suffix: 'phone' as const, label: 'Mobil', w: PAGE_PHONE_W },
   ].filter(({ suffix }) => (devicePages ? devicePages[suffix] : !only || only === suffix));
   let x = left;
+  const phoneMaxH = capPhone && shows === 'page' && shown.length > 1 ? contentOf('desktop') : Infinity;
 
   return shown.map(({ suffix, label, w: pageW }, index) => {
     const id = `${idBase}:${suffix}`;
@@ -383,7 +384,7 @@ const pairOf = ({
       targetId,
       x,
       y,
-      h: suffix === 'phone' && shows === 'page' && capPhone ? Math.min(contentH, PAGE_PHONE_H) : contentH,
+      h: suffix === 'phone' ? Math.min(contentH, phoneMaxH) : contentH,
     });
     x += w + PAGE_PHONE_GAP;
 
@@ -558,7 +559,7 @@ export const pageLayoutOf = ({
 
 const PAGE_PAIR_W = PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W;
 
-/** Lays out rounds of whole-page variants newest first (a phone frame is at most one phone screen high unless `capPhone` is false), the variants of a round below each other, each as a desktop and a phone frame side by side; older rounds are collapsed unless `expanded`. */
+/** Lays out rounds of whole-page variants newest first (a phone frame is at most as tall as its desktop frame unless `capPhone` is false), the variants of a round below each other, each as a desktop and a phone frame side by side; older rounds are collapsed unless `expanded`. */
 export const pageVariantsLayoutOf = ({
   rounds,
   heights = {},
@@ -931,39 +932,6 @@ export const scrollStoreWith = (
   ...store,
   [update.scope]: { ...store[update.scope], ...update.offsets },
 });
-
-type WheelOutcome = { scroll: { frameId: string; offset: number } | null; pan: number; zoom: number };
-
-/** What one wheel event does on the canvas: scrolls the phone frame under `point` (canvas units) when it can, otherwise zooms by `deltaY`; `deltaX` pans. */
-export const wheelOutcomeOf = (
-  layout: CanvasLayout,
-  {
-    point,
-    ctrl,
-    deltaX,
-    deltaY,
-    scale,
-    scrolls,
-  }: {
-    point: { x: number; y: number };
-    ctrl: boolean;
-    deltaX: number;
-    deltaY: number;
-    scale: number;
-    scrolls: Readonly<Record<string, number>>;
-  },
-): WheelOutcome => {
-  const hit = ctrl ? null : frameAt(layout, point);
-  if (hit && scrollMaxOf(hit.frame) > 0) {
-    if (deltaY === 0) return { scroll: null, pan: -deltaX, zoom: 0 };
-
-    const next = Math.min(scrollMaxOf(hit.frame), (scrolls[hit.frame.id] ?? 0) + deltaY / scale);
-
-    return { scroll: { frameId: hit.frame.id, offset: Math.max(0, next) }, pan: -deltaX, zoom: 0 };
-  }
-
-  return { scroll: null, pan: -deltaX, zoom: deltaY };
-};
 
 /** Where an open comment editor sits on the canvas: on its pin as `pinsOnCanvasOf` places it. */
 export const editDraftAtOf = (

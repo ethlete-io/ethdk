@@ -12,7 +12,7 @@ const furtherPage = (name, section, set) => ({
 <section class="ziel" data-section="ziel" data-name="${section}"><h2>${section}</h2>@for (one of ${set}(); track one.titel) {<p>{{ one.titel }}</p>}</section>
 <section class="ende" data-section="ende" data-name="Ende"><h2>Bis bald</h2></section>`,
   'pages/team/content.css':
-    '.leute, .mitte, .ziel, .ende { box-sizing: border-box; padding: 32px; } .leute, .mitte { height: 900px; } .ziel { min-height: 400px; background: rgb(214, 236, 255); } .ende { height: 900px; }',
+    '.leute, .mitte, .ziel, .ende { box-sizing: border-box; padding: 32px; } .leute, .mitte { height: 900px; } .ziel { min-height: 400px; background: rgb(214, 236, 255); } .ende { height: 900px; } @media (max-width: 600px) { .leute { height: 1400px; } .ende { height: 400px; } }',
   'pages/team/changes.json': JSON.stringify({ asked: ['ziel'] }),
   [`data/${set}.json`]: JSON.stringify({ name: set, fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }] }),
 });
@@ -94,21 +94,33 @@ for (const { name, files, round, plain } of CASES) {
           .first()
           .click();
       };
-      const phoneTop = () =>
+      const phoneSection = '[data-frame-box="page:phone"] [data-section="ziel"]';
+      const device = (label) => page.getByRole('radio', { name: label, exact: true });
+      const frameOf = (id) =>
         app
           .canvas()
-          .locator('[data-frame-box="page:phone"]')
-          .evaluate((box) => {
-            const screen = box.querySelector('[data-frame-scroll]').getBoundingClientRect();
-
-            return box.querySelector('[data-section="ziel"]').getBoundingClientRect().top - screen.top;
-          });
+          .locator(`[data-frame-box="page:${id}"]`)
+          .evaluate((box) => ({
+            height: box.offsetHeight,
+            scrolled: box.querySelector('[data-frame-scroll]')?.scrollTop ?? 0,
+          }));
 
       await jump();
       await atTop(desktopSection, 'a: the section of the other page is at the top');
-      const phone = await phoneTop();
-      assert.ok(phone > -2 && phone < 40, `a: the phone is scrolled to the section (${phone})`);
+      assert.deepEqual(await frameOf('phone'), await frameOf('desktop'), 'a: both frames show their whole page');
+      const lower = (await boxOf(phoneSection)).top - (await boxOf(desktopSection)).top;
+      assert.ok(lower > 100, `a: the section stands lower on the phone (${lower})`);
       await app.shot(`reveal-${name}-a`);
+
+      await device('Mobil').click();
+      await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).ty.set(0));
+      await page.waitForTimeout(300);
+      assert.ok(!(await isAtTop(phoneSection)), 'a: the section of the phone is away before the jump');
+      await jump();
+      await atTop(phoneSection, 'a: the section of the phone is at the top');
+      assert.equal((await frameOf('phone')).scrolled, 0, 'a: the phone page does not scroll');
+      await app.shot(`reveal-${name}-a-phone`);
+      await device('Desktop').click();
 
       await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).ty.set(0));
       await page.waitForTimeout(300);
