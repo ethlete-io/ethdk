@@ -45,7 +45,7 @@ const placedAttributesOf = (element) =>
 const wholeOf = ({ html, css }) => ({ html, css, files: {}, components: [], taken: [] });
 
 /** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
-const componentsCutOf = async (folder, { drawn, target, element, component, bausteine }) => {
+const componentsCutOf = async (folder, { drawn, replaced, target, element, component, bausteine }) => {
   const convert = (section) => tailwindSectionOf(folder, section);
   // Each place of a component has its own classes on the tag, so no split can tell which rules for it apply.
   if (component && /:host\(/u.test(drawn.css)) return wholeOf(await convert(drawn));
@@ -53,7 +53,10 @@ const componentsCutOf = async (folder, { drawn, target, element, component, baus
     if (/:host\(/u.test(drawn.css) && element?.inputs.length)
       throw new Error('a binding on its tag can change its look');
     const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
-    const known = knownIn(folder).filter(({ id }) => !component || id !== target.id);
+    const placesIt = (markup, id) => new RegExp(`\\sstudio-component-${id}(?=[\\s=/>])`, 'u').test(markup);
+    const known = knownIn(folder)
+      .filter(({ id }) => !component || id !== target.id)
+      .map((one) => ({ ...one, isReplaced: placesIt(replaced, one.id) && !placesIt(drawn.html, one.id) }));
     const cut = (section) => ({
       ...(splitSectionOf({ ...section, id: target.id }, { known, taken }) ?? wholeOf(section)),
       cutHtml: section.html,
@@ -115,7 +118,16 @@ export async function pickedSectionOf(
     css,
     source,
   };
-  const cut = await componentsCutOf(folder, { drawn, target, element, component: isComponent, bausteine });
+  const ownPath = join(target.dir, `${target.id}.html`);
+  const replaced = current && existsSync(ownPath) ? readFileSync(ownPath, 'utf8') : '';
+  const cut = await componentsCutOf(folder, {
+    drawn,
+    replaced,
+    target,
+    element,
+    component: isComponent,
+    bausteine,
+  });
   const read = templateImportsOf(cut.html, `${target.id}.html`, {
     bausteine: [...bausteine, ...cut.components.map((one) => newComponentOf(folder, one))],
   });

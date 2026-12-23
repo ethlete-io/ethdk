@@ -1093,7 +1093,10 @@ const groupsOf = (tree, rules, same, refused, reused, claimed) => {
   return [...marked, ...groups.filter((group) => !isList(group))];
 };
 
-/** The places that a page split at once would have put into one group with a known component, each with the first one that fits. */
+/**
+ * The places that a page split at once would have put into one group with a known component, each with the first one that fits. A
+ * known component with `isReplaced` that no place takes this way also takes the first one built like it, whatever its class.
+ */
 const widerOf = (tree, known, same, isBarred) => {
   const joined = new Map(same.map(([from, to]) => [to, from]));
   const componentsById = new Map(known.map((one) => [one.id, one]));
@@ -1107,6 +1110,7 @@ const widerOf = (tree, known, same, isBarred) => {
           name: one.name,
           tag: one.tag,
           key: one.key,
+          isReplaced: one.isReplaced,
           place: knownPlaceOf(one, componentsById).place,
           places: [],
         },
@@ -1116,6 +1120,8 @@ const widerOf = (tree, known, same, isBarred) => {
       throw error;
     }
   });
+  const isBuiltAsSeed = (one, node) =>
+    isBuiltAs(one.place, node, (id) => seeds.find((other) => other.id === id)?.place);
   walk(tree, (node) => {
     if (!canBeComponent(node) || isTaken(node)) return;
     const key = joined.get(keyOf(node)) ?? keyOf(node);
@@ -1124,9 +1130,23 @@ const widerOf = (tree, known, same, isBarred) => {
         one.tag === node.tag &&
         !one.places.some((outer) => isInside(node, outer)) &&
         !isBarred(node, one.id) &&
-        (node.mark
-          ? one.name === node.mark
-          : one.key === key && isBuiltAs(one.place, node, (id) => seeds.find((other) => other.id === id)?.place)),
+        (node.mark ? one.name === node.mark : one.key === key && isBuiltAsSeed(one, node)),
+    );
+    seed?.places.push(node);
+  });
+  const placed = new Set();
+  walk(tree, (node) => node.component && placed.add(node.component.id));
+  walk(tree, (node) => {
+    if (!canBeComponent(node) || isTaken(node) || node.mark) return;
+    if (seeds.some(({ places }) => places.some((outer) => outer === node || isInside(node, outer)))) return;
+    const seed = seeds.find(
+      (one) =>
+        one.isReplaced &&
+        !one.places.length &&
+        !placed.has(one.id) &&
+        one.tag === node.tag &&
+        !isBarred(node, one.id) &&
+        isBuiltAsSeed(one, node),
     );
     seed?.places.push(node);
   });
@@ -1629,6 +1649,7 @@ const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === 
  * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`; `taken` are the offsets of the tags of all places that a known one takes. A known
  * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
  * `components` would (its `classes`, those its places give it, tell which rules may touch them, its `elementClasses` are the names each element had on the pages), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
+ * A known one with `isReplaced` stood in the markup this page replaces: a place built like it is it, also under another class.
  * `same` is an agent's word on which components are one thing, `[["components/<id>", "components/<id>"], ...]`: `joined` holds
  * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
  */

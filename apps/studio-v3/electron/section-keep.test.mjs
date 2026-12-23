@@ -85,12 +85,13 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
       assert.deepEqual([ids, isSame], [[id], true]);
     });
 
-  for (const [how, own] of [
+  for (const [how, own, look = 'reihe weit'] of [
     ['marked', mark],
     ['not marked', ''],
+    ['not marked and with another first class', '', 'weit reihe'],
   ])
     test(`${name}: a component changed in one place is still a component, ${how}, its other place as before`, async (t) => {
-      const { ids, other } = await pickOf(t, drawn(words.slice(0, 3), own, 'reihe weit'), { isShared: true });
+      const { ids, other } = await pickOf(t, drawn(words.slice(0, 3), own, look), { isShared: true });
       assert.equal(ids.length, 1);
       assert.match(other, new RegExp(` studio-component-${id}[ >]`, 'u'));
     });
