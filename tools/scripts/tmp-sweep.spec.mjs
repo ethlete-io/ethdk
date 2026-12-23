@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -172,15 +172,23 @@ test('without /proc a folder a live process works in stays, and nothing goes whe
   const noProc = join(dir, 'no-proc');
   const used = join(dir, 'used');
   mkdirSync(used);
+  const fakeLsof = (name, openPath) => {
+    const script = join(dir, name);
+    writeFileSync(script, `#!/bin/sh\necho 'n${openPath}'\n`, { mode: 0o755 });
+    return script;
+  };
+  const hasLsof = !spawnSync('lsof', ['-v']).error;
   const child = spawn(process.execPath, ['-e', 'console.log(); setTimeout(() => {}, 60000)'], { cwd: used });
   try {
     await new Promise((resolve) => child.stdout.once('data', resolve));
-    assert.equal(removeRunTmp(used, openPathsOf(noProc)), false);
+    assert.equal(removeRunTmp(used, openPathsOf(noProc, fakeLsof('lsof-naming-used', used))), false);
+    if (hasLsof) assert.equal(removeRunTmp(used, openPathsOf(noProc)), false);
     assert.equal(removeRunTmp(used, openPathsOf(noProc, join(dir, 'no-lsof'))), false);
     assert.ok(existsSync(used));
   } finally {
     child.kill();
     await new Promise((resolve) => child.once('close', resolve));
   }
-  assert.equal(removeRunTmp(used, openPathsOf(noProc)), true);
+  const lsofAfterExit = hasLsof ? 'lsof' : fakeLsof('lsof-naming-other', join(dir, 'other'));
+  assert.equal(removeRunTmp(used, openPathsOf(noProc, lsofAfterExit)), true);
 });
