@@ -55,7 +55,7 @@ test('a further page with another look leaves a component with plain css alone',
   const { files } = await drawnContentSplitOf(folder, 'auswahl', next, { taken: ['karte'] });
 
   assert.ok(componentsIn(files).length);
-  assert.ok(componentsIn(files).every((path) => path.startsWith('components/karte-2/')));
+  assert.ok(componentsIn(files).every((path) => /^components\/baustein(?:-\d+)?\//u.test(path)));
 });
 
 for (const [product, set, member] of [
