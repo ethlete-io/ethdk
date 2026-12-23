@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { alternativeOf, BOTH, CASES, studioOf } from './fixtures/further-studio.mjs';
+import { PICKS } from './fixtures/section-pick.mjs';
 
 const ROUND = 'pages/start/layouts-round-2';
 const WISH = 'Zeig mir die Startseite ruhiger.';
@@ -68,6 +69,120 @@ for (const one of CASES) {
           .evaluateAll((all) => all.map(({ value }) => value).filter((text) => text.startsWith('Zeile')));
       await waitFor(async () => (await listedRows()).length, 'the rows under Daten');
       assert.deepEqual(await listedRows(), ['Zeile vom zweiten Weg'], 'only the set the page reads is listed');
+    },
+  );
+}
+
+const SECTIONS = 'pages/start/new-sections-round-1';
+const SECTION_WISH = 'Ergänze einen Abschnitt.';
+const BETTER_NAMES = Object.fromEntries(
+  Array.from({ length: 20 }, (_, at) => [`components/baustein-${at + 1}`, `Stufe ${String.fromCharCode(65 + at)}`]),
+);
+const stepsOf = (text) =>
+  `<div class="stufen">@for (one of reihe(); track one.titel) {<article class="stufe"><strong>{{ one.titel }}</strong><p>${text}</p></article>}</div>`;
+const proposalOf = (id, after, ...rows) => ({
+  ...alternativeOf(SECTIONS, id, {
+    html: `<h2>Ablauf</h2>${stepsOf('Schritt')}${stepsOf('Weg')}`,
+    css: ':host { display: block; padding: 24px; } .stufen { display: grid; gap: 12px; } .stufe { padding: 12px; border: 2px solid rgb(20 90 160); } .stufe strong { font-size: 24px; }',
+    more: { section: { id: `neu-${id}`, name: `Neu ${id}`, after } },
+  }),
+  [`${SECTIONS}/data/${id}.json`]: JSON.stringify({ sets: { reihe: setOf(...rows), rest: setOf('Zeile ungelesen') } }),
+});
+
+for (const one of CASES) {
+  test(
+    `${one.id}: a round of new sections lists no set, the pick brings the one it reads, also under its better names, undo takes it away`,
+    { timeout: 270_000 },
+    async (t) => {
+      const { section: after } = PICKS.find(({ name }) => name === one.id);
+      const previous = process.env.FAKE_AGENT_NAMES;
+      process.env.FAKE_AGENT_NAMES = JSON.stringify({ names: BETTER_NAMES, same: [] });
+      t.after(() => {
+        if (previous === undefined) delete process.env.FAKE_AGENT_NAMES;
+        else process.env.FAKE_AGENT_NAMES = previous;
+      });
+      const studio = await studioOf(t, one);
+      const { page, product, box, button } = studio;
+      const group = (name) => page.getByRole('button', { name }).first();
+      const stored = async () => (await readdir(join(product, 'data'))).sort();
+      const drawnRows = (id) =>
+        box(id)
+          .locator('strong')
+          .filter({ hasText: /^Zeile/u })
+          .allInnerTexts();
+      const drawsTwice = (id, row) =>
+        waitFor(async () => (await drawnRows(id)).join() === `${row},${row}`, `${id} draws only ${row}, in both lists`);
+      const frameOf = (id, device) => `new:new-sections:r1:${id}:${device}`;
+      const roundDraws = async () => {
+        for (const device of BOTH)
+          for (const [id, row] of [
+            ['a', 'Zeile vom ersten Weg'],
+            ['b', 'Zeile vom zweiten Weg'],
+          ]) {
+            await studio.shows(frameOf(id, device), row);
+            await drawsTwice(frameOf(id, device), row);
+          }
+      };
+      const explorerShot = async (shot) => {
+        await page
+          .locator('et-tree')
+          .first()
+          .evaluate((tree) => {
+            for (let at = tree; at; at = at.parentElement) at.scrollTop = at.scrollHeight;
+          });
+        await studio.shot(shot);
+      };
+      const listsNoSet = async (shot) => {
+        assert.equal(await group('Daten').count(), 0, 'no set is listed');
+        assert.deepEqual(await stored(), ['reihe.json']);
+        await explorerShot(shot);
+      };
+      await mkdir(join(product, 'data'), { recursive: true });
+      await writeFile(join(product, 'data/reihe.json'), JSON.stringify(setOf('Zeile vom Produkt')));
+      await studio.script([
+        { when: 'So sieht deine Variante gerendert aus', say: 'Passt so.', files: {} },
+        {
+          when: SECTION_WISH,
+          say: 'Zwei Abschnitte gezeichnet.',
+          files: {
+            ...proposalOf('a', after, 'Zeile vom ersten Weg'),
+            ...proposalOf('b', after, 'Zeile vom zweiten Weg'),
+          },
+        },
+      ]);
+      await studio.take('r1:seite');
+      await studio.say(SECTION_WISH);
+      await roundDraws();
+      await listsNoSet('3-open-sections');
+
+      await studio.take('new:new-sections:r1:b');
+      await studio.shows('page:desktop', 'Zeile vom zweiten Weg');
+      await waitFor(
+        async () => /studio-component-stufe-[a-z]\b/u.test(await studio.read('elements/neu-b/neu-b.html')),
+        'the better name of the component in the rows',
+        60_000,
+      );
+      for (const device of BOTH) {
+        await studio.shows(`page:${device}`, 'Zeile vom zweiten Weg');
+        await drawsTwice(`page:${device}`, 'Zeile vom zweiten Weg');
+        await studio.shows(frameOf('a', device), 'Zeile vom ersten Weg');
+      }
+      assert.deepEqual(await stored(), ['reihe-2.json', 'reihe.json']);
+      assert.match(await studio.read('data/reihe-2.json'), /Zeile vom zweiten Weg/u);
+      await group('Daten').waitFor();
+      await explorerShot('4-picked-section');
+      await group('Daten').click();
+      const listedRows = () =>
+        page
+          .locator('input')
+          .evaluateAll((all) => all.map(({ value }) => value).filter((text) => text.startsWith('Zeile')));
+      await waitFor(async () => (await listedRows()).length, 'the rows under Daten');
+      assert.deepEqual(await listedRows(), ['Zeile vom zweiten Weg'], 'only the set the page reads is listed');
+      await studio.row('Startseite').first().click();
+
+      await button('Rückgängig').click();
+      await roundDraws();
+      await listsNoSet('5-undone-section');
     },
   );
 }
