@@ -135,6 +135,7 @@ const studioWith = async (t, { id, component, section, answer }) => {
     sent: async () => (await readFile(join(dir, 'chat.jsonl'), 'utf8').catch(() => '')).split('\n').filter(Boolean),
     said: () => events.filter(({ type }) => type === 'text').map(({ text }) => text),
     noted: () => events.filter(({ type }) => type === 'noted').map(({ text }) => text),
+    gaveUp: () => events.some(({ type, text }) => type === 'error' && /geht gerade nicht/u.test(text)),
     isHeld: () =>
       events
         .findLast(({ type }) => type === 'start')
@@ -202,7 +203,7 @@ for (const one of CASES) {
     await studio.pick(1);
     await studio.repair({});
     await until(() => linesOf(studio, REPAIR_FAILED_TEXT), 'the end of the repair');
-    await delay(500);
+    await until(() => studio.gaveUp(), 'the end of the turn checks');
     // The repair turn, then the turn check asks as often as for any round finding.
     assert.equal((await studio.sent()).filter(isRepair).length, 4);
     assert.deepEqual(await studio.ids(), { elements: [], components: [] });
