@@ -106,6 +106,9 @@ function claudeAgentOf({
     '--strict-mcp-config',
     '--append-system-prompt',
     instructions,
+    // Without it a resumed chat keeps the system prompt of its first request and ignores `instructions`.
+    '--system-prompt-snapshot',
+    'off',
     resume ? '--resume' : '--session-id',
     sessionId,
     ...addDirs.flatMap((dir) => ['--add-dir', dir]),

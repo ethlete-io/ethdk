@@ -267,6 +267,7 @@ test('Tomflix resumes the Startseite conversation with Claude user customization
     assert.ok(launch.argv.includes('--safe-mode'), 'Claude must disable user customizations');
     assert.equal(flag('--setting-sources'), 'user');
     assert.equal(flag('--append-system-prompt'), instructionsOf(false));
+    assert.equal(flag('--system-prompt-snapshot'), 'off', 'a resumed chat must get the prompt of this launch');
     assert.equal(launch.argv.includes('--system-prompt'), false);
     assert.deepEqual(JSON.parse(flag('--settings')), {
       env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
