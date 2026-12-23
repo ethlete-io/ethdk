@@ -51,7 +51,6 @@ export type MarkedComponent = { id: string; places: readonly number[] };
 export type CanvasPointInfo = {
   sectionId: string | null;
   sectionName: string | null;
-  partId: string | null;
   /** The component places there, the outermost first. */
   components: ComponentPlace[];
   sectionTop: number | null;
@@ -565,7 +564,6 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   if (!info) return null;
   const sectionId = nullableOf(info['sectionId'], textOf);
   const sectionName = nullableOf(info['sectionName'], textOf);
-  const partId = nullableOf(info['partId'], textOf);
   const components = listOf(info['components'], (item): ComponentPlace | null => {
     const place = plainOf(item);
     const id = textOf(place?.['id']);
@@ -574,17 +572,11 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
     return id === null || at === null ? null : { id, at };
   });
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
-  if (
-    sectionId === undefined ||
-    sectionName === undefined ||
-    partId === undefined ||
-    components === null ||
-    sectionTop === undefined
-  ) {
+  if (sectionId === undefined || sectionName === undefined || components === null || sectionTop === undefined) {
     return null;
   }
 
-  return { sectionId, sectionName, partId, components, sectionTop };
+  return { sectionId, sectionName, components, sectionTop };
 };
 
 /** The canvas's answer to a section rects query, or null when it does not have that shape. */

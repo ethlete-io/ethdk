@@ -20,16 +20,15 @@ test('the innermost part under a point wins, a button over its card', () => {
   assert.equal(innermostPartOf([card, button], { x: 500, y: 20 }), null);
 });
 
-test('a pin names its part, section and frame width; unknown ones stay absent', () => {
-  assert.deepEqual(pinPlaceOf({ frame: { w: 1280 }, partId: 'card', sectionId: 'products' }), {
-    partId: 'card',
+test('a pin names its section and frame width; unknown ones stay absent', () => {
+  assert.deepEqual(pinPlaceOf({ frame: { w: 1280 }, sectionId: 'products' }), {
     sectionId: 'products',
     width: 1280,
   });
-  assert.deepEqual(pinPlaceOf({ frame: { w: 390 }, partId: null, sectionId: null }), { width: 390 });
+  assert.deepEqual(pinPlaceOf({ frame: { w: 390 }, sectionId: null }), { width: 390 });
 });
 
-test('the pin fields are stored and a part pin targets its part', async () => {
+test('the pin fields are stored and a pin in a section targets it', async () => {
   const comment = await addComment(folder, {
     step: 'startseite',
     round: null,
@@ -39,10 +38,9 @@ test('the pin fields are stored and a part pin targets its part', async () => {
     x: 1,
     y: 2,
     text: 'Knopf',
-    ...pinPlaceOf({ frame: { w: 390 }, partId: 'primary-button', sectionId: 'hero' }),
+    ...pinPlaceOf({ frame: { w: 390 }, sectionId: 'hero' }),
   });
 
-  assert.equal(comment.partId, 'primary-button');
   assert.equal(comment.sectionId, 'hero');
   assert.equal(comment.width, 390);
   assert.deepEqual(targetOf(comment), { kind: 'section', id: 'hero' });

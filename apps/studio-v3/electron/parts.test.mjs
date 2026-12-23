@@ -44,7 +44,7 @@ test('a pin on a section retires once its round is adopted', async () => {
   assert.equal(openPinsOf(pins, { step: 'startseite', rounds: [] }).length, 1);
 });
 
-test('a pin carries part, section and width through the file and the message; newest round counts per target', async () => {
+test('a pin carries section and width through the file and the message; newest round counts per target', async () => {
   const folder = productWith('pin');
   const pin = await addComment(
     folder,
@@ -56,23 +56,19 @@ test('a pin carries part, section and width through the file and the message; ne
       x: 10,
       y: 20,
       text: 'Button zu klein',
-      partId: 'primary-button',
       sectionId: 'hero',
       width: 390,
     },
     new Date('2026-12-17T10:00:00Z'),
   );
-  assert.equal(pin.partId, 'primary-button');
+  assert.equal(pin.sectionId, 'hero');
 
   const { comments } = await readComments(folder);
-  assert.deepEqual([comments[0].partId, comments[0].sectionId, comments[0].width], ['primary-button', 'hero', 390]);
+  assert.deepEqual([comments[0].sectionId, comments[0].width], ['hero', 390]);
   assert.deepEqual(targetOf(comments[0]), { kind: 'section', id: 'hero' });
   assert.deepEqual(targetOf({ step: 'startseite', sectionId: 'hero' }), { kind: 'section', id: 'hero' });
   assert.deepEqual(targetOf({ step: 'farben' }), { kind: 'step', id: 'farben' });
-  assert.match(
-    messageWithCommentsOf('', comments),
-    /Teil primary-button, Abschnitt hero, Breite 390, Punkt x 10 \/ y 20: Button zu klein/,
-  );
+  assert.match(messageWithCommentsOf('', comments), /Abschnitt hero, Breite 390, Punkt x 10 \/ y 20: Button zu klein/);
 
   const seen = [];
   const [sent] = await sendDrafts(folder, [pin.id], {
@@ -87,7 +83,7 @@ test('a pin carries part, section and width through the file and the message; ne
     ['startseite', { kind: 'step', id: 'startseite' }],
   ]);
   assert.equal(sent.afterRound, 4);
-  assert.equal(sent.partId, 'primary-button');
+  assert.equal(sent.sectionId, 'hero');
 });
 
 test('a width outside desktop and phone is dropped', async () => {

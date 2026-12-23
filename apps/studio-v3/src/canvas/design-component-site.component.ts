@@ -58,7 +58,7 @@ import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
 import { MarkedComponent } from '../app/canvas-messages';
-import { freeSectionDomOf, partIdAtIn, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
+import { freeSectionDomOf, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
 import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-themes';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
@@ -417,11 +417,6 @@ export class DesignComponentSiteComponent {
   /** The error this frame shows instead of its page, else the one over its sections. */
   public errorText() {
     return this.error() ?? this.sectionError();
-  }
-
-  /** The part under a canvas point, the innermost one: a button in a card beats the card. */
-  public partIdAt(point: { x: number; y: number }) {
-    return partIdAtIn(this.elementRef.nativeElement, point);
   }
 
   private remount() {

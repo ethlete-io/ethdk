@@ -143,17 +143,7 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
 const partHitsIn = (host: HTMLElement, selector: string) =>
   [...host.querySelectorAll<HTMLElement>(selector)].map((element) => ({ element, rect: shownRectOf(element) }));
 
-/** The innermost part of the product's list under a canvas point under `host`: a button in a card beats the card. */
-export const partIdAtIn = (host: HTMLElement, point: { x: number; y: number }) =>
-  innermostPartOf(
-    partHitsIn(host, '[data-part-id]:not([data-part-id=""])').map(({ element, rect }) => ({
-      partId: element.dataset['partId'] ?? '',
-      rect,
-    })),
-    point,
-  );
-
-/** The name of the SDK component a page writes directly under a canvas point; `null` when a part of the product's list lies further in. */
+/** The name of the SDK component a page writes directly under a canvas point, the innermost one. */
 export const sdkNameAtIn = (host: HTMLElement, point: { x: number; y: number }) =>
   innermostPartOf(
     partHitsIn(host, '[data-part-id]').map(({ element, rect }) => ({ partId: element.dataset['sdk'] ?? '', rect })),

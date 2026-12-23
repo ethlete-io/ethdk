@@ -61,7 +61,6 @@ export function commentOf(value) {
           : null,
     afterRound: Number.isInteger(value.afterRound) ? value.afterRound : null,
     ...(Number.isInteger(value.afterPageRound) ? { afterPageRound: value.afterPageRound } : {}),
-    ...(isText(value.partId) ? { partId: value.partId.trim() } : {}),
     ...(value.pageId !== undefined && value.pageId !== START_PAGE_ID ? { pageId: value.pageId } : {}),
     ...(isText(value.componentId) ? { componentId: value.componentId.trim() } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
@@ -139,15 +138,14 @@ const placeOf = (comment) =>
     ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`
     : `„${comment.optionName}“${comment.device === 'phone' ? ' (Mobil)' : ''} aus Runde ${comment.round}${comment.newSection ? ` (neuer Abschnitt nach ${comment.sectionId})` : ''}`;
 
-const isOnWholePage = (comment) =>
-  comment.step === 'startseite' && !comment.partId && !comment.componentId && !comment.sectionId;
+const isOnWholePage = (comment) => comment.step === 'startseite' && !comment.componentId && !comment.sectionId;
 
 /** The one message a send gives the agent: the typed text, then each comment with its frame and the point in it. */
 export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 

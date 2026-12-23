@@ -71,7 +71,7 @@ test('the comment editor is dropped when the section it was opened on is gone', 
 test('a pin follows its section when a taller section above is adopted', () => {
   const before = pageOf(section('hero'), section('newsletter'));
   const taller = pageOf(section('hero'), section('newsletter'));
-  const place = pinPlaceOf({ frame: { w: 400, page: before }, partId: null, sectionId: 'newsletter', sectionY: 30 });
+  const place = pinPlaceOf({ frame: { w: 400, page: before }, sectionId: 'newsletter', sectionY: 30 });
   const pin = {
     id: 'p',
     step: 's',
@@ -134,7 +134,7 @@ test('a button pin is answered by a round of its section', () => {
     text: 't',
     sentAt: 'x',
     afterRound: 1,
-    ...pinPlaceOf({ frame: { w: 400, page }, partId: 'primary-button', sectionId: 'hero' }),
+    ...pinPlaceOf({ frame: { w: 400, page }, sectionId: 'hero' }),
   };
 
   assert.deepEqual(pinTargetOf(pin), { kind: 'section', id: 'hero' });

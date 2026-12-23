@@ -104,7 +104,6 @@ test('a pin placed on a section round frame names that round section', () => {
   assert.deepEqual(
     pinPlaceOf({
       frame: { w: 1280, round: 1, kind: 'section', targetId: 'hero' },
-      partId: 'primary-button',
       sectionId: 'hero',
     }),
     { sectionId: 'hero', width: 1280 },

@@ -33,7 +33,7 @@ test('a comment on a component shown alone stores it, and the agent hears the co
   const folder = await mkdtemp(join(tmpdir(), 'component-pins-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const [frame] = aloneOf({ id: 'karte', name: 'Karte' }).frames;
-  const place = pinPlaceOf({ frame, partId: 'knopf', sectionId: 'liste', sectionY: 12 });
+  const place = pinPlaceOf({ frame, sectionId: 'liste', sectionY: 12 });
   assert.deepEqual(place, { componentId: 'karte', width: 1280 });
 
   await addComment(folder, pinOf({ ...place, pageId: 'kontaktseite' }));
@@ -49,7 +49,7 @@ test('a comment on a component shown alone stores it, and the agent hears the co
 
 test('a comment beside a component names none', () => {
   const [frame] = wholePage.frames;
-  assert.deepEqual(pinPlaceOf({ frame, partId: null, sectionId: 'liste', sectionY: 12 }), {
+  assert.deepEqual(pinPlaceOf({ frame, sectionId: 'liste', sectionY: 12 }), {
     sectionId: 'liste',
     sectionY: 12,
     width: 1280,
@@ -62,7 +62,7 @@ test('a comment inside a component place on the page stores the component beside
   const folder = await mkdtemp(join(tmpdir(), 'component-pins-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const [frame] = wholePage.frames;
-  const place = pinPlaceOf({ frame, partId: 'knopf', componentId: 'karte', sectionId: 'liste', sectionY: 12 });
+  const place = pinPlaceOf({ frame, componentId: 'karte', sectionId: 'liste', sectionY: 12 });
   assert.deepEqual(place, { componentId: 'karte', sectionId: 'liste', sectionY: 12, width: 1280 });
 
   await addComment(folder, pinOf({ ...place }));
@@ -76,9 +76,9 @@ test('a comment inside a component place on the page stores the component beside
 
 test('outside a section the page names no component, and a round keeps its own target', () => {
   const [frame] = wholePage.frames;
-  assert.deepEqual(pinPlaceOf({ frame, partId: null, componentId: 'karte', sectionId: null }), { width: 1280 });
+  assert.deepEqual(pinPlaceOf({ frame, componentId: 'karte', sectionId: null }), { width: 1280 });
   const round = { w: 1280, round: 2, kind: 'section', targetId: 'liste' };
-  assert.deepEqual(pinPlaceOf({ frame: round, partId: null, componentId: 'karte', sectionId: 'liste' }), {
+  assert.deepEqual(pinPlaceOf({ frame: round, componentId: 'karte', sectionId: 'liste' }), {
     sectionId: 'liste',
     width: 1280,
   });

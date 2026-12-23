@@ -635,7 +635,7 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   place that uses it. Named with its section, the component is meant unless the words mean the section. An SDK tag that
   belongs to no component changes with its section.
 
-<!-- sdk -->- `Teil <id>` in a pin names the SDK part it sits on. Another look for a part (corners, border, variant, size) changes that
+<!-- sdk -->- An SDK tag in a pin's `Bereich` names the SDK part it sits on. Another look for a part (corners, border, variant, size) changes that
 
 section or component: the alternative writes the tag with other inputs or, for corners and border, with
 `[--et-button-border-radius:0]` (`999px` pill), `[--et-button-border-width:…]` or `[--et-card-border-radius:…]` as a class.<!-- end -->

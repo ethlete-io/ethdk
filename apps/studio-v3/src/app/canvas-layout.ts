@@ -682,7 +682,6 @@ export type FramePin = {
   round: number | null;
   option: string;
   adoptedRound?: number | null;
-  partId?: string;
   pageId?: string;
   componentId?: string;
   sectionId?: string;
@@ -704,7 +703,6 @@ type PinTarget = { kind: RoundKind; id: string } | null;
 /** What a pin's round belongs to: its component, its section, else nothing (the step itself). A pin placed on a step round's frame belongs to the step, whatever section it sits over. */
 export const pinTargetOf = (pin: {
   componentId?: string;
-  partId?: string;
   sectionId?: string;
   sectionY?: number;
   newSection?: boolean;
@@ -1035,10 +1033,9 @@ export const innermostPartOf = (hits: readonly PartHit[], point: { x: number; y:
   );
 };
 
-/** The fields a pin carries about where it sits: the part and section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round; on a component shown alone it names that component only, and inside a component place on the page it names the component beside the section. */
+/** The fields a pin carries about where it sits: the section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round; on a component shown alone it names that component only, and inside a component place on the page it names the component beside the section. */
 export const pinPlaceOf = ({
   frame,
-  partId,
   componentId = null,
   sectionId,
   sectionY = null,
@@ -1053,11 +1050,9 @@ export const pinPlaceOf = ({
     page?: StartPage | null;
     component?: FrameComponent;
   };
-  partId: string | null;
   sectionId: string | null;
 }): {
   componentId?: string;
-  partId?: string;
   sectionId?: string;
   sectionY?: number;
   newSection?: true;
@@ -1068,13 +1063,11 @@ export const pinPlaceOf = ({
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
   if (owned?.kind === 'component' && owned.targetId) return { componentId: owned.targetId, width: frame.w };
   const component = !owned && (frame.round ?? null) === null && sectionId ? componentId : null;
-  const part = owned || component ? null : partId;
   const ownsSection = owned?.kind === 'section' || owned?.kind === 'new';
   const section = ownsSection ? owned.targetId : sectionId;
 
   return {
     ...(component ? { componentId: component } : {}),
-    ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
     ...(owned?.kind === 'new' ? { newSection: true as const } : {}),
     ...(!ownsSection && sectionId && sectionY !== null ? { sectionY } : {}),

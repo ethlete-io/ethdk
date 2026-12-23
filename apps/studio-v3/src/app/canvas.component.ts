@@ -100,7 +100,6 @@ export type CommentEvent = {
   x: number;
   y: number;
   section: string | null;
-  partId?: string;
   componentId?: string;
   sectionId?: string;
   sectionY?: number;
@@ -118,7 +117,6 @@ type CommentBoxState = {
     x: number;
     y: number;
     section: string | null;
-    partId?: string;
     componentId?: string;
     sectionId?: string;
     sectionY?: number;
@@ -632,7 +630,6 @@ export class CanvasComponent {
         label: draft.label,
         number: draft.number,
         editing: draft.editId !== null,
-        partId: draft.place?.partId,
       },
     ];
   });
@@ -1330,11 +1327,11 @@ export class CanvasComponent {
     hit: NonNullable<ReturnType<typeof this.canvasHitOf>>,
     { point, scale, info }: { point: CanvasPoint; scale: number; info: CanvasPointInfo },
   ) {
-    const { partId, components, sectionId, sectionTop } = info;
+    const { components, sectionId, sectionTop } = info;
     const componentId = components.at(-1)?.id ?? null;
     this.commentText.set('');
     const sectionY = sectionTop === null ? null : (point.y - sectionTop) / scale;
-    const place = pinPlaceOf({ frame: hit.frame, partId, componentId, sectionId, sectionY });
+    const place = pinPlaceOf({ frame: hit.frame, componentId, sectionId, sectionY });
     const placed = hit.frame.page?.components?.find(({ id }) => id === place.componentId);
     const section = hit.frame.component?.name ?? placed?.name ?? info.sectionName;
     this.draft.set({
