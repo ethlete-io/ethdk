@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { isUnnamed } from './split-components.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -17,12 +18,12 @@ const CASES = [
   {
     id: 'lagerleitstand',
     section: { id: 'kennzahlen', name: 'Kennzahlen', next: 'Heute im Lager' },
-    component: { id: 'kennzahl', name: 'Baustein 4', next: 'Tageswert' },
+    component: { id: 'kennzahl', next: 'Tageswert' },
   },
   {
     id: 'tischlerei',
     section: { id: 'fragen', name: 'Fragen', next: 'Gut zu wissen' },
-    component: { id: 'frage', name: 'Baustein 3', next: 'Häufige Frage' },
+    component: { id: 'frage', next: 'Häufige Frage' },
     scrolls: /<details class="frage"[^]*<\/details>/u,
   },
 ];
@@ -128,6 +129,14 @@ const studioOf = async (t, one) => {
       await mkdir(shotDir, { recursive: true });
       await page.screenshot({ path: join(shotDir, `${one.id}-${name}.png`) });
     },
+    workingNameOf: async (componentId) => {
+      const { name } = JSON.parse(
+        await readFile(join(product, `components/${componentId}/${componentId}.json`), 'utf8'),
+      );
+      assert.ok(isUnnamed(name), `${componentId} has only its working name: ${name}`);
+
+      return name;
+    },
     open: async () => {
       for (const name of ['Startseite']) {
         const node = tree.locator('[role="treeitem"]').filter({ hasText: name }).first();
@@ -166,8 +175,9 @@ for (const one of CASES) {
         return JSON.parse(await read(`comments/${files[0]}`));
       };
       await studio.pickVariant('r1:seite');
+      const workingName = await studio.workingNameOf(component.id);
       await studio.open();
-      await componentRow(component.name).first().click({ timeout: 30_000 });
+      await componentRow(workingName).first().click({ timeout: 30_000 });
       const box = canvas.locator(`[data-frame-box="component-${component.id}:desktop"]`);
       await waitFor(
         () => canvas.locator(`[data-frame-id="component-${component.id}:desktop"][data-ready]`).count(),
@@ -232,6 +242,7 @@ for (const one of CASES) {
         return JSON.parse(await read(`comments/${file}`));
       };
       await studio.pickVariant('r1:seite');
+      const workingName = await studio.workingNameOf(component.id);
       await studio.open();
       const place = canvas.locator(`[data-frame-id="page:desktop"] [studio-component-${component.id}]`).first();
       await place.waitFor({ timeout: 30_000 });
@@ -245,14 +256,14 @@ for (const one of CASES) {
       await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
       const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
       await field.fill(TEXT);
-      await page.getByText(`Desktop · ${component.name}`).first().waitFor();
+      await page.getByText(`Desktop · ${workingName}`).first().waitFor();
       await shot('5-page-box');
       await field.press('Enter');
       await pin.waitFor();
       const comment = await stored();
       assert.equal(comment.componentId, component.id);
       assert.ok(comment.sectionId, 'the section stays stored');
-      assert.equal(comment.section, component.name);
+      assert.equal(comment.section, workingName);
       await shot('6-page-pin');
 
       await studio.answerNames();
