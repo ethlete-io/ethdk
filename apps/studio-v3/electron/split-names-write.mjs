@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { serialized } from './adopt.mjs';
 import { writeAllAtomic } from './atomic-write.mjs';
 import { isGeneratedPage } from './bausteine.mjs';
+import { withoutDataMembers } from './data-loops.mjs';
 import {
   layoutRoundNumberOf,
   newSectionRoundDirOf,
@@ -107,9 +108,9 @@ const isNamedIn = (keys, path, text) => {
   });
 };
 
-/** The source of a component without what Studio writes around it when the page is opened: its imports, decorator and class name. */
+/** The source of a component without what Studio writes itself when the page is opened: its imports, decorator, class name and data set members. */
 const ownSourceOf = (path, text) => {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile(path, withoutDataMembers(text), ts.ScriptTarget.Latest, true);
 
   return source.statements
     .filter((one) => !ts.isImportDeclaration(one))

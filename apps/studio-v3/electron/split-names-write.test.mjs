@@ -251,6 +251,43 @@ test('an act of the person that is queued first counts', async (t) => {
   await act;
 });
 
+test('the rows of a data set, which Studio moves to the section that reads them, are no touch of the person', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-names-rows-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const write = async (path, text) => {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), text);
+  };
+  const ROWS = "  protected readonly preisListe = injectStudioRows('preis-liste');\n";
+  const split = splitOf(
+    {
+      html: sectionOf(
+        'one',
+        '<ul>@for (one of preisListe(); track $index) {<li class="tile">{{ one.titel }}</li>}</ul>',
+      ),
+      css: '',
+      source: `import { Component } from '@angular/core';\nimport { injectStudioRows } from 'studio:design';\n\n@Component({ selector: 'a-page', templateUrl: './page.html' })\nexport class Page {\n${ROWS}}\n`,
+    },
+    { sets: ['preis-liste'] },
+  );
+  const answer = { names: { 'elements/one': 'Preise' }, same: [] };
+  const section = 'elements/one/one.component.ts';
+  const written = split.files[section] ?? 'export class Element {}\n';
+  assert.ok(!written.includes('injectStudioRows'));
+  for (const [path, text] of Object.entries(split.files)) await write(path, text);
+  await write('start/adopted.json', JSON.stringify({ startseite: 1 }));
+  await write('pages/start/page.component.ts', split.files['pages/start/page.component.ts'].replace(ROWS, ''));
+  const moved = written.replace(/\{\s*/u, `{\n${ROWS}`);
+  const named = () => writeNames(folder, { split, answer, round: 1 });
+
+  await write(section, moved.replace("('preis-liste')", "('preis-liste').slice(1)"));
+  assert.equal((await named()).state, 'labels');
+  for (const [path, text] of Object.entries(split.files)) if (path.endsWith('.json')) await write(path, text);
+  await write('pages/start/page.html', split.files['pages/start/page.html']);
+  await write(section, moved);
+  assert.equal((await named()).state, 'named');
+});
+
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
 const REAL_NAMES = {
   lagerleitstand: { 'components/kennzahl': 'Tageswert', 'components/kennzahl.text': 'Bezeichnung' },
