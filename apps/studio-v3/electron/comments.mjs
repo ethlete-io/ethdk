@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serialized } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { isPageId, START_PAGE_ID } from './page.mjs';
+import { isPageId, roundKindOf, START_PAGE_ID } from './page.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -18,6 +18,7 @@ const commentsFolderOf = (folder) => join(folder, 'comments');
  * `adoptedRound` names the round the shown result came from; `device` (desktop, phone or null) is the page frame it sits on. `sentAt` null is a draft; `afterRound` is the step's newest
  * round when it was sent, `afterPageRound` the newest whole-page round then, on a pin of a page section. `pageId` names a further page the pin sits on; a start page pin has none.
  * `componentId` names the component that stood alone on the canvas; `x` and `y` are then points of its own frame.
+ * Both fall by one when an answer rewrites that round, so the round itself answers the comment.
  */
 export function commentOf(value) {
   if (!value || typeof value !== 'object') throw new Error('Kommentar ist kein Objekt');
@@ -131,6 +132,35 @@ export const sendDrafts = (folder, ids, { newestRoundOf, now = new Date() }) =>
     }
 
     return sent;
+  });
+
+const answeredBy = (comment, round) => {
+  const target = targetOf(comment);
+  const isOnItsPage = (comment.pageId ?? START_PAGE_ID) === (round.pageId ?? START_PAGE_ID);
+  if (round.kind === 'section') {
+    const kind = roundKindOf(round);
+    const isAnswered =
+      target.kind === kind &&
+      target.id === round.target &&
+      (kind === 'component' || isOnItsPage) &&
+      comment.afterRound === round.number;
+
+    return isAnswered ? { afterRound: round.number - 1 } : null;
+  }
+  const isOnStep = round.kind === 'layout' ? comment.step === 'startseite' && isOnItsPage : comment.step === round.kind;
+  const field = target.kind === 'step' ? 'afterRound' : 'afterPageRound';
+
+  return isOnStep && comment[field] === round.number ? { [field]: round.number - 1 } : null;
+};
+
+/** Lets each of `rounds` (`roundOfPath` with its `target`), rewritten by a turn that started at `startedAt`, answer the comments sent on it up to then. */
+export const answerComments = (folder, rounds, startedAt) =>
+  serialized(folder, async () => {
+    for (const comment of (await readComments(folder)).comments) {
+      if (comment.sentAt === null || Date.parse(comment.sentAt) > startedAt) continue;
+      const answered = Object.assign({}, ...rounds.map((round) => answeredBy(comment, round)));
+      if (Object.keys(answered).length) await writeComment(folder, { ...comment, ...answered });
+    }
   });
 
 const placeOf = (comment) =>

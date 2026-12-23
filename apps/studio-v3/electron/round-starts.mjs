@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { agentStepsOf } from './agent-status.mjs';
+import { answerComments } from './comments.mjs';
 import { ICON_NAMES } from './icons.mjs';
 import {
   isRoundOf,
@@ -206,6 +207,25 @@ const standingIn = (folder) =>
     }
   });
 
+const roundKeyOf = ({ kind, number, pageId = null, target = null, after = false, component = false }) =>
+  JSON.stringify([kind, number, pageId, target, after, component]);
+
+const foundationRoundsIn = (folder) => {
+  try {
+    return readdirSync(join(folder, 'start')).map((file) => `start/${file}`);
+  } catch {
+    return [];
+  }
+};
+
+const standingRoundsIn = (folder, standing) =>
+  new Set(
+    [...standing.map((path) => `${path}.html`), ...foundationRoundsIn(folder)]
+      .map(roundOfPath)
+      .filter(Boolean)
+      .map(roundKeyOf),
+  );
+
 const isSameTarget = (round, entry) => isRoundOf(round, { ...entry, section: entry.target });
 
 const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -262,7 +282,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
 
   /** Notes which variants stand when a turn of `session` starts: a write into one of them rewrites it. */
   const turnStarted = (session) => {
-    session.standing = session.productId ? new Set(standingIn(join(session.root, session.productId))) : null;
+    const folder = session.productId ? join(session.root, session.productId) : null;
+    const standing = folder ? standingIn(folder) : [];
+    session.standing = new Set(standing);
+    session.standingRounds = folder ? standingRoundsIn(folder, standing) : new Set();
+    session.turnStartedAt = Date.now();
   };
 
   const isOfRunningTurn = (entry, session) => !entry.turn || entry.turn === session?.unanswered?.[0]?.round;
@@ -293,6 +317,10 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       const variantPath = variantPathOf(written.path);
       const isStandingRound = standing.some((path) => dirname(path) === dirname(variantPath));
       const isDrawn = !event.path.endsWith('.json');
+      const answersPins =
+        written.productId === session.productId &&
+        !session.openTurns?.quiet &&
+        !!session.standingRounds?.has(roundKeyOf(round));
       const next = {
         ...(entry ?? { key: session.key, held: false }),
         dir: join(session.root, written.productId, dirname(variantPath)),
@@ -306,6 +334,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         after: !!round.after,
         component: !!round.component,
         planning: false,
+        answersPins: !!entry?.answersPins || answersPins,
         ids,
       };
       pending.set(written.productId, [...entries.filter((candidate) => candidate !== entry), next]);
@@ -345,7 +374,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       const kept = entries.filter((entry) => isKeptBy(entry, session, ended));
       if (kept.length === entries.length) continue;
       keep(productId, kept);
-      shown.push(refresh(session.key, productId));
+      const answering = entries.filter((entry) => entry.answersPins && !kept.includes(entry));
+      const answered = answering.length
+        ? answerComments(join(session.root, productId), answering, session.turnStartedAt)
+        : null;
+      shown.push(answered ? answered.then(() => refresh(session.key, productId)) : refresh(session.key, productId));
     }
 
     return shown.length ? Promise.all(shown) : null;
