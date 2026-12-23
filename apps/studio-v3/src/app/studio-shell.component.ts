@@ -1887,7 +1887,9 @@ export class StudioShellComponent {
   }
 
   private keepAskedPlace({ key }: Chat) {
-    const pin = this.drafts().findLast((draft) => draft.componentId && draft.sectionId);
+    const pin = this.drafts()
+      .filter((draft) => draft.componentId && draft.sectionId)
+      .at(-1);
     const component = pin?.componentId ?? this.markedPlace()?.id;
     const section = pin?.sectionId ?? this.chatContextSection();
     if (component && section) this.askedAt.set({ key, component, section });
