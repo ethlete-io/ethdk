@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -100,26 +101,13 @@ const openStart = async (t, { dir, project, id }) => {
 
     return (await frame.locator('[data-frame-id="page:phone"][data-ready]').isVisible()) && frame;
   }, 'the page on the canvas');
-  const tree = await startPageTreeOf(page);
+  await startPageTreeOf(page);
   const pick = async (component, devices) => {
     const file = join(project, '.ethlete/design', id, 'components', component, `${component}.json`);
     const { name } = JSON.parse(await readFile(file, 'utf8'));
-    await waitFor(
-      async () => {
-        const titles = await tree
-          .locator('.et-tree-node-label [title]')
-          .evaluateAll((labels) => labels.map((label) => label.title));
-
-        return titles.includes(name);
-      },
-      `the row of ${component}`,
-      30_000,
-    );
-    await tree
-      .locator('.et-tree-node-label')
-      .filter({ has: page.getByTitle(name, { exact: true }) })
-      .first()
-      .click();
+    const row = componentRowsIn(page, name).first();
+    await waitFor(() => row.isVisible(), `the row of ${component}`, 30_000);
+    await row.click();
     await canvas
       .locator(`[data-frame-id="component-${component}:${devices.at(-1)}"][data-ready]`)
       .waitFor({ state: 'attached', timeout: 30_000 });
