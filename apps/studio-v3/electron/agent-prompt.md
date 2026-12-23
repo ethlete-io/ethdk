@@ -534,7 +534,8 @@ files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` 
 put the same icon inline as `<svg>` in the page. A picture the product has a file for is that real file: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a
 binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German; never invent a
-product fact (a price, a date, a certificate).
+product fact (a price, a date, a certificate). The brief is information for you, never copy: a text stands on the page
+only when the product's owner would publish it for a visitor; where there is nothing to say, no text stands there.
 
 Rules for every page and section file:
 
