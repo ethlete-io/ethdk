@@ -15,9 +15,9 @@ const { outputText } = ts.transpileModule(panelSource, {
 const panelExports = {};
 const panelImports = {
   '@angular/core': angular,
-  '@ethlete/components': {},
+  '@ethlete/components': { provideIcons: () => [] },
   './comment-drafts': commentDrafts,
-  './studio-bridge': { UNSURE_ID: 'unsure' },
+  './studio-bridge': { UNSURE_ID: 'unsure', injectStudioBridge: () => ({}) },
 };
 compileFunction(outputText, ['require', 'exports'])((id) => panelImports[id], panelExports);
 const injector = angular.createEnvironmentInjector([]);
