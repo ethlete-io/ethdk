@@ -90,16 +90,39 @@ for (const { name, files, section, outside, target, chain } of PRODUCTS) {
     { timeout: 300_000 },
     async (t) => {
       const turns = await fakeAgentTurns(t);
-      const { page } = await openProduct(t, files);
+      const { page, canvas } = await openProduct(t, files);
       const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
       const desktop = page.frameLocator('iframe').locator('[data-frame-id="page:desktop"][data-ready]');
       const words = desktop.getByText(target, { exact: true });
       await words.waitFor({ timeout: 60_000 });
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await page.waitForTimeout(1_500);
+      const field = page.getByLabel('Nachricht an den Agent');
       const clickOn = async (text) => {
         const box = await desktop.getByText(text, { exact: true }).boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      };
+      const clickWhilePageRefreshes = async (text) => {
+        await field.fill('Und etwas heller.');
+        await canvas().evaluate(() => {
+          const { postMessage } = MessagePort.prototype;
+          window.answerIsHeld = false;
+          MessagePort.prototype.postMessage = function (message, ...rest) {
+            if (message.kind !== 'answer') return postMessage.call(this, message, ...rest);
+
+            MessagePort.prototype.postMessage = postMessage;
+            window.answerIsHeld = true;
+            const release = ({ data }) => {
+              if (data.kind !== 'content') return;
+              this.removeEventListener('message', release);
+              postMessage.call(this, message, ...rest);
+            };
+            this.addEventListener('message', release);
+          };
+        });
+        await clickOn(text);
+        await waitFor(() => canvas().evaluate(() => window.answerIsHeld), 'the canvas answers the click');
+        await field.press('Enter');
       };
       const row = page.locator('nav[aria-label="Explorer"] [role="treeitem"][aria-selected="true"]');
       const contextIs = async (labels) => {
@@ -145,7 +168,6 @@ for (const { name, files, section, outside, target, chain } of PRODUCTS) {
 
       const wish = 'Bitte ruhiger.';
       const { id, label } = chain.at(-1);
-      const field = page.getByLabel('Nachricht an den Agent');
       await field.fill(wish);
       await field.press('Enter');
       const told = `Gezeigt in Studio: Startseite › ${section.name} › ${label} (Komponente ${id}, Abschnitt ${section.id}).`;
@@ -166,6 +188,11 @@ for (const { name, files, section, outside, target, chain } of PRODUCTS) {
       await contextIs([chain[0].label]);
       await clickOn(outside);
       await contextIs([]);
+      await clickOn(target);
+      await contextIs([chain[0].label]);
+      await clickWhilePageRefreshes(outside);
+      await contextIs([]);
+      await page.locator('[data-canvas-header]').click();
       await page.keyboard.press('Escape');
       await waitFor(async () => (await desktop.locator('.outline-4').count()) === 0, 'nothing is marked');
     },

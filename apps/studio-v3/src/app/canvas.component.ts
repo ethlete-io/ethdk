@@ -958,8 +958,11 @@ export class CanvasComponent {
 
       return;
     }
+    const fitKey = this.fitKey();
+    const retryStale = () =>
+      this.changeMode() === changeMode && !!this.hitNow(event, { frame, bridge, fitKey, tool: 'move' });
     bridge
-      .pointInfoAt$(frame.id, this.canvasPointOf(event))
+      .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), retryStale })
       .pipe(
         tap(({ sectionId, components }) => this.pickFrame(frame, { section: sectionId, components, changeMode })),
         catchError(() => EMPTY),
@@ -1156,6 +1159,16 @@ export class CanvasComponent {
     });
   }
 
+  private hitNow(
+    event: MouseEvent,
+    made: { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' },
+  ) {
+    if (this.bridge() !== made.bridge || this.fitKey() !== made.fitKey || this.tool() !== made.tool) return null;
+    const current = this.canvasHitOf(event);
+
+    return current?.frame.id === made.frame.id && !current.frame.inWork ? current : null;
+  }
+
   private scrollPhonesTo(section: string) {
     const { reach, pinned } = this.measure();
     this.scrollStore.update((store) =>
@@ -1305,12 +1318,7 @@ export class CanvasComponent {
     const bridge = this.bridge();
     const fitKey = this.fitKey();
     const point = this.canvasPointOf(event);
-    const currentHit = () => {
-      if (this.bridge() !== bridge || this.fitKey() !== fitKey || this.tool() !== 'comment') return null;
-      const current = this.canvasHitOf(event);
-
-      return current?.frame.id === hit.frame.id && !current.frame.inWork ? current : null;
-    };
+    const currentHit = () => this.hitNow(event, { frame: hit.frame, bridge, fitKey, tool: 'comment' });
     (bridge?.pointInfoAt$(hit.frame.id, { ...point, retryStale: () => !!currentHit() }) ?? of(NO_POINT_INFO))
       .pipe(
         tap((info) => {
