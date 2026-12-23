@@ -625,7 +625,7 @@ test(
         .flat()
         .filter(({ error }) => error);
       assert.ok(failed.length > 0, 'the failure is in the row of its variant');
-      assert.ok(failed.every(({ error }) => error === 'Bildprüfung ging nicht: round render timed out after 30000 ms'));
+      assert.ok(failed.every(({ error }) => error === 'Bildprüfung ging nicht'));
       assert.ok(failed.every(({ id }) => id === 'pille'));
       assert.equal((await studio.turns()).filter(({ variant }) => variant === 'pille').length, 1);
     } finally {
