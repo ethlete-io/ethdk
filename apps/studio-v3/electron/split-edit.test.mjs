@@ -88,6 +88,19 @@ for (const { name, files, split } of PRODUCTS) {
     );
   });
 
+  test(`${name}: a mark of the agent stays in the round and never reaches the picked section`, async (t) => {
+    const whole = '<p #wort data-component="Wort">Da</p>';
+    for (const drawn of [whole, `<div data-component="Titel"><b>Neu</b></div>${whole}`]) {
+      const product = await openWith(t, alternative(own, 'a', drawn));
+      await pick(product, 'a');
+      const now = await textsUnder(product);
+      assert.equal(now[`${own}/a.html`], drawn);
+      const left = Object.keys(now).filter((path) => !path.startsWith(own) && now[path].includes('data-component'));
+      assert.deepEqual(left, []);
+      assert.match(now[`elements/${section}/${section}.html`], /<p #wort>Da<\/p>$/u);
+    }
+  });
+
   test(`${name}: a picked section whose loop reads a data set its class does not declare is split`, async (t) => {
     const card = '<li class="karte"><h3 class="titel">{{ one.titel }}</h3><p class="preis">{{ one.preis }}</p></li>';
     const product = await openWith(t, {

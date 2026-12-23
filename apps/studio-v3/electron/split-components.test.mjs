@@ -187,7 +187,7 @@ test('an area is a component where the agent marks it, under the name it gives; 
   );
   assert.match(
     elements[0].html,
-    /<div studio-component-offene-auftraege class="stage"><\/div>.*<p>Text<\/p><a href="#">More<\/a>/u,
+    /<div studio-component-offene-auftraege data-component="Offene Aufträge" class="stage"><\/div>.*<p>Text<\/p><a href="#">More<\/a>/u,
   );
   assert.match(components[0].css, /:host\(\.stage\) p/u);
 });
@@ -204,11 +204,11 @@ test('the mark makes a thing of one piece a component, and joins places that are
   );
 });
 
-test('no mark is left in the files of a split, nor on a tag that cannot be a component, and the reason is named', () => {
-  const html = `<section data-section="list" data-name="List" data-component="Liste">${marked(cell('One'), 'Eintrag')}<b [title]="'a'" data-component='Wort'>x</b></section>`;
-  const { files, refused } = splitComponentFilesOf({ html, css: '' });
-  assert.doesNotMatch(JSON.stringify(files), /data-component/u);
-  assert.deepEqual(refused, [{ key: 'section', reason: 'Liste: a component cannot stand on this tag' }]);
+test('a mark on a tag that cannot be a component is refused with the reason', () => {
+  const html = `<section data-section="list" data-name="List" data-component="Liste">${marked(cell('One'), 'Eintrag')}</section>`;
+  assert.deepEqual(splitComponentsOf({ html, css: '' }).refused, [
+    { key: 'section', reason: 'Liste: a component cannot stand on this tag' },
+  ]);
 });
 
 test('a place the agent forgot to mark joins the marked ones it is built like', () => {

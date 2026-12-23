@@ -14,10 +14,18 @@ export const knownFilesOf = (components) =>
     ]),
   );
 
-/** `files` without the empty stylesheets of Bausteine: a component without one names none. */
+const COMPONENT_MARK = /\sdata-component(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?(?=[\s/>])/gu;
+
+/** The names the agent marked components with in `html`. */
+export const markedNamesIn = (html) =>
+  new Set([...html.matchAll(COMPONENT_MARK)].map(([, ...values]) => (values.find(Boolean) ?? '').trim()));
+
+/** The `files` of a split as they are written: without the agent's component marks and without the empty stylesheets of Bausteine, as a component without one names none. */
 export const filledOf = (files) =>
   Object.fromEntries(
-    Object.entries(files).filter(([path, text]) => !/^(?:components|elements)\/.*\.css$/u.test(path) || text?.trim()),
+    Object.entries(files)
+      .filter(([path, text]) => !/^(?:components|elements)\/.*\.css$/u.test(path) || text?.trim())
+      .map(([path, text]) => [path, path.endsWith('.html') ? text.replace(COMPONENT_MARK, '') : text]),
   );
 
 const recordOf = (text) => {

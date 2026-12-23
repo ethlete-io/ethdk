@@ -21,7 +21,6 @@ const SECTION_SHARE = 0.8;
 /** Of the smaller of two components that an agent calls one, the share that has to stand in the other too. */
 const ONE_THING = 0.5;
 const COMPONENT_MARK = 'data-component';
-const MARK_ATTRIBUTE = /\sdata-component(?:="[^"]*"|='[^']*')?(?=[\s/>])/gu;
 const PROPERTIES = new Set(['src', 'alt', 'href', 'title', 'id', 'value', 'name', 'type', 'placeholder']);
 const RESERVED = new Set(
   'break case catch class const default delete do else enum export extends false finally for function if import in instanceof new null return static super switch this throw true try typeof var void while with let yield'.split(
@@ -1907,20 +1906,17 @@ function cutOf({ html, css, source, names }, { agent = {}, taken = [], known = [
   }
   if (others.length) return { unplaced, others };
   const placed = (text) =>
-    marks.reduce(
-      (out, { component }, index) => {
-        const id = `${PLACE}${index}`;
-        const inputs = Object.entries(component.inputs)
-          .map(([name, value]) => givenOf(component.slots, name, value))
-          .join('');
+    marks.reduce((out, { component }, index) => {
+      const id = `${PLACE}${index}`;
+      const inputs = Object.entries(component.inputs)
+        .map(([name, value]) => givenOf(component.slots, name, value))
+        .join('');
 
-        return out.replace(
-          ` studio-element-${id} data-section="${id}"`,
-          () => ` studio-component-${component.id}${inputs}`,
-        );
-      },
-      text.replace(MARK_ATTRIBUTE, ''),
-    );
+      return out.replace(
+        ` studio-element-${id} data-section="${id}"`,
+        () => ` studio-component-${component.id}${inputs}`,
+      );
+    }, text);
 
   const result = {
     html: placed(split.html),

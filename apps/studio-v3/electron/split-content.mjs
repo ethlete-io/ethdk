@@ -17,9 +17,8 @@ const contentCutOf = (pageId, whole, { taken, known, sets }) => {
   delete bausteine[page];
   if (!Object.keys(bausteine).some((path) => path.startsWith('elements/'))) throw new Error('no section to split');
   const files = {
-    ...filledOf(bausteine),
+    ...filledOf({ ...bausteine, [own.html]: contentHtml }),
     ...knownFilesOf([...split.components, ...split.widened]),
-    [own.html]: contentHtml,
     [own.css]: contentCss,
     ...(content.source ? { [own.source]: content.source } : {}),
   };

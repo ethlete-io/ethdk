@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { bausteineIn, newComponentOf } from './bausteine.mjs';
 import { ELEMENTS_DIR, drawnCssOf } from './page-files.mjs';
 import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
@@ -120,12 +120,14 @@ export async function pickedSectionOf(
     bausteine: [...bausteine, ...cut.components.map((one) => newComponentOf(folder, one))],
   });
   const pathOf = (ending) => join(target.dir, `${target.id}.${ending}`);
+  const htmlPath = relative(folder, pathOf('html'));
+  const { [htmlPath]: html, ...pieces } = filledOf({ ...cut.files, [htmlPath]: cut.html });
   const isStyled = Boolean(cut.css.trim()) || existsSync(pathOf('css'));
 
   return {
     entries: [
       ...copies,
-      ...Object.entries(filledOf(cut.files)).map(([path, text]) => [join(folder, path), text]),
+      ...Object.entries(pieces).map(([path, text]) => [join(folder, path), text]),
       ...(current
         ? []
         : [
@@ -152,7 +154,7 @@ export async function pickedSectionOf(
           files: { template: `${target.id}.html`, style: `${target.id}.css` },
         }),
       ],
-      [pathOf('html'), cut.html],
+      [pathOf('html'), html],
       ...(pageCss && pageCss.next !== pageCss.css ? [[join(folder, pageCss.path), pageCss.next]] : []),
       ...(nextHtml === pageHtml ? [] : [[pagePath, nextHtml]]),
     ],
