@@ -1001,6 +1001,7 @@ test(
   'a variant whose only version is not drawn is dropped, and the run record holds both refusals',
   { timeout: 60_000 },
   async () => {
+    await mkdir(join(homedir(), '.cache'), { recursive: true });
     const recordRoot = await mkdtemp(join(homedir(), '.cache', 'studio-fan-out-record-'));
     const studio = await studioWith({
       recordRoot,
