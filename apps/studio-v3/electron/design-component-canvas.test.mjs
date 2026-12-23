@@ -814,12 +814,14 @@ test(
 
     const parseable = await readFile(html2, 'utf8');
     await writeFile(html2, parseable.replace('</section>', '<p class="offen">{ offen</p></section>'));
-    const parseError = await waitFor(
-      () => root.locator(`[data-design-error="${c2}"]`).textContent(),
-      'an unparseable free variant shows its parse error in its frame',
+    // The frame shows the compiler's error until the product state with its refusal arrives, in either order.
+    await waitFor(
+      async () =>
+        (await root.locator(`[data-design-error="${c2}"]`).textContent()) ===
+        'Die Vorlage ist fehlerhaft: ein Tag oder eine Klammer passt nicht.',
+      'an unparseable free variant ends on its refusal in its frame',
       30_000,
     );
-    assert.match(parseError, /\{/u);
     await writeFile(html2, parseable);
     await waitFor(
       async () => (await root.locator(`[data-design-error="${c2}"]`).count()) === 0,
