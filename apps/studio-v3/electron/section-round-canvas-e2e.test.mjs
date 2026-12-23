@@ -30,6 +30,16 @@ const CHECKED = [
   ['club', CLUB, { spieltag: BOTH, leiste: ['phone'] }],
 ];
 
+const pickOnItsDevice = async (app, { id, devices }) => {
+  const label = id[0].toUpperCase() + id.slice(1);
+  if (!devices.includes('desktop')) {
+    const row = app.page.locator(`nav[aria-label="Explorer"] .et-tree-node-label [title="${label}"]`);
+    assert.equal(await row.count(), 0, `Desktop lists no ${label}`);
+    await app.page.getByRole('radio', { name: 'Mobil', exact: true }).click();
+  }
+  await app.pick(label);
+};
+
 /** Per device the box of the real section on the page, and per frame of the round what it shows. */
 const seenIn = (canvas, id) =>
   canvas.locator('body').evaluate((body, section) => {
@@ -173,7 +183,7 @@ for (const [name, files, sections] of CHECKED) {
           b: { files: { ...copy.files, html: `<h3>Andere Fassung</h3>${copy.files.html}` } },
           c: { files: { ...copy.files, html: '<p>{{ fehlt }}</p>' } },
         });
-        await app.pick(id[0].toUpperCase() + id.slice(1));
+        await pickOnItsDevice(app, { id, devices });
         await roundShown(app, { id, alternatives: ['a', 'b', 'c'], devices });
         const seen = await waitFor(async () => {
           const read = await seenIn(app.canvas(), id);
@@ -230,7 +240,7 @@ for (const [name, files, sections] of CHECKED) {
           a: { ...copy, recommended: true },
           b: { files: { ...copy.files, html: `<h3>Andere Fassung</h3>${copy.files.html}` } },
         });
-        await app.pick(id[0].toUpperCase() + id.slice(1));
+        await pickOnItsDevice(app, { id, devices });
         await roundShown(app, { id, alternatives: ['a', 'b'], devices });
         await app.canvas().addStyleTag({ content: STUDIO_CHROME_OFF });
         assert.equal(await app.page.locator('[data-in-work]').count(), 0, 'a round without an error is not in work');

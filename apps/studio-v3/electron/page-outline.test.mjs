@@ -7,7 +7,7 @@ import { deeperPlacesOf } from '../src/app/explorer-tree.ts';
 import {
   openedRowsOf,
   outlineRowsOf,
-  outlineUnionOf,
+  sectionOutlineOf,
   outlineWayTo,
   withUndrawnImages,
 } from '../src/app/page-outline.ts';
@@ -237,17 +237,27 @@ test('a component keeps the row of the one picture without a name in it', () => 
   );
 });
 
-test('desktop and phone are one tree, equal rows have values of their own, many entries start folded', () => {
-  const leaf = (name) => ({ name });
-  assert.deepEqual(
-    outlineUnionOf(
-      [{ name: 'A', children: [leaf('x'), leaf('y')] }, leaf('B')],
-      [leaf('A'), leaf('Menü'), leaf('x'), leaf('B')],
-    ),
-    [{ name: 'A', children: [leaf('x'), leaf('y')] }, leaf('Menü'), leaf('B')],
-  );
+test('a section lists what the shown device draws, never what the other one draws', () => {
+  const heading = { name: 'Titel' };
+  const outlines = {
+    'a.html': {
+      desktop: { sections: { s: [heading] } },
+      phone: { sections: { s: [heading, { name: 'Menü' }] } },
+    },
+  };
+  const labels = (device) =>
+    outlineRowsOf(sectionOutlineOf(outlines, { file: 'a.html', id: 's', device }), {
+      parent: 'start/a',
+      names: new Map(),
+    }).map(({ label }) => label);
+
+  assert.deepEqual(labels('desktop'), ['Titel']);
+  assert.deepEqual(labels('phone'), ['Titel', 'Menü']);
+});
+
+test('equal rows have values of their own, many entries start folded', () => {
   const children = outlineRowsOf(
-    Array.from({ length: 50 }, () => leaf('gleich')),
+    Array.from({ length: 50 }, () => ({ name: 'gleich' })),
     { parent: 'start/a', names: new Map() },
   );
   assert.equal(new Set(children.map(({ value }) => value)).size, 50);
@@ -274,15 +284,6 @@ test('each place of a repeated component leads to its own row, a copy for the ey
   const copied = await outlineOf(`<div><div>${cards}</div><div aria-hidden="true">${cards}</div></div>`);
   assert.deepEqual(labelsTo(copied, { id: 'karte', at: 4 }).at(-1), 'Karte · Bruno');
   assert.deepEqual(labelsTo(copied, { id: 'stand', at: 5 }).at(-2), 'Karte · Cleo');
-});
-
-test('a place only the phone draws leads to the row of the equal one on the desktop', () => {
-  const use = (name, at) => ({ name, component: 'karte', places: [at] });
-  const union = outlineUnionOf(
-    [{ name: 'Reihe', children: [use('Alma', 0), use('Bruno', 1)] }],
-    [use('Alma', 2), use('Bruno', 3)],
-  );
-  assert.equal(labelsTo(union, { id: 'karte', at: 3 }).at(-1), 'Karte · Bruno');
 });
 
 test('a click in the marked section marks the outermost component, each further one the next inside', () => {

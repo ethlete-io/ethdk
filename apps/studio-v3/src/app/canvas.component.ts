@@ -59,6 +59,7 @@ import {
   CanvasPin,
   CanvasSelection,
   frameAt,
+  FrameDevice,
   FramePin,
   pinLabelOf,
   pinPlaceOf,
@@ -86,7 +87,7 @@ import {
   resizeNeedsFit,
 } from './canvas-layout';
 import {
-  desktopBoxesOf,
+  deviceBoxesOf,
   PageHeights,
   pageMeasureWith,
   RevealRequest,
@@ -509,6 +510,7 @@ export class CanvasComponent {
   public sectionTools = input<SectionTools | null>(null);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<CanvasSelection | null>();
+  public frameDevice = output<FrameDevice>();
   public commentAdd = output<CommentEvent>();
   public commentEdit = output<{ id: string; text: string }>();
   public commentDelete = output<string>();
@@ -1011,6 +1013,7 @@ export class CanvasComponent {
 
   protected chooseFrame(frame: CanvasFrame, event?: MouseEvent) {
     if (this.tool() === 'comment' || frame.inWork) return;
+    if (frame.device) this.frameDevice.emit(frame.device);
 
     const changeMode = this.changeMode();
     const bridge = this.bridge();
@@ -1381,10 +1384,13 @@ export class CanvasComponent {
     this.settledReveal = request;
     const offset = this.canvasOffset();
     const boxes = rects.map((rect) => studioRectOf(rect, offset));
-    this.panToBoxes(desktopBoxesOf(boxes, { layout: this.layout(), view: this.viewOnScreen() }), request);
+    this.panToBoxes(
+      deviceBoxesOf(boxes, { layout: this.layout(), view: this.viewOnScreen(), device: request.device }),
+      request,
+    );
   }
 
-  private panToBoxes(boxes: readonly CanvasRect[], { onlyIfHidden = false }: RevealRequest) {
+  private panToBoxes(boxes: readonly CanvasRect[], { onlyIfHidden = false }: Pick<RevealRequest, 'onlyIfHidden'>) {
     const shift = revealShiftOf({
       viewport: this.viewport().nativeElement.getBoundingClientRect(),
       boxes,
@@ -1401,6 +1407,7 @@ export class CanvasComponent {
   private openComment(event: PointerEvent) {
     const hit = this.canvasHitOf(event);
     if (!hit || hit.frame.inWork) return;
+    if (hit.frame.device) this.frameDevice.emit(hit.frame.device);
 
     const bridge = this.bridge();
     const fitKey = this.fitKey();

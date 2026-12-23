@@ -13,7 +13,6 @@ import {
   outlineRowIn,
   outlineRowsOf,
   outlineSelectionWayOf,
-  outlineUnionOf,
   sectionDecorativeImagesOf,
   withFrameOutline,
   withUndrawnImages,
@@ -96,7 +95,7 @@ for (const { product, section, holder } of [
       outline: { file: product, device: 'desktop', sections: { [section]: entries } },
     });
     const drawn = message.outline.sections[section];
-    const rows = tree(outlineUnionOf(drawn, [drawn[1]]));
+    const rows = tree(drawn);
     assert.deepEqual(
       rows.slice(0, 3).map(({ label }) => label),
       ['2 Bilder', '3 Bilder', 'Sechs'],

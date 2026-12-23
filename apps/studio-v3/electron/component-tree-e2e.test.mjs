@@ -7,11 +7,14 @@ import { openProduct } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
-const part = (dir, id, { name, tag, html, page }) => ({
+const part = (dir, id, { name, tag, html, page, css = '' }) => ({
   [`${dir}/${id}/${id}.json`]: JSON.stringify({ name, tag, page }),
   [`${dir}/${id}/${id}.html`]: html,
-  [`${dir}/${id}/${id}.css`]: ':host { display: block; padding: 24px; }',
+  [`${dir}/${id}/${id}.css`]: `:host { display: block; padding: 24px; }${css}`,
 });
+
+const ONE_DEVICE_CSS =
+  ' .schmal { display: none; } @media (max-width: 600px) { .schmal { display: block; } .breit { display: none; } }';
 
 const PRODUCTS = [
   {
@@ -22,7 +25,8 @@ const PRODUCTS = [
         name: 'Annahme',
         tag: 'main',
         page: 'start',
-        html: '<h1>Annahme</h1><div studio-component-auftrag></div><p>Bis 18 Uhr</p><button et-button type="button">Termin</button>',
+        css: ONE_DEVICE_CSS,
+        html: '<h1>Annahme</h1><div studio-component-auftrag></div><p class="breit">Bis 18 Uhr</p><p class="schmal">Anruf genügt</p><button et-button type="button">Termin</button>',
       }),
       ...part('components', 'auftrag', {
         name: 'Auftrag',
@@ -38,6 +42,8 @@ const PRODUCTS = [
     rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Button Startseite'],
     jump: { component: 'auftrag', name: 'Auftrag' },
     inner: { component: 'stand', name: 'Stand' },
+    only: { desktop: 'Bis 18 Uhr', phone: 'Anruf genügt' },
+    section: { id: 'annahme', name: 'Annahme' },
   },
   {
     name: 'choir',
@@ -47,7 +53,8 @@ const PRODUCTS = [
         name: 'Proben',
         tag: 'main',
         page: 'start',
-        html: '<h1>Proben</h1><article studio-component-abend></article><p>Gäste willkommen</p><a et-button href="#">Mitsingen</a>',
+        css: ONE_DEVICE_CSS,
+        html: '<h1>Proben</h1><article studio-component-abend></article><p class="breit">Gäste willkommen</p><p class="schmal">Heute offen</p><a et-button href="#">Mitsingen</a>',
       }),
       ...part('components', 'abend', {
         name: 'Probenabend',
@@ -59,6 +66,8 @@ const PRODUCTS = [
     rows: ['Probenabend', 'Ort', 'Button'],
     jump: { component: 'abend', name: 'Probenabend' },
     inner: { component: 'ort', name: 'Ort' },
+    only: { desktop: 'Gäste willkommen', phone: 'Heute offen' },
+    section: { id: 'proben', name: 'Proben' },
   },
 ];
 
@@ -99,6 +108,57 @@ for (const { name, files, rows, jump, inner } of PRODUCTS) {
       await page.frameLocator('iframe').locator('[data-frame-box^="page:"]').first().waitFor({ timeout: 30_000 });
       assert.ok((await marked(tree)).includes('Button'));
       await shot('sdk');
+    },
+  );
+}
+
+for (const { name, files, only, section } of PRODUCTS) {
+  test(
+    `the ${name}: „Aufbau“ lists one device, the switch and a click on a frame change it, a row marks on it`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas } = await openProduct(t, files);
+      const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
+      const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+      const row = (label) => tree.locator(`.et-tree-node-label [title="${label}"]`);
+      const device = (label) => tree.getByRole('radio', { name: label, exact: true });
+      const markedRow = async () =>
+        (await tree.locator('[role="treeitem"][aria-selected="true"]').allInnerTexts()).join().trim();
+      const lists = async (shown, hidden) => {
+        await row(shown).waitFor({ timeout: 60_000 });
+        await waitFor(async () => (await row(hidden).count()) === 0, `"${hidden}" is not listed`, 20_000);
+      };
+      const clickFrame = async (at) => {
+        await page.getByRole('button', { name: 'Einpassen' }).click();
+        await page.waitForTimeout(800);
+        const box = await canvas()
+          .locator(`[data-frame-box="page:${at}"] [data-section="${section.id}"] h1`)
+          .boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      };
+
+      await lists(only.desktop, only.phone);
+      assert.equal(await device('Desktop').getAttribute('aria-checked'), 'true');
+      await shot('desktop');
+
+      await row(only.desktop).click();
+      await waitFor(async () => (await markedRow()) === only.desktop, 'the desktop row is marked', 20_000);
+      await device('Mobil').click();
+      await lists(only.phone, only.desktop);
+      assert.equal(await markedRow(), section.name);
+
+      await row(only.phone).click();
+      await waitFor(async () => (await markedRow()) === only.phone, 'the phone row is marked', 20_000);
+      await canvas().locator('[data-frame-box="page:phone"] .outline-et-tone-brand-fill').waitFor({ timeout: 20_000 });
+      await shot('mobil');
+
+      await clickFrame('desktop');
+      await lists(only.desktop, only.phone);
+      assert.equal(await device('Desktop').getAttribute('aria-checked'), 'true');
+      await clickFrame('phone');
+      await lists(only.phone, only.desktop);
+      assert.equal(await device('Mobil').getAttribute('aria-checked'), 'true');
+      assert.equal(await markedRow(), section.name);
     },
   );
 }

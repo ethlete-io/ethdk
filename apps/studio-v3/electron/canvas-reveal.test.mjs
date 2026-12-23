@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  desktopBoxesOf,
+  deviceBoxesOf,
   heightsOfPage,
   pageHeightsWith,
   pageMeasureWith,
@@ -57,8 +57,9 @@ test('only the boxes on the desktop page count, unless no desktop page shows the
   const desktop = { left: 130, right: 590, top: 900, bottom: 1000 };
   const phone = { left: 680, right: 840, top: 100, bottom: 200 };
 
-  assert.deepEqual(desktopBoxesOf([phone, desktop], { layout: layoutOf(PAGES), view }), [desktop]);
-  assert.deepEqual(desktopBoxesOf([phone], { layout: layoutOf(PAGES), view }), [phone]);
+  assert.deepEqual(deviceBoxesOf([phone, desktop], { layout: layoutOf(PAGES), view, device: 'desktop' }), [desktop]);
+  assert.deepEqual(deviceBoxesOf([phone, desktop], { layout: layoutOf(PAGES), view, device: 'phone' }), [phone]);
+  assert.deepEqual(deviceBoxesOf([phone], { layout: layoutOf(PAGES), view, device: 'desktop' }), [phone]);
 });
 
 const measureOf = (heights, sectionTops, reach = null) => ({ heights, sectionTops, reach, pinned: {} });

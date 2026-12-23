@@ -13,6 +13,7 @@ import {
   FORM_FIELD_IMPORTS,
   INPUT_IMPORTS,
   RADIO_GROUP_IMPORTS,
+  SEGMENTED_BUTTON_IMPORTS,
   SELECT_IMPORTS,
   TREE_IMPORTS,
   TreeNode,
@@ -450,7 +451,9 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                     [etRevealRow]="
                       group.value === node.value && (group.id === 'komponenten' || markedPlace()?.value === node.value)
                     "
-                    class="flex min-w-0 items-baseline gap-x-2"
+                    [class.items-baseline]="node.value !== deviceSwitchValue()"
+                    [class.items-center]="node.value === deviceSwitchValue()"
+                    class="flex min-w-0 gap-x-2"
                   >
                     @if (componentValues().has(node.value)) {
                       <et-component-mark />
@@ -471,6 +474,21 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                         class="text-xs opacity-70"
                         >{{ result }}</span
                       >
+                    }
+                    @if (node.value === deviceSwitchValue()) {
+                      <et-segmented-button-group
+                        [value]="outlineDevice()"
+                        (valueChange)="showDevice($event)"
+                        (click)="$event.stopPropagation()"
+                        (keydown)="$event.stopPropagation()"
+                        (pointerdown)="$event.stopPropagation()"
+                        class="-my-2 ml-auto shrink-0"
+                        aria-label="Gerät"
+                        size="sm"
+                      >
+                        <et-segmented-button value="desktop">Desktop</et-segmented-button>
+                        <et-segmented-button value="phone">Mobil</et-segmented-button>
+                      </et-segmented-button-group>
                     }
                   </span>
                 </ng-template>
@@ -554,6 +572,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             (heights)="measured($event)"
             (renderedSections)="rendered($event)"
             (outlineChange)="outlined($event)"
+            (frameDevice)="showDevice($event)"
           >
           </et-canvas>
         </div>
@@ -591,6 +610,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
     INPUT_IMPORTS,
     RADIO_GROUP_IMPORTS,
     PartBoardComponent,
+    SEGMENTED_BUTTON_IMPORTS,
     SELECT_IMPORTS,
     TREE_IMPORTS,
     AutoSurfaceDirective,
@@ -769,9 +789,20 @@ export class StudioShellComponent {
 
     return replacing && replacing.key === chat?.key && replacing.section === section?.id ? section : null;
   });
+  /** The device whose drawing the page tree lists. */
+  protected outlineDevice = signal<FrameOutline['device']>('desktop');
+  protected deviceSwitchValue = computed(() => {
+    const pageId = this.chat()?.pageId ?? START_PAGE_ID;
+    const page = this.explorer()
+      .flatMap(({ nodes }) => nodes)
+      .find((node) => nodeValueOf(node) === pageNodeValueOf(pageId));
+
+    return page?.sections.length && !page.elements.length ? pageNodeValueOf(pageId) : outlineNodeValueOf(pageId);
+  });
   /** What each drawn section holds, by the tree value of the section, and the pictures in no section, by that of „Aufbau“. */
   private outlineRows = computed(() => {
     const outlines = this.outlines();
+    const device = this.outlineDevice();
     const images = this.chat()?.images ?? [];
 
     return new Map(
@@ -782,23 +813,28 @@ export class StudioShellComponent {
         const isDrawn = file !== undefined && !!outlines[file];
         const sections = (page?.sections ?? []).map(({ id }) => ({
           id,
-          entries: sectionOutlineOf(outlines, { file, id }),
+          entries: sectionOutlineOf(outlines, { file, id, device }),
+          drawn: [
+            ...sectionOutlineOf(outlines, { file, id, device: 'desktop' }),
+            ...sectionOutlineOf(outlines, { file, id, device: 'phone' }),
+          ],
           decorativeImages: sectionDecorativeImagesOf(outlines, { file, id }),
         }));
         const imagesAt = (isAt: (sectionId: string) => boolean) =>
           isDrawn ? images.filter(({ uses }) => uses.some((use) => use.pageId === pageId && isAt(use.sectionId))) : [];
         const besideSections = withUndrawnImages([], {
           images: imagesAt((sectionId) => !sections.some(({ id }) => id === sectionId)),
-          drawn: sections.flatMap(({ entries }) => entries),
+          drawn: sections.flatMap(({ drawn }) => drawn),
           decorativeImages: sectionDecorativeImagesOf(outlines, { file, id: '' }),
         });
         const pageRow = outlineNodeValueOf(pageId);
 
         return [
-          ...sections.map(({ id, entries, decorativeImages }): [string, OutlineRow[]] => {
+          ...sections.map(({ id, entries, drawn, decorativeImages }): [string, OutlineRow[]] => {
             const parent = sectionNodeValueOf(pageId, id);
             const shown = withUndrawnImages(entries, {
               images: imagesAt((sectionId) => sectionId === id),
+              drawn,
               decorativeImages,
             });
 
@@ -909,8 +945,10 @@ export class StudioShellComponent {
               ...rows.flatMap((row) => outlineChildrenOf(row.value, row.children)),
             ]
           : [];
+      const device = this.outlineDevice();
+      const onDevice = (sections: ExplorerNode['sections']) => sections.filter(({ only }) => !only || only === device);
       const drawnRowsOf = (item: ExplorerNode) =>
-        [...item.sections, ...item.elements].map((section) => {
+        onDevice([...item.sections, ...item.elements]).map((section) => {
           const value = sectionNodeValueOf(item.pageId, section.id);
 
           return { value, children: outlineRows.get(value) ?? [] };
@@ -923,7 +961,7 @@ export class StudioShellComponent {
           disabled: item.state === 'open',
         }));
         const sectionRowsOf = (item: ExplorerNode, sections: ExplorerNode['sections']): TreeNode<string>[] => [
-          ...sections.map((section) => ({
+          ...onDevice(sections).map((section) => ({
             value: sectionNodeValueOf(item.pageId, section.id),
             label: section.name,
             isLeaf: !outlineRows.get(sectionNodeValueOf(item.pageId, section.id))?.length,
@@ -1237,17 +1275,7 @@ export class StudioShellComponent {
   protected onlyOfValue = computed(
     () =>
       new Map<unknown, 'phone' | 'desktop'>(
-        [
-          ...this.explorer()
-            .flatMap((group) => group.nodes)
-            .flatMap((node) =>
-              [...node.sections, ...node.elements].map(({ id, only }) => ({
-                value: sectionNodeValueOf(node.pageId, id),
-                only,
-              })),
-            ),
-          ...this.componentRows(),
-        ].flatMap(({ value, only }) => (only ? [[value, only] as const] : [])),
+        this.componentRows().flatMap(({ value, only }) => (only ? [[value, only] as const] : [])),
       ),
   );
 
@@ -1262,6 +1290,7 @@ export class StudioShellComponent {
         this.selection.set(null);
         this.nodePick.set(null);
         this.sectionPick.set(null);
+        this.outlineDevice.set('desktop');
         this.expanded.set(new Set());
         this.measuredHeights.set(NO_HEIGHTS);
         if (!project) return;
@@ -1496,6 +1525,24 @@ export class StudioShellComponent {
     this.requestReveal({ section }, target.pageId);
   }
 
+  protected showDevice(device: unknown) {
+    if ((device !== 'desktop' && device !== 'phone') || device === this.outlineDevice()) return;
+
+    this.outlineDevice.set(device);
+    const only = this.markedPageSection()?.only;
+    const places = this.markedPlaces().map(({ place }) => place);
+    this.sectionPick.update((pick) =>
+      only && only !== device ? null : pick?.components ? { ...pick, components: places } : pick,
+    );
+    this.outlinePick.update((pick) =>
+      pick &&
+      isOutlineValue(pick.value) &&
+      !outlineSelectionWayOf(this.outlineRows().get(pick.section) ?? [], pick).length
+        ? null
+        : pick,
+    );
+  }
+
   protected foldRows(shown: readonly string[], opened: readonly string[]) {
     const sections = this.outlineRows();
     const isDrawnRow = (row: string) => sections.has(row) || isOutlineValue(row) || isComponentTreeValue(row);
@@ -1551,6 +1598,9 @@ export class StudioShellComponent {
       this.bridge.showPage(chat, target.pageId);
     }
     if (target.section) {
+      const page = target.pageId ? chat.pages.find(({ id }) => id === target.pageId)?.page : chat.page;
+      const only = page?.sections.find(({ id }) => id === target.section)?.only;
+      if (only) this.outlineDevice.set(only);
       this.sectionPick.set({ key, section: target.section });
       this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
       this.selection.set(null);
@@ -1964,10 +2014,15 @@ export class StudioShellComponent {
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   }
 
-  private requestReveal(request: RevealRequest, pageId?: string | null) {
+  private requestReveal(request: Omit<RevealRequest, 'device'>, pageId?: string | null) {
     const chat = this.chat();
     if (!chat) return;
 
-    this.pendingReveal.set({ ...request, key: chat.key, pageId: pageId ?? chat.pageId ?? START_PAGE_ID });
+    this.pendingReveal.set({
+      ...request,
+      device: this.outlineDevice(),
+      key: chat.key,
+      pageId: pageId ?? chat.pageId ?? START_PAGE_ID,
+    });
   }
 }

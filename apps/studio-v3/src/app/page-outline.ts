@@ -63,79 +63,11 @@ const identified = (entries: readonly OutlineEntry[]) => {
   });
 };
 
-const allIdentitiesOf = (entries: readonly OutlineEntry[]): string[] =>
-  entries.flatMap((entry) => [identityOf(entry), ...allIdentitiesOf(entry.children ?? [])]);
-
-const withoutKnown = (entry: OutlineEntry, known: ReadonlySet<string>): OutlineEntry | null => {
-  const children = (entry.children ?? []).flatMap((child) => withoutKnown(child, known) ?? []);
-  if (!children.length) return known.has(identityOf(entry)) || entry.children?.length ? null : entry;
-
-  return { ...entry, children };
-};
-
-const unionWithin = (
-  first: readonly OutlineEntry[],
-  { second, known }: { second: readonly OutlineEntry[]; known: ReadonlySet<string> },
-): OutlineEntry[] => {
-  const merged = identified(first);
-  const later = identified(second);
-  later.forEach(({ id, entry }, at) => {
-    const same = merged.find((one) => one.id === id);
-    if (same) {
-      const children = unionWithin(same.entry.children ?? [], { second: entry.children ?? [], known });
-      if (children.length) same.entry = { ...same.entry, children };
-
-      return;
-    }
-    const added = withoutKnown(entry, known);
-    if (!added) return;
-    const before = later
-      .slice(0, at)
-      .reverse()
-      .find((one) => merged.some((candidate) => candidate.id === one.id));
-    merged.splice(before ? merged.findIndex((one) => one.id === before.id) + 1 : 0, 0, { id, entry: added });
-  });
-
-  return merged.map(({ entry }) => entry);
-};
-
-const usesIn = (entries: readonly OutlineEntry[]): OutlineEntry[] =>
-  entries.flatMap((entry) => [...(entry.places ? [entry] : []), ...usesIn(entry.children ?? [])]);
-
-/** `entries` with the places only `other` has, each at the equal entry with the same count. */
-const withPlacesOf = (entries: OutlineEntry[], other: readonly OutlineEntry[]) => {
-  const placeOf = ({ component }: OutlineEntry, at: number) => `${component}|${at}`;
-  const had = new Set(usesIn(entries).flatMap((entry) => (entry.places ?? []).map((at) => placeOf(entry, at))));
-  const added = new Map(
-    identified(usesIn(other)).map(({ id, entry }) => [
-      id,
-      (entry.places ?? []).filter((at) => !had.has(placeOf(entry, at))),
-    ]),
-  );
-  const ids = new Map(identified(usesIn(entries)).map(({ id, entry }) => [entry, id]));
-  const joined = (entry: OutlineEntry): OutlineEntry => {
-    const more = added.get(ids.get(entry) ?? '') ?? [];
-
-    return {
-      ...entry,
-      ...(more.length && { places: [...(entry.places ?? []), ...more] }),
-      ...(entry.children && { children: entry.children.map(joined) }),
-    };
-  };
-
-  return [...added.values()].some(({ length }) => length) ? entries.map(joined) : entries;
-};
-
-/** One section as both devices show it, in the order of `first`: what only `second` shows follows its predecessor there. */
-export const outlineUnionOf = (first: readonly OutlineEntry[], second: readonly OutlineEntry[]) =>
-  withPlacesOf(unionWithin(first, { second, known: new Set(allIdentitiesOf(first)) }), second);
-
-/** What the page in `file` shows in section `id`, on desktop and phone together. */
-export const sectionOutlineOf = (outlines: PageOutlines, { file, id }: { file: string | undefined; id: string }) => {
-  const drawn = file === undefined ? undefined : outlines[file];
-
-  return outlineUnionOf(drawn?.desktop?.sections[id] ?? [], drawn?.phone?.sections[id] ?? []);
-};
+/** What the page in `file` shows in section `id` on `device`. */
+export const sectionOutlineOf = (
+  outlines: PageOutlines,
+  { file, id, device }: { file: string | undefined; id: string; device: FrameOutline['device'] },
+) => (file === undefined ? undefined : outlines[file]?.[device]?.sections[id]) ?? [];
 
 export const sectionDecorativeImagesOf = (
   outlines: PageOutlines,

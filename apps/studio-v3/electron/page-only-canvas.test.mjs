@@ -109,14 +109,22 @@ test(
       await page.getByRole('treeitem', { name: 'Startseite' }).focus();
       await page.keyboard.press('ArrowRight');
     }
+    await page.getByRole('treeitem', { name: 'Bühne' }).waitFor({ timeout: 10_000 });
+    assert.equal(await row.count(), 0, 'Desktop lists no section of the phone');
+    await page.getByRole('radio', { name: 'Mobil', exact: true }).click();
     await row.waitFor({ timeout: 10_000 });
-    assert.equal(await row.locator('[data-only="phone"]').count(), 1, 'the tree row carries the phone mark');
+    assert.equal(await row.locator('[data-only]').count(), 0, 'the tree row has no device mark');
     assert.equal(
       await page.getByRole('treeitem', { name: 'Bühne' }).locator('[data-only]').count(),
       0,
       'a section on both devices has no mark',
     );
     if (shots) await row.screenshot({ path: join(shots, 'tree-row.png') });
+    if (shots)
+      await page
+        .locator('et-tree')
+        .filter({ has: row })
+        .screenshot({ path: join(shots, 'tree.png') });
 
     const before = await frameStateOf(root, 'page:desktop');
     const phoneBefore = await frameStateOf(root, 'page:phone');

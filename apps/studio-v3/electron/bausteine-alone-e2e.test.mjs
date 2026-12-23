@@ -102,7 +102,7 @@ const CASES = [
   {
     name: 'shop',
     files: SHOP,
-    sections: 1,
+    sections: { desktop: 1, phone: 1 },
     alone: [
       {
         id: 'sorte',
@@ -122,7 +122,8 @@ const CASES = [
   {
     name: 'club',
     files: CLUB,
-    sections: 2,
+    sections: { desktop: 1, phone: 2 },
+    phoneSection: 'Leiste',
     alone: [
       { id: 'spiel', row: 'Spiel', text: 'Gegen NordHeimspiel', styles: { '.heim': ['color', 'rgb(200, 30, 40)'] } },
       { id: 'kasten', row: 'Kasten', text: 'VereinsheimKommt vorbei', styles: { '': ['borderTopWidth', '2px'] } },
@@ -216,19 +217,36 @@ const openProduct = async (t, files) => {
   return { page, product, canvas, pick, expectAlone };
 };
 
-for (const { name, files, sections, alone } of CASES) {
+for (const { name, files, sections, phoneSection, alone } of CASES) {
   test(
     `a component of the split ${name} page picked in the Explorer stands alone, with the inputs, projected content and context css of its first use`,
     { timeout: 300_000 },
     async (t) => {
       const { page, pick, expectAlone } = await openProduct(t, files);
       const filledSections = () => page.locator('.et-tree-node[aria-level="3"][aria-expanded]').count();
-      await waitFor(async () => (await filledSections()) === sections, 'the sections list what the page shows');
+      await waitFor(async () => (await filledSections()) === sections.desktop, 'the sections list what the page shows');
+      if (phoneSection) {
+        const listed = () => page.locator(`nav[aria-label="Explorer"] [title="${phoneSection}"]`).count();
+        const device = (label) => page.getByRole('radio', { name: label, exact: true });
+        assert.equal(await listed(), 0, `Desktop lists no ${phoneSection}`);
+        await device('Mobil').click();
+        await waitFor(
+          async () => (await filledSections()) === sections.phone,
+          'the sections list what the phone shows',
+        );
+        assert.ok((await listed()) > 0, `Mobil lists ${phoneSection}`);
+        await device('Desktop').click();
+        await waitFor(async () => (await listed()) === 0, `Desktop lists no ${phoneSection} again`);
+      }
       for (const expected of alone) {
         await pick(expected.row);
         await expectAlone(expected);
         await page.waitForTimeout(600);
-        assert.equal(await filledSections(), sections, `the sections still list what they show beside ${expected.id}`);
+        assert.equal(
+          await filledSections(),
+          sections.desktop,
+          `the sections still list what they show beside ${expected.id}`,
+        );
         if (shotDir) await page.screenshot({ path: join(shotDir, `alone-${name}-${expected.id}.png`) });
       }
     },
@@ -378,7 +396,7 @@ const settledFrames = async (split, ids) => {
 
 for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
   test(
-    `the split ${name} page whose body clips overflow-x shows no second scrollbar, on the page and with a component alone, marks its one-device section and cuts no tree label`,
+    `the split ${name} page whose body clips overflow-x shows no second scrollbar, on the page and with a component alone, lists its one-device section only on its device and cuts no tree label`,
     { timeout: 300_000 },
     async (t) => {
       const split = await openSplit(t, files);
@@ -391,8 +409,15 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
           .first()
           .locator('[data-only]')
           .evaluateAll((marks) => marks.map((mark) => mark.dataset.only));
-      await tree.locator(`[title="${oneDevice.row}"]`).first().waitFor({ timeout: 60_000 });
-      assert.deepEqual(await markOf(oneDevice.row), [oneDevice.device]);
+      const device = (label) => tree.getByRole('radio', { name: label, exact: true });
+      const [own, other] = oneDevice.device === 'desktop' ? ['Desktop', 'Mobil'] : ['Mobil', 'Desktop'];
+      const oneDeviceRow = tree.locator(`[title="${oneDevice.row}"]`);
+      await tree.locator(`[title="${marked.row}"]`).first().waitFor({ timeout: 60_000 });
+      await device(other).click();
+      await waitFor(async () => (await oneDeviceRow.count()) === 0, `${other} lists no ${oneDevice.row}`);
+      await device(own).click();
+      await oneDeviceRow.first().waitFor({ timeout: 10_000 });
+      assert.deepEqual(await markOf(oneDevice.row), []);
       assert.deepEqual(await markOf(marked.row), []);
       const cut = await tree
         .locator('.et-tree-node-label span')
@@ -400,6 +425,7 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
           spans.filter((span) => span.scrollWidth > span.clientWidth).map((span) => span.textContent.trim()),
         );
       assert.deepEqual(cut, [], 'every explorer label fits the panel');
+      await device('Desktop').click();
 
       const onPage = await settledFrames(
         split,

@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { CanvasFrame, CanvasLayout, SectionReach } from './canvas-layout.ts';
+import type { CanvasFrame, CanvasLayout, FrameDevice, SectionReach } from './canvas-layout.ts';
 import { measuredHeightsOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasMeasure } from './canvas-messages.ts';
@@ -45,7 +45,12 @@ export const pageMeasureWith = (
 };
 
 /** A section the view is to show. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round. */
-export type RevealRequest = { section: string; onlyIfHidden?: boolean; roundOnly?: boolean };
+export type RevealRequest = {
+  section: string;
+  device: FrameDevice;
+  onlyIfHidden?: boolean;
+  roundOnly?: boolean;
+};
 
 type Box = { left: number; right: number; top: number; bottom: number };
 type View = { left: number; top: number; tx: number; ty: number; scale: number };
@@ -67,7 +72,7 @@ export const revealPlanOf = (
     sectionTops,
     reach,
     scrolls,
-  }: RevealRequest & {
+  }: Omit<RevealRequest, 'device'> & {
     heights: Readonly<Record<string, number>>;
     sectionTops: Readonly<Record<string, Readonly<Record<string, number>>>>;
     reach: Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
@@ -126,16 +131,19 @@ export const roundBoxOf = (
   };
 };
 
-/** The `boxes` of a section that stand on a desktop page frame, or all of them where no desktop page shows it. */
-export const desktopBoxesOf = (boxes: readonly Box[], { layout, view }: { layout: CanvasLayout; view: View }) => {
+/** The `boxes` of a section that stand on a page frame of `device`, or all of them where no such page shows it. */
+export const deviceBoxesOf = (
+  boxes: readonly Box[],
+  { layout, view, device }: { layout: CanvasLayout; view: View; device: FrameDevice },
+) => {
   const spans = layout.frames
-    .filter((frame) => !frame.variant && frame.device === 'desktop')
+    .filter((frame) => !frame.variant && frame.device === device)
     .map((frame) => screenSpanOf(frame, view));
-  const desktop = boxes.filter((box) => {
+  const onDevice = boxes.filter((box) => {
     const middle = (box.left + box.right) / 2;
 
     return spans.some((span) => middle >= span.left && middle <= span.right);
   });
 
-  return desktop.length ? desktop : boxes;
+  return onDevice.length ? onDevice : boxes;
 };

@@ -36,14 +36,15 @@ const CASES = [
     files: CLUB,
     frame: { kopf: BOTH, fuss: BOTH, leiste: ['phone'] },
     texts: { start: 'Gegen Nord', team: 'Der Kader' },
-    rows: ['Kopf', 'Kader', 'Fuss', 'Leiste'],
+    rows: ['Kopf', 'Kader', 'Fuss'],
+    phoneRows: ['Kopf', 'Kader', 'Fuss', 'Leiste'],
     own: 'Kader',
     navs: 2,
     lateBinding: true,
   },
 ];
 
-for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } of CASES) {
+for (const { name, files, frame, texts, rows, phoneRows = rows, own, navs, lateBinding = false } of CASES) {
   test(
     `a further page shows the frame of the start page with its own link marked (${name})`,
     { timeout: 420_000 },
@@ -125,6 +126,17 @@ for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } o
         Object.keys(onStart).map((key) => [key, differentPixels(onStart[key], onTeam[key])]),
       );
       assert.deepEqual(counts, Object.fromEntries(Object.keys(counts).map((key) => [key, 0])));
+      for (const [label, listed] of [
+        ['Mobil', phoneRows],
+        ['Desktop', rows],
+      ]) {
+        await app.page.getByRole('radio', { name: label, exact: true }).click();
+        await waitFor(
+          async () => (await sectionsUnderTeam()).join() === listed.join(),
+          `${label} lists ${listed.join(', ')} under Team`,
+          10_000,
+        );
+      }
       if (lateBinding) for (const index of [1, 2, 0]) await activate(index, 'team');
       await sectionRowsIn(app.page, own, 'Team').click();
       await app.page.getByText(`Team › ${own}`).waitFor({ timeout: 10_000 });
@@ -363,7 +375,14 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
         await app.shot(`round-${name}-${state}`);
       };
       const read = (path) => readFile(join(app.product, path), 'utf8');
-      const pickUnderTeam = (id) => sectionRowsIn(app.page, `${id[0].toUpperCase()}${id.slice(1)}`, 'Team').click();
+      const pickUnderTeam = async (id) => {
+        const row = sectionRowsIn(app.page, `${id[0].toUpperCase()}${id.slice(1)}`, 'Team');
+        if (frame[id]?.join() === 'phone') {
+          assert.equal(await row.count(), 0, `Desktop lists no ${id}`);
+          await app.page.getByRole('radio', { name: 'Mobil', exact: true }).click();
+        }
+        await row.click();
+      };
       const roundBoxes = () =>
         app
           .canvas()
