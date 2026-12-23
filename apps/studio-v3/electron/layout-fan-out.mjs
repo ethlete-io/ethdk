@@ -87,8 +87,9 @@ const layoutBriefOf = (text) => {
   return brief;
 };
 
-/** The `<id>.json` text Studio writes for a worker's free page: the name and `why` of the brief and its recommendation. */
-const variantMetaTextOf = ({ name, why }, recommended) => `${JSON.stringify({ name, why, recommended }, null, 2)}\n`;
+/** The `<id>.json` text Studio writes for a worker's free page: the name and `why` of the brief, its recommendation and its place in the brief. */
+const variantMetaTextOf = ({ name, why }, { recommended, place }) =>
+  `${JSON.stringify({ name, why, recommended, place }, null, 2)}\n`;
 
 const plannedDataSetsOf = (text) => {
   if (text === null) return {};
@@ -412,7 +413,10 @@ export function layoutFanOutOf({
   const replyOf = async (round, worker, event) => {
     if (!active(round, worker)) return;
     if (event.error) return finishWorker(round, worker, 'dropped');
-    const text = variantMetaTextOf(worker.variant, worker.id === round.recommended);
+    const text = variantMetaTextOf(worker.variant, {
+      recommended: worker.id === round.recommended,
+      place: round.workers.indexOf(worker),
+    });
     const files = await freeFilesOf(round, worker);
     try {
       layoutVariantOf(text, worker.id, files);

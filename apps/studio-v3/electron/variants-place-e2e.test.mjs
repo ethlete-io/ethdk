@@ -1,0 +1,179 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { chmod, cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+
+const source = fileURLToPath(new URL('./fixtures/b1958-test-5/', import.meta.url));
+const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+const shotDir = process.env['STUDIO_V3_VARIANTS_PLACE_SHOTS'];
+
+const CASES = [
+  {
+    id: 'tischlerei',
+    name: 'Tischlerei',
+    variants: [
+      ['werkbank', 'Werkbank'],
+      ['massarbeit', 'Maßarbeit'],
+      ['anfrage', 'Anfrage'],
+    ],
+  },
+  {
+    id: 'lagerleitstand',
+    name: 'Leitstand',
+    variants: [
+      ['schicht', 'Schicht'],
+      ['alarme', 'Alarme'],
+      ['hallenplan', 'Hallenplan'],
+    ],
+  },
+];
+
+const DIR = 'pages/start/layouts-round-1';
+
+const pageOf = (name) => `<header data-section="kopf" data-shared><a href="#inhalt">${name}</a></header>
+<main id="inhalt" data-section="inhalt"><h1>${name}</h1><p>Heute geöffnet von acht bis siebzehn Uhr.</p></main>
+`;
+const CSS = '[data-section] { padding: 32px; } h1 { font-size: 40px; } main { min-height: 1100px; }\n';
+
+const studioOf = async (t, { id, name, variants }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-variants-place-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const project = join(dir, 'project');
+  const design = join(project, '.ethlete/design');
+  const product = join(design, id);
+  await cp(source, project, { recursive: true });
+  await rename(join(design, 'tomflix'), product);
+  await writeFile(join(product, 'product.json'), JSON.stringify({ name }));
+  await writeFile(join(product, 'start/brief.json'), JSON.stringify({ idea: name, pages: ['Kontakt'] }));
+  await rm(join(product, 'data'), { recursive: true, force: true });
+  await rm(join(product, 'foundations/icons/icons.json'));
+  const gate = (key) => join(dir, `gate-${key}`);
+  const brief = variants.map(([key, title], at) => ({
+    id: key,
+    name: title,
+    recommended: at === 0,
+    direction: `Aufbau ${title}.`,
+    why: `${title} zuerst.`,
+  }));
+  const script = join(dir, 'script.json');
+  await writeFile(
+    script,
+    JSON.stringify([
+      { when: 'answer with only this JSON', gate: gate('brief'), say: JSON.stringify({ variants: brief }) },
+      ...variants.map(([key, title]) => ({
+        when: `Your variant: id \`${key}\``,
+        gate: gate(key),
+        files: { [`${DIR}/${key}.html`]: pageOf(title), [`${DIR}/${key}.css`]: CSS },
+        say: 'Die Seite steht.',
+      })),
+    ]),
+  );
+  const bin = join(dir, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
+  await chmod(join(bin, 'claude'), 0o755);
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    FAKE_AGENT_PROJECT: project,
+    FAKE_AGENT_SCRIPT: script,
+    STUDIO_V3_RECORD: '',
+  });
+  t.after(() => (process.env = previous));
+  const { page } = await launchCanvasApp(t, { dir, project });
+  await page.locator('et-select').first().click({ timeout: 90_000 });
+  await page.locator('et-select-option').filter({ hasText: name }).first().click();
+
+  return { page, open: (key) => writeFile(gate(key), '') };
+};
+
+const framesOf = (page) =>
+  page.evaluate(() =>
+    window.ng
+      .getComponent(document.querySelector('et-canvas'))
+      .layout()
+      .frames.map(({ id, x, y, inWork }) => ({ id, x, y: Math.round(y), inWork })),
+  );
+
+/** Collects every different list of frames the canvas shows from now on. */
+const recordFrames = (page) =>
+  page.evaluate(() => {
+    window.framesSeen = [];
+    const look = () => {
+      const canvas = document.querySelector('et-canvas');
+      const view = canvas && window.ng.getComponent(canvas);
+      const frames = view
+        ?.layout()
+        .frames.map(({ id, x, y, inWork }) => `${id} ${x},${Math.round(y)}${inWork ? ' in Arbeit' : ''}`);
+      const seen = JSON.stringify(frames ?? null);
+      if (window.framesSeen.at(-1) !== seen) window.framesSeen.push(seen);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+
+for (const one of CASES) {
+  test(
+    `${one.id}: the start page variants keep the order of the plan while they are drawn and once the round stands`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, open } = await studioOf(t, one);
+      const shot = async (name) => {
+        if (!shotDir) return;
+        await mkdir(shotDir, { recursive: true });
+        await page.screenshot({ path: join(shotDir, `${one.id}-${name}.png`) });
+      };
+      const inWork = (count, what) =>
+        waitFor(async () => {
+          const frames = await framesOf(page);
+
+          return frames.some(({ id }) => id.startsWith(`r1:${one.variants[0][0]}:`)) &&
+            frames.filter((frame) => frame.inWork).length === count
+            ? frames
+            : null;
+        }, what);
+      const chip = page.locator('[data-chip^="r1:"] [role="button"]').first();
+      await chip.waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(1_500);
+      await recordFrames(page);
+      await shot('0-icons');
+      await chip.click();
+      await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+      await waitFor(async () => (await framesOf(page)).some(({ id }) => id.includes('plant-')), 'the planned round');
+      await page.waitForTimeout(1_000);
+      await shot('1-planned');
+      await open('brief');
+      const steps = { drawing: await inWork(6, 'three placeholders') };
+      await page.waitForTimeout(1_500);
+      await shot('2-drawing');
+      const [first, second, third] = one.variants.map(([key]) => key);
+      await open(second);
+      steps.one = await inWork(4, 'the second variant');
+      await page.waitForTimeout(1_500);
+      await shot('3-one-finished');
+      await open(third);
+      steps.two = await inWork(2, 'the third variant');
+      await open(first);
+      await page.getByText('Aufbauten für die Startseite:').first().waitFor({ timeout: 120_000 });
+      steps.all = await inWork(0, 'the first variant');
+      await page.waitForTimeout(2_000);
+      steps.all = await framesOf(page);
+      await shot('4-all-finished');
+      for (const seen of await page.evaluate(() => window.framesSeen)) t.diagnostic(seen);
+
+      const planned = one.variants.flatMap(([key]) => [`r1:${key}:desktop`, `r1:${key}:phone`]);
+      for (const [step, frames] of Object.entries(steps)) {
+        assert.deepEqual(
+          [...frames].sort((a, b) => a.y - b.y || a.x - b.x).map(({ id }) => id),
+          planned,
+          `${step}: the order of the plan`,
+        );
+        assert.deepEqual([...new Set(frames.map(({ x }) => x))].length, 2, `${step}: the variants below each other`);
+      }
+    },
+  );
+}

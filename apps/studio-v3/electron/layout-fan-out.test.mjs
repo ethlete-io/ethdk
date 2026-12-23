@@ -411,6 +411,7 @@ test(
         name: 'Familiensofa',
         why: BRIEF.variants[1].why,
         recommended: true,
+        place: 1,
       });
       assert.deepEqual(
         Object.entries(files)
