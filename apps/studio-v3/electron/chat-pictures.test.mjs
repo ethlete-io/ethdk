@@ -1,0 +1,218 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { messageWithPicturesOf, readPictures, storePictures } from './chat-pictures.mjs';
+import { imageRecordOf, swapImage } from './images.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+const pngOf = (mark) => Buffer.concat([PNG, Buffer.from(String(mark))]);
+
+const dirOf = async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-pictures-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  return dir;
+};
+
+const write = async (dir, files) => {
+  for (const [path, bytes] of Object.entries(files)) {
+    await mkdir(join(dir, path, '..'), { recursive: true });
+    await writeFile(join(dir, path), bytes);
+  }
+};
+
+const recordIn = async (folder) => imageRecordOf(await readFile(join(folder, 'assets/images.json'), 'utf8'));
+
+test('a folder is read with its subfolders, pictures only, and one line names what is left out', async (t) => {
+  const dir = await dirOf(t);
+  await write(dir, {
+    'Auswahl/a 10.png': pngOf(10),
+    'Auswahl/a 2.png': pngOf(2),
+    'Auswahl/innen/b.JPG': Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    'Auswahl/liste.txt': 'x',
+    'Auswahl/.papierkorb/c.png': PNG,
+    'Leer/notiz.txt': 'x',
+    'brief.pdf': 'x',
+    'falsch.png': 'kein Bild',
+    'gross.png': Buffer.concat([PNG, Buffer.alloc(8 * 1024 * 1024)]),
+  });
+  const read = await readPictures(
+    ['Auswahl', 'Auswahl/a 2.png', 'Leer', 'brief.pdf', 'falsch.png', 'gross.png'].map((path) => join(dir, path)),
+  );
+
+  assert.deepEqual(
+    read.pictures.map(({ name }) => name),
+    ['Auswahl/a 2.png', 'Auswahl/a 10.png', 'Auswahl/innen/b.JPG'],
+  );
+  assert.equal(
+    read.refused,
+    'Nicht dabei: Leer (ohne Bilder), brief.pdf (kein Bild), falsch.png (kein Bild) und 1 weitere.',
+  );
+  assert.equal((await readPictures([join(dir, 'gross.png')])).refused, 'Nicht dabei: gross.png (größer als 8 MB).');
+});
+
+test('the same bytes are stored once and a name clash never overwrites', async (t) => {
+  const dir = await dirOf(t);
+  const folder = join(dir, 'produkt');
+  await write(dir, {
+    'eins/Größe Süd.png': pngOf(1),
+    'zwei/Größe Süd.png': pngOf(2),
+    'zwei/kopie.png': pngOf(1),
+    'zwei/genutzt.png': pngOf(3),
+    'produkt/assets/images/lose.png': pngOf('lose'),
+    'zwei/lose.jpg': pngOf(4),
+  });
+  const { pictures } = await readPictures([join(dir, 'eins'), join(dir, 'zwei')]);
+  const stored = await storePictures(folder, pictures, { taken: ['genutzt'] });
+
+  assert.deepEqual(
+    stored.pictures.map(({ file }) => file),
+    ['groesse-sued', 'genutzt-2', 'groesse-sued-2', 'lose-2'].map(
+      (id) => `assets/images/${id}.${id === 'lose-2' ? 'jpg' : 'png'}`,
+    ),
+  );
+  assert.deepEqual(await readFile(join(folder, 'assets/images/groesse-sued.png')), pngOf(1));
+  assert.deepEqual(await readFile(join(folder, 'assets/images/lose.png')), pngOf('lose'));
+  assert.deepEqual(Object.keys(await recordIn(folder)), ['groesse-sued', 'genutzt-2', 'groesse-sued-2', 'lose-2']);
+
+  const again = await storePictures(folder, pictures);
+  assert.deepEqual(again.pictures.map(({ file }) => file).sort(), stored.pictures.map(({ file }) => file).sort());
+  assert.equal((await readdir(join(folder, 'assets/images'))).length, 5);
+});
+
+test('a picture that is gone when the message is sent is named, the rest is stored', async (t) => {
+  const dir = await dirOf(t);
+  await write(dir, { 'a.png': PNG });
+  const stored = await storePictures(join(dir, 'produkt'), [
+    { path: join(dir, 'a.png'), name: 'a.png' },
+    { path: join(dir, 'weg.png'), name: 'weg.png' },
+  ]);
+
+  assert.deepEqual(stored, {
+    pictures: [{ file: 'assets/images/a.png', name: 'a.png' }],
+    refused: 'Nicht dabei: weg.png (nicht lesbar).',
+  });
+});
+
+test('the agent gets the paths as seen from its folder, also without text', () => {
+  const pictures = [{ file: 'assets/images/a.png', name: 'Auswahl/A.png' }];
+
+  assert.match(
+    messageWithPicturesOf('Für oben', pictures),
+    /^Für oben\n\nBilder .*\n- assets\/images\/a\.png \(„Auswahl\/A\.png“\)$/u,
+  );
+  assert.match(messageWithPicturesOf('', pictures, 'laden'), /^Bilder .*\n- laden\/assets\/images\/a\.png/u);
+  assert.equal(messageWithPicturesOf('Hallo', []), 'Hallo');
+});
+
+for (const product of ['tischlerei', 'lagerleitstand']) {
+  test(`${product}: pictures reach the agent and the chat, a clash with a placeholder leaves the placeholder`, async (t) => {
+    const dir = await dirOf(t);
+    const project = join(dir, 'project');
+    const folder = join(project, '.ethlete/design', product);
+    const log = join(dir, 'stdin.log');
+    await cp(fileURLToPath(new URL(`./fixtures/split-pages/${product}`, import.meta.url)), folder, { recursive: true });
+    await write(folder, { 'product.json': JSON.stringify({ name: product }) });
+    await write(dir, { 'neu/eins.png': pngOf(1), 'neu/zwei.png': pngOf(2) });
+    await mkdir(join(dir, 'bin'));
+    await writeFile(
+      join(dir, 'bin/claude'),
+      `#!${process.execPath}
+process.stdin.on('data', (chunk) => {
+  require('node:fs').appendFileSync(${JSON.stringify(log)}, chunk);
+  process.stdout.write(JSON.stringify({ type: 'result', is_error: false, duration_ms: 1, result: 'Gut.' }) + '\\n');
+});
+setInterval(() => undefined, 1000);
+`,
+      { mode: 0o755 },
+    );
+    const before = { PATH: process.env.PATH, STUDIO_V3_PROJECT: process.env.STUDIO_V3_PROJECT };
+    process.env.PATH = `${join(dir, 'bin')}:${before.PATH}`;
+    process.env.STUDIO_V3_PROJECT = project;
+    const handlers = new Map();
+    const events = [];
+    const stop = registerStudioIpc({
+      ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+      dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [join(dir, 'neu/zwei.png')] }) },
+      app: { getPath: () => dir },
+      window: {
+        isDestroyed: () => false,
+        webContents: { on: () => undefined, send: (_channel, event) => events.push(event) },
+      },
+    });
+    t.after(async () => {
+      await stop();
+      process.env.PATH = before.PATH;
+      if (before.STUDIO_V3_PROJECT === undefined) delete process.env.STUDIO_V3_PROJECT;
+      else process.env.STUDIO_V3_PROJECT = before.STUDIO_V3_PROJECT;
+    });
+    const call = (name, request) => handlers.get(name)({}, request);
+    const request = { key: product, productId: product, step: 'startseite' };
+    await call('product:watch', request);
+    const { pictures } = await call('pictures:read', [join(dir, 'neu/eins.png')]);
+    const picked = await call('pictures:pick');
+    assert.deepEqual(
+      picked.pictures.map(({ name }) => name),
+      ['zwei.png'],
+    );
+    await Promise.all([
+      call('chat:send', { ...request, text: '', picked: [...pictures, ...picked.pictures], messageId: 'm1' }),
+      call('chat:send', { ...request, text: 'Danach', messageId: 'm2' }),
+    ]);
+
+    const stored = events.find(({ type }) => type === 'pictures-stored');
+    assert.deepEqual(
+      [stored.messageId, stored.pictures.map(({ file }) => file)],
+      ['m1', ['assets/images/eins.png', 'assets/images/zwei.png']],
+    );
+    const start = events.findLast(({ type }) => type === 'start');
+    assert.ok(start.designImageUrls['assets/images/eins.png'], 'the window can show it');
+    const people = JSON.parse(await readFile(join(folder, 'start/chat.json'), 'utf8')).filter(
+      ({ kind }) => kind === 'user',
+    );
+    assert.deepEqual(
+      people.map(({ text, pictures: shown = [] }) => [text, shown.length]),
+      [
+        ['', 2],
+        ['Danach', 0],
+      ],
+    );
+    for (let tries = 0; tries < 200 && !(await readFile(log, 'utf8').catch(() => '')).includes('Danach'); tries++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.match(await readFile(log, 'utf8'), /- assets\/images\/eins\.png .*- assets\/images\/zwei\.png .*Danach/su);
+
+    const [placeholder] = start.imageIds;
+    if (placeholder) {
+      await write(dir, { [`${placeholder}.png`]: pngOf(9) });
+      const clash = await call('pictures:read', [join(dir, `${placeholder}.png`)]);
+      await call('chat:send', { ...request, text: '', picked: clash.pictures, messageId: 'm3' });
+      const last = events.findLast(({ type }) => type === 'pictures-stored');
+      assert.equal(last.pictures[0].file, `assets/images/${placeholder}-2.png`);
+      const pages = [
+        {
+          id: 'start',
+          name: 'Start',
+          page: { free: { html: `<studio-media asset="${placeholder}"></studio-media>` } },
+        },
+      ];
+      await swapImage(folder, { id: placeholder, name: 'x.png', bytes: PNG, pages });
+      assert.equal((await recordIn(folder))[`${placeholder}-2`].file, `images/${placeholder}-2.png`);
+    }
+
+    await call('chat:send', {
+      ...request,
+      text: '',
+      picked: [{ path: join(dir, 'weg.png'), name: 'weg.png' }],
+      messageId: 'm4',
+    });
+    assert.ok(events.some(({ type, text }) => type === 'error' && text === 'Nicht dabei: weg.png (nicht lesbar).'));
+  });
+}

@@ -1,0 +1,192 @@
+import { mkdir, open, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { basename, extname, join, relative, sep } from 'node:path';
+import { writeAtomic } from './atomic-write.mjs';
+import { IMAGES_DIR, imageFaultOf, imageFileOf, readImageRecord, writeImageRecord } from './images.mjs';
+import { pageIdOf } from './page.mjs';
+
+const NAMED_REFUSALS = 3;
+const MAX_ID_CHARS = 60;
+const UNREADABLE = 'nicht lesbar';
+
+// Linux and Windows show only folders once a dialog may pick both files and folders.
+const PICKS_FOLDERS = process.platform === 'darwin';
+
+export const PICTURE_DIALOG = {
+  title: 'Bilder hinzufügen',
+  filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
+  properties: ['openFile', 'multiSelections', ...(PICKS_FOLDERS ? ['openDirectory'] : [])],
+};
+
+const isPictureStart = (bytes) => {
+  const text = bytes.toString('latin1');
+
+  return (
+    text.startsWith('\x89PNG') ||
+    text.startsWith('\xff\xd8\xff') ||
+    text.startsWith('GIF8') ||
+    (text.startsWith('RIFF') && text.slice(8, 12) === 'WEBP')
+  );
+};
+
+const startOf = async (path) => {
+  const file = await open(path);
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(12), 0, 12, 0);
+
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await file.close();
+  }
+};
+
+const isHidden = (path) => path.split(sep).some((part) => part.startsWith('.'));
+
+const picturesInFolder = async (folder) => {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
+    .filter((path) => !isHidden(path) && imageFaultOf(path, 1) === null)
+    .sort((a, b) => a.localeCompare(b, 'de', { numeric: true }))
+    .map((path) => ({ path: join(folder, path), name: join(basename(folder), path).split(sep).join('/') }));
+};
+
+const refusedLineOf = (refusals) => {
+  if (!refusals.length) return null;
+  const named = refusals.slice(0, NAMED_REFUSALS).map(({ name, fault }) => `${name} (${fault})`);
+  const more = refusals.length - named.length;
+
+  return `Nicht dabei: ${named.join(', ')}${more ? ` und ${more} weitere` : ''}.`;
+};
+
+const faultOf = async ({ path, name }) => {
+  try {
+    const { size } = await stat(path);
+    const fault = imageFaultOf(name, size);
+    if (fault) return fault;
+
+    return isPictureStart(await startOf(path)) ? null : 'kein Bild';
+  } catch {
+    return UNREADABLE;
+  }
+};
+
+const readFiles = async (files) => {
+  const pictures = [];
+  const refusals = [];
+  for (const file of files) {
+    const fault = await faultOf(file);
+    if (fault) refusals.push({ name: file.name, fault });
+    else pictures.push(file);
+  }
+
+  return { pictures, refusals };
+};
+
+/** The pictures (`{ path, name }`) behind the dropped or picked `paths`, a folder read with its subfolders, and one line that names what is left out (or null). Nothing is stored yet. */
+export async function readPictures(paths) {
+  const files = new Map();
+  const refusals = [];
+  for (const path of paths) {
+    const name = basename(path);
+    try {
+      const isFolder = (await stat(path)).isDirectory();
+      const found = isFolder ? await picturesInFolder(path) : [{ path, name }];
+      if (!found.length) refusals.push({ name, fault: 'ohne Bilder' });
+      for (const file of found) if (!files.has(file.path)) files.set(file.path, file);
+    } catch {
+      refusals.push({ name, fault: UNREADABLE });
+    }
+  }
+  const read = await readFiles([...files.values()]);
+
+  return { pictures: read.pictures, refused: refusedLineOf([...refusals, ...read.refusals]) };
+}
+
+const idOf = (name) =>
+  pageIdOf(basename(name, extname(name)).normalize('NFC'))
+    .slice(0, MAX_ID_CHARS)
+    .replace(/-+$/u, '') || 'bild';
+
+const freeIdOf = (name, taken) => {
+  const id = idOf(name);
+  if (!taken.has(id)) return id;
+  let number = 2;
+  while (taken.has(`${id}-${number}`)) number++;
+
+  return `${id}-${number}`;
+};
+
+const storedOf = async (assets, record) => {
+  const stored = [];
+  for (const { file } of Object.values(record)) {
+    const info = await stat(join(assets, file)).catch(() => null);
+    if (info?.isFile()) stored.push({ file, size: info.size });
+  }
+
+  return stored;
+};
+
+const sameAs = async (assets, stored, bytes) => {
+  for (const { file, size } of stored) {
+    if (size !== bytes.length) continue;
+    const known = await readFile(join(assets, file)).catch(() => null);
+    if (known?.equals(bytes)) return file;
+  }
+
+  return null;
+};
+
+/**
+ * Copies the pictures `files` (`{ path, name }`) into `assets/images/` of the product `folder` and records them in
+ * `assets/images.json`. A picture the product has already keeps its file; an id in use, also one of `taken` (the ids
+ * the pages use), is never given again. Returns the stored `{ file, name }` and the line that names what is left out.
+ */
+export async function storePictures(folder, files, { taken = [] } = {}) {
+  const assets = join(folder, 'assets');
+  const record = await readImageRecord(folder);
+  await mkdir(join(assets, IMAGES_DIR), { recursive: true });
+  const present = (await readdir(join(assets, IMAGES_DIR))).map((file) => basename(file, extname(file)));
+  const ids = new Set([...taken, ...Object.keys(record), ...present]);
+  const stored = await storedOf(assets, record);
+  const { pictures, refusals } = await readFiles(files);
+  const result = new Map();
+  const written = [];
+  try {
+    for (const { path, name } of pictures) {
+      const bytes = await readFile(path).catch(() => null);
+      if (!bytes) {
+        refusals.push({ name, fault: UNREADABLE });
+        continue;
+      }
+      let file = await sameAs(assets, stored, bytes);
+      if (!file) {
+        const id = freeIdOf(name, ids);
+        file = imageFileOf(id, name);
+        written.push(file);
+        await writeAtomic(join(assets, file), bytes);
+        ids.add(id);
+        record[id] = { file };
+        stored.push({ file, size: bytes.length });
+      }
+      if (!result.has(file)) result.set(file, { file: `assets/${file}`, name });
+    }
+    if (written.length) await writeImageRecord(folder, record);
+  } catch (error) {
+    await Promise.all(written.map((file) => rm(join(assets, file), { force: true })));
+    throw error;
+  }
+
+  return { pictures: [...result.values()], refused: refusedLineOf(refusals) };
+}
+
+/** The message with the stored `pictures` listed for the agent; `root` is the product folder as seen from where the agent runs. */
+export function messageWithPicturesOf(text, pictures, root = '') {
+  if (!pictures.length) return text;
+  const lines = pictures.map(({ file, name }) => `- ${root ? `${root.split(sep).join('/')}/` : ''}${file} („${name}“)`);
+
+  return [text.trim(), ['Bilder der Person, liegen jetzt im Produkt. Sieh sie dir an:', ...lines].join('\n')]
+    .filter(Boolean)
+    .join('\n\n');
+}

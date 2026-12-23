@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const SHELL_ENTRY_ARGUMENT = '--studio-shell-entry=';
 const shellEntry = process.argv.find((argument) => argument.startsWith(SHELL_ENTRY_ARGUMENT));
@@ -28,6 +28,9 @@ if (isShellEntry)
     updateComment: (request) => ipcRenderer.invoke('comment:update', request),
     deleteComment: (request) => ipcRenderer.invoke('comment:delete', request),
     swapImage: (request) => ipcRenderer.invoke('image:swap', request),
+    picturePath: (file) => webUtils.getPathForFile(file),
+    pickPictures: () => ipcRenderer.invoke('pictures:pick'),
+    readPictures: (paths) => ipcRenderer.invoke('pictures:read', paths),
     setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
     removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
     onEvent: (listener) => {

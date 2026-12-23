@@ -9,7 +9,9 @@ import { splitBodiesOf } from './page-bodies.mjs';
 
 export const IMAGES_FILE = 'assets/images.json';
 
-const IMAGES_DIR = 'images';
+export const IMAGES_DIR = 'images';
+
+const NO_IMAGE = 'kein Bild';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -39,6 +41,33 @@ export function imageRecordOf(text) {
 
   return record;
 }
+
+/** Why the file `name` of `size` bytes cannot be a picture of the product (follows "ist"), or null. */
+export function imageFaultOf(name, size) {
+  if (!TYPES[extname(String(name)).toLowerCase()]) return NO_IMAGE;
+  if (size === 0) return 'leer';
+
+  return size > MAX_BYTES ? 'größer als 8 MB' : null;
+}
+
+/** The place of picture `id` under `assets/`, with the type of the file `name`. */
+export function imageFileOf(id, name) {
+  const ext = extname(String(name)).toLowerCase();
+
+  return `${IMAGES_DIR}/${id}${ext === '.jpeg' ? '.jpg' : ext}`;
+}
+
+export async function readImageRecord(folder) {
+  const text = await readFile(join(folder, IMAGES_FILE), 'utf8').catch((error) => {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  });
+
+  return text === null ? {} : imageRecordOf(text);
+}
+
+export const writeImageRecord = (folder, record) =>
+  writeAtomic(join(folder, IMAGES_FILE), `${JSON.stringify({ images: record }, null, 2)}\n`);
 
 /** Every image with an asset id the pages use (each `{ id, name, page }`), an image of a repeated row with the row's id from `data` (rows by data set id), one entry per id in first-use order: its purpose, aspect and label from the first use, its uses per section and its real file from `record` (null while it is a placeholder). */
 export function imagesOf(pages, record = {}, data = {}) {
@@ -137,24 +166,17 @@ export async function swapImage(folder, { id, name, bytes, pages, data: rows = {
   const { pagesWithBausteine } = await import('./bausteine.mjs');
   if (!imagesOf(pagesWithBausteine(folder, pages), {}, rows).some((image) => image.id === id))
     throw new Error(`Keine Seite verwendet das Bild "${id}"`);
-  const ext = extname(String(name)).toLowerCase();
-  if (!TYPES[ext]) throw new Error(`"${name}" ist kein Bild (png, jpg, webp, gif)`);
   const data = Buffer.from(bytes);
-  if (data.length === 0) throw new Error(`"${name}" ist leer`);
-  if (data.length > MAX_BYTES) throw new Error(`"${name}" ist größer als 8 MB`);
-  const recordPath = join(folder, IMAGES_FILE);
-  const text = await readFile(recordPath, 'utf8').catch((error) => {
-    if (error?.code === 'ENOENT') return null;
-    throw error;
-  });
-  const record = text === null ? {} : imageRecordOf(text);
-  const file = `${IMAGES_DIR}/${id}${ext === '.jpeg' ? '.jpg' : ext}`;
+  const fault = imageFaultOf(name, data.length);
+  if (fault) throw new Error(`"${name}" ist ${fault}${fault === NO_IMAGE ? ' (png, jpg, webp, gif)' : ''}`);
+  const record = await readImageRecord(folder);
+  const file = imageFileOf(id, name);
   await mkdir(join(folder, 'assets', IMAGES_DIR), { recursive: true });
   await writeAtomic(join(folder, 'assets', file), data);
   const before = record[id]?.file;
   record[id] = { file };
   try {
-    await writeAtomic(recordPath, `${JSON.stringify({ images: record }, null, 2)}\n`);
+    await writeImageRecord(folder, record);
   } catch (error) {
     if (before !== file) await rm(join(folder, 'assets', file), { force: true });
     throw error;

@@ -568,6 +568,9 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
           (noteSend)="sendNote(current, $event)"
           (answer)="answer(current, $event)"
           (undo)="bridge.undoChange(current, $event)"
+          (picturesPick)="bridge.pickPictures(current)"
+          (picturesDrop)="bridge.dropPictures(current, $event)"
+          (picturesClear)="bridge.clearPictures(current)"
         />
       </aside>
     }

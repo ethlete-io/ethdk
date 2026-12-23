@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
 import { writeAtomic } from './atomic-write.mjs';
+import { PICTURE_DIALOG, readPictures, storePictures } from './chat-pictures.mjs';
 import { addComment, deleteDraft, sendDrafts, updateDraft } from './comments.mjs';
 import { writeDataRows } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
@@ -39,6 +40,7 @@ import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
+import { queueOf } from './queue.mjs';
 import { randomUUID } from 'node:crypto';
 
 const confirmedIn = async (start, answers) => {
@@ -247,6 +249,27 @@ export function registerStudioIpc({
     if (directPages.length) await emitStart(key, productId);
   };
 
+  const imageWrites = queueOf();
+  /** Stores the pictures of one message and shows them on it; a message without any waits for those before it, so the order stays. */
+  const picturesOf = async ({ key, productId, messageId, folder }, picked) => {
+    if (!picked.length) {
+      await imageWrites.settled();
+
+      return [];
+    }
+    const { pictures, refused } = await imageWrites.run(async () => {
+      const { imageIds } = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
+      const stored = await storePictures(folder, picked, { taken: imageIds });
+      await emitStart(key, productId);
+
+      return stored;
+    });
+    emit({ key, type: 'pictures-stored', messageId, pictures });
+    if (refused) emit({ key, type: 'error', text: refused });
+
+    return pictures;
+  };
+
   const handlers = {
     'project:get': projectInfo,
     'project:open': async () => {
@@ -438,9 +461,17 @@ export function registerStudioIpc({
     'image:swap': async (_event, { key, productId, id, name, bytes }) => {
       const folder = productFolderOf(productId);
       const { pages, dataRows } = await startStateOf(folder);
-      await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page), data: dataRows });
+      await imageWrites.run(() =>
+        swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page), data: dataRows }),
+      );
       await emitStart(key, productId);
     },
+    'pictures:pick': async () => {
+      const picked = await dialog.showOpenDialog(window, PICTURE_DIALOG);
+
+      return readPictures(picked.canceled ? [] : picked.filePaths);
+    },
+    'pictures:read': (_event, paths) => readPictures(paths),
     'data:rows': async (_event, { key, productId, id, rows }) => {
       await writeDataRows(productFolderOf(productId), { id, rows });
       await emitStart(key, productId);
@@ -472,11 +503,19 @@ export function registerStudioIpc({
         contextComponent = null,
         frameErrors = [],
         commentIds = [],
+        picked = [],
+        messageId = null,
       },
     ) => {
       const at = run.generation;
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
+      const pictures = folder ? await picturesOf({ key, productId, messageId, folder }, picked) : [];
+      if (picked.length && !pictures.length && !text.trim() && !commentIds.length) {
+        if (!chat.liveSession(key)?.openTurns.open) emit({ key, type: 'busy', busy: false });
+
+        return;
+      }
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
       if (folder && contextComponent) await markComponentAsked(folder, contextComponent);
       const firstRound = folder && !chat.drawsRound(key) ? await fanOut.firstRoundOf(folder, step, shownId) : {};
@@ -494,6 +533,7 @@ export function registerStudioIpc({
             contextSection,
             contextComponent,
             frameErrors,
+            pictures,
             waits: true,
             round,
             ...firstRound,
@@ -521,6 +561,7 @@ export function registerStudioIpc({
         contextComponent,
         frameErrors,
         comments,
+        pictures,
         waits: true,
         ...firstRound,
         at,

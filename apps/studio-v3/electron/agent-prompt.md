@@ -539,8 +539,9 @@ product fact (a price, a date, a certificate).
 Rules for every page and section file:
 
 - Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in Teile under
-  „Bilder“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id, so
-  a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
+  „Bilder“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id;
+  another gets its own (a-z, 0-9, -). Look at the pictures the person sends in the chat (files in `assets/images/`) before
+  you use them; a file's name without its ending is the `asset` id that shows it, also in place of a placeholder's id.
 - A picture of a data-set row (a product's photo, a person's portrait) is `[asset]="one.<Bildfeld>"`, never one fixed
   `asset` for all rows. The data set lists that field in `fields` and in `"images": ["<Bildfeld>"]`; keep a picture id the
   data set already has.

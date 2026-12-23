@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
 import {
   chatLogPathOf,
@@ -16,6 +16,7 @@ import {
   writeChatLog,
 } from './chat-log.mjs';
 import { writeAtomic } from './atomic-write.mjs';
+import { messageWithPicturesOf } from './chat-pictures.mjs';
 import { messageWithCommentsOf } from './comments.mjs';
 import { claimedByOthersOf, reservedByOthersOf, reservedWriteOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
@@ -423,6 +424,7 @@ export const chatSessionsOf = ({
       contextComponent = null,
       frameErrors = [],
       comments = [],
+      pictures = [],
       only = null,
       waits = false,
       instruction = null,
@@ -448,14 +450,22 @@ export const chatSessionsOf = ({
         ? (items) => withAnswers(items, answers)
         : event
           ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text, changeId)
-          : (items) => withUserText(withoutNextPages(items), text, comments, about);
+          : (items) => withUserText(withoutNextPages(items), text, { comments, about, pictures });
       if (!silent) record(session, recorded);
       emit({ key, type: 'busy', busy: true });
-      const shown = withShownContextOf(messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments), context, {
-        section: contextSection,
-        component: contextComponent,
-        errors: frameErrors,
-      });
+      const shown = withShownContextOf(
+        messageWithPicturesOf(
+          messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments),
+          pictures,
+          productId && relative(session.cwd, productFolderOf(productId)),
+        ),
+        context,
+        {
+          section: contextSection,
+          component: contextComponent,
+          errors: frameErrors,
+        },
+      );
       const message = instruction ? `${shown}\n\n${instruction}` : shown;
       const turn = {
         message,

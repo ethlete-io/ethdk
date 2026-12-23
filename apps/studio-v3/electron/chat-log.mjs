@@ -46,8 +46,8 @@ export function writeChatLog(path, items) {
 
 export const withAgentText = (items, id, text) => upsert(items, { kind: 'agent', id, text });
 
-/** Adds the person's message; comments sent with it stay on the same item, and `about` names the section or component it is about. */
-export const withUserText = (items, text, comments = [], about = null) => [
+/** Adds the person's message; comments sent with it stay on the same item, `about` names the section or component it is about, and `pictures` are the stored pictures sent with it. */
+export const withUserText = (items, text, { comments = [], about = null, pictures = [] } = {}) => [
   ...items,
   {
     kind: 'user',
@@ -55,6 +55,7 @@ export const withUserText = (items, text, comments = [], about = null) => [
     text,
     ...(about ? { about } : {}),
     ...(comments.length ? { comments } : {}),
+    ...(pictures.length ? { pictures } : {}),
   },
 ];
 

@@ -117,7 +117,10 @@ export function chatSummaryOf(items) {
   for (const item of items.toReversed()) {
     if (lines.length === SUMMARY_ITEMS) break;
     const speaker = SPEAKERS[item?.kind];
-    const text = typeof item?.text === 'string' ? item.text.trim() : '';
+    const pictures = Array.isArray(item?.pictures)
+      ? `(Bilder: ${item.pictures.map(({ file }) => file).join(', ')})`
+      : '';
+    const text = [typeof item?.text === 'string' ? item.text.trim() : '', pictures].filter(Boolean).join(' ');
     if (!speaker || !text) continue;
     const line = `${speaker}: ${cappedOf(text, SUMMARY_ITEM_CHARS)}`;
     if (length + line.length > SUMMARY_CHARS) break;

@@ -11,7 +11,7 @@ import {
 } from '@ethlete/components';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
-import { Answers, Chat, ChatItem, GuideStep, Question, StudioComment, UNSURE_ID } from './studio-bridge';
+import { Answers, Chat, ChatItem, ChatPicture, GuideStep, Question, StudioComment, UNSURE_ID } from './studio-bridge';
 
 const REJECT_REPLY = 'Nichts davon';
 
@@ -20,6 +20,10 @@ export type ChatReplies = ChangeReplies;
 const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
 
 const OWN_ID = '__own';
+
+const MAX_THUMBNAILS = 8;
+
+const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
 
 const checkedOptionsOf = (current: string[], { option, checked }: { option: string; checked: boolean }) => {
   if (!checked) return current.filter((id) => id !== option);
@@ -40,6 +44,14 @@ const linesOf = (questions: Question[], answers: Answers) =>
 @Component({
   selector: 'et-chat-panel',
   template: `
+    @if (isDropTarget()) {
+      <div
+        class="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-lg border border-dashed border-et-tone-brand-fill bg-et-surface-background/90 text-sm"
+        data-drop-target
+      >
+        Bilder hier ablegen
+      </div>
+    }
     <div
       class="flex min-h-0 flex-1 flex-col-reverse overflow-auto [scrollbar-color:var(--et-surface-border)_transparent] [scrollbar-width:thin]"
     >
@@ -55,6 +67,29 @@ const linesOf = (questions: Question[], answers: Answers) =>
                 }
                 @if (item.text) {
                   <span class="whitespace-pre-wrap">{{ item.text }}</span>
+                }
+                @if (item.pictures?.length) {
+                  <ul class="flex flex-wrap gap-1 py-1" aria-label="Bilder">
+                    @for (picture of thumbnailsOf(item.pictures); track $index) {
+                      <li class="size-14 overflow-hidden rounded-md bg-et-surface-background">
+                        @if (picture.url) {
+                          <img
+                            [src]="picture.url"
+                            [alt]="picture.name"
+                            [title]="picture.name"
+                            class="size-full object-cover"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        }
+                      </li>
+                    }
+                    @if (item.pictures && item.pictures.length > MAX_THUMBNAILS) {
+                      <li class="flex h-14 items-center px-1 text-xs">
+                        und {{ item.pictures.length - MAX_THUMBNAILS }} weitere
+                      </li>
+                    }
+                  </ul>
                 }
                 @for (comment of item.comments ?? []; track comment.id) {
                   <span class="text-xs whitespace-pre-wrap">
@@ -257,6 +292,25 @@ const linesOf = (questions: Question[], answers: Answers) =>
           </button>
         </div>
       }
+      @if (chat().picked.pictures.length) {
+        <div class="flex items-start gap-2 text-xs text-et-surface-text-muted">
+          <span class="line-clamp-2 min-w-0 flex-1 wrap-break-word" role="status">{{ pickedLine() }}</span>
+          <button
+            (click)="picturesClear.emit()"
+            et-button
+            type="button"
+            size="xs"
+            variant="transparent"
+            color="danger"
+            aria-label="Bilder entfernen"
+          >
+            Entfernen
+          </button>
+        </div>
+      }
+      @if (chat().picked.refused; as refused) {
+        <span class="text-xs wrap-break-word text-et-tone-danger-text" role="status">{{ refused }}</span>
+      }
       @if (context(); as shown) {
         <span class="truncate text-xs text-et-surface-text-muted">Im Kontext: {{ shown }}</span>
       }
@@ -273,6 +327,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
             resize="none"
           />
         </et-form-field>
+        <button (click)="picturesPick.emit()" et-button type="button" size="sm" variant="outline" color="surface">
+          Bilder
+        </button>
         <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">
           {{ sendLabel() }}
         </button>
@@ -289,7 +346,13 @@ const linesOf = (questions: Question[], answers: Answers) =>
     RADIO_GROUP_IMPORTS,
     TEXTAREA_IMPORTS,
   ],
-  host: { class: 'flex min-h-0 flex-1 flex-col' },
+  host: {
+    class: 'relative flex min-h-0 flex-1 flex-col',
+    '(dragenter)': 'dragOver($event)',
+    '(dragover)': 'dragOver($event)',
+    '(dragleave)': 'dragLeave($event)',
+    '(drop)': 'dropFiles($event)',
+  },
 })
 export class ChatPanelComponent {
   public chat = input.required<Chat>();
@@ -304,14 +367,20 @@ export class ChatPanelComponent {
   public undo = output<string>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
+  public picturesPick = output<void>();
+  public picturesDrop = output<File[]>();
+  public picturesClear = output<void>();
+
   private field = viewChild('draftField', { read: TextareaDirective });
 
   protected draft = signal('');
+  protected isDropTarget = signal(false);
   private picks = signal<Record<string, Answers>>({});
   private ownTexts = signal<Record<string, Record<string, string>>>({});
   private dismissedReplies = signal<ReadonlySet<string>>(new Set());
   private openedNote = signal<{ key: string; note: NoteChip } | null>(null);
 
+  protected readonly MAX_THUMBNAILS = MAX_THUMBNAILS;
   protected readonly OWN_ID = OWN_ID;
   protected readonly DRAFT_PLACE_OF = draftPlaceOf;
 
@@ -326,11 +395,19 @@ export class ChatPanelComponent {
 
     return opened && opened.key === this.visibleReplies()?.key ? opened.note : null;
   });
+  private sendsPictures = computed(() => !!this.chat().productId && this.chat().picked.pictures.length > 0);
+  protected pickedLine = computed(() => {
+    const { picked, productId } = this.chat();
+    const names = picked.pictures.map(({ name }) => name).join(', ');
+    const count = picked.pictures.length === 1 ? '1 Bild' : `${picked.pictures.length} Bilder`;
+
+    return productId ? `${count}: ${names}` : `${count}, gehen mit, sobald das Produkt angelegt ist: ${names}`;
+  });
   protected canSend = computed(() => {
     const note = this.activeNote();
     if (note) return !!this.draft().trim();
 
-    return !!this.draft().trim() || this.drafts() > 0;
+    return !!this.draft().trim() || this.drafts() > 0 || this.sendsPictures();
   });
   protected sendLabel = computed(() => sendLabelOf(this.drafts()));
   protected shownReplies = computed(() => {
@@ -403,6 +480,37 @@ export class ChatPanelComponent {
     const answers = this.answersOf(item.id);
     this.answer.emit({ itemId: item.id, answers, text: linesOf(item.set.questions, answers).join('\n') });
     this.dismissReplies();
+  }
+
+  protected thumbnailsOf(pictures: ChatPicture[]) {
+    const urls = this.chat().designImageUrls;
+
+    return pictures
+      .slice(0, MAX_THUMBNAILS)
+      .map(({ name, file }) => ({ name, url: file ? (urls[file] ?? null) : null }));
+  }
+
+  protected dragOver(event: DragEvent) {
+    if (!hasFiles(event)) return;
+
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    this.isDropTarget.set(true);
+  }
+
+  protected dragLeave(event: DragEvent) {
+    const { currentTarget, relatedTarget } = event;
+    if (currentTarget instanceof Node && relatedTarget instanceof Node && currentTarget.contains(relatedTarget)) return;
+
+    this.isDropTarget.set(false);
+  }
+
+  protected dropFiles(event: DragEvent) {
+    if (!hasFiles(event)) return;
+
+    event.preventDefault();
+    this.isDropTarget.set(false);
+    this.picturesDrop.emit([...(event.dataTransfer?.files ?? [])]);
   }
 
   protected sendOnEnter(event: Event) {

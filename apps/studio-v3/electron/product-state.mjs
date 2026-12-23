@@ -725,6 +725,7 @@ export async function startStateOf(
     directPages: pages.filter((one) => one.sectionRounds.some(({ direct }) => direct)).map(({ id }) => id),
     base: await baseOf(dirname(folder), basename(folder)),
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
+    imageIds: [...images, ...roundImages].map(({ id }) => id),
     imageUrls,
     designImageUrls: sources,
     dataSets: dataSetsOf(readPages, dataSets, errors),
