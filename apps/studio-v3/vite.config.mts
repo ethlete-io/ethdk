@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
+import { designComponentIds } from './design-component-ids.mts';
 import {
   designComponents,
   designStyles,
@@ -38,6 +39,7 @@ export default defineConfig({
       angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot, templateTransform: designTemplateTransform }),
     ]),
     designTailwindSources(),
+    designComponentIds(),
     designComponents(),
   ],
   resolve: {

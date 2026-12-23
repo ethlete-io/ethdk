@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { realpathSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import tailwindcss from '@tailwindcss/postcss';
 import postcss from 'postcss';
 import { createServer, preprocessCSS, resolveConfig } from 'vite';
+import { designComponentIds } from '../design-component-ids.mts';
 import {
   designComponents,
   designStyles,
@@ -614,8 +615,9 @@ test('an allowed package a project shadows still resolves from the workspace, a 
   }
 });
 
-const angularServerOf = async (dir) => {
+const angularServerOf = async (dir, { evaluate = false } = {}) => {
   const { angular } = await import('@oxc-angular/vite');
+  const require = createRequire(import.meta.url);
   const root = fileURLToPath(new URL('..', import.meta.url));
   const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
   const server = await createServer({
@@ -627,16 +629,23 @@ const angularServerOf = async (dir) => {
     plugins: [
       designSourceFence(),
       angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot, templateTransform: designTemplateTransform }),
+      designComponentIds(),
       designComponents(),
     ],
     resolve: {
       alias: [
-        { find: /^@angular\/core$/u, replacement: createRequire(import.meta.url).resolve('@angular/core') },
+        { find: /^@angular\/core$/u, replacement: require.resolve('@angular/core') },
+        ...(evaluate
+          ? [
+              { find: /^rxjs$/u, replacement: join(WORKSPACE_MODULES, 'rxjs/dist/esm/index.js') },
+              { find: /^rxjs\/operators$/u, replacement: join(WORKSPACE_MODULES, 'rxjs/dist/esm/operators/index.js') },
+            ]
+          : []),
         designPackageAlias,
       ],
     },
     optimizeDeps: { noDiscovery: true },
-    server: { middlewareMode: true, ws: false, fs: { allow: [dir] } },
+    server: { middlewareMode: true, ws: false, watch: evaluate ? null : undefined, fs: { allow: [dir] } },
   });
   const served = (file) =>
     server.environments.client.transformRequest(`/@fs${file}`).then((result) => result?.code ?? '');
@@ -648,6 +657,71 @@ const componentOf = (resources) => `import { Component } from '@angular/core';
 @Component({ selector: 'studio-design-x', ${resources} })
 export class X {}
 `;
+
+for (const fixture of ['tischlerei', 'lagerleitstand']) {
+  test(`${fixture}: reloading the component gives its CSS a fresh scope without NG0912`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-design-id-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const folder = join(dir, '.ethlete/design', fixture, 'pages/start/layouts-round-1');
+    await mkdir(folder, { recursive: true });
+    const source = new URL(`./fixtures/split-pages/${fixture}/pages/start/layouts-round-1/`, import.meta.url);
+    for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
+    const file = join(folder, 'seite.component.ts');
+    const body = await readFile(new URL('seite.component.ts', source), 'utf8');
+    const writeVersion = (version) =>
+      writeFile(
+        file,
+        `import { Component, computed, signal } from '@angular/core';
+@Component({
+  selector: 'studio-design-${fixture}',
+  templateUrl: './seite.html',
+  styleUrl: './seite.css',
+  styles: [':host { --reload-probe: ${version}; }'],
+})
+${body}\nexport const version = ${version};`,
+      );
+    await writeVersion(1);
+    const { server, served } = await angularServerOf(dir, { evaluate: true });
+    t.after(() => server.close());
+    const warnings = t.mock.method(console, 'warn');
+    const url = `/@fs${file}`;
+    const old = await server.ssrLoadModule(url);
+    await writeVersion(2);
+    server.environments.ssr.moduleGraph.onFileChange(file);
+    const next = await server.ssrLoadModule(url);
+    const sameVersion = await server.ssrLoadModule(url);
+    assert.equal(next.version, 2);
+    assert.notEqual(old.Seite, next.Seite);
+    assert.equal(sameVersion.Seite, next.Seite);
+    const before = old.Seite.ɵcmp;
+    const after = next.Seite.ɵcmp;
+    const probe = (def) =>
+      def.styles
+        .join('\n')
+        .match(/\[_nghost-%COMP%\][^{]*\{\s*--reload-probe:\s*\d/u)?.[0]
+        ?.replace('%COMP%', def.id);
+    assert.ok(probe(before)?.endsWith('1'));
+    assert.ok(probe(after)?.endsWith('2'));
+    const collisions = warnings.mock.calls.flatMap(({ arguments: args }) =>
+      args.filter((arg) => String(arg).includes('NG0912')),
+    );
+    assert.deepEqual({ sameScope: before.id === after.id, collisions }, { sameScope: false, collisions: [] });
+    assert.ok(probe(before)?.includes(`_nghost-${before.id}]`));
+    assert.ok(probe(after)?.includes(`_nghost-${after.id}]`));
+    const marks = (type) =>
+      Object.getOwnPropertyNames(type.prototype).filter((name) => name.startsWith('__studioDesignVersion'));
+    const [oldMark] = marks(old.Seite);
+    const [newMark] = marks(next.Seite);
+    assert.ok(oldMark);
+    assert.ok(newMark);
+    assert.notEqual(newMark, oldMark);
+    assert.deepEqual(marks(sameVersion.Seite), [newMark]);
+    assert.match(await served(file), /Object\.defineProperty\(Seite\.prototype/u);
+    const core = await server.ssrLoadModule(`/@fs${createRequire(import.meta.url).resolve('@angular/core')}`);
+    const rebuilt = core.ɵɵdefineComponent({ ...after, styles: before.styles });
+    assert.equal(rebuilt.id, after.id, 'an in-place style update keeps the scope for the mounted class');
+  });
+}
 
 test('a design component whose template or stylesheet leaves the product is refused before Angular reads it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-resources-'));

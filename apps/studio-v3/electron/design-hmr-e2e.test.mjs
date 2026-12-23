@@ -84,6 +84,42 @@ test(
     );
     await wait(SETTLE_MS);
     await expectNoReload(counter);
+
+    await t.test('a component class edit remounts with fresh CSS and no NG0912', async () => {
+      const messages = [];
+      page.on('console', (message) => messages.push(message.text()));
+      const frameSite = (device) => canvas.locator(`[data-design-host="r1:variante-a:${device}"] > [data-free-body]`);
+      const cssScope = (site) =>
+        site.evaluate((host) => host.getAttributeNames().find((name) => name.startsWith('_nghost-')));
+      const before = await cssScope(frameSite('desktop'));
+      assert.ok(before);
+      const file = join(roundDir, 'variante-a.component.ts');
+      const source = await readFile(file, 'utf8');
+      const cssFile = join(roundDir, 'variante-a.css');
+      await writeFile(cssFile, `${await readFile(cssFile, 'utf8')}\n.marke { --studio-reload: 2; }\n`);
+      await writeFile(file, source.replace('Etikett 0', 'Etikett 1'));
+      await waitFor(
+        async () => (await frameSite('desktop').locator('.etikett').textContent()) === 'Etikett 1',
+        'the changed class paints',
+        60_000,
+      );
+      await wait(SETTLE_MS);
+      assert.deepEqual(
+        messages.filter((message) => message.includes('NG0912')),
+        [],
+      );
+      const after = await cssScope(frameSite('desktop'));
+      assert.ok(after);
+      assert.notEqual(after, before);
+      assert.equal(await cssScope(frameSite('phone')), after);
+      assert.equal(
+        await frameSite('desktop')
+          .locator('.marke')
+          .evaluate((element) => getComputedStyle(element).getPropertyValue('--studio-reload').trim()),
+        '2',
+      );
+      await expectNoReload(counter);
+    });
   },
 );
 
