@@ -44,7 +44,6 @@ import { sectionReachIn } from './section-reach-dom';
 const EMPTY: CanvasContent = {
   frames: [],
   selectedId: null,
-  parts: [],
   designImageUrls: {},
   dataSets: [],
   sdkBase: false,
@@ -133,7 +132,6 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [marked]="frame.marked"
                 [alone]="frame.page.alone ?? null"
                 [crop]="frame.page.crop ?? null"
-                [parts]="frame.parts ?? content().parts"
                 [dataSets]="content().dataSets"
                 [sdkBase]="content().sdkBase"
                 [imageUrls]="content().designImageUrls"

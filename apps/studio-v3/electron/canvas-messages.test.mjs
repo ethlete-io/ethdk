@@ -486,7 +486,6 @@ const FRAME = {
   icons: null,
   logo: null,
   page: { sections: [{ id: 's', name: 'S' }], replies: [] },
-  parts: null,
   kind: 'section',
   targetId: 's',
   marked: null,
@@ -505,7 +504,6 @@ const FRAME = {
   contentH: 800,
   fit: false,
 };
-const PART = { id: 'p', kind: 'button', appearance: { tone: 'a' }, inherited: false, planned: [], usedBy: [] };
 const DATA_SET = {
   id: 'd',
   name: 'D',
@@ -517,7 +515,6 @@ const DATA_SET = {
 const CONTENT = {
   frames: [FRAME],
   selectedId: null,
-  parts: [PART],
   designImageUrls: { poster: '/@fs/project/.ethlete/design/product/assets/images/poster.png?v=1' },
   dataSets: [DATA_SET],
   sdkBase: true,
@@ -555,10 +552,9 @@ test('a shell command is rebuilt from its checked fields, nested content include
   const extra = shellMessageOf({
     kind: 'content',
     revision: 0,
-    content: { ...CONTENT, frames: [{ ...FRAME, extra: 1 }], parts: [{ ...PART, name: 'P', tier: 'headless' }] },
+    content: { ...CONTENT, frames: [{ ...FRAME, extra: 1 }] },
   });
   assert.deepEqual(extra.content.frames, [FRAME]);
-  assert.deepEqual(extra.content.parts, [{ ...PART, name: 'P', tier: 'headless' }]);
 });
 
 test('a shell command of another kind, query kind or payload shape is dropped', () => {
@@ -574,7 +570,6 @@ test('a shell command of another kind, query kind or payload shape is dropped', 
     { kind: 'content', revision: 0, content: { ...CONTENT, frames: [{ ...FRAME, kind: 'other' }] } },
     { kind: 'content', revision: 0, content: { ...CONTENT, frames: [{ ...FRAME, direction: null }] } },
     { kind: 'content', revision: 0, content: { ...CONTENT, frames: [{ ...FRAME, page: { sections: [() => 1] } }] } },
-    { kind: 'content', revision: 0, content: { ...CONTENT, parts: [{ ...PART, usedBy: [{ sectionId: 1 }] }] } },
     { kind: 'content', revision: 0, content: { ...CONTENT, dataSets: [{ ...DATA_SET, rows: [{ a: 1 }] }] } },
     { kind: 'view', revision: 0, view: { tx: 1, ty: 2, scale: 1, scrolls: { f: '1' } } },
     { kind: 'content', revision: 0, content: { ...CONTENT, designImageUrls: undefined } },

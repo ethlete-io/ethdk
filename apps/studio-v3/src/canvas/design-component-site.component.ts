@@ -45,7 +45,6 @@ import {
   Direction,
   Pairing,
   PaletteColors,
-  PartRecord,
   ProductDataSet,
   SiteIcons,
   SpacingScale,
@@ -63,7 +62,6 @@ import { provideFrameOverlays } from './frame-overlays';
 import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-themes';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
 import { runtimeErrorText$ } from './runtime-error-text';
-import { STUDIO_PARTS } from './studio-design';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
 
@@ -201,7 +199,6 @@ export class DesignComponentSiteComponent {
   public alone = input<string | null>(null);
   /** The id of the section to crop the page to: the page stays laid out as a whole, only that section's box shows. */
   public crop = input<string | null>(null);
-  public parts = input<readonly PartRecord[]>([]);
   public dataSets = input<readonly ProductDataSet[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public icons = input<SiteIcons | null>(null);
@@ -564,7 +561,6 @@ export class DesignComponentSiteComponent {
         ...(hasThemes ? provideFrameThemes(this.themes) : []),
         provideFrameOverlays(this.elementRef.nativeElement, () => this.ref?.injector),
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
-        { provide: STUDIO_PARTS, useValue: this.parts },
         { provide: STUDIO_DATA, useValue: rows },
         { provide: STUDIO_ASSETS, useValue: studioAssetsOf(this.file, this.imageUrls) },
         {

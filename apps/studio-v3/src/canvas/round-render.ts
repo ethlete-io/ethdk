@@ -57,7 +57,6 @@ type RoundRenderInput = {
     | 'spacing'
     | 'icons'
     | 'iconSvgs'
-    | 'parts'
     | 'designImageUrls'
     | 'base'
   > & { adopted: AdoptedDirection; dataSets: CanvasContent['dataSets'] };
@@ -600,7 +599,6 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
   const contentOf = (input: RoundRenderInput, frames: CanvasFrame[]): CanvasContent => ({
     frames,
     selectedId: null,
-    parts: input.state.parts,
     designImageUrls: input.state.designImageUrls ?? {},
     dataSets: input.state.dataSets,
     sdkBase: input.state.base === 'sdk',

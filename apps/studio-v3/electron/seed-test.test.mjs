@@ -68,7 +68,6 @@ test('the seeded project opens at the Startseite before its first round and neve
   assert.deepEqual(state.layoutRounds, []);
   assert.equal(state.page, null);
   assert.deepEqual(state.pages, []);
-  assert.deepEqual(state.parts, []);
   assert.deepEqual(state.errors, []);
   assert.ok(state.adopted && state.colors && state.typography && state.spacing && state.icons && state.logo);
 

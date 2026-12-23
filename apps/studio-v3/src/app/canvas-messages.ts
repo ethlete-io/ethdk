@@ -1,7 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type { CanvasFrame, SectionReach } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { PartRecord, ProductDataSet } from './studio-bridge';
+import type { ProductDataSet } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FreeSectionDevice, FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 
@@ -61,7 +61,6 @@ export type CanvasView = {
 export type CanvasContent = {
   frames: readonly CanvasFrame[];
   selectedId: string | null;
-  parts: readonly PartRecord[];
   /** A free page's asset paths with their `data:` URLs. */
   designImageUrls: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
@@ -387,45 +386,7 @@ const queryOf = (value: unknown): CanvasQuery | null => {
   return null;
 };
 
-const optionalOf = <T>(value: unknown, itemOf: (item: unknown) => T | null): T | null | undefined =>
-  value === undefined ? undefined : itemOf(value);
-
 const hasNull = (fields: Record<string, unknown>) => Object.values(fields).some((field) => field === null);
-
-const sectionUseOf = (value: unknown) => {
-  const use = plainOf(value);
-  const sectionId = stringOf(use?.['sectionId']);
-
-  return sectionId !== null ? { sectionId } : null;
-};
-
-const pageUseOf = (value: unknown) => {
-  const use = plainOf(value);
-  const pageId = stringOf(use?.['pageId']);
-  const sectionId = stringOf(use?.['sectionId']);
-
-  return pageId !== null && sectionId !== null ? { pageId, sectionId } : null;
-};
-
-const partRecordOf = (value: unknown): PartRecord | null => {
-  const part = plainOf(value);
-  if (!part) return null;
-  const record: { [K in keyof Required<PartRecord>]: PartRecord[K] | null } = {
-    id: stringOf(part['id']),
-    name: optionalOf(part['name'], stringOf),
-    kind: stringOf(part['kind']) as PartRecord['kind'] | null,
-    tier: optionalOf(part['tier'], stringOf) as PartRecord['tier'] | null,
-    appearance: contentRecordOf(part['appearance'], stringOf),
-    inherited: booleanOf(part['inherited']),
-    reason: optionalOf(part['reason'], stringOf),
-    planned: contentListOf(part['planned'], stringOf),
-    usedBy: contentListOf(part['usedBy'], sectionUseOf),
-    usedOn: optionalOf(part['usedOn'], (item) => contentListOf(item, pageUseOf)),
-  };
-  if (hasNull(record)) return null;
-
-  return Object.fromEntries(Object.entries(record).filter(([, field]) => field !== undefined)) as PartRecord;
-};
 
 const dataUseOf = (value: unknown): ProductDataSet['uses'][number] | null => {
   const use = plainOf(value);
@@ -474,7 +435,6 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     icons: nullable('icons', dataOf<NonNullable<CanvasFrame['icons']>>),
     logo: nullable('logo', stringOf),
     page: nullable('page', dataOf<NonNullable<CanvasFrame['page']>>),
-    parts: nullable('parts', (item) => contentListOf(item, partRecordOf)),
     kind: nullable('kind', (item) => oneOf<NonNullable<CanvasFrame['kind']>>(item, ROUND_KINDS)),
     targetId: nullable('targetId', stringOf),
     marked: nullable('marked', stringOf),
@@ -501,7 +461,6 @@ const contentOf = (value: unknown): CanvasContent | null => {
   const content = plainOf(value);
   const fields = {
     frames: contentListOf(content?.['frames'], frameOf),
-    parts: contentListOf(content?.['parts'], partRecordOf),
     designImageUrls: contentRecordOf(content?.['designImageUrls'], stringOf),
     dataSets: contentListOf(content?.['dataSets'], dataSetOf),
     sdkBase: content?.['sdkBase'] === true,

@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { partNameOf } from '../src/app/explorer-tree.ts';
 import { innermostPartOf, pinPlaceOf, pinTargetOf } from '../src/app/canvas-layout.ts';
-
-test('a part without a stored name is „Bauteil“, whatever its kind', () => {
-  assert.equal(partNameOf({ kind: 'card', usedBy: [] }), 'Bauteil');
-  assert.equal(partNameOf({ kind: 'card', name: 'Spielkarte', usedBy: [] }), 'Spielkarte');
-});
 
 test('a pin on a match card inside a competition card names the part, and both it and one beside it belong to the section', () => {
   const competition = { partId: 'card', rect: { left: 0, right: 600, top: 0, bottom: 400 } };

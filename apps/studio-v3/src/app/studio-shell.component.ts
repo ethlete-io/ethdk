@@ -64,7 +64,7 @@ import {
   markedSectionOf,
   pickedComponentOf,
   sectionPickableOf,
-  partNameOf,
+  PART_NAME,
   nodeStepOf,
   NoteChip,
   noteSendOf,
@@ -127,9 +127,6 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
 
   return page && section ? sectionLabelOf(page, section) : null;
 };
-
-const partNameInOf = (chat: Chat | null, id: string | null) =>
-  partNameOf(chat?.parts.find((candidate) => candidate.id === id));
 
 const canvasOf = (
   chat: Chat | null,
@@ -625,7 +622,6 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [savedView]="savedView()"
             [selection]="selection()"
             [pins]="openComments()"
-            [parts]="current.parts"
             [designImageUrls]="current.designImageUrls"
             [dataSets]="current.dataSets"
             [sdkBase]="current.base === 'sdk'"
@@ -1163,9 +1159,7 @@ export class StudioShellComponent {
     }),
   );
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
-  protected draftsOffCanvas = computed(() =>
-    pinsOffCanvasOf(this.layoutAt()(1), { pins: this.drafts(), parts: this.chat()?.parts ?? [] }),
-  );
+  protected draftsOffCanvas = computed(() => pinsOffCanvasOf(this.layoutAt()(1), this.drafts()));
   private restoredProject: string | null = null;
 
   private seenRounds: {
@@ -1644,7 +1638,7 @@ export class StudioShellComponent {
         pinLabelOf({
           frame: '',
           section: alone?.name ?? section,
-          part: partId ? partNameInOf(chat, partId) : null,
+          part: partId ? PART_NAME : null,
         }) || null,
       ...(partId ? { partId } : {}),
       ...(chat.pageId && chat.pageId !== START_PAGE_ID ? { pageId: chat.pageId } : {}),

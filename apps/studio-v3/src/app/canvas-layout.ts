@@ -1,13 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type {
-  Direction,
-  Pairing,
-  PaletteColors,
-  PartRecord,
-  SiteIcons,
-  SpacingScale,
-  StartPage,
-} from './studio-bridge';
+import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale, StartPage } from './studio-bridge';
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts';
 
 export type CanvasOption = {
@@ -21,7 +13,6 @@ export type CanvasOption = {
   icons: SiteIcons | null;
   logo?: string | null;
   page?: StartPage | null;
-  parts?: PartRecord[] | null;
   inWork?: boolean;
   drawing?: string | null;
 };
@@ -57,7 +48,6 @@ export type CanvasFrame = {
   icons: SiteIcons | null;
   logo: string | null;
   page: StartPage | null;
-  parts: PartRecord[] | null;
   kind: RoundKind | null;
   targetId: string | null;
   component?: FrameComponent;
@@ -181,7 +171,6 @@ const frameOf = (
     icons: option.icons,
     logo: option.logo ?? null,
     page: option.page ?? null,
-    parts: option.parts ?? null,
     kind,
     targetId,
     marked: null,
@@ -751,21 +740,11 @@ const frameHoldsTarget = (
   );
 };
 
-/** Whether the section and part instance a pin on the current page was placed on still exist: the section is on the page, and the part is still used by that section. Pins without those fields, and pins on a round's frame, always hold. */
+/** Whether the section a pin on the current page was placed on is still on the page. A pin without a section, and a pin on a round's frame, always holds. */
 export const pinAnchorHeld = (
   frame: { round: number | null; page: StartPage | null },
-  { pin, parts }: { pin: Pick<FramePin, 'partId' | 'sectionId'>; parts: readonly PartRecord[] },
-) => {
-  if (frame.round !== null || !frame.page) return true;
-  const sections = frame.page.sections;
-  if (pin.sectionId) {
-    if (!sections.some((section) => section.id === pin.sectionId)) return false;
-  }
-  if (!pin.partId) return true;
-  const record = parts.find((part) => part.id === pin.partId);
-
-  return !!record && record.usedBy.some((use) => !pin.sectionId || use.sectionId === pin.sectionId);
-};
+  { sectionId }: Pick<FramePin, 'sectionId'>,
+) => frame.round !== null || !frame.page || !sectionId || frame.page.sections.some(({ id }) => id === sectionId);
 
 /** A section's top in canvas units from its frame's outer top-left corner: the viewport distance from the site's top (which sits inside the frame's border) divided by the zoom, plus the border. */
 export const sectionTopInFrameOf = ({
@@ -794,14 +773,12 @@ export const pinsOnCanvasOf = (
   layout: CanvasLayout,
   {
     pins,
-    parts = [],
     sectionTops = {},
     scrolls = {},
     keepId,
     pinHeight = 0,
   }: {
     pins: readonly FramePin[];
-    parts?: readonly PartRecord[];
     sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     scrolls?: Readonly<Record<string, number>>;
     keepId?: string;
@@ -827,7 +804,7 @@ export const pinsOnCanvasOf = (
     const kept = pin.id === keepId;
     const y = kept ? Math.max(pinHeight, Math.min(contentY - scroll, frame?.h ?? 0)) : contentY - scroll;
 
-    return frame && (kept || !outside) && pinAnchorHeld(frame, { pin, parts: frame.parts ?? parts })
+    return frame && (kept || !outside) && pinAnchorHeld(frame, pin)
       ? [
           {
             id: pin.id,
@@ -841,11 +818,9 @@ export const pinsOnCanvasOf = (
       : [];
   });
 
-/** The pins whose frame, section or part is not on `layout`: a collapsed or settled round, another view, a part that is gone. A pin only scrolled out of its frame is not among them. */
-export const pinsOffCanvasOf = <T extends FramePin>(
-  layout: CanvasLayout,
-  { pins, parts }: { pins: readonly T[]; parts?: readonly PartRecord[] },
-): T[] => pins.filter((pin) => !pinsOnCanvasOf(layout, { pins: [pin], parts, keepId: pin.id }).length);
+/** The pins whose frame or section is not on `layout`: a collapsed or settled round, another view, a section that is gone. A pin only scrolled out of its frame is not among them. */
+export const pinsOffCanvasOf = <T extends FramePin>(layout: CanvasLayout, pins: readonly T[]): T[] =>
+  pins.filter((pin) => !pinsOnCanvasOf(layout, { pins: [pin], keepId: pin.id }).length);
 
 /** Where a comment draft sits on the canvas: a draft with `sectionY` stays that far below its section's top in `sectionTops`, like a placed pin, on its frame as the layout has it now. */
 export const draftAtOf = (
@@ -959,7 +934,6 @@ export const editDraftAtOf = (
     editId,
     at,
     pins,
-    parts = [],
     sectionTops = {},
     scrolls = {},
     pinHeight = 0,
@@ -967,13 +941,12 @@ export const editDraftAtOf = (
     editId: string;
     at: { x: number; y: number };
     pins: readonly FramePin[];
-    parts?: readonly PartRecord[];
     sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     scrolls?: Readonly<Record<string, number>>;
     pinHeight?: number;
   },
 ) => {
-  const pin = pinsOnCanvasOf(layout, { pins, parts, sectionTops, scrolls, keepId: editId, pinHeight }).find(
+  const pin = pinsOnCanvasOf(layout, { pins, sectionTops, scrolls, keepId: editId, pinHeight }).find(
     (candidate) => candidate.id === editId,
   );
 
@@ -1118,7 +1091,7 @@ export const draftHeldBy = (
 
   const frame = layout.frames.find((candidate) => candidate.id === draft.frameId);
 
-  return !!frame && pinAnchorHeld(frame, { pin: { sectionId: draft.sectionId }, parts: [] });
+  return !!frame && pinAnchorHeld(frame, draft);
 };
 
 /** A key that changes only when a frame of `layout` appears, goes or moves or resizes. */

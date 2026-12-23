@@ -61,5 +61,3 @@ export const SDK_PARTS = Object.fromEntries(
     { ...family, inputs: SDK_PART_INPUTS[kind as keyof typeof SDK_PART_FAMILIES] },
   ]),
 );
-
-export type SdkPartTier = 'headless';

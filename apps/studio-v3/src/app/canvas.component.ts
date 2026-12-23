@@ -32,7 +32,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
-import { framePickOf, partNameOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
+import { framePickOf, PART_NAME, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
   CanvasInput,
   CanvasPoint,
@@ -45,7 +45,7 @@ import {
   studioRectOf,
   CanvasMeasure,
 } from './canvas-bridge';
-import { GuideStep, injectStudioBridge, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
+import { GuideStep, injectStudioBridge, ProductDataSet, ViewZoom } from './studio-bridge';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   CHIP_H,
@@ -478,7 +478,6 @@ export class CanvasComponent {
   public selection = input<CanvasSelection | null>(null);
   public pins = input<readonly FramePin[]>([]);
   public expanded = model<ReadonlySet<number>>(new Set());
-  public parts = input<readonly PartRecord[]>([]);
   public designImageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
   public sdkBase = input(false);
@@ -596,7 +595,6 @@ export class CanvasComponent {
   protected pinsOnScreen = computed(() =>
     pinsOnCanvasOf(this.pinLayout(), {
       pins: this.pins(),
-      parts: this.parts(),
       sectionTops: this.sectionTops(),
       scrolls: this.scrolls(),
       pinHeight: PIN_H / this.scale(),
@@ -798,7 +796,6 @@ export class CanvasComponent {
         {
           frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
           selectedId: this.selection()?.id ?? null,
-          parts: this.parts(),
           designImageUrls: this.designImageUrls(),
           dataSets: this.dataSets(),
           sdkBase: this.sdkBase(),
@@ -1180,7 +1177,6 @@ export class CanvasComponent {
         editId: draft.editId,
         at: draft.at,
         pins: this.pins(),
-        parts: this.parts(),
         sectionTops: this.sectionTops(),
         scrolls: this.scrolls(),
         pinHeight: PIN_H / this.scale(),
@@ -1335,14 +1331,10 @@ export class CanvasComponent {
       label: pinLabelOf({
         frame: hit.frame.label,
         section,
-        part: place.partId ? partNameOf(this.partRecordOf(place.partId, hit.frame)) : null,
+        part: place.partId ? PART_NAME : null,
       }),
     });
     requestAnimationFrame(() => this.commentField()?.focus());
-  }
-
-  private partRecordOf(id: string, frame: CanvasFrame) {
-    return (frame.parts ?? this.parts()).find((part) => part.id === id);
   }
 
   private restoreView() {

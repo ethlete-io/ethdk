@@ -8,7 +8,6 @@ import type { FrameError } from './canvas-messages';
 import { withoutActivityLines, withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 import { zoomKeyOf } from './view-key';
-import { SdkPartTier } from './sdk-parts';
 
 export type GuideStep =
   'start' | 'fragen' | 'richtung' | 'logo' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'startseite';
@@ -225,21 +224,6 @@ type LayoutVariant = {
 
 type LayoutRound = { number: number; note: string; replies: string[]; name?: string; variants: LayoutVariant[] };
 
-type PartKind = 'button' | 'card' | 'scrollable' | 'carousel';
-
-export type PartRecord = {
-  id: string;
-  name?: string;
-  kind: PartKind;
-  tier?: SdkPartTier;
-  appearance: Record<string, string>;
-  inherited: boolean;
-  reason?: string;
-  planned: string[];
-  usedBy: { sectionId: string }[];
-  usedOn?: { pageId: string; sectionId: string }[];
-};
-
 export type SectionAlternative = {
   id: string;
   name: string;
@@ -324,7 +308,6 @@ export type StartState = {
   missingPages: string[];
   principles: string[];
   sectionRounds: SectionRound[];
-  parts: PartRecord[];
   base: 'sdk' | null;
   images: ProductImage[];
   imageUrls: Record<string, string>;
@@ -424,7 +407,6 @@ export type Chat = {
   missingPages: string[];
   principles: string[];
   sectionRounds: SectionRound[];
-  parts: PartRecord[];
   base: 'sdk' | null;
   images: ProductImage[];
   imageUrls: Record<string, string>;
@@ -615,7 +597,6 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         missingPages: action.missingPages ?? [],
         principles: action.principles ?? [],
         sectionRounds: action.sectionRounds ?? [],
-        parts: action.parts ?? [],
         base: action.base ?? null,
         images: action.images ?? [],
         imageUrls: action.imageUrls ?? {},
@@ -717,7 +698,6 @@ const reduce = (state: State, action: Action): State => {
       missingPages: [],
       principles: [],
       sectionRounds: [],
-      parts: [],
       base: null,
       images: [],
       imageUrls: {},

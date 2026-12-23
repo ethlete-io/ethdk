@@ -11,13 +11,6 @@ import {
   visibleRectOf,
 } from '../src/app/canvas-layout.ts';
 
-const button = {
-  id: 'primary-button',
-  name: 'Hauptbutton',
-  kind: 'button',
-  appearance: {},
-  usedBy: [{ sectionId: 'hero' }],
-};
 const section = (id) => ({
   id,
   name: id === 'hero' ? 'Bühne' : id,
@@ -41,22 +34,21 @@ const frame = (sections) => ({ round: null, page: page(...sections) });
 test('a pin whose section left the page has lost its anchor, a moved section keeps it', () => {
   const pin = { sectionId: 'hero' };
 
-  assert.equal(pinAnchorHeld(frame(['header', 'hero']), { pin: pin, parts: [] }), true);
-  assert.equal(pinAnchorHeld(frame(['header']), { pin: pin, parts: [] }), false);
-  assert.equal(pinAnchorHeld(frame(['hero', 'header']), { pin: pin, parts: [] }), true);
+  assert.equal(pinAnchorHeld(frame(['header', 'hero']), pin), true);
+  assert.equal(pinAnchorHeld(frame(['header']), pin), false);
+  assert.equal(pinAnchorHeld(frame(['hero', 'header']), pin), true);
 });
 
-test('a part pin needs the part instance in its section', () => {
+test('a pin on a part holds by its section, whatever part it names', () => {
   const pin = { sectionId: 'hero', partId: 'primary-button' };
-  const dropped = { ...button, usedBy: [{ sectionId: 'newsletter' }] };
 
-  assert.equal(pinAnchorHeld(frame(['hero']), { pin: pin, parts: [button] }), true);
-  assert.equal(pinAnchorHeld(frame(['hero']), { pin: pin, parts: [dropped] }), false);
-  assert.equal(pinAnchorHeld(frame(['hero']), { pin: pin, parts: [] }), false);
+  assert.equal(pinAnchorHeld(frame(['hero']), pin), true);
+  assert.equal(pinAnchorHeld(frame(['header']), pin), false);
+  assert.equal(pinAnchorHeld(frame(['hero']), { partId: 'primary-button' }), true);
 });
 
 test('a pin on a round frame is not re-anchored', () => {
-  assert.equal(pinAnchorHeld({ round: 1, page: page('card') }, { pin: { sectionId: 'hero' }, parts: [] }), true);
+  assert.equal(pinAnchorHeld({ round: 1, page: page('card') }, { sectionId: 'hero' }), true);
 });
 
 test('the canvas leaves out a pin whose anchor is gone', () => {
@@ -68,7 +60,6 @@ test('the canvas leaves out a pin whose anchor is gone', () => {
     device: 'desktop',
     kind: null,
     targetId: null,
-    parts: null,
     page: page('header'),
     x: 0,
     y: 0,

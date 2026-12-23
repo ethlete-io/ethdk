@@ -3,7 +3,6 @@ import type {
   GuideStep,
   PageEntry,
   PageSection,
-  PartRecord,
   ProductDataSet,
   ProductImage,
   SectionAlternative,
@@ -522,8 +521,8 @@ export const newSectionRoundsOf = (
       alternatives: round.alternatives.map((alternative) => ({ alternative, section: shownOf(section, alternative) })),
     }));
 
-/** The German name of a part: the name its record carries, else „Bauteil“; never its id. */
-export const partNameOf = (record: Pick<PartRecord, 'name'> | null | undefined) => record?.name || 'Bauteil';
+/** What a pin on a part is called; the person never sees its id. */
+export const PART_NAME = 'Bauteil';
 
 type RoundTarget = { kind: 'section' | 'new' | 'component'; targetId: string; number: number };
 
