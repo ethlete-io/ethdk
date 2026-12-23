@@ -13,13 +13,21 @@ const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_V3_ALONE_SIZE_SHOTS'];
 const DEVICES = ['desktop', 'phone'];
 
-const projectOf = async (dir, { id, extraCss = '' }) => {
+/** `html` with the agent's component mark on the first element that starts with each tag of `marks`. */
+const markedIn = (html, marks) =>
+  Object.entries(marks).reduce((marked, [name, tag]) => {
+    assert.ok(marked.includes(tag), `${tag} is on the page`);
+
+    return marked.replace(tag, `${tag} data-component="${name}"`);
+  }, html);
+
+const projectOf = async (dir, { id, marks = {}, extraCss = '' }) => {
   const product = join(dir, 'project/.ethlete/design', id);
   const file = join(PAGES, id, 'pages/start/layouts-round-1/seite');
   const [html, css, source] = await Promise.all(
     ['html', 'css', 'component.ts'].map((extension) => readFile(`${file}.${extension}`, 'utf8')),
   );
-  const { files } = splitComponentFilesOf({ html, css: `${css}\n${extraCss}`, source });
+  const { files } = splitComponentFilesOf({ html: markedIn(html, marks), css: `${css}\n${extraCss}`, source });
   await cp(join(PAGES, id), product, { recursive: true });
   await rm(join(product, 'pages'), { recursive: true });
   for (const shared of ['start', 'assets/fonts']) {
@@ -126,28 +134,35 @@ const openStart = async (t, { dir, project, id }) => {
 };
 
 const PRODUCTS = [
-  { id: 'lagerleitstand', shown: [{ id: 'kennzahl' }, { id: 'table' }, { id: 'tbody' }, { id: 'nav' }] },
+  {
+    id: 'lagerleitstand',
+    marks: { tabellenkopf: '<thead' },
+    shown: [{ id: 'kennzahl' }, { id: 'tabellenkopf' }, { id: 'tbody' }, { id: 'nav' }],
+  },
   {
     id: 'tischlerei',
-    shown: [{ id: 'werk' }, { id: 'angebot' }, { id: 'frage' }, { id: 'werkraster' }],
+    marks: { bildraster: '<div class="werkraster"' },
+    shown: [{ id: 'werk' }, { id: 'angebot' }, { id: 'frage' }, { id: 'bildraster' }],
   },
   {
     id: 'tischlerei',
     name: 'tischlerei with heights from the page',
+    marks: { bildraster: '<div class="werkraster"' },
     extraCss: `
 .angebote { height: 700px; grid-template-rows: 1fr 60px 60px; }
 .angebot { height: 100%; box-sizing: border-box; overflow: hidden; }
 .werke { height: 400px; }
 .werkraster { height: 40%; overflow: auto; }`,
-    shown: [{ id: 'angebot' }, { id: 'werkraster' }],
+    shown: [{ id: 'angebot' }, { id: 'bildraster' }],
   },
   {
     id: 'kaffee-shop',
-    shown: [{ id: 'karte' }, { id: 'fuss' }, { id: 'mehr' }, { id: 'flex', devices: ['desktop'] }],
+    marks: { aufklapper: '<details open class="mehr"', kopfnavigation: '<nav class="flex gap-4 max-md:hidden"' },
+    shown: [{ id: 'karte' }, { id: 'fuss' }, { id: 'aufklapper' }, { id: 'kopfnavigation', devices: ['desktop'] }],
   },
 ];
 
-for (const { id, name = id, extraCss, shown } of PRODUCTS) {
+for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
   test(
     `a component of the split ${name} page is alone as large as on its page, in a frame that ends with it`,
     {
@@ -155,7 +170,7 @@ for (const { id, name = id, extraCss, shown } of PRODUCTS) {
     },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-alone-size-'));
-      const project = await projectOf(dir, { id, extraCss });
+      const project = await projectOf(dir, { id, marks, extraCss });
       const { page, canvas, pick } = await openStart(t, { dir, project, id });
       const onPage = {};
       for (const device of DEVICES) {
