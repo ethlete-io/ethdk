@@ -33,7 +33,10 @@ const NEXT = [
     done: (folder) => existsSync(join(folder, 'start', 'logo-round-1.json')),
     run: (folder) => {
       write(folder, 'start/logo-round-1.json', 'logo-round-1.json');
-      for (const id of ['a', 'b', 'c']) write(folder, `start/logo-round-1-${id}.svg`, 'logo-round-1-a.svg');
+      for (const id of ['a', 'b', 'c']) {
+        write(folder, `start/logo-round-1-${id}.svg`, 'logo-round-1-a.svg');
+        write(folder, `start/logo-round-1-${id}-small.svg`, 'logo-round-1-a-small.svg');
+      }
     },
     say: 'Drei Logos gezeichnet.',
   },

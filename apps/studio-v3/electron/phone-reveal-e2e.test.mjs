@@ -7,7 +7,7 @@ import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const TEAM = {
-  'pages/team/page.json': '{ "free": true, "split": true, "name": "Team" }',
+  'pages/team/page.json': '{ "free": true, "split": true, "name": "Mannschaft" }',
   'pages/team/content.html': `<section class="leute" data-section="leute" data-name="Leute"><h1>Unser Team</h1></section>
 <section class="anfahrt" data-section="anfahrt" data-name="Anfahrt"><h2>So findest du uns</h2></section>
 <section class="ende" data-section="ende" data-name="Ende"><h2>Bis bald</h2></section>`,
@@ -88,7 +88,7 @@ for (const { name, files, start, header, bar } of CASES) {
       async (t) => {
         const app = await openProduct(t, files);
         await app.page.setViewportSize({ width: 2400, height: 1200 });
-        if (pageId !== 'start') await app.pick('Team');
+        if (pageId !== 'start') await app.pick('Mannschaft');
         const phone = app.canvas().locator('[data-frame-box="page:phone"]');
         await phone.locator(`[data-section="${last}"]`).waitFor({ timeout: 90_000 });
         const settled = async (id) => {
