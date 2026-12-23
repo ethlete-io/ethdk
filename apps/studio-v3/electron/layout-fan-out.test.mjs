@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
-import { repairPromptOf } from './layout-fan-out.mjs';
+import { repairPromptOf } from './round-look.mjs';
 
 const BRIEF = {
   variants: [

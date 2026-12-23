@@ -65,6 +65,7 @@ export const productWatchOf = ({
   emit,
   productFolderOf,
   fanOutOf = () => null,
+  looksOf = () => null,
   stateOf = startStateOf,
   startedOf = (_productId, state) => state,
   startedPagesOf = () => [],
@@ -148,6 +149,7 @@ export const productWatchOf = ({
       );
       open = [];
     }
+    if (isWorkedOn(productId)) open = [...open, ...(looksOf()?.openOf(folder, state) ?? [])];
     if (open.length) lockedProducts.add(productId);
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;

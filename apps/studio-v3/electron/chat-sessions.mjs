@@ -54,6 +54,9 @@ export const chatSessionsOf = ({
   recorder = null,
   onAgentEvent = () => undefined,
   onTurnEnd = () => undefined,
+  onTurnStart = () => undefined,
+  onPersonWrote = () => undefined,
+  addDirsOf = async () => [],
   onWorkEnded = () => undefined,
 }) => {
   const sessions = new Map();
@@ -245,6 +248,7 @@ export const chatSessionsOf = ({
     const sdkBase = productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk';
     if (!isCurrent(at)) return null;
     if (!storedId && sessionId) await rememberSessionId(session, sessionId);
+    const addDirs = await addDirsOf();
     if (!isCurrent(at)) return null;
     const idle = () => {
       if (session.openTurns.open) return;
@@ -264,6 +268,7 @@ export const chatSessionsOf = ({
         });
       },
       sdkBase,
+      addDirs,
       onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
       onEvent: (event) => {
         session.thinking.handle(event);
@@ -424,6 +429,8 @@ export const chatSessionsOf = ({
       fanOut = null,
       asks = null,
       round = null,
+      images = [],
+      isWanted = () => true,
       at = run.generation,
     } = {},
   ) => {
@@ -431,9 +438,12 @@ export const chatSessionsOf = ({
     await eventQueue.settled();
     await inSendQueue(key, async () => {
       const session = await sessionOf(key, productId, step, only, { waits, at });
-      if (!session) return;
+      if (!session || !isWanted()) return;
       const before = session.items.length;
-      if (!silent) session.userTurns++;
+      if (!silent) {
+        session.userTurns++;
+        onPersonWrote(session);
+      }
       const recorded = answers
         ? (items) => withAnswers(items, answers)
         : event
@@ -455,6 +465,7 @@ export const chatSessionsOf = ({
         before,
         asks,
         round,
+        images,
         fanOut: fanOut && { ...fanOut, request: shown },
       };
       // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.
@@ -463,17 +474,18 @@ export const chatSessionsOf = ({
     });
   };
 
-  const dispatch = (session, { message, silent, quiet, event, before, asks, round, fanOut }) => {
+  const dispatch = (session, { message, silent, quiet, event, before, asks, round, images, fanOut }) => {
     if (!session.busyHeld) {
       session.clock.begin();
       session.status = null;
     }
+    onTurnStart(session);
     session.openTurns.sent(quiet);
-    session.unanswered.push({ message, quiet, before, asks, round, fanOut });
-    deliver(session, message, { silent, quiet, event });
+    session.unanswered.push({ message, quiet, before, asks, round, images, fanOut });
+    deliver(session, message, { silent, quiet, event }, images);
   };
 
-  const deliver = (session, message, flags) => {
+  const deliver = (session, message, flags, images = []) => {
     const sent = firstTurnOf(session, message);
     recorder?.sent({
       key: session.key,
@@ -487,7 +499,7 @@ export const chatSessionsOf = ({
       message,
       sent,
     });
-    session.agent.send(sent);
+    session.agent.send(sent, { images });
   };
 
   const firstTurnOf = (session, message) => {
@@ -510,10 +522,11 @@ export const chatSessionsOf = ({
       });
       if (!session) return;
       session.userTurns = failed.userTurns;
-      for (const { message, quiet, before, asks, round, fanOut } of failed.unanswered) {
+      onTurnStart(session);
+      for (const { message, quiet, before, asks, round, images, fanOut } of failed.unanswered) {
         session.openTurns.sent(quiet);
-        session.unanswered.push({ message, quiet, before, asks, round, fanOut });
-        deliver(session, message, { quiet, retried: true });
+        session.unanswered.push({ message, quiet, before, asks, round, images, fanOut });
+        deliver(session, message, { quiet, retried: true }, images);
       }
       session.waiting.push(...failed.waiting);
     } catch (error) {

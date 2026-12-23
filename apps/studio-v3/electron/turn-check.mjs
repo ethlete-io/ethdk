@@ -154,7 +154,7 @@ export function turnCheckOf({
   };
 }
 
-export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut = null }) => {
+export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut = null, looks = null }) => {
   const {
     emitStart,
     checkSizes,
@@ -255,6 +255,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       const brief = session.layoutBrief;
       session.layoutBrief = null;
       if (brief) await fanOut.start(key, session, brief);
+      else await looks?.run(key, session);
       return;
     }
     await send(key, session.productId, message, {

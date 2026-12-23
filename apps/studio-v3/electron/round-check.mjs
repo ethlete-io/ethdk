@@ -209,7 +209,7 @@ export const withRoundsInWorkOf = (state, open) => {
     ...state,
     layoutRounds: (state.layoutRounds ?? []).map((round) => ({
       ...round,
-      variants: marked(state.page ? null : layoutRoundTagOf(round.number), round.variants),
+      variants: marked(layoutRoundTagOf(round.number), round.variants),
     })),
     sectionRounds: (state.sectionRounds ?? []).map((round) => ({
       ...round,

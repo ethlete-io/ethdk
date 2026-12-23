@@ -10,9 +10,9 @@ import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { DATA_DIR, dataSetOf } from './data-sets.mjs';
-import { layoutRoundNumberOf, layoutVariantOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
-import { renderedFindingLinesOf } from './round-render.mjs';
+import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
@@ -22,8 +22,6 @@ import { roundFindingsOf } from './round-check.mjs';
 const MAX_WORKERS = 3;
 const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
-const MAX_REFUSAL_REPAIRS = 1;
-const MAX_LOOKS = 2;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
 
@@ -138,33 +136,6 @@ The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
 Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), and, when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
-};
-
-const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
-const shotNameOf = ({ device, screen }) =>
-  screen ? `${DEVICE_NAME[device] ?? device}, erster Bildschirm` : (DEVICE_NAME[device] ?? device);
-
-const SHOT_JUDGEMENT =
-  'Lies alle Bilder, behebe, was kaputt ist, und überarbeite die Seite, wenn du sie besser machen kannst, sonst behalte sie.';
-
-const SECOND_LOOK_JUDGEMENT =
-  'Das ist die Seite nach deiner Änderung. Lies alle Bilder und behebe nur, was dabei kaputtgegangen ist oder nicht gewirkt hat, sonst behalte sie.';
-
-const onlyLineOf = (only) =>
-  only
-    ? `\nMit data-only erklärt – Nur Mobil: ${only.phone.join(', ') || 'keins'}. Nur Desktop: ${only.desktop.join(', ') || 'keins'}. Prüfe an den Bildern, ob das so gewollt ist.`
-    : '';
-
-export const repairPromptOf = (lines, { shots = [], files, only = null, again = false }) => {
-  const findings = lines.length
-    ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
-    : '';
-  if (!shots.length) return `${findings}Korrigiere ${files} mit Edit und beende dann den Zug.`;
-  const listed = shots
-    .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
-    .join('\n');
-
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${again ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 const announcementOf = (names, recommended) => {
@@ -340,10 +311,7 @@ export function layoutFanOutOf({
       startedAt: now(),
       endedAt: null,
       ending: false,
-      refusalRepairs: 0,
-      looks: 0,
-      renderedKey: null,
-      best: null,
+      ...freshLook(),
       published: false,
       addedSets: new Set(),
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
@@ -432,37 +400,14 @@ export function layoutFanOutOf({
     css: (await readText(fileOf(round, worker, 'css'))) ?? '',
   });
 
-  const renderedOf = async (round, worker, state) => {
-    if (!renderCheck) return { lines: [], shots: [] };
-    try {
-      const {
-        findings,
-        shots = [],
-        only = null,
-      } = await renderCheck(state, round.number, worker.id, {
-        shotDir: round.shotDir?.dir ?? null,
-      });
-
-      const notDrawn = findings.some(({ kind }) => kind === 'not-drawn');
-
-      return { lines: renderedFindingLinesOf(findings), faults: findings.length, shots, only, notDrawn };
-    } catch (error) {
-      console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
-      worker.renderError = error.message;
-      recorder?.verdict({ key: worker.key, type: 'round-render-failed', variant: worker.id, text: error.message });
-      chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
-
-      return { lines: [], shots: [], failed: true };
-    }
+  const renderFailedOf = (round, worker) => (error) => {
+    console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
+    worker.renderError = error.message;
+    recorder?.verdict({ key: worker.key, type: 'round-render-failed', variant: worker.id, text: error.message });
+    chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
   };
 
   const active = (round, worker) => live(round) && !worker.ending;
-
-  const contentKeyOf = ({ files, sets }, state) => {
-    const svgs = Object.entries(state.iconSvgs?.[state.icons?.svgKey] ?? {});
-
-    return JSON.stringify([files, sets, svgs.filter(([name]) => files.html.includes(name))]);
-  };
 
   const replyOf = async (round, worker, event) => {
     if (!active(round, worker)) return;
@@ -493,26 +438,19 @@ export function layoutFanOutOf({
     const uncut = await pickRefusalOf(round.folder, { round: round.number, id: worker.id });
     if (!active(round, worker)) return;
     if (uncut) return refuse(round, worker, [`${round.dir}/${worker.id}.html: ${uncut}`], 'settled');
-    const key = contentKeyOf({ files, sets }, state);
-    if (key === worker.renderedKey) return finishWorker(round, worker, 'settled');
-    const rendered = await renderedOf(round, worker, state);
-    if (!active(round, worker)) return;
-    if (rendered.failed) return finishWorker(round, worker, 'settled');
-    // Before `best` and `renderedKey`: either would let a page that is not drawn survive the round.
-    if (rendered.notDrawn) return refuse(round, worker, rendered.lines);
-    worker.renderedKey = key;
-    if (!worker.best || rendered.faults <= worker.best.findings) {
-      worker.best = { files, sets, findings: rendered.faults };
-    }
-    if (worker.looks >= MAX_LOOKS || !(rendered.lines.length || rendered.shots.length)) {
-      return finishWorker(round, worker, 'settled');
-    }
-    worker.looks++;
-    await sendBack(round, worker, rendered.lines, {
-      shots: rendered.shots,
-      only: rendered.only ?? onlyNodesOf(files.html),
-      again: worker.looks > 1,
+    const next = await nextLookOf(worker, {
+      content: { files, sets },
+      state,
+      render: async () =>
+        renderCheck
+          ? renderCheck(state, round.number, worker.id, { shotDir: round.shotDir?.dir ?? null })
+          : { findings: [] },
+      onFailed: renderFailedOf(round, worker),
     });
+    if (!active(round, worker)) return;
+    if (next.type === 'settled') return finishWorker(round, worker, 'settled');
+    if (next.type === 'refused') return refuse(round, worker, next.lines);
+    await sendBack(round, worker, next.lines, next);
   };
 
   const refusalsOf = (round, worker, state) =>
@@ -522,12 +460,11 @@ export function layoutFanOutOf({
   /** Sends a page Studio cannot draw back once; after that the version rendered before it stays, or the worker ends as `end`. */
   const refuse = async (round, worker, lines, end = 'dropped') => {
     if (!active(round, worker)) return;
-    if (worker.refusalRepairs >= MAX_REFUSAL_REPAIRS) {
+    if (!mayRefuse(worker)) {
       recorder?.verdict({ key: worker.key, type: 'round-refused', variant: worker.id, lines });
 
       return finishWorker(round, worker, worker.best ? 'settled' : end);
     }
-    worker.refusalRepairs++;
     await sendBack(round, worker, lines);
   };
 

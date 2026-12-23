@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
-import { repairPromptOf, workerPromptOf } from './layout-fan-out.mjs';
+import { workerPromptOf } from './layout-fan-out.mjs';
+import { repairPromptOf } from './round-look.mjs';
 
 test('neither a page draft nor a section round sets a phone default', () => {
   const prompt = instructionsOf(false);

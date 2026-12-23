@@ -1,0 +1,311 @@
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdir, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pickRefusalOf } from './adopt.mjs';
+import { writeAtomic } from './atomic-write.mjs';
+import { layoutRoundNumberOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { readText, startStateOf } from './product-state.mjs';
+import { renderedFindingLinesOf } from './round-render.mjs';
+
+const MAX_REFUSAL_REPAIRS = 1;
+const MAX_LOOKS = 2;
+const VARIANT_FILES = ['html', 'css', 'component.ts'];
+
+const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
+const shotNameOf = ({ device, screen }) =>
+  screen ? `${DEVICE_NAME[device] ?? device}, erster Bildschirm` : (DEVICE_NAME[device] ?? device);
+
+const SHOT_JUDGEMENT =
+  'Lies alle Bilder, behebe, was kaputt ist, und überarbeite die Seite, wenn du sie besser machen kannst, sonst behalte sie.';
+
+const SECOND_LOOK_JUDGEMENT =
+  'Das ist die Seite nach deiner Änderung. Lies alle Bilder und behebe nur, was dabei kaputtgegangen ist oder nicht gewirkt hat, sonst behalte sie.';
+
+const onlyLineOf = (only) =>
+  only
+    ? `\nMit data-only erklärt – Nur Mobil: ${only.phone.join(', ') || 'keins'}. Nur Desktop: ${only.desktop.join(', ') || 'keins'}. Prüfe an den Bildern, ob das so gewollt ist.`
+    : '';
+
+export const repairPromptOf = (lines, { shots = [], files, only = null, again = false }) => {
+  const findings = lines.length
+    ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
+    : '';
+  if (!shots.length) return `${findings}Korrigiere ${files} mit Edit und beende dann den Zug.`;
+  const listed = shots
+    .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
+    .join('\n');
+
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${again ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+};
+
+/** What Studio has seen of one variant so far: spread it into the object `nextLookOf` and `mayRefuse` count on. */
+export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null });
+
+/** Counts one refusal of the variant; false once it had its repairs. */
+export const mayRefuse = (variant) => {
+  if (variant.refusalRepairs >= MAX_REFUSAL_REPAIRS) return false;
+  variant.refusalRepairs++;
+
+  return true;
+};
+
+const contentKeyOf = ({ files, sets }, state) => {
+  const svgs = Object.entries(state.iconSvgs?.[state.icons?.svgKey] ?? {});
+
+  return JSON.stringify([files, sets, svgs.filter(([name]) => files.html.includes(name))]);
+};
+
+/** Renders the written `content` of `variant` with `render` and says what follows: `settled`, `refused` with its lines (the page is not drawn), or `look` with what goes back to its agent. The version with the fewest findings is kept as `variant.best`. */
+export const nextLookOf = async (variant, { content, state, render, onFailed }) => {
+  const key = contentKeyOf(content, state);
+  if (key === variant.renderedKey) return { type: 'settled' };
+  let rendered;
+  try {
+    rendered = await render();
+  } catch (error) {
+    onFailed(error);
+
+    return { type: 'settled' };
+  }
+  const { findings, shots = [], only = null } = rendered;
+  const lines = renderedFindingLinesOf(findings);
+  // Before `best` and `renderedKey`: either would let a page that is not drawn survive the round.
+  if (findings.some(({ kind }) => kind === 'not-drawn')) return { type: 'refused', lines };
+  variant.renderedKey = key;
+  if (!variant.best || findings.length <= variant.best.findings) {
+    variant.best = { ...content, findings: findings.length };
+  }
+  if (variant.looks >= MAX_LOOKS || !(lines.length || shots.length)) return { type: 'settled' };
+  variant.looks++;
+
+  return { type: 'look', lines, shots, only: only ?? onlyNodesOf(content.files.html), again: variant.looks > 1 };
+};
+
+/** The folder the shots of a run go to, made on first use: in the recording, else a temporary one that `clear` removes. */
+export const shotRootOf = (recorder) => {
+  let made = null;
+  let temporary = null;
+  const make = async () => {
+    if (recorder?.dir) {
+      const dir = join(recorder.dir, 'round-shots');
+      await mkdir(dir, { recursive: true });
+
+      return dir;
+    }
+
+    return (temporary = await mkdtemp(join(tmpdir(), 'studio-v3-round-shots-')));
+  };
+
+  return {
+    dir: () => (made ??= make()),
+    clear: () => {
+      if (temporary) rmSync(temporary, { recursive: true, force: true });
+      temporary = null;
+      made = null;
+    },
+  };
+};
+
+const roundsIn = (folder) => {
+  const namesIn = (dir) => {
+    try {
+      return readdirSync(dir);
+    } catch {
+      return [];
+    }
+  };
+
+  return namesIn(join(folder, 'pages')).flatMap((pageId) =>
+    namesIn(join(folder, 'pages', pageId))
+      .map(layoutRoundNumberOf)
+      .filter((number) => number !== null && !(pageId === START_PAGE_ID && number === 1))
+      .map((number) => ({ pageId, number, id: `${pageId}/${number}` })),
+  );
+};
+
+/** The rendered look at the page rounds a chat agent draws itself: a round is in work from the end of the turn that wrote it until each variant was rendered and its shots and findings went back to the same chat session, as often as a variant of the first start page round. A new message of the person ends it. */
+export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, recorder = null, shotRoot }) {
+  const looks = new Map();
+
+  const folderOf = (session) => (session.productId ? productFolderOf(session.productId) : null);
+  const isLive = (look) => looks.get(look.id) === look && chat.liveSession(look.session.key) === look.session;
+  const openOf = (folder, pageId) =>
+    [...looks.values()].filter((look) => look.folder === folder && look.pageId === pageId && isLive(look));
+  const ofSession = (session) => [...looks.values()].filter((look) => look.session === session);
+  const end = (ended) => {
+    for (const look of ended) if (looks.get(look.id) === look) looks.delete(look.id);
+  };
+
+  const turnStarted = (session) => {
+    const folder = renderCheck && folderOf(session);
+    if (folder) session.roundsBefore = new Set(roundsIn(folder).map(({ id }) => id));
+  };
+
+  const turnEnded = (session) => {
+    const folder = renderCheck && folderOf(session);
+    if (!folder || !session.roundsBefore) return;
+    for (const { pageId, number, id: round } of roundsIn(folder)) {
+      const id = `${folder}|${round}`;
+      if (session.roundsBefore.has(round) || (looks.has(id) && isLive(looks.get(id)))) continue;
+      looks.set(id, { id, session, folder, pageId, number, variants: new Map(), begun: false });
+    }
+  };
+
+  const personWrote = (session) => {
+    const ended = ofSession(session).filter(({ begun }) => begun);
+    if (!ended.length) return;
+    end(ended);
+    void watch.refresh(session.key, session.productId);
+  };
+
+  const filesOf = (look, id) => {
+    const base = `${pageFilesOf(look.pageId).dir}/layouts-round-${look.number}/${id}`;
+
+    return Object.fromEntries(VARIANT_FILES.map((ext) => [ext, `${base}.${ext}`]));
+  };
+
+  const contentOf = async (look, id, state) => {
+    const paths = filesOf(look, id);
+    const texts = await Promise.all(VARIANT_FILES.map((ext) => readText(join(look.folder, paths[ext]))));
+
+    return {
+      files: Object.fromEntries(VARIANT_FILES.map((ext, at) => [ext, texts[at] ?? ''])),
+      missing: VARIANT_FILES.filter((_, at) => texts[at] === null),
+      sets: state.dataSets ?? null,
+    };
+  };
+
+  const restoreBest = async (look, id, content) => {
+    const { best } = look.variants.get(id);
+    // A page of before a data set changed may read fields the set no longer has.
+    if (!best || JSON.stringify(best.sets) !== JSON.stringify(content.sets)) return;
+    const paths = filesOf(look, id);
+    for (const ext of VARIANT_FILES) {
+      if (best.files[ext] === content.files[ext]) continue;
+      const path = join(look.folder, paths[ext]);
+      if (best.missing.includes(ext)) rmSync(path, { force: true });
+      else await writeAtomic(path, best.files[ext]);
+    }
+  };
+
+  /** A further page is rendered inside the start page's shared parts: what is measured there is no fault of the variant. */
+  const ownOf = (look, { files }, rendered) =>
+    look.pageId === START_PAGE_ID
+      ? rendered
+      : {
+          ...rendered,
+          only: null,
+          findings: rendered.findings.filter(
+            ({ sectionId }) => !sectionId || files.html.includes(`data-section="${sectionId}"`),
+          ),
+        };
+
+  /** What goes back to the agent for one variant; null once the variant is done. */
+  const stepOf = async (look, shown, state, shotDir) => {
+    const { id, name } = shown;
+    if (!look.variants.has(id)) look.variants.set(id, { ...freshLook(), done: false });
+    const variant = look.variants.get(id);
+    if (variant.done) return null;
+    const content = await contentOf(look, id, state);
+    const isRefused =
+      shown.page.component?.refusals?.length ||
+      (await pickRefusalOf(look.folder, { pageId: look.pageId, round: look.number, id }));
+    const next = isRefused
+      ? { type: 'settled' }
+      : await nextLookOf(variant, {
+          content,
+          state,
+          render: async () => ownOf(look, content, await renderCheck(state, look.number, id, { shotDir })),
+          onFailed: (error) => {
+            console.error(`Studio v3: round render of ${id}: ${error.message}`);
+            recorder?.verdict({ key: look.session.key, type: 'round-render-failed', variant: id, text: error.message });
+          },
+        });
+    if (!isLive(look)) return null;
+    if (next.type === 'settled' || (next.type === 'refused' && !mayRefuse(variant))) {
+      variant.done = true;
+      await restoreBest(look, id, content);
+
+      return null;
+    }
+    const files = Object.values(filesOf(look, id))
+      .map((path) => `\`${path}\``)
+      .join(', ');
+
+    return { shots: next.shots ?? [], text: `Variante „${name}“:\n${repairPromptOf(next.lines, { ...next, files })}` };
+  };
+
+  const lookAt = async (look) => {
+    const state = await watch.tracked(() => startStateOf(look.folder, { pageId: look.pageId }));
+    const round = state?.layoutRounds?.find(({ number }) => number === look.number);
+    if (!isLive(look) || !round) return [];
+    const shotDir = join(
+      await shotRoot.dir(),
+      `${look.session.productId}-${look.pageId}-round-${look.number}-${look.session.generation}`,
+    );
+    mkdirSync(shotDir, { recursive: true });
+    const steps = [];
+    for (const variant of round.variants.filter(({ page }) => page?.free)) {
+      if (!isLive(look)) return [];
+      const step = await stepOf(look, variant, state, shotDir);
+      if (step) steps.push(step);
+    }
+
+    return steps;
+  };
+
+  /** Runs once the checks after a turn of `session` left nothing to fix: sends the next look of its rounds in one silent turn, or opens them. */
+  const run = async (key, session) => {
+    const own = ofSession(session);
+    if (!own.length || session.openTurns.open || own.some(({ running }) => running)) return;
+    for (const look of own) Object.assign(look, { begun: true, running: true });
+    const steps = [];
+    try {
+      for (const look of own) {
+        const found = await lookAt(look);
+        if (found.length) steps.push(...found.map((step) => ({ ...step, look })));
+        else end([look]);
+      }
+    } catch (error) {
+      end(own);
+      throw error;
+    } finally {
+      for (const look of own) look.running = false;
+      if (!own.every(isLive)) void watch.refresh(key, session.productId);
+    }
+    const wanted = steps.filter(({ look }) => isLive(look));
+    if (!wanted.length) return;
+    await chat.send(
+      key,
+      session.productId,
+      `${wanted.map(({ text }) => text).join('\n\n')}\n\nAntworte nicht darauf.`,
+      {
+        silent: true,
+        quiet: true,
+        step: session.step,
+        only: session,
+        images: wanted.flatMap(({ shots }) => shots.map(({ path }) => path)),
+        at: session.generation,
+        isWanted: () => wanted.some(({ look }) => isLive(look)),
+      },
+    );
+  };
+
+  return {
+    turnStarted,
+    turnEnded,
+    personWrote,
+    run,
+    /** The rounds of the shown page a look still holds, in the shape of open round findings. */
+    openOf: (folder, state) =>
+      openOf(folder, state.pageId ?? START_PAGE_ID).map(({ number }) => ({ round: `layout:${number}` })),
+    blocks: (folder, { pageId, round, section = null }) =>
+      !section && openOf(folder, pageId ?? START_PAGE_ID).some(({ number }) => number === round),
+    addDirs: async () => (renderCheck ? [await shotRoot.dir()] : []),
+    clear: () => {
+      looks.clear();
+      shotRoot.clear();
+    },
+  };
+}

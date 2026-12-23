@@ -33,6 +33,7 @@ import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
+import { chatLooksOf, shotRootOf } from './round-look.mjs';
 import { askedPageOf, openedFoundationOf, roundStartsOf } from './round-starts.mjs';
 import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
@@ -101,6 +102,7 @@ export function registerStudioIpc({
     emit,
     productFolderOf,
     fanOutOf: () => fanOut,
+    looksOf: () => looks,
     startedPagesOf: (productId) => starts.pagesOf(productId),
     startedOf: (productId, state) => {
       const marked = starts.marked(productId, state, chat.liveSession);
@@ -127,7 +129,14 @@ export function registerStudioIpc({
     },
     recorder,
     onAgentEvent: (session, event) => starts.event(session, event),
-    onTurnEnd: (session, ended) => starts.turnEnded(session, ended),
+    onTurnStart: (session) => looks.turnStarted(session),
+    onPersonWrote: (session) => looks.personWrote(session),
+    addDirsOf: () => looks.addDirs(),
+    onTurnEnd: (session, ended) => {
+      looks.turnEnded(session);
+
+      return starts.turnEnded(session, ended);
+    },
     onWorkEnded: (session) => {
       const productId = session.productId ?? session.written;
       if (productId && isCurrent(session.generation) && !isWorkedOn(productId)) watch.workEnded(productId);
@@ -144,15 +153,24 @@ export function registerStudioIpc({
     starts,
     ...layoutFanOut,
   });
+  const looks = chatLooksOf({
+    chat,
+    watch,
+    productFolderOf,
+    renderCheck: layoutFanOut.renderCheck,
+    recorder,
+    shotRoot: shotRootOf(recorder),
+  });
   const opened = (key, productId, firstRound) => {
     if (firstRound.fanOut) starts.open(key, productId, { kind: 'layout', pageId: START_PAGE_ID, held: true });
   };
-  const turn = turnAfterOf({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut });
+  const turn = turnAfterOf({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut, looks });
   const { send, recordEvent, settleQuestions, answerNextPages } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
     repairs.clear();
     fanOut.stop();
+    looks.clear();
     starts.clear();
     for (const lift of [...lifts]) lift.stop();
     chat.stopAgents();
@@ -340,7 +358,8 @@ export function registerStudioIpc({
       const at = run.generation;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
-      if (fanOut.blocks(folder, { pageId, round, section })) throw new Error('Die Runde ist noch in Arbeit.');
+      if ([fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, section })))
+        throw new Error('Die Runde ist noch in Arbeit.');
       const again = sessionStepOf(await stepOf(folder)) !== step;
       const seen = watch.shownState(key, folder);
       const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];
