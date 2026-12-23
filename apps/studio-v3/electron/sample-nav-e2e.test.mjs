@@ -75,14 +75,14 @@ const openStudio = async (t) => {
   );
   await page.setViewportSize({ width: 1400, height: 900 });
 
-  return { page, start };
+  return page;
 };
 
 test(
   'the Icons step shows each set with every icon by name and no sample page, the Richtung step keeps its navigation',
   { timeout: 240_000 },
   async (t) => {
-    const { page, start } = await openStudio(t);
+    const page = await openStudio(t);
 
     const canvas = page.frameLocator('iframe').first();
     const sheet = canvas.locator('et-icons-view').first();
@@ -92,7 +92,7 @@ test(
     assert.equal(await canvas.getByText('Zutaten').count(), 0);
     if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] });
 
-    await writeFile(join(start, 'questions.json'), JSON.stringify({ step: 'richtung', questions: [] }));
+    await page.getByText('Richtung', { exact: true }).first().click();
     const first = canvas.getByText('Zutaten', { exact: true }).first();
     await first.waitFor({ state: 'attached', timeout: 60_000 });
     const navigation = first.locator('..');
