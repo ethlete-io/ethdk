@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { OVERLAP, SECTION_CSS, SPACING_PAGES, spacingPageOf } from './fixtures/section-spacing.mjs';
 import {
   BOTH,
   chipSettled,
@@ -19,6 +20,7 @@ import {
   STUDIO_CHROME_OFF,
   writeRound,
 } from './fixtures/split-canvas.mjs';
+import { splitOf } from './split-start-page.mjs';
 
 const BROKEN_FRAME_SENTENCE =
   'Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.';
@@ -56,6 +58,107 @@ const seenIn = (canvas, id) =>
 
 const near = (actual, expected, what) =>
   assert.ok(Math.abs(actual - expected) <= 1, `${what}: ${actual} instead of ${expected}`);
+
+const sectionBoxes = (app, frameId) =>
+  app
+    .canvas()
+    .locator(`[data-frame-box="${frameId}"] [data-section]`)
+    .evaluateAll((sections) =>
+      sections.map((section) => {
+        const { top, bottom, height } = section.getBoundingClientRect();
+
+        return { id: section.dataset.section, top, bottom, scale: height / section.offsetHeight };
+      }),
+    );
+
+for (const product of SPACING_PAGES) {
+  test(
+    `paired sections overlap only while adjacent on the canvas (${product.name})`,
+    { timeout: 300_000 },
+    async (t) => {
+      const drawn = spacingPageOf(product);
+      const { ids, left, right } = drawn;
+      const { labels, moveAt, delta, name } = product;
+      const { files } = splitOf(drawn);
+      const app = await openProduct(t, files);
+      await app.page.setViewportSize({ width: 2400, height: 1200 });
+      const button = (label) => app.page.getByRole('button', { name: label, exact: true });
+
+      const measure = async (frameId, order, gaps) => {
+        const read = await waitFor(
+          async () => {
+            const boxes = await sectionBoxes(app, frameId);
+
+            return boxes.map(({ id }) => id).join() === order.join() && boxes.every(({ scale }) => scale > 0)
+              ? boxes
+              : null;
+          },
+          `${frameId} shows ${order.join(', ')}`,
+        );
+        for (const [at, gap] of gaps.entries()) {
+          near((read[at + 1].top - read[at].bottom) / read[at + 1].scale, gap, `${frameId} at ${order[at + 1]}`);
+        }
+      };
+      const pageBoxes = (order, gaps) => Promise.all(BOTH.map((device) => measure(`page:${device}`, order, gaps)));
+      const shot = async (state) => {
+        await button('Einpassen').click();
+        await app.shot(`section-spacing-${name}-${state}`);
+      };
+
+      await pageBoxes(ids, [0, OVERLAP, 0]);
+      await app.pick(labels[moveAt]);
+      await shot('before');
+      await button(delta < 0 ? 'Nach oben' : 'Nach unten').click({ timeout: 30_000 });
+      const to = moveAt + delta;
+      await pageBoxes(ids.with(moveAt, ids[to]).with(to, ids[moveAt]), [0, 0, 0]);
+      await shot('moved');
+      await button('Rückgängig').click();
+      await pageBoxes(ids, [0, OVERLAP, 0]);
+      await shot('undone');
+
+      const alternative = { recommended: true, files: { html: '<strong>Neu</strong>', css: SECTION_CSS } };
+      const rightRound = `section:${right}:r1:a`;
+      const take = async (prefix) => {
+        await chipSettled(app, `${prefix}:desktop`);
+        await app.page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
+        await button('Übernehmen').click();
+        await waitFor(
+          async () => !(await app.framesOf()).some(({ id }) => id.startsWith(`${prefix}:`)),
+          'the round closes',
+        );
+      };
+      await writeRound(app.product, `${right}-round-1`, { a: alternative });
+      await app.pick(labels[2]);
+      await roundShown(app, { id: right, alternatives: ['a'], devices: BOTH });
+      for (const device of BOTH) await measure(`${rightRound}:${device}`, ids, [0, OVERLAP, 0]);
+      await take(rightRound);
+      await app
+        .canvas()
+        .locator(`[data-frame-box="page:desktop"] [data-section="${right}"]`)
+        .getByText('Neu')
+        .waitFor();
+      await pageBoxes(ids, [0, OVERLAP, 0]);
+
+      await writeRound(app.product, 'new-sections-round-1', {
+        a: { ...alternative, section: { id: 'dazu', name: 'Dazu', after: left } },
+      });
+      await app.pick(labels[1]);
+      const added = [ids[0], left, 'dazu', right, ids[3]];
+      const prefix = await waitFor(async () => {
+        const frames = (await app.framesOf()).filter(({ id }) => id.endsWith(':r1:a:desktop'));
+        const [frame] = frames;
+
+        return frames.length === 1 && frame.ready ? frame.id.replace(/:desktop$/u, '') : null;
+      }, 'the new-section round paints');
+      for (const device of BOTH) await measure(`${prefix}:${device}`, added, [0, 0, 0, 0]);
+      await take(prefix);
+      await pageBoxes(added, [0, 0, 0, 0]);
+      await app.pick('Dazu');
+      await button('Weglassen').click();
+      await pageBoxes(ids, [0, OVERLAP, 0]);
+    },
+  );
+}
 
 for (const [name, files, sections] of CHECKED) {
   test(

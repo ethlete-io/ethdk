@@ -4,6 +4,7 @@ const FORWARD_ONLY = /::?(?:before|after|first-line|first-letter)$|::[\w-]+(?:\(
 const ROOT = /^(?::root|html|body)$/iu;
 const ROOTS = String.raw`(?::root|html|body)(?![\w-])`;
 export const ROOT_SUBJECT = new RegExp(`^(?:${ROOTS}|:(?:is|where)\\(\\s*${ROOTS}(?:\\s*,\\s*${ROOTS})*\\s*\\))`, 'iu');
+const NAMED_SECTION = /^\[data-section\s*=\s*(?:"[\w-]+"|'[\w-]+'|[\w-]+)\]$/u;
 const KEYFRAMES = /keyframes$/iu;
 const GROUPS = new Set(['media', 'supports', 'container', 'layer', 'scope', 'starting-style']);
 
@@ -75,6 +76,16 @@ const withoutPseudosOf = (compound) => {
 
   return out || '*';
 };
+
+const isNamedPairOf = (parts) => {
+  const [previous, subject] = parts.slice(-2);
+
+  return (
+    subject?.combinator === '+' && [previous, subject].every(({ text }) => NAMED_SECTION.test(withoutPseudosOf(text)))
+  );
+};
+
+export const isNamedSectionPair = (selector) => isNamedPairOf(compoundsOf(selector));
 
 const isStudioTag = (element) => element.localName.startsWith('studio-');
 
@@ -149,7 +160,8 @@ const selectorsOf = (selector, { elements, ownerOf, hostOf, canMatch, hostMark }
     uses.add(hosts ? 'host' : 'other');
   };
   const looks = new Map();
-  if (ROOT_SUBJECT.test(given.at(-1).text)) return [{ owner: null, text: selector, part: 'all' }];
+  if (ROOT_SUBJECT.test(given.at(-1).text) || isNamedPairOf(given))
+    return [{ owner: null, text: selector, part: 'all' }];
   const parts = rootlessOf(given);
   for (const element of elements) {
     const hosted = hostOf(element);

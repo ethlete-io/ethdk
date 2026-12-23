@@ -6,6 +6,7 @@ import { parse } from 'postcss';
 import { bausteineIn } from './bausteine.mjs';
 import { freePageOf, ownFilesOf, pageFilesOf } from './page.mjs';
 import { isOwnRead, nodesOf, visitElements, visitReads } from './section-contract.mjs';
+import { isNamedSectionPair } from './split-css.mjs';
 
 const NESTED = ['children', 'branches', 'groups', 'cases', 'empty', 'placeholder', 'loading', 'error'];
 const SIBLING_VARIANT = /(?:^|[\s:])(?:peer-|\[[^\]\s]*[+~][^\]\s]*\]:)/u;
@@ -53,7 +54,9 @@ const selectorsOf = (css) => {
 const looksAtSiblings = (selector) => /[+~]/u.test(selector.replace(NTH, '').replace(ATTRIBUTE, ''));
 
 const siblingSelectorsOf = (folder, pageId) => {
-  const ofPage = selectorsOf(textOf(join(folder, pageFilesOf(pageId).css)));
+  const ofPage = selectorsOf(textOf(join(folder, pageFilesOf(pageId).css))).filter(
+    (selector) => !isNamedSectionPair(selector),
+  );
   const ofElements = bausteineIn(folder, basename(folder)).flatMap(({ dir, id, attribute }) =>
     selectorsOf(textOf(join(dir, `${id}.css`)))
       .filter((selector) => selector.includes(':host'))
