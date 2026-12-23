@@ -7,6 +7,7 @@ import { copyOfCase } from './fixtures/case-dir.mjs';
 import { writeSplitStartPage } from './fixtures/split-parts-page.mjs';
 import {
   boardGroupsOf,
+  boardItemNameOf,
   boardTargetOf,
   boardValueOf,
   explorerOf,
@@ -153,36 +154,37 @@ test('the written start page draft fills the Startseite node', async () => {
   assert.equal(selectedNodeOf(groups, null), 'startseite');
 });
 
-test('the board groups list Bilder and Daten with their items', () => {
-  const groups = boardGroupsOf({
-    images: [
-      { id: 'cover', label: 'Cover' },
-      { id: 'ohne-label', label: '' },
-    ],
-    dataSets: [{ id: 'serien', name: 'Serien' }],
-  });
-
-  assert.deepEqual(groups, [
-    {
-      id: 'bilder',
-      name: 'Bilder',
-      items: [
-        { id: 'cover', name: 'Cover' },
-        { id: 'ohne-label', name: 'ohne-label' },
-      ],
-    },
-    { id: 'daten', name: 'Daten', items: [{ id: 'serien', name: 'Serien' }] },
+test('the board groups list the data sets, a picture has its row in „Aufbau“ alone', () => {
+  assert.deepEqual(boardGroupsOf({ images: [{ id: 'hof', label: 'Hof' }], dataSets: [{ id: 'orte', name: 'Orte' }] }), [
+    { id: 'daten', name: 'Daten', items: [{ id: 'orte', name: 'Orte' }] },
   ]);
 });
 
+test('a board names the item it shows', () => {
+  const sources = {
+    images: [
+      { id: 'hof', label: 'Hof' },
+      { id: 'ohne-label', label: '' },
+    ],
+    dataSets: [{ id: 'orte', name: 'Orte' }],
+    principles: ['Ruhig'],
+  };
+  const nameOf = (view, id) => boardItemNameOf({ view, id }, sources);
+  assert.equal(nameOf('bilder', 'hof'), 'Hof');
+  assert.equal(nameOf('bilder', 'ohne-label'), 'ohne-label');
+  assert.equal(nameOf('daten', 'orte'), 'Orte');
+  assert.equal(nameOf('grundsaetze', '1'), 'Ruhig');
+  assert.equal(nameOf('bilder', null), null);
+});
+
 test('a board group without an item is left out', () => {
-  const groups = boardGroupsOf({ images: [{ id: 'cover', label: 'Cover' }], dataSets: [] });
+  const groups = boardGroupsOf({ dataSets: [], principles: ['Ruhig'] });
 
   assert.deepEqual(
     groups.map((group) => group.id),
-    ['bilder'],
+    ['grundsaetze'],
   );
-  assert.deepEqual(boardGroupsOf({ images: [], dataSets: [] }), []);
+  assert.deepEqual(boardGroupsOf({ dataSets: [] }), []);
 });
 
 test('a board tree value round-trips to its view and item, other values are no board target', () => {
@@ -192,21 +194,18 @@ test('a board tree value round-trips to its view and item, other values are no b
   assert.equal(boardTargetOf('board:unbekannt'), null);
 });
 
-test('the real case lists its images and data sets in the tree groups', async () => {
+test('the real case lists its data sets in the tree group', async () => {
   const copy = copyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-case-');
   after(() => rmSync(copy, { recursive: true, force: true }));
   const state = await startStateOf(join(copy, '.ethlete', 'design', 'tomflix'));
-  const groups = boardGroupsOf({ images: state.images, dataSets: state.dataSets });
+  const groups = boardGroupsOf({ dataSets: state.dataSets });
 
   assert.deepEqual(
     groups.map((group) => [group.id, group.items.length]),
-    [
-      ['bilder', 7],
-      ['daten', 5],
-    ],
+    [['daten', 5]],
   );
   assert.deepEqual(
-    groups[1].items.map((item) => item.id),
+    groups[0].items.map((item) => item.id),
     ['filmabend', 'highlights', 'lieblingsfilme', 'neu-im-regal', 'serien'],
   );
 });

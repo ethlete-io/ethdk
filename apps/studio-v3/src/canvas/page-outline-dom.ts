@@ -302,11 +302,12 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
 
   const readPicture = (element: Element): Found[] => {
     const name = cut(labelOf(element));
+    const image = element.getAttribute('data-image');
     const { height } = element.getBoundingClientRect();
-    if (!isSeen(element) || (!name && height < SIGN_HEIGHT * prominenceOf(element)[0])) return [];
+    if (!isSeen(element) || (!name && !image && height < SIGN_HEIGHT * prominenceOf(element)[0])) return [];
 
     return [
-      { entry: { name, picture: true }, kind: 'picture', prominence: NONE, source: element },
+      { entry: { name, picture: true, ...(image && { image }) }, kind: 'picture', prominence: NONE, source: element },
     ];
   };
 

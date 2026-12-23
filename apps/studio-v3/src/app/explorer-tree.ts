@@ -142,7 +142,7 @@ const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name:
 
 export type BoardView = 'bilder' | 'daten' | 'grundsaetze';
 
-type BoardGroup = { id: BoardView; name: string; items: { id: string; name: string }[] };
+type BoardGroup = { id: Exclude<BoardView, 'bilder'>; name: string; items: { id: string; name: string }[] };
 
 export type BoardSelection = { view: BoardView; id: string | null };
 
@@ -173,19 +173,16 @@ export const boardTargetOf = (value: string): BoardSelection | null => {
 /** The id of principle number `index` (0-based) on the board: its 1-based number. */
 export const principleIdOf = (index: number) => String(index + 1);
 
-/** The groups „Bilder“, „Daten“ and „Grundsätze“ of a product: its images, its data sets and the person's principles, each with its items; a group without an item is left out. */
+/** The groups „Daten“ and „Grundsätze“ of a product: its data sets and the person's principles, each with its items; a group without an item is left out. */
 export const boardGroupsOf = ({
-  images,
   dataSets,
   principles = [],
 }: {
-  images: readonly Pick<ProductImage, 'id' | 'label'>[];
   dataSets: readonly Pick<ProductDataSet, 'id' | 'name'>[];
   principles?: readonly string[];
 }): BoardGroup[] =>
   (
     [
-      { id: 'bilder', name: BOARD_VIEWS.bilder, items: images.map(({ id, label }) => ({ id, name: label || id })) },
       { id: 'daten', name: BOARD_VIEWS.daten, items: dataSets.map(({ id, name }) => ({ id, name })) },
       {
         id: 'grundsaetze',
@@ -194,6 +191,22 @@ export const boardGroupsOf = ({
       },
     ] satisfies BoardGroup[]
   ).filter((group) => group.items.length);
+
+/** The name of the item a board shows, or null while it shows the whole view or the item is gone. */
+export const boardItemNameOf = (
+  { view, id }: BoardSelection,
+  {
+    images,
+    ...sources
+  }: Parameters<typeof boardGroupsOf>[0] & { images: readonly Pick<ProductImage, 'id' | 'label'>[] },
+) => {
+  const items =
+    view === 'bilder'
+      ? images.map((image) => ({ id: image.id, name: image.label || image.id }))
+      : boardGroupsOf(sources).find((group) => group.id === view)?.items;
+
+  return items?.find((item) => item.id === id)?.name ?? null;
+};
 
 /** The explorer node a guide step belongs to: Start and Fragen lead into Richtung. */
 export const nodeStepOf = (step: GuideStep): GuideStep =>

@@ -32,7 +32,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 test(
-  'the explorer lists Bilder and Daten: a group click opens its board view, an item click selects it',
+  'a picture row and the group Daten open their board view, an item click selects it',
   { timeout: 240_000 },
   async () => {
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
@@ -61,12 +61,12 @@ test(
         .first()
         .click();
       const explorer = page.getByRole('navigation', { name: 'Explorer' });
-      await explorer.locator('[data-board-group="bilder"]').waitFor({ timeout: 60_000 });
+      await explorer.locator('[data-board-group="daten"]').waitFor({ timeout: 60_000 });
       assert.deepEqual(
         await explorer
           .locator('[data-board-group]')
           .evaluateAll((nodes) => nodes.map((node) => node.textContent.trim())),
-        ['Bilder', 'Daten'],
+        ['Daten'],
       );
       assert.equal(await page.locator('[data-part-board]').count(), 0);
       if (shotDir) {
@@ -80,13 +80,22 @@ test(
           .locator('[data-canvas-header]')
           .innerText()
           .then((text) => text.replace(/\s+/g, ' ').trim());
-      await explorer.locator('[data-board-group="bilder"]').click();
+      const picture = explorer
+        .locator('.et-tree-node-label')
+        .filter({ has: page.locator('[title="Szenenbild einer Serie"]') })
+        .first();
+      const folded = explorer.locator('.et-tree-node[aria-expanded="false"] .et-tree-node-label');
+      await waitFor(async () => {
+        if (await picture.isVisible()) return true;
+        await folded.last().click({ timeout: 2000 });
+        await page.keyboard.press('ArrowRight');
+
+        return false;
+      }, 'the row of the picture');
+      await picture.click();
       await page.locator('[data-image-list]').waitFor();
-      assert.equal(await header(), 'Tomflix / Bilder');
       assert.equal(await page.locator('[data-image-entry]').count(), 7);
       if (shotDir) await page.screenshot({ path: `${shotDir}/v3-b1875-bilder.png` });
-
-      await explorer.getByRole('tree', { name: 'Bilder' }).getByText('Szenenbild einer Serie', { exact: true }).click();
       await page.locator('[data-image-entry="serie-szenenbild"][aria-current="true"]').waitFor();
       assert.equal(await header(), 'Tomflix / Bilder / Szenenbild einer Serie');
       assert.equal(await page.locator('[aria-current="true"][data-image-entry]').count(), 1);

@@ -4,6 +4,8 @@ export type OutlineEntry = {
   /** The component it is a use of. */
   component?: string;
   picture?: true;
+  /** The id of the product's image it shows. */
+  image?: string;
   children?: OutlineEntry[];
 };
 
@@ -17,7 +19,7 @@ export type FrameOutline = {
 /** The outlines of the drawn pages, by page file and device. */
 export type PageOutlines = Readonly<Record<string, Partial<Record<FrameOutline['device'], FrameOutline['sections']>>>>;
 
-export type OutlineRow = { value: string; label: string; component?: string; children: OutlineRow[] };
+export type OutlineRow = { value: string; label: string; component?: string; image?: string; children: OutlineRow[] };
 
 const OUTLINE_VALUE_PREFIX = 'aufbau:';
 
@@ -32,7 +34,7 @@ export const withFrameOutline = (outlines: PageOutlines, { file, device, section
   [file]: { ...outlines[file], [device]: sections },
 });
 
-const identityOf = ({ name, component }: OutlineEntry) => `${component ?? ''}|${name}`;
+const identityOf = ({ name, component, image }: OutlineEntry) => `${component ?? ''}|${image ?? ''}|${name}`;
 
 /** Each entry with an identity unique among its siblings: equal ones are counted. */
 const identified = (entries: readonly OutlineEntry[]) => {
@@ -94,6 +96,24 @@ export const sectionOutlineOf = (outlines: PageOutlines, { file, id }: { file: s
   return outlineUnionOf(drawn?.desktop?.[id] ?? [], drawn?.phone?.[id] ?? []);
 };
 
+const imagesIn = (entries: readonly OutlineEntry[]): string[] =>
+  entries.flatMap(({ image, children }) => [...(image ? [image] : []), ...imagesIn(children ?? [])]);
+
+/** `entries` and one more for each of `images` that none of `drawn` shows. */
+export const withUndrawnImages = (
+  entries: readonly OutlineEntry[],
+  { images, drawn = entries }: { images: readonly { id: string; label: string }[]; drawn?: readonly OutlineEntry[] },
+): OutlineEntry[] => {
+  const shown = new Set(imagesIn(drawn));
+
+  return [
+    ...entries,
+    ...images
+      .filter(({ id }) => !shown.has(id))
+      .map(({ id, label }) => ({ name: label, picture: true as const, image: id })),
+  ];
+};
+
 const wordsIn = (entry: OutlineEntry): string =>
   entry.name || (entry.children ?? []).map(wordsIn).find((words) => words) || '';
 
@@ -116,12 +136,14 @@ export const outlineRowsOf = (
         : named
       : words || (entry.picture ? PICTURE_NAME : NAMELESS_NAME);
     const [only, ...others] = entry.children ?? [];
-    const isRepeated = !!only && !others.length && !only.children && !only.component && label.includes(only.name);
+    const isRepeated =
+      !!only?.name && !others.length && !only.children && !only.component && !only.image && label.includes(only.name);
 
     return {
       value,
       label,
       ...(named ? { component: entry.component } : {}),
+      ...(entry.image ? { image: entry.image } : {}),
       children: only && !isRepeated ? outlineRowsOf(entry.children ?? [], { parent: value, names }) : [],
     };
   });

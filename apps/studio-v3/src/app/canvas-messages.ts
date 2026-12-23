@@ -293,12 +293,14 @@ const outlineEntryAt =
     if (!entry || name === null || depth > MAX_DATA_DEPTH) return null;
     const component = entry['component'] === undefined ? undefined : textOf(entry['component']);
     const children = entry['children'] === undefined ? undefined : listOf(entry['children'], outlineEntryAt(depth + 1));
-    if (component === null || children === null) return null;
+    const image = entry['image'] === undefined ? undefined : textOf(entry['image']);
+    if (component === null || children === null || image === null) return null;
 
     return {
       name,
       ...(component !== undefined && { component }),
       ...(entry['picture'] === true && { picture: true as const }),
+      ...(image !== undefined && { image }),
       ...(children && { children }),
     };
   };

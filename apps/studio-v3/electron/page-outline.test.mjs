@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
-import { openedRowsOf, outlineRowsOf, outlineUnionOf } from '../src/app/page-outline.ts';
+import { openedRowsOf, outlineRowsOf, outlineUnionOf, withUndrawnImages } from '../src/app/page-outline.ts';
 
 const source = stripTypeScriptTypes(
   readFileSync(new URL('../src/canvas/page-outline-dom.ts', import.meta.url), 'utf8'),
@@ -142,6 +142,30 @@ test('what a list repeats for the eye alone is there once, a hidden thing of its
   );
 });
 
+test('every picture of the product has a row that leads to it', async () => {
+  const names = new Map([['karte', 'Karte']]);
+  const media = (image, alt = '', size = 90) =>
+    `<img data-image="${image}" alt="${alt}" src="data:," width="${size}" height="${size}">`;
+  const pictures = async (html, images) => {
+    const found = await outlineOf(html);
+    const seen = (rows) =>
+      rows.flatMap(({ label, image, children }) => [...(image ? [[image, label]] : []), ...seen(children)]);
+
+    return seen(outlineRowsOf(withUndrawnImages(found, { images }), { parent: 'start/a', names }));
+  };
+  const hof = { id: 'hof', label: 'Hof' };
+  assert.deepEqual(await pictures(`<div>${media('hof', 'Hof')}<p>Text</p>${media('hof', 'Hof')}</div>`, [hof]), [
+    ['hof', 'Hof'],
+    ['hof', 'Hof'],
+  ]);
+  assert.deepEqual(await pictures(`<div studio-component-karte>${media('tor', '', 20)}</div>`, []), [['tor', 'Bild']]);
+  assert.deepEqual(
+    await pictures(`<h2>Raum</h2><details><summary>Mehr</summary>${media('hof', 'Hof')}</details>`, [hof]),
+    [['hof', 'Hof']],
+  );
+  assert.deepEqual(await pictures('<h2>Raum</h2><p>Text</p>', []), []);
+});
+
 test('a control is called by its label or its present value, not by all its options', async () => {
   const options = '<option>Alle Orte</option><option selected>Hof 1</option><option>Hof 2</option>';
   const found = await outlineOf(
@@ -196,6 +220,17 @@ test('uses of one component carry its name, several of one parent their words to
   const labels = (entries) => outlineRowsOf(entries, { parent: 'start/a', names }).map(({ label }) => label);
   assert.deepEqual(labels([use('Alma')]), ['Karte']);
   assert.deepEqual(labels([use('Alma'), use('Bruno'), { name: 'Mehr' }]), ['Karte · Alma', 'Karte · Bruno', 'Mehr']);
+});
+
+test('a component keeps the row of the one picture without a name in it', () => {
+  const [row] = outlineRowsOf([{ name: '', component: 'karte', children: [{ name: '', picture: true }] }], {
+    parent: 'start/a',
+    names: new Map([['karte', 'Karte']]),
+  });
+  assert.deepEqual(
+    row.children.map(({ label }) => label),
+    ['Bild'],
+  );
 });
 
 test('desktop and phone are one tree, equal rows have values of their own, many entries start folded', () => {
