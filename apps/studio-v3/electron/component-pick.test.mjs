@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptOption, markComponentAsked } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
 import { LOOKS, newLookOf, oldLookOf, writeLater, writeLook } from './fixtures/picked-look.mjs';
 import { PICKS, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -73,14 +73,11 @@ for (const one of PICKS) {
     assert.equal(existsSync(join(product, `components/${piece}/${piece}.split.json`)), false);
   });
 
-  test(`${name}: only a component the person named has a round`, async (t) => {
+  test(`${name}: a round stands for a component the person did not mark`, async (t) => {
     const { product, dir } = await opened(t);
     await writeFiles(product, { [`components/${piece}/changes.json`]: '{}' });
-    const before = await startStateOf(product);
-    assert.deepEqual(before.sectionRounds, []);
-    assert.match(before.errors.join('\n'), /Die Person hat die Komponente .* nicht genannt/u);
-    await markComponentAsked(product, piece);
     const state = await startStateOf(product);
+    assert.deepEqual(state.errors, []);
     assert.equal(state.sectionRounds.length, 1);
     assert.ok(roundFindingsOf({ state }).every(({ round }) => round === `component:${piece}:1`));
     assert.deepEqual(roundOfPath(`${dir}/nested.html`), {

@@ -35,7 +35,6 @@ const parsedRoundOf = async (name, { section, number }) => {
     section,
     number,
     page,
-    asked: page.sections.map(({ id }) => id),
   }).round;
 };
 

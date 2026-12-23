@@ -507,7 +507,7 @@ export const removePrinciple = (folder, text) =>
     }),
   );
 
-/** Lets a round of component `id` stand: only one the person named may have one. An id no component has is dropped. */
+/** Keeps component `id`, which the person named, from being removed as one that draws nothing until a round of it is taken. An id no component has is dropped. */
 export const markComponentAsked = (folder, id) =>
   serialized(folder, async () => {
     const { bausteineIn } = await import('./bausteine.mjs');

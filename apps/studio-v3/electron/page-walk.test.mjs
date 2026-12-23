@@ -59,8 +59,7 @@ test('a section round keeps its alternatives with their own section bodies', asy
 
 test('a section round is refused for an unknown section', async () => {
   const { page } = await startStateOf(await splitProductWithPage('unknown'));
-  const of = (files, section) =>
-    sectionRoundOf(files, { section, number: 1, page, asked: page.sections.map(({ id }) => id) });
+  const of = (files, section) => sectionRoundOf(files, { section, number: 1, page });
 
   assert.throws(
     () => of(sectionRoundFilesOf(round), 'team'),
@@ -76,7 +75,6 @@ test('a section round with no single recommendation is a round finding, one alte
       section: 'header',
       number: 1,
       page,
-      asked: page.sections.map(({ id }) => id),
     }).round;
 
     return roundFindingsOf({ state: { page, sectionRounds: [parsed] } }).map((finding) => finding.text);
@@ -134,7 +132,6 @@ test('a replace round holds one to four alternatives, each with its own name', a
       section: 'header',
       number,
       page,
-      asked: page.sections.map(({ id }) => id),
     });
   const names = ['Stimmen', 'Fragen', 'Fuß'];
   const parsed = of(replaceRound(names)).round;

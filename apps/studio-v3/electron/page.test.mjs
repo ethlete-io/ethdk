@@ -224,7 +224,7 @@ test('an alternative that changes area or id is refused', () => {
   for (const extra of [{ area: 'top' }, { id: 'neu' }]) {
     const [key] = Object.keys(extra);
 
-    const { round, errors } = sectionRoundOf(askedRound(extra), { section, number: 1, page, asked: [section] });
+    const { round, errors } = sectionRoundOf(askedRound(extra), { section, number: 1, page });
 
     assert.equal(round, null);
     assert.equal(errors.length, 2);

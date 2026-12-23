@@ -576,6 +576,52 @@ for (const pick of PICKS) {
   );
 }
 
+for (const pick of PICKS) {
+  test(`${pick.name}: a round that cannot be ended says so in one German sentence`, { timeout: 60_000 }, async (t) => {
+    const logged = t.mock.method(console, 'error', () => undefined);
+    const studio = await studioWith({
+      keepPage: true,
+      plan: ([first]) =>
+        Object.fromEntries(
+          [1, 2].map((number) => [
+            `Wunsch ${number}`,
+            [
+              ...alternativeFiles(`pages/start/new-sections-round-${number}`, 'a', {
+                section: { id: `neu-${number}`, name: 'Neu', after: first },
+              }),
+              { reply: 'Da.' },
+            ],
+          ]),
+        ),
+      prepare: async (folder) => {
+        await rm(folder, { recursive: true });
+        const { dir } = await writeSectionPick(folder, pick);
+        await rm(join(folder, dir), { recursive: true });
+        const changes = join(folder, 'pages/start/changes.json');
+        await rm(changes, { force: true });
+        await mkdir(changes);
+
+        return (await startStateOf(folder)).page.sections.map(({ id }) => id);
+      },
+    });
+    const errors = () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
+    try {
+      for (const number of [1, 2]) {
+        const ends = busyEnds(studio.events);
+        await studio.call('chat:send', { ...studio.request, text: `Wunsch ${number}`, step: 'startseite' });
+        await until(() => busyEnds(studio.events) > ends, 'turn end');
+      }
+      const text = 'Studio konnte die Runden nicht aktualisieren. Ältere Vorschläge stehen vielleicht noch da.';
+      await until(() => errors().some((one) => one === text || one.includes('EISDIR')), 'the error in the chat');
+      assert.ok(errors().includes(text));
+      assert.doesNotMatch(errors().join('\n'), /EISDIR/u);
+      assert.match(logged.mock.calls.map(({ arguments: [line] }) => line).join('\n'), /EISDIR/u);
+    } finally {
+      await studio.close();
+    }
+  });
+}
+
 const spacingRound = await readFile(new URL('./fixtures/spacing-round-1.json', import.meta.url), 'utf8');
 
 for (const pick of PICKS) {

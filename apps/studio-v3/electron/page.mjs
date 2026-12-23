@@ -247,7 +247,7 @@ export const settledAtOf = (stored) =>
     ).filter(([, number]) => Number.isInteger(number)),
   );
 
-/** The `asked` list of `changes.json` (ids of the sections the person named and that have no adoption since); anything else is ignored. */
+/** The `asked` list of `changes.json` (ids of the components the person named and that have no adoption since); anything else is ignored. */
 export const askedOf = (stored) =>
   Array.isArray(stored?.asked) ? [...new Set(stored.asked.filter((id) => typeof id === 'string' && id))] : [];
 
@@ -365,16 +365,13 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target, g
   };
 };
 
-/** Parses one round of a section's alternatives from its alternative files (`[{ id, text, html, css }]`, one per alternative; `html` and `css` are returned as its `free`); `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section refuses the whole round); with `component`, `section` is the id of a component `page` places. A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; `files` counts the alternative files. */
+/** Parses one round of a section's alternatives from its alternative files (`[{ id, text, html, css }]`, one per alternative; `html` and `css` are returned as its `free`); `page` is the parsed page the section belongs to, `file` its `page.json` path; with `component`, `section` is the id of a component `page` places. A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; `files` counts the alternative files. */
 export function sectionRoundOf(
   files,
-  { section, number, page, file = PAGE_FILE, asked = [], after = false, component = false, gone = {} },
+  { section, number, page, file = PAGE_FILE, after = false, component = false, gone = {} },
 ) {
   const target = (component ? page?.components : page?.sections)?.find((candidate) => candidate.id === section);
   if (!target && !after) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
-  if (component && !asked.includes(section)) {
-    throw new Error(`Die Person hat die Komponente „${target.name}“ nicht genannt: keine Runde dafür`);
-  }
   const errors = [];
   const parsed = [];
   for (const alternativeFile of files) {

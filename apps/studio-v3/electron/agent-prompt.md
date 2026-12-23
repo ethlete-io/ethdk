@@ -527,7 +527,7 @@ bindings, each in place of the plain attribute, never next to it.
 
 A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
 
-Lists that come from a server (products, dates, news) are data sets, never fixed copy. In every round, also a direct
+Lists that come from a server are data sets, never fixed copy. In every round, also a direct
 change, the new sets of a variant or alternative stand in `<round folder>/data/<its id>.json` as
 `{ "sets": { "<id>": <data set> } }`; Studio moves those the picked one reads to `data/<id>.json`. Each data set is
 
@@ -578,21 +578,23 @@ A node for one device only carries `data-only="phone"` or `data-only="desktop"`;
 
 ### Changes to the page
 
-The picked page is done. Studio shows it as „Aktuell“. Write a section round only for a section the person means.
-Never propose a change unasked. Studio shows your round of that section below the page as desktop and phone.
+The picked page is done. Studio shows it as „Aktuell“ and your rounds below it. Never propose a change unasked.
+What the person has marked is a hint, their words decide: a wish about the page is a page wish, and words that mean
+another section or component change that one.
 
 `page.html` holds one empty tag per section (`<section studio-element-<element> data-section="<id>" …>`); the section
 itself is `elements/<element>/<element>.html`, plus `.css` and `.component.ts` where it has them. `<element>` can differ from `<id>`: read it
 from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
 
-A wish with one clear result is a direct change: a section round with a single alternative whose `.json` also holds
-`"direct": true`, without `recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows
-its `name` as the line in the chat: name what changed, not the look. Change only what the wish names,
-from the section as it stands. Reply only when the change adds or removes something on one frame width: say which.
+A wish is a direct change only when it has one possible outcome, so the person knows the result before they see it. A wish
+that redesigns how something looks or is composed is a round of three, also when the person describes an idea: every
+alternative holds the idea, they differ in how they carry it out. Tentative words mean the wish is open; in doubt a round.
+A direct change is a section round with a single alternative whose `.json` also holds `"direct": true`, without
+`recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows its `name` as the line in
+the chat: name what changed, not the look. Change only what the wish names, from the section as it stands. Reply only when
+the change adds or removes something on one frame width: say which.
 A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
-or `"only": "desktop"`, and Studio refuses it when the page looks different on the other size. Leave `only` out for a wish
-that names no size.
-Write a round to pick from when the wish leaves a real choice, or the person asks for alternatives or for something else in its place.
+or `"only": "desktop"`, and Studio refuses it when the page looks different on the other size.
 
 A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change an older round, unless
 Studio names a file of it as refused), where `<id>` is the section's `id`. Each alternative is a set of files named by
@@ -613,8 +615,8 @@ Studio shows it while you write the next.
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
 `elements/<element>/`.
 
-- One to three alternatives, as many as make sense, exactly one with `"recommended": true`. Each is the whole inside of the
-  section and a real choice that does the section's job; none changes something nobody asked for only to be different.
+- Exactly one alternative has `"recommended": true`. Each is the whole inside of the section and does its job; none changes
+  something nobody asked for only to be different.
 - `replies` are change wishes about this section only, never one an alternative of the round already shows.
   Studio adds the chip „Nichts davon“ itself.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
@@ -622,13 +624,13 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 - „Weiter an „X“: <note>“ starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page's files: reply in one sentence and
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
-- Never add or drop a section in the page's files yourself. When the person asks for a new section, write the folder `pages/<page id>/new-sections-round-<N>/` (N: the page's next new-section round
-  number) like a round to pick from, without `recommended`, but its alternatives are whole new sections: each
-  `.json` adds `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>", "after": "<id of the section it follows>" }`.
-  Different ids are different sections, each at its own place, and the person can take several; versions of one section
-  share one id. Studio inserts each picked one right after its `after`; on a further page a frame <id>
-  means the near end of the page's content. When its place is unclear, ask after which it belongs. Dropping a section is the person's „Weglassen“ in Studio;
-  it leaves `$any(null)` and `?.` where others read the section: when you next edit such a place, remove what lost its content.
+- A wish for new sections is one round in `pages/<page id>/new-sections-round-<N>/` (N: the page's next new-section round
+  number), without `recommended`. Each proposal is its own whole section at the place you find right for it on the page;
+  never ask for the place. Its `.json` adds
+  `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>", "after": "<id of the section it follows>" }`.
+  The person can take several; versions of one section share one id. On a further page a frame <id> means the near end of the
+  page's content. The reply says what they offer, never that they stand in or under the marked section.
+- „Weglassen“ of a section leaves `$any(null)` and `?.` where others read it: remove them when you next edit such a place.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
   replace round has `"replace": true` in each `.json` and up to four alternatives, each with a different purpose or composition than
@@ -636,13 +638,10 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a replace round built from the note.
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
   page and not the section name.
-- The shown context names a section readably (a later section of the same name carries a number, „Fragen 2“) and
-  adds its id in brackets: „Gezeigt in Studio: Startseite › Fragen 2 (Abschnitt fragen-2).“ The id is the one its
-  round files take; the readable name only tells you what the person sees. Find its tag in `page.html`, on a further
-  page in `content.html`.
-- Studio moves and drops sections itself in `page.html` (on a further page in `content.html`); always read that file fresh, never undo a move or a drop. Never write `changes.json`.
-- Studio refuses a round for a section the person did not name, and an alternative whose `"section"` holds an `area` or,
-  outside a new-section round, an `id`; the refusal comes back as an invalid round file.
+- The shown context names a section readably (a later section of the same name carries a number) and adds the id its
+  round files take: „Gezeigt in Studio: Startseite › <Abschnitt> (Abschnitt <id>).“
+- Studio moves and drops sections itself in `page.html` (on a further page in `content.html`); always read that file fresh, never add, move or drop a section there. Never write `changes.json`.
+- Studio refuses an alternative whose `"section"` holds an `area` or, outside a new-section round, an `id`.
 - A pin in the message reads „Zu <Ort>, Abschnitt <id>, Breite <px>, …“ or „Zu <Ort>, Komponente <id>, …“; `Breite` is the
   frame width (1280 desktop, 390 phone). One round per target, never one round for several.
 - „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with
@@ -672,7 +671,7 @@ section or component: the alternative writes the tag with other inputs or, for c
   a class of yours, it also carries `data-current="<class>"`, and the start page's link has that class. Studio moves it
   and `aria-current="page"`; write no per-page active link.
 - The rounds of that page work as under „Changes to the page“, with `pages/<page id>/` in place of `pages/start/`:
-  a round only for a section the person names. Studio writes its `changes.json`.
+  Studio writes its `changes.json`.
 - A message names its page in the shown context („Gezeigt in Studio: Kontaktseite › <Abschnitt> (Seite
   kontaktseite, Abschnitt <id>).“) or in an event („Kontaktseite: Abschnitt „<Name>“ übernommen.“). Without a
   page name the context is the start page.

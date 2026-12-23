@@ -155,9 +155,11 @@ export function registerStudioIpc({
         }),
       );
 
-      return Promise.all([shown, ...settled]).catch((error) =>
-        emit({ key: session.key, type: 'error', text: error.message }),
-      );
+      return Promise.all([shown, ...settled]).catch((error) => {
+        console.error(`Studio v3: ending the rounds of ${session.key} failed: ${error.message}`);
+        const text = 'Studio konnte die Runden nicht aktualisieren. Ältere Vorschläge stehen vielleicht noch da.';
+        emit({ key: session.key, type: 'error', text });
+      });
     },
     onWorkEnded: (session) => {
       const productId = session.productId ?? session.written;

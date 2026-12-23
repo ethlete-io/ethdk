@@ -17,14 +17,13 @@ const alternative = (dir, id, html, more) => ({
   [`${dir}/${id}.css`]: ':host { display: block; }',
 });
 
-const stateOf = async (t, { files, page, asked = [], round }) => {
+const stateOf = async (t, { files, page, round }) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-split-round-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const product = join(root, '.ethlete', 'design', 'produkt-a');
   await writeSplitPage(product, {
     ...files,
     ...page,
-    'pages/start/changes.json': JSON.stringify({ asked }),
     ...round,
   });
 
@@ -46,7 +45,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
   };
 
   test(`${name}: a section round of a split page is read, every alternative with its page component`, async (t) => {
-    const { product, state } = await stateOf(t, { files, page: split, asked: [section], round });
+    const { product, state } = await stateOf(t, { files, page: split, round });
     assert.deepEqual(state.errors, []);
     const [{ alternatives, ...read }] = state.sectionRounds;
     assert.deepEqual([read.section, read.number, read.files, read.after], [section, 1, 2, undefined]);
@@ -66,7 +65,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
   });
 
   test(`${name}: a name the class lacks is a finding of that alternative only`, async (t) => {
-    const { state } = await stateOf(t, { files, page: split, asked: [section], round });
+    const { state } = await stateOf(t, { files, page: split, round });
     const findings = roundFindingsOf({ state }).filter(({ rule }) => rule === 'design-refusal');
     assert.deepEqual(
       findings.map(({ variant, text }) => [variant, text]),
@@ -83,7 +82,6 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
       const { state } = await stateOf(t, {
         files,
         page: split,
-        asked: [section],
         round: {
           ...alternative(after, 'a', '<h2>Dazu</h2>', {
             section: { id: ids[0], name: 'Dazu', after: section },
@@ -109,7 +107,6 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
     const { state } = await stateOf(t, {
       files,
       page: split,
-      asked: [section],
       round: {
         ...alternative(after, 'a', '<h2>Dazu</h2>', valid),
         ...alternative(after, 'b', '<h2>Dazu</h2>', { section: { id: section, name: 'Doppelt' } }),
@@ -149,7 +146,7 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
   test(`${name}: a section nobody marked can have a round, an unsplit free page shows none`, async (t) => {
     const unasked = (await stateOf(t, { files, page: split, round })).state;
     assert.deepEqual([unasked.errors, unasked.sectionRounds.map((one) => one.section)], [[], [section]]);
-    const unsplit = (await stateOf(t, { files, page: whole, asked: [section], round })).state;
+    const unsplit = (await stateOf(t, { files, page: whole, round })).state;
     assert.deepEqual(unsplit.sectionRounds, []);
   });
 }

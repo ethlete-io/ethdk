@@ -17,7 +17,6 @@ import {
   pageFilesOf,
   pageIdsOf,
   pageOf,
-  askedOf,
   componentRoundsOf,
   roundKindOf,
   goneOf,
@@ -557,7 +556,6 @@ export async function startStateOf(
     for (const owner of owners) {
       const changes = await readJson(join(folder, owner.changes));
       const settledAt = settledAtOf(changes);
-      const asked = askedOf(changes);
       settled.push(...settledRoundsOf(settledAt, Boolean(owner.component)));
       for (const dir of await readdir(join(folder, owner.dir)).catch(() => [])) {
         const after = owner.component ? null : newSectionRoundDirOf(dir);
@@ -584,7 +582,6 @@ export async function startStateOf(
             ...target,
             page,
             file: files.page,
-            asked,
             gone: goneOf(changes),
           });
           round = read.round

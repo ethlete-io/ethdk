@@ -110,7 +110,6 @@ for (const one of PICKS) {
       [`pages/start/${section}-round-1/a.html`]: `<p>Neu</p><span studio-component-leer [bilder]="[]" [offen]="false"></span>`,
     }),
     'it has an open round': (files) => ({
-      'components/leer/changes.json': JSON.stringify({ asked: ['leer'] }),
       'components/leer/leer-round-1/a.json': JSON.stringify({ name: 'A', why: 'Weil.' }),
       'components/leer/leer-round-1/a.html': '<b>Neu</b>',
       'components/leer/leer-round-1/a.component.ts': files[source],
