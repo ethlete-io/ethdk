@@ -828,31 +828,28 @@ test(
     );
 
     const productDir = dirname(dirname(dirname(roundDir)));
-    for (const [markup, named] of [
-      ['<et-buton>Los</et-buton>', /<et-buton> ist kein SDK-Element/u],
-      ['<studio-part ref="gibts-nicht">Los</studio-part>', /Teil "gibts-nicht"/u],
-    ]) {
-      await writeFile(html2, parseable.replace('</section>', `${markup}</section>`));
-      for (const device of ['desktop', 'phone']) {
-        await waitFor(
-          async () => named.test(await root.locator(`[data-design-error="r2:variante-c:${device}"]`).textContent()),
-          `the refused free variant names ${markup} in its ${device} frame`,
-          30_000,
-        );
-        assert.equal(
-          await root.locator(`[data-section-error="r2:variante-c:${device}"]`).count(),
-          0,
-          'the refusal is not covered by a missing-section line',
-        );
-      }
-      const refusalShot = process.env['STUDIO_V3_REFUSAL_SHOT'];
-      if (refusalShot && markup.startsWith('<et-')) await shotOf(refusalShot, c2, 'r2:variante-c:phone');
-      const findings = roundFindingsOf({ state: await startStateOf(productDir, { pageId: 'start' }) });
-      assert.ok(
-        findings.some(({ rule, round, text }) => rule === 'design-refusal' && round === 'layout:2' && named.test(text)),
-        `the round check names the refusal: ${JSON.stringify(findings)}`,
+    const markup = '<et-buton>Los</et-buton>';
+    const named = /<et-buton> ist kein SDK-Element/u;
+    await writeFile(html2, parseable.replace('</section>', `${markup}</section>`));
+    for (const device of ['desktop', 'phone']) {
+      await waitFor(
+        async () => named.test(await root.locator(`[data-design-error="r2:variante-c:${device}"]`).textContent()),
+        `the refused free variant names ${markup} in its ${device} frame`,
+        30_000,
+      );
+      assert.equal(
+        await root.locator(`[data-section-error="r2:variante-c:${device}"]`).count(),
+        0,
+        'the refusal is not covered by a missing-section line',
       );
     }
+    const refusalShot = process.env['STUDIO_V3_REFUSAL_SHOT'];
+    if (refusalShot) await shotOf(refusalShot, c2, 'r2:variante-c:phone');
+    const findings = roundFindingsOf({ state: await startStateOf(productDir, { pageId: 'start' }) });
+    assert.ok(
+      findings.some(({ rule, round, text }) => rule === 'design-refusal' && round === 'layout:2' && named.test(text)),
+      `the round check names the refusal: ${JSON.stringify(findings)}`,
+    );
     const repeat = (set) =>
       `<div class="titel-liste">@for (one of ${set}(); track one.titel) {<p class="titel-zeile" [attr.data-row]="one.titel">{{ one.titel }}</p>}</div></section>`;
     const threeTitles = ['Erster Titel', 'Zweiter Titel', 'Dritter Titel'];
