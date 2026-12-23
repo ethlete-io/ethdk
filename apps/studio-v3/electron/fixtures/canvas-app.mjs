@@ -10,11 +10,13 @@ import { stopApp } from './stop-app.mjs';
 const headless = fileURLToPath(new URL('../headless.mjs', import.meta.url));
 const round = fileURLToPath(new URL('./design-component-round/layouts-round-1', import.meta.url));
 
-export const waitFor = async (check, what, ms = 90_000) => {
+export const waitFor = async (check, what, ms = 90_000, failureOf = () => undefined) => {
   const end = Date.now() + ms;
   for (;;) {
     const value = await check().catch(() => null);
     if (value) return value;
+    const failure = failureOf();
+    if (failure) throw failure;
     if (Date.now() > end) throw new Error(`timed out: ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -38,10 +40,27 @@ export const canvasProductOf = async (dir) => {
   return { project, roundDir: join(start, 'layouts-round-1') };
 };
 
+const ERROR_LINES = 10;
+const LAST_OUTPUT_MS = 1_000;
+
+const endOf = (app) => {
+  let errors = '';
+  let failure;
+  app.stderr.setEncoding('utf8').on('data', (chunk) => (errors = (errors + chunk).slice(-4_000)));
+  const end = (code, signal) => {
+    const last = errors.trim().split('\n').slice(-ERROR_LINES).join('\n');
+    failure ??= new Error(`Studio ended with ${signal ?? code} before it answered:\n${last}`);
+  };
+  app.once('close', end);
+  app.once('exit', (code, signal) => setTimeout(end, LAST_OUTPUT_MS, code, signal).unref());
+
+  return () => failure;
+};
+
 /** Starts a headless Studio with `args` on a free port for `project`, its config folders in `dir`; stops it in `t.after`. */
-export const launchCanvasApp = async (t, { dir, project, args = [] }) => {
+export const launchCanvasApp = async (t, { dir, project, args = [], launcher = headless }) => {
   const cdpPort = await freePort();
-  const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`, ...args], {
+  const app = spawn('node', [launcher, `--remote-debugging-port=${cdpPort}`, ...args], {
     env: {
       ...process.env,
       PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
@@ -51,12 +70,17 @@ export const launchCanvasApp = async (t, { dir, project, args = [] }) => {
       STUDIO_V3_PROJECT: project,
       STUDIO_V3_PORT: '0',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'pipe'],
     detached: true,
   });
-  const stop = () => stopApp(app);
+  const failureOf = endOf(app);
+  const stop = async () => {
+    await stopApp(app);
+    app.stderr.destroy();
+  };
   t.after(stop);
-  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+  const connect = () => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`);
+  const browser = await waitFor(connect, 'CDP', undefined, failureOf);
   t.after(() => browser.close().catch(() => undefined));
   const page = await waitFor(
     async () =>
@@ -65,6 +89,8 @@ export const launchCanvasApp = async (t, { dir, project, args = [] }) => {
         .flatMap((context) => context.pages())
         .find((candidate) => candidate.url().startsWith('http')),
     'Studio window',
+    undefined,
+    failureOf,
   );
   await page.setViewportSize({ width: 1600, height: 1000 });
 
