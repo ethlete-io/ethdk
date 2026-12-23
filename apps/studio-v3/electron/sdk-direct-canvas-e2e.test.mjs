@@ -279,7 +279,7 @@ test(
     await page.mouse.click(x, y);
     const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
     await field.fill(text, { timeout: 10_000 });
-    const place = 'Ansehen';
+    const place = 'Baustein';
     await page.getByText(`Desktop · ${place}`, { exact: true }).waitFor({ timeout: 10_000 });
     await componentRowsIn(page, place).waitFor({ timeout: 10_000 });
     const opened = await field.boundingBox();

@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -110,7 +110,13 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
         await page.locator(`[data-chip="${id}"] [role="button"]`).click();
         await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       };
-      const isPicked = async (path) => /et-button/u.test(await readFile(join(product, path), 'utf8').catch(() => ''));
+      const componentsWithButton = async () => {
+        const found = [];
+        for (const id of await readdir(join(product, 'components')).catch(() => []))
+          if (/et-button/u.test(await readFile(join(product, `components/${id}/${id}.html`), 'utf8').catch(() => '')))
+            found.push(id);
+        return found;
+      };
       const told = (what) => async (error) => {
         await shot(`${name}-error`);
         const text = await canvas().locator('body').innerText();
@@ -145,10 +151,16 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
       await shot(`${name}-section-round`);
 
       await picks(`section:${section.id}:r1:a:desktop`);
-      const file = `components/${one.id}/${one.id}`;
-      await waitFor(() => isPicked(`${file}.html`), 'the cards become one component', 60_000).catch(told('pick'));
+      await waitFor(
+        async () => (await componentsWithButton()).length === 1,
+        'the cards become one component',
+        60_000,
+      ).catch(told('pick'));
+      const [component] = await componentsWithButton();
+      const file = `components/${component}/${component}`;
+      const { name: label } = JSON.parse(await readFile(join(product, `${file}.json`), 'utf8'));
       await row('Startseite').first().click();
-      const uses = frame('page:desktop').locator(`[studio-component-${one.id}]`);
+      const uses = frame('page:desktop').locator(`[studio-component-${component}]`);
       await waitFor(async () => (await uses.locator(PICKED).count()) === cards.length, 'the page shows them').catch(
         told('page after the pick'),
       );
@@ -163,7 +175,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
       const source = await readFile(join(product, `${file}.component.ts`), 'utf8');
       const markup = await readFile(join(product, `${file}.html`), 'utf8');
       const look = await readFile(join(product, `${file}.css`), 'utf8').catch(() => '');
-      const round = `components/${one.id}/${one.id}-round-1`;
+      const round = `${file}-round-1`;
       const alternative = (id, html) => ({
         [`${round}/${id}.html`]: html,
         [`${round}/${id}.css`]: look,
@@ -171,13 +183,13 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
         [`${round}/${id}.json`]: JSON.stringify({ name: id, why: 'Weil.', recommended: id === 'karte' }),
       });
       await writeFiles(product, {
-        [`components/${one.id}/changes.json`]: JSON.stringify({ asked: [one.id] }),
+        [`components/${component}/changes.json`]: JSON.stringify({ asked: [component] }),
         ...alternative('karte', `<et-card class="neu" variant="elevated">${markup}</et-card>`),
         ...alternative('marke', `<et-badge class="neu">Neu</et-badge>${markup}`),
       });
-      await componentRowsIn(page, cards[0][0]).first().click();
-      const shown = `component:${one.id}:r1:karte:desktop`;
-      for (const id of [shown, `component:${one.id}:r1:marke:desktop`])
+      await componentRowsIn(page, label).first().click();
+      const shown = `component:${component}:r1:karte:desktop`;
+      for (const id of [shown, `component:${component}:r1:marke:desktop`])
         await waitFor(async () => (await frame(id).locator('.neu').count()) === cards.length, `${id} is drawn`).catch(
           told('component round'),
         );

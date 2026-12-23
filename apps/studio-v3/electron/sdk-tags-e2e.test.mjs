@@ -134,7 +134,7 @@ test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, a
       await showOnly(kind);
       await placeAt(opened, cell(kind), { x: 500, y: 300 });
       const before = await shownIn(cell(kind));
-      await click(cell(kind).getByRole('button', { name: /next/iu }).first());
+      await click(cell(kind).getByRole('button', { name: 'Nächste Folie', exact: true }));
       assert.deepEqual([before, await shownIn(cell(kind))], [['First'], ['Second']], `${device} ${kind}`);
     }
     await showOnly('menu');
