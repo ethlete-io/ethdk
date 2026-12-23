@@ -1,5 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -271,4 +272,20 @@ test('a stop of Studio ends the names turn', async (t) => {
   await studio.stop();
 
   await until(async () => (await studio.ended()).length === 1, 'the turn ended');
+});
+
+test('a stop of Studio resolves only when the check after a turn writes nothing more', async (t) => {
+  const studio = await studioWith(t, CASES[1]);
+  await studio.open('chat');
+  await studio.pick(1);
+  await until(async () => (await studio.asked()).length === 1, 'the question');
+  const round = join(studio.folder, `${ROUND}2`);
+  await cp(join(studio.folder, `${ROUND}1`), round, { recursive: true });
+  await until(async () => (await studio.ended()).length === 1, 'the turn stopped');
+  await studio.stop();
+  const source = join(round, 'seite.component.ts');
+  await rm(source, { force: true });
+  await delay(1_000);
+
+  assert.equal(existsSync(source), false, 'nothing writes into the round after the stop');
 });

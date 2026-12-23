@@ -22,7 +22,7 @@ const CASES = [
   {
     id: 'tischlerei',
     section: { id: 'fragen', name: 'Fragen', next: 'Gut zu wissen' },
-    component: { id: 'frage', name: 'Baustein 4', next: 'Häufige Frage' },
+    component: { id: 'frage', name: 'Baustein 3', next: 'Häufige Frage' },
     scrolls: /<details class="frage"[^]*<\/details>/u,
   },
 ];
