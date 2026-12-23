@@ -42,6 +42,21 @@ const PRODUCTS = [
     picture: { id: 'tafel', name: 'Tafel an der Wand', drawn: false },
     once: ['Raum 4'],
   },
+  {
+    name: 'joinery',
+    files: {
+      'pages/start/page.html':
+        '<section studio-element-werkbank data-section="werkbank" data-name="Werkbank"></section>',
+      ...element('werkbank', {
+        name: 'Werkbank',
+        tag: 'section',
+        html: `<h1>Werkbank</h1><p>Eiche geölt</p>${media('hobelbank', 'Hobelbank').replace('<studio-media ', '<studio-media style="width: 200px" id="bank" ')}`,
+        css: ':host { display: block; padding: 24px; } studio-media { display: block; width: 320px; }',
+      }),
+    },
+    picture: { id: 'hobelbank', name: 'Hobelbank', drawn: true, width: '200px' },
+    once: ['Werkbank'],
+  },
 ];
 
 for (const { name, files, picture, once } of PRODUCTS) {
@@ -90,6 +105,13 @@ for (const { name, files, picture, once } of PRODUCTS) {
     const shown = () => canvas().locator(`[data-image="${picture.id}"][data-image-state="real"]`);
     await waitFor(async () => (await shown().count()) > 0, 'the new picture on the page', 60_000);
     assert.equal(await shown().first().isVisible(), picture.drawn);
+    if (picture.width)
+      assert.equal(
+        await shown()
+          .first()
+          .evaluate((image) => image.closest('studio-media').style.width),
+        picture.width,
+      );
     assert.deepEqual(errors, []);
   });
 }

@@ -20,7 +20,6 @@ const BLOCK_OF = {
 };
 
 const NOT_A_PROMPT_LIST = new Set([
-  'PLAIN_ATTRIBUTES',
   'NOT_SPLIT_REFUSAL',
   'ICON_SETS',
   'SITE_ICONS',

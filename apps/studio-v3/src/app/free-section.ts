@@ -51,9 +51,6 @@ const DATETIME_FORMS = [
 ];
 const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 
-/** The attributes a plain element takes. */
-export const PLAIN_ATTRIBUTES = ['class', 'aria-label', 'aria-current', 'data-page', 'datetime', 'href', 'data-only'];
-
 /** The attributes each Studio element takes. */
 export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
   Object.entries({
@@ -127,10 +124,6 @@ export const childrenOf = (node: FreeNode): FreeNode[] =>
 
 /** The node of a `studio-*` element; throws the reason when Studio cannot show it. */
 export const studioNodeOf = (open: Open): FreeNode => {
-  const allowed = ALLOWED_ATTRIBUTES[open.name] ?? PLAIN_ATTRIBUTES;
-  for (const name of open.attributes.keys()) {
-    if (!allowed.includes(name)) throw new Error(`<${open.name}>: Attribut "${name}" ist nicht erlaubt`);
-  }
   const className = open.attributes.get('class')?.trim() ?? '';
   if (open.name === 'studio-logo') return { kind: 'logo', className, ...onlyOf(open) };
   if (open.name === 'studio-icon') return { kind: 'icon', name: required(open, 'name'), className, ...onlyOf(open) };

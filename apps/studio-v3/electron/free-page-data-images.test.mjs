@@ -57,3 +57,13 @@ test('a free page use of a data set or an image is labelled by the page', () => 
   const [image] = imagesOf(pages, {}, { spiele: SET.rows });
   assert.deepEqual(image.uses.map(useLabelOf), ['Seite Start']);
 });
+
+test('a picture counts whatever other attributes stand on it, in any order', () => {
+  const html =
+    '<main data-section="a"><studio-media style="width: 20rem" kind="image" asset="hof" purpose="Foto" aspect="4:3"></studio-media><studio-media id="b" [style.width.px]="200" asset="halle" (click)="open()" kind="image"></studio-media><studio-media data-name="c" title="t" [class.wide]="wide" kind="image" aria-hidden="true" asset="tor"></studio-media></main>';
+  const found = imagesOf([{ id: 'start', name: 'Start', page: freePageOf({ html }) }]);
+  assert.deepEqual(
+    found.map((image) => image.id),
+    ['hof', 'halle', 'tor'],
+  );
+});
