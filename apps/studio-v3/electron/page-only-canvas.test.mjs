@@ -80,7 +80,7 @@ const frameStateOf = (root, frameId) =>
   root.evaluate((id) => {
     const box = document.querySelector(`[data-frame-box="${id}"]`);
     const site = box.querySelector('et-design-component-site');
-    const outline = site.querySelector(':scope > div.outline-4');
+    const outline = site.querySelector('div.outline-4');
     const leiste = site.querySelector('[data-section="leiste"]');
     const rectOf = (element) => {
       const { x, y, width, height } = element.getBoundingClientRect();

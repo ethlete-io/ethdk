@@ -197,7 +197,7 @@ test(
     await waitFor(async () => (await row.count()) === 1, 'the runtime section in Explorer');
     await row.first().click();
     await waitFor(
-      async () => (await site().locator(':scope > .outline-4').count()) === 1,
+      async () => (await site().locator('.outline-4').count()) === 1,
       'the runtime section marked on the canvas',
     );
     if (shot) await page.screenshot({ path: shot.replace(/\.png$/u, '-runtime.png') });
