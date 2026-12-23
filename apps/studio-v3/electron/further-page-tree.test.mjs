@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -24,7 +24,6 @@ const productOf = (name, startSections = sections) => {
   mkdirSync(folder, { recursive: true });
   writeSplitSections(folder, startSections);
   writeSplitSections(folder, furtherSections, FURTHER);
-  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
 
   return folder;
 };

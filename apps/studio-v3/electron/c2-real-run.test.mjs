@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -10,7 +10,7 @@ import { explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '.
 import { askAbout } from './fixtures/ask.mjs';
 import { sectionRoundFixture } from './fixtures/section-round.mjs';
 import { splitRoundFilesOf } from './fixtures/split-page-walk.mjs';
-import { writeSplitPartsPage, writeSplitSectionRound, writeSplitSections } from './fixtures/split-parts-page.mjs';
+import { writeSplitStartPage, writeSplitSectionRound, writeSplitSections } from './fixtures/split-parts-page.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -19,7 +19,7 @@ after(() => rmSync(project, { recursive: true, force: true }));
 
 const productWith = (name, rounds) => {
   const folder = join(project, name);
-  writeSplitPartsPage(folder);
+  writeSplitStartPage(folder);
   for (const [to, round] of rounds) {
     writeSplitSectionRound(join(folder, 'pages', 'start', to), round);
     askAbout(folder, [to.replace(/-round-\d+$/u, '')]);
@@ -62,7 +62,7 @@ test('the change round the agent wrote keeps the section name', async () => {
 
 test('adopting a real replace alternative replaces the section and records the round', async () => {
   const folder = join(project, 'replace');
-  writeSplitPartsPage(folder);
+  writeSplitStartPage(folder);
   writeSplitSectionRound(join(folder, 'pages', 'start', 'sorten-round-1'), sectionRoundFixture('c2-replace-round'));
   askAbout(folder, ['sorten']);
   const before = await startStateOf(folder);
@@ -169,7 +169,6 @@ test('a replacement round is headed by the target own name, with or without a no
 test('two sections of one name are numbered and never show an id', async () => {
   const folder = join(project, 'twin-names');
   writeSplitSections(folder, JSON.parse(readFileSync(fixture('teetime-page.json'), 'utf8')).sections);
-  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   const state = await startStateOf(folder);
   const teetime = state.page;
   const labels = teetime.sections.map((section) => sectionLabelOf(teetime, section));

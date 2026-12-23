@@ -9,7 +9,7 @@ import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { sectionRoundFixture } from './fixtures/section-round.mjs';
-import { writeSplitPartsPage, writeSplitSectionRound } from './fixtures/split-parts-page.mjs';
+import { writeSplitStartPage, writeSplitSectionRound } from './fixtures/split-parts-page.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-parts-'));
 
@@ -17,7 +17,7 @@ after(() => rmSync(project, { recursive: true, force: true }));
 
 const productWith = (name) => {
   const folder = join(project, name);
-  writeSplitPartsPage(folder);
+  writeSplitStartPage(folder);
 
   return folder;
 };

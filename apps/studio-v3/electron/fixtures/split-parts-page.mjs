@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionRoundFilesOf } from './section-round.mjs';
@@ -39,10 +39,9 @@ export const writeSplitSections = (product, sections, { page = 'start', name } =
   }
 };
 
-/** Writes into `product` the split start page of `page.json` (or `file`) with the parts of `page-parts.json`: the primary button in hero and newsletter, the card in vorteile, sorten and newsletter. */
-export const writeSplitPartsPage = (product, file = 'page.json') => {
+/** Writes into `product` the split start page of `page.json` (or `file`). */
+export const writeSplitStartPage = (product, file = 'page.json') => {
   writeSplitSections(product, JSON.parse(readFileSync(fixture(file), 'utf8')).sections);
-  copyFileSync(fixture('page-parts.json'), join(product, 'parts.json'));
 };
 
 /** Writes a round object as `sectionRoundFixture` returns it as a split page takes it: each alternative's markup and css beside its json. */

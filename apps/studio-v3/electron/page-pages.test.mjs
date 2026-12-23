@@ -12,7 +12,7 @@ import { startStateOf } from './product-state.mjs';
 import { gaveUpLineOf } from './turn-check.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { sectionRoundFixture } from './fixtures/section-round.mjs';
-import { writeSplitPartsPage, writeSplitSectionRound, writeSplitSections } from './fixtures/split-parts-page.mjs';
+import { writeSplitStartPage, writeSplitSectionRound, writeSplitSections } from './fixtures/split-parts-page.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -32,7 +32,7 @@ const writeRound = (folder, section) =>
 
 const productWithTwoPages = (folder, roundSection = 'regal') => {
   writeSplitSections(folder, librarySections, { page: 'bibliotheksseite', name: libraryName });
-  writeSplitPartsPage(folder);
+  writeSplitStartPage(folder);
   writeRound(folder, roundSection);
   askAbout(folder, [roundSection], 'bibliotheksseite');
 

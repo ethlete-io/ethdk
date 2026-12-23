@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { copyOfCase } from './fixtures/case-dir.mjs';
-import { writeSplitPartsPage } from './fixtures/split-parts-page.mjs';
+import { writeSplitStartPage } from './fixtures/split-parts-page.mjs';
 import {
   boardGroupsOf,
   boardTargetOf,
@@ -130,7 +130,7 @@ test('after Icons the Startseite node under Seiten runs', async () => {
 
 test('the written start page draft fills the Startseite node', async () => {
   const folder = join(project, 'fertig');
-  writeSplitPartsPage(folder);
+  writeSplitStartPage(folder);
 
   const state = await startStateOf(folder);
   const groups = explorerOf(await stepOf(folder), state);
