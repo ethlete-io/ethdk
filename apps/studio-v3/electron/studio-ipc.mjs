@@ -467,7 +467,10 @@ export function registerStudioIpc({
       await emitStart(key, productId);
     },
     'pictures:pick': async () => {
-      const picked = await dialog.showOpenDialog(window, PICTURE_DIALOG);
+      const picked = await dialog.showOpenDialog(window, {
+        ...PICTURE_DIALOG,
+        defaultPath: dialogStartOf({ project: run.project, env: process.env, cwd: process.cwd() }),
+      });
 
       return readPictures(picked.canceled ? [] : picked.filePaths);
     },

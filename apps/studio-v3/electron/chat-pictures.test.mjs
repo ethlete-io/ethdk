@@ -139,9 +139,16 @@ setInterval(() => undefined, 1000);
     process.env.STUDIO_V3_PROJECT = project;
     const handlers = new Map();
     const events = [];
+    const opened = [];
     const stop = registerStudioIpc({
       ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
-      dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [join(dir, 'neu/zwei.png')] }) },
+      dialog: {
+        showOpenDialog: async (_window, options) => {
+          opened.push(options.defaultPath);
+
+          return { canceled: false, filePaths: [join(dir, 'neu/zwei.png')] };
+        },
+      },
       app: { getPath: () => dir },
       window: {
         isDestroyed: () => false,
@@ -159,6 +166,7 @@ setInterval(() => undefined, 1000);
     await call('product:watch', request);
     const { pictures } = await call('pictures:read', [join(dir, 'neu/eins.png')]);
     const picked = await call('pictures:pick');
+    assert.deepEqual(opened, [project], 'the dialog opens in the folder of the project');
     assert.deepEqual(
       picked.pictures.map(({ name }) => name),
       ['zwei.png'],
