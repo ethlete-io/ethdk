@@ -13,8 +13,8 @@ const COMPARED = ['arrow-right', 'mail', 'heart', 'star', 'user', 'search', 'cal
     <div [style]="groundStyle()" class="flex flex-1 flex-col gap-8 bg-et-surface-background p-8 text-et-surface-text">
       @if (view().set; as set) {
         <div class="flex items-baseline justify-between gap-4" etSiteSection="Iconset">
-          <span class="text-3xl font-semibold">{{ set.name }}</span>
-          <span class="text-xl">{{ set.style }}</span>
+          <span class="text-2xl font-semibold">{{ set.name }}</span>
+          <span class="text-lg">{{ set.style }}</span>
         </div>
       }
       <div class="flex flex-col gap-5" etSiteSection="Größen">
