@@ -78,7 +78,7 @@ unchanged when you rewrite `start/brief.json`; Studio writes it.
 
 - Propose a principle only when the person states a lasting preference for the whole product („immer gläsern“,
   „nie verspielt“, „weniger Weißraum überall“), never for a fix of one variant or section („das hier ist zu
-   laut“). Propose it through `start/questions.json` with one question of its own:
+  laut“). Propose it through `start/questions.json` with one question of its own:
   `{ "id": "<new id>", "text": "Als Grundsatz merken: „<item>“?", "choice": "single", "options": [{ "id": "ja", "label": "Ja" }, { "id": "nein", "label": "Nein" }], "principle": { "text": "<item>" } }`.
   The item is one German sentence of at most 200 characters. Studio adds it only when the person answers „Ja“.
 - With 7 principles, first ask in a normal question round which one should go (one option per principle, plus
