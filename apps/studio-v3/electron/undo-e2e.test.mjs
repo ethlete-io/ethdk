@@ -177,7 +177,8 @@ for (const one of PICKS) {
       assert.deepEqual(await stand(), picked);
       await undoOnce(3);
       assert.deepEqual(await stand(), before);
-      assert.equal(await undo.count(), 0);
+      // The line arrives before the state that takes the button away.
+      await waitFor(async () => (await undo.count()) === 0, 'nothing is left to undo');
       await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
         .first()
         .click();
