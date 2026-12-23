@@ -20,6 +20,9 @@ import {
   writeRound,
 } from './fixtures/split-canvas.mjs';
 
+const BROKEN_FRAME_SENTENCE =
+  'Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.';
+
 const CHECKED = [
   ['shop', SHOP, { regal: BOTH, filter: BOTH, kopf: BOTH }],
   ['club', CLUB, { spieltag: BOTH, leiste: ['phone'] }],
@@ -40,7 +43,12 @@ const seenIn = (canvas, id) =>
     });
     const frames = [...body.querySelectorAll('[data-frame-box^="section:"]')].map((frame) => [
       frame.dataset.frameBox,
-      { box: boxOf(frame), shown: shownIn(frame), text: frame.innerText },
+      {
+        box: boxOf(frame),
+        shown: shownIn(frame),
+        text: frame.innerText,
+        error: frame.querySelector('[data-design-error]')?.textContent ?? null,
+      },
     ]);
 
     return { pages: Object.fromEntries(pages), frames: Object.fromEntries(frames) };
@@ -87,7 +95,8 @@ for (const [name, files, sections] of CHECKED) {
           assert.deepEqual(b.shown, [id]);
           assert.match(b.text, /Andere Fassung/u);
           assert.doesNotMatch(a.text, /Andere Fassung/u);
-          assert.match(squeezed(c.text), /c\.html: "fehlt" gibt es weder in der Klasse noch in der Vorlage/u);
+          assert.equal(squeezed(c.text), BROKEN_FRAME_SENTENCE);
+          assert.match(squeezed(c.error), /c\.html: "fehlt" gibt es weder in der Klasse noch in der Vorlage/u);
         }
         const chipOf = (option) =>
           app.page.locator(`[data-chip="section:${id}:r1:${option}:${devices[0]}"]`).evaluate((chip) => {
@@ -180,7 +189,11 @@ for (const [name, files, id] of EDITED) {
 
           return bNow.box.height > aNow.box.height * 1.5;
         }, `b has its own css on ${device}`);
-        assert.equal(squeezed(c.text), `c.json ist ungültig: Abschnitt "${id}" gibt es auf der Seite schon`);
+        assert.equal(squeezed(c.text), BROKEN_FRAME_SENTENCE);
+        assert.equal(
+          squeezed(await app.canvas().locator(`[data-design-error="${c.id}"]`).textContent()),
+          `c.json ist ungültig: Abschnitt "${id}" gibt es auf der Seite schon`,
+        );
       }
       const chipOf = (option) =>
         app.page.locator(
