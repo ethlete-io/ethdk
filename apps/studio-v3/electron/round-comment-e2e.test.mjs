@@ -17,12 +17,12 @@ const CASES = [
   {
     id: 'lagerleitstand',
     section: { id: 'kennzahlen', name: 'Kennzahlen' },
-    component: { id: 'kennzahl', name: 'Offen' },
+    component: { id: 'kennzahl', name: 'Baustein 4' },
   },
   {
     id: 'tischlerei',
     section: { id: 'fragen', name: 'Fragen' },
-    component: { id: 'frage', name: 'Wie lange dauert ein Möbelstück?' },
+    component: { id: 'frage', name: 'Baustein 4' },
   },
 ];
 

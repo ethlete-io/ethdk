@@ -1,4 +1,5 @@
 import { BindingType, parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
+import { UNNAMED } from './split-components.mjs';
 import { bausteineOf, editedOf, givenOn, spanTextOf } from './split-rename.mjs';
 
 const PROMPT_LENGTH = 8000;
@@ -20,7 +21,7 @@ A good name:
 - has no number at the end. Two blocks never get the same name or two names that mean the same; the same holds for the values of one block.
 A value's name says what it holds; the name of an action says what it does for that person.
 
-Name every key and value whose name now breaks a rule. Leave out one whose name is good already. A block whose name "stands" keeps it and is in no group: name only its values, by the same rules.
+Name every key and value whose name now breaks a rule, and every block called "${UNNAMED}", with or without a number: it has no name yet. Leave out one whose name is good already. A block whose name "stands" keeps it and is in no group: name only its values, by the same rules.
 
 Two or more components are the same when a person would call each of them the same kind of thing, although their content differs or one holds a piece more. Only a like look, or one standing inside the other, is not enough. All components of one group have the same tag: never join two with different tags. List the keys of each such group in "same" and name only its first key; leave "same" empty when there is none, or when you are not sure.
 

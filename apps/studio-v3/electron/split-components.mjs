@@ -1871,6 +1871,9 @@ const plannedOf = (tree, groups, plan) => {
   return { groups: ordered };
 };
 
+/** What a component is called until the names turn says its role. */
+export const UNNAMED = 'Baustein';
+
 const SAID_IN = ['aria-label', 'label', 'title', 'alt', 'placeholder'];
 const NAME_LENGTH = 40;
 
@@ -1944,7 +1947,7 @@ function cutOf(
     const given = agent?.names?.[key];
     const before = planned.get(places[0].at);
     const isGiven = typeof given === 'string' && Boolean(given.trim());
-    const said = mark || isGiven ? null : saidOf(places[0]);
+    const said = mark || isGiven ? null : isFinal ? saidOf(places[0]) : UNNAMED;
     // No names turn follows a final split, so a tag would stay the name for good.
     const isUnnamed = Boolean(isFinal) && !mark && !isGiven && !before && !places[0].own.length;
     if (isUnnamed && !said) return;

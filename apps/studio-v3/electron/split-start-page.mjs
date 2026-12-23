@@ -1,4 +1,4 @@
-import { splitComponentFilesOf } from './split-components.mjs';
+import { splitComponentFilesOf, UNNAMED } from './split-components.mjs';
 import { filledOf, knownFilesOf, markedNamesIn } from './split-known.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
 import { bausteineOf, givenOn, renamedSplitOf, spanTextOf } from './split-rename.mjs';
@@ -188,6 +188,9 @@ export function finishedSplitOf(split, answer) {
     targetOf,
   );
   skipped.push(...entries.filter(isMarked).map(([key]) => ({ key, reason: MARKED })));
+  for (const { id, name } of base.components)
+    if (name.startsWith(UNNAMED) && !String(names[`components/${id}`] ?? '').match(/\p{L}/u))
+      names[`components/${id}`] = name;
   let named = { files: base.files, renamed: {}, skipped: [] };
   try {
     named = renamedSplitOf(base.files, { names }, { taken: takenOf(split.options) });

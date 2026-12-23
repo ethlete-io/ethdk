@@ -26,7 +26,7 @@ const CASES = {
       'elements/kennzahlen': 'Heute im Lager',
     },
     section: { id: 'kennzahlen', name: 'Kennzahlen', next: 'Heute im Lager' },
-    component: { id: 'kennzahl', name: 'Offen', next: 'Tageswert' },
+    component: { id: 'kennzahl', name: 'Baustein 4', next: 'Tageswert' },
   },
   tischlerei: {
     names: {
@@ -35,7 +35,7 @@ const CASES = {
       'elements/fragen': 'Gut zu wissen',
     },
     section: { id: 'fragen', name: 'Fragen', next: 'Gut zu wissen' },
-    component: { id: 'frage', name: 'Wie lange dauert ein Möbelstück?', next: 'Häufige Frage' },
+    component: { id: 'frage', name: 'Baustein 4', next: 'Häufige Frage' },
   },
 };
 

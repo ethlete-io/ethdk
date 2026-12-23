@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { START_PAGE_ID } from './page.mjs';
 import { namesTurnOf } from './split-names-turn.mjs';
+import { finishedSplitOf } from './split-start-page.mjs';
 import { writeNames } from './split-names-write.mjs';
 
 const POLL_MS = 200;
@@ -8,7 +9,7 @@ const POLL_MS = 200;
 /**
  * The better names of a picked start page, one turn per product folder beside every chat: `start` asks for them and
  * writes them once `handed` settled and `isTurnOpen()` is false, then calls `onWritten`. `stop` drops them, `seen` too
- * when the page got a newer round. A turn that brings no names only reaches the log. `running` holds what a stop of the app
+ * when the page got a newer round. After a turn that brings no names, no id is left from a CSS class either. `running` holds what a stop of the app
  * has to stop, `tracked` runs a write that such a stop waits for.
  */
 export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => undefined }) {
@@ -32,9 +33,11 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
       if (turns.get(folder) === turn) turns.delete(folder);
     };
     const write = async () => {
-      const { answer, finished, reason, turnMs } = await asked.done;
+      const { reason, turnMs, ...asking } = await asked.done;
       if (isStopped) return;
-      if (!finished) return console.error(`Studio v3: names of ${productId} after ${turnMs} ms: ${reason}`);
+      if (reason) console.error(`Studio v3: names of ${productId} after ${turnMs} ms: ${reason}`);
+      const answer = asking.answer ?? { names: {} };
+      const finished = asking.finished ?? finishedSplitOf(picked.split, answer);
       await handed;
       while (!isStopped && (await isTurnOpen())) await delay(POLL_MS);
       if (isStopped) return;

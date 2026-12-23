@@ -25,7 +25,7 @@ test('the split of a page is complete before anything answers', () => {
     { id: 'one', name: 'one' },
     { id: 'two', name: 'two' },
   ]);
-  assert.deepEqual(split.components[0], { id: 'tile', name: 'tile a', uses: 2, inputs: ['titel', 'text'] });
+  assert.deepEqual(split.components[0], { id: 'tile', name: 'Baustein', uses: 2, inputs: ['titel', 'text'] });
   assert.ok(split.prompt.includes('## components/tile\n'));
   assert.equal(splitOf({ html: '<p>x</p>', css: '' }).prompt, null);
 });
@@ -73,7 +73,7 @@ test('no mark is left in the files of a split, however it is written and where i
   assert.match(split.files['elements/one/one.html'], /<b #a>x<\/b><i #b>y<\/i><u #c>z<\/u>$/u);
 });
 
-test('without a good answer the files are those of the split', () => {
+test('without a good answer only the ids from a class go', () => {
   const split = splitOf(PAGE);
   for (const answer of [
     undefined,
@@ -86,9 +86,13 @@ test('without a good answer the files are those of the split', () => {
     { names: [], same: [] },
     { names: { 'components/gone': 'Name', 'components/tile': 4 }, same: [null, 3, ['components/tile'], [[]]] },
   ]) {
-    const { files, renamed, joined, elements, components } = finishedSplitOf(split, answer);
-    assert.deepEqual([files, renamed, joined], [split.files, {}, []], JSON.stringify(answer));
-    assert.deepEqual([elements, components], [split.elements, split.components]);
+    const { renamed, joined, elements, components } = finishedSplitOf(split, answer);
+    assert.deepEqual([renamed['components/tile'], joined], ['baustein', []], JSON.stringify(answer));
+    assert.deepEqual(elements, split.elements);
+    assert.deepEqual(
+      components.map(({ id, inputs }) => [id, inputs]),
+      split.components.map(({ name, inputs }) => [name.toLowerCase().replace(' ', '-'), inputs]),
+    );
   }
 });
 

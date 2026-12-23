@@ -243,17 +243,19 @@ for (const one of CASES) {
     );
   });
 
-  test(`${one.id}: an answer without names keeps the names of Studio, the reason only in the log`, async (t) => {
+  test(`${one.id}: an answer without names leaves no component with the id of a class, the reason is only in the log`, async (t) => {
     const studio = await studioWith(t, { ...one, answer: 'Das kann ich nicht.' });
     await studio.open('chat');
     await studio.open('names');
     await studio.pick(1);
     const before = await studio.ids();
+    assert.ok(before.components.includes(one.component));
 
     await until(() => studio.logged.some((line) => /names of tomflix.*no JSON/u.test(line)), 'the reason in the log');
     await until(studio.chatIdle, 'the chat idle');
-    assert.deepEqual(await studio.ids(), before);
-    assert.ok(before.components.includes(one.component));
+    await until(async () => !(await studio.ids()).components.includes(one.component), 'the id without a class');
+    const after = await studio.ids();
+    assert.deepEqual([after.elements, after.components.length], [before.elements, before.components.length]);
     assert.ok(!JSON.stringify(studio.events).includes('no JSON'));
     assert.deepEqual(
       studio.events.filter(({ type }) => type === 'error'),

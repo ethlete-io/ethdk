@@ -215,8 +215,6 @@ test('a comment on a component follows it to its new id and name, a draft and a 
   await product.write('comments/c1.json', JSON.stringify({ ...onTile, sentAt: null }));
   await product.write('comments/c2.json', JSON.stringify({ ...onTile, id: 'c2', sentAt: '2026-12-16T20:00:00.000Z' }));
   await product.write('comments/c3.json', JSON.stringify({ ...onTile, id: 'c3', section: 'Box', componentId: 'box' }));
-  const other = await product.read('comments/c3.json');
-
   assert.equal((await product.named()).state, 'named');
   const renamed = { ...onTile, section: await nameOf('angebot'), componentId: 'angebot' };
   assert.deepEqual(JSON.parse(await product.read('comments/c1.json')), { ...renamed, sentAt: null });
@@ -225,7 +223,7 @@ test('a comment on a component follows it to its new id and name, a draft and a 
     id: 'c2',
     sentAt: '2026-12-16T20:00:00.000Z',
   });
-  assert.equal(await product.read('comments/c3.json'), other);
+  assert.equal(JSON.parse(await product.read('comments/c3.json')).componentId, 'baustein-2');
 });
 
 for (const [what, act] of [
