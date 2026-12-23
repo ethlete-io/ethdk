@@ -8,9 +8,9 @@ import { tailwindPageOf } from './split-tailwind.mjs';
 
 const knownFor = (folder, removed) => knownIn(folder).filter(({ id }) => !removed.includes(`components/${id}`));
 
-const contentCutOf = (pageId, whole, { kindOf, taken, known, sets }) => {
+const contentCutOf = (pageId, whole, { taken, known, sets }) => {
   const content = signalStateOf(whole);
-  const split = splitComponentFilesOf(content, { page: pageId, kindOf, known, taken, sets });
+  const split = splitComponentFilesOf(content, { page: pageId, known, taken, sets });
   const { page, html, css } = pageFilesOf(pageId);
   const own = ownFilesOf(pageId);
   const { [html]: contentHtml, [css]: contentCss, ...bausteine } = split.files;
@@ -32,17 +32,17 @@ const contentCutOf = (pageId, whole, { kindOf, taken, known, sets }) => {
  * components; a component the product `folder` has already is placed, not written again. `removed` are the folders of the
  * Bausteine that go with the page this one replaces. Without its `page.json`. Throws when no section can be split.
  */
-export const contentSplitOf = (folder, pageId, whole, { kindOf, taken, removed = [] }) =>
-  contentCutOf(pageId, whole, { kindOf, taken, known: knownFor(folder, removed), sets: dataSetIdsIn(folder) }).files;
+export const contentSplitOf = (folder, pageId, whole, { taken, removed = [] }) =>
+  contentCutOf(pageId, whole, { taken, known: knownFor(folder, removed), sets: dataSetIdsIn(folder) }).files;
 
 /** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `reasons` says why a section stays. */
-export const drawnContentSplitOf = async (folder, pageId, drawn, { kindOf, taken, removed = [] }) => {
+export const drawnContentSplitOf = async (folder, pageId, drawn, { taken, removed = [] }) => {
   const known = knownFor(folder, removed);
   const sets = dataSetIdsIn(folder);
   const { files, reasons } = await cutWithKnownOf(drawn, {
     known,
     convert: (page) => tailwindPageOf(folder, page),
-    cut: (page) => contentCutOf(pageId, page, { kindOf, taken, known, sets }),
+    cut: (page) => contentCutOf(pageId, page, { taken, known, sets }),
   });
 
   return { files, reasons };

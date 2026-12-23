@@ -13,7 +13,6 @@ import { dataMemberOf } from '../src/app/free-section.ts';
 import { dataReadsOf, dataSetIdsIn, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
 import { SDK_PACKAGES, sdkImportsOf, sdkImportStatementsOf, sdkMatcher } from './sdk-hosts.mjs';
 import { STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES, studioHelpersIn } from './studio-helpers.mjs';
-import { expandStudioParts } from './studio-part-markup.mjs';
 
 const CORE_NAMES = [
   'signal',
@@ -63,10 +62,9 @@ export function designClassOf(parts) {
   };
 }
 
-/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioImports` names the `studio:design` helpers the expansion uses; `used` holds the `bausteine` (see `bausteineIn`) the template places. */
-export function templateImportsOf(html, file = 'page.html', { kindOf = null, bausteine = [] } = {}) {
-  const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, studioImports: studioHelpersIn(html) };
-  const { nodes, errors } = parseTemplate(expansion.html, file, { preserveWhitespaces: false });
+/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. `studioImports` names the `studio:design` helpers it uses; `used` holds the `bausteine` (see `bausteineIn`) the template places. */
+export function templateImportsOf(html, file = 'page.html', { bausteine = [] } = {}) {
+  const { nodes, errors } = parseTemplate(html, file, { preserveWhitespaces: false });
   if (errors?.length) return { error: errors.map(String).join('\n'), imports: [], unknownElements: [] };
   const matcher = sdkMatcher();
   const sdkNames = new Set();
@@ -115,7 +113,7 @@ export function templateImportsOf(html, file = 'page.html', { kindOf = null, bau
     ? new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes }).getUsedPipes()
     : [];
   const studioImports = [
-    ...expansion.studioImports,
+    ...studioHelpersIn(html),
     ...(pipes.includes('assetUrl') ? ['AssetUrlPipe'] : []),
     ...[...elements].sort(),
   ];
@@ -342,7 +340,6 @@ export function scaffoldDesignComponent(
     root = null,
     beforeWrite = null,
     files,
-    kindOf = null,
     bausteine = [],
     selector = null,
     body = null,
@@ -362,7 +359,7 @@ export function scaffoldDesignComponent(
       return { error: `${STYLE} ist ein Symlink`, written: false };
     }
     const html = readFileSync(templatePath, 'utf8');
-    const read = templateImportsOf(html, TEMPLATE, { kindOf, bausteine });
+    const read = templateImportsOf(html, TEMPLATE, { bausteine });
     if (read.error) return { ...read, written: false };
     const target = join(dir, SOURCE);
     const ids = root ? dataSetIdsIn(root) : [];

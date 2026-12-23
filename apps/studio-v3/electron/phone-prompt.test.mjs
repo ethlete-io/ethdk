@@ -34,7 +34,7 @@ test('every rule for page files stands under „Start page“, and none contradi
   assert.doesNotMatch(prompt, /### Section format/u);
   assert.equal(more.length, 0);
   assert.match(parts, /no SDK base: build its controls from native HTML/u);
-  for (const [tag, attributes] of Object.entries(ALLOWED_ATTRIBUTES).filter(([name]) => name !== 'studio-part'))
+  for (const [tag, attributes] of Object.entries(ALLOWED_ATTRIBUTES))
     assert.ok(rules.includes(`\`${tag}\` (${attributes.join(', ')})`), tag);
   for (const rule of [
     /two parts never share one name/u,

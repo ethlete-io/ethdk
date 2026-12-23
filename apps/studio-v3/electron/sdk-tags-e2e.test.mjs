@@ -2,46 +2,19 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { PNG } from 'pngjs';
-import { BOTH, differentPixels, openProduct } from './fixtures/split-canvas.mjs';
+import { BOTH, openProduct } from './fixtures/split-canvas.mjs';
+import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
 
 const EXAMPLES = JSON.parse(readFileSync(new URL('./sdk-tag-examples.json', import.meta.url), 'utf8'));
-const LINKS = '<a href="#">First</a><a href="#">Second</a>';
-
-/** The `studio-part` that draws the same as the example of its kind: its appearance and children. */
-const PARTS = {
-  button: [{ variant: 'tonal', size: 'lg' }, 'Save'],
-  card: [{ variant: 'elevated' }, '<h3>Heading</h3><p>Short text</p>'],
-  scrollable: [{ itemSize: 'half' }, '<et-card>First</et-card><et-card>Second</et-card><et-card>Third</et-card>'],
-  carousel: [{ itemSize: 'full' }, '<et-card>First</et-card><et-card>Second</et-card>'],
-  'carousel-headless': [
-    { itemSize: 'full' },
-    '<div studio-role="track"><p>First</p><p>Second</p></div><button studio-role="previous" type="button">Back</button><button studio-role="next" type="button">Next</button>',
-  ],
-  tabs: [{ size: 'lg' }, '<p aria-label="Open">Three open</p><p aria-label="Done">Nine done</p>'],
-  accordion: [{}, '<p aria-label="Question one">Answer one</p><p aria-label="Question two">Answer two</p>'],
-  chip: [{}, 'Label'],
-  badge: [{ variant: 'filled', size: 'lg' }, 'New'],
-  avatar: [{ shape: 'square', size: 'lg' }, 'AB'],
-  divider: [{ orientation: 'horizontal' }, ''],
-  breadcrumb: [{}, '<span>Home</span><span>This page</span>'],
-  pagination: [{ size: 'sm' }, ''],
-  menu: [{}, `More${LINKS}`],
-  'navigation-sheet': [{}, `Menu${LINKS}`],
-};
-const KINDS = Object.keys(PARTS);
+/** The examples of a kind the prompt lists with its inputs; the others are form fields. */
+const KINDS = Object.keys(EXAMPLES).filter((kind) => kind.replace('-headless', '') in SDK_PARTS);
 const FIELDS = Object.keys(EXAMPLES).filter((kind) => !KINDS.includes(kind));
-const partOf = (kind) =>
-  kind.endsWith('-headless')
-    ? { kind: kind.replace('-headless', ''), tier: 'headless', appearance: PARTS[kind][0] }
-    : { kind, appearance: PARTS[kind][0] };
 
-const rowOf = (kind) =>
-  `<div class="row" data-kind="${kind}"><div class="tag">${EXAMPLES[kind].html}</div><div class="part"><studio-part ref="p-${kind}">${PARTS[kind][1]}</studio-part></div></div>`;
+const rowOf = (kind) => `<div class="row" data-kind="${kind}"><div class="tag">${EXAMPLES[kind].html}</div></div>`;
 const PAGE = `<section data-section="werkzeuge" data-name="Werkzeuge"><h2>Werkzeuge</h2>${KINDS.map(rowOf).join('')}</section>`;
 const CSS =
-  'section{padding:32px}h2{height:40px;margin:0}.row{display:grid;grid-template-columns:480px;margin-bottom:24px}.row>div{padding:8px;min-width:0}.row:not(.old)>.part,.old>.tag{display:none}@media (max-width:600px){section{padding:16px}.row{grid-template-columns:100%}}';
+  'section{padding:32px}h2{height:40px;margin:0}.row{display:grid;grid-template-columns:480px;margin-bottom:24px}.row>div{padding:8px;min-width:0}@media (max-width:600px){section{padding:16px}.row{grid-template-columns:100%}}';
 
 const centerOf = async (locator) => {
   const box = await locator.boundingBox();
@@ -108,23 +81,19 @@ const shownIn = (cell) =>
   });
 
 test('every SDK part kind has an example, and none needs a Studio name', async () => {
-  const { SDK_PARTS } = await import('../src/app/sdk-parts.ts');
   const wanted = Object.entries(SDK_PARTS).flatMap(([kind, row]) => [
     kind,
     ...(row.headless ? [`${kind}-headless`] : []),
   ]);
-  assert.deepEqual([...KINDS].sort(), wanted.sort());
   for (const kind of wanted) assert.ok(kind in EXAMPLES, kind);
   for (const [kind, { html }] of Object.entries(EXAMPLES)) assert.doesNotMatch(html, /studio|\|/iu, kind);
 });
 
-test('the SDK tag of every kind looks like its studio-part and works in use', { timeout: 300_000 }, async (t) => {
-  const parts = Object.fromEntries(KINDS.map((kind) => [`p-${kind}`, partOf(kind)]));
+test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, async (t) => {
   const opened = await openProduct(t, {
     'pages/start/page.html': PAGE,
     'pages/start/page.css': CSS,
     'pages/start/page.component.ts': EXAMPLES['navigation-sheet'].source.join('\n'),
-    'parts.json': JSON.stringify({ version: 1, parts }),
   });
   const { page, canvas, shot, errors } = opened;
   const desktop = canvas().locator('[data-frame-box="page:desktop"]');
@@ -135,28 +104,6 @@ test('the SDK tag of every kind looks like its studio-part and works in use', { 
   );
   await page.waitForTimeout(2000);
   await shot('all-kinds');
-  const different = {};
-  for (const kind of KINDS) {
-    const images = [];
-    for (const side of ['tag', 'part']) {
-      const row = desktop.locator(`[data-kind="${kind}"]`);
-      const cell = row.locator(`> .${side}`);
-      await row.evaluate((element, isOld) => element.classList.toggle('old', isOld), side === 'part');
-      await page.waitForTimeout(300);
-      await placeAt(opened, cell, { x: 500, y: 300 });
-      await page.mouse.move(5, 5);
-      const { width, height } = await cell.boundingBox();
-      const png = await page.screenshot({
-        clip: { x: 500, y: 300, width: Math.floor(width), height: Math.floor(height) },
-      });
-      images.push(PNG.sync.read(png));
-    }
-    await desktop.locator(`[data-kind="${kind}"]`).evaluate((element) => element.classList.remove('old'));
-    const count = differentPixels(images[0], images[1]);
-    if (count) different[kind] = count;
-  }
-  assert.deepEqual(different, {});
-
   for (const device of BOTH) {
     const box = await operate(opened, device, 'Werkzeuge');
     const cell = (kind) => box.locator(`[data-kind="${kind}"] > .tag`);

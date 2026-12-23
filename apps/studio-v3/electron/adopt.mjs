@@ -257,10 +257,8 @@ const checkWhole = (html, { files, reasons }) => {
 const splitOfPick = async (folder, page, removed) => {
   const { splitOf } = await import('./split-start-page.mjs');
   const { tailwindPageOf } = await import('./split-tailwind.mjs');
-  const { partKindsOf } = await import('./studio-part-markup.mjs');
   const { dataSetIdsIn } = await import('./data-loops.mjs');
   const split = splitOf(await tailwindPageOf(folder, page), {
-    kindOf: partKindsOf(folder),
     sets: dataSetIdsIn(folder),
     taken: await takenIdsOf(folder, removed),
   });
@@ -271,9 +269,7 @@ const splitOfPick = async (folder, page, removed) => {
 
 const furtherSplitOf = async (folder, pageId, content, removed) => {
   const { drawnContentSplitOf } = await import('./split-content.mjs');
-  const { partKindsOf } = await import('./studio-part-markup.mjs');
   const split = await drawnContentSplitOf(folder, pageId, content, {
-    kindOf: partKindsOf(folder),
     taken: await takenIdsOf(folder, removed),
     removed,
   });

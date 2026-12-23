@@ -69,7 +69,6 @@ export const PLAIN_ATTRIBUTES = [
 /** The attributes each Studio element takes. */
 export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
   Object.entries({
-    'studio-part': ['ref', 'class', 'data-page', 'aria-current'],
     'studio-logo': ['class'],
     'studio-icon': ['name', 'class'],
     'studio-media': ['kind', 'label', '[label]', 'class', 'asset', '[asset]', 'purpose', 'aspect', 'fit'],

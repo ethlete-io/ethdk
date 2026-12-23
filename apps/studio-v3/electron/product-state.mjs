@@ -168,12 +168,10 @@ const brokenComponentOf = (file, sentence, reason) => ({
 
 const freeDesignComponentOf = async (dir, id, html, names, root, { split = false, body = null } = {}) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
-  const { expandStudioParts, partKindsOf } = await import('./studio-part-markup.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
-  const kindOf = partKindsOf(root);
   const { bausteineIn, scaffoldBausteine } = await import('./bausteine.mjs');
   const bausteine = split ? bausteineIn(root, basename(root)) : [];
-  const parsed = templateImportsOf(html, `${id}.html`, { kindOf });
+  const parsed = templateImportsOf(html, `${id}.html`);
   const files = freeDesignFilesOf(id);
   if (parsed.error) {
     const broken = brokenComponentOf(
@@ -184,25 +182,13 @@ const freeDesignComponentOf = async (dir, id, html, names, root, { split = false
 
     return { ...broken, blocksPick: true };
   }
-  const expanded = expandStudioParts(html, `${id}.html`, kindOf).html;
   const refusals = [
     ...designRefusalsOf(html, `${id}.html`, {
-      kindOf,
-      expanded,
-      free: true,
       bausteine: split ? bausteine : null,
     }),
-    ...scaffoldBausteine(html, bausteine, { root, kindOf }),
+    ...scaffoldBausteine(html, bausteine, { root }),
   ];
-  const undrawn = parsed.unknownElements.filter((name) => name.startsWith('studio-'));
-  if (!refusals.length && undrawn.length) {
-    return brokenComponentOf(
-      join(dir, files.source),
-      'Studio kann ein Element dieser Seite nicht zeichnen.',
-      `${undrawn.map((name) => `<${name}>`).join(', ')} kann Studio an dieser Stelle nicht zeichnen, zum Beispiel in einem <studio-part>; setz es außerhalb des Teils oder schreib die Stelle ohne dieses Element`,
-    );
-  }
-  const read = scaffoldDesignComponent(dir, names, { root, files, kindOf, bausteine, body });
+  const read = scaffoldDesignComponent(dir, names, { root, files, bausteine, body });
   if (read.error) {
     const missing = (read.missingSets ?? []).map((set) => ` Der Datensatz "${set}" fehlt (data/${set}.json).`).join('');
 
@@ -235,8 +221,6 @@ const withDesignComponentsOf = (round, roundFiles) => ({
 /** `round` of the split page `page` with the `component` that shows each alternative inside the page. */
 const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, contentAt }) => {
   const { scaffoldComponentPreview, scaffoldSectionPreview } = await import('./section-preview.mjs');
-  const { partKindsOf } = await import('./studio-part-markup.mjs');
-  const kindOf = partKindsOf(folder);
   const product = basename(folder);
 
   return {
@@ -252,7 +236,6 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, co
         contentAt,
         round,
         alternative,
-        kindOf,
       }),
     })),
   };

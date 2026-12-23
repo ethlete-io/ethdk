@@ -5,16 +5,13 @@ import {
   TmplAstForLoopBlock,
   TmplAstIfBlock,
   TmplAstSwitchBlock,
-  TmplAstRecursiveVisitor,
   TmplAstTemplate,
   TmplAstText,
-  tmplAstVisitAll,
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { isSdkHost, sdkHostOf, sdkRowsOf, UNSET } from './sdk-hosts.mjs';
 import { handlerPartsOf, namesOf, outerPartsOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
-import { expandStudioParts } from './studio-part-markup.mjs';
 import { elementsOf } from './tailwind-css.mjs';
 
 const FILE = 'page.html';
@@ -276,47 +273,6 @@ const isInLoopOf = (node, outer) => {
   return false;
 };
 const PLACE_MARK = new RegExp(`^\\[studio-element-${PLACE}(\\d+)\\]$`, 'u');
-/** The places, by the offset of their tag, whose content the SDK part around them rewrites: a component would hide it from the part. */
-const readByPartsOf = (html, kindOf = () => undefined) => {
-  const inside = [];
-  const collect = (nodes, isInPart) => {
-    for (const node of nodes) {
-      if (isInPart && node.kind === 'element' && !node.isVoid && !node.isTemplate) inside.push(node.at);
-      collect(node.children ?? [], isInPart || node.tag === 'studio-part');
-    }
-  };
-  collect(treeOf(html), false);
-  if (!inside.length) return new Map();
-  const marked = inside.reduceRight((text, at) => `${text.slice(0, at)} studio-place-${at}${text.slice(at)}`, html);
-  const contentsOf = (source) => {
-    const found = new Map();
-    const visitor = new (class extends TmplAstRecursiveVisitor {
-      visitElement(element) {
-        const mark = element.attributes.find(({ name }) => name.startsWith('studio-place-'));
-        if (mark && element.endSourceSpan)
-          found.set(
-            Number(mark.name.slice('studio-place-'.length)),
-            source.slice(element.startSourceSpan.end.offset, element.endSourceSpan.start.offset),
-          );
-        super.visitElement(element);
-      }
-    })();
-    tmplAstVisitAll(visitor, parseTemplate(source, FILE, { preserveWhitespaces: true }).nodes);
-
-    return found;
-  };
-  const expandedOf = (source) => expandStudioParts(source, FILE, kindOf).html;
-  const plain = (text) => text?.replace(/\bstudio[A-Z][A-Za-z]*\d+\b/gu, 'studioRef');
-  const drawn = contentsOf(expandedOf(marked));
-
-  return new Map(
-    [...contentsOf(marked)].flatMap(([at, source]) =>
-      plain(expandedOf(source)) === plain(drawn.get(at))
-        ? []
-        : [[at, 'the SDK part around it reads what is inside it']],
-    ),
-  );
-};
 const pathOf = (node) => {
   let up = node.parent;
   let path = node.tag;
@@ -1655,7 +1611,7 @@ const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === 
  * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
  */
 export function splitComponentsOf(page, { same, ...options } = {}) {
-  const banned = readByPartsOf(page.html, options.kindOf);
+  const banned = new Map();
   const unlike = new Map();
   for (;;) {
     const { split, unplaced, others = [], made } = cutOf(page, options, banned, unlike);

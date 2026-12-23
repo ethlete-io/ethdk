@@ -3,17 +3,8 @@ import { test } from 'node:test';
 import { dataSetsOf } from './data-sets.mjs';
 import { freePageOf } from './page.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
-import { expandStudioParts } from './studio-part-markup.mjs';
 
-const PARTS = { knopf: { kind: 'button' } };
-const kindOf = (ref) => PARTS[ref];
-const refusalsOf = (html, options = {}) =>
-  designRefusalsOf(html, 'v.html', {
-    kindOf,
-    expanded: expandStudioParts(html, 'v.html', kindOf).html,
-    free: true,
-    ...options,
-  });
+const refusalsOf = (html, options = {}) => designRefusalsOf(html, 'v.html', options);
 
 test('an unknown custom tag and an unknown studio tag are refused, SDK hosts are not', () => {
   const refusals = refusalsOf(

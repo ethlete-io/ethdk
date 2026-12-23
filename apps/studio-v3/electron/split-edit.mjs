@@ -19,7 +19,6 @@ import { filledOf, knownIn } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
 import { tailwindSectionOf } from './split-tailwind.mjs';
-import { partKindsOf } from './studio-part-markup.mjs';
 
 const elementOf = (folder, { id, tag = 'section' }) => {
   const names = [basename(folder), 'element', id];
@@ -46,7 +45,7 @@ const placedAttributesOf = (element) =>
 const wholeOf = ({ html, css }) => ({ html, css, files: {}, components: [], taken: [] });
 
 /** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
-const componentsCutOf = async (folder, { drawn, target, element, component, bausteine, kindOf }) => {
+const componentsCutOf = async (folder, { drawn, target, element, component, bausteine }) => {
   const convert = (section) => tailwindSectionOf(folder, section);
   // Each place of a component has its own classes on the tag, so no split can tell which rules for it apply.
   if (component && /:host\(/u.test(drawn.css)) return wholeOf(await convert(drawn));
@@ -56,7 +55,7 @@ const componentsCutOf = async (folder, { drawn, target, element, component, baus
     const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
     const known = knownIn(folder).filter(({ id }) => !component || id !== target.id);
     const cut = (section) => ({
-      ...(splitSectionOf({ ...section, id: target.id }, { kindOf, known, taken }) ?? wholeOf(section)),
+      ...(splitSectionOf({ ...section, id: target.id }, { known, taken }) ?? wholeOf(section)),
       cutHtml: section.html,
     });
 
@@ -102,7 +101,6 @@ export async function pickedSectionOf(
       : replacedPageCssOf(folder, { pageId, html: pageHtml, section, mark: `studio-element-${target.id}` });
   const fromDir = join(folder, roundDir);
   const textOf = (ending) => readFileSync(join(fromDir, `${id}.${ending}`), 'utf8');
-  const kindOf = partKindsOf(folder);
   const { source, copies } = await relocatedSourceOf({
     source: textOf('component.ts'),
     fromDir,
@@ -117,9 +115,8 @@ export async function pickedSectionOf(
     css,
     source,
   };
-  const cut = await componentsCutOf(folder, { drawn, target, element, component: isComponent, bausteine, kindOf });
+  const cut = await componentsCutOf(folder, { drawn, target, element, component: isComponent, bausteine });
   const read = templateImportsOf(cut.html, `${target.id}.html`, {
-    kindOf,
     bausteine: [...bausteine, ...cut.components.map((one) => newComponentOf(folder, one))],
   });
   const pathOf = (ending) => join(target.dir, `${target.id}.${ending}`);

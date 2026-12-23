@@ -89,27 +89,6 @@ test('a failed template update of a Baustein names the page that imports it, so 
   assert.deepEqual(sent[0].data.importers, [page.file]);
 });
 
-const withStudioParts = (files) => ({
-  ...Object.fromEntries(
-    Object.entries(files).map(([path, text]) => [
-      path,
-      text.replace(/<button et-button [^>]*>(\w+)<\/button>/gu, '<studio-part ref="knopf">$1</studio-part>'),
-    ]),
-  ),
-  'parts.json': JSON.stringify({ parts: { knopf: { kind: 'button', appearance: { variant: 'filled' } } } }),
-});
-
-for (const { name, files, whole, split } of PRODUCTS) {
-  test(`${name}: the part records of a split page read as before the split`, async (t) => {
-    const partsOf = async (page) =>
-      (await startStateOf((await splitOf(t, withStudioParts({ ...files, ...page }))).product)).parts;
-    const before = await partsOf(whole);
-
-    assert.equal(before[0].usedBy.length, 1);
-    assert.deepEqual(await partsOf(split), before);
-  });
-}
-
 for (const { name, image, files, whole, split } of PRODUCTS) {
   test(`${name}: images and data sets of a split page read as before the split, uses named by section, and an image of a Baustein swaps`, async (t) => {
     const stateOf = async (page) => {

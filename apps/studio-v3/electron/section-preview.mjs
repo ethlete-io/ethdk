@@ -16,7 +16,6 @@ import { ownFilesOf, pageFilesOf, pageIdsOf, START_PAGE_ID } from './page.mjs';
 import { CONTENT_MARK, contentOnlyCssOf, replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
 import { sdkImportStatementsOf } from './sdk-hosts.mjs';
 import { placeCountOf, sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
-import { expandStudioParts } from './studio-part-markup.mjs';
 
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
@@ -28,10 +27,10 @@ const writeGenerated = (file, text) => {
 };
 
 /** The templates of `html` and of every Baustein it places, directly or through another one. */
-const placedIn = (html, { kindOf, bausteine }) => {
+const placedIn = (html, { bausteine }) => {
   const placed = new Set();
   const visit = (markup) => {
-    for (const baustein of templateImportsOf(markup, 'page.html', { kindOf, bausteine }).used ?? []) {
+    for (const baustein of templateImportsOf(markup, 'page.html', { bausteine }).used ?? []) {
       if (placed.has(baustein)) continue;
       placed.add(baustein);
       visit(textOf(join(baustein.dir, `${baustein.id}.html`)));
@@ -147,17 +146,7 @@ const aroundSourceOf = ({ names, base, placeSelector = null, template, style, re
 };
 
 /** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) for a new section or one that is plain markup `<id>.page.html`, for the latter also `<id>.page.css`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page. */
-export function scaffoldSectionPreview({
-  folder,
-  product,
-  pageId,
-  roundDir,
-  page,
-  contentAt = 0,
-  round,
-  alternative,
-  kindOf,
-}) {
+export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page, contentAt = 0, round, alternative }) {
   const { id, free } = alternative;
   const dir = join(folder, roundDir);
   const pageDir = join(folder, 'pages', pageId);
@@ -168,7 +157,7 @@ export function scaffoldSectionPreview({
     ...(refusals.length ? { error: refusals.join('\n'), refusals } : {}),
   });
   const bausteine = bausteineIn(folder, product);
-  const context = { kindOf, bausteine };
+  const context = { bausteine };
   const pageHtml = page.free.html;
   const placedOnPage = templateImportsOf(pageHtml, 'page.html', context);
   if (placedOnPage.error || !existsSync(join(pageDir, 'page.component.ts'))) {
@@ -214,13 +203,13 @@ export function scaffoldSectionPreview({
   // Angular scopes a component's css by a hash of its selector and shape: with the place alone, look-alike alternatives and the page would share their css.
   const selector = `${placeSelector}, ${ownSelector}`;
   const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
-  const scaffold = () => scaffoldDesignComponent(dir, names, { root: folder, files, kindOf, bausteine, selector });
+  const scaffold = () => scaffoldDesignComponent(dir, names, { root: folder, files, bausteine, selector });
   const own = scaffold();
   if (own.error) return refused([`${id}: ${own.error}`]);
 
   const placedByAlternative = placedIn(free.html, context);
   const placedByCurrent = current ? [current, ...placedIn(htmlOf(current), context)] : [];
-  const around = placedIn(aroundHtml, { kindOf, bausteine: bausteine.filter((baustein) => baustein !== current) });
+  const around = placedIn(aroundHtml, { bausteine: bausteine.filter((baustein) => baustein !== current) });
   const source = readFileSync(join(dir, files.source), 'utf8');
   const plainHtml = isPlain
     ? pageHtml.slice(target.startSourceSpan.end.offset, target.endSourceSpan.start.offset)
@@ -287,9 +276,8 @@ export function scaffoldSectionPreview({
   const refusals = [
     ...designRefusalsOf(free.html, files.template, {
       ...context,
-      expanded: expandStudioParts(free.html, files.template, kindOf).html,
     }),
-    ...scaffoldBausteine(free.html, bausteine, { root: folder, kindOf }),
+    ...scaffoldBausteine(free.html, bausteine, { root: folder }),
     ...errors,
   ];
 
@@ -332,7 +320,7 @@ const placesOf = (folder, { product, current, bausteine }) => {
 };
 
 /** Writes what the canvas needs to show one alternative of the component `round.section` at every place of page `pageId` in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.<pageId>.page.component.ts`, and `<id>.<kind>.<id>.page.component.ts` for each Baustein around a place. Returns what `scaffoldSectionPreview` returns; the contract is that of every place in the product. */
-export function scaffoldComponentPreview({ folder, product, pageId, roundDir, page, round, alternative, kindOf }) {
+export function scaffoldComponentPreview({ folder, product, pageId, roundDir, page, round, alternative }) {
   const { id, free } = alternative;
   const dir = join(folder, roundDir);
   const pageDir = join(folder, 'pages', pageId);
@@ -343,7 +331,7 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
     ...(refusals.length ? { error: refusals.join('\n'), refusals } : {}),
   });
   const bausteine = bausteineIn(folder, product);
-  const context = { kindOf, bausteine };
+  const context = { bausteine };
   const onPage = templateImportsOf(page.free.html, 'page.html', context);
   if (onPage.error || !existsSync(join(pageDir, 'page.component.ts'))) {
     return refused(['Die Seite selbst ist ungültig: Studio zeigt die Alternative, sobald die Seite wieder lädt']);
@@ -361,7 +349,6 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
     scaffoldDesignComponent(dir, names, {
       root: folder,
       files,
-      kindOf,
       bausteine,
       selector: `${current.selector}, ${ownSelector}`,
     });
@@ -451,9 +438,8 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
     [
       ...designRefusalsOf(free.html, files.template, {
         ...context,
-        expanded: expandStudioParts(free.html, files.template, kindOf).html,
       }),
-      ...scaffoldBausteine(free.html, bausteine, { root: folder, kindOf }),
+      ...scaffoldBausteine(free.html, bausteine, { root: folder }),
       ...errors,
     ],
     own.unknownElements,

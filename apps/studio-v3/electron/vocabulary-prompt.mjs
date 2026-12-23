@@ -39,7 +39,7 @@ const themeTokensPrompt = () => {
 };
 
 const studioElementsPrompt = () => {
-  const taken = Object.entries(ALLOWED_ATTRIBUTES).filter(([tag]) => tag !== 'studio-part');
+  const taken = Object.entries(ALLOWED_ATTRIBUTES);
   const studio = taken.map(([tag, attributes]) => `\`${tag}\` (${attributes.join(', ')})`);
 
   return `The only attributes each of Studio's elements takes: ${studio.join(', ')}.`;

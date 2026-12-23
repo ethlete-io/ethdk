@@ -8,7 +8,6 @@ import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './des
 import { designRefusalsOf } from './design-refusals.mjs';
 import { ownFilesOf, pageFilesOf } from './page.mjs';
 import { hasPlainState } from './split-state.mjs';
-import { expandStudioParts } from './studio-part-markup.mjs';
 
 const KINDS = [
   { dir: ELEMENTS_DIR, kind: 'element' },
@@ -68,13 +67,13 @@ export const isGeneratedPage = (folder, path) =>
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 /** The Bausteine that stand on a page whose state is not all in signals. */
-const checkedWithPage = (folder, bausteine, { kindOf, markups }) => {
+const checkedWithPage = (folder, bausteine, { markups }) => {
   const checked = new Set();
   const pages = bausteine.length ? join(folder, 'pages') : '';
   for (const id of existsSync(pages) ? readdirSync(pages).filter((name) => isSplit(folder, name)) : []) {
     const html = textOf(join(folder, pageFilesOf(id).html));
     if (html === null) continue;
-    const placed = new Set(templateImportsOf(html, 'page.html', { kindOf, bausteine }).used);
+    const placed = new Set(templateImportsOf(html, 'page.html', { bausteine }).used);
     // A Set also visits what is added while it is walked.
     for (const baustein of placed) for (const child of markups.get(baustein).used) placed.add(child);
     const files = [...placed].map((baustein) => ({
@@ -89,22 +88,21 @@ const checkedWithPage = (folder, bausteine, { kindOf, markups }) => {
 };
 
 /** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */
-export function scaffoldBausteine(html, bausteine, { root, kindOf }) {
+export function scaffoldBausteine(html, bausteine, { root }) {
   const read = new Map();
   const markups = new Map(
     bausteine.map((baustein) => {
       const file = `${baustein.id}.html`;
       const markup = readFileSync(join(baustein.dir, file), 'utf8');
 
-      return [baustein, { file, markup, used: templateImportsOf(markup, file, { kindOf, bausteine }).used ?? [] }];
+      return [baustein, { file, markup, used: templateImportsOf(markup, file, { bausteine }).used ?? [] }];
     }),
   );
-  const withPage = checkedWithPage(root, bausteine, { kindOf, markups });
+  const withPage = checkedWithPage(root, bausteine, { markups });
   for (const baustein of bausteine) {
     const { file, markup, used } = markups.get(baustein);
     const scaffold = scaffoldDesignComponent(baustein.dir, baustein.names, {
       root,
-      kindOf,
       bausteine,
       selector: baustein.selector,
       isCheckedWithPage: withPage.has(baustein),
@@ -113,9 +111,7 @@ export function scaffoldBausteine(html, bausteine, { root, kindOf }) {
     const errors = scaffold.error
       ? [scaffold.error]
       : designRefusalsOf(markup, file, {
-          kindOf,
           bausteine,
-          expanded: expandStudioParts(markup, file, kindOf).html,
         });
     read.set(baustein.attribute, { used, lines: errors.map((error) => `${baustein.path}.html: ${error}`) });
   }
@@ -133,7 +129,7 @@ export function scaffoldBausteine(html, bausteine, { root, kindOf }) {
     for (const child of used) visit(child, [...open, baustein]);
     done.add(baustein);
   };
-  for (const baustein of templateImportsOf(html, 'page.html', { kindOf, bausteine }).used ?? []) visit(baustein, []);
+  for (const baustein of templateImportsOf(html, 'page.html', { bausteine }).used ?? []) visit(baustein, []);
 
   return [...lines];
 }

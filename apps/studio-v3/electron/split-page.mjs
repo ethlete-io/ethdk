@@ -11,7 +11,6 @@ import { isSdkHost, sdkMatcher } from './sdk-hosts.mjs';
 import { readClass } from './split-class.mjs';
 import { splitCssOf } from './split-css.mjs';
 import { connectNames } from './split-names.mjs';
-import { expandStudioParts } from './studio-part-markup.mjs';
 
 const FILE = 'page.html';
 // `split-components.mjs` marks the place of each component with a section of this name.
@@ -141,7 +140,7 @@ const documentOf = (nodes) => {
  * page's component or null, an element also takes the members of its class it reads, so `crossing` stays empty. No id is one of `taken`.
  * `uncut` names the sections that stay as markup of the page or of the section around them, `reasons` says why. Throws on a template that does not parse.
  */
-export function splitSectionsOf({ html, css, source }, { kindOf = () => undefined, taken: given = [], sets } = {}) {
+export function splitSectionsOf({ html, css, source }, { taken: given = [], sets } = {}) {
   const nodes = nodesOf(html);
   const pageClass = source === undefined ? null : readClass(source);
   const all = sectionsIn(nodes, html);
@@ -153,7 +152,7 @@ export function splitSectionsOf({ html, css, source }, { kindOf = () => undefine
     taken.add(section.id);
     section.isPlace = base.startsWith(PLACE);
   }
-  // The css is matched against what Angular renders, so against the expanded parts and pictures.
+  // The css is matched against what Angular renders, so against the SDK hosts and pictures.
   const renderedOf = (sections) => {
     let marked = '';
     let at = 0;
@@ -163,7 +162,7 @@ export function splitSectionsOf({ html, css, source }, { kindOf = () => undefine
     }
     marked += html.slice(at);
 
-    return documentOf(nodesOf(expandStudioParts(marked, FILE, kindOf).html));
+    return documentOf(nodesOf(marked));
   };
   let found = all.filter(({ canCut }) => canCut);
   let rendered = renderedOf(found);
