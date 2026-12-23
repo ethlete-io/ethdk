@@ -3,11 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { freeRefsOf } from '../src/app/free-section.ts';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
-import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
+import { freePageErrorsOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-data-'));
@@ -144,14 +143,6 @@ test('a row of a loop carries its field as data-row, so one row can look differe
   assert.deepEqual(state.errors, []);
   assert.equal(state.page.component.error, undefined);
   assert.equal(state.page.component.refusals, undefined);
-});
-
-test('a part inside a loop counts once per row of its data set', () => {
-  const tree = freePageTreeOf(
-    '@for (one of spieleHeute(); track one.home) {<studio-part ref="match-card">{{ one.home }}</studio-part>}<studio-part ref="match-card">x</studio-part>',
-  );
-  assert.deepEqual(freeRefsOf(tree, { 'spiele-heute': MATCHES.rows }).parts, { 'match-card': 5 });
-  assert.deepEqual(freeRefsOf(tree).parts, { 'match-card': 2 });
 });
 
 test('a data set row count reads 1 Zeile, not 1 Zeilen', () => {

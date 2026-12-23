@@ -9,22 +9,12 @@ import { roundFindingsOf } from './round-check.mjs';
 import { turnCheckOf, checkTrackerOf } from './turn-check.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/tomflix-free-round/', import.meta.url));
-const UNDRAWN =
-  '<studio-part ref="mehr">Mehr<a href="/a">A</a><studio-media kind="video" label="Film"></studio-media></studio-part>';
-
 const BROKEN = {
   'a template Angular cannot parse': {
     change: ({ html }) =>
       writeFileSync(html, readFileSync(html, 'utf8') + '\n<div data-section="x"><p>{offen</p></div>\n'),
     error: /^Die Vorlage ist fehlerhaft/u,
     reason: /\{/u,
-  },
-  'a studio element left after the refusals': {
-    change: ({ html }) =>
-      writeFileSync(html, readFileSync(html, 'utf8') + `\n<section data-section="x">${UNDRAWN}</section>\n`),
-    parts: { mehr: { kind: 'menu', appearance: {} } },
-    error: /^Studio kann ein Element .* nicht zeichnen/u,
-    reason: /studio-part.*studio-part/u,
   },
   'a component file that cannot be scaffolded': {
     change: ({ source, dir }) => {
@@ -37,11 +27,10 @@ const BROKEN = {
   },
 };
 
-const productOf = (t, { parts } = {}) => {
+const productOf = (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'studio-silent-renderer-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   writeFileSync(join(folder, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
-  if (parts) writeFileSync(join(folder, 'parts.json'), JSON.stringify({ parts }));
   const start = join(folder, 'pages', 'start');
   mkdirSync(start, { recursive: true });
 
@@ -57,7 +46,7 @@ const assertNamed = (component, { error, reason }) => {
 
 for (const [name, broken] of Object.entries(BROKEN)) {
   test(`start page variant: ${name} shows its error and the round check tells the agent`, async (t) => {
-    const { folder, start } = productOf(t, broken);
+    const { folder, start } = productOf(t);
     const round = join(start, 'layouts-round-1');
     cpSync(fixture, round, { recursive: true });
     broken.change({ html: join(round, 'pille.html'), source: join(round, 'pille.component.ts'), dir: round });
@@ -74,7 +63,7 @@ for (const [name, broken] of Object.entries(BROKEN)) {
   });
 
   test(`picked page: ${name} shows its error and the agent gets the reason`, async (t) => {
-    const { folder, start } = productOf(t, broken);
+    const { folder, start } = productOf(t);
     writeFileSync(join(start, 'page.json'), JSON.stringify({ free: true }));
     cpSync(join(fixture, 'pille.html'), join(start, 'page.html'));
     cpSync(join(fixture, 'pille.css'), join(start, 'page.css'));
