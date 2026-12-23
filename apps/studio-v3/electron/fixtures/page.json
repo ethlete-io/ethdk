@@ -2,6 +2,7 @@
   "sections": [
     {
       "id": "header",
+      "shared": true,
       "name": "Kopf",
       "purpose": "Kopf als left",
       "html": "<header class=\"left\"><studio-logo></studio-logo><nav><a href=\"#\">Zahnpasta</a><a href=\"#\">Zutaten</a><a href=\"#\">Über uns</a><a href=\"#\">Fragen</a></nav><button et-button type=\"button\" variant=\"filled\" size=\"sm\">Zum Shop</button></header>",
@@ -50,6 +51,7 @@
     },
     {
       "id": "footer",
+      "shared": true,
       "name": "Fuß",
       "purpose": "Fuß als simple",
       "html": "<footer class=\"simple\"><p>Frischling – natürliche Zahnpasta ohne Plastik.</p><nav><a href=\"#\">Impressum</a><a href=\"#\">Datenschutz</a><a href=\"#\">Versand</a><a href=\"#\">Kontakt</a></nav></footer>",

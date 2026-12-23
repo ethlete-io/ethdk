@@ -10,8 +10,7 @@ import { startStateOf } from './product-state.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8', import.meta.url));
-const REASON =
-  'Studio zeigt die Variante „stoebern-offen“ (Runde 2 der Startseite) nicht: Die HTML-Datei fehlt oder ist leer.';
+const REASON = 'Die Variante „stoebern-offen“ (Runde 2 der Startseite) geht gerade nicht. Nimm eine andere.';
 
 const projectWithoutVariantHtml = async (t) => {
   const project = await mkdtemp(join(tmpdir(), 'studio-variant-reason-'));

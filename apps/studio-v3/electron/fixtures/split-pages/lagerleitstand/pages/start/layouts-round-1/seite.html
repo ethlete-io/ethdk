@@ -1,5 +1,5 @@
 <div class="rahmen">
-  <aside class="leiste" data-section="navigation" data-name="Navigation">
+  <aside class="leiste" data-section="navigation" data-shared data-name="Navigation">
     <strong class="marke"><studio-icon name="home"></studio-icon>Lagerleitstand</strong>
     <nav aria-label="Ansichten">
       @for (eintrag of ansichten; track eintrag.id) {
@@ -15,7 +15,7 @@
   </aside>
 
   <main class="flaeche">
-    <header class="werkzeuge" data-section="werkzeuge" data-name="Werkzeugleiste">
+    <header class="werkzeuge" data-section="werkzeuge" data-shared data-name="Werkzeugleiste">
       <h1 class="m-0 text-2xl">{{ titel() }}</h1>
       <input #filterfeld class="filterfeld" type="search" aria-label="Aufträge filtern" placeholder="Nummer oder Kunde" (input)="filter.set(filterfeld.value)" />
       <fieldset class="dichte">
@@ -78,7 +78,7 @@
       }
     </section>
 
-    <footer class="stand" data-section="stand" data-name="Stand">
+    <footer class="stand" data-section="stand" data-shared data-name="Stand">
       <p class="m-0">{{ sichtbar().length }} Aufträge angezeigt · {{ positionen }} Positionen heute</p>
       <p class="m-0"><i class="puls"></i>Stand 14:05 Uhr</p>
     </footer>

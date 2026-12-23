@@ -10,16 +10,26 @@ const renderer = {
   removeAttribute: (element, name) => element.removeAttribute(name),
 };
 
-test('without data-page the nav link with the page name is marked, another list stays', () => {
+const textsOf = (document, selector) => [...document.querySelectorAll(selector)].map((link) => link.textContent);
+
+test('every data-page link is marked alike, inside a nav or not, with the class it names', () => {
   const { document } = new JSDOM(
-    '<nav><a class="is-active">Start</a><a>Sammlung</a></nav><nav><a class="is-active">Alle</a><a>Neu</a></nav>',
+    '<div><a data-page="start" data-current="hier" class="hier">Start</a><a data-page="kontakt" data-current="hier">Kontakt</a></div>' +
+      '<nav><a data-page="start">Home</a><a data-page="kontakt">Schreib uns</a></nav>',
   ).window;
 
-  markCurrentPage(document, { pageId: 'sammlung', name: 'Sammlung', renderer });
+  markCurrentPage(document, { pageId: 'kontakt', renderer });
 
-  assert.deepEqual(
-    [...document.querySelectorAll('.is-active')].map((link) => link.textContent),
-    ['Sammlung', 'Alle'],
-  );
-  assert.equal(document.querySelector('[aria-current="page"]').textContent, 'Sammlung');
+  assert.deepEqual(textsOf(document, '.hier'), ['Kontakt']);
+  assert.deepEqual(textsOf(document, '[aria-current="page"]'), ['Kontakt', 'Schreib uns']);
+  assert.equal(document.querySelector('a').hasAttribute('class'), false);
+});
+
+test('a link without data-page is never marked, whatever its text or class', () => {
+  const html = '<nav><a class="is-active">Start</a><a>Sammlung</a></nav>';
+  const { document } = new JSDOM(html).window;
+
+  markCurrentPage(document, { pageId: 'sammlung', renderer });
+
+  assert.equal(document.body.innerHTML, html);
 });

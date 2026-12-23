@@ -4,10 +4,10 @@ import { frameIdsOf, furtherPageFilesOf } from './further-page.mjs';
 
 const SHOP = {
   html: `@let q = filterElement.q();
-<header studio-element-kopf data-section="kopf" [laden]="laden" [suche]="q" (menue)="oeffne()" [anzahl]="anzahl()"></header>
-<main class="spalten"><aside studio-element-seite data-section="seite" [offen]="offen()"></aside>
+<header studio-element-kopf data-section="kopf" data-shared [laden]="laden" [suche]="q" (menue)="oeffne()" [anzahl]="anzahl()"></header>
+<main class="spalten"><aside studio-element-seite data-section="seite" data-shared [offen]="offen()"></aside>
 <section studio-element-filter #filterElement data-section="filter"></section><h2 class="titel">Neu</h2><div class="paar"><section studio-element-regal data-section="regal" [sorten]="sorten"></section></div></main>
-<footer studio-element-fuss data-section="fuss"></footer>`,
+<footer studio-element-fuss data-section="fuss" data-shared></footer>`,
   css: 'body { margin: 0; } .spalten { display: grid; } .paar, footer:hover { gap: 4px; } @media (max-width: 600px) { .titel { color: red; } } @keyframes auf { from { opacity: 0; } }',
   source: `import { helfer } from './helfer';
 import { fern } from './fern';
@@ -22,17 +22,32 @@ const NAME = 'Nord'; const ALT = 'Alt';`,
 };
 const CLUB = {
   html: `<section data-section="spieltag"></section>
-<section data-area="top" data-section="banner"></section>
-<nav data-area="main" data-section="tabelle"></nav>
-<nav studio-element-leiste data-section="leiste" [aktiv]="1"></nav>`,
+<section data-shared data-section="banner"></section>
+<nav data-section="tabelle"></nav>
+<nav studio-element-leiste data-section="leiste" data-shared [aktiv]="1"></nav>`,
   css: 'nav { position: fixed; }',
   source: 'export class Seite {}',
 };
 const CONTENT = { html: '<section data-section="team">Team</section>\n', css: '.team { color: blue; }', source: null };
 
-test('the frame is what names another area than main, else a header, footer, nav or aside', () => {
+test('the frame is what the agent marked as shared, whatever its tag', () => {
   assert.deepEqual(frameIdsOf(SHOP.html), ['kopf', 'seite', 'fuss']);
   assert.deepEqual(frameIdsOf(CLUB.html), ['banner', 'leiste']);
+  const start = `<div data-section="leiste" data-shared></div>
+<header data-section="begruessung"></header>
+<aside data-section="filter"></aside>`;
+  assert.deepEqual(frameIdsOf(start), ['leiste']);
+  const { html } = furtherPageFilesOf({ start: { ...CLUB, html: start }, content: CONTENT });
+  assert.match(html, /data-section="leiste"/u);
+  assert.doesNotMatch(html, /begruessung|filter/u);
+});
+
+test('a page without a mark shares nothing', () => {
+  const start =
+    '<header data-section="kopf"></header><nav data-section="wege"></nav><footer data-section="fuss"></footer>';
+  assert.deepEqual(frameIdsOf(start), []);
+  const { html } = furtherPageFilesOf({ start: { ...CLUB, html: start }, content: CONTENT });
+  assert.doesNotMatch(html, /kopf|wege|fuss/u);
 });
 
 test('a further page holds its content where the start page had its own, the frame stays as written', () => {
@@ -40,7 +55,7 @@ test('a further page holds its content where the start page had its own, the fra
   const { html, css, source } = furtherPageFilesOf({ start: SHOP, content: CONTENT, bausteine });
   assert.equal(
     html.replace(/\s+/gu, ' ').trim(),
-    '<header studio-element-kopf data-section="kopf" [laden]="laden" (menue)="oeffne()" ></header> <main class="spalten"><aside studio-element-seite data-section="seite" [offen]="offen()"></aside> <section data-section="team">Team</section></main> <footer studio-element-fuss data-section="fuss"></footer>',
+    '<header studio-element-kopf data-section="kopf" data-shared [laden]="laden" (menue)="oeffne()" ></header> <main class="spalten"><aside studio-element-seite data-section="seite" data-shared [offen]="offen()"></aside> <section data-section="team">Team</section></main> <footer studio-element-fuss data-section="fuss" data-shared></footer>',
   );
   assert.match(css, /body \{.*\.spalten \{.*footer:hover \{.*@keyframes auf \{ from .*\.team \{/su);
   assert.doesNotMatch(css, /paar|titel|@media/u);
@@ -53,7 +68,7 @@ test('two content sections beside frame sections on the page itself make room fo
   const { html } = furtherPageFilesOf({ start: CLUB, content: CONTENT });
   assert.equal(
     html.replace(/\s+/gu, ' ').trim(),
-    '<section data-section="team">Team</section> <section data-area="top" data-section="banner"></section> <nav studio-element-leiste data-section="leiste" [aktiv]="1"></nav>',
+    '<section data-section="team">Team</section> <section data-shared data-section="banner"></section> <nav studio-element-leiste data-section="leiste" data-shared [aktiv]="1"></nav>',
   );
 });
 
@@ -76,7 +91,7 @@ test('the content brings its own class; a name the frame already has is refused'
 const keptOn = (body, css) =>
   furtherPageFilesOf({
     start: {
-      html: '<header data-section="top"></header>\n<main><section data-section="old"></section></main>',
+      html: '<header data-section="top" data-shared></header>\n<main><section data-section="old"></section></main>',
       css,
       source: 'export class Seite {}',
     },

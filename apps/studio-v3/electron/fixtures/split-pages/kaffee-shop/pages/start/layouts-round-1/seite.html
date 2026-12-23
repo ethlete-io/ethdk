@@ -1,4 +1,4 @@
-<header class="kopf sticky top-0 flex items-center justify-between gap-4 px-6 py-3 max-md:px-4" data-section="kopf" data-name="Kopfzeile">
+<header class="kopf sticky top-0 flex items-center justify-between gap-4 px-6 py-3 max-md:px-4" data-section="kopf" data-shared data-name="Kopfzeile">
   <a class="marke font-heading text-xl no-underline text-inherit" href="#">Bohnenwerk</a>
   <nav class="flex gap-4 max-md:hidden" aria-label="Hauptnavigation" data-only="desktop">
     <a class="weg" href="#sortiment" aria-current="page">Kaffee</a>
@@ -87,7 +87,7 @@
   <button type="button" class="knopf" [disabled]="anzahl() === 0" (click)="warenkorb.set({})">Korb leeren</button>
 </section>
 
-<footer class="fuss grid grid-cols-3 gap-4 px-6 py-6 max-md:grid-cols-1 max-md:px-4" id="roesterei" data-section="fuss" data-name="Fußzeile">
+<footer class="fuss grid grid-cols-3 gap-4 px-6 py-6 max-md:grid-cols-1 max-md:px-4" id="roesterei" data-section="fuss" data-shared data-name="Fußzeile">
   <div>
     <h3 class="m-0">Rösterei</h3>
     <p>Seestraße 14, 88131 Lindau<br />Di bis Sa, 10 bis 18 Uhr</p>

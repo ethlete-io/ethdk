@@ -153,7 +153,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS) {
       await failed.waitFor({ timeout: 60_000 });
       assert.equal(await failed.count(), 1);
       assert.equal(await read(), html);
-      assert.equal(await page.getByText('hat noch einen Fehler').count(), 0);
+      assert.equal(await page.getByText('stimmt noch nicht alles').count(), 0);
       await shot(`direct-${name}-3-failed`);
     },
   );

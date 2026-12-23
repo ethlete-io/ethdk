@@ -87,7 +87,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     });
     for (const [html, reason] of [
       [`<section data-section="${frameId}">Doppelt</section>`, /gehört zum Rahmen/u],
-      ['<section data-section="x" data-area="side">Seite</section>', /liegt im Bereich "side"/u],
+      ['<section data-section="x" data-shared>Seite</section>', /trägt "data-shared"/u],
       ['<section data-section="x">{{ nurStart() }}</section>', /b\.html liest "nurStart"/u],
       ['<section data-section="x">@if (</section>', /b\.html/u],
       ['<p>Ohne</p>', /b\.html: Kein Teil der Seite trägt data-section/u],

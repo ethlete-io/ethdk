@@ -24,9 +24,9 @@ const PAGES = [
     css: '.breit {\n  grid-column: 1 / -1;\n}',
     tag: '<section studio-element-leute class="breit" data-section="leute" data-name="Leute"></section>',
     files: {
-      'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-name="Kopf"></header>
+      'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-shared data-name="Kopf"></header>
 <main class="spalte"><section data-section="regal" data-name="Regal"><h1>Regal</h1></section></main>
-<footer data-section="fuss" data-name="Fuss"><p>Fuss</p></footer>`,
+<footer data-section="fuss" data-shared data-name="Fuss"><p>Fuss</p></footer>`,
       'pages/start/page.css': '.spalte { padding: 10px; }',
       'pages/start/page.component.ts': 'export class Seite {}',
       ...element('kopf', '<a data-page="start">Start</a><a data-page="team">Team</a>', 'header'),
@@ -46,9 +46,9 @@ const PAGES = [
     placed: 'trainer',
     tag: '<article studio-element-team-kader data-section="kader" data-name="Kader" (click)="offen.set(true)"></article>',
     files: {
-      'pages/start/page.html': `<header data-section="kopf" data-name="Kopf"><b>Verein</b></header>
+      'pages/start/page.html': `<header data-section="kopf" data-shared data-name="Kopf"><b>Verein</b></header>
 <section studio-element-kader data-section="kader-start" data-name="Kader"></section>
-<nav data-section="leiste" data-name="Leiste" data-only="phone"><a data-page="team">Team</a></nav>`,
+<nav data-section="leiste" data-shared data-name="Leiste" data-only="phone"><a data-page="team">Team</a></nav>`,
       'pages/start/page.css': 'body { margin: 0; }',
       'pages/start/page.component.ts': 'export class Seite {}',
       ...element('kader', '<h2>Kader der Startseite</h2>'),
@@ -331,7 +331,7 @@ for (const { name, start, team, startCss, plain, kept, lateCss, late } of [
   test(`${name}: a start page rule on a replaced plain section of a further page keeps only its place, also when page.css is written anew`, async (t) => {
     const dir = `pages/team/${plain}-round-1`;
     const files = {
-      'pages/start/page.html': `<header data-section="kopf" data-name="Kopf"><b>Kopf</b></header>\n${start}`,
+      'pages/start/page.html': `<header data-section="kopf" data-shared data-name="Kopf"><b>Kopf</b></header>\n${start}`,
       'pages/start/page.css': startCss,
       'pages/start/page.component.ts': 'export class Seite {}',
       'pages/team/page.json': TEAM,

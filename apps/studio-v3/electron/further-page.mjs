@@ -16,7 +16,6 @@ import { furtherClassOf, memberNamesOf, missingMembersOf } from './further-class
 import { renderedOf } from './rendered-markup.mjs';
 import { CONTENT_MARK, contentOnlyCssOf, frameOnlyCssOf, replacedCssOf } from './replaced-css.mjs';
 
-const FRAME_TAGS = new Set(['header', 'footer', 'nav', 'aside']);
 const BLOCK_PARTS = ['children', 'branches', 'groups', 'cases', 'empty', 'placeholder', 'loading', 'error'];
 
 const nodesOf = (html, file) => {
@@ -29,12 +28,8 @@ const nodesOf = (html, file) => {
 const staticOf = (element, name) => element.attributes?.find((attribute) => attribute.name === name)?.value.trim();
 const isSection = (node) => node instanceof TmplAstElement && Boolean(staticOf(node, 'data-section'));
 
-/** Whether a section stands in the frame every page shares: its `data-area` is not `main`, or without one its tag is a header, footer, nav or aside. */
-const isFrameSection = (element) => {
-  const area = staticOf(element, 'data-area');
-
-  return area ? area !== 'main' : FRAME_TAGS.has(element.name);
-};
+/** Whether the agent marked a section as shared by every page: the frame. */
+const isFrameSection = (element) => element.attributes.some(({ name }) => name === 'data-shared');
 
 const childrenOf = (node) => BLOCK_PARTS.flatMap((part) => node[part] ?? []);
 const has = (node, test) => (isSection(node) ? test(node) : childrenOf(node).some((child) => has(child, test)));
@@ -73,10 +68,9 @@ export const checkContentOf = ({ start, content, id }) => {
   const check = (node) => {
     if (!isSection(node)) return childrenOf(node).forEach(check);
     const section = staticOf(node, 'data-section');
-    const area = staticOf(node, 'data-area');
-    if (area && area !== 'main')
+    if (isFrameSection(node))
       throw new Error(
-        `${file}: Abschnitt "${section}" liegt im Bereich "${area}"; eine weitere Seite zeichnet nur den Inhalt (main), der Rahmen kommt von der Startseite`,
+        `${file}: Abschnitt "${section}" trägt "data-shared"; eine weitere Seite zeichnet nur ihren Inhalt, was jede Seite teilt, kommt von der Startseite`,
       );
     if (frame.includes(section))
       throw new Error(

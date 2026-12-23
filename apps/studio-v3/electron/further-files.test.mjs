@@ -7,9 +7,9 @@ import { sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { adoptOption, markAsked } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 
-const START_HTML = `<header studio-element-kopf data-section="kopf" [offen]="offen()"></header>
+const START_HTML = `<header studio-element-kopf data-section="kopf" data-shared [offen]="offen()"></header>
 <main><section data-section="neu"><h1>Neu</h1></section></main>
-<footer data-section="fuss"><p>Fuss</p></footer>
+<footer data-section="fuss" data-shared><p>Fuss</p></footer>
 `;
 const FILES = {
   'elements/kopf/kopf.html':

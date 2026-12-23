@@ -109,7 +109,7 @@ test(
       );
       const lines = studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
       assert.deepEqual(lines, [
-        'Die Variante „Auf dem Platz“ hat noch einen Fehler: das Icon „wimpel“ gibt es nicht. Du kannst sie trotzdem wählen. Schreib im Chat, was der Agent ändern soll.',
+        'In der Variante „Auf dem Platz“ stimmt noch nicht alles. Du kannst sie trotzdem wählen.',
       ]);
 
       const seen = studio.marksOf(1).length;

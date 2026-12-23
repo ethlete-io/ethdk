@@ -77,8 +77,8 @@ first message of every step names. Keep to them in every step. Never write `prin
 unchanged when you rewrite `start/brief.json`; Studio writes it.
 
 - Propose a principle only when the person states a lasting preference for the whole product („immer gläsern“,
-  „nie verspielt“, „weniger Weißraum überall“), never for a fix of one variant or section („dieser Hero ist zu
-  laut“). Propose it through `start/questions.json` with one question of its own:
+  „nie verspielt“, „weniger Weißraum überall“), never for a fix of one variant or section („das hier ist zu
+   laut“). Propose it through `start/questions.json` with one question of its own:
   `{ "id": "<new id>", "text": "Als Grundsatz merken: „<item>“?", "choice": "single", "options": [{ "id": "ja", "label": "Ja" }, { "id": "nein", "label": "Nein" }], "principle": { "text": "<item>" } }`.
   The item is one German sentence of at most 200 characters. Studio adds it only when the person answers „Ja“.
 - With 7 principles, first ask in a normal question round which one should go (one option per principle, plus
@@ -104,7 +104,7 @@ stores each as `comments/<id>.json` (do not write there; one with `"sentAt": nul
 sends them after the message text under "Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):", one
 line each: "<n>. Zu „<Name>“ aus Runde <r>, Bereich <Bereich>, Punkt x <x> / y <y>: <Text>", or "Zu aktueller Stand
 „<Name>“ (aus Runde <r>), …" for the adopted result. The area is the part of the sample site the pin sits on
-(Navigation, Überschrift, Unterzeile, Button, Karten, …). "aus Runde <r> (neuer Abschnitt nach <id>)" names the new-section
+"aus Runde <r> (neuer Abschnitt nach <id>)" names the new-section
 round `new-after-<id>-round-<r>`, not the section's own round of that number. "ganze Seite" in a line means that the pin sits on no
 section: the comment is about that page as a whole. Answer all comments of one message with one new round of
 the current step: start from the commented option, change what the comments ask for and keep the rest. The round's
@@ -278,7 +278,7 @@ Chat in a step). The canvas shows each palette on the adopted direction's sample
 
 - Two to four palettes per round, clearly different from each other and all fitting the adopted direction;
   exactly one has `"recommended": true`. Start from the logo's and the direction's colours; one palette may stay close to them.
-- `primary` is for buttons and links, `accent` for highlights next to it, `background` for the page, `surface` for cards and panels,
+- `primary` is for buttons and links, `accent` for highlights next to it, `background` for the page, `surface` for raised areas,
   `border` for lines, `text` and `textMuted` for text, `success`, `warning` and `danger` for confirmations, hints and errors.
   Choose every colour for this product, also these three; the example above shows only the shape of the file.
 - All colours are hex `#rrggbb`. `text` and `textMuted` readable on `background` and `surface` (contrast ≥ 4.5:1); `primary`, `success`, `warning`, `danger` clearly visible on `background`.
@@ -362,7 +362,7 @@ adopted colours and fonts.
   values on purpose.
 - `base` is the grid unit in pixels. `steps` are seven numbers, the factors `base` is multiplied with: step 1 is
   the smallest gap (between a title and its text), step 6 the gap between page sections, step 7 the page margin.
-- `radius` holds the corner radii in pixels, `sm` for small controls, `md` for buttons and fields, `lg` for cards;
+- `radius` holds the corner radii in pixels, `sm` for small controls, `md` for buttons and fields, `lg` for large surfaces;
   999 makes a full pill. Each radius is free of the others. Start from the direction's `radius`; one scale may keep it.
 - A rejection or change wish in the chat in this step answers with a new spacing round.
 
@@ -461,8 +461,8 @@ in `pages/<page id>/layouts-round-1/` (a further round: the next number). Write 
 person sees their names while you draw.
 
 - `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
-- `<id>.html`: only the content; Studio draws the start page's header, navigation, footer and phone bar around it. Use no
-  `data-area` but `main` and no `data-section` id of a frame section.
+- `<id>.html`: only the content; Studio draws the start page's `data-shared` parts around it. Write no `data-shared`
+  and none of their `data-section` ids.
 - `<id>.css`: only what utilities cannot say; without such a rule write no file. The start page's css does not reach the
   content, so a rule the content needs stands here.
 - `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
@@ -478,7 +478,8 @@ A page is these files, each named by its id:
 
 - `<id>.html`: the page as an Angular template (body markup only; Studio compiles it as a component, write no
   TypeScript). Each top-level part of the page carries `data-section="<id>"` (lowercase letters, digits and dashes,
-  unique on the page) and `data-name="<German name>"` (e.g. `data-name="Kopfzeile"`; two parts never share one name): Studio selects, comments and
+  unique on the page), `data-shared` when every page shares it, and `data-name="<German name>"` (e.g. `data-name="Kopfzeile"`; two parts never share one name):
+  Studio selects, comments and
   changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
 - `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`); when they say everything, write no
@@ -561,7 +562,7 @@ A node for one device only carries `data-only="phone"` or `data-only="desktop"`;
 The picked page is done. Studio shows it as „Aktuell“. Write a section round only when the person names a section:
 every message names the section it is about in „Gezeigt in Studio: Startseite › <Name>“ or in a pin. Never propose a
 change unasked and never write a round for a section the person did not name. Studio shows your round of that
-section below the page as desktop and phone. On the phone, the section must keep its main action within one-handed reach.
+section below the page as desktop and phone.
 
 `page.html` holds one empty tag per section (`<section studio-element-<element> data-section="<id>" …>`); the section
 itself is `elements/<element>/<element>.html`, plus `.css` and `.component.ts` where it has them. `<element>` can differ from `<id>`: read it
@@ -648,11 +649,10 @@ section or component: the alternative writes the tag with other inputs or, for c
   you the event. Two variants with the same content are refused. Reply in at most three sentences: which
   variants you offer and why.
 - The frame belongs to the start page: the picked page holds only its content (`content.html`), and a change to a frame
-  section (e.g. the header) is a round in `pages/start/` that shows on every page at once. Mark each page link in
-  the frame (`<a>` or a button) with the page's folder name under `pages/`, e.g. `data-page="kontaktseite"`, and the
-  start page's link with the class that shows the current page (`is-active`): Studio moves that class and
-  `aria-current="page"` to the link whose `data-page` is the page shown. Never write a per-page active link, and
-  mark no other element (a filter nav stays as written).
+  section (e.g. the header) is a round in `pages/start/` that shows on every page at once. Each page link in a shared
+  part carries the page's folder name under `pages/`, e.g. `data-page="kontaktseite"`; where the current page's link gets
+  a class of yours, it also carries `data-current="<class>"`, and the start page's link has that class. Studio moves it
+  and `aria-current="page"`; write no per-page active link.
 - The rounds of that page work as under „Changes to the page“, with `pages/<page id>/` in place of `pages/start/`:
   a round only for a section the person names. Studio writes its `changes.json`.
 - A message names its page in the shown context („Gezeigt in Studio: Kontaktseite › <Abschnitt> (Seite

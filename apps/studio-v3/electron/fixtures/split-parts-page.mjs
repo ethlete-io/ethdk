@@ -7,12 +7,12 @@ const fixture = (name) => fileURLToPath(new URL(`./${name}`, import.meta.url));
 
 /** The files of a split page with one element per section of `sections`, by their path in a product. */
 const splitFiles = (sections, { page, name: pageName }) => {
-  const elements = sections.map(({ id, name, html, css }) => {
+  const elements = sections.map(({ id, name, html, css, shared }) => {
     const [, tag, className, inner] = /^<(\w+)(?: class="([\w-]+)")?>(.*)<\/\1>$/su.exec(html);
 
     return {
       id,
-      place: `<${tag} studio-element-${id}${className ? ` class="${className}"` : ''} data-section="${id}" data-name="${name}"></${tag}>`,
+      place: `<${tag} studio-element-${id}${className ? ` class="${className}"` : ''} data-section="${id}" data-name="${name}"${shared ? ' data-shared' : ''}></${tag}>`,
       files: {
         [`elements/${id}/${id}.json`]: JSON.stringify({ name, page, tag }),
         [`elements/${id}/${id}.html`]: inner,

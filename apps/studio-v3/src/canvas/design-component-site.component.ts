@@ -440,7 +440,7 @@ export class DesignComponentSiteComponent {
   private showCurrentPage() {
     const pageId = this.linkedPageId() ?? pageIdOfPath(this.file());
     if (!pageId || !this.ref) return;
-    markCurrentPage(this.host().nativeElement, { pageId, name: this.page()?.name ?? '', renderer: this.renderer });
+    markCurrentPage(this.host().nativeElement, { pageId, renderer: this.renderer });
   }
 
   /** Emits once `next` may replace the page: at once, or when it lacks the Baustein shown now, with its new attribute; a page that places it no more takes this frame away instead. */

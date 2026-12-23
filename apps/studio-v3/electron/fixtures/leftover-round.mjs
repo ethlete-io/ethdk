@@ -18,7 +18,7 @@ const BRIEF = {
   ],
 };
 
-const pageOf = (name, broken) => `<header data-section="kopf">
+const pageOf = (name, broken) => `<header data-section="kopf" data-shared>
   <nav data-only="desktop"><a href="#t">Termine</a><a href="#m">Mannschaften</a><a href="#k">Kontakt</a></nav>
   <nav data-only="phone"><a href="#t">Termine</a><a href="#m">Mannschaften</a><a href="#k">Kontakt</a></nav>
 </header>

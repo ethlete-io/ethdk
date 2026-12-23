@@ -22,7 +22,7 @@ export const SDK_PROMPT = `
 This product inherits from the SDK. Studio checks these rules after every step of yours; fix a finding it sends you without a word about it.
 
 ${THEMING_LINE}
-- SURFACE-LEVELS: two surface levels that stack (elevation n and n + 1 of one type) differ in background by a CIEDE2000 distance of at least 5, so a card on the page background stays visible.
+- SURFACE-LEVELS: two surface levels that stack (elevation n and n + 1 of one type) differ in background by a CIEDE2000 distance of at least 5, so a raised surface stays visible on the page background.
 - SURFACE-NAMES: a surface theme is named \`<type>\` at elevation 0, \`<type>-elevated\` at +1, \`<type>-elevated-<n>\` above, \`<type>-sunken\` below 0.
 - CONTRAST: text and muted text read at 4.5:1 on every surface background, subtle text at 3:1.
 `;
@@ -558,7 +558,7 @@ export async function sdkCheckOf({ root, productId, folder }) {
 
 const PLAIN_PLACES = [
   [/on-fill/u, 'Der Text auf der Hauptfarbe ist zu schwer lesbar'],
-  [/(?:tint|tone-text):surface/u, 'Der Akzenttext ist auf den Karten zu schwer lesbar'],
+  [/(?:tint|tone-text):surface/u, 'Der Akzenttext ist auf den Flächen zu schwer lesbar'],
   [/(?:tint|tone-text):background/u, 'Der Akzenttext ist auf dem Seitenhintergrund zu schwer lesbar'],
   [/CONTRAST/u, 'Ein Text ist auf seinem Hintergrund zu schwer lesbar'],
   [/SURFACE-LEVELS/u, 'Zwei Flächen, die übereinander liegen, sind kaum zu unterscheiden'],

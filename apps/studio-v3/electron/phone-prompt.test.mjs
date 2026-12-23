@@ -4,12 +4,12 @@ import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
 import { repairPromptOf, workerPromptOf } from './layout-fan-out.mjs';
 
-test('the page draft names no phone pattern, and a section round keeps the one-handed line', () => {
+test('neither a page draft nor a section round sets a phone default', () => {
   const prompt = instructionsOf(false);
   const changes = prompt.indexOf('### Changes to the page');
 
   assert.doesNotMatch(prompt.slice(prompt.indexOf('## Start page'), changes), /one-handed|bottom bar|page squeezed/u);
-  assert.match(prompt.slice(changes), /one-handed/u);
+  assert.doesNotMatch(prompt, /one-handed/u);
 });
 
 test('the worker brief and the looks hold no list of taste rules, and a look finds faults and may improve the page', () => {

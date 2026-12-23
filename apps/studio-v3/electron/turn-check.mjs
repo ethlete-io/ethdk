@@ -32,9 +32,10 @@ export const gaveUpLineOf = (error) => {
   const pageId = pageIdOfFile(file);
   const subject = pageId
     ? `die ${pageWordOf(pageId)}`
-    : (REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1] ?? 'eine Datei des Agenten');
+    : REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1];
+  console.warn(`Studio v3: the agent did not fix ${error}`);
 
-  return `Studio hat ${subject} nicht übernommen; es bleibt, wie es war.`;
+  return `Studio hat ${subject ?? 'die letzte Änderung'} nicht übernommen; es bleibt, wie es war.`;
 };
 
 /** Bounds the silent repair turns of one agent session: an item (by `key`) goes back to the agent at most `MAX_ASKS` times and in at most `MAX_REPAIRS` repair turns per user turn, then `giveUp` lists it once until it disappears. */
@@ -80,22 +81,21 @@ const MISSING_VARIANT_FILE =
 export const missingVariantLineOf = (error) => {
   const match = MISSING_VARIANT_FILE.exec(error);
   if (!match) return null;
-  const [, pageId, round, id, reason] = match;
+  const [, pageId, round, id] = match;
+  console.warn(`Studio v3: a variant does not show: ${error}`);
 
-  return `Studio zeigt die Variante „${id}“ (Runde ${round} der ${pageWordOf(pageId)}) nicht: ${reason}.`;
+  return `Die Variante „${id}“ (Runde ${round} der ${pageWordOf(pageId)}) geht gerade nicht. Nimm eine andere.`;
 };
 
 /** The German chat lines for round findings that stay open, one per variant. */
 export const roundGaveUpLinesOf = (findings) =>
   [...Map.groupBy(findings, ({ variant }) => variant)].map(([variant, open]) => {
-    const reasons = [...new Set(open.map(({ reason }) => reason))].join(', ');
-    const subject = variant ? `Die Variante „${variant}“` : 'Die Runde';
-    const picking = open.some(({ blocksPick }) => blocksPick)
-      ? ' Wählen lässt sie sich erst ohne diesen Fehler.'
-      : ' Du kannst sie trotzdem wählen.';
-    const pickable = variant ? picking : '';
+    for (const { key, reason } of open) console.warn(`Studio v3: the agent did not fix ${key}: ${reason}`);
+    if (!variant) return 'Die Runde ist nicht vollständig. Schreib im Chat, dass der Agent sie neu zeichnen soll.';
 
-    return `${subject} hat noch einen Fehler: ${reasons}.${pickable} Schreib im Chat, was der Agent ändern soll.`;
+    return open.some(({ blocksPick }) => blocksPick)
+      ? `Die Variante „${variant}“ geht gerade nicht. Nimm eine andere.`
+      : `In der Variante „${variant}“ stimmt noch nicht alles. Du kannst sie trotzdem wählen.`;
   });
 
 const fileOfError = (error) =>

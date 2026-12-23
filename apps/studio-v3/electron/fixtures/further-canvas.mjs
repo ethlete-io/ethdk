@@ -16,16 +16,16 @@ export const element = (id, { tag, html, css, source }) => ({
 });
 
 export const SHOP = {
-  'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-name="Kopf" [laden]="laden"></header>
+  'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-shared data-name="Kopf" [laden]="laden"></header>
 <main class="spalte"><section studio-element-regal data-section="regal" data-name="Regal" [titel]="titel"></section></main>
-<footer studio-element-fuss data-section="fuss" data-name="Fuss"></footer>`,
+<footer studio-element-fuss data-section="fuss" data-shared data-name="Fuss"></footer>`,
   'pages/start/page.css':
     'body { font-family: Georgia, serif; background: rgb(250, 244, 232); color: rgb(38, 30, 24); padding-top: 72px; } .spalte { max-width: 960px; margin: 0 auto; }',
   'pages/start/page.component.ts':
     "export class Seite { protected readonly laden = 'Rösterei Nord'; protected readonly titel = 'Frisch geröstet'; }",
   ...element('kopf', {
     tag: 'header',
-    html: '<strong>{{ laden() }}</strong><nav><a class="aktiv" data-page="start">Kaffee</a><a data-page="team">Team</a></nav>',
+    html: '<strong>{{ laden() }}</strong><nav><a class="aktiv" data-page="start" data-current="aktiv">Kaffee</a><a data-page="team" data-current="aktiv">Team</a></nav>',
     css: ':host { position: fixed; inset: 0 0 auto; z-index: 5; height: 72px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: rgb(38, 30, 24); color: rgb(250, 240, 225); font-size: 20px; } nav { display: flex; gap: 24px; } .aktiv { color: rgb(255, 180, 60); }',
     source: 'export class Kopf { public laden = input.required<string>(); }',
   }),
@@ -49,16 +49,16 @@ export const SHOP = {
 };
 
 export const CLUB = {
-  'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-name="Kopf"></header>
+  'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-shared data-name="Kopf"></header>
 <section studio-element-spieltag data-section="spieltag" data-name="Spieltag"></section>
-<footer studio-element-fuss data-section="fuss" data-name="Fuss"></footer>
-<nav studio-element-leiste data-section="leiste" data-name="Leiste" data-only="phone"></nav>`,
+<footer studio-element-fuss data-section="fuss" data-shared data-name="Fuss"></footer>
+<nav studio-element-leiste data-section="leiste" data-shared data-name="Leiste" data-only="phone"></nav>`,
   'pages/start/page.css':
     'body { font-family: Arial, sans-serif; background: rgb(255, 255, 255); color: rgb(20, 40, 90); padding-bottom: 80px; }',
   'pages/start/page.component.ts': 'export class Seite {}',
   ...element('kopf', {
     tag: 'header',
-    html: '<b data-page="start">SV Hafen</b><nav>@for (ziel of ziele; track ziel.seite) {<a [attr.data-page]="ziel.seite" [class.aktiv]="ziel.seite === \'start\'">{{ ziel.name }}</a>}</nav>',
+    html: '<b data-page="start">SV Hafen</b><nav>@for (ziel of ziele; track ziel.seite) {<a [attr.data-page]="ziel.seite" data-current="aktiv" [class.aktiv]="ziel.seite === \'start\'">{{ ziel.name }}</a>}</nav>',
     css: ':host { display: flex; justify-content: space-between; padding: 24px; background: rgb(20, 40, 90); color: white; font-size: 20px; } nav { display: flex; gap: 24px; } .aktiv { color: rgb(255, 210, 60); } @media (max-width: 600px) { nav { display: none; } }',
     source: `export class Kopf { ${LINKS} }`,
   }),
@@ -74,7 +74,7 @@ export const CLUB = {
   }),
   ...element('leiste', {
     tag: 'nav',
-    html: '@for (ziel of ziele; track ziel.seite; let i = $index) {<a [attr.data-page]="ziel.seite" [class.aktiv]="i === aktiv()">{{ ziel.name }}</a>}',
+    html: '@for (ziel of ziele; track ziel.seite; let i = $index) {<a [attr.data-page]="ziel.seite" data-current="aktiv" [class.aktiv]="i === aktiv()">{{ ziel.name }}</a>}',
     css: ':host { display: none; } .aktiv { color: rgb(255, 210, 60); } @media (max-width: 600px) { :host { display: flex; justify-content: space-around; position: fixed; inset: auto 0 0; padding: 18px 0; background: rgb(20, 40, 90); color: white; font-size: 18px; } }',
     source: `export class Leiste { protected readonly aktiv = signal(0); ${LINKS} }`,
   }),

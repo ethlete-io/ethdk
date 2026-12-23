@@ -522,15 +522,8 @@ export const newSectionRoundsOf = (
       alternatives: round.alternatives.map((alternative) => ({ alternative, section: shownOf(section, alternative) })),
     }));
 
-/** The German name of a part: the name its record carries, else one from its kind; never its id. */
-export const partNameOf = (record: Pick<PartRecord, 'kind' | 'name'> | null | undefined) => {
-  if (record?.name) return record.name;
-  if (record?.kind === 'card') return 'Karte';
-  if (record?.kind === 'scrollable') return 'Reihe';
-  if (record?.kind === 'carousel') return 'Karussell';
-
-  return record?.kind === 'button' ? 'Button' : 'Bauteil';
-};
+/** The German name of a part: the name its record carries, else „Bauteil“; never its id. */
+export const partNameOf = (record: Pick<PartRecord, 'name'> | null | undefined) => record?.name || 'Bauteil';
 
 type RoundTarget = { kind: 'section' | 'new' | 'component'; targetId: string; number: number };
 

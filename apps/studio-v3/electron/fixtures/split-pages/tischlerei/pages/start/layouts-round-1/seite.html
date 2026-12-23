@@ -3,7 +3,7 @@
 <input class="sr" type="radio" name="werkart" id="w-moebel" />
 <input class="sr" type="radio" name="werkart" id="w-treppe" />
 
-<header class="kopf flex items-center justify-between px-6 py-4 max-md:px-4" data-section="kopf" data-name="Kopfzeile">
+<header class="kopf flex items-center justify-between px-6 py-4 max-md:px-4" data-section="kopf" data-shared data-name="Kopfzeile">
   <a class="marke no-underline text-inherit" href="#"><studio-icon name="leaf"></studio-icon>Tischlerei Brandner</a>
   <nav class="flex items-center gap-4 max-md:hidden" aria-label="Hauptnavigation" data-only="desktop">
     <a href="#werke" [attr.aria-current]="bereich() === 'werke' ? 'true' : null" (click)="bereich.set('werke')">Arbeiten</a>
@@ -100,7 +100,7 @@
   }
 </section>
 
-<footer class="fuss flex justify-between gap-4 px-6 py-6 max-md:flex-col max-md:px-4" data-section="fuss" data-name="Fußzeile">
+<footer class="fuss flex justify-between gap-4 px-6 py-6 max-md:flex-col max-md:px-4" data-section="fuss" data-shared data-name="Fußzeile">
   <p class="m-0">Tischlerei Brandner · Allgäuer Straße 31 · 87700 Memmingen</p>
   <p class="m-0">Meisterbetrieb seit {{ jahre }} Jahren</p>
 </footer>

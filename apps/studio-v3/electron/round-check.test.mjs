@@ -76,6 +76,24 @@ test('a layout round of an unpicked further page is checked per variant and name
   );
 });
 
+test('a drawn start page without a shared mark is named only when further pages are planned', () => {
+  const page = (html) => ({ free: { html, css: '' } });
+  const variant = (id, html) => ({ id, name: id, recommended: id === 'a', page: page(html) });
+  const state = (html, more) => ({
+    pageId: 'start',
+    layoutRounds: [{ number: 1, files: 2, variants: [variant('a', html), variant('b', html)] }],
+    ...more,
+  });
+  const rulesOf = (given) => roundFindingsOf({ state: given }).map(({ rule }) => rule);
+  const bare = '<header data-section="kopf"></header><main data-section="liste"></main>';
+  const marked = '<div data-section="wege" data-shared></div><main data-section="liste"></main>';
+
+  assert.deepEqual(rulesOf(state(bare, { missingPages: ['Kontakt'] })), ['no-shared', 'no-shared']);
+  assert.deepEqual(rulesOf(state(bare, { pages: [{ id: 'start' }, { id: 'kontakt' }] })), ['no-shared', 'no-shared']);
+  assert.deepEqual(rulesOf(state(bare, { missingPages: [], pages: [{ id: 'start' }] })), []);
+  assert.deepEqual(rulesOf(state(marked, { missingPages: ['Kontakt'] })), []);
+});
+
 test('a picked page is not checked again, its open section round is', () => {
   const page = {
     split: true,
@@ -293,7 +311,7 @@ test('the fault line offers the pick exactly for the faults a variant can be pic
     const [line] = roundGaveUpLinesOf(findings.filter(({ variant }) => variant));
     assert.ok(line, `${what}: the fault is found`);
     assert.equal(line.includes('Du kannst sie trotzdem wählen.'), pickable, `${what}: ${line}`);
-    assert.equal(line.includes('Wählen lässt sie sich erst ohne diesen Fehler.'), !pickable, `${what}: ${line}`);
+    assert.equal(line.includes('geht gerade nicht. Nimm eine andere.'), !pickable, `${what}: ${line}`);
     const refused = await pick();
     assert.equal(refused === null, pickable, `${what}: ${refused}`);
   }

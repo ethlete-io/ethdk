@@ -190,7 +190,7 @@ const BARS = [
   {
     product: 'shop, a tab nav the page css fixes to the bottom and hides on desktop',
     bar: 'tabs',
-    top: '<header data-section="kopf">Laden</header>\n<nav class="tabs" data-section="tabs">Start</nav>',
+    top: '<header data-section="kopf" data-shared>Laden</header>\n<nav class="tabs" data-section="tabs" data-shared>Start</nav>',
     css: `${phone('.tabs { position: fixed; left: 0; bottom: 0; }')} @media (min-width: 601px) { .tabs { display: none; } }`,
     elements: {},
     own: '<main>\n<section data-section="angebot">Angebot</section>\n</main>',
@@ -198,7 +198,7 @@ const BARS = [
   {
     product: 'club, a phone-only aside its element fixes with inset',
     bar: 'leiste',
-    top: '<aside studio-element-leiste data-section="leiste" data-only="phone"></aside>',
+    top: '<aside studio-element-leiste data-section="leiste" data-shared data-only="phone"></aside>',
     css: '',
     elements: { leiste: phone(':host { position: fixed; inset: auto 0 calc(1px + 2px) 0; }') },
     own: '<section data-section="spiele">Spiele</section>\n<section data-section="tabelle">Tabelle</section>',
@@ -261,7 +261,7 @@ const TOP_HEADERS = {
 for (const [name, css] of Object.entries(TOP_HEADERS)) {
   test(`a header ${name} keeps the new section before the own ones`, async (t) => {
     const folder = await barFolderOf(t, {
-      top: '<header class="kopf" data-section="kopf">Kopf</header>',
+      top: '<header class="kopf" data-section="kopf" data-shared>Kopf</header>',
       css,
       elements: {},
       own: '<section data-section="angebot">Angebot</section>',

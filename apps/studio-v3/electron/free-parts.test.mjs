@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { partNameOf } from '../src/app/explorer-tree.ts';
 import { innermostPartOf, pinPlaceOf, pinTargetOf } from '../src/app/canvas-layout.ts';
 
-test('a part without a stored name keeps the name from its kind', () => {
-  assert.equal(partNameOf({ kind: 'card', usedBy: [] }), 'Karte');
+test('a part without a stored name is „Bauteil“, whatever its kind', () => {
+  assert.equal(partNameOf({ kind: 'card', usedBy: [] }), 'Bauteil');
   assert.equal(partNameOf({ kind: 'card', name: 'Spielkarte', usedBy: [] }), 'Spielkarte');
 });
 

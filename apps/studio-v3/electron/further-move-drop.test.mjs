@@ -26,9 +26,9 @@ const PAGES = [
     last: 'anfahrt',
     broken: /^Ohne „Anfahrt“ funktioniert das nicht mehr: eine Angabe in „Leute“ und ein Link in „Kopf“\.$/u,
     files: {
-      'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-name="Kopf"></header>
+      'pages/start/page.html': `<header studio-element-kopf data-section="kopf" data-shared data-name="Kopf"></header>
 <main class="spalte"><section data-section="regal" data-name="Regal"><h1>Regal</h1></section></main>
-<footer data-section="fuss" data-name="Fuss"><p>Fuss</p></footer>`,
+<footer data-section="fuss" data-shared data-name="Fuss"><p>Fuss</p></footer>`,
       'pages/start/page.css': '.spalte { padding: 10px; }',
       'pages/start/page.component.ts': 'export class Seite {}',
       ...element('kopf', '<a data-page="start">Start</a><a href="#karte">Karte</a>', 'header'),
@@ -48,9 +48,9 @@ const PAGES = [
     last: 'trainer',
     broken: /^$/u,
     files: {
-      'pages/start/page.html': `<header data-section="kopf" data-name="Kopf"><b>Verein</b></header>
+      'pages/start/page.html': `<header data-section="kopf" data-shared data-name="Kopf"><b>Verein</b></header>
 <section data-section="spieltag" data-name="Spieltag"><h1>Spieltag</h1></section>
-<nav data-section="leiste" data-name="Leiste" data-only="phone"><a data-page="team">Team</a></nav>`,
+<nav data-section="leiste" data-shared data-name="Leiste" data-only="phone"><a data-page="team">Team</a></nav>`,
       'pages/start/page.css': 'body { margin: 0; }',
       'pages/start/page.component.ts': 'export class Seite {}',
       ...element('trainer', '<h2>Trainer</h2>'),

@@ -80,6 +80,7 @@ const changingClassesOf = (elements, source) => {
     for (const [, , words] of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/gu))
       for (const word of words.split(/\s+/u)) if (/^[\w-]+$/u.test(word)) names.add(word);
   const links = elements.filter(({ attributes }) => attributes.has('data-page'));
+  for (const { attributes } of links) if (attributes.get('data-current')) names.add(attributes.get('data-current'));
   for (const current of elements.filter(({ attributes }) => attributes.has('aria-current')))
     for (const name of current.classes)
       if (links.some(({ parent, classes }) => parent === current.parent && !classes.has(name))) names.add(name);

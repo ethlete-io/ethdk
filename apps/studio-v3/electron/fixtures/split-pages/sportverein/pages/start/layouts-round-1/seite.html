@@ -2,7 +2,7 @@
 <input class="sr" type="radio" name="ort" id="o-heim" />
 <input class="sr" type="radio" name="ort" id="o-aus" />
 
-<header class="kopf flex items-center justify-between gap-4 px-6 py-3 max-md:flex-col max-md:items-stretch max-md:px-4" data-section="kopf" data-name="Kopfzeile">
+<header class="kopf flex items-center justify-between gap-4 px-6 py-3 max-md:flex-col max-md:items-stretch max-md:px-4" data-section="kopf" data-shared data-name="Kopfzeile">
   <a class="verein no-underline text-inherit" href="#"><img src="assets/images/wappen.svg" alt="" />SV Eichenbach 1921</a>
   <div class="mannschaften" role="group" aria-label="Mannschaft">
     @for (team of teams; track team.id) {
@@ -91,7 +91,7 @@
   }
 </section>
 
-<footer class="fuss flex justify-between gap-4 px-6 py-6 max-md:flex-col max-md:px-4" data-section="fuss" data-name="Fußzeile">
+<footer class="fuss flex justify-between gap-4 px-6 py-6 max-md:flex-col max-md:px-4" data-section="fuss" data-shared data-name="Fußzeile">
   <p class="m-0">SV Eichenbach 1921 e. V. · Am Sportgelände 3 · 73557 Eichenbach</p>
   <p class="m-0">Nächster Anstoß: {{ naechstes.tag }}, {{ naechstes.zeit }} Uhr</p>
 </footer>

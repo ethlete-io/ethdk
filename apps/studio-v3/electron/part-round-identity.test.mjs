@@ -140,7 +140,7 @@ test('a sent pin retires only with a later round of its own target', () => {
 
 test('a part is named from its record, else from its kind, never by its id', () => {
   assert.equal(partNameOf({ kind: 'button', name: 'Hauptbutton' }), 'Hauptbutton');
-  assert.equal(partNameOf({ kind: 'button' }), 'Button');
-  assert.equal(partNameOf({ kind: 'card' }), 'Karte');
+  assert.equal(partNameOf({ kind: 'button' }), 'Bauteil');
+  assert.equal(partNameOf({ kind: 'card' }), 'Bauteil');
   assert.equal(partNameOf(undefined), 'Bauteil');
 });

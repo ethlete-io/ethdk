@@ -78,7 +78,7 @@ test('a refused file the agent does not repair gives one give-up line and no ref
       await waitFor(() => linesOf(events, 'error').length > 0, 'the give-up line', 60_000);
       await new Promise((resolve) => setTimeout(resolve, 2500));
       assert.deepEqual(linesOf(events, 'error'), [
-        'Studio hat eine Datei des Agenten nicht übernommen; es bleibt, wie es war.',
+        'Studio hat die letzte Änderung nicht übernommen; es bleibt, wie es war.',
       ]);
     },
   );

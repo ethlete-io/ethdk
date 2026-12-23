@@ -59,12 +59,16 @@ export const splitFindingOf = ({ pageId, round, variant, reason }) => {
   };
 };
 
+const hasSharedMark = (page) => new JSDOM(page.free.html).window.document.querySelector('[data-shared]') !== null;
+
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. */
 export const roundFindingsOf = ({ state }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
   const iconChecked = [];
   const refused = [];
   const roundFindings = [];
+  const unshared = [];
+  const plansPages = state.missingPages?.length > 0 || state.pages?.some(({ id }) => id !== START_PAGE_ID) === true;
   if (!state.page) {
     for (const round of state.layoutRounds ?? []) {
       const dir = `${pageFilesOf(pageId).dir}/layouts-round-${round.number}`;
@@ -85,6 +89,9 @@ export const roundFindingsOf = ({ state }) => {
       for (const variant of round.variants) {
         if (!variant.page.free) continue;
         iconChecked.push({ tag, file: `${dir}/${variant.id}.html`, variant });
+        if (pageId === START_PAGE_ID && plansPages && !hasSharedMark(variant.page)) {
+          unshared.push({ tag, file: `${dir}/${variant.id}.html`, variant });
+        }
         const component = variant.page.component;
         if (component?.refusals?.length) {
           refused.push({
@@ -155,6 +162,14 @@ export const roundFindingsOf = ({ state }) => {
       round: tag,
       variant: null,
       text: `${dir}/ ${text}`,
+    })),
+    ...unshared.map(({ tag, file, variant }) => ({
+      rule: 'no-shared',
+      reason: 'kein Abschnitt ist als geteilt markiert',
+      key: `round:${file}:${variant.id}:no-shared`,
+      round: tag,
+      variant: variant.name,
+      text: `${file}, Variante „${variant.name}“: die Seite hat keinen Abschnitt mit "data-shared". Weitere Seiten sind geplant: markiere jeden Abschnitt, den jede Seite teilt.`,
     })),
     ...refused.flatMap(({ tag, file, variant, direct, lines, blocksPick }) =>
       lines.map((line) => ({

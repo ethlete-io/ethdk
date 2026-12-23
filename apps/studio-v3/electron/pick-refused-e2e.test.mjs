@@ -99,7 +99,7 @@ CASES.forEach((one, index) => {
       const dir = `pages/${further.id}/layouts-round-1`;
       const drawn = turn.files[`${dir}/b.html`];
       turn.files[`${dir}/b.html`] = flawed(drawn);
-      const openFlaws = studio.page.getByText('Wählen lässt sie sich erst ohne diesen Fehler.');
+      const openFlaws = studio.page.getByText('geht gerade nicht. Nimm eine andere.');
       const flawsBefore = await openFlaws.count();
       await studio.script([turn]);
       await studio.build(further.name);

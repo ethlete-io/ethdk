@@ -46,7 +46,7 @@ const drawingStatusOf = (workers, startedAt, now) => () => {
     state: WORKER_STATE_LABEL[worker.state],
     usage: usageLabelOf((worker.endedAt ?? now()) - worker.startedAt, worker.steps.tokens()),
     steps: worker.steps.steps(),
-    error: worker.renderError ? `Bildprüfung ging nicht: ${worker.renderError}` : null,
+    error: worker.renderError ? 'Bildprüfung ging nicht' : null,
   }));
 
   return { text, round: { variants } };
@@ -141,11 +141,8 @@ Write the page as described in „Page files“ into these files with Write and 
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
-const OPEN_SCREEN_NAME = 'erster Bildschirm, Menü offen';
-const shotNameOf = ({ device, screen, open }) =>
-  screen
-    ? `${DEVICE_NAME[device] ?? device}, ${open ? OPEN_SCREEN_NAME : 'erster Bildschirm'}`
-    : (DEVICE_NAME[device] ?? device);
+const shotNameOf = ({ device, screen }) =>
+  screen ? `${DEVICE_NAME[device] ?? device}, erster Bildschirm` : (DEVICE_NAME[device] ?? device);
 
 const SHOT_JUDGEMENT =
   'Lies alle Bilder, behebe, was kaputt ist, und überarbeite die Seite, wenn du sie besser machen kannst, sonst behalte sie.';

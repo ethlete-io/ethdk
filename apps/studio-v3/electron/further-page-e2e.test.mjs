@@ -125,7 +125,7 @@ for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } o
         file,
         html.replace(
           '</footer>',
-          '</footer>\n<footer data-section="hinweis" data-name="Hinweis">Neu im Rahmen</footer>',
+          '</footer>\n<footer data-section="hinweis" data-shared data-name="Hinweis">Neu im Rahmen</footer>',
         ),
       );
       await app.shows('Neu im Rahmen');
