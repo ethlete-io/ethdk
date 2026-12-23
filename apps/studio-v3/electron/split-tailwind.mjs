@@ -69,13 +69,15 @@ const convertedOf = async (folder, page) => {
   const { html, ...own } = tailwindCssOf({ ...page, source: page.source ?? '' }, { design, tokens });
   const css = html === page.html ? page.css : own.css;
   const styled = classNamesOf(`${tokens}\n${page.css}`);
+  const utilityCssOf = (name) => design.candidatesToCss([name])[0];
 
   return {
     ...page,
     html: withoutDeadNames({ html, css, source: page.source }, { design, tokens }),
     css,
     names: elementsOf(page.html).map(({ classes }) => [...classes]),
-    isUtility: (name) => !styled.has(name) && design.candidatesToCss([name])[0] !== null,
+    isUtility: (name) => !styled.has(name) && utilityCssOf(name) !== null,
+    utilityCssOf,
   };
 };
 
@@ -92,7 +94,7 @@ const orAsItWas = async (folder, page, convert) => {
 /**
  * A page (`{ html, css, source }`) of the product `folder` with its simple css as Tailwind utilities, and without the class
  * names nothing reads any more. `names` holds the class names each element had, in document order: a split groups and names by them,
- * and names nothing after one that `isUtility`.
+ * and names nothing after one that `isUtility`. `utilityCssOf` gives the css of such a name.
  */
 export const tailwindPageOf = (folder, page) => orAsItWas(folder, page, () => convertedOf(folder, page));
 
@@ -107,7 +109,14 @@ export const tailwindSectionOf = (folder, section) =>
     const page = await convertedOf(folder, { html: `${start}${html}${end}`, css: asPageCss(css), source });
     const from = page.html.indexOf('[class]="studioHost">') + '[class]="studioHost">'.length;
 
-    const { names, isUtility } = page;
+    const { names, isUtility, utilityCssOf } = page;
 
-    return { ...section, html: page.html.slice(from, -end.length), css: asOwnCss(page.css), names, isUtility };
+    return {
+      ...section,
+      html: page.html.slice(from, -end.length),
+      css: asOwnCss(page.css),
+      names,
+      isUtility,
+      utilityCssOf,
+    };
   });

@@ -12,7 +12,7 @@ import postcss from 'postcss';
 import { isSdkHost, sdkHostOf, sdkRowsOf, UNSET } from './sdk-hosts.mjs';
 import { emitIn, handlerAroundOf, namesOf, outerPartsOf, sentNamesOf, sentTextOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
-import { elementsOf } from './tailwind-css.mjs';
+import { boxPaintOf, elementsOf } from './tailwind-css.mjs';
 
 const FILE = 'page.html';
 const ALIKE = 0.5;
@@ -43,6 +43,9 @@ const FREE_NAMES = {
   type: 'sorte',
 };
 const VOID_TAGS = new Set('area base br col embed hr img input link meta source track wbr'.split(' '));
+const INLINE_TEXT_TAGS = new Set(
+  'abbr b bdi bdo cite code del em i ins kbd mark q s samp small span strong sub sup time u var'.split(' '),
+);
 const TAG_NAMES = {
   h1: 'titel',
   h2: 'titel',
@@ -1083,13 +1086,67 @@ const canBeComponent = (node) =>
   !node.tag.includes('-') &&
   !node.attributes.some(({ name }) => name.startsWith('studio-') || name.startsWith('#')) &&
   !hasInside(node, ({ isSection }) => isSection);
+
+const isLink = (node) =>
+  node.tag === 'a' &&
+  node.attributes.some(({ name }) => ['href', '[href]', '[attr.href]', 'routerLink', '[routerLink]'].includes(name));
+
+const isControl = (node) => node.tag === 'button' || isLink(node);
+const isIcon = ({ tag }) => tag === 'svg' || Boolean(tag?.endsWith('-icon'));
+const isInNavigation = (node) =>
+  Boolean(node) &&
+  (node.tag === 'nav' ||
+    Boolean(node.attributes?.some(({ name, value }) => name === 'role' && value === 'navigation')) ||
+    isInNavigation(node.parent));
+
+const renderedPiecesOf = (node, root = true) => {
+  if (node.kind === 'text') return ['inline'];
+  if (!root && isLink(node)) return ['link'];
+  if (
+    (!root && node.tag === 'button') ||
+    node.isHost ||
+    node.isForeign ||
+    (node.tag?.includes('-') && !node.isTemplate)
+  )
+    return ['element'];
+  if (node.isVoid && VOID_TAGS.has(node.tag)) return node.tag === 'br' || node.tag === 'wbr' ? [] : ['element'];
+
+  const pieces = node.children.flatMap((child) =>
+    root && isControl(node) && isIcon(child) ? [] : renderedPiecesOf(child, false),
+  );
+  if (
+    !root &&
+    node.kind === 'element' &&
+    !INLINE_TEXT_TAGS.has(node.tag) &&
+    pieces.length > 0 &&
+    pieces.length <= 2 &&
+    pieces.every((piece) => piece === 'inline')
+  )
+    return ['block'];
+
+  return pieces;
+};
+
+/**
+ * A control with nothing but a label is one only as an item of a navigation, and two bare texts are one only when the element
+ * around them paints a box of its own. Both count only where they repeat.
+ */
+const hasComponentSize = (node, repeats, paintsBox) => {
+  const core = coreOf(node);
+  if (core !== node && isControl(core)) return hasComponentSize(core, repeats, paintsBox);
+  const pieces = renderedPiecesOf(node);
+  if (pieces.length > 2 || (pieces.length === 2 && pieces.some((piece) => piece !== 'inline'))) return true;
+  if (!repeats) return false;
+
+  return isControl(node) ? isInNavigation(node.parent) : pieces.length === 2 && paintsBox(node.at);
+};
 /**
  * The components of the page as groups of places. The mark of the agent names one and says where it stands, once or often.
  * What has no mark is one when it is built and styled alike at least twice (a row of a repeat counts as more than one).
  * `reused` are the groups of the known components: they are no groups again, nor is anything inside them. `claimed` are the
  * places that widen one.
  */
-const groupsOf = (tree, rules, joined, refused, reused, claimed) => {
+const groupsOf = (tree, rules, joined, refused, reused, claimed, paintsBox) => {
   const isReused = (node) => Boolean(node && (node.component || isReused(node.parent)));
   const marked = [];
   const nodes = [];
@@ -1109,17 +1166,33 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed) => {
     else marked.push({ key: keyOf(node), name: node.mark, places: [node] });
   });
   const byKey = new Map();
+  const fits = (node, [seed]) =>
+    seed.tag === node.tag && !isInside(node, seed) && !isInside(seed, node) && isAlike(seed, node);
+  const small = new Set(nodes.filter((node) => !hasComponentSize(node, true, paintsBox)));
   for (const node of nodes) {
-    if (leavesOf(node) < 2) continue;
+    if (small.has(node)) continue;
     const key = joined.get(keyOf(node)) ?? keyOf(node);
-    const fits = ([seed]) =>
-      seed.tag === node.tag && !isInside(node, seed) && !isInside(seed, node) && isAlike(seed, node);
-    const named = marked.find((group) => group.key === key && fits(group.places));
+    const named = marked.find((group) => group.key === key && fits(node, group.places));
     const clusters = byKey.get(key) ?? byKey.set(key, []).get(key);
-    const cluster = named?.places ?? clusters.find(fits);
+    const cluster = named?.places ?? clusters.find((places) => fits(node, places));
     if (cluster) cluster.push(node);
     else clusters.push([node]);
   }
+  // A place that holds less than the places it is built like is still one of them.
+  for (const node of small) {
+    if (isControl(coreOf(node))) continue;
+    const cluster = byKey.get(joined.get(keyOf(node)) ?? keyOf(node))?.find((places) => fits(node, places));
+    if (cluster) cluster.splice(0, Infinity, ...[...cluster, node].toSorted((a, b) => a.at - b.at));
+  }
+  const sized = marked.flatMap((group) => {
+    const places = group.places.filter((node) => {
+      if (hasComponentSize(node, group.places.length > 1 || node.repeated, paintsBox)) return true;
+      if (node.mark) refused.push({ key: keyOf(node), reason: `${node.mark}: a component is too small` });
+
+      return false;
+    });
+    return places.length ? [{ ...group, places }] : [];
+  });
   let groups = [...byKey].flatMap(([key, clusters]) =>
     clusters
       .filter((places) => (places.length > 1 || places[0].repeated) && places.some((node) => hasOwnLook(node, rules)))
@@ -1128,12 +1201,12 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed) => {
   const onlyChild = ({ places }, inner) =>
     places.every((node) => !node.own.length && node.children.length === 1 && inner.places.includes(node.children[0]));
   groups = groups.filter(
-    (group) => ![...groups, ...marked, ...reused].some((other) => other !== group && onlyChild(group, other)),
+    (group) => ![...groups, ...sized, ...reused].some((other) => other !== group && onlyChild(group, other)),
   );
   groups = groups.filter((group) => !isWholeSection(group));
   // A piece that stands once in each place of another group repeats only because that one does.
   const isPiece = (group) =>
-    [...groups, ...marked, ...reused].some((other) => {
+    [...groups, ...sized, ...reused].some((other) => {
       if (other === group) return false;
       const outers = group.places.map((node) =>
         other.places.find((outer) => isInside(node, outer) && !isInLoopOf(node, outer)),
@@ -1147,7 +1220,7 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed) => {
     places.every(
       ({ children }) =>
         children.length > 0 &&
-        [...groups, ...marked, ...reused].some((other) =>
+        [...groups, ...sized, ...reused].some((other) =>
           children.every(
             (child) =>
               other.places.includes(child) ||
@@ -1158,7 +1231,7 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed) => {
         ),
     );
 
-  return [...marked, ...groups.filter((group) => !isList(group))];
+  return [...sized, ...groups.filter((group) => !isList(group))];
 };
 
 /**
@@ -1880,7 +1953,7 @@ export const isUnnamed = (name) => new RegExp(`^${UNNAMED}(?: \\d+)?$`, 'u').tes
  * the places that look unlike the known component they were given, as `[<offset> <id>, reason]`, with a `+` where they cannot widen it.
  */
 function cutOf(
-  { html, css, source, names: classNames, isUtility = () => false },
+  { html, css, source, names: classNames, isUtility = () => false, utilityCssOf },
   { agent = {}, taken = [], known = [], plan, isFinal, ...options },
   banned,
   unlike,
@@ -2033,9 +2106,18 @@ function cutOf(
     }
   };
   const claimed = new Set(wider.flatMap(({ places }) => places));
-  const groups = [...wider, ...groupsOf(tree, rulesOf(css), joined, refused, [...reused, ...wider], claimed)].sort(
-    (a, b) => depth(b) - depth(a),
-  );
+  const groups = [
+    ...wider,
+    ...groupsOf(
+      tree,
+      rulesOf(css),
+      joined,
+      refused,
+      [...reused, ...wider],
+      claimed,
+      boxPaintOf({ html, css, source, utilityCssOf }),
+    ),
+  ].sort((a, b) => depth(b) - depth(a));
   const order = plan ? plannedOf(tree, groups, plan) : { groups };
   if (order.broken) return { unplaced: new Map(), broken: order.broken };
   order.groups.forEach((group) => (claimed.has(group.places[0]) ? widen(group) : build(group)));

@@ -246,14 +246,37 @@ for (const { name, tag, label } of [
   const usesIn = (html) => html.split(' studio-component-hinweis').length - 1;
   const section = (key, body) => `<section data-section="${key}" data-name="${key}">${body}</section>`;
 
+  const withOlderSplitOfOneText = (files) => ({
+    ...Object.fromEntries(
+      Object.entries(files).map(([path, text]) => [
+        path,
+        text.replaceAll(
+          new RegExp(`<${tag}( class="[^"]*" data-stufe="hoch")>(?:\\{\\{ (.+?) \\}\\}|([^<]*))</${tag}>`, 'gu'),
+          (_, own, bound, word) =>
+            `<${tag} studio-component-hinweis ${bound ? `[text]="${bound}"` : `text="${word}"`}${own}></${tag}>`,
+        ),
+      ]),
+    ),
+    'components/hinweis/hinweis.json': JSON.stringify({ name: area, tag }),
+    'components/hinweis/hinweis.html': '{{ text() }}',
+    'components/hinweis/hinweis.component.ts': `export class Baustein {\n  public readonly text = input<unknown>('');\n}\n`,
+    'components/hinweis/hinweis.split.json': JSON.stringify({
+      key: `${tag}.zeichen`,
+      slots: [{ name: 'text', type: 'text' }],
+      classes: [],
+      elementClasses: [],
+    }),
+  });
+
   const drawnOver = async (t, { first, other = first ?? word('Alt', mark), body, isShared = true }) => {
     const root = await mkdtemp(join(tmpdir(), 'studio-section-keep-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const product = join(root, '.ethlete', 'design', 'produkt-a');
     const rest = section('unten', `<p>Rest</p>${isShared ? other : ''}`);
     const html = `<main>${section('oben', `<p>Kopf</p>${first ?? word('Neu', mark)}`)}${rest}</main>`;
-    const { files } = splitOf(await tailwindPageOf(product, { html, css }));
-    assert.ok(files['components/hinweis/hinweis.html']);
+    const { files: split } = splitOf(await tailwindPageOf(product, { html: html.replaceAll(mark, ''), css }));
+    const files = withOlderSplitOfOneText(split);
+    assert.ok(Object.values(files).some((text) => text.includes('studio-component-hinweis')));
     await writeFiles(product, {
       ...files,
       'pages/start/changes.json': JSON.stringify({ asked: ['oben'] }),

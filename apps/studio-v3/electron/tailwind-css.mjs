@@ -325,6 +325,75 @@ const waysOf = (prop, given) => {
   return ways.filter(Boolean);
 };
 
+const UNPAINTED =
+  /^(?:[\w-]+\()?(?:0(?:px|rem|em)?|none|hidden|transparent|initial|inherit|unset|revert|0 0 #0000)\)?$/u;
+const SHADOW_PART = /^--tw-(?:inset-)?(?:ring-)?shadow$/u;
+const isPainted = (value) => value !== undefined && !UNPAINTED.test(value) && !/0 0 0 calc\(0px /u.test(value);
+const paintsWith = (own) =>
+  [...own].some(
+    ([prop, value]) => /^(?:background-(?:color|image)|box-shadow|--.*)$/u.test(prop) && isPainted(value),
+  ) ||
+  ['border-top', 'border-right', 'border-bottom', 'border-left', 'outline'].some(
+    (line) => isPainted(own.get(`${line}-width`)) && !UNPAINTED.test(own.get(`${line}-style`) ?? ''),
+  );
+
+/**
+ * Tells for the offset of an element (`at`, as `elementsOf` gives it) whether the element paints a box of its own: a background, a
+ * border, a shadow or an outline that its rules in `css` or its utilities give it before anyone points at it.
+ * `utilityCssOf` gives the css of a class name that is a utility.
+ */
+export const boxPaintOf = ({ html, css, source, utilityCssOf = () => null }) => {
+  const elements = elementsOf(html);
+  const changing = changingClassesOf(elements, source ?? '');
+  const isColor = colorCheckOf(css);
+  const rulesIn = (text, isUtility) => {
+    const rules = [];
+    postcss.parse(text).walkRules((rule) => {
+      const own = new Map();
+      let isImportant = false;
+      for (const { type, prop, value, important } of rule.nodes) {
+        if (type !== 'decl') continue;
+        isImportant ||= Boolean(important);
+        if (SHADOW_PART.test(prop)) own.set(prop, value);
+        else if (!prop.startsWith('--') && !(prop === 'box-shadow' && value.includes('var(--tw-')))
+          for (const [name, one] of longhandsOf(prop, value, isColor)) own.set(name, one);
+      }
+      for (const selector of rule.selectors) {
+        if (/::|:(?:hover|focus|active)/u.test(selector.replaceAll(/:not\([^()]*\)/gu, ''))) continue;
+        const [, whole] = compoundsOf(selector).length === 1 ? (/^:(?:where|is)\((.*)\)$/su.exec(selector) ?? []) : [];
+        const compounds = compoundsOf(
+          (whole ?? selector).replaceAll(/(^|[\s>+~]):(?:where|is)\(([^(),]*)\)/gu, '$1$2'),
+        );
+        if (compounds.at(-1)?.text.startsWith(':host')) continue;
+        rules.push({
+          compounds,
+          own,
+          isAlways: mediasAround(rule)?.length === 0,
+          weight: [isImportant ? 1 : 0, isUtility ? 0 : 1, ...weightOf(compounds)],
+        });
+      }
+    });
+
+    return rules;
+  };
+  let pageRules = null;
+
+  return (at) => {
+    const element = elements.find((one) => one.at === at);
+    if (!element) return false;
+    pageRules ??= rulesIn(css, false);
+    const names = [...element.classes, ...element.boundClasses];
+    const matched = [...names.flatMap((name) => rulesIn(utilityCssOf(name) ?? '', true)), ...pageRules]
+      .map((rule) => ({ ...rule, match: pathMatchOf(element, rule.compounds, changing) }))
+      .filter(({ match }) => match)
+      .toSorted((a, b) => orderOf(a.weight, b.weight));
+    const isSure = ({ isAlways, match }) => isAlways && isSureScope(match);
+    const always = new Map(matched.filter(isSure).flatMap(({ own }) => [...own]));
+
+    return paintsWith(always) || matched.some((rule) => !isSure(rule) && paintsWith(new Map([...always, ...rule.own])));
+  };
+};
+
 const isSimple = ({ prop, value, important }) =>
   !important &&
   !PASSED_PROPS.test(prop) &&

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { filledTemplateOf } from './baustein-inputs.mjs';
 import { joinedCssOf, splitComponentFilesOf, splitComponentsOf } from './split-components.mjs';
@@ -63,7 +64,7 @@ test('stylesheets of several places keep the order of each', () => {
 
 test('an input never has the name of an HTML attribute: its host would take the value as its own', () => {
   const bar = (width, word) =>
-    `<li class="cell"><b class="cell-title">${word}</b><i title="${word}!"><span style="width: ${width}%"></span></i><u class="cell-label">${word}?</u></li>`;
+    `<li class="cell"><b class="cell-title">${word}</b><i title="${word}!"><span style="width: ${width}%">x</span></i><u class="cell-label">${word}?</u></li>`;
   const split = splitComponentsOf({ html: pageOf(bar(60, 'One') + bar(35, 'Two')), css: '' });
   assert.deepEqual(summaryOf(split), [['cell', 2, ['titel', 'hinweis', 'stil', 'beschriftung']]]);
   assert.match(split.components[0].html, /<span \[attr\.style\]="stil\(\)">/u);
@@ -211,7 +212,7 @@ test('an area is a component where the agent marks it, under the name it gives; 
 
 test('the mark makes a thing of one piece a component, and joins places that are built or styled differently', () => {
   const html = pageOf(
-    '<a class="go" href="#a" data-component="Weg">A</a><a class="now big" href="#b" data-component="Weg"><i>1</i>B</a>' +
+    '<nav><a class="go" href="#a" data-component="Weg">A</a><a class="now big" href="#b" data-component="Weg"><i>1</i>B</a></nav>' +
       '<p class="go">Text</p><p class="go">Text b</p>',
   );
   const split = splitComponentsOf({ html, css: '' });
@@ -251,16 +252,105 @@ test('a mark with the name of a known component places it, also where the piece 
   );
 });
 
-test('a repeated thing is a component also when it is one image or one link; a list of components is none', () => {
+test('a repeated link can be a component while one rendered element and a list of components stay inline', () => {
   const link = '<li class="tag"><a href="#"><span>A</span><span>3</span></a></li>';
   const picture = '<div class="shot"><i class="shade"></i><img src="assets/a.png"></div>';
   const list = `<ul class="row">${cell('One')}${cell('Two')}</ul>`;
-  const split = splitComponentsOf({ html: pageOf(link + link + picture + picture + list + list), css: '' });
-  assert.deepEqual(split.components.map(({ id }) => id).sort(), ['cell', 'shot', 'tag']);
+  const drawn = (links) =>
+    splitComponentsOf({ html: pageOf(links + picture + picture + list + list), css: '' }).components.map(
+      ({ id }) => id,
+    );
+  assert.deepEqual(drawn(`<nav><ul>${link + link}</ul></nav>`).sort(), ['cell', 'tag']);
+  assert.deepEqual(drawn(link + link), ['cell']);
+});
+
+for (const [outer, inner] of [
+  ['h2', 'span'],
+  ['div', 'small'],
+]) {
+  test(`two bound inline texts in ${outer} stay at their places in a repeat and under an explicit mark`, () => {
+    const pair = `<${outer} class="pair"><${inner}>{{ one.a }}</${inner}><${inner}>{{ one.b }}</${inner}></${outer}>`;
+    const html = pageOf(`@for (one of all; track one) {${pair}${marked(pair, 'Teil')}}`);
+    const { components, elements } = splitComponentsOf({ html, css: '' });
+    assert.deepEqual(components, []);
+    assert.equal(elements[0].html.match(/\{\{ one\.a \}\}/gu)?.length, 2);
+    assert.equal(elements[0].html.match(/\{\{ one\.b \}\}/gu)?.length, 2);
+  });
+}
+
+test('a mark on a group below the size threshold is refused with its name', () => {
+  const html = pageOf(marked('<div class="pair"><span>{{ a }}</span><span>{{ b }}</span></div>', 'Teil'));
+  const { components, refused } = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(components, []);
+  assert.deepEqual(refused, [{ key: 'div.pair', reason: 'Teil: a component is too small' }]);
+});
+
+const usesIn = (html, css = '', more = {}) =>
+  splitComponentsOf({ html: pageOf(html), css, ...more }).components.map(({ uses }) => uses);
+
+test('a repeated link or button with just a label is a component only as an item of a navigation', () => {
+  const links = '<a class="item" href="#a">A</a><a class="item" href="#b">B</a>';
+  const buttons = ['A', 'B'].map((one) => `<button class="item"><studio-icon name="x"></studio-icon>${one}</button>`);
+  for (const items of [links, buttons.join('')]) {
+    assert.deepEqual(usesIn(`<div>${items}</div>`), []);
+    assert.deepEqual(usesIn(`<nav>${items}</nav>`), [2]);
+    assert.deepEqual(usesIn(`<div role="navigation"><p>${items}</p></div>`), [2]);
+  }
+});
+
+test('a repeated link around more than a label is a component wherever it stands', () => {
+  const link = (text) => `<a class="item" href="#a"><img src="assets/a.png"><span>${text}</span></a>`;
+  assert.deepEqual(usesIn(`<div>${link('A')}${link('B')}</div>`), [2]);
+  assert.deepEqual(
+    usesIn(`<ul><li data-component="Platz">${link('A')}</li><li data-component="Platz">${link('B')}</li></ul>`),
+    [2],
+  );
+});
+
+test('two bare texts that repeat are a component only when the element around them paints a box of its own', () => {
+  const pair = (name) => `<div class="${name}"><span>A</span><strong>1</strong></div>`;
+  const html = `<div class="row">${pair('item')}${pair('item')}</div>`;
+  for (const css of [
+    '.item { background: #eee; }',
+    '.row > .item { border: 1px solid red; }',
+    '.item { box-shadow: 0 1px 2px black; }',
+    '.item { outline: 2px solid red; }',
+    '@media (max-width: 600px) { .item { border-top: 1px solid red; } }',
+  ])
+    assert.deepEqual(usesIn(html, css), [2], css);
+  for (const css of [
+    '.item { color: red; padding: 1rem; }',
+    '.row { background: #eee; }',
+    '.item span { background: #eee; }',
+    '.item:hover { background: #eee; }',
+    '.item { background: none; border: 0; box-shadow: none; outline: none; }',
+    '.item { border-color: red; }',
+    '.item { background: #eee; } .row .item { background: transparent; }',
+  ])
+    assert.deepEqual(usesIn(html, css), [], css);
+});
+
+test('a utility paints the box of two bare texts like a rule does', async () => {
+  const drawn = async (names) => {
+    const one = `<div class="${names}"><span>A</span><strong>1</strong></div>`;
+    const page = await tailwindPageOf(tmpdir(), { html: pageOf(`<div>${one}${one}</div>`), css: '' });
+
+    return splitComponentsOf(page).components.map(({ uses }) => uses);
+  };
+  for (const names of ['bg-(--et-surface-background)', 'p-2 border', 'shadow-md', 'ring-1', 'max-md:border-b'])
+    assert.deepEqual(await drawn(names), [2], names);
+  for (const names of ['p-2 text-md', 'bg-transparent', 'border-0', 'shadow-none', 'hover:border', 'divide-y'])
+    assert.deepEqual(await drawn(names), [], names);
+});
+
+test('a place that holds less than the places it is built like is still one of them', () => {
+  const more = (text) => `<div class="item"><span>${text}</span><strong>1</strong><small>x</small></div>`;
+  const html = `<div>${more('A')}${more('B')}<div class="item"><span>C</span><strong>1</strong></div></div>`;
+  assert.deepEqual(usesIn(html), [3]);
 });
 
 test('repeated tags without a look of their own are no component, a rule that finds them by more than the tag is a look', () => {
-  const html = pageOf('<ul class="plan"><li><b>A</b><i>1</i></li><li><b>B</b><i>2</i></li></ul>');
+  const html = pageOf('<ul class="plan"><li><b>A</b><i>1</i><u>x</u></li><li><b>B</b><i>2</i><u>x</u></li></ul>');
   const countOf = (css) => splitComponentsOf({ html, css }).components.length;
   assert.equal(countOf(''), 0);
   assert.equal(countOf('li, b { margin: 0; } * { padding: 0; } .plan { gap: 1px; }'), 0);
@@ -269,14 +359,16 @@ test('repeated tags without a look of their own are no component, a rule that fi
 
 test('names, texts and kinds of tags do not change a split', () => {
   const drawn = ({ row, box, head, line, names: [a, b, c], words }) => {
-    const item = (word) => `<${row} class="${a}"><${head}>${word}</${head}><${line}>${word} 2</${line}></${row}>`;
-    const block = (word) => `<${box} class="${b}"><${line}>${word}</${line}><${line}>${word} 3</${line}></${box}>`;
+    const item = (word) =>
+      `<${row} class="${a}"><${head}>${word}</${head}><${line}>${word} 2</${line}><u>x</u></${row}>`;
+    const block = (word) =>
+      `<${box} class="${b}"><${line}>${word}</${line}><${line}>${word} 3</${line}><${line}>${word} 4</${line}></${box}>`;
 
     return pageOf(
       item(words[0]) +
         item(words[1]) +
         marked(block(words[2]), 'Teil') +
-        `<${box} class="${c}">@for (one of list; track one) {<${row}><${line} class="${c}-in">{{ one }}</${line}><b>x</b></${row}>}</${box}>`,
+        `<${box} class="${c}">@for (one of list; track one) {<${row}><${line} class="${c}-in">{{ one }}</${line}><b>x</b><i>y</i></${row}>}</${box}>`,
     );
   };
   const shapeOf = (page) =>
@@ -411,14 +503,14 @@ test('a method that is shown or a track that reads an inner and an outer name is
   assert.deepEqual(reasonsOf('<p [title]="one.name + chosen()">x</p>'), [['box'], []]);
   assert.deepEqual(reasonsOf('<p (click)="choose(one)">x</p>'), [['box'], []]);
   assert.deepEqual(reasonsOf('<p>x</p>', 'one of all(); track keyOf(one)'), refusedBox);
-  const row = (text) => `<div class="row"><b>${text}</b><i>x</i></div>`;
+  const row = (text) => `<div class="row"><b>${text}</b><i>x</i><u>y</u></div>`;
   assert.deepEqual(reasonsOf(row('{{ price(one) }}')), [['row'], ['div.box']]);
   assert.deepEqual(reasonsOf(row('{{ one.name }}')), [['row', 'box'], []]);
 });
 
 test('a component in a loop of a component reads the item of that loop', () => {
   const box = (title, list) =>
-    `<div class="box"><h2>${title}</h2>@for (one of ${list}; track one.id) {<div class="row"><b>{{ one.name }}</b><i>x</i></div>}</div>`;
+    `<div class="box"><h2>${title}</h2>@for (one of ${list}; track one.id) {<div class="row"><b>{{ one.name }}</b><i>x</i><u>y</u></div>}</div>`;
   const { components } = splitComponentsOf({ html: pageOf(box('A', 'news()') + box('B', 'olds()')), css: '' });
   assert.match(
     components.find(({ id }) => id === 'box').html,
@@ -1128,12 +1220,15 @@ test('a component without a name of the agent has none until the names turn, aft
     namesOf(pair('div', (word) => `<img src="a.png" alt="${word} im Hof"><b>{{ one.a }}</b><i>{{ one.b }}</i>`)),
     ['Baustein', 'Baustein'],
   );
-  assert.deepEqual(namesOf(pair('div', (word) => `<b>ab {{ one.a }}</b><i>${word}</i>`)), ['Baustein', 'Baustein']);
+  assert.deepEqual(namesOf(pair('div', (word) => `<b>ab {{ one.a }}</b><i>${word}</i><u>x</u>`)), [
+    'Baustein',
+    'Baustein',
+  ]);
 });
 
 test('no class names a component; a final split gives no id of one either', async () => {
   const split = async (classes, css, options) => {
-    const row = `<p class="${classes}"><span>{{ one.titel }}</span><span>{{ one.preis }}</span></p>`;
+    const row = `<p class="${classes}"><span>{{ one.a }}</span><span>{{ one.b }}</span><span>{{ one.c }}</span></p>`;
     const page = await tailwindPageOf('/nowhere', { html: pageOf(row + row), css, source: '' });
 
     return splitComponentsOf(page, options).components.map(({ id, name }) => [id, name]);

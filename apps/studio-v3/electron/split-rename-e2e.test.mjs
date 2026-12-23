@@ -68,7 +68,8 @@ const NAMES = {
       { bezeichnung: 'Leistung', ab: 'Preis ab', wert: 'gewählt', beiclick: 'anfragen' },
     ],
     'components/frage': ['Häufige Frage', { text: 'Frage', text2: 'Antwort' }],
-    'components/flex': [
+    'components/flex': ['Menüpunkt'],
+    'components/flex-2': [
       'Hauptmenü',
       {
         nullwert: 'Arbeiten aktiv',
@@ -80,7 +81,7 @@ const NAMES = {
         beiclick4: 'zur Anfrage',
       },
     ],
-    'components/flex-2': ['Art der Arbeit'],
+    'components/flex-2-2': ['Art der Arbeit'],
     'components/werkraster': ['Werkauswahl'],
   },
 };

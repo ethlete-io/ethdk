@@ -272,6 +272,7 @@ const NEW_SECTIONS = {
   a: rowsOf(['Eins', 'Zwei', 'Drei'], 'strong'),
   b: `<h2>Weiter</h2><div>${['Vier', 'Fünf'].map((word) => `<p class="spalte"><img src="x.png" alt="${word}" /><em>${word}</em></p>`).join('')}</div>`,
 };
+const NEW_CSS = 'h2 { margin: 0; } .zeile { border-bottom: 1px solid currentColor; }';
 const inputsIn = (source) => [...source.matchAll(/(\w+) = input/gu)].map(([, name]) => name);
 
 for (const one of CASES) {
@@ -296,7 +297,7 @@ for (const one of CASES) {
         await mkdir(dir, { recursive: true });
         for (const [id, html] of Object.entries(NEW_SECTIONS)) {
           await writeFile(join(dir, `${id}.html`), html);
-          await writeFile(join(dir, `${id}.css`), 'h2 { margin: 0; }');
+          await writeFile(join(dir, `${id}.css`), NEW_CSS);
           const section = { id: `neu-${id}`, name: `Neu ${id}`, after };
           await writeFile(join(dir, `${id}.json`), JSON.stringify({ name: id, why: 'Weil.', section }));
         }
@@ -305,7 +306,7 @@ for (const one of CASES) {
         const dir = join(studio.folder, `pages/start/${one.section}-round-1`);
         await mkdir(dir, { recursive: true });
         await writeFile(join(dir, 'a.html'), NEW_SECTIONS.a);
-        await writeFile(join(dir, 'a.css'), 'h2 { margin: 0; }');
+        await writeFile(join(dir, 'a.css'), NEW_CSS);
         await writeFile(join(dir, 'a.json'), JSON.stringify({ name: 'Neue Reihe', why: 'Weil.', direct: true }));
       },
       take: async (id) => {

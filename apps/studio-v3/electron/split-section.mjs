@@ -19,12 +19,15 @@ export const asOwnCss = (css) =>
  * new ones. `files` are those of the components, relative to the product; the class of the section stays as it is. `taken` are the
  * offsets in `html` of the places that a known one takes. Null when there is no component in it. Throws when the section cannot be split alone. `options` are those of `splitComponentFilesOf`.
  */
-export function splitSectionOf({ id, tag, attributes = '', html, css, source, names, isUtility }, options) {
+export function splitSectionOf(
+  { id, tag, attributes = '', html, css, source, names, isUtility, utilityCssOf },
+  options,
+) {
   if (/:host-context|::ng-deep/u.test(css)) throw new Error('its css reaches outside the section');
   // The reference keeps the tag as markup, so only the components are cut and the class stays in one piece.
   const start = `<${tag} data-section="${id}" data-studio-host${attributes} #studioHost>`;
   const end = `</${tag}>`;
-  const page = { html: `${start}${html}${end}`, css: asPageCss(css), source, names, isUtility };
+  const page = { html: `${start}${html}${end}`, css: asPageCss(css), source, names, isUtility, utilityCssOf };
   const split = splitComponentFilesOf(page, options);
   const { components, widened, reused } = split;
   if (Object.keys(split.files).some((path) => path.startsWith('elements/')))
