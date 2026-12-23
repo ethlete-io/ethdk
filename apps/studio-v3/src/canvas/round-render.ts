@@ -450,7 +450,7 @@ const isClosedContent = (element: Element, site: Element) =>
   (!!element.closest('details:not([open])') && !element.closest('summary')) ||
   (!!element.parentElement && !isShown(element.parentElement, site));
 
-/** Which elements of a free page frame are shown: a `data-only` element that disagrees with the frame's device, the outermost hidden elements no `data-only` covers that are big enough for a Baustein, and the selectors of every shown element. */
+/** Which elements of a free page frame are shown: a `data-only` element that disagrees with the frame's device, the page's own outermost hidden elements no `data-only` covers that are big enough for a Baustein, and the selectors of every shown element. */
 const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null => {
   const placed = siteOf(box);
   if (!placed) return null;
@@ -479,8 +479,10 @@ const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null
       continue;
     }
     const parent = element.parentElement;
+    // What an SDK component draws in its own view carries neither attribute of the design template transform.
+    const isFromPage = element.hasAttribute('data-free-el') || element.hasAttribute('data-part-id');
     const outermost = !!parent && (parent === site || isShown(parent, site));
-    if (!visible && outermost && !element.closest('[data-only]') && !tooSmall(element)) {
+    if (!visible && outermost && isFromPage && !element.closest('[data-only]') && !tooSmall(element)) {
       presence.hidden.push(finding('only-undeclared'));
     }
   }

@@ -99,3 +99,43 @@ test(
     );
   },
 );
+
+const ROW_CSS = `
+.stueck { flex: none; width: 220px; min-height: 140px; }
+@media (max-width: 720px) {
+  .nebensache, .daneben { display: none; }
+}
+`;
+
+const rowPageOf = (section, items) => ({
+  css: ROW_CSS,
+  html: `<section data-section="${section}" data-name="${section}">
+  <et-scrollable etScrollableButtons>${items.map((item) => `<article class="stueck"><h3>${item}</h3></article>`).join('')}</et-scrollable>
+</section>
+<section data-section="weiteres" data-name="Weiteres">
+  <et-scrollable><article class="stueck"><h3>${items[0]}</h3><div class="nebensache"><h4>Hinweis</h4><p>Nur breite Bildschirme zeigen ihn.</p></div></article></et-scrollable>
+  <et-scrollable class="daneben"><article class="stueck"><h3>${items[1]}</h3><p>Gleich daneben.</p></article></et-scrollable>
+</section>`,
+});
+
+test(
+  'what an SDK component hides by its own state is not judged, what the page hides inside and around it is',
+  { timeout: 240_000 },
+  async (t) => {
+    const results = await runOf(t, [
+      { id: 'eisenwaren', ...rowPageOf('angebote', ['Hammer', 'Zange', 'Säge']) },
+      { id: 'ruderverein', ...rowPageOf('kurse', ['Anfänger', 'Jugend', 'Rennboot', 'Wanderfahrt']) },
+    ]);
+
+    for (const id of ['eisenwaren', 'ruderverein']) {
+      assert.deepEqual(
+        placesOf(results[id]),
+        [
+          'only-undeclared phone weiteres div.nebensache (Teil et-scrollable)',
+          'only-undeclared phone weiteres et-scrollable.daneben (Teil et-scrollable)',
+        ],
+        id,
+      );
+    }
+  },
+);
