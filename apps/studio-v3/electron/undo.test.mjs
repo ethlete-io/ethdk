@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { adoptOption, dropSection, moveSection, undoChange } from './adopt.mjs';
+import { LOOKS, writeLook } from './fixtures/picked-look.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -159,6 +160,27 @@ for (const [name, ids] of Object.entries(PRODUCTS)) {
       [`pages/start/${second}-round-1/a.html`]: '<p>Später gezeichnet</p>',
       'data/spaet.json': '{}',
     });
+  });
+}
+
+for (const look of LOOKS) {
+  const { name, piece } = look;
+  test(`${name}: an undone component pick brings the old look and what a later split knows of it back`, async (t) => {
+    const folder = await mkdtemp(join(tmpdir(), 'studio-undo-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    await writeLook(folder, look);
+    await startStateOf(folder);
+    const before = await filesOf(folder);
+    const record = `components/${piece}/${piece}.split.json`;
+    const pick = { step: 'startseite', section: piece, component: true, round: 1, id: 'neu', pageId: 'start' };
+    await adoptOption(folder, { ...pick, change: changeOf('neu') });
+    const picked = await filesOf(folder);
+    assert.ok(picked[record]);
+    assert.notEqual(picked[record], before[record]);
+
+    await undoChange(folder, 'neu');
+    await startStateOf(folder);
+    assert.deepEqual(await filesOf(folder), before);
   });
 }
 

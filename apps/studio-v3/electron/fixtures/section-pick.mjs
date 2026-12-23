@@ -110,6 +110,12 @@ export const writeComponentPick = async (product, one) => {
     'pages/start/changes.json': '{}',
     'components/marke/marke.json': JSON.stringify({ name: 'Marke', tag: 'span' }),
     'components/marke/marke.html': '<b>Neu</b>',
+    'components/marke/marke.split.json': JSON.stringify({
+      key: 'span.marke',
+      slots: [],
+      classes: [],
+      elementClasses: [[]],
+    }),
     [`components/${piece}/changes.json`]: JSON.stringify({ asked: [piece] }),
     ...alternative('nested', '<p class="neu">{{ text() }}</p><span studio-component-marke></span>', source),
     ...alternative('silent', '<p class="neu">Fest</p>', 'export class Silent { public readonly text = 1; }'),

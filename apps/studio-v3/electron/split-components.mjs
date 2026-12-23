@@ -1346,6 +1346,24 @@ export const joinedCssOf = (sheets, { isOnce = false } = {}) => {
   return lines.join('\n');
 };
 
+/**
+ * The known component `old` with the markup and css of its picked look, read as a later split reads it; null when it cannot be known.
+ * `names` are the class names each element of `html` was drawn with, `slots` its inputs now and `known` the components inside.
+ */
+export const pickedKnownOf = (old, { html, css, slots, names }, known) => {
+  const next = { ...old, html, css, slots, elementClasses: names };
+  try {
+    const { place, types, names: inputs } = knownPlaceOf(next, new Map(known.map((one) => [one.id, one])));
+    const merger = mergerOf(1, place.own[0] ?? '', false, { types, names: inputs });
+    if (holdsSymbol(merger.mergeInside([place]))) return null;
+
+    return { ...next, elementClasses: merger.elementClasses };
+  } catch (error) {
+    if (error instanceof Refused) return null;
+    throw error;
+  }
+};
+
 const isSet = (value) => value === true || (isStatic(value) && value !== '');
 
 /**
@@ -1719,6 +1737,30 @@ const inputTextOf = ({ type, default: own }) =>
 const sourceTextOf = (slots) =>
   `export class Baustein {\n${slots.map((slot) => `  public readonly ${slot.name} = ${inputTextOf(slot)};\n`).join('')}}\n`;
 const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === undefined ? {} : { default: own }) });
+
+/**
+ * The slots that the class of a component declares, with `old` ones where the name stays: the reverse of `sourceTextOf`.
+ * `declared` are `{ name, isOutput, type, value }`, `value` the literal an input has by itself.
+ */
+export const slotsOfClass = (declared, old) =>
+  declared.map(({ name, isOutput, type: typeText, value }) => {
+    const before = old.find((slot) => slot.name === name);
+    const isEmpty = value === undefined || value === false || value === '' || (Array.isArray(value) && !value.length);
+    const type = isOutput
+      ? 'event'
+      : (before?.type ??
+        (typeof value === 'boolean'
+          ? 'flag'
+          : typeof value === 'string'
+            ? 'text'
+            : Array.isArray(value)
+              ? 'rows'
+              : typeText === 'string'
+                ? 'attribute'
+                : 'value'));
+
+    return slotTextOf({ name, type, default: isEmpty ? undefined : value });
+  });
 
 /**
  * Cuts a free page into its sections (`splitSectionsOf`) and makes every structure that stands on it at least twice, and every area

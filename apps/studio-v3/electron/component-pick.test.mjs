@@ -5,10 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption, markComponentAsked } from './adopt.mjs';
+import { LOOKS, newLookOf, oldLookOf, writeLater, writeLook } from './fixtures/picked-look.mjs';
 import { PICKS, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf } from './round-check.mjs';
 import { roundOfPath } from './round-starts.mjs';
+import { knownIn } from './split-known.mjs';
 
 for (const one of PICKS) {
   const { name, section, piece } = one;
@@ -54,11 +56,21 @@ for (const one of PICKS) {
     assert.match(await read(`components/${piece}/${piece}.html`), /<span studio-component-marke><\/span>/u);
     assert.match(await read(`components/${piece}/${piece}.component.ts`), /\.\.\/marke\/marke\.component/u);
     assert.match(await read(`components/${piece}/${piece}.css`), new RegExp(`:host\\(\\.${piece}\\)`, 'u'));
-    assert.equal(existsSync(join(product, `components/${piece}/${piece}.split.json`)), false);
+    assert.ok(knownIn(product).some(({ id, html }) => id === piece && html.includes('studio-component-marke')));
     const state = await startStateOf(product);
     assert.deepEqual([state.errors, state.sectionRounds, state.page.component.error], [[], [], undefined]);
     assert.deepEqual(state.settled, [{ kind: 'component', targetId: piece, number: 1 }]);
     assert.deepEqual(JSON.parse(await read(`components/${piece}/changes.json`)), { settledAt: { [piece]: 1 } });
+  });
+
+  test(`${name}: a look that a later split cannot read leaves no record, not the old one`, async (t) => {
+    const { product, dir, read } = await opened(t);
+    const source = await read(`${dir}/nested.component.ts`);
+    await writeFiles(product, {
+      [`${dir}/nested.component.ts`]: source.replace(/\}\s*$/u, '  public readonly laenge = computed(() => 1);\n}\n'),
+    });
+    await pick(product, 'nested');
+    assert.equal(existsSync(join(product, `components/${piece}/${piece}.split.json`)), false);
   });
 
   test(`${name}: only a component the person named has a round`, async (t) => {
@@ -80,5 +92,76 @@ for (const one of PICKS) {
       after: false,
       component: true,
     });
+  });
+}
+
+for (const look of LOOKS) {
+  const { name, piece, sections } = look;
+  const [first] = Object.keys(sections);
+  const openedIn = async (t, id) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-picked-look-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const product = join(root, '.ethlete', 'design', 'produkt-a');
+    await writeLook(product, look);
+    const own = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          ['html', 'css', 'component.ts', 'split.json'].map(async (ending) => [
+            ending,
+            await readFile(join(product, `components/${piece}/${piece}.${ending}`), 'utf8'),
+          ]),
+        ),
+      );
+    const old = await own();
+    await adoptOption(product, { step: 'startseite', section: piece, component: true, round: 1, id, pageId: 'start' });
+    const later = async (drawn) => {
+      await writeLater(product, first, drawn);
+      await adoptOption(product, {
+        step: 'startseite',
+        section: first,
+        after: true,
+        round: 1,
+        id: 'a',
+        pageId: 'start',
+      });
+      const { errors, page } = await startStateOf(product);
+      assert.deepEqual([errors, page.component.error], [[], undefined]);
+
+      return readFile(join(product, 'elements/dazu/dazu.html'), 'utf8');
+    };
+
+    return { product, old, own, later };
+  };
+  const placesIn = (html) => [...html.matchAll(/ studio-component-([\w-]+)/gu)].map(([, id]) => id);
+
+  test(`${name}: after the pick Studio knows the component in its new look, and a later section takes it`, async (t) => {
+    const { product, old, own, later } = await openedIn(t, 'neu');
+    const picked = await own();
+    const [known] = knownIn(product);
+    assert.equal(known.id, piece);
+    assert.equal(known.html, picked.html);
+    const before = JSON.parse(old['split.json']);
+    assert.deepEqual([known.key, known.slots, known.classes], [before.key, before.slots, before.classes]);
+    assert.notDeepEqual(known.elementClasses, before.elementClasses);
+    const html = await later(newLookOf(look));
+    assert.deepEqual(placesIn(html), [piece, piece], html);
+    assert.deepEqual(await own(), picked);
+  });
+
+  test(`${name}: a later section in the old look stays apart from a component with a new build`, async (t) => {
+    const { own, later } = await openedIn(t, 'neu');
+    const picked = await own();
+    const html = await later(oldLookOf(look));
+    assert.ok(!placesIn(html).includes(piece), html);
+    assert.deepEqual(await own(), picked);
+  });
+
+  test(`${name}: a later section in the old look keeps its colour where the pick changed the colour alone`, async (t) => {
+    const { product, later } = await openedIn(t, 'farbe');
+    const html = await later(oldLookOf(look));
+    const [id] = placesIn(html);
+    const itself = id === piece ? '' : await readFile(join(product, `components/${id}/${id}.html`), 'utf8');
+    assert.match(`${html}${itself}`, /rgb\(20_90_160\)/u);
+    assert.doesNotMatch(`${html}${itself}`, /rgb\(160_40_20\)/u);
   });
 }

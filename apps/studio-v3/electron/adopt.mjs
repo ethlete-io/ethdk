@@ -209,6 +209,7 @@ async function adoptSectionAlternative(
       component,
       unusedAfter: (written) => unusedAfterOf(folder, { next: { ...written, ...changesOf() } }),
     });
+    const recordPath = join(folder, files.dir, `${section}.split.json`);
     const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
     const changed = [...entries.filter((_, index) => !isWritten[index]), ...otherPage];
     const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
@@ -219,8 +220,11 @@ async function adoptSectionAlternative(
     const unused = await unusedAfterOf(folder, { next });
     await replaceFiles(folder, {
       next: withoutFolders(next, unused),
-      // The record describes the replaced markup: a later split would put the new look in its place.
-      remove: [...unused, ...(component ? [join(files.dir, `${section}.split.json`)] : [])],
+      // Without a new record the old one still describes the replaced markup: a later split would put the new look in its place.
+      remove: [
+        ...unused,
+        ...(component && !entries.some(([path]) => path === recordPath) ? [relative(folder, recordPath)] : []),
+      ],
     });
 
     return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }) };

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
+import { declaredIn } from './baustein-inputs.mjs';
 import { bausteineIn, newComponentOf } from './bausteine.mjs';
 import { ELEMENTS_DIR, drawnCssOf } from './page-files.mjs';
 import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
@@ -15,7 +16,7 @@ import {
   withSectionNameOf,
 } from './section-preview.mjs';
 import { cutWithKnownOf } from './split-kept.mjs';
-import { filledOf, knownIn } from './split-known.mjs';
+import { filledOf, knownIn, pickedKnownFilesOf } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
 import { tailwindSectionOf } from './split-tailwind.mjs';
@@ -42,11 +43,28 @@ const placedAttributesOf = (element) =>
     .map(({ sourceSpan }) => ` ${sourceSpan}`)
     .join('');
 
-const wholeOf = ({ html, css }) => ({ html, css, files: {}, components: [], taken: [] });
+/** The class names each element inside a section was drawn with; `names` starts with those of its own tag. */
+const ownNamesOf = ({ names }) => names?.slice(1);
+
+const wholeOf = ({ html, css, names }) => ({
+  html,
+  css,
+  names: ownNamesOf({ names }),
+  cutHtml: html,
+  files: {},
+  components: [],
+  taken: [],
+});
 
 /** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
 const componentsCutOf = async (folder, { drawn, replaced, unused, target, element, component, bausteine }) => {
-  const convert = (section) => tailwindSectionOf(folder, section);
+  const declared = component && declaredIn(drawn.source);
+  const texts = declared ? JSON.stringify(declared.map(({ value }) => value ?? '')) : drawn.source;
+  // The name of an input is no class name that the class reads: the element keeps such a name, and no later section matches it.
+  const convert = async (section) => ({
+    ...(await tailwindSectionOf(folder, { ...section, source: section.source.replace(drawn.source, () => texts) })),
+    source: section.source,
+  });
   // Each place of a component has its own classes on the tag, so no split can tell which rules for it apply.
   if (component && /:host\(/u.test(drawn.css)) return wholeOf(await convert(drawn));
   try {
@@ -68,6 +86,7 @@ const componentsCutOf = async (folder, { drawn, replaced, unused, target, elemen
     const cut = (section) => ({
       ...(splitSectionOf({ ...section, id: target.id }, { known, taken }) ?? wholeOf(section)),
       cutHtml: section.html,
+      names: ownNamesOf(section),
     });
 
     return await cutWithKnownOf(drawn, { known, convert, cut });
@@ -143,12 +162,19 @@ export async function pickedSectionOf(
   const pathOf = (ending) => join(target.dir, `${target.id}.${ending}`);
   const htmlPath = relative(folder, pathOf('html'));
   const { [htmlPath]: html, ...pieces } = filledOf({ ...cut.files, [htmlPath]: cut.html });
+  const known = isComponent ? knownIn(folder) : [];
+  const record = isComponent
+    ? pickedKnownFilesOf(
+        known.find((one) => one.id === target.id),
+        { cut: { ...cut, html }, source, known },
+      )
+    : {};
   const isStyled = Boolean(cut.css.trim()) || existsSync(pathOf('css'));
 
   return {
     entries: [
       ...copies,
-      ...Object.entries(pieces).map(([path, text]) => [join(folder, path), text]),
+      ...Object.entries({ ...pieces, ...record }).map(([path, text]) => [join(folder, path), text]),
       ...(current
         ? []
         : [

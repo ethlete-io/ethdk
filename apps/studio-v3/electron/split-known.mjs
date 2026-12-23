@@ -1,6 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { declaredIn } from './baustein-inputs.mjs';
+import { pickedKnownOf, slotsOfClass } from './split-components.mjs';
 import { bausteineOf } from './split-rename.mjs';
+import { elementsOf } from './tailwind-css.mjs';
 
 const KNOWN_FILE = /^components\/([^/]+)\/\1\.split\.json$/u;
 const ENDINGS = ['.json', '.html', '.css', '.component.ts', '.split.json'];
@@ -86,4 +89,40 @@ export const knownIn = (folder) => {
       return [];
     }
   });
+};
+
+/** The names of the elements of `cutHtml` that are left in `html`, where new components took the content of some places. */
+const namesLeftOf = ({ cutHtml, names, html }) => {
+  const before = elementsOf(cutHtml);
+  let at = 0;
+
+  return elementsOf(html).map(({ attributes }) => {
+    const element = before[at];
+    const own = names?.[at] ?? [...element.classes];
+    const isInside = ({ parent }) => Boolean(parent) && (parent === element || isInside(parent));
+    at++;
+    if ([...attributes.keys()].some((name) => name.startsWith('studio-component-')))
+      while (before[at] && isInside(before[at])) at++;
+
+    return own;
+  });
+};
+
+/**
+ * The `.split.json` of the known component `old` after the pick of another look: `cut` is that look as it is written, `source` its
+ * class and `known` the components of the product. Empty when a later split cannot know it: its class or markup does more than a split writes.
+ */
+export const pickedKnownFilesOf = (old, { cut, source, known }) => {
+  const declared = old && declaredIn(source);
+  if (!declared) return {};
+  const { html, css } = cut;
+  const labels = known.map(({ id, name, tag }) => [`components/${id}/${id}.json`, JSON.stringify({ name, tag })]);
+  const inside = [...known, ...knownOf({ ...Object.fromEntries(labels), ...cut.files })];
+  const picked = pickedKnownOf(
+    old,
+    { html, css, slots: slotsOfClass(declared, old.slots), names: namesLeftOf(cut) },
+    inside,
+  );
+
+  return picked ? knownFilesOf([picked]) : {};
 };

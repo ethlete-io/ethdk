@@ -15,6 +15,7 @@ import {
   TmplAstIfBlock,
 } from '@angular/compiler';
 import ts from 'typescript';
+import { classOf } from './split-class.mjs';
 
 const FILE = 'baustein.html';
 const escaped = (text) =>
@@ -186,6 +187,28 @@ const defaultsOf = (source) => {
 
     return found ? [[name.getText(), found]] : [];
   });
+};
+
+/** What the class of a component declares, as `slotsOfClass` takes it; null when a member is more than an input or output, or has a default that is no text, flag or empty list. */
+export const declaredIn = (source) => {
+  const file = ts.createSourceFile('baustein.ts', source, ts.ScriptTarget.Latest, true);
+  const declared = (classOf(file)?.members ?? []).map(({ name, initializer }) => {
+    if (!name || !initializer || !ts.isCallExpression(initializer)) return null;
+    const callee = initializer.expression.getText();
+    const type = initializer.typeArguments?.[0]?.getText();
+    if (callee === 'output') return { name: name.getText(), isOutput: true };
+    if (callee !== 'input' || initializer.arguments.length > 1) return null;
+    const [first] = initializer.arguments;
+    const found = first ? literalOf(first.getText()) : { value: undefined };
+    const isPlain =
+      found &&
+      (['undefined', 'string', 'boolean'].includes(typeof found.value) ||
+        (Array.isArray(found.value) && !found.value.length));
+
+    return isPlain ? { name: name.getText(), type, value: found.value } : null;
+  });
+
+  return declared.includes(null) ? null : declared;
 };
 
 /**
