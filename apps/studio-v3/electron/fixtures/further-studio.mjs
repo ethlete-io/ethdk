@@ -146,7 +146,9 @@ export const studioOf = async (t, one, { args } = {}) => {
     STUDIO_V3_RECORD: '',
   });
   t.after(() => (process.env = previous));
-  const { page } = await launchCanvasApp(t, { dir, project, args });
+  let running = await launchCanvasApp(t, { dir, project, args });
+  const { page } = running;
+  t.after(() => running.stop());
   t.after(() => rm(dir, { recursive: true, force: true }));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator('et-select').first().click({ timeout: 90_000 });
@@ -182,6 +184,13 @@ export const studioOf = async (t, one, { args } = {}) => {
 
   return {
     page,
+    /** Stops this Studio and starts a new one on the same product; resolves with its window. */
+    restart: async () => {
+      await running.stop();
+      running = await launchCanvasApp(t, { dir, project, args });
+
+      return running.page;
+    },
     project,
     product,
     row,

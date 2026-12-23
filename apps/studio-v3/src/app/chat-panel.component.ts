@@ -45,11 +45,12 @@ const linesOf = (questions: Question[], answers: Answers) =>
   selector: 'et-chat-panel',
   template: `
     @if (isDropTarget()) {
-      <div
-        class="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-lg border border-dashed border-et-tone-brand-fill bg-et-surface-background/90 text-sm"
-        data-drop-target
-      >
-        Bilder hier ablegen
+      <div class="pointer-events-none absolute inset-0 z-10 flex bg-et-surface-background p-2" data-drop-target>
+        <span
+          class="flex flex-1 items-center justify-center rounded-lg border border-dashed border-et-tone-brand-fill text-sm"
+        >
+          Bilder hier ablegen
+        </span>
       </div>
     }
     <div
