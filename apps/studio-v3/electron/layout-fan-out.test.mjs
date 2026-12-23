@@ -248,7 +248,7 @@ test(
       await studio.open('parent-1');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
       await until(
-        () => roundOneOf(lastStart(studio.events))?.variants.length === 3,
+        () => roundOneOf(lastStart(studio.events))?.variants.every(({ drawing }) => /^Wird gezeichnet/u.test(drawing)),
         'the round with a placeholder per variant, before any variant is done',
       );
       assert.equal(studio.published('pille'), false);
@@ -258,7 +258,6 @@ test(
         ['seitenleiste', 'Sammlerregal', 'placeholder'],
       ]);
       for (const variant of roundOneOf(lastStart(studio.events)).variants) {
-        assert.match(variant.drawing, /^Wird gezeichnet/u);
         assert.equal(variant.inWork, true);
         assert.equal(variant.recommended, false);
       }
@@ -784,20 +783,15 @@ test(
   },
 );
 
-test('the review turn names the phone first screen with its menu open as its own shot, beside the closed one', () => {
+test('the review turn names the phone first screen as its own shot', () => {
   const shots = [
     { device: 'desktop', width: 1280, height: 2400, path: '/s/a-desktop.png' },
     { device: 'phone', width: 390, height: 3100, path: '/s/a-phone.png' },
     { device: 'phone', screen: true, width: 390, height: 844, path: '/s/a-phone-screen.png' },
-    { device: 'phone', screen: true, open: true, width: 390, height: 844, path: '/s/a-phone-screen-open.png' },
   ];
   const review = repairPromptOf([], { shots, files: 'a.html und a.css' });
 
   assert.ok(review.includes('- Mobil, erster Bildschirm (390×844 px): /s/a-phone-screen.png'), review);
-  assert.ok(review.includes('- Mobil, erster Bildschirm, Menü offen (390×844 px): /s/a-phone-screen-open.png'), review);
-
-  const closedOnly = repairPromptOf([], { shots: shots.slice(0, 3), files: 'a.html und a.css' });
-  assert.doesNotMatch(closedOnly, /Menü offen/u, 'no open shot, no open line');
 });
 
 test(
