@@ -1909,7 +1909,7 @@ const saidOf = (place) => {
  * the places that look unlike the known component they were given, as `[<offset> <id>, reason]`, with a `+` where they cannot widen it.
  */
 function cutOf(
-  { html, css, source, names: classNames },
+  { html, css, source, names: classNames, isUtility = () => false },
   { agent = {}, taken = [], known = [], plan, isFinal, ...options },
   banned,
   unlike,
@@ -1931,7 +1931,8 @@ function cutOf(
   const joins = [];
   let broken = null;
   const firsts = [];
-  walk(tree, (node) => node.own?.[0] && firsts.push(node.own[0]));
+  const namingClassOf = (node) => node.own?.find((name) => !isUtility(name));
+  walk(tree, (node) => namingClassOf(node) && firsts.push(namingClassOf(node)));
   const lead = /^[a-z0-9]+-/u.exec(firsts[0] ?? '')?.[0] ?? '';
   const shared = lead && firsts.filter((name) => name.startsWith(lead)).length > firsts.length * 0.8 ? lead : '';
   const build = (group) => {
@@ -1943,13 +1944,14 @@ function cutOf(
       return;
     }
     const [first] = /[\w-]+(?=>[^>]*$)|[\w-]+$/u.exec(key.replace(/^.*\./u, '')) ?? ['teil'];
-    const own = places[0].own[0] ?? first;
+    const named = namingClassOf(places[0]);
+    const own = named ?? (places[0].own.length || isUtility(first) ? places[0].tag : first);
     const given = agent?.names?.[key];
     const before = planned.get(places[0].at);
     const isGiven = typeof given === 'string' && Boolean(given.trim());
     const said = mark || isGiven ? null : isFinal ? saidOf(places[0]) : UNNAMED;
     // No names turn follows a final split, so a tag would stay the name for good.
-    const isUnnamed = Boolean(isFinal) && !mark && !isGiven && !before && !places[0].own.length;
+    const isUnnamed = Boolean(isFinal) && !mark && !isGiven && !before && !named;
     if (isUnnamed && !said) return;
     const base =
       (isGiven && given.trim()) ||

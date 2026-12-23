@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { filledTemplateOf } from './baustein-inputs.mjs';
 import { joinedCssOf, splitComponentFilesOf, splitComponentsOf } from './split-components.mjs';
+import { tailwindPageOf } from './split-tailwind.mjs';
 
 const pageOf = (body) => `<section data-section="list" data-name="List">${body}</section>`;
 const cell = (title, extra = '') => `<li class="cell"><h3>${title}</h3><p>Text ${title}</p>${extra}</li>`;
@@ -1132,4 +1133,17 @@ test('a component without a name of the agent has none until the names turn; a f
     ['Drehen im Hof'],
   );
   assert.deepEqual(namesOf(pair('div', (word) => `<b>ab {{ one.a }}</b><i>${word}</i>`)), ['Drehen']);
+});
+
+test('a utility class never names a component; a class with its own rule or one Tailwind does not know does', async () => {
+  const split = async (classes, css, options) => {
+    const row = `<p class="${classes}"><span>{{ one.titel }}</span><span>{{ one.preis }}</span></p>`;
+    const page = await tailwindPageOf('/nowhere', { html: pageOf(row + row), css, source: '' });
+
+    return splitComponentsOf(page, options).components.map(({ id, name }) => [id, name]);
+  };
+  assert.deepEqual(await split('m-0 flex', '', { isFinal: true }), []);
+  assert.deepEqual(await split('m-0 flex', ''), [['p', 'Baustein']]);
+  assert.deepEqual(await split('m-0 zeile', '', { isFinal: true }), [['zeile', 'Zeile']]);
+  assert.deepEqual(await split('m-0 flex', '.flex span { color: red; }', { isFinal: true }), [['flex', 'Flex']]);
 });
