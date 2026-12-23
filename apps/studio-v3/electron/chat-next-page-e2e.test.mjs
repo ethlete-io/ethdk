@@ -10,16 +10,16 @@ import { CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
 
 const QUESTION = 'Womit wollen wir weitermachen?';
 const PAUSE = 'Erstmal Pause machen';
+const LATE_LINE = 'Eine Zeile, die während des Neuladens kommt.';
 
-/** Points the folder dialog of the running Studio at `folder`, through the inspector of its main process. */
-const dialogPicks = async (port, folder) => {
+/** Runs `expression` in the main process of the running Studio, through its inspector. */
+const inMain = async (port, expression) => {
   const [target] = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((done, fail) => {
     socket.addEventListener('open', done);
     socket.addEventListener('error', fail);
   });
-  const expression = `require('electron').dialog.showOpenDialog = async () => (${JSON.stringify({ canceled: false, filePaths: [folder] })})`;
   const answer = await new Promise((done) => {
     socket.addEventListener('message', ({ data }) => done(JSON.parse(data)));
     socket.send(
@@ -29,6 +29,29 @@ const dialogPicks = async (port, folder) => {
   socket.close();
   assert.equal(answer.result.exceptionDetails, undefined, JSON.stringify(answer.result.exceptionDetails));
 };
+
+/** Points the folder dialog at `folder`. */
+const dialogPicks = (port, folder) =>
+  inMain(
+    port,
+    `require('electron').dialog.showOpenDialog = async () => (${JSON.stringify({ canceled: false, filePaths: [folder] })})`,
+  );
+
+/** Lets a line of the running agent reach the window just before the next chat history does. */
+const lineBeforeHistory = (port, text) =>
+  inMain(
+    port,
+    `for (const { webContents } of require('electron').BrowserWindow.getAllWindows()) {
+      const send = webContents.send.bind(webContents);
+      webContents.send = (channel, event) => {
+        if (event?.type === 'history') {
+          webContents.send = send;
+          send(channel, { key: event.key, type: 'error', text: ${JSON.stringify(text)} });
+        }
+        send(channel, event);
+      };
+    }`,
+  );
 
 for (const one of CASES) {
   test(
@@ -96,8 +119,10 @@ for (const one of CASES) {
       assert.equal(await chip(first.name).count(), 0, 'no chip beside the question');
       await shot('1-question');
 
+      await lineBeforeHistory(inspect, LATE_LINE);
       await reload();
       await asks([first.name, second.name]);
+      assert.equal(await chat.getByText(LATE_LINE).count(), 1, 'a line that comes before the history stays');
       assert.equal(await option(PAUSE).count(), 1, 'the open question is there once');
 
       await switchAwayAndBack();

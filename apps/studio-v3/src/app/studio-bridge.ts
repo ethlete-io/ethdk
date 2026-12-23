@@ -5,7 +5,7 @@ import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameError } from './canvas-messages';
-import { withoutActivityLines, withoutOpenQuestions } from './chat-items';
+import { withHistory, withoutActivityLines, withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 import { zoomKeyOf } from './view-key';
 
@@ -384,6 +384,8 @@ export type Chat = {
   busy: boolean;
   status: string | null;
   round: RoundStatus | null;
+  /** Whether `items` holds the history of the product; a line of a running agent can come before it. */
+  historyRead: boolean;
   items: ChatItem[];
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
@@ -540,7 +542,9 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'text':
       return { ...chat, items: upsert(chat.items, { kind: 'agent', id: action.id, text: action.text }) };
     case 'history':
-      return chat.items.length ? chat : { ...chat, items: withoutActivityLines(action.items) };
+      return chat.historyRead
+        ? chat
+        : { ...chat, historyRead: true, items: withHistory(chat.items, withoutActivityLines(action.items)) };
     case 'busy':
       return {
         ...chat,
@@ -675,6 +679,7 @@ const reduce = (state: State, action: Action): State => {
       busy: false,
       status: null,
       round: null,
+      historyRead: action.productId === null,
       items: [],
       rounds: [],
       colorRounds: [],
