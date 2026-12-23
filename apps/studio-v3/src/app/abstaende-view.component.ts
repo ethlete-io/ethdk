@@ -9,7 +9,7 @@ const RADII = [
   { name: 'mittel', token: '--et-radius-md' },
   { name: 'groß', token: '--et-radius-lg' },
 ];
-const BOXES = [0, 1, 2, 3, 4, 5];
+const BOXES = [0, 1, 2];
 
 const format = (px: number) => Math.round(px * 100) / 100 + ' px';
 
@@ -22,7 +22,7 @@ const format = (px: number) => Math.round(px * 100) / 100 + ' px';
       [style.color]="colors().text"
       class="flex flex-1 flex-col gap-10 p-8"
     >
-      <div class="flex min-h-[21rem] flex-wrap items-end gap-6">
+      <div class="flex flex-wrap items-end gap-6">
         @if (base(); as base) {
           <div class="flex flex-col items-center gap-2" etSiteSection="Basis">
             <div [style]="fill()" [style.width.px]="base.px" [style.height.px]="base.px" [class]="FILLED"></div>
@@ -50,20 +50,16 @@ const format = (px: number) => Math.round(px * 100) / 100 + ' px';
           </div>
         }
       </div>
-      <div
-        [style]="spaced()"
-        class="grid grid-cols-3 gap-(--space-4) rounded-(--et-radius-lg) border-2 border-(--et-surface-border) bg-(--et-surface-next-background) p-(--space-6)"
-        etSiteSection="Anwendung"
-      >
-        @for (box of BOXES; track box) {
-          <div
-            class="flex flex-col gap-(--space-2) rounded-(--et-radius-md) border-2 border-(--et-surface-text) bg-(--et-surface-background) p-(--space-4)"
-          >
-            <div class="h-[8rem] rounded-(--et-radius-sm) bg-(--et-surface-text-muted)"></div>
-            <div class="h-[3rem] rounded-(--et-radius-sm) bg-(--et-surface-text-muted)"></div>
-            <div class="h-[3rem] rounded-(--et-radius-sm) bg-(--et-surface-text-muted)"></div>
-          </div>
-        }
+      <div [style]="spaced()" class="flex flex-col gap-2" etSiteSection="Anwendung">
+        <div [style]="fill()" [class]="FILLED" class="flex gap-(--space-4) rounded-(--et-radius-lg) p-(--space-6)">
+          @for (box of BOXES; track box) {
+            <div class="h-[8rem] flex-1 rounded-(--et-radius-md) bg-(--et-surface-background)"></div>
+          }
+        </div>
+        <div class="flex gap-8 text-[2rem]">
+          <span>Innenabstand 6</span>
+          <span>Lücke 4</span>
+        </div>
       </div>
     </div>
   `,
@@ -83,7 +79,12 @@ export class AbstaendeViewComponent {
   protected colors = computed(() => this.palette() ?? this.direction().colors);
   protected style = computed(() => this.styleWith(null));
   protected spaced = computed(() => this.styleWith(this.spacing()));
-  protected fill = computed(() => toneStyleOf(this.colors().primary));
+  protected fill = computed(() => {
+    const style = this.style();
+    const readable = style['--et-tone-text-rest'] === style['--et-tone-fill-rest'];
+
+    return toneStyleOf(readable ? this.colors().primary : this.colors().text);
+  });
   protected base = computed(() => {
     const spacing = this.spacing();
 
