@@ -87,13 +87,18 @@ const sharesOf = (lengths, budget) => {
 /**
  * The prompt that asks an agent for the names of a split (see `splitComponentFilesOf`) and for its components that are one thing: `{ names, same }`.
  * It stays below 6000 characters: long markup is cut first, then the last blocks are left out, which keep Studio's names.
- * Null when the split has nothing to name.
+ * The components in `marked` (their keys) have the agent's own name and are not asked for. Null when the split has nothing to name, or when all its components are marked.
  */
-export function namesPromptOf({ files }) {
-  const bausteine = bausteineOf(files).sort((a, b) => a.kind.localeCompare(b.kind));
-  if (!bausteine.length) return null;
+export function namesPromptOf({ files, marked = new Set() }) {
+  const all = bausteineOf(files).sort((a, b) => a.kind.localeCompare(b.kind));
+  const bausteine = all.filter(({ key }) => !marked.has(key));
+  if (!bausteine.length || (marked.size && !bausteine.some(({ kind }) => kind === 'component'))) return null;
+  const standing = all.filter(({ key }) => marked.has(key)).map(({ name }) => name);
+  const rules = standing.length
+    ? `${RULES}\n\nThese names stand already, use none of them: ${standing.join(', ')}.`
+    : RULES;
   const blocks = [];
-  let left = PROMPT_LENGTH - RULES.length;
+  let left = PROMPT_LENGTH - rules.length;
   for (const baustein of bausteine) {
     const head = [
       `## ${baustein.key}`,
@@ -110,5 +115,5 @@ export function namesPromptOf({ files }) {
     left + blocks.length * MARKUP_LENGTH,
   );
 
-  return RULES + blocks.map(({ text, markup }, index) => text + cutTo(markup, shares[index])).join('');
+  return rules + blocks.map(({ text, markup }, index) => text + cutTo(markup, shares[index])).join('');
 }

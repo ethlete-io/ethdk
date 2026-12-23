@@ -30,6 +30,47 @@ test('the split of a page is complete before anything answers', () => {
   assert.equal(splitOf({ html: '<p>x</p>', css: '' }).prompt, null);
 });
 
+const marked = (html, name) => html.replaceAll('<li', `<li data-component="${name}"`);
+
+test('a component the agent marked keeps its name and stays alone, whatever the names turn says', () => {
+  const split = splitOf({
+    ...PAGE,
+    html: sectionOf('one', marked(listOf('tile'), 'Weg')) + sectionOf('two', listOf('box')),
+  });
+  assert.ok(!split.prompt.includes('## components/weg\n'));
+  assert.ok(split.prompt.includes('## components/box\n'));
+  const { components, joined, renamed, skipped, unjoined } = finishedSplitOf(split, {
+    names: { 'components/weg': 'Pfad', 'components/weg.titel': 'Ziel', 'components/box': 'Kiste' },
+    same: [['components/weg', 'components/box']],
+  });
+  assert.deepEqual(
+    components.map(({ name, uses }) => [name, uses]),
+    [
+      ['Weg', 2],
+      ['Kiste', 2],
+    ],
+  );
+  assert.deepEqual([joined, renamed], [[], { 'components/box': 'kiste' }]);
+  assert.deepEqual(
+    skipped.map(({ key }) => key),
+    ['components/weg', 'components/weg.titel'],
+  );
+  assert.equal(unjoined.length, 1);
+});
+
+test('a page whose components are all marked asks for no names', () => {
+  const html = sectionOf('one', marked(listOf('tile'), 'Weg')) + sectionOf('two', marked(listOf('box'), 'Kiste'));
+  assert.equal(splitOf({ ...PAGE, html }).prompt, null);
+});
+
+test('no mark is left in the files of a split, however it is written and where it is refused', () => {
+  const html = `<section data-section="one" data-name="One" data-component="Liste">${marked(listOf('tile'), 'Weg')}<b #a data-component='Wort'>x</b><i #b data-component = "Feld">y</i><u #c data-component=Zahl>z</u></section>`;
+  const split = splitOf({ html, css: '' });
+  for (const files of [split.files, finishedSplitOf(split, null).files])
+    assert.doesNotMatch(JSON.stringify(files), /data-component/u);
+  assert.match(split.files['elements/one/one.html'], /<b #a>x<\/b><i #b>y<\/i><u #c>z<\/u>$/u);
+});
+
 test('without a good answer the files are those of the split', () => {
   const split = splitOf(PAGE);
   for (const answer of [

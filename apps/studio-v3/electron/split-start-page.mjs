@@ -1,5 +1,5 @@
 import { splitComponentFilesOf } from './split-components.mjs';
-import { filledOf, knownFilesOf } from './split-known.mjs';
+import { filledOf, knownFilesOf, markedNamesIn } from './split-known.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
 import { bausteineOf, givenOn, renamedSplitOf, spanTextOf } from './split-rename.mjs';
 import { signalStateOf } from './split-state.mjs';
@@ -119,29 +119,48 @@ const splitWithClassOf = (source, options) => {
   return source.source ? { ...split, files: { ...split.files, [PAGE_SOURCE]: source.source } } : split;
 };
 
-const joinedSplitOf = ({ source, options, plain }, same) => {
-  const none = { split: plain, joined: [], unjoined: [] };
-  if (!Array.isArray(same) || !same.length) return none;
+const MARKED = 'the agent named this component itself';
+
+const joinedSplitOf = ({ source, options, plain, marked }, asked) => {
+  if (!Array.isArray(asked) || !asked.length) return { split: plain, joined: [], unjoined: [] };
+  const isMarked = (entry) => [entry].flat().some((key) => marked.has(key));
+  const same = asked.filter((entry) => !isMarked(entry));
+  const refused = asked.filter(isMarked).map((entry) => ({ entry, reason: MARKED }));
+  const none = { split: plain, joined: [], unjoined: refused };
+  if (!same.length) return none;
   try {
     const split = splitWithClassOf(source, { ...options, same });
 
-    return split.joined.length ? { ...split, split } : { ...none, unjoined: split.unjoined };
+    const unjoined = [...refused, ...split.unjoined];
+
+    return split.joined.length ? { ...split, split, unjoined } : { ...none, unjoined };
   } catch (error) {
-    return { ...none, unjoined: same.map((entry) => ({ entry, reason: error.message })) };
+    return { ...none, unjoined: [...refused, ...same.map((entry) => ({ entry, reason: error.message }))] };
   }
 };
 
 /**
  * A whole page (`{ html, css, source }`) split into sections and components: `files` are complete and draw the page as it was,
  * `elements` and `components` list what is in them, `prompt` asks an agent for `{ names, same }` (null when there is nothing
- * to name). The answer goes to `finishedSplitOf`, with this result. `options` are those of `splitComponentFilesOf`.
+ * to name). `marked` are the keys of the components the agent named itself: they keep name and build. The answer goes to `finishedSplitOf`, with this result. `options` are those of `splitComponentFilesOf`.
  */
 export function splitOf(page, options = {}) {
   const source = signalStateOf(page);
   const plain = splitWithClassOf(source, options);
   const files = filledOf({ ...plain.files, ...knownFilesOf(recordsOf(plain)) });
 
-  return { source, options, plain, files, ...listsOf(files), prompt: namesPromptOf(plain) };
+  const names = markedNamesIn(source.html);
+  const marked = new Set(plain.components.filter(({ name }) => names.has(name)).map(({ id }) => `components/${id}`));
+
+  return {
+    source,
+    options,
+    plain,
+    files,
+    marked,
+    ...listsOf(files),
+    prompt: namesPromptOf({ files: plain.files, marked }),
+  };
 }
 
 /**
@@ -162,7 +181,13 @@ export function finishedSplitOf(split, answer) {
     return input === null ? null : `${headOf(key.split('.')[0])}.${input}`;
   };
   const given = answer?.names && typeof answer.names === 'object' && !Array.isArray(answer.names) ? answer.names : {};
-  const { names, askedBy, skipped } = namesAfter(given, targetOf);
+  const isMarked = ([key]) => split.marked.has(key.split('.')[0]);
+  const entries = Object.entries(given);
+  const { names, askedBy, skipped } = namesAfter(
+    Object.fromEntries(entries.filter((entry) => !isMarked(entry))),
+    targetOf,
+  );
+  skipped.push(...entries.filter(isMarked).map(([key]) => ({ key, reason: MARKED })));
   let named = { files: base.files, renamed: {}, skipped: [] };
   try {
     named = renamedSplitOf(base.files, { names }, { taken: takenOf(split.options) });
