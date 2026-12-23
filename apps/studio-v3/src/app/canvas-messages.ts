@@ -4,6 +4,8 @@ import type { CanvasFrame, SectionReach } from './canvas-layout';
 import type { ProductDataSet } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FreeSectionDevice, FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { FrameOutline, OutlineEntry } from './page-outline';
 
 export type CanvasPoint = { x: number; y: number };
 
@@ -83,6 +85,7 @@ export type ShellMessage = { revision: number } & (
 export type CanvasMessage =
   | { kind: 'input'; revision: number; input: CanvasInput }
   | { kind: 'measure'; revision: number; measure: CanvasMeasure }
+  | { kind: 'outline'; revision: number; outline: FrameOutline }
   | { kind: 'answer'; revision: number; id: number; answer: unknown }
   | { kind: 'beat'; revision: number; unsettled: string[] }
   | { kind: 'design-changed'; revision: number; paths: string[] }
@@ -281,6 +284,34 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   return { heights, sectionTops, reach, pinned, sections, ...(errors && { errors }) };
 };
 
+const outlineEntryAt =
+  (depth: number) =>
+  (value: unknown): OutlineEntry | null => {
+    const entry = plainOf(value);
+    const name = textOf(entry?.['name']);
+    if (!entry || name === null || depth > MAX_DATA_DEPTH) return null;
+    const component = entry['component'] === undefined ? undefined : textOf(entry['component']);
+    const children = entry['children'] === undefined ? undefined : listOf(entry['children'], outlineEntryAt(depth + 1));
+    if (component === null || children === null) return null;
+
+    return {
+      name,
+      ...(component !== undefined && { component }),
+      ...(entry['picture'] === true && { picture: true as const }),
+      ...(children && { children }),
+    };
+  };
+
+const frameOutlineOf = (value: unknown): FrameOutline | null => {
+  const outline = plainOf(value);
+  const file = textOf(outline?.['file']);
+  const device = outline?.['device'];
+  const sections = recordOf(outline?.['sections'], (item) => listOf(item, outlineEntryAt(0)));
+  if (file === null || !sections || (device !== 'desktop' && device !== 'phone')) return null;
+
+  return { file, device, sections };
+};
+
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */
 export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
   const message = plainOf(data);
@@ -295,6 +326,11 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
     const measure = measureOf(message['measure']);
 
     return measure && revision !== null ? { kind: 'measure', revision, measure } : null;
+  }
+  if (message['kind'] === 'outline') {
+    const outline = frameOutlineOf(message['outline']);
+
+    return outline && revision !== null ? { kind: 'outline', revision, outline } : null;
   }
   if (message['kind'] === 'answer') {
     const id = integerOf(message['id']);

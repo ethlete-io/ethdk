@@ -102,6 +102,7 @@ const CASES = [
   {
     name: 'shop',
     files: SHOP,
+    sections: 1,
     alone: [
       {
         id: 'sorte',
@@ -121,6 +122,7 @@ const CASES = [
   {
     name: 'club',
     files: CLUB,
+    sections: 2,
     alone: [
       { id: 'spiel', row: 'Spiel', text: 'Gegen NordHeimspiel', styles: { '.heim': ['color', 'rgb(200, 30, 40)'] } },
       { id: 'kasten', row: 'Kasten', text: 'VereinsheimKommt vorbei', styles: { '': ['borderTopWidth', '2px'] } },
@@ -213,15 +215,19 @@ const openProduct = async (t, files) => {
   return { page, product, canvas, pick, expectAlone };
 };
 
-for (const { name, files, alone } of CASES) {
+for (const { name, files, sections, alone } of CASES) {
   test(
     `a component of the split ${name} page picked in the Explorer stands alone, with the inputs, projected content and context css of its first use`,
     { timeout: 300_000 },
     async (t) => {
       const { page, pick, expectAlone } = await openProduct(t, files);
+      const filledSections = () => page.locator('.et-tree-node[aria-level="3"][aria-expanded]').count();
+      await waitFor(async () => (await filledSections()) === sections, 'the sections list what the page shows');
       for (const expected of alone) {
         await pick(expected.row);
         await expectAlone(expected);
+        await page.waitForTimeout(600);
+        assert.equal(await filledSections(), sections, `the sections still list what they show beside ${expected.id}`);
         if (shotDir) await page.screenshot({ path: join(shotDir, `alone-${name}-${expected.id}.png`) });
       }
     },
@@ -447,3 +453,58 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
     },
   );
 }
+
+const grouped = (files, { id, title, text, link }) => ({
+  ...files,
+  [`elements/${id}/${id}.html`]: `<div class="gruppe"><h2>${title}</h2><p>${text}</p></div><a class="link">${link}</a>`,
+  [`elements/${id}/${id}.css`]:
+    ':host { display: block; padding: 32px; } .gruppe { display: grid; gap: 60px; padding: 40px 0; } .link { display: block; }',
+});
+
+for (const { name, files, id, section, title, text, link } of [
+  {
+    name: 'shop',
+    files: SHOP_PAGE,
+    id: 'fuss',
+    section: 'Fuss',
+    title: 'Versand',
+    text: 'Ab 39 Euro frei',
+    link: 'Abholen',
+  },
+  {
+    name: 'club',
+    files: CLUB_PAGE,
+    id: 'verein',
+    section: 'Verein',
+    title: 'Kommt vorbei',
+    text: 'Training am Dienstag',
+    link: 'Anfahrt',
+  },
+])
+  test(
+    `a click on the canvas beside the words of a group without a row marks its section in the tree (${name})`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, canvas, shot } = await openSplit(t, grouped(files, { id, title, text, link }));
+      const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+      const markedRow = () => tree.locator('[role="treeitem"][aria-selected="true"]').innerText();
+      const marks = (row) => waitFor(async () => (await markedRow()).trim() === row, `"${row}" is marked`, 20_000);
+      const rowOf = (row) => tree.locator(`.et-tree-node-label [title="${row}"]`).first();
+      const between = async () => {
+        await page.getByRole('button', { name: 'Einpassen' }).click();
+        await page.waitForTimeout(800);
+        const group = canvas().locator(`[data-frame-box="page:desktop"] [data-section="${id}"] .gruppe`);
+        const box = await group.boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await page.waitForTimeout(800);
+      };
+      await rowOf(link).waitFor({ timeout: 60_000 });
+      await between();
+      await marks(section);
+      await rowOf(link).click();
+      await marks(link);
+      await between();
+      await shot(`group-${name}`);
+      await marks(section);
+    },
+  );

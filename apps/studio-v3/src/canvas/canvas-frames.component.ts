@@ -28,18 +28,29 @@ import { shellOriginOf } from '../app/canvas-messages';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
-import { filter, fromEvent, merge, tap } from 'rxjs';
+import { auditTime, filter, fromEvent, merge, Subject, tap } from 'rxjs';
 import { FRAME_MIN_H, observeBorderBoxes, sectionHeightKeyOf, sectionTopInFrameOf } from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
+import { FrameOutline } from '../app/page-outline';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
-import { FrameSectionsRead } from './free-page-frame';
+import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
+import { outlineOf } from './page-outline-dom';
 import { publishRoundRender } from './round-render';
 import { cropOf } from './section-crop';
 import { sectionReachIn } from './section-reach-dom';
+
+const OUTLINE_PAUSE_MS = 300;
+const OUTLINE_MUTATIONS: MutationObserverInit = {
+  subtree: true,
+  childList: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: ['alt', 'aria-label', 'class', 'data-name', 'hidden', 'placeholder', 'title'],
+};
 
 const EMPTY: CanvasContent = {
   frames: [],
@@ -199,6 +210,9 @@ export class CanvasFramesComponent {
   private rootCursor: string | null = null;
   private scale = 1;
   private measured: ((measure: CanvasMeasure) => void) | null = null;
+  private outlined: ((outline: FrameOutline) => void) | null = null;
+  private outlineChanges$ = new Subject<void>();
+  private sentOutlines = new Map<string, string>();
   private input: ((input: CanvasInput) => void) | null = null;
   private pointerHeld = false;
   /** The sites a measure counts: a frame that still shows the file before has none. */
@@ -231,6 +245,15 @@ export class CanvasFramesComponent {
 
       return () => {
         if (this.measured === callback) this.measured = null;
+      };
+    },
+    onOutline: (callback) => {
+      this.sentOutlines.clear();
+      this.outlined = callback;
+      this.outlineChanges$.next();
+
+      return () => {
+        if (this.outlined === callback) this.outlined = null;
       };
     },
     pointInfoAt: (frameId, point) => {
@@ -311,6 +334,27 @@ export class CanvasFramesComponent {
         )
         .subscribe();
     }
+
+    this.outlineChanges$
+      .pipe(
+        auditTime(OUTLINE_PAUSE_MS),
+        tap(() => this.sendOutlines()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
+    effect((onCleanup) => {
+      // eslint-disable-next-line ethlete/no-native-observers -- one observer watches every page frame; signalElementMutations watches a single element
+      const observer = new MutationObserver(() => this.outlineChanges$.next());
+      const elements = this.pageSites().map(({ element }) => element);
+      for (const element of elements) observer.observe(element, OUTLINE_MUTATIONS);
+      const stopSizes = observeBorderBoxes(elements, () => this.outlineChanges$.next());
+      this.outlineChanges$.next();
+      onCleanup(() => {
+        observer.disconnect();
+        stopSizes();
+      });
+    });
 
     // An error text can change without any box changing its size, which is all the observer below reports.
     effect(() => {
@@ -436,6 +480,33 @@ export class CanvasFramesComponent {
         ? [[element.dataset['frameId'] ?? '', { file: site.file(), text: text.slice(0, MAX_FRAME_ERROR) }] as const]
         : [];
     });
+  }
+
+  private sendOutlines() {
+    const frames = new Map(this.content().frames.map((frame) => [frame.id, frame]));
+    for (const { site, element } of this.pageSites()) {
+      const frameId = element.dataset['frameId'] ?? '';
+      const frame = frames.get(frameId);
+      const file = site.mountedFile;
+      if (!this.outlined || !file || !frame || frame.page?.crop || frame.page?.alone) continue;
+      if (site.sectionDom.read()?.error !== null) continue;
+      const outline: FrameOutline = {
+        file,
+        device: frame.device ?? 'desktop',
+        sections: Object.fromEntries(
+          site.sectionDom
+            .sectionElementsOf()
+            .map((section) => [
+              freeSectionIdOf(section) ?? '',
+              outlineOf(section, section.getAttribute('data-name')?.trim()),
+            ]),
+        ),
+      };
+      const key = JSON.stringify(outline);
+      if (this.sentOutlines.get(frameId) === key) continue;
+      this.sentOutlines.set(frameId, key);
+      this.outlined(outline);
+    }
   }
 
   private measureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
 import { openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { frameDiffOf } from './frame-diff.mjs';
@@ -119,7 +120,7 @@ for (const one of PICKS) {
         await waitFor(async () => (await page.getByText('Rückgängig gemacht:').count()) === left, 'the line says so');
       };
 
-      await row(labelOf(`elements/${section}/${section}.json`))
+      await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
         .first()
         .click();
       await page
@@ -136,7 +137,7 @@ for (const one of PICKS) {
         .locator(`[data-chip^="section:${section}:"][data-chip$=":desktop"]`)
         .evaluateAll((all) => all.map((each) => each.dataset.chip).find((id) => id.includes('fresh')));
       const seen = await looks();
-      await row(labelOf(`elements/${section}/${section}.json`))
+      await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
         .first()
         .click();
       await take(chip);
@@ -146,7 +147,7 @@ for (const one of PICKS) {
 
       const down = page.getByRole('button', { name: /nach unten/iu });
       const up = page.getByRole('button', { name: /nach oben/iu });
-      await row(labelOf(`elements/${section}/${section}.json`))
+      await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
         .first()
         .click();
       await ((await down.isEnabled()) ? down : up).click();
@@ -161,7 +162,7 @@ for (const one of PICKS) {
       const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
       if ((await folder.getAttribute('aria-expanded')) === 'false')
         await folder.locator('et-tree-marker').first().click();
-      await row(labelOf(`components/${piece}/${piece}.json`))
+      await componentRowsIn(page, labelOf(`components/${piece}/${piece}.json`))
         .first()
         .click();
       await take(`component:${piece}:r1:nested:desktop`);
@@ -179,7 +180,7 @@ for (const one of PICKS) {
       await undoOnce(3);
       assert.deepEqual(await stand(), before);
       assert.equal(await undo.count(), 0);
-      await row(labelOf(`elements/${section}/${section}.json`))
+      await sectionRowsIn(page, labelOf(`elements/${section}/${section}.json`))
         .first()
         .click();
       await page.locator(`[data-chip="${chip}"]`).waitFor();

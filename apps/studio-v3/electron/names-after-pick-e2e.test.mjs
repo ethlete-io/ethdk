@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 
@@ -121,6 +122,8 @@ const studioOf = async (t, one) => {
   );
   const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
   const row = (name) => tree.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${name}"]`) });
+  const sectionRow = (name) => sectionRowsIn(tree, name);
+  const componentRow = (name) => componentRowsIn(tree, name);
   const frame = (id) => canvas.locator(`[data-frame-id="${id}"][data-ready]`);
 
   return {
@@ -129,6 +132,8 @@ const studioOf = async (t, one) => {
     product,
     canvas,
     row,
+    sectionRow,
+    componentRow,
     frame,
     read: (path) => readFile(join(product, path), 'utf8'),
     shot: async (name) => {
@@ -163,10 +168,11 @@ for (const one of CASES) {
     { timeout: 300_000 },
     async (t) => {
       const studio = await studioOf(t, one);
-      const { page, canvas, row, shot } = studio;
+      const { page, canvas, row, sectionRow, componentRow, shot } = studio;
       await studio.pickVariant('r1:seite');
       await studio.open();
-      for (const { name } of [section, component]) await row(name).first().waitFor({ timeout: 30_000 });
+      await sectionRow(section.name).first().waitFor({ timeout: 30_000 });
+      await componentRow(component.name).first().waitFor({ timeout: 30_000 });
       for (const { next } of [section, component]) assert.equal(await row(next).count(), 0);
       await shot('1-studio-names');
 
@@ -174,9 +180,11 @@ for (const one of CASES) {
       page.on('framenavigated', (frame) => loads.push(frame.url()));
       await canvas.evaluate(() => (window.keptByTheNames = true));
       await studio.answerNames();
-      for (const { next } of [section, component]) await row(next).first().waitFor({ timeout: 30_000 });
+      await sectionRow(section.next).first().waitFor({ timeout: 30_000 });
+      await componentRow(component.next).first().waitFor({ timeout: 30_000 });
       await waitFor(() => studio.frame('page:desktop').count(), 'the page paints with its better names');
-      for (const { name } of [section, component]) assert.equal(await row(name).count(), 0, `${name} is gone`);
+      assert.equal(await sectionRow(section.name).count(), 0, `${section.name} is gone`);
+      assert.equal(await componentRow(component.name).count(), 0, `${component.name} is gone`);
       await page.waitForTimeout(2_000);
       await shot('2-better-names');
       assert.deepEqual(loads, [], 'neither the window nor the canvas loads again');
@@ -194,11 +202,11 @@ for (const one of CASES) {
     { timeout: 300_000 },
     async (t) => {
       const studio = await studioOf(t, one);
-      const { page, product, canvas, frame, row, read, shot } = studio;
+      const { page, product, canvas, frame, row, sectionRow, componentRow, read, shot } = studio;
       await studio.answerNames();
       await studio.pickVariant('r1:seite');
       await studio.open();
-      await row(component.next).first().waitFor({ timeout: 30_000 });
+      await componentRow(component.next).first().waitFor({ timeout: 30_000 });
       await waitFor(() => frame('page:desktop').count(), 'the page paints with its better names');
       await page.setViewportSize({ width: 1280, height: 1400 });
       const [, element] = (await read('pages/start/page.html'))
@@ -215,7 +223,7 @@ for (const one of CASES) {
         ts: await read(`${file}.component.ts`).catch(() => null),
       };
 
-      await row(section.next).first().click();
+      await sectionRow(section.next).first().click();
       const replace = page.getByRole('button', { name: 'Durch etwas anderes ersetzen' });
       await replace.click();
       await page.locator('textarea').last().fill('Etwas Ruhigeres.');
@@ -234,7 +242,7 @@ for (const one of CASES) {
         );
       }
       const drawn = (key, device) => canvas.locator(`[data-frame-box="section:${section.id}:r1:${key}:${device}"]`);
-      await row(section.next).first().click();
+      await sectionRow(section.next).first().click();
       await waitFor(() => drawn('b', 'desktop').count(), 'the round is on the canvas');
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await page.waitForTimeout(1_000);
@@ -276,10 +284,10 @@ for (const one of CASES) {
             `the page paints ${step} (${device})`,
           );
       };
-      const heightOf = async () => (await row(section.next).first().boundingBox()).y;
+      const heightOf = async () => (await sectionRow(section.next).first().boundingBox()).y;
       const before = await order();
       const at = before.indexOf(section.id);
-      await row(section.next).first().click();
+      await sectionRow(section.next).first().click();
       const height = await heightOf();
       for (const device of ['desktop', 'phone'])
         assert.ok(
@@ -297,7 +305,7 @@ for (const one of CASES) {
         await order(),
         before.filter((other) => other !== section.id),
       );
-      await waitFor(async () => (await row(section.next).count()) === 0, 'its row is gone');
+      await waitFor(async () => (await sectionRow(section.next).count()) === 0, 'its row is gone');
       await paintsItsOrder('the leave-out');
       await shot('11-left-out');
 
@@ -314,7 +322,7 @@ for (const one of CASES) {
       }
       await studio.open();
       await waitFor(
-        async () => (await row(section.next).count()) + (await row(section.name).count()),
+        async () => (await sectionRow(section.next).count()) + (await sectionRow(section.name).count()),
         'its section has a row again',
       );
       await page.getByRole('button', { name: 'Einpassen' }).click();

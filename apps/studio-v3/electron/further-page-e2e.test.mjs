@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { markAsked } from './adopt.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { BOTH, CLUB, element, openProduct, paintedOf, SHOP, WIDTHS } from './fixtures/further-canvas.mjs';
 import { differentPixels } from './fixtures/split-canvas.mjs';
 
@@ -56,14 +57,27 @@ for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } o
           assert.deepEqual([device, marks], [device, Array(navs).fill(pageId)]);
         }
       };
-      const rowsUnderTeam = async () => {
-        const titles = await app.page
+      const sectionsUnderTeam = async () => {
+        const rows = await app.page
           .locator('et-tree')
           .filter({ hasText: 'Startseite' })
-          .locator('.et-tree-node-label [title]')
-          .evaluateAll((labels) => labels.map((label) => label.getAttribute('title')));
+          .locator('.et-tree-node')
+          .evaluateAll((nodes) =>
+            nodes.map((node) => ({
+              level: Number(node.ariaLevel),
+              title: node.querySelector('.et-tree-node-label [title]')?.getAttribute('title'),
+            })),
+          );
+        const [outline, ...under] = rows.slice(
+          rows.findIndex(({ level, title }) => level === 1 && title === 'Team') + 1,
+        );
+        const end = under.findIndex(({ level }) => level < 3);
+        if (outline?.title !== 'Aufbau') return [];
 
-        return titles.slice(titles.indexOf('Team') + 1);
+        return under
+          .slice(0, end < 0 ? undefined : end)
+          .filter(({ level }) => level === 3)
+          .map(({ title }) => title);
       };
       const paintedFrame = async () => {
         const painted = {};
@@ -100,7 +114,7 @@ for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } o
       await app.open('Team', texts.team);
       await areMarked('team');
       await waitFor(
-        async () => (await rowsUnderTeam()).join() === ['Bausteine', ...rows].join(),
+        async () => (await sectionsUnderTeam()).join() === rows.join(),
         `the tree lists ${rows.join(', ')} under Team`,
         10_000,
       );
@@ -113,10 +127,7 @@ for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } o
       );
       assert.deepEqual(counts, Object.fromEntries(Object.keys(counts).map((key) => [key, 0])));
       if (lateBinding) for (const index of [1, 2, 0]) await activate(index, 'team');
-      await app.page
-        .locator('.et-tree-node-label')
-        .filter({ has: app.page.locator(`[title="${own}"]`) })
-        .click();
+      await sectionRowsIn(app.page, own, 'Team').click();
       await app.page.getByText(`Team › ${own}`).waitFor({ timeout: 10_000 });
 
       const file = join(app.product, 'pages/start/page.html');
@@ -156,11 +167,7 @@ for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } o
           JSON.stringify({ name: id.toUpperCase(), why: 'Weil.', recommended: id === 'a' }),
         );
       }
-      await app.page
-        .locator('.et-tree-node-label')
-        .filter({ has: app.page.locator('[title="Kopf"]') })
-        .nth(1)
-        .click();
+      await sectionRowsIn(app.page, 'Kopf', 'Team').click();
       const drawn = app.canvas().locator('[data-frame-box="section:kopf:r1:b:desktop"]');
       await waitFor(async () => (await drawn.innerText()).includes('Kopf b'), 'the header round on the further page');
       const isMarked = async () =>
@@ -256,12 +263,7 @@ for (const { name, files, texts, onStart, frame, own, element: placed } of TWO_S
         await app.page.waitForTimeout(500);
         await app.shot(`own-${name}-${state}`);
       };
-      const pickUnderTeam = (id) =>
-        app.page
-          .locator('.et-tree-node-label')
-          .filter({ has: app.page.locator(`[title="${id[0].toUpperCase()}${id.slice(1)}"]`) })
-          .last()
-          .click();
+      const pickUnderTeam = (id) => sectionRowsIn(app.page, `${id[0].toUpperCase()}${id.slice(1)}`, 'Team').click();
       const ownOrderIs = async (wanted) => {
         for (const device of BOTH)
           await waitFor(
@@ -363,12 +365,7 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
         await app.shot(`round-${name}-${state}`);
       };
       const read = (path) => readFile(join(app.product, path), 'utf8');
-      const pickUnderTeam = (id) =>
-        app.page
-          .locator('.et-tree-node-label')
-          .filter({ has: app.page.locator(`[title="${id[0].toUpperCase()}${id.slice(1)}"]`) })
-          .last()
-          .click();
+      const pickUnderTeam = (id) => sectionRowsIn(app.page, `${id[0].toUpperCase()}${id.slice(1)}`, 'Team').click();
       const roundBoxes = () =>
         app
           .canvas()

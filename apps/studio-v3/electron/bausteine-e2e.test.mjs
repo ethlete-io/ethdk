@@ -204,7 +204,11 @@ for (const { name, files, split } of PRODUCTS) {
         const texts = (await rows()).map((text) => text.replace(/\s+/gu, ' '));
         const at = texts.indexOf('Bausteine');
 
-        return at >= 0 && texts.slice(at + 1, at + 3).join('|') === `${element}|Kachel 1×`;
+        return (
+          texts.indexOf('Aufbau') < texts.indexOf(element) &&
+          texts.indexOf(element) < at &&
+          texts[at + 1] === 'Kachel 1×'
+        );
       };
       await waitFor(listed, 'the Baustein rows', 60_000).catch(async (error) => {
         throw new Error(`${error.message}; rows: ${JSON.stringify(await rows())}`);

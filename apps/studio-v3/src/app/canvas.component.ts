@@ -32,6 +32,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
+import { FrameOutline } from './page-outline';
 import { framePickOf, PART_NAME, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
   CanvasInput,
@@ -496,6 +497,7 @@ export class CanvasComponent {
   public sectionReplace = output();
   public heights = output<PageHeights>();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
+  public outlineChange = output<FrameOutline>();
   private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
 
@@ -750,6 +752,7 @@ export class CanvasComponent {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
           designChanged: (paths) => this.readmitChangedFrames(paths),
+          outline: (outline) => this.outlineChange.emit(outline),
           measure: (measure, scope) => {
             this.lastMeasure.update((current) => pageMeasureWith(current, { scope, measure }));
             this.lastErrors.set({ scope, errors: measure.errors ?? {} });

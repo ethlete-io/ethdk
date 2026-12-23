@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 
@@ -72,7 +73,8 @@ const studioOf = async (t, one) => {
     'the canvas',
   );
   const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-  const row = (name) => tree.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${name}"]`) });
+  const sectionRow = (name) => sectionRowsIn(tree, name);
+  const componentRow = (name) => componentRowsIn(tree, name);
   const pinOf = (text) => page.locator(`[data-pin][title="${text}"]`);
   const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
   const boxOf = (id) => canvas.locator(`[data-frame-box="${id}"]`).boundingBox();
@@ -86,7 +88,8 @@ const studioOf = async (t, one) => {
     page,
     product,
     canvas,
-    row,
+    sectionRow,
+    componentRow,
     pinOf,
     field,
     boxOf,
@@ -147,7 +150,7 @@ for (const one of CASES) {
     { timeout: 600_000 },
     async (t) => {
       const studio = await studioOf(t, one);
-      const { page, product, canvas, row, pinOf, field, painted, fit, shot, comment } = studio;
+      const { page, product, canvas, sectionRow, componentRow, pinOf, field, painted, fit, shot, comment } = studio;
       const isTold = (line) =>
         waitFor(async () => (await studio.turns()).includes(line), `the agent reads ${line}`, 20_000);
       const stored = async () => {
@@ -172,7 +175,7 @@ for (const one of CASES) {
       await writeFile(join(product, 'pages/start/changes.json'), JSON.stringify({ asked: [section.id] }));
       await writeRound(product, `${section.id}-round-1`);
       await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
-      await row(section.name).first().click({ timeout: 30_000 });
+      await sectionRow(section.name).first().click({ timeout: 30_000 });
       await painted(newA);
       await page.getByRole('button', { name: /Runde 1 · 2/u }).click();
       await painted(oldA);
@@ -220,7 +223,7 @@ for (const one of CASES) {
       await pinOf('Neu am Abschnitt').waitFor({ state: 'detached', timeout: 30_000 });
       assert.equal((await stored()).length, 3);
 
-      await row(component.name).first().click();
+      await componentRow(component.name).first().click();
       const alone = `component-${component.id}:desktop`;
       await painted(alone);
       await page.waitForTimeout(1_000);

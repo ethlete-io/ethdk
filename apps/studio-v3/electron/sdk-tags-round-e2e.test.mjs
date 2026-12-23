@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { BOTH, element, openProduct, roundShown, writeRound } from './fixtures/split-canvas.mjs';
 
@@ -177,7 +178,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
       const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
       if ((await folder.getAttribute('aria-expanded')) === 'false')
         await folder.locator('et-tree-marker').first().click();
-      await row(cards[0][0]).first().click();
+      await componentRowsIn(page, cards[0][0]).first().click();
       const shown = `component:${one.id}:r1:karte:desktop`;
       for (const id of [shown, `component:${one.id}:r1:marke:desktop`])
         await waitFor(async () => (await frame(id).locator('.neu').count()) === cards.length, `${id} is drawn`).catch(

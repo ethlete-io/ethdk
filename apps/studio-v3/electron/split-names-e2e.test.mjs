@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { differentPixels } from './fixtures/split-canvas.mjs';
 import { namesTurnOf } from './split-names-turn.mjs';
 import { writeNames } from './split-names-write.mjs';
@@ -187,17 +188,8 @@ const studioOf = async (t, { dir, project }) => {
   return { page, tree, canvas, readyIds };
 };
 
-const choose = async ({ page, tree, readyIds }, { id, name }, frame) => {
-  for (const node of ['Startseite', 'Bausteine']) {
-    const row = tree.locator('[role="treeitem"]').filter({ hasText: node }).first();
-    if ((await row.count()) && (await row.getAttribute('aria-expanded')) === 'false')
-      await row.locator('et-tree-marker').first().click();
-  }
-  await tree
-    .locator('.et-tree-node-label')
-    .filter({ has: page.locator(`[title="${name}"]`) })
-    .first()
-    .click({ timeout: 30_000 });
+const choose = async ({ page, tree, readyIds }, { id, name }, { frame, rowsIn }) => {
+  await rowsIn(tree, name).first().click({ timeout: 30_000 });
   await page.waitForTimeout(2_500);
   await waitFor(async () => (await readyIds()).some((ready) => ready.startsWith(frame)), `${id} paints`);
 };
@@ -308,7 +300,7 @@ for (const [id, { names, section, component }] of Object.entries(CASES)) {
       const studio = await studioOf(t, { dir, project });
       t.after(() => rm(dir, { recursive: true, force: true }));
       await waitFor(async () => (await studio.readyIds()).length >= 2, 'the split page paints');
-      await choose(studio, section, 'page:');
+      await choose(studio, section, { frame: 'page:', rowsIn: sectionRowsIn });
       await assertStays(studio, {
         shot: `${id}-section`,
         chosen: section,
@@ -342,7 +334,7 @@ for (const [id, { names, section, component }] of Object.entries(CASES)) {
         await page.mouse.click(variant.x + variant.width / 2, variant.y + Math.min(variant.height / 2, 200));
         await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
         await waitFor(async () => (await studio.readyIds()).includes('page:desktop'), 'the picked page paints');
-        await choose(studio, component, 'component-');
+        await choose(studio, component, { frame: 'component-', rowsIn: componentRowsIn });
         const heldCount = await delayOn(studio);
         await assertStays(studio, {
           shot: `${id}-component${late.replace(/\W+/gu, '-')}`,

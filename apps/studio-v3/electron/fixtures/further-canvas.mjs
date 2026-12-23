@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './canvas-app.mjs';
+import { pageRowIn } from './explorer-rows.mjs';
 import { writeSplitPage } from './split-page.mjs';
 
 export const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -116,11 +117,7 @@ export const openProduct = async (t, files) => {
   };
   const open = async (name, text) => {
     const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-    await tree
-      .locator('.et-tree-node-label')
-      .filter({ has: page.locator(`[title="${name}"]`) })
-      .first()
-      .click({ timeout: 60_000 });
+    await pageRowIn(tree, name).click({ timeout: 60_000 });
     await shows(text);
   };
   const shot = async (name) => {

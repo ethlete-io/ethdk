@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { pageRowIn } from './fixtures/explorer-rows.mjs';
 import { BOTH, CLUB, openProduct, paintedOf, SHOP } from './fixtures/further-canvas.mjs';
 import { differentPixels } from './fixtures/split-canvas.mjs';
 
@@ -111,12 +112,7 @@ for (const { name, files, frame, texts } of CASES) {
           await mkdir(dirname(join(app.product, path)), { recursive: true });
           await writeFile(join(app.product, path), text);
         }
-        if (number === 1)
-          await app.page
-            .locator('.et-tree-node-label')
-            .filter({ has: app.page.locator('[title="Team"]') })
-            .first()
-            .click({ timeout: 60_000 });
+        if (number === 1) await pageRowIn(app.page, 'Team').click({ timeout: 60_000 });
         const contentIn = {};
         for (const id of Object.keys(round.contents)) {
           const frameOf = (device) => app.canvas().locator(`[data-frame-box="r${number}:${id}:${device}"]`);

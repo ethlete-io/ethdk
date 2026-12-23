@@ -1,0 +1,330 @@
+/* eslint-disable ethlete/no-dom-query -- the page is the agent's own markup; no Angular query sees it */
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { OutlineEntry } from '../app/page-outline';
+
+type Prominence = readonly [size: number, weight: number];
+
+type Found = {
+  entry: OutlineEntry;
+  /** Words or a picture of their own, a part one can act on or that is marked, or several entries that stand together. */
+  kind: 'words' | 'picture' | 'thing' | 'group';
+  prominence: Prominence;
+  /** Where its name is written on the page. */
+  source: Element;
+  /** Whether it has a label or its section draws another one like it. */
+  staysRow?: boolean;
+};
+
+const MAX_NAME = 60;
+const MAX_ENTRIES = 1500;
+const COMPONENT_ATTRIBUTE = /^studio-component-(.+)$/u;
+const NOT_SEEN = 1;
+/** A picture without a description that is lower than this many font sizes is a sign beside words. */
+const SIGN_HEIGHT = 2.5;
+/** A bare number tells rows apart half as well as words do. */
+const NUMBER_WORTH = 0.5;
+/** Texts this close to the one that tells the rows apart best do it as well. */
+const AS_GOOD = 0.9;
+
+const cleaned = (text: string | null | undefined) => (text ?? '').replace(/\s+/gu, ' ').trim();
+
+const cut = (text: string) => (text.length > MAX_NAME ? `${text.slice(0, MAX_NAME - 1).trimEnd()}…` : text);
+
+const componentIdOf = (element: Element) => {
+  for (const name of element.getAttributeNames()) {
+    const id = COMPONENT_ATTRIBUTE.exec(name)?.[1];
+    if (id) return id;
+  }
+
+  return null;
+};
+
+const markOf = (element: Element) => componentIdOf(element) ?? element.getAttribute('data-sdk');
+
+const isDrawn = (element: Element) =>
+  element.checkVisibility({ visibilityProperty: true }) || getComputedStyle(element).display === 'contents';
+
+const isSeen = (element: Element) => {
+  const { width, height } = element.getBoundingClientRect();
+
+  return width > NOT_SEEN && height > NOT_SEEN;
+};
+
+const isInline = (element: Element) => getComputedStyle(element).display.startsWith('inline');
+
+const canBeUsed = (element: Element) => (element as HTMLElement).tabIndex >= 0;
+
+const isPicture = (element: Element) =>
+  'currentSrc' in element ||
+  element instanceof SVGSVGElement ||
+  element instanceof HTMLCanvasElement ||
+  getComputedStyle(element).backgroundImage.includes('url(');
+
+const hasOwnWords = (element: Element) =>
+  [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && cleaned(node.textContent));
+
+/** The words of `element` and of what stands inline in it, as one reads them. */
+const wordsOf = (element: Element): string =>
+  cleaned(
+    [...element.childNodes]
+      .map((node) => {
+        if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+        if (!(node instanceof Element)) return '';
+
+        return isDrawn(node) && isInline(node) ? wordsOf(node) : ' ';
+      })
+      .join(''),
+  );
+
+const describedBy = (element: Element) =>
+  cleaned(
+    (element.getAttribute('aria-labelledby') ?? '')
+      .split(/\s+/u)
+      .map((id) => (id ? (element.ownerDocument.getElementById(id)?.textContent ?? '') : ''))
+      .join(' '),
+  );
+
+const labelOf = (element: Element) => {
+  const { labels } = element as HTMLInputElement;
+
+  return (
+    cleaned(element.getAttribute('aria-label')) ||
+    describedBy(element) ||
+    cleaned(element.getAttribute('alt')) ||
+    cleaned(labels?.[0]?.textContent) ||
+    cleaned(element.getAttribute('placeholder')) ||
+    (element.hasAttribute('data-image-state') ? '' : cleaned(element.getAttribute('title'))) ||
+    (element instanceof SVGSVGElement ? cleaned(element.querySelector('title')?.textContent) : '')
+  );
+};
+
+const prominenceOf = (element: Element): Prominence => {
+  const { fontSize, fontWeight } = getComputedStyle(element);
+
+  return [parseFloat(fontSize) || 0, parseFloat(fontWeight) || 0];
+};
+
+const NONE: Prominence = [0, 0];
+
+const isMoreProminent = (one: Prominence, other: Prominence) =>
+  one[0] > other[0] || (one[0] === other[0] && one[1] > other[1]);
+
+const hasLetters = (text: string) => /\p{L}/u.test(text);
+
+/** The entry whose words stand out most among `found`, the first of equals; one with letters before a bare number. */
+const loudestOf = (found: readonly Found[]) => {
+  const named = found.filter(({ entry }) => entry.name);
+  const said = named.filter(({ kind }) => kind !== 'picture');
+  const lettered = said.filter(({ entry }) => hasLetters(entry.name));
+  const [first, ...rest] = lettered.length ? lettered : said.length ? said : named;
+
+  return (
+    first && rest.reduce((loudest, one) => (isMoreProminent(one.prominence, loudest.prominence) ? one : loudest), first)
+  );
+};
+
+let shapes = new WeakMap<Element, string>();
+
+const shapeOf = (element: Element) => {
+  const known = shapes.get(element);
+  if (known !== undefined) return known;
+  const look = `${element.localName} ${(element.getAttribute('class') ?? '').split(/\s+/u).sort().join(' ')}`;
+  const shape = markOf(element) ?? look;
+  shapes.set(element, shape);
+
+  return shape;
+};
+
+const hasTwin = (element: Element, among: readonly Element[]) => {
+  const shape = shapeOf(element);
+
+  return among.some((other) => other !== element && shapeOf(other) === shape);
+};
+
+type Step = { shape: string; at: number };
+
+/** The way from `row` down to `element`, by look and place among what looks the same. */
+const wayTo = (element: Element, row: Element): Step[] => {
+  const steps: Step[] = [];
+  for (let one = element; one !== row && one.parentElement; one = one.parentElement) {
+    const shape = shapeOf(one);
+    const alike = [...one.parentElement.children].filter((other) => shapeOf(other) === shape);
+    steps.unshift({ shape, at: alike.indexOf(one) });
+  }
+
+  return steps;
+};
+
+const followed = (row: Element, way: readonly Step[]) =>
+  way.reduce<Element | undefined>(
+    (from, { shape, at }) => from && [...from.children].filter((child) => shapeOf(child) === shape)[at],
+    row,
+  );
+
+/** The equal rows `element` stands in one of, and that one; the nearest ones within `section`. */
+const equalRowsAround = (element: Element, section: Element) => {
+  for (let row = element; row !== section && row.parentElement; row = row.parentElement) {
+    const shape = shapeOf(row);
+    const rows = [...row.parentElement.children].filter((other) => shapeOf(other) === shape);
+    if (rows.length > 1) return { row, rows };
+  }
+
+  return null;
+};
+
+/** How well the text at one place of a row tells `rows` apart, 1 when no two have the same. */
+const worthOf = (rows: readonly Element[], way: readonly Step[]) => {
+  const texts = rows.flatMap((row) => {
+    const element = followed(row, way);
+
+    return (element && isDrawn(element) && (cleaned(element.textContent) || labelOf(element))) || [];
+  });
+
+  return (new Set(texts).size / rows.length) * (texts.some(hasLetters) ? 1 : NUMBER_WORTH);
+};
+
+const childrenOf = (found: readonly Found[]) => (found.length ? { children: found.map(({ entry }) => entry) } : {});
+
+/** `found` without a group around everything, and without a group that only says the name of what is around it or of a text in it again. */
+const flattened = (
+  found: readonly Found[],
+  { groups, name }: { groups: ReadonlyMap<OutlineEntry, Found[]>; name: string },
+): Found[] =>
+  found.flatMap((one) => {
+    const inner = one.kind === 'group' ? groups.get(one.entry) : undefined;
+    const saysItself = !!inner?.some(({ entry, kind }) => kind === 'words' && entry.name === one.entry.name);
+
+    return inner && (found.length === 1 || one.entry.name === name || (saysItself && !one.staysRow)) ? inner : [one];
+  });
+
+/** What one can point at in `section`, nested and in page order; an element that only holds one other is left out. */
+export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] => {
+  shapes = new WeakMap();
+  const groups = new Map<OutlineEntry, Found[]>();
+  const worths = new Map<Element, Map<string, number>>();
+  let left = MAX_ENTRIES;
+
+  /** Those of `found` in `element` whose words tell it from the equal rows beside it; all of them where there are none. */
+  const tellingOf = (found: readonly Found[], element: Element): readonly Found[] => {
+    const around = equalRowsAround(element, section);
+    if (!around?.row.parentElement) return found;
+    const { row, rows } = around;
+    const known = worths.get(around.row.parentElement) ?? new Map<string, number>();
+    worths.set(around.row.parentElement, known);
+    const rated = found
+      .filter(({ entry }) => entry.name)
+      .map((one) => {
+        const way = wayTo(one.source, row);
+        const key = JSON.stringify([shapeOf(row), way]);
+        const worth = known.get(key) ?? worthOf(rows, way);
+        known.set(key, worth);
+
+        return { one, worth };
+      });
+    const best = Math.max(...rated.map(({ worth }) => worth));
+
+    return rated.filter(({ worth }) => worth >= best * AS_GOOD).map(({ one }) => one);
+  };
+
+  const readPicture = (element: Element): Found[] => {
+    const name = cut(labelOf(element));
+    const { height } = element.getBoundingClientRect();
+    if (!isSeen(element) || (!name && height < SIGN_HEIGHT * prominenceOf(element)[0])) return [];
+
+    return [{ entry: { name, picture: true }, kind: 'picture', prominence: NONE, source: element }];
+  };
+
+  const readWords = (element: Element): Found[] => {
+    const component = componentIdOf(element);
+    const isThing = !!component || element.hasAttribute('data-sdk') || canBeUsed(element);
+    if (!isThing && !isSeen(element)) return [];
+    const inner = [...element.children].flatMap((child) =>
+      isInline(child) ? read(child).filter(({ kind }) => kind === 'thing' || kind === 'picture') : read(child),
+    );
+
+    return [
+      {
+        entry: { name: cut(wordsOf(element)), ...(component && { component }), ...childrenOf(inner) },
+        kind: isThing ? 'thing' : 'words',
+        prominence: prominenceOf(element),
+        source: element,
+      },
+    ];
+  };
+
+  const readHolder = (element: Element): Found[] => {
+    const component = componentIdOf(element);
+    const isThing = !!component || element.hasAttribute('data-sdk') || canBeUsed(element);
+    const holders = [...element.children]
+      .map((child) => ({ child, found: read(child) }))
+      .filter(({ found }) => found.length);
+    const found = holders.flatMap((holder) => holder.found);
+    const children = holders.map(({ child }) => child);
+    const [only] = found;
+    if (!only) {
+      if (isPicture(element))
+        return isThing ? readPicture(element).map((one) => ({ ...one, kind: 'thing' })) : readPicture(element);
+      if (!isThing || !isSeen(element)) return [];
+      const name = cut(labelOf(element) || cleaned(element.textContent));
+      if (!name && !component && !canBeUsed(element)) return [];
+
+      return [
+        {
+          entry: { name, ...(component && { component }) },
+          kind: 'thing',
+          prominence: prominenceOf(element),
+          source: element,
+        },
+      ];
+    }
+    if (found.length === 1) {
+      if (!isThing) return found;
+      if (!component)
+        return [{ ...only, kind: 'thing', entry: { ...only.entry, name: only.entry.name || cut(labelOf(element)) } }];
+    } else if (!isThing) {
+      const siblings = [...(element.parentElement?.children ?? [])];
+      if (children.length > 1 && children.every((child) => hasTwin(child, children)) && !hasTwin(element, siblings))
+        return found;
+    }
+    const label = cut(labelOf(element));
+    const telling = label ? found : tellingOf(found, element);
+    const single = holders
+      .filter(({ child }) => !hasTwin(child, children))
+      .flatMap((holder) => holder.found)
+      .filter((one) => telling.includes(one));
+    const loudest = loudestOf(single.filter(({ kind }) => kind === 'words')) ?? loudestOf(single) ?? loudestOf(telling);
+    const name = label || loudest?.entry.name || '';
+    const inner = flattened(found, { groups, name });
+    const entry = { name, ...(component && { component }), ...childrenOf(inner) };
+    if (!isThing) groups.set(entry, inner);
+
+    return [
+      {
+        entry,
+        kind: isThing ? 'thing' : 'group',
+        prominence: loudest?.prominence ?? NONE,
+        source: (!label && loudest?.source) || element,
+        staysRow: !!label || hasTwin(element, [...section.querySelectorAll(element.localName)]),
+      },
+    ];
+  };
+
+  const read = (element: Element): Found[] => {
+    if (left <= 0 || !isDrawn(element)) return [];
+    if (element instanceof SVGElement) return readPicture(element);
+    const found = hasOwnWords(element) ? readWords(element) : readHolder(element);
+    left -= found.length;
+
+    return found;
+  };
+
+  if (!isDrawn(section)) return [];
+  const own = hasOwnWords(section) ? [{ name: cut(wordsOf(section)) }] : [];
+  let found = [...section.children].flatMap(read);
+  for (let before: Found[] = []; before.length !== found.length;) {
+    before = found;
+    found = flattened(found, { groups, name: sectionName });
+  }
+
+  return [...own, ...found.map(({ entry }) => entry)];
+};

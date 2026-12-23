@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 
@@ -99,6 +100,8 @@ const studioOf = async (t, one) => {
   );
   const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
   const row = (name) => tree.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${name}"]`) });
+  const sectionRow = (name) => sectionRowsIn(tree, name);
+  const componentRow = (name) => componentRowsIn(tree, name);
   const frame = (id) => canvas.locator(`[data-frame-id="${id}"][data-ready]`);
 
   return {
@@ -107,6 +110,8 @@ const studioOf = async (t, one) => {
     product,
     canvas,
     row,
+    sectionRow,
+    componentRow,
     frame,
     read: (path) => readFile(join(product, path), 'utf8'),
     shot: async (name) => {
@@ -143,7 +148,7 @@ for (const one of CASES) {
     { timeout: 300_000 },
     async (t) => {
       const studio = await studioOf(t, one);
-      const { page, product, canvas, row, read, shot } = studio;
+      const { page, product, canvas, row, sectionRow, componentRow, read, shot } = studio;
       const pin = page.locator(`[data-pin][title="${TEXT}"]`);
       const stored = async () => {
         const files = await readdir(join(product, 'comments'));
@@ -153,7 +158,7 @@ for (const one of CASES) {
       };
       await studio.pickVariant('r1:seite');
       await studio.open();
-      await row(component.name).first().click({ timeout: 30_000 });
+      await componentRow(component.name).first().click({ timeout: 30_000 });
       const box = canvas.locator(`[data-frame-box="component-${component.id}:desktop"]`);
       await waitFor(
         () => canvas.locator(`[data-frame-id="component-${component.id}:desktop"][data-ready]`).count(),
@@ -172,7 +177,7 @@ for (const one of CASES) {
       await shot('1-pin-on-component');
 
       await studio.answerNames();
-      await row(component.next).first().waitFor({ timeout: 30_000 });
+      await componentRow(component.next).first().waitFor({ timeout: 30_000 });
       await pin.waitFor();
       const renamed = await stored();
       assert.notEqual(renamed.componentId, component.id);
@@ -192,10 +197,10 @@ for (const one of CASES) {
       assert.equal(await pin.count(), 0, 'no pin stands on the whole page');
       await shot('4-whole-page');
 
-      await row(section.next).first().click();
+      await sectionRow(section.next).first().click();
       await page.waitForTimeout(500);
       assert.equal(await pin.count(), 0, 'no pin stands on a section');
-      await row(component.next).first().click();
+      await componentRow(component.next).first().click();
       await pin.waitFor();
       assert.equal(await pin.count(), 1);
     },

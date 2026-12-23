@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
@@ -142,7 +143,7 @@ for (const one of PICKS) {
       const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
       if ((await folder.getAttribute('aria-expanded')) === 'false')
         await folder.locator('et-tree-marker').first().click();
-      await row(label).first().click();
+      await componentRowsIn(page, label).first().click();
       await canvas().locator(`[data-frame-box^="component-${piece}:"]`).first().waitFor();
 
       const told = (text) =>
@@ -210,7 +211,7 @@ for (const one of PICKS) {
 
       await row('Team').first().click();
       await canvas().locator('[data-frame-box="page:desktop"] [data-section="gruppe"]').first().waitFor();
-      await row(label).last().click();
+      await componentRowsIn(page, label).last().click();
       const further = `component:${piece}:r3:nested:desktop`;
       await allNew(further, 1);
       assert.ok(await canvas().locator(`[data-frame-box="${further}"] [data-section="gruppe"]`).count());
