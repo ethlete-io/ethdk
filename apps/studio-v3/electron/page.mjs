@@ -86,12 +86,6 @@ export const freePageErrorsOf = (html) => {
   return errors;
 };
 
-/** The errors of a parsed page's html, each once. */
-export const pageErrorsOf = (page) =>
-  page?.free?.html
-    ? [...new Set(freePageErrorsOf(page.free.html).map((error) => `Seite "${START_PAGE_ID}": ${error}`))]
-    : [];
-
 export const START_PAGE_ID = 'start';
 
 const START_PAGE_NAME = 'Startseite';

@@ -257,8 +257,8 @@ type ImageUse = { pageId: string; pageName: string; sectionId: string; section: 
 
 export type ProductImage = {
   id: string;
-  purpose: string;
-  aspect: string;
+  purpose?: string;
+  aspect?: string;
   label: string;
   fit?: 'contain';
   file: string | null;

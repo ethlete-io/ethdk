@@ -41,7 +41,7 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
               class="flex items-center gap-4 border-b border-et-surface-border pb-3"
             >
               <div
-                [style.aspect-ratio]="ASPECT_RATIO_OF(image.aspect)"
+                [style.aspect-ratio]="ASPECT_RATIO_OF(image.aspect) ?? '1 / 1'"
                 [style]="imageUrls()[image.id] ? null : PLACEHOLDER_STYLE_OF(image.id)"
                 class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md"
               >

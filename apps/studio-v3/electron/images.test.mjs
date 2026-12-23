@@ -57,11 +57,29 @@ test('a placeholder image is parsed with its asset id, purpose and aspect', () =
   ]);
 });
 
-test('a placeholder image without purpose or with an invented aspect or id is refused', () => {
-  assert.match(
-    errorsOf('<studio-media kind="image" asset="poster-a" aspect="2:3"></studio-media>'),
-    /braucht "purpose"/,
+test('a picture without purpose and aspect is on the list with its real file, and the page is readable', async () => {
+  const folder = join(root, 'lean');
+  writeSplitSections(folder, [
+    {
+      id: 'team',
+      name: 'Team',
+      html: '<section><studio-media kind="image" asset="team"></studio-media></section>',
+      css: '',
+    },
+  ]);
+  mkdirSync(join(folder, 'assets/images'), { recursive: true });
+  writeFileSync(join(folder, 'assets/images/team.png'), PNG);
+  writeFileSync(join(folder, 'assets/images.json'), json({ images: { team: { file: 'images/team.png' } } }));
+  const state = await startStateOf(folder);
+
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(
+    state.images.map(({ id, purpose, aspect, file }) => [id, purpose, aspect, file]),
+    [['team', undefined, undefined, 'images/team.png']],
   );
+});
+
+test('a placeholder image with an invented aspect or id is refused', () => {
   assert.match(
     errorsOf('<studio-media kind="image" asset="poster-a" purpose="Poster" aspect="hoch"></studio-media>'),
     /aspect "hoch" ist kein Seitenverhältnis/,

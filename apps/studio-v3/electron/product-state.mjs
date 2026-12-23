@@ -17,7 +17,6 @@ import {
   pageFilesOf,
   pageIdsOf,
   pageOf,
-  pageErrorsOf,
   askedOf,
   componentRoundsOf,
   roundKindOf,
@@ -629,7 +628,6 @@ export async function startStateOf(
   const dataSets = await readDataSets(folder, errors);
   const { pagesWithBausteine } = await import('./bausteine.mjs');
   const readPages = pagesWithBausteine(folder, pages);
-  errors.push(...new Set(readPages.flatMap((candidate) => pageErrorsOf(candidate.page))));
   const iconSvgs = await iconSvgsOf(folder, iconRounds, icons, errors);
   const byNumber = (a, b) => a.number - b.number;
   const logoSvgs = {};

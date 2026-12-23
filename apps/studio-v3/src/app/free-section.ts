@@ -106,17 +106,19 @@ const imageSourceOf = (open: Open): { asset?: string } => {
 
 const imageAssetOf = (open: Open) => {
   const source = imageSourceOf(open);
-  const purpose = required(open, 'purpose');
-  const aspect = required(open, 'aspect');
-  if (!aspectRatioOf(aspect)) throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 4:3`);
+  const purpose = open.attributes.get('purpose')?.trim();
+  const aspect = open.attributes.get('aspect')?.trim();
+  const said = { ...source, ...(purpose ? { purpose } : {}), ...(aspect ? { aspect } : {}) };
+  if (aspect && !aspectRatioOf(aspect))
+    throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 4:3`);
   const fit = open.attributes.get('fit')?.trim();
-  if (fit === undefined || fit === 'cover') return { ...source, purpose, aspect };
+  if (fit === undefined || fit === 'cover') return said;
   if (fit !== 'contain')
     throw new Error(
       `<studio-media>: fit "${fit}" gibt es nicht; "contain" zeigt ein Bild ganz (Logo, Schriftzug, Freisteller), ohne fit füllt es den Rahmen`,
     );
 
-  return { ...source, purpose, aspect, fit: 'contain' as const };
+  return { ...said, fit: 'contain' as const };
 };
 
 /** The child nodes of `node`; empty for a node that holds none. */
@@ -151,9 +153,7 @@ export const studioNodeOf = (open: Open): FreeNode => {
       return { kind: 'media', media, label, className, ...only, aspect };
     }
     if (!['asset', '[asset]'].some((name) => open.attributes.has(name))) {
-      throw new Error(
-        '<studio-media>: ein Bild braucht "asset", "purpose" und "aspect", z. B. asset="bild-1" purpose="<Zweck>" aspect="4:3"',
-      );
+      throw new Error('<studio-media>: ein Bild braucht "asset", z. B. asset="bild-1"');
     }
 
     return { kind: 'media', media, label, className, ...only, ...boundOf(open), ...imageAssetOf(open) };
@@ -224,17 +224,17 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
   return nodes.map(walk);
 };
 
-type FreeImage = { asset: string; purpose: string; aspect: string; label: string; fit?: 'contain' };
+type FreeImage = { asset: string; purpose?: string; aspect?: string; label: string; fit?: 'contain' };
 
 /** The images with an `asset` id a tree uses, in document order, one entry per use; a picture bound to a row has its id only once `withDataRowsOf` filled in its rows. */
 export const freeImagesOf = (nodes: readonly FreeNode[]): FreeImage[] =>
   nodes.flatMap((node): FreeImage[] => {
-    if (node.kind === 'media' && node.asset && node.purpose && node.aspect) {
+    if (node.kind === 'media' && node.asset) {
       return [
         {
           asset: node.asset,
-          purpose: node.purpose,
-          aspect: node.aspect,
+          ...(node.purpose ? { purpose: node.purpose } : {}),
+          ...(node.aspect ? { aspect: node.aspect } : {}),
           label: node.label,
           ...(node.fit ? { fit: node.fit } : {}),
         },
