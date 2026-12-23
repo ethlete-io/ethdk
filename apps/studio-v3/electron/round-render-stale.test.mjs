@@ -77,3 +77,81 @@ test('a timed-out capture never resizes or shifts the window while the next rend
   const during = events.slice(events.indexOf('b capture start') + 1, events.indexOf('b capture end'));
   assert.deepEqual(during, []);
 });
+
+const slowWindowsOf = ({ loadMs, renderMs = 0, loads = () => undefined }) => {
+  let opened = 0;
+  class SlowWindow {
+    destroyed = false;
+    webContents = {
+      setFrameRate: () => undefined,
+      setWindowOpenHandler: () => undefined,
+      on: () => undefined,
+      executeJavaScript: async (code) => {
+        if (!code.includes('studioRoundRender.render')) return true;
+        await delay(renderMs);
+
+        return { frames: [] };
+      },
+    };
+    loadURL = async () => {
+      opened++;
+      await delay(loadMs);
+      return loads(opened);
+    };
+    isDestroyed = () => this.destroyed;
+    destroy = () => {
+      this.destroyed = true;
+    };
+  }
+
+  return { BrowserWindow: SlowWindow, opened: () => opened };
+};
+
+test('a slow load of the window does not use up the time of the renders that wait for it', async () => {
+  const { BrowserWindow, opened } = slowWindowsOf({ loadMs: 300 });
+  const renderer = roundRenderOf({ BrowserWindow, url: 'file:///x/', timeoutMs: 100, staleGraceMs: 10 });
+
+  const results = await Promise.all([renderer.render({}, 1, 'a'), renderer.render({}, 1, 'b')]);
+
+  assert.deepEqual(results, [{ frames: [] }, { frames: [] }]);
+  assert.equal(opened(), 1);
+});
+
+test('a load over its own limit goes on for the next render and is not started again', async () => {
+  const { BrowserWindow, opened } = slowWindowsOf({ loadMs: 300 });
+  const renderer = roundRenderOf({
+    BrowserWindow,
+    url: 'file:///x/',
+    timeoutMs: 100,
+    loadTimeoutMs: 200,
+    staleGraceMs: 10,
+  });
+
+  const first = assert.rejects(renderer.render({}, 1, 'a'), /window load timed out/);
+  const second = renderer.render({}, 1, 'b');
+
+  await first;
+  assert.deepEqual(await second, { frames: [] });
+  assert.equal(opened(), 1);
+});
+
+test('a render over its limit in a ready window still times out', async () => {
+  const { BrowserWindow } = slowWindowsOf({ loadMs: 0, renderMs: 300 });
+  const renderer = roundRenderOf({ BrowserWindow, url: 'file:///x/', timeoutMs: 100, staleGraceMs: 10 });
+
+  await assert.rejects(renderer.render({}, 1, 'a'), /round render timed out/);
+});
+
+test('a load that failed is started again for the next render', async () => {
+  const { BrowserWindow, opened } = slowWindowsOf({
+    loadMs: 0,
+    loads: (count) => {
+      if (count === 1) throw new Error('ERR_FAILED');
+    },
+  });
+  const renderer = roundRenderOf({ BrowserWindow, url: 'file:///x/', timeoutMs: 100, staleGraceMs: 10 });
+
+  await assert.rejects(renderer.render({}, 1, 'a'), /ERR_FAILED/);
+  assert.deepEqual(await renderer.render({}, 1, 'b'), { frames: [] });
+  assert.equal(opened(), 2);
+});

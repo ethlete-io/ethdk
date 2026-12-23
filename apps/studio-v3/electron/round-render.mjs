@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const RENDER_TIMEOUT_MS = 30_000;
+const LOAD_TIMEOUT_MS = 120_000;
 const WIDTH = 1920;
 const HEIGHT = 1200;
 const MAX_SHOT_EDGE = 8000;
@@ -83,6 +84,7 @@ export function roundRenderOf({
   nativeImage,
   url,
   timeoutMs = RENDER_TIMEOUT_MS,
+  loadTimeoutMs = LOAD_TIMEOUT_MS,
   staleGraceMs = STALE_GRACE_MS,
   paintWaitMs = PAINT_WAIT_MS,
 }) {
@@ -128,11 +130,7 @@ export function roundRenderOf({
   };
 
   const renderNow = (input, job) =>
-    windowReady().then((opened) => {
-      job.window = opened;
-
-      return owned(job).webContents.executeJavaScript(`window.studioRoundRender.render(${JSON.stringify(input)})`);
-    });
+    owned(job).webContents.executeJavaScript(`window.studioRoundRender.render(${JSON.stringify(input)})`);
 
   const nextFrame = (job) =>
     owned(job).webContents.executeJavaScript(
@@ -290,15 +288,20 @@ export function roundRenderOf({
   const queued = (input, keep, options) => {
     const job = { stopped: false, window: null };
     let work = Promise.resolve();
-    const run = queue.then(() => {
-      work = renderAndShoot(input, keep, job, options);
+    const run = queue
+      .then(() => withTimeout(windowReady(), loadTimeoutMs, 'round render window load'))
+      .then((opened) => {
+        job.window = opened;
+        work = renderAndShoot(input, keep, job, options);
 
-      return withTimeout(work, timeoutMs, 'round render');
-    });
+        return withTimeout(work, timeoutMs, 'round render');
+      });
     queue = run.then(
       () => undefined,
       () => {
         job.stopped = true;
+        // The window is still loading: destroying it would start the same slow load again for the next render.
+        if (!job.window) return undefined;
         stop();
 
         return Promise.race([
