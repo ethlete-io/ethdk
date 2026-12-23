@@ -18,7 +18,11 @@ export type CanvasMeasure = {
   pinned: Record<string, string[]>;
   /** Per free page frame, its sections as rendered. */
   sections: Record<string, FrameSectionsRead>;
+  /** Per frame that shows an error, its full text; left out when no frame does. */
+  errors?: Record<string, FrameError>;
 };
+
+export type FrameError = { file: string; text: string };
 
 export type CanvasPointerInput = {
   type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'dblclick' | 'wheel';
@@ -243,6 +247,14 @@ const sectionsReadOf = (value: unknown): FrameSectionsRead | null => {
   return { file: file as string | null, sections, error };
 };
 
+const frameErrorOf = (value: unknown): FrameError | null => {
+  const error = plainOf(value);
+  const file = textOf(error?.['file']);
+  const text = error?.['text'];
+
+  return file !== null && typeof text === 'string' && text.length <= MAX_ERROR ? { file, text } : null;
+};
+
 const reachOf = (value: unknown): SectionReach | null => {
   const reach = plainOf(value);
   if (!reach) return null;
@@ -264,9 +276,10 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   const pinned = recordOf(measure['pinned'], (item) => listOf(item, textOf));
   const sections = recordOf(measure['sections'], sectionsReadOf);
   if (heights === undefined || reach === undefined) return null;
-  if (!sectionTops || !pinned || !sections) return null;
+  const errors = measure['errors'] === undefined ? null : recordOf(measure['errors'], frameErrorOf);
+  if (!sectionTops || !pinned || !sections || (measure['errors'] !== undefined && !errors)) return null;
 
-  return { heights, sectionTops, reach, pinned, sections };
+  return { heights, sectionTops, reach, pinned, sections, ...(errors && { errors }) };
 };
 
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */

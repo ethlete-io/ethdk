@@ -416,6 +416,7 @@ export const chatSessionsOf = ({
       context = null,
       contextSection = null,
       contextComponent = null,
+      frameErrors = [],
       comments = [],
       only = null,
       waits = false,
@@ -443,6 +444,7 @@ export const chatSessionsOf = ({
       const shown = withShownContextOf(messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments), context, {
         section: contextSection,
         component: contextComponent,
+        errors: frameErrors,
       });
       const message = instruction ? `${shown}\n\n${instruction}` : shown;
       const turn = {

@@ -26,6 +26,7 @@ const OPEN_PATHS = [
   /^\/@vite\/(?:client|env)$/u,
   /^\/@id\/__x00__/u,
   /^\/src\/(?:canvas|fonts)\//u,
+  /^\/@studio\/error-place$/u,
 ];
 const SOURCES_PREFIX = '/src/';
 const COMPONENT_UPDATE = '@ng/component';

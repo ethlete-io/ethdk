@@ -451,6 +451,7 @@ export function registerStudioIpc({
         context,
         contextSection = null,
         contextComponent = null,
+        frameErrors = [],
         commentIds = [],
       },
     ) => {
@@ -473,6 +474,7 @@ export function registerStudioIpc({
             context,
             contextSection,
             contextComponent,
+            frameErrors,
             waits: true,
             round,
             ...firstRound,
@@ -498,6 +500,7 @@ export function registerStudioIpc({
         context,
         contextSection,
         contextComponent,
+        frameErrors,
         comments,
         waits: true,
         ...firstRound,

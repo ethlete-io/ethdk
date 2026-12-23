@@ -291,9 +291,16 @@ export function freshStepTurnOf(folder, step, text, page = { id: START_PAGE_ID, 
 /** The first message of a fresh session: the summary of the chat so far, if any, before the message. */
 export const withSummaryOf = (text, summary) => (summary ? `${summary}\n\n---\n\n${text}` : text);
 
-/** The message the agent gets for a chat send: the state Studio shows in context (with the id of the section or component it is about), then the person's text. */
-export const withShownContextOf = (text, context, { section = null, component = null } = {}) => {
+/** The message the agent gets for a chat send: the state Studio shows in context (with the id of the section or component it is about), then the errors its frames show, then the person's text. */
+export const withShownContextOf = (text, context, { section = null, component = null, errors = [] } = {}) => {
   const target = component ? ` (Komponente ${component})` : section ? ` (Abschnitt ${section})` : '';
 
-  return context ? `Gezeigt in Studio: ${context}${target}.\n\n${text}` : text;
+  const shown = [
+    context ? `Gezeigt in Studio: ${context}${target}.` : null,
+    errors.length
+      ? ['Fehler in der gezeigten Ansicht:', ...errors.map((error) => `- ${error.file}: ${error.text}`)].join('\n')
+      : null,
+  ].filter(Boolean);
+
+  return [...shown, text].join('\n\n');
 };

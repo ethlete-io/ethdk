@@ -9,6 +9,7 @@ import {
   ElementRef,
   inject,
   signal,
+  untracked,
   viewChild,
   viewChildren,
   ViewEncapsulation,
@@ -57,6 +58,8 @@ const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
   'wheel',
 ];
 const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
+
+const MAX_FRAME_ERROR = 2000;
 
 type FrameSite = DesignComponentSiteComponent | DirectionSiteComponent;
 
@@ -311,6 +314,12 @@ export class CanvasFramesComponent {
         .subscribe();
     }
 
+    // An error text can change without any box changing its size, which is all the observer below reports.
+    effect(() => {
+      this.frameErrors();
+      untracked(() => this.measured?.(this.measureOf()));
+    });
+
     effect((onCleanup) => {
       const elements = this.shownSites().map(({ element }) => element);
       const sections = this.pageSites().flatMap(({ site }) => site.sectionDom.sectionElementsOf());
@@ -421,8 +430,21 @@ export class CanvasFramesComponent {
     return isPageSite(site) ? site : null;
   }
 
+  private frameErrors() {
+    return this.pageSites().flatMap(({ site, element }) => {
+      const text = site.errorText();
+
+      return text
+        ? [[element.dataset['frameId'] ?? '', { file: site.file(), text: text.slice(0, MAX_FRAME_ERROR) }] as const]
+        : [];
+    });
+  }
+
   private measureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {
+    const errors = this.frameErrors();
+
     return {
+      ...(errors.length && { errors: Object.fromEntries(errors) }),
       heights: includeHeights
         ? Object.fromEntries([
             ...this.shownSites().map(({ element }) => [

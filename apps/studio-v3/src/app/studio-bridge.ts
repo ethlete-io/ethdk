@@ -3,6 +3,8 @@ import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { FrameError } from './canvas-messages';
 import { withoutActivityLines, withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 import { zoomKeyOf } from './view-key';
@@ -488,6 +490,7 @@ type StudioApi = {
     context: string | null;
     contextSection: string | null;
     contextComponent: string | null;
+    frameErrors: FrameError[];
     commentIds: string[];
   }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
@@ -914,10 +917,13 @@ class StudioBridge {
       context: string | null;
       contextSection?: string | null;
       contextComponent?: string | null;
+      /** The errors the frames of the open view show; only the agent gets them. */
+      frameErrors?: FrameError[];
       comments?: StudioComment[];
     },
   ) {
     const { text, step, context, contextSection = null, contextComponent = null, comments = [] } = message;
+    const frameErrors = message.frameErrors ?? [];
     const about = message.about ?? (contextSection || contextComponent ? context : null);
     const commentIds = comments.map((comment) => comment.id);
     this.local$.next({ key: chat.key, type: 'sent', kind: 'user', text, about, comments });
@@ -932,6 +938,7 @@ class StudioBridge {
         context,
         contextSection,
         contextComponent,
+        frameErrors,
         commentIds,
       }),
     );

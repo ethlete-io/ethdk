@@ -409,6 +409,11 @@ export class DesignComponentSiteComponent {
       .join(' · ');
   }
 
+  /** The error this frame shows instead of its page, else the one over its sections. */
+  public errorText() {
+    return this.error() ?? this.sectionError();
+  }
+
   /** The part under a canvas point, the innermost one: a button in a card beats the card. */
   public partIdAt(point: { x: number; y: number }) {
     return partIdAtIn(this.elementRef.nativeElement, point);

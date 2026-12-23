@@ -1570,6 +1570,7 @@ export class StudioShellComponent {
         context: chip.context,
         contextSection: chip.contextSection,
         contextComponent: chip.contextComponent,
+        frameErrors: this.frameErrors(),
         comments: this.drafts(),
       });
     }
@@ -1727,6 +1728,7 @@ export class StudioShellComponent {
       this.bridge.send(chat, {
         ...replaceWishOf({ page: chat.page, section: replacing, wish: flow.wish }),
         step: this.step(),
+        frameErrors: this.frameErrors(),
         comments: this.drafts(),
       });
 
@@ -1739,8 +1741,13 @@ export class StudioShellComponent {
       context: this.plainContext(),
       contextSection: this.chatContextSection(),
       contextComponent: this.step() === 'startseite' ? (this.aloneComponent()?.id ?? null) : null,
+      frameErrors: this.frameErrors(),
       comments: this.drafts(),
     });
+  }
+
+  private frameErrors() {
+    return this.board() ? [] : (this.canvas()?.frameErrors() ?? []);
   }
 
   private contextOf(replaceAware: boolean) {

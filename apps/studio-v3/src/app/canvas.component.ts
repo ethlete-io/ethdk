@@ -43,6 +43,7 @@ import {
   canvasRemotes$,
   NO_POINT_INFO,
   studioRectOf,
+  CanvasMeasure,
 } from './canvas-bridge';
 import { GuideStep, injectStudioBridge, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
@@ -509,6 +510,10 @@ export class CanvasComponent {
   private scrollStore = signal<ScrollStore>({});
   private scrollScope = computed(() => canvasScopeOf(this.viewTarget(), this.step()));
   private lastMeasure = signal(unmeasuredPage(''), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  private lastErrors = signal<{ scope: string; errors: NonNullable<CanvasMeasure['errors']> }>({
+    scope: '',
+    errors: {},
+  });
   private measure = computed(() => {
     const scope = this.scrollScope();
     const measure = this.lastMeasure();
@@ -749,6 +754,7 @@ export class CanvasComponent {
           designChanged: (paths) => this.readmitChangedFrames(paths),
           measure: (measure, scope) => {
             this.lastMeasure.update((current) => pageMeasureWith(current, { scope, measure }));
+            this.lastErrors.set({ scope, errors: measure.errors ?? {} });
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, measure.sections);
             if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
             if (measure.heights) this.heights.emit({ scope, heights: measure.heights });
@@ -802,6 +808,15 @@ export class CanvasComponent {
     });
 
     effect(() => this.revealWhenShown());
+  }
+
+  /** The errors the frames of the shown view draw instead of, or over, their design. */
+  public frameErrors() {
+    const { scope, errors } = this.lastErrors();
+    if (scope !== this.scrollScope()) return [];
+    const found = this.layout().frames.flatMap(({ id }) => errors[id] ?? []);
+
+    return [...new Map(found.map((error) => [`${error.file}\n${error.text}`, error])).values()];
   }
 
   public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.focusRow()) {

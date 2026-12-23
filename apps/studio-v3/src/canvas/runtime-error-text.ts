@@ -4,7 +4,7 @@ import { decodedUrlsOf } from './design-frame-urls';
 type Place = { lines: number[]; expression: string; missing: string | null };
 
 const PLACE_MS = 3000;
-const CODE_POSITION = /(https?:\/\/\S+?):(\d+):(\d+)\)?$/u;
+const CODE_POSITION = /((?:https?|studio-canvas):\/\/\S+?):(\d+):(\d+)\)?$/u;
 
 const positionOf = (stack: string) => {
   const positions = stack.split('\n').flatMap((line) => {
