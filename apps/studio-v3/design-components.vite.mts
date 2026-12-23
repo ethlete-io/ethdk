@@ -181,15 +181,17 @@ type DesignRootMessage = { type?: string; root?: string };
 const closedRoots = new Set<string>();
 const WATCHER_FILE_EVENTS = new Set(['change', 'add', 'unlink', 'addDir', 'unlinkDir']);
 
+const isTemporaryFile = (file: string) => file.includes(DESIGN_DIR) && file.endsWith('.tmp');
+
 const isInsideRoot = (file: string, root: string) => file === root || file.startsWith(`${root}/`);
 
-const fenceClosedProjects = (watcher: FSWatcher) => {
+const fenceDesignFiles = (watcher: FSWatcher) => {
   const emit = watcher.emit.bind(watcher);
   watcher.emit = ((event: string, file?: unknown, ...rest: unknown[]) => {
     if (
       WATCHER_FILE_EVENTS.has(event) &&
       typeof file === 'string' &&
-      [...closedRoots].some((root) => isInsideRoot(file, root))
+      (isTemporaryFile(file) || [...closedRoots].some((root) => isInsideRoot(file, root)))
     ) {
       return false;
     }
@@ -540,7 +542,7 @@ export function designComponents(): Plugin {
       let allowed = project ? allowDesignRoot(server, project, null) : null;
       let endRootWait = allowed ? watchDesignRoot(server, allowed) : () => undefined;
       if (server.watcher) {
-        fenceClosedProjects(server.watcher);
+        fenceDesignFiles(server.watcher);
         settleDesignChanges(server.watcher);
         holdDesignWrites(server.watcher, {
           replaced: async (file) => {

@@ -264,6 +264,7 @@ export function withDataMembersOf(body, sets, ids) {
  * @param {string} file
  */
 export function isClassBehind(file) {
+  if (!file.endsWith('.html')) return false;
   const source = file.replace(/(?:\.component)?\.html$/u, '.component.ts');
   const product = /^.*\/\.ethlete\/design\/[^/]+(?=\/)/u.exec(file)?.[0];
   if (!product || !existsSync(file) || !existsSync(source)) return false;

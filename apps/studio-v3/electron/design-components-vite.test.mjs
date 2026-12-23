@@ -424,6 +424,33 @@ test('a file of a project that is no longer open triggers no watcher event', () 
   assert.deepEqual(events, ['/b/.ethlete/design/product/tsconfig.json', '/a/.ethlete/design/product/tsconfig.json']);
 });
 
+test('the temp file of an atomic write reaches no hot update, the file it is renamed to does', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-temp-'));
+  const file = join(dir, '.ethlete/design/produkt/pages/start/changes.json');
+  const seen = [];
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, '{}');
+  const server = await createServer({
+    configFile: false,
+    root: dir,
+    logLevel: 'silent',
+    appType: 'custom',
+    plugins: [{ name: 'seen', hotUpdate: ({ file: changed }) => void seen.push(changed) }, designComponents()],
+    server: { middlewareMode: true, ws: false },
+  });
+  try {
+    server.watcher.emit('add', `${file}.7.1.tmp`);
+    server.watcher.emit('change', `${file}.7.1.tmp`);
+    server.watcher.emit('unlink', `${file}.7.1.tmp`);
+    server.watcher.emit('change', file);
+    await settle(() => seen.includes(file), 'the file itself is updated');
+    assert.deepEqual([...new Set(seen)], [file]);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 const designServerOf = async (dir) => {
   const server = await createServer({
     configFile: false,
