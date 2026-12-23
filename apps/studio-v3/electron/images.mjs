@@ -5,7 +5,7 @@ import { freeImagesOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { freePageTreeOf } from './page.mjs';
-import { splitBodiesOf } from './parts.mjs';
+import { splitBodiesOf } from './page-bodies.mjs';
 
 export const IMAGES_FILE = 'assets/images.json';
 

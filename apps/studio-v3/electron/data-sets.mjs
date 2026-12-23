@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { dataReadsOf } from './data-loops.mjs';
-import { splitBodiesOf } from './parts.mjs';
+import { splitBodiesOf } from './page-bodies.mjs';
 
 export const DATA_DIR = 'data';
 

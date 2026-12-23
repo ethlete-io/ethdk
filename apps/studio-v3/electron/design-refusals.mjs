@@ -10,7 +10,7 @@ import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { isSdkHost, sdkClasses, sdkHostOf, sdkRowTemplateOf } from './sdk-hosts.mjs';
-import { STUDIO_ELEMENT_HELPERS } from './studio-part-markup.mjs';
+import { STUDIO_ELEMENT_HELPERS } from './studio-helpers.mjs';
 
 const PART_TAG = 'studio-part';
 const ANGULAR_TAGS = new Set(['ng-template', 'ng-container', 'ng-content']);

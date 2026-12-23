@@ -12,12 +12,8 @@ import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { dataReadsOf, dataSetIdsIn, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
 import { SDK_PACKAGES, sdkImportsOf, sdkImportStatementsOf, sdkMatcher } from './sdk-hosts.mjs';
-import {
-  expandStudioParts,
-  STUDIO_ELEMENT_HELPERS,
-  STUDIO_HELPER_NAMES,
-  studioHelpersIn,
-} from './studio-part-markup.mjs';
+import { STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES, studioHelpersIn } from './studio-helpers.mjs';
+import { expandStudioParts } from './studio-part-markup.mjs';
 
 const CORE_NAMES = [
   'signal',

@@ -1,7 +1,7 @@
 import { freePageTreeOf } from './page.mjs';
-import { childrenOf, freeRefsOf } from '../src/app/free-section.ts';
+import { freeRefsOf } from '../src/app/free-section.ts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
-import { sectionLabelOf } from '../src/app/explorer-tree.ts';
+import { freeSectionBodiesOf } from './page-bodies.mjs';
 
 export const PARTS_FILE = 'parts.json';
 
@@ -14,46 +14,6 @@ export const APPEARANCE_VARS = Object.fromEntries(Object.entries(SDK_PARTS).map(
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 const usesOf = (sectionId, count) => Array.from({ length: count }, () => ({ sectionId }));
-
-/** The nodes of a free page cut at its sections: per outermost `data-section` element its id and its nodes, inside the loops that stand around it, and as `rest` what stands in no section. */
-const freeSectionBodiesOf = (nodes) => {
-  const sections = [];
-  const cut = (list, wrap) =>
-    list.flatMap((node) => {
-      const sectionId =
-        node.kind === 'raw' ? node.attributes.find(([name]) => name === 'data-section')?.[1] : undefined;
-      if (sectionId !== undefined) {
-        sections.push({ sectionId: sectionId.trim(), nodes: [wrap(node)] });
-
-        return [];
-      }
-      const inner = node.kind === 'loop' ? (child) => wrap({ ...node, children: [child] }) : wrap;
-      const children = childrenOf(node);
-
-      return [children.length ? { ...node, children: cut(children, inner) } : node];
-    });
-  const rest = cut(nodes, (node) => node);
-
-  return { sections, rest };
-};
-
-/** The bodies of a split page whose uses a board lists, `tree` giving its parsed nodes: one per section under the name the explorer shows, and one without a name for what stands in no section. */
-export const splitBodiesOf = (page, tree) => {
-  let cut;
-  const bodies = () => (cut ??= freeSectionBodiesOf(tree()));
-
-  return [
-    ...page.sections.map((section) => ({
-      id: section.id,
-      name: sectionLabelOf(page, section),
-      tree: () =>
-        bodies()
-          .sections.filter(({ sectionId }) => sectionId === section.id)
-          .flatMap(({ nodes }) => nodes),
-    })),
-    { id: '', name: '', tree: () => bodies().rest },
-  ];
-};
 
 /** Where each part is used on the live page, one `{ sectionId }` per occurrence; a dropped or replaced section drops out by itself. */
 export const usedByOf = (page, partId, data) =>

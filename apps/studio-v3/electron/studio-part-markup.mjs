@@ -9,6 +9,7 @@ import {
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FALLBACK_SDK_PART, headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
+import { STUDIO_ELEMENT_HELPERS, studioHelpersIn } from './studio-helpers.mjs';
 
 const PART_TAG = 'studio-part';
 const EXPANDED_SHAPES = new Set(['content', 'items', 'wrapped', 'template']);
@@ -17,24 +18,6 @@ const PLAIN_REF = /^[\w-]+$/u;
 const RANK = { close: 0, frame: 0.5, open: 1, tag: 2 };
 
 const RUNTIME_CALLS = { FRAME_BOX_OF: 'studioFrameBox' };
-
-/** The `studio:design` helpers an expansion can write, each with the markup that needs it. */
-/** @type {[string, RegExp][]} */
-const STUDIO_HELPERS = [
-  ['SheetTriggerDirective', /\[etSheetTrigger\]/u],
-  ['StudioFrameBoxPipe', /\|\s*studioFrameBox\b/u],
-  ['StudioPartPipe', /\|\s*studioPart\b/u],
-];
-
-/** The names of the `studio:design` helpers `markup` needs. @param {string} markup */
-export const studioHelpersIn = (markup) => STUDIO_HELPERS.filter(([, uses]) => uses.test(markup)).map(([name]) => name);
-
-/** The `studio-*` elements a design template keeps as written, each with the `studio:design` component that renders it. */
-/** @type {Readonly<Record<string, string>>} */
-export const STUDIO_ELEMENT_HELPERS = { 'studio-icon': 'StudioIconComponent', 'studio-logo': 'StudioLogoComponent' };
-
-/** The names a template's generated `studio:design` import can hold. */
-export const STUDIO_HELPER_NAMES = [...STUDIO_HELPERS.map(([name]) => name), ...Object.values(STUDIO_ELEMENT_HELPERS)];
 
 /** @typedef {import('@angular/compiler').TmplAstNode} TemplateNode */
 /** @typedef {import('../src/app/sdk-parts.ts').SdkPartRow} SdkPartRow */
