@@ -36,7 +36,7 @@ const NAMES = {
       {
         text: 'Höchstpreis',
         valuewert: 'Höchstpreis in Cent',
-        hoechstpreis: 'Höchstpreis merken',
+        beiinput: 'Höchstpreis merken',
         beichange: 'ganze Bohne wählen',
         beichange2: 'gemahlen wählen',
       },
@@ -84,6 +84,30 @@ const NAMES = {
     'components/werkraster': ['Werkauswahl'],
   },
 };
+/** The areas of each page that the agent marks as components: how the tag starts and the name it gives. */
+const AREAS = {
+  'kaffee-shop': [
+    ['<nav', 'Flex'],
+    ['<div class="flex items-center gap-3', 'Flex 2'],
+    ['<details', 'Mehr'],
+  ],
+  lagerleitstand: [['<thead', 'Table']],
+  sportverein: [
+    ['<div class="anzeige', 'Anzeige'],
+    ['<div class="platz-kachel', 'Platz Kachel'],
+  ],
+  tischlerei: [
+    ['<nav', 'Flex'],
+    ['<div class="flex flex-wrap items-end', 'Flex 2'],
+    ['<div class="werkraster', 'Werkraster'],
+  ],
+};
+const markedOf = (id, html) =>
+  AREAS[id].reduce((out, [start, name]) => {
+    assert.ok(out.includes(start), `${id}: ${start}`);
+
+    return out.replace(start, start.replace(/^<[\w-]+/u, `$& data-component="${name}"`));
+  }, html);
 const fullOf = (id) =>
   Object.fromEntries(
     Object.entries(NAMES[id]).flatMap(([key, [name, inputs = {}]]) => [
@@ -118,7 +142,7 @@ test('a split with the names of an agent draws the same page', { timeout: 600_00
     const html = join(product, 'pages/start/layouts-round-1/seite.html');
     const read = (type) => readFile(html.replace(/html$/u, type), 'utf8');
     const { files } = splitComponentFilesOf({
-      html: await read('html'),
+      html: markedOf(id, await read('html')),
       css: await read('css'),
       source: await read('component.ts'),
     });

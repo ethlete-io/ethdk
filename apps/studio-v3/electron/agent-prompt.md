@@ -468,11 +468,14 @@ person sees their names while you draw.
 - `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
   member of the start page's class. Studio writes the imports and the decorator.
 
-Reuse the markup and css of the start page's components (`components/`) where the job is the same. A wish about the whole further page is its next round,
+Where a component of the product (`components/`) does the job, write its markup and css with its name in `data-component`. A wish about the whole further page is its next round,
 made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's
 sections stand in `content.html`, the frame's in `pages/start/`.
 
 ### Page files
+
+Before you write markup, go through the page section by section: list what each section needs and take what exists for
+it, first a part from the lists below, then a component the product has. Only what neither covers is a new component.
 
 A page is these files, each named by its id:
 
@@ -482,6 +485,9 @@ A page is these files, each named by its id:
   Studio selects, comments and
   changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
+- In that html each component of your list carries `data-component="<German name>"` on its own plain tag (never on a part's tag
+  or a `data-section`), also one that stands once. Every place of it has the same name and the same tag. The name says in the
+  product's words what it is for the person; an existing component keeps the name in its `.json`.
 - `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`); when they say everything, write no
   such file.
 

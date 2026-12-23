@@ -100,7 +100,7 @@ const twinPageOf = (page, name, from, to) => {
   };
 };
 const TWINS = { lagerleitstand: ['kennzahlen', 'kennzahl', 'messwert'], tischlerei: ['fragen', 'frage', 'auskunft'] };
-const WRONG = ['components/anzeige', 'components/platz-kachel'];
+const WRONG = ['components/spiel', 'components/gruppe'];
 
 test('two components an agent calls one are one and the page keeps its look', { timeout: 300_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-split-same-'));
