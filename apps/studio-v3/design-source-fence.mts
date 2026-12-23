@@ -3,6 +3,7 @@ import {
   tmplAstVisitAll,
   TmplAstRecursiveVisitor,
   type TmplAstElement,
+  type TmplAstForLoopBlock,
   type TmplAstTextAttribute,
 } from '@angular/compiler';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -964,10 +965,26 @@ function canvasMarkupOf(content: string, product: string, file: string) {
   );
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
+      private loop: number | undefined;
+
+      override visitForLoopBlock(block: TmplAstForLoopBlock) {
+        const outer = this.loop;
+        this.loop = block.sourceSpan.start.offset;
+        tmplAstVisitAll(this, block.children);
+        this.loop = outer;
+        if (block.empty) block.empty.visit(this);
+      }
+
       override visitElement(element: TmplAstElement) {
         const host = sdkHostOf(element);
         if (host) stamps.push({ element, text: ` data-part-id="" data-sdk="${host.name}"` });
+        const loop = this.loop;
+        if (element.name !== 'ng-container' && loop !== undefined) {
+          stamps.push({ element, text: ` [attr.data-outline-loop]="'${loop}:' + $index"` });
+          this.loop = undefined;
+        }
         super.visitElement(element);
+        this.loop = loop;
       }
     })(),
     nodes,

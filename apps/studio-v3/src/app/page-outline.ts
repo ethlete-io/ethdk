@@ -6,6 +6,8 @@ export type OutlineEntry = {
   /** The numbers of the places it stands for, among those of `component` in the section. */
   places?: number[];
   picture?: true;
+  group?: 'pictures' | 'entries';
+  loop?: string;
   /** The id of the product's image it shows. */
   image?: string;
   children?: OutlineEntry[];
@@ -16,10 +18,11 @@ export type FrameOutline = {
   file: string;
   device: 'desktop' | 'phone';
   sections: Record<string, OutlineEntry[]>;
+  decorativeImages?: Record<string, string[]>;
 };
 
 /** The outlines of the drawn pages, by page file and device. */
-export type PageOutlines = Readonly<Record<string, Partial<Record<FrameOutline['device'], FrameOutline['sections']>>>>;
+export type PageOutlines = Readonly<Record<string, Partial<Record<FrameOutline['device'], FrameOutline>>>>;
 
 export type OutlineRow = {
   value: string;
@@ -27,6 +30,7 @@ export type OutlineRow = {
   component?: string;
   places?: number[];
   image?: string;
+  folded?: true;
   children: OutlineRow[];
 };
 
@@ -38,12 +42,13 @@ const MANY = 8;
 const PICTURE_NAME = 'Bild';
 const NAMELESS_NAME = 'Feld';
 
-export const withFrameOutline = (outlines: PageOutlines, { file, device, sections }: FrameOutline): PageOutlines => ({
+export const withFrameOutline = (outlines: PageOutlines, frame: FrameOutline): PageOutlines => ({
   ...outlines,
-  [file]: { ...outlines[file], [device]: sections },
+  [frame.file]: { ...outlines[frame.file], [frame.device]: frame },
 });
 
-const identityOf = ({ name, component, image }: OutlineEntry) => `${component ?? ''}|${image ?? ''}|${name}`;
+const identityOf = ({ name, component, image, group, loop }: OutlineEntry) =>
+  group === 'pictures' ? `bilder:${loop ?? ''}` : `${component ?? ''}|${image ?? ''}|${name}`;
 
 /** Each entry with an identity unique among its siblings: equal ones are counted. */
 const identified = (entries: readonly OutlineEntry[]) => {
@@ -129,29 +134,57 @@ export const outlineUnionOf = (first: readonly OutlineEntry[], second: readonly 
 export const sectionOutlineOf = (outlines: PageOutlines, { file, id }: { file: string | undefined; id: string }) => {
   const drawn = file === undefined ? undefined : outlines[file];
 
-  return outlineUnionOf(drawn?.desktop?.[id] ?? [], drawn?.phone?.[id] ?? []);
+  return outlineUnionOf(drawn?.desktop?.sections[id] ?? [], drawn?.phone?.sections[id] ?? []);
+};
+
+export const sectionDecorativeImagesOf = (
+  outlines: PageOutlines,
+  { file, id }: { file: string | undefined; id: string },
+) => {
+  const drawn = file === undefined ? undefined : outlines[file];
+
+  return new Set([...(drawn?.desktop?.decorativeImages?.[id] ?? []), ...(drawn?.phone?.decorativeImages?.[id] ?? [])]);
 };
 
 const imagesIn = (entries: readonly OutlineEntry[]): string[] =>
   entries.flatMap(({ image, children }) => [...(image ? [image] : []), ...imagesIn(children ?? [])]);
 
-/** `entries` and one more for each of `images` that none of `drawn` shows. */
+/** `entries` and each of `images` that none of `drawn` shows, several of them in one picture row. */
 export const withUndrawnImages = (
   entries: readonly OutlineEntry[],
-  { images, drawn = entries }: { images: readonly { id: string; label: string }[]; drawn?: readonly OutlineEntry[] },
+  {
+    images,
+    drawn = entries,
+    decorativeImages,
+  }: {
+    images: readonly { id: string; label: string }[];
+    drawn?: readonly OutlineEntry[];
+    decorativeImages?: ReadonlySet<string>;
+  },
 ): OutlineEntry[] => {
   const shown = new Set(imagesIn(drawn));
 
+  const undrawn = images
+    .filter(({ id }) => !shown.has(id) && !decorativeImages?.has(id))
+    .map(({ id, label }) => ({ name: label, picture: true as const, image: id }));
+
   return [
     ...entries,
-    ...images
-      .filter(({ id }) => !shown.has(id))
-      .map(({ id, label }) => ({ name: label, picture: true as const, image: id })),
+    ...(undrawn.length > 1 ? [{ name: '', group: 'pictures' as const, children: undrawn }] : undrawn),
   ];
 };
 
 const wordsIn = (entry: OutlineEntry): string =>
   entry.name || (entry.children ?? []).map(wordsIn).find((words) => words) || '';
+
+const entryLabelOf = ({ name, picture, group, children }: OutlineEntry) => {
+  const count = children?.length ?? 0;
+  if (name && !group) return name;
+  if (group === 'pictures' && count) return `${count} ${count === 1 ? 'Bild' : 'Bilder'}`;
+  if (count) return `${count} ${count === 1 ? 'Eintrag' : 'Einträge'}`;
+
+  return picture ? PICTURE_NAME : NAMELESS_NAME;
+};
 
 /** The tree rows of `entries` under the row `parent`; `names` are the component names by id. */
 export const outlineRowsOf = (
@@ -164,39 +197,63 @@ export const outlineRowsOf = (
   return identified(entries).map(({ id, entry }) => {
     const value = `${root}>${id}`;
     const named = entry.component === undefined ? undefined : names.get(entry.component);
-    const words = wordsIn(entry);
+    const words = named && wordsIn(entry);
     const isShared = uses.filter((component) => component === entry.component).length > 1;
-    const label = named
-      ? isShared && words && words !== named
-        ? `${named} · ${words}`
-        : named
-      : words || (entry.picture ? PICTURE_NAME : NAMELESS_NAME);
+    const label = named ? (isShared && words && words !== named ? `${named} · ${words}` : named) : entryLabelOf(entry);
     const [only, ...others] = entry.children ?? [];
     const isRepeated =
-      !!only?.name && !others.length && !only.children && !only.component && !only.image && label.includes(only.name);
+      !entry.group &&
+      !!only?.name &&
+      !others.length &&
+      !only.children &&
+      !only.component &&
+      !only.image &&
+      label.includes(only.name);
 
     return {
       value,
       label,
       ...(named ? { component: entry.component, ...(entry.places && { places: entry.places }) } : {}),
       ...(entry.image ? { image: entry.image } : {}),
+      ...(entry.group === 'pictures' && { folded: true as const }),
       children: only && !isRepeated ? outlineRowsOf(entry.children ?? [], { parent: value, names }) : [],
     };
   });
 };
 
-type Nested = { value: string; children: readonly Nested[] };
+type Nested = { value: string; children: readonly Nested[]; folded?: true };
 
-const sizeOf = (rows: readonly Nested[]): number => rows.reduce((sum, { children }) => sum + 1 + sizeOf(children), 0);
+const sizeOf = (rows: readonly Nested[]): number =>
+  rows.reduce((sum, { children, folded }) => sum + 1 + (folded ? 0 : sizeOf(children)), 0);
 
 /** The rows that start open under a row that holds `rows`, itself included. */
-export const openedRowsOf = ({ value, children }: Nested): string[] =>
-  children.length && sizeOf(children) <= MANY ? [value, ...children.flatMap(openedRowsOf)] : [];
+export const openedRowsOf = ({ value, children, folded }: Nested): string[] =>
+  !folded && children.length && sizeOf(children) <= MANY ? [value, ...children.flatMap(openedRowsOf)] : [];
 
 /** The tree value of the „Aufbau“ list under page `pageId`. */
 export const outlineNodeValueOf = (pageId: string) => `${OUTLINE_VALUE_PREFIX}${pageId}`;
 
 export const isOutlineValue = (value: string) => value.startsWith(OUTLINE_VALUE_PREFIX);
+
+const wayToRow = (rows: readonly OutlineRow[], isIt: (row: OutlineRow) => boolean): OutlineRow[] => {
+  for (const row of rows) {
+    if (isIt(row)) return [row];
+    const below = wayToRow(row.children, isIt);
+    if (below.length) return [row, ...below];
+  }
+
+  return [];
+};
+
+/** The rows down to the selected one: the row with `value`, or else the one that shows `image`. */
+export const outlineSelectionWayOf = (
+  rows: readonly OutlineRow[],
+  { value, image }: { value: string; image?: string },
+) => {
+  const way = wayToRow(rows, (row) => row.value === value);
+
+  return way.length || !image ? way : wayToRow(rows, (row) => row.image === image);
+};
 
 /** The row of `rows` or below it with the tree value `value`. */
 export const outlineRowIn = (rows: readonly OutlineRow[], value: string): OutlineRow | null => {

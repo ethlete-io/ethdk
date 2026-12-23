@@ -130,7 +130,7 @@ test('a picture without a description says nothing of what Studio wrote on it', 
   );
 });
 
-test('what a list repeats for the eye alone is there once, a hidden thing of its own stays', async () => {
+test('what a list repeats for the eye alone is there once, and hidden decoration has no row', async () => {
   const slide = (text, attributes = '') =>
     `<div class="k" ${attributes}><div><h3 class="big">${text}</h3><img data-image="${text}" alt="" src="data:," width="90" height="90"></div></div>`;
   const copy = 'aria-hidden="true" inert';
@@ -143,11 +143,7 @@ test('what a list repeats for the eye alone is there once, a hidden thing of its
     'Hof',
     'Tor',
   ]);
-  const read = '<p style="position:absolute;width:1px;height:1px;overflow:hidden">4,5</p>';
-  assert.deepEqual(
-    drawnOf(await outlineOf(`<div><p aria-hidden="true">4,5</p>${read}<p aria-hidden="true">Hof</p></div>`)),
-    ['4,5', 'Hof'],
-  );
+  assert.deepEqual(drawnOf(await outlineOf('<div aria-hidden="true"><p>Hof</p></div><p>Tor</p>')), ['Tor']);
 });
 
 test('every picture of the product has a row that leads to it', async () => {

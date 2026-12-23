@@ -35,7 +35,9 @@ import {
   outlineRowIn,
   outlineWayTo,
   outlineRowsOf,
+  outlineSelectionWayOf,
   PageOutlines,
+  sectionDecorativeImagesOf,
   sectionOutlineOf,
   withFrameOutline,
   withUndrawnImages,
@@ -643,7 +645,7 @@ export class StudioShellComponent {
   private outlines = signal<PageOutlines>({});
   /** The rows a person opened or folded, by tree value: a new state of the tree keeps them. */
   private foldedByHand = signal<ReadonlyMap<string, boolean>>(new Map());
-  private outlinePick = signal<{ section: string; value: string } | null>(null);
+  private outlinePick = signal<{ section: string; value: string; image?: string } | null>(null);
   private componentRowPick = signal<string | null>(null);
   protected entries = computed(() => {
     return productEntriesOf(this.project()?.products ?? [], Object.values(this.bridge.chats()));
@@ -774,19 +776,24 @@ export class StudioShellComponent {
         const sections = (page?.sections ?? []).map(({ id }) => ({
           id,
           entries: sectionOutlineOf(outlines, { file, id }),
+          decorativeImages: sectionDecorativeImagesOf(outlines, { file, id }),
         }));
         const imagesAt = (isAt: (sectionId: string) => boolean) =>
           isDrawn ? images.filter(({ uses }) => uses.some((use) => use.pageId === pageId && isAt(use.sectionId))) : [];
         const besideSections = withUndrawnImages([], {
           images: imagesAt((sectionId) => !sections.some(({ id }) => id === sectionId)),
           drawn: sections.flatMap(({ entries }) => entries),
+          decorativeImages: sectionDecorativeImagesOf(outlines, { file, id: '' }),
         });
         const pageRow = outlineNodeValueOf(pageId);
 
         return [
-          ...sections.map(({ id, entries }): [string, OutlineRow[]] => {
+          ...sections.map(({ id, entries, decorativeImages }): [string, OutlineRow[]] => {
             const parent = sectionNodeValueOf(pageId, id);
-            const shown = withUndrawnImages(entries, { images: imagesAt((sectionId) => sectionId === id) });
+            const shown = withUndrawnImages(entries, {
+              images: imagesAt((sectionId) => sectionId === id),
+              decorativeImages,
+            });
 
             return [parent, outlineRowsOf(shown, { parent, names })];
           }),
@@ -882,7 +889,10 @@ export class StudioShellComponent {
         : [];
 
       const outlineRows = this.outlineRows();
-      const outlinePick = this.outlinePick();
+      const picked = this.outlinePick();
+      const pickedWay = picked ? outlineSelectionWayOf(outlineRows.get(picked.section) ?? [], picked) : [];
+      const outlinePick = picked && { ...picked, value: pickedWay.at(-1)?.value ?? picked.value };
+      const pickedAround = pickedWay.slice(0, -1).map((row) => row.value);
       const componentRowValue = this.componentRowValue();
       const foldedByHand = untracked(this.foldedByHand);
       const outlineChildrenOf = (value: string, rows: OutlineRow[]): [string, TreeNode<string>[]][] =>
@@ -912,11 +922,9 @@ export class StudioShellComponent {
             isLeaf: !outlineRows.get(sectionNodeValueOf(item.pageId, section.id))?.length,
             disabled: section.state === 'open',
           })),
-          ...(outlineRows.get(outlineNodeValueOf(item.pageId ?? START_PAGE_ID)) ?? []).map(({ value, label }) => ({
-            value,
-            label,
-            isLeaf: true,
-          })),
+          ...(outlineRows.get(outlineNodeValueOf(item.pageId ?? START_PAGE_ID)) ?? []).map(
+            ({ value, label, children }) => ({ value, label, isLeaf: !children.length }),
+          ),
         ];
         const children: Record<string, TreeNode<string>[]> = Object.fromEntries(
           group.nodes.flatMap((item): [string, TreeNode<string>[]][] => [
@@ -930,6 +938,9 @@ export class StudioShellComponent {
                 ] satisfies [string, TreeNode<string>[]][])
               : ([[nodeValueOf(item), sectionRowsOf(item, item.sections)]] satisfies [string, TreeNode<string>[]][])),
             ...drawnRowsOf(item).flatMap((row) => outlineChildrenOf(row.value, row.children)),
+            ...(outlineRows.get(outlineNodeValueOf(item.pageId ?? START_PAGE_ID)) ?? []).flatMap((row) =>
+              outlineChildrenOf(row.value, row.children),
+            ),
           ]),
         );
         const marked = node === 'startseite' ? this.markedSection() : null;
@@ -963,7 +974,7 @@ export class StudioShellComponent {
                 ...(item.elements.length ? [outlineNodeValueOf(item.pageId ?? START_PAGE_ID)] : []),
                 ...drawnRowsOf(item).flatMap(openedRowsOf),
               ]),
-              ...[...foldedByHand.keys()].filter((row) => children[row]),
+              ...[...foldedByHand.keys(), ...pickedAround].filter((row) => children[row]),
             ]),
           ].filter((row) => foldedByHand.get(row) !== false),
           key: JSON.stringify([nodes, children, value]),
@@ -1819,7 +1830,7 @@ export class StudioShellComponent {
       }
       const image = this.chat()?.images.find(({ id }) => id === row.image);
       this.pickNode(image ? boardValueOf({ view: 'bilder', id: image.id }) : section);
-      this.outlinePick.set({ section, value });
+      this.outlinePick.set({ section, value, ...(row.image && { image: row.image }) });
 
       return;
     }

@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
@@ -20,13 +20,19 @@ const PRODUCTS = [
       ...element('beete', {
         name: 'Beete',
         tag: 'main',
-        html: `<h1>Beete</h1><et-carousel loop itemSize="full"><ng-template [etCarouselSlide]="slides" let-slide><h2>{{ slide }}</h2></ng-template></et-carousel>${media('gewaechshaus', 'Gewächshaus')}`,
+        html: `<h1>Beete</h1><et-carousel loop itemSize="full"><ng-template [etCarouselSlide]="slides" let-slide><h2>{{ slide }}</h2></ng-template></et-carousel>
+          @for (one of [0, 1]; track one) {
+            @if (one === 0) { ${media('gewaechshaus', 'Gewächshaus')} }
+            @else { ${media('beet', 'Beet')} }
+          }
+          <div aria-hidden="true">${media('umriss', 'Umriss')}</div>`,
         css: ':host { display: block; padding: 24px; } studio-media { display: block; width: 320px; }',
         source: "export class Beete { protected readonly slides = ['Stauden', 'Kräuter']; }",
       }),
     },
     picture: { id: 'gewaechshaus', name: 'Gewächshaus', drawn: true },
     once: ['Stauden', 'Kräuter'],
+    grouped: true,
   },
   {
     name: 'meeting rooms',
@@ -59,7 +65,7 @@ const PRODUCTS = [
   },
 ];
 
-for (const { name, files, picture, once } of PRODUCTS) {
+for (const { name, files, picture, once, grouped } of PRODUCTS) {
   test(`${name}: a picture row leads to its picture, a new one is on the page`, { timeout: 300_000 }, async (t) => {
     const { page, product, canvas, errors } = await openProduct(t, files);
     const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
@@ -71,6 +77,31 @@ for (const { name, files, picture, once } of PRODUCTS) {
     if ((await section.getAttribute('aria-expanded')) === 'false') {
       await section.locator('.et-tree-node-label').click();
       await page.keyboard.press('ArrowRight');
+    }
+    if (grouped) {
+      const group = outline.getByRole('treeitem', { name: '2 Bilder', exact: true });
+      await group.waitFor({ timeout: 60_000 });
+      const toggle = group.locator('et-tree-marker');
+      if ((await group.getAttribute('aria-expanded')) === 'true') await toggle.click();
+      await row.waitFor({ state: 'hidden' });
+      await shot('closed');
+      await toggle.click();
+      await row.waitFor();
+      assert.equal(await outline.getByText('Umriss', { exact: true }).count(), 0);
+
+      const next = 'Nächste Folie';
+      await canvas().locator('[data-frame-box="page:desktop"]').getByRole('button', { name: next }).waitFor();
+      await waitFor(
+        async () => {
+          const shown = await rows.allInnerTexts();
+          if ([next, ...once].every((label) => shown.includes(label))) return true;
+          const branch = outline.locator('.et-tree-node[aria-expanded="false"]').first();
+          if (await branch.count()) await branch.locator('et-tree-marker').click();
+          return false;
+        },
+        'the German labels and the original entries in the tree',
+        30_000,
+      );
     }
     await row.first().waitFor({ timeout: 60_000 });
     const folded = outline.locator('.et-tree-node[aria-level="4"][aria-expanded="false"]');
@@ -112,6 +143,26 @@ for (const { name, files, picture, once } of PRODUCTS) {
           .evaluate((image) => image.closest('studio-media').style.width),
         picture.width,
       );
+    if (grouped) {
+      const group = outline.getByRole('treeitem', { name: '2 Bilder', exact: true });
+      const assertOpen = async (when) => {
+        assert.equal(await group.getAttribute('aria-expanded'), 'true', `the picture row is open ${when}`);
+        assert.equal(await row.isVisible(), true, `its picture is there ${when}`);
+      };
+      await assertOpen('after a new picture');
+
+      const source = join(product, 'elements', 'beete', 'beete.html');
+      const markup = await readFile(source, 'utf8');
+      await writeFile(source, markup.replace('<h1>Beete</h1>', '<h1>Unsere Beete</h1>'));
+      await waitFor(
+        async () => (await rows.allInnerTexts()).includes('Unsere Beete'),
+        'the redrawn page in the tree',
+        60_000,
+      );
+      await page.waitForTimeout(1500);
+      await shot('redrawn');
+      await assertOpen('after a redraw');
+    }
     assert.deepEqual(errors, []);
   });
 }

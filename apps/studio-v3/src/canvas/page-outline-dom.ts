@@ -18,6 +18,8 @@ type Found = {
 const MAX_NAME = 60;
 const MAX_ENTRIES = 1500;
 const COMPONENT_ATTRIBUTE = /^studio-component-(.+)$/u;
+const DECORATION = '[aria-hidden="true"]';
+const HEADING = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
 const NOT_SEEN = 1;
 /** A picture without a description that is lower than this many font sizes is a sign beside words. */
 const SIGN_HEIGHT = 2.5;
@@ -98,7 +100,7 @@ const usesIn = (section: Element) => {
     componentPlacesIn(section).map(({ element, id, at }) => [element, { component: id, places: [at] }]),
   );
   if (!uses.size) return uses;
-  for (const copy of [...section.querySelectorAll('[aria-hidden="true"]')].reverse()) {
+  for (const copy of [...section.querySelectorAll(DECORATION)].reverse()) {
     const copies = componentElementsOf(copy);
     const original = copies.length ? originalOf(copy) : undefined;
     const originals = original ? componentElementsOf(original) : [];
@@ -133,7 +135,7 @@ const wordsOf = (element: Element): string =>
         if (node.nodeType === Node.TEXT_NODE) return node.textContent;
         if (!(node instanceof Element)) return '';
 
-        return isDrawn(node) && isInline(node) ? wordsOf(node) : ' ';
+        return isDrawn(node) && isInline(node) && !node.matches(DECORATION) ? wordsOf(node) : ' ';
       })
       .join(''),
   );
@@ -292,6 +294,67 @@ const worthOf = (rows: readonly Element[], way: readonly Step[]) => {
 
 const childrenOf = (found: readonly Found[]) => (found.length ? { children: found.map(({ entry }) => entry) } : {});
 
+type Holder = { child: Element; found: Found[] };
+
+const loopOf = (element: Element) => (element.getAttribute('data-outline-loop') ?? '').split(':');
+
+/** The loops of `section` in the order of the template, so a row's name of its loop outlives an edit of the text above. */
+const loopsIn = (section: Element) =>
+  [...new Set([...section.querySelectorAll('[data-outline-loop]')].map((element) => loopOf(element)[0] ?? ''))].sort(
+    (first, second) => Number(first) - Number(second),
+  );
+
+const groupPictures = (holders: Holder[], loops: readonly string[]): Holder[] => {
+  const iterations: { loop: string; at: number; holders: Holder[] }[] = [];
+  for (const holder of holders) {
+    const [loop = '', index] = loopOf(holder.child);
+    const at = Number(index);
+    const previous = iterations.at(-1);
+    if (loop && previous?.loop === loop && previous.at === at) previous.holders.push(holder);
+    else iterations.push({ loop, at, holders: [holder] });
+  }
+  const rows: Holder[] = [];
+  let pictures: Found[] = [];
+  let start: Element | undefined;
+  let pictureLoop = '';
+  const flush = () => {
+    const [first] = pictures;
+    if (start && first) {
+      const found: Found = {
+        entry: {
+          name: '',
+          group: 'pictures',
+          loop: String(loops.indexOf(pictureLoop)),
+          children: pictures.map(({ entry }) => entry),
+        },
+        kind: 'group',
+        prominence: NONE,
+        source: start,
+      };
+      rows.push({ child: start, found: pictures.length > 1 ? [found] : [first] });
+    }
+    pictures = [];
+    start = undefined;
+  };
+  iterations.forEach(({ loop, at, holders }, index) => {
+    const previous = iterations[index - 1];
+    if (previous?.loop !== loop || previous.at >= at) flush();
+    const found = holders.flatMap((holder) => holder.found);
+    const [first, second] = found;
+    if (loop && first?.kind === 'picture' && !second) {
+      start ??= holders[0]?.child;
+      pictureLoop = loop;
+      pictures.push(first);
+    } else {
+      flush();
+      rows.push(...holders);
+    }
+  });
+  flush();
+
+  return rows.filter(({ found }) => found.length);
+};
+
 /** `found` without a group around everything, and without a group that only says the name of what is around it or of a text in it again. */
 const flattened = (
   found: readonly Found[],
@@ -301,13 +364,29 @@ const flattened = (
     const inner = one.kind === 'group' ? groups.get(one.entry) : undefined;
     const saysItself = !!inner?.some(({ entry, kind }) => kind === 'words' && entry.name === one.entry.name);
 
-    return inner && (found.length === 1 || one.entry.name === name || (saysItself && !one.staysRow)) ? inner : [one];
+    return inner && (found.length === 1 || (name && one.entry.name === name) || (saysItself && !one.staysRow))
+      ? inner
+      : [one];
   });
+
+export const decorativeImagesIn = (root: Element) => {
+  const decorativeImages = new Set<string>();
+  const nonDecorativeImages = new Set<string>();
+  for (const image of [root, ...root.querySelectorAll('[data-image]')]) {
+    const id = image.getAttribute('data-image');
+    if (id) (image.closest(DECORATION) ? decorativeImages : nonDecorativeImages).add(id);
+  }
+  for (const id of nonDecorativeImages) decorativeImages.delete(id);
+
+  return [...decorativeImages];
+};
 
 /** What one can point at in `section`, nested and in page order; an element that only holds one other is left out. */
 export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] => {
+  if (!isDrawn(section) || section.closest(DECORATION)) return [];
   shapes = new WeakMap();
   const groups = new Map<OutlineEntry, Found[]>();
+  const loops = loopsIn(section);
   const worths = new Map<Element, Map<string, number>>();
   const fieldLabels = fieldLabelsIn(section);
   const uses = usesIn(section);
@@ -368,9 +447,13 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     const component = componentIdOf(element);
     const isThing = !!component || element.hasAttribute('data-sdk') || canBeUsed(element);
     if (!isThing && !isSeen(element)) return [];
-    const inner = [...element.children].flatMap((child) =>
-      isInline(child) ? read(child).filter(({ kind }) => kind === 'thing' || kind === 'picture') : read(child),
-    );
+    const inner = groupPictures(
+      [...element.children].map((child) => ({
+        child,
+        found: isInline(child) ? read(child).filter(({ kind }) => kind === 'thing' || kind === 'picture') : read(child),
+      })),
+      loops,
+    ).flatMap(({ found }) => found);
     if (namesField(element)) return inner;
     const words = wordsOf(element);
     const name = cut(isPunctuation(words) ? labelOf(element) : words);
@@ -390,12 +473,12 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     const component = componentIdOf(element);
     const isNamedGroup = element.matches(FIELD_GROUPS) && !!(describedBy(element) || legendOf(element));
     const isThing = !!component || isNamedGroup || element.hasAttribute('data-sdk') || canBeUsed(element);
-    const holders = [...element.children]
-      .map((child) => ({ child, found: read(child) }))
-      .filter(({ found }) => found.length);
+    const holders = readChildren(element);
     const found = holders.flatMap((holder) => holder.found);
     const children = holders.map(({ child }) => child);
     const [only] = found;
+    const siblings = [...(element.parentElement?.children ?? [])];
+    const hasEqualRow = hasTwin(element, siblings);
     if (!only) {
       if (isPicture(element))
         return isThing ? readPicture(element).map((one) => ({ ...one, kind: 'thing' })) : readPicture(element);
@@ -418,9 +501,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
       if (!component)
         return [{ ...only, kind: 'thing', entry: { ...only.entry, name: only.entry.name || cut(labelOf(element)) } }];
     } else if (!isThing) {
-      const siblings = [...(element.parentElement?.children ?? [])];
-      if (children.length > 1 && children.every((child) => hasTwin(child, children)) && !hasTwin(element, siblings))
-        return found;
+      if (children.length > 1 && children.every((child) => hasTwin(child, children)) && !hasEqualRow) return found;
     }
     const label = cut(labelOf(element));
     const telling = label ? found : tellingOf(found, element);
@@ -428,10 +509,18 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
       .filter(({ child }) => !hasTwin(child, children))
       .flatMap((holder) => holder.found)
       .filter((one) => telling.includes(one));
-    const loudest = loudestOf(single.filter(({ kind }) => kind === 'words')) ?? loudestOf(single) ?? loudestOf(telling);
+    const title = loudestOf(single.filter(({ kind, source }) => kind === 'words' && source.matches(HEADING)));
+    const loudest =
+      title ?? loudestOf(single.filter(({ kind }) => kind === 'words')) ?? loudestOf(single) ?? loudestOf(telling);
     const name = label || loudest?.entry.name || '';
     const inner = flattened(found, { groups, name });
-    const entry = { name, ...uses.get(element), ...childrenOf(inner) };
+    const isGroup = !label && !title && !component && !(hasEqualRow && loudest?.kind === 'words');
+    const entry: OutlineEntry = {
+      name,
+      ...uses.get(element),
+      ...childrenOf(inner),
+      ...(isGroup && { group: 'entries' }),
+    };
     if (!isThing) groups.set(entry, inner);
 
     return [
@@ -446,7 +535,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   };
 
   const read = (element: Element): Found[] => {
-    if (left <= 0 || element.hasAttribute('data-placeholder-label') || !isDrawn(element) || originalOf(element))
+    if (left <= 0 || element.hasAttribute('data-placeholder-label') || element.matches(DECORATION) || !isDrawn(element))
       return [];
     if (element instanceof SVGElement) return readPicture(element);
     const found = isField(element)
@@ -459,9 +548,14 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     return found;
   };
 
-  if (!isDrawn(section)) return [];
+  const readChildren = (element: Element) =>
+    groupPictures(
+      [...element.children].map((child) => ({ child, found: read(child) })),
+      loops,
+    );
+
   const own = hasOwnWords(section) ? [{ name: cut(wordsOf(section)) }] : [];
-  let found = [...section.children].flatMap(read);
+  let found = readChildren(section).flatMap(({ found }) => found);
   for (let before: Found[] = []; before.length !== found.length;) {
     before = found;
     found = flattened(found, { groups, name: sectionName });

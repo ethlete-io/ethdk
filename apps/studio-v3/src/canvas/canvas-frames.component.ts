@@ -49,7 +49,7 @@ import { injectDesignFrames } from './design-frames';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
-import { outlineOf } from './page-outline-dom';
+import { decorativeImagesIn, outlineOf } from './page-outline-dom';
 import { publishRoundRender } from './round-render';
 import { cropOf } from './section-crop';
 import { sectionReachIn } from './section-reach-dom';
@@ -60,7 +60,18 @@ const OUTLINE_MUTATIONS: MutationObserverInit = {
   childList: true,
   characterData: true,
   attributes: true,
-  attributeFilter: ['alt', 'aria-label', 'class', 'data-name', 'hidden', 'placeholder', 'title'],
+  attributeFilter: [
+    'alt',
+    'aria-hidden',
+    'aria-label',
+    'class',
+    'data-image',
+    'data-name',
+    'data-outline-loop',
+    'hidden',
+    'placeholder',
+    'title',
+  ],
 };
 
 const EMPTY: CanvasContent = {
@@ -574,17 +585,20 @@ export class CanvasFramesComponent {
       const file = site.mountedFile;
       if (!this.outlined || !file || !frame || frame.page?.crop || frame.page?.alone) continue;
       if (site.sectionDom.read()?.error !== null) continue;
+      const decorativeImages: Record<string, string[]> = { '': decorativeImagesIn(element) };
       const outline: FrameOutline = {
         file,
         device: frame.device ?? 'desktop',
         sections: Object.fromEntries(
-          site.sectionDom
-            .sectionElementsOf()
-            .map((section) => [
-              freeSectionIdOf(section) ?? '',
-              outlineOf(section, section.getAttribute('data-name')?.trim()),
-            ]),
+          site.sectionDom.sectionElementsOf().map((section) => {
+            const id = freeSectionIdOf(section) ?? '';
+            const images = decorativeImagesIn(section);
+            if (images.length) decorativeImages[id] = images;
+
+            return [id, outlineOf(section, section.getAttribute('data-name')?.trim())];
+          }),
         ),
+        decorativeImages,
       };
       const key = JSON.stringify(outline);
       if (this.sentOutlines.get(frameId) === key) continue;

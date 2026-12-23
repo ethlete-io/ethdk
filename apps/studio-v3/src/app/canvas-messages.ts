@@ -302,6 +302,8 @@ const outlineEntryAt =
     const children = entry['children'] === undefined ? undefined : listOf(entry['children'], outlineEntryAt(depth + 1));
     const places = entry['places'] === undefined ? undefined : listOf(entry['places'], finiteOf);
     const image = entry['image'] === undefined ? undefined : textOf(entry['image']);
+    const group = entry['group'];
+    const loop = textOf(entry['loop']);
     if (component === null || places === null || children === null || image === null) return null;
 
     return {
@@ -309,6 +311,8 @@ const outlineEntryAt =
       ...(component !== undefined && { component }),
       ...(places && { places }),
       ...(entry['picture'] === true && { picture: true as const }),
+      ...((group === 'pictures' || group === 'entries') && { group }),
+      ...(group === 'pictures' && loop !== null && { loop }),
       ...(image !== undefined && { image }),
       ...(children && { children }),
     };
@@ -319,9 +323,14 @@ const frameOutlineOf = (value: unknown): FrameOutline | null => {
   const file = textOf(outline?.['file']);
   const device = outline?.['device'];
   const sections = recordOf(outline?.['sections'], (item) => listOf(item, outlineEntryAt(0)));
-  if (file === null || !sections || (device !== 'desktop' && device !== 'phone')) return null;
+  const decorativeImages =
+    outline?.['decorativeImages'] === undefined
+      ? undefined
+      : recordOf(outline['decorativeImages'], (item) => listOf(item, textOf));
+  if (file === null || !sections || decorativeImages === null || (device !== 'desktop' && device !== 'phone'))
+    return null;
 
-  return { file, device, sections };
+  return { file, device, sections, ...(decorativeImages && { decorativeImages }) };
 };
 
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */
