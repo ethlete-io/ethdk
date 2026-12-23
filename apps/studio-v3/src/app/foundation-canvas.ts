@@ -12,10 +12,7 @@ export const foundationCanvasOf = (
   { step, adopted }: { step: GuideStep; adopted: AdoptedDirection },
 ): Foundation | null => {
   const site = adoptedSiteOf(chat, adopted);
-  const iconsOf = (svgKey: string, cardIcons: string[]): SiteIcons => ({
-    svgs: chat.iconSvgs[svgKey] ?? {},
-    cardIcons,
-  });
+  const iconsOf = (svgKey: string): SiteIcons => ({ svgs: chat.iconSvgs[svgKey] ?? {} });
   const currentOf = (own: object): CanvasOption => ({ ...(own as CanvasOption), recommended: false, ...site });
 
   if (step === 'icons' && chat.colors && chat.typography) {
@@ -32,7 +29,7 @@ export const foundationCanvasOf = (
         options: round.sets.map((choice) => ({
           ...choice,
           ...site,
-          icons: iconsOf(choice.svgKey, round.cardIcons),
+          icons: iconsOf(choice.svgKey),
           view: viewOf(choice),
         })),
       })),

@@ -8,7 +8,7 @@ const colors = { primary: '#112233', background: '#ffffff', text: '#000000' };
 const palette = { id: 'a', name: 'P', why: 'w', recommended: true, round: 1, colors };
 const pairing = { id: 'b', name: 'T', heading: { font: 'H' }, body: { font: 'B' }, round: 1 };
 const scale = { id: 'c', name: 'S', base: 4, steps: [1], radius: {}, round: 1 };
-const icons = { id: 'd', name: 'I', svgKey: 'k', cardIcons: ['x'], round: 1 };
+const icons = { id: 'd', name: 'I', svgKey: 'k', round: 1 };
 const chat = {
   colors: palette,
   typography: pairing,
@@ -21,14 +21,14 @@ const chat = {
   ],
   typographyRounds: [{ number: 2, note: '', replies: [], pairings: [{ ...pairing, id: 'e', name: 'other' }] }],
   spacingRounds: [{ number: 2, note: '', replies: [], scales: [{ ...scale, id: 'e', base: 8 }] }],
-  iconRounds: [{ number: 2, note: '', replies: [], cardIcons: ['y'], sets: [{ id: 'e', svgKey: 'other' }] }],
+  iconRounds: [{ number: 2, note: '', replies: [], sets: [{ id: 'e', svgKey: 'other' }] }],
 };
 const adopted = { id: 'r', name: 'R' };
 const now = {
   palette: colors,
   typography: pairing,
   spacing: scale,
-  icons: { svgs: chat.iconSvgs.k, cardIcons: ['x'] },
+  icons: { svgs: chat.iconSvgs.k },
   logo: chat.logoSvgs.adopted,
 };
 const pick = (option) => Object.fromEntries(Object.keys(now).map((key) => [key, option[key]]));
@@ -37,7 +37,7 @@ for (const [step, field, expected] of [
   ['farben', 'palette', { primary: '#abcdef' }],
   ['schrift', 'typography', chat.typographyRounds[0].pairings[0]],
   ['abstaende', 'spacing', chat.spacingRounds[0].scales[0]],
-  ['icons', 'icons', { svgs: {}, cardIcons: ['y'] }],
+  ['icons', 'icons', { svgs: {} }],
 ]) {
   test(`the ${step} step builds on what is adopted now; a round option overrides only its own field`, () => {
     const { current, rounds } = foundationCanvasOf(chat, { step, adopted });

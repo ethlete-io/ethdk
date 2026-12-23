@@ -221,11 +221,6 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
               <et-direction-site
                 #site
                 [direction]="frame.direction"
-                [palette]="frame.palette"
-                [typography]="frame.typography"
-                [spacing]="frame.spacing"
-                [icons]="frame.icons"
-                [logo]="frame.logo"
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />

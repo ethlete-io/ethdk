@@ -32,7 +32,6 @@ test('a real icon round keeps its sets, card icons and one recommendation', () =
     round.sets.map((choice) => choice.set),
     raw.sets.map((choice) => choice.set),
   );
-  assert.deepEqual(round.cardIcons, raw.cardIcons);
   assert.equal(round.sets.filter((choice) => choice.recommended).length, 1);
   assert.ok(round.sets.every((choice) => choice.name && choice.licence));
 });
@@ -45,9 +44,6 @@ test('an icon round without exactly one recommendation, with a repeated or unkno
   assert.throws(() => iconRoundOf(withSets(sets.map((choice) => ({ ...choice, set: sets[0].set }))), 1));
   assert.throws(() => iconRoundOf(withSets([{ ...sets[0], set: 'feather' }, sets[1]]), 1));
   assert.throws(() => iconRoundOf(withSets([sets[0]]), 1));
-  assert.throws(() =>
-    iconRoundOf(JSON.stringify({ ...JSON.parse(fixture), cardIcons: ['leaf', 'rocket', 'star'] }), 1),
-  );
 });
 
 test('icon round file names give their number and never match another round', () => {
@@ -70,7 +66,6 @@ test('adopting a set copies every icon and its licence, and reads back as the sa
   const adopted = adoptedIconsOf(JSON.stringify(adoptedIconsJsonOf(round, choice)));
   assert.equal(adopted.set, choice.set);
   assert.equal(adopted.round, 1);
-  assert.deepEqual(adopted.cardIcons, round.cardIcons);
 });
 
 test('every bundled set holds every icon', () => {
@@ -89,17 +84,15 @@ const DRAWN = (body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">${body}</svg>`;
 const drawnChoice = { id: 'eigen', set: DRAWN_SET, name: 'Eigene Linie', style: 'Kontur 1,5 px', why: 'Passt.' };
 
-test('an adopted shipped set keeps the icons and card icons its file declares', () => {
+test('an adopted shipped set keeps the icons its file declares, and card icons of an earlier file are no error', () => {
   const round = iconRoundOf(fixture, 1);
   const declared = {
     ...adoptedIconsJsonOf(round, round.sets[0], ['arrow-right', 'wrench', 'anchor', 'ruler']),
-    cardIcons: ['wrench', 'anchor', 'ruler'],
+    cardIcons: ['wrench', 'anchor', 'rocket'],
   };
   const adopted = adoptedIconsOf(JSON.stringify(declared));
 
   assert.deepEqual(adopted.icons, declared.icons);
-  assert.deepEqual(adopted.cardIcons, declared.cardIcons);
-  assert.throws(() => adoptedIconsOf(JSON.stringify({ ...declared, cardIcons: ['wrench', 'anchor', 'rocket'] })));
 });
 
 test('a round may offer a drawn set beside a shipped set, and it reads back after the adopt', () => {

@@ -146,7 +146,7 @@ type IconChoice = {
   recommended: boolean;
 };
 
-type IconRound = { number: number; note: string; replies: string[]; cardIcons: string[]; sets: IconChoice[] };
+type IconRound = { number: number; note: string; replies: string[]; sets: IconChoice[] };
 
 type AdoptedIcons = {
   round: number;
@@ -156,13 +156,12 @@ type AdoptedIcons = {
   name: string;
   style: string;
   licence: string;
-  cardIcons: string[];
   icons: string[];
 };
 
 type IconSvgs = Record<string, Record<string, string>>;
 
-export type SiteIcons = { svgs: Record<string, string>; cardIcons: string[] };
+export type SiteIcons = { svgs: Record<string, string> };
 
 type LogoChoice = { id: string; name: string; why: string; recommended: boolean; inWork?: boolean };
 

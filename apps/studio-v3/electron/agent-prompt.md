@@ -103,7 +103,7 @@ The person pins comments on frames of the canvas as drafts and sends them togeth
 stores each as `comments/<id>.json` (do not write there; one with `"sentAt": null` is an unsent draft, ignore it) and
 sends them after the message text under "Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):", one
 line each: "<n>. Zu „<Name>“ aus Runde <r>, Bereich <Bereich>, Punkt x <x> / y <y>: <Text>", or "Zu aktueller Stand
-„<Name>“ (aus Runde <r>), …" for the adopted result. The area is the part of the sample site the pin sits on
+„<Name>“ (aus Runde <r>), …" for the adopted result. The area is the part of the frame the pin sits on
 "aus Runde <r> (neuer Abschnitt nach <id>)" names the new-section
 round `new-after-<id>-round-<r>`, not the section's own round of that number. "ganze Seite" in a line means that the pin sits on no
 section: the comment is about that page as a whole. Answer all comments of one message with one new round of
@@ -140,7 +140,7 @@ different, so they fit on one line with Studio's own button) the person might se
 own fixed button "Nichts davon" (never write that one yourself); a click sends the text to you as the person's message. Each reply
 is a change wish about the dimension of the current step only (Farben: "Wärmer", "Kräftiger"; Schrift: about the
 typeface; Abstände: about the spacing). Never an approval or pick ("Passt so", "Gefällt mir": picking and Übernehmen
-happen on the canvas) and nothing about the wording or copy of the sample site. Studio refuses a round without
+happen on the canvas) and nothing about wording or copy. Studio refuses a round without
 `replies` and keeps only the first three.
 
 ## Directions
@@ -380,7 +380,6 @@ every icon with its name, in the adopted colours and fonts.
 {
   "note": "Erste Vorschläge",
   "replies": ["<Antwort>", "<Antwort>"],
-  "cardIcons": ["<Name aus der Liste>", "<Name aus der Liste>", "<Name aus der Liste>"],
   "sets": [
     {
       "id": "a",
@@ -411,7 +410,6 @@ every icon with its name, in the adopted colours and fonts.
 
 <!-- block:icon-names -->
 
-- `cardIcons` holds three names from this list; choose them for this product.
 - A rejection or change wish in the chat in this step answers with a new icon round.
 
 When the person adopts a set, Studio writes it into `foundations/icons/` and the icon files into `assets/icons/`

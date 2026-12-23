@@ -73,7 +73,6 @@ export const iconFileOf = (setId, name) => `${setId}/${name}.svg`;
 const iconLicenseOf = (setId) => `${setId}-LICENSE.txt`;
 
 const ROUND_FILE = /^icons-round-(\d+)\.json$/;
-const CARD_COUNT = 3;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
@@ -91,20 +90,6 @@ const setNamed = (id, where) => {
     );
 
   return set;
-};
-
-const cardIconsOf = (cardIcons, known = ICON_NAMES) => {
-  if (!Array.isArray(cardIcons) || cardIcons.length !== CARD_COUNT) {
-    throw new Error(`"cardIcons" braucht genau ${CARD_COUNT} Icons`);
-  }
-
-  return cardIcons.map((name, index) => {
-    if (!known.includes(name)) {
-      throw new Error(`cardIcons[${index}] muss eines dieser Icons sein: ${known.join(', ')}`);
-    }
-
-    return name;
-  });
 };
 
 const drawnChoiceOf = (choice, where) => ({
@@ -169,7 +154,7 @@ export function iconsRoundNumberOf(fileName) {
   return match ? Number(match[1]) : null;
 }
 
-/** Parses one `start/icons-round-<n>.json`, a round of two to four bundled icon sets and the three card icons. */
+/** Parses one `start/icons-round-<n>.json`, a round of two to four bundled icon sets. */
 export function iconRoundOf(text, number) {
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.sets) || data.sets.length < 2 || data.sets.length > 4) {
@@ -190,7 +175,6 @@ export function iconRoundOf(text, number) {
   return {
     number,
     note: isText(data.note) ? data.note.trim() : '',
-    cardIcons: cardIconsOf(data.cardIcons),
     sets,
     replies: repliesOf(data.replies),
   };
@@ -204,7 +188,6 @@ export const adoptedIconsJsonOf = (round, choice, icons = ICON_NAMES) => ({
   name: choice.name,
   style: choice.style,
   licence: choice.licence,
-  cardIcons: round.cardIcons,
   icons,
 });
 
@@ -213,7 +196,7 @@ const ownSetOf = (data) =>
     ? { set: DRAWN_SET, name: textOf(data.name, '"name"'), style: textOf(data.style, '"style"'), licence: 'eigene' }
     : setNamed(data.set, '"set"');
 
-/** Parses `foundations/icons/icons.json`, the adopted icon set with its round and card icons. */
+/** Parses `foundations/icons/icons.json`, the adopted icon set with its round. */
 export function adoptedIconsOf(text) {
   const data = JSON.parse(text);
   if (!data || typeof data.round !== 'number') throw new Error('"round" fehlt');
@@ -231,7 +214,6 @@ export function adoptedIconsOf(text) {
     name,
     style,
     licence,
-    cardIcons: cardIconsOf(data.cardIcons, [...new Set([...ICON_NAMES, ...icons])]),
     icons,
   };
 }

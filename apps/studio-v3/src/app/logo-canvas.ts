@@ -6,17 +6,17 @@ import type { AdoptedDirection, Chat } from './studio-bridge';
 type SiteChat = Pick<Chat, 'colors' | 'typography' | 'spacing' | 'icons' | 'iconSvgs' | 'logoSvgs'>;
 type LogoChat = SiteChat & Pick<Chat, 'logo' | 'logoRounds'>;
 
-/** The sample site of the adopted direction with every foundation adopted so far; one not adopted yet is null. */
+/** The adopted direction with every foundation adopted so far; one not adopted yet is null. */
 export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
   direction,
   palette: chat.colors?.colors ?? null,
   typography: chat.typography,
   spacing: chat.spacing,
-  icons: chat.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {}, cardIcons: chat.icons.cardIcons } : null,
+  icons: chat.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {} } : null,
   logo: chat.logoSvgs['adopted'] ?? null,
 });
 
-/** Stands in for a logo still being drawn, so its hidden sample site is as tall as with the real one. */
+/** Stands in for a logo still being drawn, so its hidden view is as tall as with the real one. */
 const BLANK_LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
 
 /** The Logo step's canvas: the drawing of each logo on the grounds and at the small sizes it has to work in. */
