@@ -214,6 +214,9 @@ for (const one of CASES) {
       await page.getByRole('button', { name: 'Sammlung bauen' }).click();
       await page.locator('.et-tree-node-label').filter({ hasText: 'Sammlung' }).first().click({ timeout: 30_000 });
       await studio.shows('r1:eng');
+      await page
+        .locator('[data-chip="r1:eng:desktop"] [role="button"]:not([aria-disabled])')
+        .waitFor({ timeout: 60_000 });
       await studio.commentOnGap('r1:eng', 'Hier auch leer', one.further);
       await shot('6-further-draft');
       await send('7-further-sent');

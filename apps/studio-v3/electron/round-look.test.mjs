@@ -234,6 +234,37 @@ test(`${tischlerei.id}: a message during the repair turn is answered and no furt
   assert.ok(studio.picked());
 });
 
+test(`${lager.id}: a round written before a message in the same turn still gets its look`, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-gate-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const gate = join(dir, 'turn');
+  const drawn = (key, title) => alternativeOf(ROUND, key, { html: htmlOf(title), css: FAULTY });
+  const studio = await studioWith(t, lager, {
+    render: () => [],
+    script: [
+      {
+        when: WISH,
+        say: 'Zwei Wege gezeichnet.',
+        steps: [{ files: { ...drawn('a', 'Guten Morgen'), ...drawn('b', 'Guten Abend') } }],
+        gate,
+        files: {},
+      },
+    ],
+  });
+  await studio.say(WISH);
+  await until(() => studio.css('b').catch(() => null), 'the round is written');
+  await studio.say(MEANWHILE);
+  assert.deepEqual(studio.rendered, []);
+  await writeFile(gate, '');
+  await until(() => studio.events.some(({ text }) => text === 'Ich kürze sie.'), 'the message is answered');
+  await until(async () => (await studio.looks()).length, 'the look at the round');
+  await studio.opened();
+  const [look, ...more] = await studio.looks();
+  assert.deepEqual(more, []);
+  assert.match(look, /Weg a/u);
+  assert.match(look, /Weg b/u);
+});
+
 test(`${lager.id}: a repair with more findings brings the earlier version back`, async (t) => {
   const studio = await studioWith(t, lager, {
     render: (id, css) => {
