@@ -92,11 +92,7 @@ const cutTo = (box, frame) => {
   return width > 0 && height > 0 ? { x, y, width, height } : null;
 };
 
-/** The smallest box around what `frame` shows of the elements the locator finds. */
-const boxAround = async (locator, frame) => {
-  const boxes = (await Promise.all((await locator.all()).map((element) => element.boundingBox())))
-    .map((box) => (frame ? cutTo(box, frame) : box))
-    .filter(Boolean);
+const unionOf = (boxes) => {
   const left = Math.min(...boxes.map((box) => box.x));
   const top = Math.min(...boxes.map((box) => box.y));
 
@@ -107,6 +103,14 @@ const boxAround = async (locator, frame) => {
     height: Math.max(...boxes.map((box) => box.y + box.height)) - top,
   };
 };
+
+/** The smallest box around what `frame` shows of the elements the locator finds. */
+const boxAround = async (locator, frame) =>
+  unionOf(
+    (await Promise.all((await locator.all()).map((element) => element.boundingBox())))
+      .map((box) => (frame ? cutTo(box, frame) : box))
+      .filter(Boolean),
+  );
 
 const assertSameBox = (actual, expected, what) => {
   for (const side of ['x', 'y', 'width', 'height'])
@@ -184,7 +188,7 @@ const SLIDE =
 const LISTS = `<section class="reihe" aria-label="Serien"><div class="liste">@for (one of serien(); track $index) {<article class="eintrag"><h3>{{ one.titel }}</h3><ul>@for (part of filmabend(); track $index) {<li class="innen">{{ $index }}</li>}</ul></article>}</div><et-carousel itemSize="full"><ng-template [etCarouselSlide]="serien()" let-one>${SLIDE}</ng-template></et-carousel></section>`;
 
 test(
-  'each list of a section has one outline around what it shows: a grid, a carousel of the same set, a nested list per row',
+  'each set has one outline around its visible rows across loops and nested loops',
   { timeout: 240_000 },
   async (t) => {
     const { page, desktop } = await openStart(t, (product) =>
@@ -206,27 +210,20 @@ test(
     const outlines = desktop.locator('[data-set-outline]');
     const rings = await Promise.all((await outlines.all()).map((outline) => outline.boundingBox()));
     if (shots) await page.screenshot({ path: join(shots, 'lists-selected.png') });
-    assert.equal(rings.length, shown.length + 2, 'the grid, the carousel and the inner list of each row');
-    assert.equal(await desktop.locator('[data-set-badge]').count(), rings.length, 'one label per outline');
-
-    const onCarousel = rings.filter((ring) => ring.y + ring.height / 2 > frame.y);
-    assert.equal(onCarousel.length, 1, 'one outline on the carousel');
-    assertSameBox(onCarousel[0], await boxAround(carousel.locator('.folie'), frame), 'on the slide that shows');
-    assert.ok(onCarousel[0].x + onCarousel[0].width <= frame.x + frame.width + 1, 'nothing sticks out on the right');
-
-    const grid = await boxAround(section.locator('.eintrag'), scroller);
-    assert.equal(
-      rings.filter((ring) => Math.abs(ring.width - grid.width) < 1 && Math.abs(ring.height - grid.height) < 1).length,
-      1,
-      'one outline around the whole grid',
+    assert.equal(rings.length, 2, 'one outline per set');
+    const badges = await desktop.locator('[data-set-badge]').allTextContents();
+    assert.equal(badges.length, 2);
+    assert.equal(new Set(badges).size, 2);
+    const outer = unionOf([
+      await boxAround(section.locator('.eintrag'), scroller),
+      await boxAround(carousel.locator('.folie'), frame),
+    ]);
+    const inner = await boxAround(section.locator('.innen'), scroller);
+    assertSameBox(rings[badges.indexOf('Serverdaten · Serien')], outer, 'visible rows of the outer set');
+    assertSameBox(
+      rings[badges.findIndex((badge) => badge !== 'Serverdaten · Serien')],
+      inner,
+      'visible rows of the nested set',
     );
-    for (const entry of shown) {
-      const inner = await boxAround(entry.locator('.innen'));
-      assert.equal(
-        rings.filter((ring) => Math.abs(ring.x - inner.x) < 1 && Math.abs(ring.y - inner.y) < 1).length,
-        1,
-        'the inner list of a row has its own outline',
-      );
-    }
   },
 );

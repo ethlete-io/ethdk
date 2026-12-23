@@ -7,21 +7,6 @@ import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermost
 
 const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
 
-const COMPONENT_HOST = /^studio-(element|component)-/u;
-
-/** What a list belongs to: the row of an outer list or the component it is written in, so each gets its own. */
-const listOwnerOf = (row: Element) => {
-  let owner = row.parentElement;
-  while (
-    owner &&
-    !owner.hasAttribute('data-set') &&
-    !owner.getAttributeNames().some((name) => COMPONENT_HOST.test(name))
-  )
-    owner = owner.parentElement;
-
-  return owner;
-};
-
 const isFixed = (element: Element) => getComputedStyle(element).position === 'fixed';
 
 const SECTION_MUTATIONS: MutationObserverInit = {
@@ -115,24 +100,21 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
 
       return null;
     },
-    /** The data blocks of a section, one per list around what its rows show, each with its rect in the coordinates of `host`. */
+    /** One block per data set around its visible rows, in the coordinates of `host`. */
     dataBlocksOf: (id: string | null) => {
       const blocks = new Map<string, { set: string; rect: LocalRect }>();
-      const owners: (Element | null)[] = [];
       for (const row of sectionElementOf(id)?.querySelectorAll<HTMLElement>('[data-set]') ?? []) {
-        const shown = isShown(row) ? shownRectOf(row, host) : null;
-        const rect = shown && shown.right > shown.left && shown.bottom > shown.top && localRectOf(row, shown);
+        const set = row.dataset['set'];
+        if (!set || row.closest('[aria-hidden="true"]') || !isDrawn(row)) continue;
+        const shown = shownRectOf(row, host);
+        const rect = shown.right > shown.left && shown.bottom > shown.top && localRectOf(row, shown);
         if (!rect) continue;
-        const set = row.dataset['set'] ?? '';
-        const owner = listOwnerOf(row);
-        if (!owners.includes(owner)) owners.push(owner);
-        const key = `${owners.indexOf(owner)} ${row.dataset['list']}`;
-        const joined = blocks.get(key)?.rect ?? rect;
+        const joined = blocks.get(set)?.rect ?? rect;
         const left = Math.min(joined.left, rect.left);
         const top = Math.min(joined.top, rect.top);
         const right = Math.max(joined.left + joined.width, rect.left + rect.width);
         const bottom = Math.max(joined.top + joined.height, rect.top + rect.height);
-        blocks.set(key, { set, rect: { left, top, width: right - left, height: bottom - top } });
+        blocks.set(set, { set, rect: { left, top, width: right - left, height: bottom - top } });
       }
 
       return [...blocks.values()];

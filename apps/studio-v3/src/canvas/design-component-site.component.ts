@@ -1,4 +1,5 @@
 import {
+  afterRenderEffect,
   ApplicationRef,
   Component,
   computed,
@@ -13,6 +14,7 @@ import {
   Injector,
   input,
   signal,
+  viewChildren,
   Type,
   untracked,
   viewChild,
@@ -135,6 +137,8 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         [attr.data-studio-page-width]="alone() ? width() : null"
         [style.width.px]="alone() ? width() : null"
         [style.transform]="pageShift()"
+        (transitionend)="measureAfterMotion()"
+        (animationend)="measureAfterMotion()"
       ></div>
     </div>
     @if (aloneMissing() || cropMissing()) {
@@ -157,7 +161,7 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         class="pointer-events-none absolute outline-4 -outline-offset-4 outline-et-tone-brand-fill"
       ></div>
     }
-    @for (block of dataBlocks(); track $index) {
+    @for (block of dataBlocks(); track block.set) {
       <div
         [style.left.px]="block.rect.left"
         [style.top.px]="block.rect.top"
@@ -167,10 +171,12 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         data-set-outline
       ></div>
       <span
+        #setBadge
         [style.left.px]="block.rect.left"
-        [style.top.px]="block.rect.top"
-        class="pointer-events-none absolute z-10 block w-fit -translate-y-full rounded-sm bg-et-tone-brand-fill px-1.5 py-0.5 text-xs whitespace-nowrap text-et-tone-brand-on-fill"
-        data-set-badge
+        [style.top.px]="block.badgeTop"
+        [style.height.px]="DATA_BADGE_HEIGHT"
+        [attr.data-set-badge]="block.set"
+        class="pointer-events-none absolute z-10 block w-fit rounded-sm bg-et-tone-brand-fill px-1.5 py-0.5 text-xs leading-4 whitespace-nowrap text-et-tone-brand-on-fill"
         >Serverdaten · {{ block.name }}</span
       >
     }
@@ -212,6 +218,8 @@ export class DesignComponentSiteComponent {
   public device = input.required<FrameDevice>();
   public width = input.required<number>();
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
+  private setBadges = viewChildren<ElementRef<HTMLElement>>('setBadge');
+
   /** The product's data sets, under those the variant of the page brings along. */
   private shownSets = computed(() => {
     const own = this.page()?.component?.dataSets ?? [];
@@ -270,6 +278,11 @@ export class DesignComponentSiteComponent {
   private alone$ = toObservable(this.alone);
   private shownAlone: string | null = null;
   private layoutCount = signal(0);
+  private motionCount = signal(0);
+  protected readonly DATA_BADGE_HEIGHT = 20;
+  private badgeWidths = signal(new Map<string, number>(), {
+    equal: (a, b) => a.size === b.size && [...a].every(([set, width]) => b.get(set) === width),
+  });
   public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
   protected sectionError = computed(() => {
     this.layoutCount();
@@ -280,6 +293,7 @@ export class DesignComponentSiteComponent {
   });
   protected markedRect = computed(() => {
     this.layoutCount();
+    this.motionCount();
 
     if (!this.freePage()) return null;
     const component = this.markedComponent();
@@ -290,14 +304,42 @@ export class DesignComponentSiteComponent {
   });
   protected dataBlocks = computed(() => {
     this.layoutCount();
+    this.motionCount();
     if (!this.freePage()) return [];
 
-    return this.sectionDom
-      .dataBlocksOf(this.marked())
-      .map((block) => ({ ...block, name: this.shownSets().find((set) => set.id === block.set)?.name ?? block.set }));
+    const blocks = this.sectionDom.dataBlocksOf(this.marked()).sort((a, b) => a.rect.top - b.rect.top);
+    if (!blocks.length) return [];
+
+    const sets = this.shownSets();
+    const widths = this.badgeWidths();
+    const placed: { left: number; right: number; top: number }[] = [];
+
+    return blocks.map((block) => {
+      const { left } = block.rect;
+      const right = left + (widths.get(block.set) ?? 0);
+      let top = Math.max(0, block.rect.top - this.DATA_BADGE_HEIGHT);
+      const covered = () =>
+        placed.find(
+          (other) => left < other.right && right > other.left && Math.abs(top - other.top) < this.DATA_BADGE_HEIGHT,
+        );
+      for (let other = covered(); other; other = covered()) top = other.top + this.DATA_BADGE_HEIGHT;
+      placed.push({ left, right, top });
+
+      return { ...block, badgeTop: top, name: sets.find((set) => set.id === block.set)?.name ?? block.set };
+    });
   });
 
   public constructor() {
+    afterRenderEffect({
+      read: () => {
+        this.dataBlocks();
+        this.badgeWidths.set(
+          new Map(
+            this.setBadges().map(({ nativeElement: badge }) => [badge.dataset['setBadge'] ?? '', badge.offsetWidth]),
+          ),
+        );
+      },
+    });
     effect(() => {
       const file = this.file();
       const refusal = this.templateError();
@@ -418,6 +460,10 @@ export class DesignComponentSiteComponent {
       unregister();
       this.unmount();
     });
+  }
+
+  protected measureAfterMotion() {
+    if (this.marked()) this.motionCount.update((count) => count + 1);
   }
 
   /** The name of the free page section under a canvas point, with the SDK component it writes directly there. */
