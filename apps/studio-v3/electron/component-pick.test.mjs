@@ -118,7 +118,7 @@ for (const look of LOOKS) {
       await writeLater(product, first, drawn);
       await adoptOption(product, {
         step: 'startseite',
-        section: first,
+        section: 'new-sections',
         after: true,
         round: 1,
         id: 'a',

@@ -51,9 +51,7 @@ type Box = { left: number; right: number; top: number; bottom: number };
 type View = { left: number; top: number; tx: number; ty: number; scale: number };
 
 const roundFramesOf = (layout: CanvasLayout, section: string) => {
-  const open = layout.frames.filter(
-    (frame) => frame.variant && frame.targetId === section && (frame.kind === 'section' || frame.kind === 'new'),
-  );
+  const open = layout.frames.filter((frame) => frame.variant && frame.targetId === section && frame.kind === 'section');
   const newest = Math.max(...open.map((frame) => frame.round ?? 0));
 
   return open.filter((frame) => (frame.round ?? 0) === newest);

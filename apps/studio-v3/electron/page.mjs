@@ -251,6 +251,9 @@ export const settledAtOf = (stored) =>
 export const askedOf = (stored) =>
   Array.isArray(stored?.asked) ? [...new Set(stored.asked.filter((id) => typeof id === 'string' && id))] : [];
 
+/** What a round of new sections is a round of: `pages/<page>/new-sections-round-<N>/`; each proposal names its own section and the one it follows. */
+export const NEW_SECTIONS = 'new-sections';
+
 const SECTION_ROUND_DIR = /^([a-z0-9-]+)-round-([1-9]\d*)$/u;
 
 /** The section id and round number of a section round folder such as `vorteile-round-2`, else null; `layouts-round-N` is a layout round. */
@@ -259,12 +262,14 @@ export const sectionRoundDirOf = (dir) => {
 
   const number = match ? Number(match[2]) : null;
 
-  return match && match[1] !== 'layouts' && Number.isSafeInteger(number) ? { section: match[1], number } : null;
+  return match && match[1] !== 'layouts' && match[1] !== NEW_SECTIONS && Number.isSafeInteger(number)
+    ? { section: match[1], number }
+    : null;
 };
 
-const NEW_SECTION_ROUND_DIR = /^new-after-([a-z0-9-]+)-round-([1-9]\d*)$/u;
+const NEW_SECTION_ROUND_DIR = /^(new-sections)-round-([1-9]\d*)$/u;
 
-/** The section id it follows and the round number of a new-section round folder such as `new-after-vorteile-round-1`, else null. */
+/** `NEW_SECTIONS` and the round number of a folder such as `new-sections-round-1`, else null. */
 export const newSectionRoundDirOf = (dir) => {
   const match = NEW_SECTION_ROUND_DIR.exec(dir);
 
@@ -276,7 +281,38 @@ export const newSectionRoundDirOf = (dir) => {
 /** True for the files (`[{ text }]`) of a round whose one result Studio takes over by itself; read from the raw text, so a broken file counts too. */
 export const isDirectRound = (files) => files.some(({ text }) => /"direct"\s*:\s*true/u.test(text ?? ''));
 
-const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target }) => {
+/** The section of `ids` a new one stands after: `after` itself, or the one that stood before it when it was left out (`gone`: id to the id before it, null at the start of the page); undefined when the page never held it. */
+export const followedOf = (after, { ids, gone }) => {
+  const seen = new Set();
+  let id = after;
+  while (id !== null && !ids.includes(id)) {
+    if (seen.has(id) || !Object.hasOwn(gone, id)) return undefined;
+    seen.add(id);
+    id = gone[id];
+  }
+
+  return id;
+};
+
+/** The id of the section a proposal of a round of new sections (its `.json` text) brings, or null. */
+export const ownSectionIdOf = (text) => {
+  try {
+    const id = JSON.parse(text)?.section?.id;
+
+    return typeof id === 'string' ? id.trim() : null;
+  } catch {
+    return null;
+  }
+};
+
+/** True when the proposal with the `.json` text `text` of new-section round `number` was picked or replaced by a later one. */
+export const isSettledProposal = (settledAt, { number, text }) =>
+  number <= (settledAt[settleKeyOf(ownSectionIdOf(text) ?? '', true)] ?? 0);
+
+/** The `gone` map of `changes.json`; anything else is ignored. */
+export const goneOf = (stored) => (stored?.gone && typeof stored.gone === 'object' ? stored.gone : {});
+
+const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target, gone }) => {
   const ids = page.sections.map((candidate) => candidate.id);
   const alternative = JSON.parse(text);
   if (!alternative || !isText(alternative.name)) throw new Error('Die Alternative braucht "name"');
@@ -285,6 +321,10 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target })
     if (!isText(alternative.section?.id)) throw new Error('Die Alternative braucht eine eigene Abschnitts-"id"');
     if (ids.includes(alternative.section.id.trim())) {
       throw new Error(`Abschnitt "${alternative.section.id}" gibt es auf der Seite schon`);
+    }
+    if (!isText(alternative.section.after)) throw new Error('Die Alternative braucht in "section" ein "after"');
+    if (followedOf(alternative.section.after.trim(), { ids, gone }) === undefined) {
+      throw new Error(`Abschnitt "${alternative.section.after}" aus "after" gibt es auf der Seite nicht`);
     }
   }
   for (const key of isNew ? ['area'] : ['area', 'id']) {
@@ -309,8 +349,13 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target })
       recommended: alternative.recommended === true,
       ...(alternative.only ? { only: alternative.only } : {}),
       section: {
-        ...(isNew ? { id: alternative.section.id.trim() } : {}),
-        name: ((isNew || isReplace) && ownName) || target.name,
+        ...(isNew
+          ? {
+              id: alternative.section.id.trim(),
+              after: followedOf(alternative.section.after.trim(), { ids, gone }),
+            }
+          : {}),
+        name: ((isNew || isReplace) && ownName) || target?.name,
       },
       free: { html, css },
     },
@@ -323,25 +368,19 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target })
 /** Parses one round of a section's alternatives from its alternative files (`[{ id, text, html, css }]`, one per alternative; `html` and `css` are returned as its `free`); `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section refuses the whole round); with `component`, `section` is the id of a component `page` places. A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; `files` counts the alternative files. */
 export function sectionRoundOf(
   files,
-  { section, number, page, file = PAGE_FILE, asked = [], after = false, component = false },
+  { section, number, page, file = PAGE_FILE, asked = [], after = false, component = false, gone = {} },
 ) {
   const target = (component ? page?.components : page?.sections)?.find((candidate) => candidate.id === section);
-  if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
+  if (!target && !after) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
   if (component && !asked.includes(section)) {
     throw new Error(`Die Person hat die Komponente „${target.name}“ nicht genannt: keine Runde dafür`);
-  }
-  if (!asked.includes(section)) {
-    const named = asked.map((id) => page.sections.find((candidate) => candidate.id === id)?.name ?? id);
-    throw new Error(
-      `Die Person hat ${named.length ? `nur ${named.map((name) => `„${name}“`).join(', ')}` : 'keinen Abschnitt'} genannt, nicht „${target.name}“: keine Runde dafür`,
-    );
   }
   const errors = [];
   const parsed = [];
   for (const alternativeFile of files) {
     const { id } = alternativeFile;
     try {
-      parsed.push(alternativeOf(alternativeFile, { isNew: after, page, target }));
+      parsed.push(alternativeOf(alternativeFile, { isNew: after, page, target, gone }));
     } catch (error) {
       errors.push({ id, message: error.message });
     }

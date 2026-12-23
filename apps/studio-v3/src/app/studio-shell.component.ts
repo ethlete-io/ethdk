@@ -91,6 +91,7 @@ import {
   replaceWishOf,
   sectionEventOf,
   sectionLabelOf,
+  NEW_SECTIONS,
   newSectionRoundsOf,
   sectionRoundsOf,
   changeComponentRepliesOf,
@@ -122,6 +123,7 @@ import {
   GuideStep,
   injectStudioBridge,
   Product,
+  SectionAlternative,
   ViewZoom,
   Answers,
 } from './studio-bridge';
@@ -204,37 +206,41 @@ const canvasOf = (
         };
       }
 
+      const optionOf = (alternative: SectionAlternative, crop: string) => ({
+        id: alternative.id,
+        name: alternative.name,
+        recommended: alternative.recommended,
+        inWork: alternative.inWork,
+        drawing: alternative.drawing,
+        ...site,
+        page: { ...page, component: alternative.component, crop },
+      });
+      const added = (page.split ? newSectionRoundsOf(chat.sectionRounds) : []).map(({ alternatives, ...round }) => ({
+        ...round,
+        kind: 'new' as const,
+        targetId: NEW_SECTIONS,
+        options: alternatives.map(({ alternative, sectionId }) => optionOf(alternative, sectionId)),
+      }));
+
       return {
         rounds:
           section && page.split
             ? [
-                ...sectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
+                ...added,
+                ...sectionRoundsOf(chat.sectionRounds, { section, page }).map(({ alternatives, ...round }) => ({
                   ...round,
                   kind: 'section' as const,
-                })),
-                ...newSectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
-                  ...round,
-                  kind: 'new' as const,
-                })),
-              ]
-                .sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
-                .map(({ alternatives, ...round }) => ({
-                  ...round,
                   targetId: section.id,
-                  options: alternatives.map(({ alternative, section: shown }) => ({
-                    id: alternative.id,
-                    name: alternative.name,
-                    recommended: alternative.recommended,
-                    inWork: alternative.inWork,
-                    drawing: alternative.drawing,
-                    ...site,
-                    page: { ...page, component: alternative.component, crop: shown.id },
-                  })),
-                }))
-            : layoutCanvasOf(
-                { ...chat, layoutRounds: shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) },
-                adopted,
-              ).rounds,
+                  options: alternatives.map(({ alternative, section: shown }) => optionOf(alternative, shown.id)),
+                })),
+              ].sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
+            : [
+                ...layoutCanvasOf(
+                  { ...chat, layoutRounds: shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) },
+                  adopted,
+                ).rounds,
+                ...added,
+              ],
         current: startPage,
         adoptedRound: null,
       };
@@ -714,6 +720,7 @@ export class StudioShellComponent {
     after?: boolean;
     targetId: string;
     number: number;
+    id: string;
     section: string;
   } | null = null;
   /** `components` are the component places marked in the section, from the outermost to the marked one. */
@@ -1128,6 +1135,11 @@ export class StudioShellComponent {
   });
   protected chatContext = computed(() => this.contextOf(true));
   private plainContext = computed(() => this.contextOf(false));
+  private newSectionVariant = computed(() => {
+    const variant = this.selection()?.variant;
+
+    return variant?.kind === 'new' ? variant : null;
+  });
   protected replies = computed<ChatReplies | null>(() => {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
@@ -1158,7 +1170,7 @@ export class StudioShellComponent {
           page,
           section: marked,
           rounds: this.chat()?.sectionRounds ?? [],
-          selected: this.selection()?.variant ?? null,
+          selected: this.newSectionVariant() ? null : (this.selection()?.variant ?? null),
         }),
         { missingPages: missing, turn },
       );
@@ -1189,7 +1201,7 @@ export class StudioShellComponent {
     const step = this.step();
     if (step !== 'startseite') return null;
 
-    return this.replacingSection()?.id ?? this.markedSection();
+    return this.replacingSection()?.id ?? (this.newSectionVariant() ? null : this.markedSection());
   });
   private roundRefs = computed<RoundRef[]>(() => {
     const chat = this.chat();
@@ -1296,7 +1308,7 @@ export class StudioShellComponent {
             from,
           });
         } else {
-          this.sectionPick.set({ key: chat.key, section: answered.targetId });
+          this.sectionPick.set(answered.kind === 'new' ? null : { key: chat.key, section: answered.targetId });
         }
       });
     });
@@ -1322,7 +1334,9 @@ export class StudioShellComponent {
       }
       const open = (chat.sectionRounds ?? []).some(
         (round) =>
-          round.number === pending.number && isRoundsOf(round, { section: pending.targetId, after: pending.after }),
+          round.number === pending.number &&
+          isRoundsOf(round, { section: pending.targetId, after: pending.after }) &&
+          (!pending.after || round.alternatives.some(({ id }) => id === pending.id)),
       );
       if (open) return;
 
@@ -1600,7 +1614,7 @@ export class StudioShellComponent {
       const after = target?.after === true;
       const inserted = chat.sectionRounds
         .find((round) => round.number === variant.round && isRoundsOf(round, { section, after }))
-        ?.alternatives.find((alternative) => alternative.id === variant.id)?.section.name;
+        ?.alternatives.find((alternative) => alternative.id === variant.id)?.section;
       this.bridge.adopt(chat, {
         step,
         round: variant.round,
@@ -1610,11 +1624,18 @@ export class StudioShellComponent {
         text: pageEventOf(
           chat.page,
           after
-            ? `„${inserted ?? variant.label}“ nach ${sectionNameOf(chat, section)} eingefügt.`
+            ? `„${inserted?.name ?? variant.label}“ ${inserted?.after ? `nach ${sectionNameOf(chat, inserted.after)}` : 'am Anfang der Seite'} eingefügt.`
             : `${sectionNameOf(chat, section)} „${variant.label}“ übernommen.`,
         ),
       });
-      this.adoptReveal = { key: chat.key, after, targetId: section, number: variant.round, section };
+      this.adoptReveal = {
+        key: chat.key,
+        after,
+        targetId: section,
+        number: variant.round,
+        id: variant.id,
+        section: (after && inserted?.id) || section,
+      };
       this.selection.set(null);
 
       return;
@@ -1929,6 +1950,8 @@ export class StudioShellComponent {
     const replacing = replaceAware ? this.replacingSection() : null;
     const page = this.chat()?.page;
     if (replacing && page) return replaceContextOf(page, replacing);
+    const added = this.newSectionVariant();
+    if (added) return `Neuer Abschnitt „${added.label}“ aus Runde ${added.round}`;
     const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
     if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;

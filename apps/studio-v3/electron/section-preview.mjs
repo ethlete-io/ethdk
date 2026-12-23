@@ -15,7 +15,14 @@ import { contentOffsetOf, isBottomBarOf, placeInContentOf } from './further-page
 import { ownFilesOf, pageFilesOf, pageIdsOf, START_PAGE_ID } from './page.mjs';
 import { CONTENT_MARK, contentOnlyCssOf, replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
 import { sdkImportStatementsOf } from './sdk-hosts.mjs';
-import { placeCountOf, sectionContractOf, sectionElementOf, withDeclarationsOf } from './section-contract.mjs';
+import {
+  nodesOf,
+  placeCountOf,
+  sectionContractOf,
+  sectionElementOf,
+  visitElements,
+  withDeclarationsOf,
+} from './section-contract.mjs';
 
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
@@ -54,9 +61,18 @@ export const withNewSectionOf = (html, afterId, { id, name }, place = null, attr
   return `${html.slice(0, at)}${place?.isBefore ? `${tag}\n` : `\n${tag}`}${html.slice(at)}`;
 };
 
-/** Where a new section after the frame section `section` stands in the content of page `pageId`; null for a section the page itself holds, on the start page for one that is no bottom bar. */
+/** Where a new section after the frame section `section` stands in the content of page `pageId`; before its first section when `section` is null; null for a section the page itself holds, on the start page for one that is no bottom bar. */
 export const framePlaceOf = (folder, { pageId, section }) => {
   const [start, content] = [START_PAGE_ID, pageId].map((id) => textOf(join(folder, ownFilesOf(id).html)));
+  if (section === null) {
+    let at = null;
+    visitElements(nodesOf(content), ({ attributes, sourceSpan }) => {
+      if (at === null && attributes.some(({ name }) => name === 'data-section')) at = sourceSpan.start.offset;
+    });
+    const textAt = Math.max(content.search(/\S/u), 0);
+
+    return { at: at ?? textAt, isBefore: true, inTrimmed: (at ?? textAt) - textAt };
+  }
   if (pageId !== START_PAGE_ID && sectionElementOf(content, section)) return null;
   const element = sectionElementOf(start, section);
   if (!element) return null;
@@ -170,12 +186,12 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
     : (bausteine.find(({ attribute }) => target.attributes.some(({ name }) => name === attribute)) ?? null);
   const isPlain = !round.after && !current;
   const created = isPlain ? newElementOf(target, { section: round.section, pageId, bausteine }) : null;
-  const place = round.after ? framePlaceOf(folder, { pageId, section: round.section }) : null;
+  const place = round.after ? framePlaceOf(folder, { pageId, section: alternative.section.after }) : null;
   const isMarked = pageHtml.includes(` ${CONTENT_MARK}`);
   const shownHtml = round.after
     ? withNewSectionOf(
         pageHtml,
-        round.section,
+        alternative.section.after,
         alternative.section,
         place && { ...place, at: contentOffsetOf(pageHtml, contentAt, place.inTrimmed) },
         isMarked ? ` ${CONTENT_MARK}` : '',

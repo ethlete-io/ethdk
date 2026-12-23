@@ -34,7 +34,14 @@ for (const one of PICKS) {
   };
   const picked = async (product, id, after = true) => {
     const before = await textsUnder(product);
-    await adoptOption(product, { step: 'startseite', section, round: 1, id, pageId: 'start', after });
+    await adoptOption(product, {
+      step: 'startseite',
+      section: after ? 'new-sections' : section,
+      round: 1,
+      id,
+      pageId: 'start',
+      after,
+    });
     const state = await startStateOf(product);
     assert.deepEqual([state.errors, state.sectionRounds], [[], []]);
     assert.equal(state.page.component.error, undefined);

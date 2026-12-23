@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { markAsked } from './adopt.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { BOTH, CLUB, element, openProduct, paintedOf, SHOP, WIDTHS } from './fixtures/further-canvas.mjs';
@@ -150,7 +149,6 @@ for (const { name, files, frame, texts, rows, own, navs, lateBinding = false } o
 
       await app.open('Team', texts.team);
       const round = join(app.product, 'pages/start/kopf-round-1');
-      await markAsked(app.product, 'team', ['kopf']);
       await mkdir(round, { recursive: true });
       for (const id of ['a', 'b']) {
         const { html, css, source } = Object.fromEntries(
@@ -369,12 +367,11 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
       const roundBoxes = () =>
         app
           .canvas()
-          .locator('[data-frame-box*=":r1:"]')
+          .locator('[data-frame-box*=":r"]')
           .evaluateAll((boxes) =>
             boxes.filter((box) => box.querySelector('[data-ready]')).map((box) => box.dataset.frameBox),
           );
-      const writeAsked = async (section, round) => {
-        await markAsked(app.product, 'team', [section]);
+      const writeUnder = async (section, round) => {
         for (const [path, text] of Object.entries(round)) {
           await mkdir(dirname(join(app.product, path)), { recursive: true });
           await writeFile(join(app.product, path), text);
@@ -435,7 +432,7 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
 
       const css =
         ':host { display: block; padding: 48px 32px; background: rgb(190, 225, 200); } h2 { font-size: 40px; margin: 0; } p { font-size: 22px; margin: 0; }';
-      await writeAsked(
+      await writeUnder(
         first,
         roundOf(`pages/team/${first}-round-1`, css, {
           a: { html: '<h2>Wer hier arbeitet</h2>', replace: true },
@@ -448,10 +445,10 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
       assertSame(neighbourBefore, await paint({ [last]: BOTH }), 'the section beside the replaced one');
       assert.match(await read('pages/team/content.html'), new RegExp(` studio-element-${first} `, 'u'));
 
-      const section = { id: 'dazu', name: 'Dazu' };
-      await writeAsked(
+      const section = { id: 'dazu', name: 'Dazu', after: last };
+      await writeUnder(
         last,
-        roundOf(`pages/team/new-after-${last}-round-1`, css.replace('190, 225, 200', '250, 215, 120'), {
+        roundOf('pages/team/new-sections-round-1', css.replace('190, 225, 200', '250, 215, 120'), {
           a: { html: '<h2>Dazu schmal</h2>', section },
           b: { html: '<h2>Schreib uns</h2><p>Wir antworten am selben Tag</p>', section },
         }),
@@ -464,14 +461,14 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
       const flat =
         ':host { display: block; padding: 4px 32px; background: rgb(190, 225, 200); } h2 { font: 20px/24px serif; margin: 0; } p { font: 14px/20px serif; margin: 0; }';
       const bottom = 'leiste' in frame ? 'leiste' : 'fuss';
-      for (const [at, id, color] of [
-        ['kopf', 'davor', '225, 200, 240'],
-        [bottom, 'danach', '200, 220, 245'],
+      for (const [number, at, id, color] of [
+        [2, 'kopf', 'davor', '225, 200, 240'],
+        [3, bottom, 'danach', '200, 220, 245'],
       ]) {
-        const its = { section: { id, name: id[0].toUpperCase() + id.slice(1) } };
-        await writeAsked(
+        const its = { section: { id, name: id[0].toUpperCase() + id.slice(1), after: at } };
+        await writeUnder(
           at,
-          roundOf(`pages/team/new-after-${at}-round-1`, flat.replace('190, 225, 200', color), {
+          roundOf(`pages/team/new-sections-round-${number}`, flat.replace('190, 225, 200', color), {
             a: { html: '<h2>Schmal</h2>', ...its },
             b: { html: `<h2>Neu nach ${at}</h2><p>Nur auf dieser Seite</p>`, ...its },
           }),

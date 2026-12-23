@@ -108,15 +108,15 @@ test('a section round shows a placeholder per alternative as soon as the agent w
   const settled = { section: 'hero', number: 2, alternatives: [{ id: 'a', name: 'Alt' }] };
   const state = { pageId: 'start', sectionRounds: [settled] };
   named('pages/start/hero-round-3/b.json');
-  named('pages/start/new-after-hero-round-1/a.json');
+  named('pages/start/new-sections-round-1/a.json');
   named('pages/sammlung/kopf-round-2/a.json');
   const shown = starts.marked('p', state, () => session).sectionRounds;
   assert.deepEqual(
     shown.map(({ section, number, after }) => [section, number, !!after]),
     [
-      ['hero', 1, true],
       ['hero', 2, false],
       ['hero', 3, false],
+      ['new-sections', 1, true],
     ],
   );
   assert.deepEqual(
@@ -132,7 +132,7 @@ test('a section round shows a placeholder per alternative as soon as the agent w
   );
   const whole = [{ id: 'x' }, { id: 'y' }];
   const landed = { section: 'hero', number: 3, alternatives: [{ id: 'b', name: 'Breit' }, ...whole] };
-  const after = { section: 'hero', after: true, number: 1, alternatives: [{ id: 'a', name: 'Neu' }, ...whole] };
+  const after = { section: 'new-sections', after: true, number: 1, alternatives: [{ id: 'a', name: 'Neu' }, ...whole] };
   assert.deepEqual(
     starts.marked('p', { ...state, sectionRounds: [settled, landed, after] }, () => session).sectionRounds,
     [settled, landed, after],

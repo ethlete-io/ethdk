@@ -5,10 +5,11 @@ import ts from 'typescript';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import { loneColumnCssOf } from './lone-column.mjs';
 import {
-  askedOf,
-  newSectionRoundDirOf,
+  goneOf,
+  isPageId,
   ownFilesOf,
   pageFilesOf,
+  PAGE_DIR,
   sectionRoundDirOf,
   settledAtOf,
   settleKeyOf,
@@ -233,21 +234,42 @@ const isNeededElsewhere = (folder, baustein, { next, roundDirs }) => {
     });
 };
 
-const changesWithout = (folder, { changes, dir }, section) => {
+/** The text of a page's changes file that also says which section stood before `section`, so a new one drawn to follow it still finds its place. */
+const withGoneOf = (folder, { changes, html }, section, change = {}) => {
+  const stored = JSON.parse(textOf(join(folder, changes)) || '{}');
+  const ids = [];
+  visitElements(nodesOf(textOf(join(folder, html))), ({ attributes }) => {
+    const id = attributes.find(({ name }) => name === 'data-section')?.value;
+    if (id !== undefined) ids.push(id);
+  });
+  const gone = { ...goneOf(stored), [section]: ids[ids.indexOf(section) - 1] ?? null };
+
+  return `${JSON.stringify({ ...stored, ...change, gone }, null, 2)}\n`;
+};
+
+/** The changes files of the further pages that show the frame section `section`, whose neighbour there is another one. */
+const furtherGoneOf = (folder, section) =>
+  Object.fromEntries(
+    readdirSync(join(folder, dirname(PAGE_DIR)))
+      .filter((id) => id !== START_PAGE_ID && isPageId(id))
+      .map((id) => pageFilesOf(id))
+      .filter(({ html }) => isGeneratedPage(folder, html) && sectionElementOf(textOf(join(folder, html)), section))
+      .map((files) => [files.changes, withGoneOf(folder, files, section)]),
+  );
+
+const changesWithout = (folder, { changes, dir, html }, section) => {
   const stored = JSON.parse(textOf(join(folder, changes)) || '{}');
   const settledAt = settledAtOf(stored);
   const roundDirs = [];
   for (const name of readdirSync(join(folder, dir))) {
-    const after = newSectionRoundDirOf(name);
-    const round = after ?? sectionRoundDirOf(name);
+    const round = sectionRoundDirOf(name);
     if (round?.section !== section) continue;
-    const key = settleKeyOf(section, Boolean(after));
+    const key = settleKeyOf(section);
     settledAt[key] = Math.max(settledAt[key] ?? 0, round.number);
     roundDirs.push(join(dir, name));
   }
-  const asked = askedOf(stored).filter((id) => id !== section);
 
-  return { roundDirs, text: `${JSON.stringify({ settledAt, ...(asked.length ? { asked } : {}) }, null, 2)}\n` };
+  return { roundDirs, text: withGoneOf(folder, { changes, html }, section, { settledAt }) };
 };
 
 /**
@@ -415,7 +437,11 @@ export function droppedSectionOf(folder, { pageId, section, sections }) {
   const kept = Object.entries(next).filter(([path]) => !own || !path.startsWith(`${own}/`));
 
   return {
-    next: { ...Object.fromEntries(kept), [pageFiles.changes]: changes.text },
+    next: {
+      ...Object.fromEntries(kept),
+      ...(pageId === START_PAGE_ID ? furtherGoneOf(folder, section) : {}),
+      [pageFiles.changes]: changes.text,
+    },
     remove: own ? [own] : [],
     broken: sentenceOf(nameIn(element), broken),
   };

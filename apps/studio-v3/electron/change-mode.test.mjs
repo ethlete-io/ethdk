@@ -249,13 +249,13 @@ test('a component with the id of a section keeps its rounds apart from the secti
   const named = (note) => headerRound.alternatives.map((one) => ({ ...one, name: note }));
   const ofSection = { ...headerRound, section: hero.id, number: 1, alternatives: named('Abschnitt') };
   const ofComponent = { ...ofSection, component: true, number: 2, alternatives: named('Komponente') };
-  const after = { ...ofSection, after: true, number: 3, alternatives: named('Danach') };
+  const after = { ...ofSection, section: 'new-sections', after: true, number: 3, alternatives: named('Danach') };
   const rounds = [ofSection, ofComponent, after];
   const numbers = (shown) => shown.map(({ number }) => number);
   const chipsOf = (replies) => replies.notes.map(({ label }) => label).join(' ');
 
   assert.deepEqual(numbers(sectionRoundsOf(rounds, hero)), [1]);
-  assert.deepEqual(numbers(newSectionRoundsOf(rounds, { section: hero, page })), [3]);
+  assert.deepEqual(numbers(newSectionRoundsOf(rounds)), [3]);
   const section = changeRepliesOf({ key: 'k', page, section: hero, rounds, selected: null });
   const component = changeComponentRepliesOf({ key: 'k', page, component: hero, rounds, selected: null });
   assert.match(chipsOf(section), /Abschnitt/u);

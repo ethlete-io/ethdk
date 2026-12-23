@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { markAsked } from './adopt.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
@@ -124,7 +123,6 @@ for (const { name, files, start, header, bar } of CASES) {
         assert.deepEqual(await choose(last), scrolled, `${last} is visible, the page stays where it is`);
 
         const folder = join(app.product, 'pages', pageId, `${last}-round-1`);
-        await markAsked(app.product, pageId, [last]);
         await mkdir(folder, { recursive: true });
         for (const id of ['a', 'b', 'c']) {
           await writeFile(join(folder, `${id}.html`), round.html);

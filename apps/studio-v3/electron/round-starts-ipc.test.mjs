@@ -6,7 +6,9 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { copyOfCase } from './fixtures/case-dir.mjs';
+import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
+import { startStateOf } from './product-state.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const BRIEF = {
@@ -82,7 +84,8 @@ const answer = async (text) => {
     files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1] };
   }
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n }) + '\\n');
-  if (role === 'parent' && plan?.[n]) return runPlan(plan[n]);
+  const asked = Object.keys(plan ?? {}).find((key) => key.startsWith('Wunsch ') && text.includes(key)) ?? n;
+  if (role === 'parent' && plan?.[asked]) return runPlan(plan[asked]);
   if (role === 'parent' && n > 1) return reply('Gut.');
   await gate(role === 'parent' ? 'parent-' + n : variant + '-' + n);
   if (role === 'parent') return reply(brief);
@@ -480,3 +483,94 @@ test(
     }
   },
 );
+
+const alternativeFiles = (dir, id, json) => [
+  { write: `${dir}/${id}.html`, text: `<h2>${id}</h2>` },
+  { write: `${dir}/${id}.css`, text: ':host { display: block; }' },
+  { stream: `${dir}/${id}.html` },
+  { write: `${dir}/${id}.json`, text: JSON.stringify({ name: id, why: 'Weil.', ...json }) },
+  { stream: `${dir}/${id}.json` },
+];
+
+for (const pick of PICKS) {
+  test(
+    `${pick.name}: a round of new sections stays open through its own turns, a direct change, a pick and talk, and ends with the next round`,
+    { timeout: 120_000 },
+    async () => {
+      const studio = await studioWith({
+        keepPage: true,
+        plan: ([first, second]) => {
+          const newOf = (number, id, after) =>
+            alternativeFiles(`pages/start/new-sections-round-${number}`, id, {
+              section: { id: `neu-${id}`, name: id, after },
+            });
+
+          return {
+            'Wunsch 1': [...newOf(1, 'a', first), { reply: 'Eins.' }],
+            'Wunsch 2': [...newOf(2, 'b', first), ...newOf(2, 'c', second), { reply: 'Zwei.' }],
+            'Wunsch 3': [...newOf(2, 'd', second), { reply: 'Dazu.' }],
+            'Wunsch 4': [
+              ...alternativeFiles(`pages/start/${first}-round-1`, 'e', { direct: true }),
+              { reply: 'Geändert.' },
+            ],
+            'Wunsch 5': [{ reply: 'Gern.' }],
+            'Wunsch 6': [
+              ...alternativeFiles(`pages/start/${second}-round-1`, 'f', { recommended: true }),
+              { reply: 'Neu.' },
+            ],
+          };
+        },
+        prepare: async (folder) => {
+          await rm(folder, { recursive: true });
+          const { dir } = await writeSectionPick(folder, pick);
+          await rm(join(folder, dir), { recursive: true });
+          const ids = (await startStateOf(folder)).page.sections.map(({ id }) => id);
+          await writeFiles(folder, {
+            'pages/start/changes.json': JSON.stringify({ settledAt: {}, gone: { frueher: ids[0] } }),
+          });
+
+          return ids;
+        },
+      });
+      const open = async () =>
+        (await startStateOf(studio.folder)).sectionRounds
+          .filter(({ after }) => after)
+          .flatMap(({ alternatives }) => alternatives.map(({ id }) => id));
+      let wishes = 0;
+      const turn = async () => {
+        const ends = busyEnds(studio.events);
+        await studio.call('chat:send', { ...studio.request, text: `Wunsch ${++wishes}`, step: 'startseite' });
+        await until(() => busyEnds(studio.events) > ends, 'turn end');
+      };
+      try {
+        await studio.call('product:watch', studio.request);
+        await until(() => lastStart(studio.events), 'the page shown');
+        await turn();
+        assert.deepEqual(await open(), ['a'], 'its own turn leaves it open');
+        await turn();
+        assert.deepEqual(await open(), ['b', 'c'], 'the next round ends the older one');
+        await turn();
+        assert.deepEqual(await open(), ['b', 'c', 'd'], 'a proposal added to the round ends nothing');
+        await turn();
+        assert.deepEqual(await open(), ['b', 'c', 'd'], 'a direct change ends nothing');
+        await studio.call('option:adopt', {
+          ...studio.request,
+          step: 'startseite',
+          section: 'new-sections',
+          after: true,
+          round: 2,
+          id: 'b',
+        });
+        assert.deepEqual(await open(), ['c', 'd'], 'a pick ends only what it took');
+        await turn();
+        assert.deepEqual(await open(), ['c', 'd'], 'talk ends nothing');
+        await turn();
+        assert.deepEqual(await open(), [], 'a round about something else ends it');
+        const { gone } = JSON.parse(await readFile(join(studio.folder, 'pages/start/changes.json'), 'utf8'));
+        assert.ok(Object.hasOwn(gone, 'frueher'));
+      } finally {
+        await studio.close();
+      }
+    },
+  );
+}

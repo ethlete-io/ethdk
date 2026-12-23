@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { adoptOption, markAsked } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { writeHeaderRound, writeSplitHeaderPage } from './fixtures/split-header.mjs';
 
@@ -23,11 +23,8 @@ const pageDir = (folder) => join(folder, 'pages', 'start');
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const adoptHeader = (folder, id) => adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id });
 
-test('markAsked records a section of the page once and an adopt takes it off the list again', async () => {
-  const folder = await productWithPage('asked-list');
-  await markAsked(folder, 'start', ['header', 'header', 'gibt-es-nicht']);
-
-  assert.deepEqual(json(join(pageDir(folder), 'changes.json')).asked, ['header']);
+test('a round of a section nobody marked can be adopted and is settled', async () => {
+  const folder = await productWithPage('unmarked');
   await adoptHeader(folder, 'b');
 
   assert.deepEqual(json(join(pageDir(folder), 'changes.json')), { settledAt: { header: 1 } });

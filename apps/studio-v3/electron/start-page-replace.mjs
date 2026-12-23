@@ -3,6 +3,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import {
+  isSettledProposal,
   newSectionRoundDirOf,
   ownFilesOf,
   pageFilesOf,
@@ -127,14 +128,17 @@ export const ownBausteineOf = async (folder, pageId, next = '') => {
 };
 
 /** Whether the html at `path` is of a section round that `changesOf` (the text of a changes file by its path) calls settled. */
-const isSettledRound = async (path, changesOf) => {
+const isSettledRound = async (path, textOf) => {
   const [root, id, dir] = path.split('/');
   const after = newSectionRoundDirOf(dir);
   const round = root === PAGES_DIR && (after ?? sectionRoundDirOf(dir));
   if (!round) return false;
-  const settledAt = settledAtOf(JSON.parse((await changesOf(pageFilesOf(id).changes)) ?? '{}'));
+  const settledAt = settledAtOf(JSON.parse((await textOf(pageFilesOf(id).changes)) ?? '{}'));
+  if (round.number <= (settledAt[settleKeyOf(round.section, Boolean(after))] ?? 0)) return true;
+  if (!after) return false;
+  const text = await textOf(path.replace(/\.html$/u, '.json'));
 
-  return round.number <= (settledAt[settleKeyOf(round.section, Boolean(after))] ?? 0);
+  return isSettledProposal(settledAt, { number: round.number, text });
 };
 
 /** The folders of the components that a page, a section or an open round reaches now and none does once `next` (`{ path: text }`) is written and `remove` is gone. */

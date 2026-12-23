@@ -20,7 +20,11 @@ import {
   askedOf,
   componentRoundsOf,
   roundKindOf,
+  goneOf,
   isDirectRound,
+  isSettledProposal,
+  NEW_SECTIONS,
+  PAGE_DIR,
   settledAtOf,
   settleKeyOf,
   sectionRoundDirOf,
@@ -108,7 +112,7 @@ export const ROUNDS_KEY_OF_STEP = {
 const settledRoundsOf = (settledAt, component) =>
   Object.entries(settledAt).map(([key, number]) =>
     key.startsWith('new:')
-      ? { kind: 'new', targetId: key.slice(4), number }
+      ? { kind: 'new', targetId: NEW_SECTIONS, number }
       : { kind: roundKindOf({ component }), targetId: key, number },
   );
 
@@ -303,7 +307,7 @@ const splitFrameIdsOf = async (html) => {
   }
 };
 
-const pageFolderNamesOf = async (folder) =>
+export const pageFolderNamesOf = async (folder) =>
   (await readdir(join(folder, 'pages'), { withFileTypes: true }).catch(() => []))
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
@@ -540,20 +544,27 @@ export async function startStateOf(
         if (!of) continue;
         if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
         if (!page.split) continue;
-        if (owner.component ? of.section !== owner.component : !page.sections.some(({ id }) => id === of.section)) {
-          continue;
-        }
+        if (owner.component && of.section !== owner.component) continue;
+        if (!owner.component && !after && !page.sections.some(({ id }) => id === of.section)) continue;
         const roundDir = `${owner.dir}/${dir}`;
         const target = { ...of, after: Boolean(after), component: Boolean(owner.component) };
         let round = null;
         try {
-          const incomplete = [];
-          const roundFiles = await roundFilesOf(roundDir, { split: true, incomplete });
+          if (!owner.component && !after && inFrame.includes(of.section)) {
+            throw new Error(`Abschnitt "${of.section}" gehört zum Rahmen, seine Runde steht in ${PAGE_DIR}/`);
+          }
+          const drawnIncomplete = [];
+          const drawnFiles = await roundFilesOf(roundDir, { split: true, incomplete: drawnIncomplete });
+          const isOpen = ({ text }) => !after || !isSettledProposal(settledAt, { number: of.number, text });
+          const roundFiles = drawnFiles.filter(isOpen);
+          const incomplete = drawnIncomplete.filter(isOpen);
+          if (after && !roundFiles.length && !incomplete.length) continue;
           const read = sectionRoundOf(roundFiles, {
             ...target,
             page,
             file: files.page,
-            asked: after || owner.component ? asked : asked.filter((section) => !inFrame.includes(section)),
+            asked,
+            gone: goneOf(changes),
           });
           round = read.round
             ? await withSectionPreviewsOf(read.round, {

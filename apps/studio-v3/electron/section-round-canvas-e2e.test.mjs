@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { markAsked } from './adopt.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import {
   BOTH,
@@ -163,11 +162,11 @@ for (const [name, files, id] of EDITED) {
     async (t) => {
       const app = await openProduct(t, files);
       const css = ':host { display: block; padding: 24px; } h2 { margin: 0; }';
-      const section = { id: 'dazu', name: 'Dazu' };
-      await writeRound(app.product, `new-after-${id}-round-1`, {
+      const section = { id: 'dazu', name: 'Dazu', after: id };
+      await writeRound(app.product, 'new-sections-round-1', {
         a: { section, recommended: true, files: { html: '<h2>Dazu schmal</h2>', css } },
         b: { section, files: { html: '<h2>Dazu breit</h2><p>Mit Text</p>', css: css.replace('24px', '64px') } },
-        c: { section: { id, name: 'Doppelt' }, files: { html: '<h2>Doppelt</h2>', css } },
+        c: { section: { id, name: 'Doppelt', after: id }, files: { html: '<h2>Doppelt</h2>', css } },
       });
       await app.pick(id[0].toUpperCase() + id.slice(1));
       const frames = await waitFor(async () => {
@@ -245,9 +244,9 @@ for (const [name, files, id] of EDITED) {
       await waitFor(async () => (await frameHeight()) > before * 1.2, 'the frame grows with its section', 30_000);
       await app.shot(`edit-${name}-${id}`);
 
-      await writeRound(app.product, `new-after-${id}-round-1`, {
+      await writeRound(app.product, 'new-sections-round-1', {
         a: {
-          section: { id: 'dazu', name: 'Dazu' },
+          section: { id: 'dazu', name: 'Dazu', after: id },
           files: { html: '<h2>Dazu</h2>', css: ':host { display: block; padding: 24px; } h2 { margin: 0; }' },
         },
       });
@@ -380,10 +379,9 @@ for (const [name, files, id, others, newName] of [
       await overview();
       await app.shot(`pick-${name}-${id}-after`);
 
-      await markAsked(app.product, 'start', [id]);
-      const section = { id: 'dazu', name: 'Dazu' };
+      const section = { id: 'dazu', name: 'Dazu', after: id };
       const css = ':host { display: block; padding: 24px; background: rgb(250, 215, 120); } h2 { margin: 0; }';
-      await writeRound(app.product, `new-after-${id}-round-1`, {
+      await writeRound(app.product, 'new-sections-round-1', {
         a: { section, recommended: true, files: { html: '<h2>Dazu schmal</h2>', css } },
         b: { section, files: { html: '<h2>Dazu breit</h2><p>Mit Text</p>', css: css.replace('24px', '64px') } },
       });

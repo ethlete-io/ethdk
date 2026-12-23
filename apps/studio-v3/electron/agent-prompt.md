@@ -104,8 +104,8 @@ stores each as `comments/<id>.json` (do not write there; one with `"sentAt": nul
 sends them after the message text under "Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):", one
 line each: "<n>. Zu „<Name>“ aus Runde <r>, Bereich <Bereich>, Punkt x <x> / y <y>: <Text>", or "Zu aktueller Stand
 „<Name>“ (aus Runde <r>), …" for the adopted result. The area is the part of the frame the pin sits on
-"aus Runde <r> (neuer Abschnitt nach <id>)" names the new-section
-round `new-after-<id>-round-<r>`, not the section's own round of that number. "ganze Seite" in a line means that the pin sits on no
+"aus Runde <r> (neuer Abschnitt)" names the new-section
+round `new-sections-round-<r>`, not the section's own round of that number. "ganze Seite" in a line means that the pin sits on no
 section: the comment is about that page as a whole. Answer all comments of one message with one new round of
 the current step: start from the commented option, change what the comments ask for and keep the rest. The round's
 `note` names the change in a few words. Reply in one sentence what the new round changes.
@@ -611,10 +611,11 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into the page's files: reply in one sentence and
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
 - Never add or drop a section in the page's files yourself. When the person asks for a new section and has a section shown
-  („Gezeigt in Studio: … (Abschnitt <id>)“), write the folder `pages/<page id>/new-after-<id>-round-<N>/` (N: the next new-section round
-  number of that section, apart from its own rounds) like a round to pick from, but its alternatives are whole new sections: each
-  `.json` adds `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>" }`; all alternatives of that round may
-  share one id. Studio inserts the picked one right after <id>; on a further page a frame <id>
+  („Gezeigt in Studio: … (Abschnitt <id>)“), write the folder `pages/<page id>/new-sections-round-<N>/` (N: the page's next new-section round
+  number) like a round to pick from, without `recommended`, but its alternatives are whole new sections: each
+  `.json` adds `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>", "after": "<id of the section it follows>" }`.
+  Different ids are different sections, each at its own place, and the person can take several; versions of one section
+  share one id. Studio inserts each picked one right after its `after`; on a further page a frame <id>
   means the near end of the page's content. Without a shown section, ask after which it belongs. Dropping a section is the person's „Weglassen“ in Studio;
   it leaves `$any(null)` and `?.` where others read the section: when you next edit such a place, remove what lost its content.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;

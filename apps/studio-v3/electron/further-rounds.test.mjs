@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { adoptOption, markAsked } from './adopt.mjs';
+import { adoptOption, dropSection } from './adopt.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -62,13 +62,12 @@ const PAGES = [
   },
 ];
 
-const openWith = async (t, files, asked) => {
+const openWith = async (t, files) => {
   const root = await mkdtemp(join(tmpdir(), 'further-rounds-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const folder = join(root, 'produkt');
   await writeSplitPage(folder, files);
   await startStateOf(folder);
-  await markAsked(folder, 'team', asked);
 
   return { folder, read: (path) => readFile(join(folder, path), 'utf8') };
 };
@@ -89,7 +88,7 @@ const teamOf = async (folder) => {
 for (const { name, files, plain, created, placed, tag, css } of PAGES) {
   test(`${name}: a replace round of a plain section is shown on its further page and its pick makes the element`, async (t) => {
     const dir = `pages/team/${plain}-round-1`;
-    const { folder, read } = await openWith(t, files, [plain]);
+    const { folder, read } = await openWith(t, files);
     await writeSplitPage(folder, {
       ...files,
       ...alternative(dir, 'a', '<h2>Eins</h2>', { replace: true }),
@@ -133,7 +132,7 @@ for (const { name, files, plain, created, placed, tag, css } of PAGES) {
 
   test(`${name}: a replace round of an element on a further page changes the element only`, async (t) => {
     const dir = `pages/team/${placed}-round-1`;
-    const { folder, read } = await openWith(t, files, [placed]);
+    const { folder, read } = await openWith(t, files);
     await writeSplitPage(folder, { ...files, ...alternative(dir, 'a', '<h2>Neu</h2>') });
     await teamOf(folder);
     await adoptOption(folder, { step: 'startseite', section: placed, round: 1, id: 'a', pageId: 'team' });
@@ -149,9 +148,9 @@ for (const { name, files, plain, placed } of PAGES) {
     [placed, 'an element'],
   ]) {
     test(`${name}: a new section after ${where} of a further page is shown and picked there`, async (t) => {
-      const dir = `pages/team/new-after-${section}-round-1`;
-      const its = { section: { id: 'dazu', name: 'Dazu' } };
-      const { folder, read } = await openWith(t, files, [section]);
+      const dir = `pages/team/new-sections-round-1`;
+      const its = { section: { id: 'dazu', name: 'Dazu', after: section } };
+      const { folder, read } = await openWith(t, files);
       await writeSplitPage(folder, {
         ...files,
         ...alternative(dir, 'a', '<h2>Eins</h2>', its),
@@ -166,7 +165,14 @@ for (const { name, files, plain, placed } of PAGES) {
         ]),
         [[true, [undefined, undefined]]],
       );
-      await adoptOption(folder, { step: 'startseite', section, round: 1, id: 'b', after: true, pageId: 'team' });
+      await adoptOption(folder, {
+        step: 'startseite',
+        section: 'new-sections',
+        round: 1,
+        id: 'b',
+        after: true,
+        pageId: 'team',
+      });
       const now = await teamOf(folder);
       assert.deepEqual(now.sectionRounds, []);
       const ids = before.page.sections.map(({ id }) => id);
@@ -179,7 +185,7 @@ for (const { name, files, plain, placed } of PAGES) {
       const tag = '\n<section studio-element-dazu data-section="dazu" data-name="Dazu"></section>';
       assert.equal((await read('pages/team/content.html')).replace(tag, ''), files['pages/team/content.html']);
       assert.equal(await read('pages/start/page.html'), start);
-      assert.equal(JSON.parse(await read('pages/team/changes.json')).settledAt[`new:${section}`], 1);
+      assert.equal(JSON.parse(await read('pages/team/changes.json')).settledAt['new:dazu'], 1);
     });
   }
 }
@@ -205,10 +211,10 @@ for (const { name, files } of PAGES) {
   ]) {
     const kind = own === BARE ? 'a further page without an own section' : 'a further page';
     test(`${name}: a new section after the frame section ${section} of ${kind} is shown and picked on that page`, async (t) => {
-      const dir = `pages/team/new-after-${section}-round-1`;
-      const its = { section: { id: 'dazu', name: 'Dazu' } };
+      const dir = `pages/team/new-sections-round-1`;
+      const its = { section: { id: 'dazu', name: 'Dazu', after: section } };
       const drawn = { ...files, 'pages/team/content.html': own };
-      const { folder, read } = await openWith(t, drawn, [section]);
+      const { folder, read } = await openWith(t, drawn);
       await writeFiles(folder, {
         ...alternative(dir, 'a', '<h2>Eins</h2>', its),
         ...alternative(dir, 'b', '<h2>Zwei</h2>', its),
@@ -225,19 +231,46 @@ for (const { name, files } of PAGES) {
       assert.deepEqual((await startStateOf(folder, { pageId: 'start' })).sectionRounds, []);
       const shown = await read(`${dir}/b.page.html`);
 
-      await adoptOption(folder, { step: 'startseite', section, round: 1, id: 'b', after: true, pageId: 'team' });
+      await adoptOption(folder, {
+        step: 'startseite',
+        section: 'new-sections',
+        round: 1,
+        id: 'b',
+        after: true,
+        pageId: 'team',
+      });
       assert.deepEqual((await teamOf(folder)).sectionRounds, []);
       assert.equal(await read('pages/team/content.html'), wanted);
       assert.equal(await read('pages/team/page.html'), shown);
       assert.equal(await read('pages/start/page.html'), start);
       assert.equal(JSON.parse(await read('elements/dazu/dazu.json')).page, 'team');
-      for (const page of ['team', 'start'])
-        assert.equal(JSON.parse(await read(`pages/${page}/changes.json`)).asked, undefined, page);
     });
   }
 
+  test(`${name}: a proposal of a further page keeps its place when the frame section it follows is left out on the start page`, async (t) => {
+    for (const [section, isFirst] of [
+      ['kopf', true],
+      [last, false],
+    ]) {
+      const { folder } = await openWith(t, files);
+      await writeFiles(
+        folder,
+        alternative('pages/team/new-sections-round-1', 'a', '<h2>Eins</h2>', {
+          section: { id: 'dazu', name: 'Dazu', after: section },
+        }),
+      );
+      await teamOf(folder);
+      await dropSection(folder, section);
+      assert.equal((await teamOf(folder)).sectionRounds.length, 1);
+      const request = { step: 'startseite', section: 'new-sections', round: 1, id: 'a', after: true, pageId: 'team' };
+      await adoptOption(folder, request);
+      const own = (await teamOf(folder)).page.sections.map(({ id }) => id).filter((id) => !['kopf', last].includes(id));
+      assert.equal(own.at(isFirst ? 0 : -1), 'dazu', section);
+    }
+  });
+
   test(`${name}: a round of the frame's header itself still belongs to the start page`, async (t) => {
-    const { folder, read } = await openWith(t, files, ['kopf']);
+    const { folder } = await openWith(t, files);
     const round = (page) => ({
       ...alternative(`pages/${page}/kopf-round-1`, 'a', '<b>Eins</b><a data-page="team">Team</a>'),
       ...alternative(`pages/${page}/kopf-round-1`, 'b', '<b>Zwei</b><a data-page="team">Team</a>'),
@@ -250,8 +283,6 @@ for (const { name, files } of PAGES) {
     assert.equal((await teamOf(folder)).sectionRounds.length, 1);
     await adoptOption(folder, { step: 'startseite', section: 'kopf', round: 1, id: 'b', pageId: 'team' });
     assert.deepEqual((await teamOf(folder)).sectionRounds, []);
-    for (const page of ['team', 'start'])
-      assert.equal(JSON.parse(await read(`pages/${page}/changes.json`)).asked, undefined, page);
   });
 }
 
@@ -266,14 +297,21 @@ test('a new section at the frame stands outside the block that holds the own sec
     ['kopf', /^<div class="breit"><section studio-element-dazu [^>]*><\/section>\n@for/u],
     ['fuss', /<\/section>\}\n<section studio-element-dazu [^>]*><\/section><\/div>\n$/u],
   ]) {
-    const { folder, read } = await openWith(t, drawn, [section]);
+    const { folder, read } = await openWith(t, drawn);
     await writeFiles(folder, {
-      ...alternative(`pages/team/new-after-${section}-round-1`, 'a', '<h2>Eins</h2>', {
-        section: { id: 'dazu', name: 'Dazu' },
+      ...alternative(`pages/team/new-sections-round-1`, 'a', '<h2>Eins</h2>', {
+        section: { id: 'dazu', name: 'Dazu', after: section },
       }),
     });
     await teamOf(folder);
-    await adoptOption(folder, { step: 'startseite', section, round: 1, id: 'a', after: true, pageId: 'team' });
+    await adoptOption(folder, {
+      step: 'startseite',
+      section: 'new-sections',
+      round: 1,
+      id: 'a',
+      after: true,
+      pageId: 'team',
+    });
     assert.match(await read('pages/team/content.html'), wanted);
   }
 });
@@ -281,7 +319,7 @@ test('a new section at the frame stands outside the block that holds the own sec
 test('an alternative without a name the rest of the page reads from the plain section is refused', async (t) => {
   const [{ files }] = PAGES;
   const dir = 'pages/team/leute-round-1';
-  const { folder, read } = await openWith(t, files, ['leute']);
+  const { folder, read } = await openWith(t, files);
   const content = `<section data-section="leute" #oben><input #feld id="feld"></section>
 <section data-section="anfahrt"><label for="feld">{{ feld.value }} {{ oben.offsetHeight }}</label></section>`;
   await writeSplitPage(folder, {
@@ -337,7 +375,7 @@ for (const { name, start, team, startCss, plain, kept, lateCss, late } of [
       'pages/team/page.json': TEAM,
       'pages/team/content.html': team,
     };
-    const { folder, read } = await openWith(t, files, [plain]);
+    const { folder, read } = await openWith(t, files);
     const before = await read('pages/team/page.css');
     await writeFiles(folder, {
       ...alternative(dir, 'a', '<h2>Eins</h2>', { replace: true }),

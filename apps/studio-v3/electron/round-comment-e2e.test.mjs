@@ -153,7 +153,7 @@ const writeRound = async (product, dir, sectionOf = () => ({})) => {
   }
 };
 
-const newSectionOf = (id) => ({ section: { id: `dazu-${id}`, name: `Dazu ${id.toUpperCase()}` } });
+const newSectionOf = (after) => (id) => ({ section: { id: `dazu-${id}`, name: `Dazu ${id.toUpperCase()}`, after } });
 
 for (const one of CASES) {
   const { id, section, component } = one;
@@ -179,7 +179,7 @@ for (const one of CASES) {
         await older.hover();
         await older.click();
       };
-      const newA = `new:${section.id}:r1:a:desktop`;
+      const newA = 'new:new-sections:r1:a:desktop';
       const oldA = `section:${section.id}:r1:a:desktop`;
 
       await studio.pickVariant('r1:seite');
@@ -192,9 +192,9 @@ for (const one of CASES) {
         () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
         'the pick splits the page',
       );
-      await writeFile(join(product, 'pages/start/changes.json'), JSON.stringify({ asked: [section.id] }));
       await writeRound(product, `${section.id}-round-1`);
-      await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
+      await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
+      await page.locator('[data-row="round-new-1"]').waitFor({ timeout: 30_000 });
       await sectionRow(section.name).first().click({ timeout: 30_000 });
       await painted(newA);
       await pressOlderRound();
@@ -219,7 +219,7 @@ for (const one of CASES) {
       await page.getByRole('button', { name: '3 Kommentare senden' }).click({ timeout: 20_000 });
       await waitFor(() => page.getByRole('button', { name: 'Senden', exact: true }).count(), 'the drafts are sent');
       for (const text of ['Neu am Abschnitt', 'Neu im Leeren, mehr']) {
-        await isTold(`Zu „A“ aus Runde 1 (neuer Abschnitt nach ${section.id}), Breite 1280`);
+        await isTold('Zu „A“ aus Runde 1 (neuer Abschnitt), Breite 1280');
         await isTold(text);
         await pinOf(text).waitFor();
       }
@@ -235,7 +235,7 @@ for (const one of CASES) {
       await shot('4-after-section-round-2');
       assert.equal(await pinOf('Neu am Abschnitt').count(), 1, 'a section round does not answer a new-section pin');
       assert.equal(await pinOf('Alt im Leeren').count(), 0);
-      await writeRound(product, `new-after-${section.id}-round-2`, newSectionOf);
+      await writeRound(product, 'new-sections-round-2', newSectionOf(section.id));
       await pinOf('Neu am Abschnitt').waitFor({ state: 'detached', timeout: 30_000 });
       assert.equal((await stored()).length, 3);
 
@@ -263,11 +263,11 @@ for (const one of CASES) {
         () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
         'the pick splits the page',
       );
-      await writeFile(join(product, 'pages/start/changes.json'), JSON.stringify({ asked: [section.id] }));
       await writeRound(product, `${section.id}-round-1`);
-      await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
+      await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
+      await page.locator('[data-row="round-new-1"]').waitFor({ timeout: 30_000 });
       await sectionRow(section.name).first().click({ timeout: 30_000 });
-      const above = `new:${section.id}:r1:b:desktop`;
+      const above = 'new:new-sections:r1:b:desktop';
       await painted(above);
       await page.waitForTimeout(1_000);
 
@@ -275,7 +275,7 @@ for (const one of CASES) {
       const growAbove = async (padding) => {
         const { height } = await boxOf(above);
         await writeFile(
-          join(product, `pages/start/new-after-${section.id}-round-1/b.css`),
+          join(product, 'pages/start/new-sections-round-1/b.css'),
           `:host { display: block; padding: 24px 24px ${padding}px; }`,
         );
         await waitFor(async () => (await boxOf(above)).height > height + 50, 'the round above grows', 30_000);
@@ -399,15 +399,14 @@ for (const one of CASES) {
           for (const callback of held) frame(callback);
         };
       });
-      await writeFile(join(product, 'pages/start/changes.json'), JSON.stringify({ asked: [section.id] }));
-      await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
+      await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
       await heading.waitFor({ timeout: 30_000 });
       await page.mouse.move(spot.x + 1, spot.y);
       await waitFor(() => heading.evaluate((row) => row.matches(':hover')), 'the heading is under the pointer');
       await page.evaluate(() => globalThis.releaseFrames());
       await page.waitForTimeout(100);
       await page.mouse.move(view.x + 20, middle);
-      await painted(`new:${section.id}:r1:a:desktop`);
+      await painted('new:new-sections:r1:a:desktop');
       await page.waitForTimeout(1_000);
       const { y } = await heading.boundingBox();
       assert.ok(Math.abs(y - view.y - 72) <= 2, `the new round stands ${y - view.y} below the top of the canvas`);
@@ -421,12 +420,12 @@ for (const one of CASES) {
       () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
       'the pick splits the page',
     );
+    await writeRound(product, `${section.id}-round-1`);
+    await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
+    await page.locator('[data-row="round-new-1"]').waitFor({ timeout: 30_000 });
     await sectionRow(section.name).first().click({ timeout: 30_000 });
     const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen' });
     await tools.waitFor();
-    await writeFile(join(product, 'pages/start/changes.json'), JSON.stringify({ asked: [section.id] }));
-    await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
-    await writeRound(product, `${section.id}-round-1`);
     const lowest = page.locator('[data-row="round-1"] button');
     await lowest.waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1_000);

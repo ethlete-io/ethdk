@@ -293,16 +293,31 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     }
   };
 
+  const isKeptBy = ({ key, held, turn }, session, ended) =>
+    key !== session.key || (held && !!session.layoutBrief) || (turn && !ended.includes(turn));
+
+  /** The rounds to pick from that the ending turn of `session` drew, per product; a direct change is none. */
+  const drawnIn = (session, ended = []) =>
+    new Map(
+      [...pending].flatMap(([productId, entries]) => {
+        const drawn = entries.filter(
+          (entry) =>
+            entry.drawn &&
+            !isKeptBy(entry, session, ended) &&
+            !entry.ids.some((id) => storedOf(entry.dir, id)?.direct === true),
+        );
+
+        return drawn.length ? [[productId, drawn]] : [];
+      }),
+    );
+
   /** Ends the turn of a chat session: its rounds have landed by now or will not, except a held one whose brief the fan-out still takes and one that a turn not in `ended` draws. Returns a promise that resolves once Studio shows the state without them, null when no round ended. */
   const turnEnded = (session, ended = []) => {
     const shown = [];
     session.roundSteps?.stop();
     session.roundSteps = null;
     for (const [productId, entries] of pending) {
-      const kept = entries.filter(
-        ({ key, held, turn }) =>
-          key !== session.key || (held && !!session.layoutBrief) || (turn && !ended.includes(turn)),
-      );
+      const kept = entries.filter((entry) => isKeptBy(entry, session, ended));
       if (kept.length === entries.length) continue;
       keep(productId, kept);
       shown.push(refresh(session.key, productId));
@@ -470,5 +485,5 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     pending.clear();
   };
 
-  return { open, close, event, turnEnded, end, marked, pagesOf, clear };
+  return { open, close, event, drawnIn, turnEnded, end, marked, pagesOf, clear };
 }

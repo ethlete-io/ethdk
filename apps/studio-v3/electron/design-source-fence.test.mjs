@@ -288,11 +288,7 @@ const FREE_TEMPLATE = '/p/.ethlete/design/app/pages/start/layouts-round-1/varian
 
 test('the html of a section alternative of a split page is a free page, its component template is not', () => {
   const start = '/p/.ethlete/design/app/pages/start';
-  for (const file of [
-    'regal-round-1/a.html',
-    'new-after-regal-round-2/b.html',
-    'new-after-regal-round-2/b.page.html',
-  ]) {
+  for (const file of ['regal-round-1/a.html', 'new-sections-round-2/b.html', 'new-sections-round-2/b.page.html']) {
     assert.equal(designTemplateTransform('<p>a</p>', `${start}/${file}`), '<p data-free-el>a</p>', file);
   }
   assert.equal(designTemplateTransform('<p>a</p>', `${start}/regal-round-1/a.component.html`), '<p>a</p>');
@@ -307,7 +303,7 @@ test('the page drawn with a new section keeps the classes of the page stylesheet
   const html = '<p class="grid flex">a</p>';
   const page = designTemplateTransform(html, join(start, 'page.html'));
   assert.notEqual(page, designTemplateTransform(html, join(start, 'other', 'page.html')));
-  assert.equal(designTemplateTransform(html, join(start, 'new-after-regal-round-1', 'a.page.html')), page);
+  assert.equal(designTemplateTransform(html, join(start, 'new-sections-round-1', 'a.page.html')), page);
 });
 
 test('a design template resolves ./assets, ../ and /assets in src, poster, srcset and inline css url() like a free page', () => {

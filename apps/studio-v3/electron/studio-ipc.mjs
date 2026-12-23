@@ -21,8 +21,8 @@ import {
   adoptPrinciple,
   checkedPageIdOf,
   undoChange,
-  markAsked,
   markComponentAsked,
+  settleNewSections,
   moveSection,
   dropSection,
   removePrinciple,
@@ -142,8 +142,19 @@ export function registerStudioIpc({
     addDirsOf: async (productId) => [...(await looks.addDirs()), ...(productId ? [] : [await held.dir()])],
     onTurnEnd: (session, ended) => {
       looks.turnEnded(session);
+      const drawn = starts.drawnIn(session, ended);
+      const shown = starts.turnEnded(session, ended);
+      if (!drawn.size) return shown;
+      const settled = [...drawn].map(([productId, rounds]) =>
+        watch.tracked(async () => {
+          await settleNewSections(productFolderOf(productId), rounds);
+          await watch.refresh(session.key, productId);
+        }),
+      );
 
-      return starts.turnEnded(session, ended);
+      return Promise.all([shown, ...settled]).catch((error) =>
+        emit({ key: session.key, type: 'error', text: error.message }),
+      );
     },
     onWorkEnded: (session) => {
       const productId = session.productId ?? session.written;
@@ -552,7 +563,6 @@ export function registerStudioIpc({
 
         return;
       }
-      if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
       if (folder && contextComponent) await markComponentAsked(folder, contextComponent);
       const firstRound = folder && !chat.drawsRound(key) ? await fanOut.firstRoundOf(folder, step, shownId) : {};
       opened(key, productId, firstRound);
@@ -584,10 +594,7 @@ export function registerStudioIpc({
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
       const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
-      for (const comment of comments) {
-        if (comment.sectionId) await markAsked(folder, comment.pageId ?? shownId, [comment.sectionId]);
-        if (comment.componentId) await markComponentAsked(folder, comment.componentId);
-      }
+      for (const { componentId } of comments) if (componentId) await markComponentAsked(folder, componentId);
       await emitStart(key, productId);
       await send(key, productId, text, {
         step,

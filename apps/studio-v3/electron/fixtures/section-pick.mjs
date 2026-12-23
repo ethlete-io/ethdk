@@ -53,13 +53,13 @@ export const writeSectionPick = async (
   const at = html.indexOf('>', html.indexOf(`class="${piece}`)) + 1;
   const wide = `${html.slice(0, at)}<em class="neu-marke">Neu</em>${html.slice(at)}`;
   const id = replaces ? section : 'dazu';
-  const dir = `pages/${pageId}/${replaces ? section : `new-after-${section}`}-round-1`;
+  const dir = `pages/${pageId}/${replaces ? section : 'new-sections'}-round-1`;
   const alternative = (key, text, look, source) => ({
     [`${dir}/${key}.json`]: JSON.stringify({
       name: key,
       why: 'Weil.',
       recommended: key === 'like',
-      ...(replaces ? {} : { section: { id, name: 'Dazu' } }),
+      ...(replaces ? {} : { section: { id, name: 'Dazu', after: section } }),
     }),
     [`${dir}/${key}.html`]: text,
     [`${dir}/${key}.css`]: look,
@@ -67,7 +67,6 @@ export const writeSectionPick = async (
   });
   await writeFiles(product, {
     ...files,
-    [`pages/${pageId}/changes.json`]: JSON.stringify({ asked: [section] }),
     ...alternative('like', html, css, page.source),
     ...alternative('wide', wide, `${css}\n${WIDE_LOOK}`, page.source),
     ...alternative('fresh', NEW_HTML, NEW_LOOK),

@@ -261,7 +261,11 @@ export type SectionAlternative = {
   why: string;
   recommended: boolean;
   /** Of a split page only `name`, and `id` of a new section: `component` then shows it. */
-  section: FreeSectionBody;
+  section: FreeSectionBody & {
+    id?: string;
+    /** Set on a new section: the id of the section it follows, null at the start of the page. */
+    after?: string | null;
+  };
   /** Set on an alternative of a split page: the page drawn with the alternative in the section's place. */
   component?: StartPage['component'];
   /** Set on an alternative of a split page whose files Studio cannot read: `component.error` says why. */

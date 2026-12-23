@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { watch } from 'chokidar';
 import { holdDesignWrites } from '../design-write-hold.mts';
 import { JSDOM } from 'jsdom';
-import { adoptOption, dropSection, markAsked, moveSection, serialized } from './adopt.mjs';
+import { adoptOption, dropSection, moveSection, serialized } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { frameIdsOf } from './further-page.mjs';
@@ -322,15 +322,13 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     const request = { step: 'startseite', round: 1, id: 'b', pageId: 'team' };
 
     const own = 'pages/team/karten-round-1';
-    await markAsked(folder, 'team', ['karten']);
     await write({ ...alternative(own, 'a', '<h2>Eins</h2>'), ...alternative(own, 'b', '<h2>Zwei</h2>') });
     assert.deepEqual(errorsOf(await opened()), [undefined, undefined]);
     await adoptOption(folder, { ...request, section: 'karten' });
     assert.equal(await read('elements/karten/karten.html'), '<h2 class="left-[9px]">Zwei</h2>');
 
-    const after = 'pages/team/new-after-leute-round-1';
-    const its = { section: { id: 'dazu', name: 'Dazu' } };
-    await markAsked(folder, 'team', ['leute']);
+    const after = 'pages/team/new-sections-round-1';
+    const its = { section: { id: 'dazu', name: 'Dazu', after: 'leute' } };
     await write({ ...alternative(after, 'a', '<h2>A</h2>', its), ...alternative(after, 'b', '<h2>B</h2>', its) });
     assert.deepEqual(errorsOf(await opened()), [undefined, undefined]);
     const preview = new JSDOM(await read(`${after}/b.page.html`)).window.document;
@@ -340,7 +338,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
       marks.filter(([, isContent]) => isContent).map(([one]) => one),
       ['leute', 'dazu', 'karten'],
     );
-    await adoptOption(folder, { ...request, section: 'leute', after: true });
+    await adoptOption(folder, { ...request, section: 'new-sections', after: true });
     assert.deepEqual(await ownIds(), ['leute', 'dazu', 'karten']);
 
     await moveSection(folder, 'karten', -1, 'team');
@@ -365,7 +363,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
   });
 
   test(`${id}: rounds on a picked page without own markup around its sections keep the css of the frame out`, async (t) => {
-    const { folder, round, read, has, state, pick, write } = await productOf(t, id);
+    const { round, read, has, state, pick, write } = await productOf(t, id);
     const css = `${await read('pages/start/page.css')}\nh2 { margin-top: 41px; }`;
     await write({ 'pages/start/page.css': css });
     await round('team', 1, {
@@ -388,14 +386,13 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
 
       return [element.hasAttribute('data-page-content'), window.getComputedStyle(element.firstChild).marginTop];
     };
-    const added = 'pages/team/new-after-eins-round-1';
+    const added = 'pages/team/new-sections-round-1';
     const plain = 'pages/team/zwei-round-1';
-    const its = { section: { id: 'dazu', name: 'Dazu' } };
+    const its = { section: { id: 'dazu', name: 'Dazu', after: 'eins' } };
     const frameIds = frameIdsOf(await read('pages/start/page.html'));
     const [first, last] = [frameIds[0], frameIds.at(-1)];
-    const atFrame = (section) => `pages/team/new-after-${section}-round-1`;
-    await markAsked(folder, 'team', ['eins', 'zwei', first, last]);
-    const near = (section) => ({ section: { id: `bei-${section}`, name: 'Dazu' } });
+    const atFrame = (section) => `pages/team/new-sections-round-${section === first ? 2 : 3}`;
+    const near = (section) => ({ section: { id: `bei-${section}`, name: 'Dazu', after: section } });
     await write({
       ...alternative(atFrame(first), 'a', '<h2>A</h2>', near(first)),
       ...alternative(atFrame(first), 'b', '<h2>B</h2>', near(first)),
@@ -451,7 +448,6 @@ for (const [id, startSection] of [
       const renamed = (name) => before.map((one) => (one[0] === section ? [section, name] : one));
       const pickOf = async (number, chosen, more) => {
         const dir = `pages/${pageId}/${section}-round-${number}`;
-        await markAsked(folder, pageId, [section]);
         await write({ ...alternative(dir, 'a', '<h2>A</h2>', more), ...alternative(dir, 'b', '<h2>B</h2>', more) });
         await state(pageId);
         await adoptOption(folder, { step: 'startseite', section, round: number, id: chosen, pageId });

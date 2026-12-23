@@ -34,7 +34,7 @@ const productOf = async (t, { split, element, component }, more = {}) => {
     'pages/start/changes.json': JSON.stringify({ settledAt: { [element]: 1 }, asked: [element] }),
     [`pages/start/${element}-round-1/a.json`]: '{}',
     [`pages/start/${element}-round-2/a.json`]: '{}',
-    [`pages/start/new-after-${element}-round-3/a.json`]: '{}',
+    [`pages/start/new-sections-round-3/a.json`]: '{}',
     [`elements/${element}/foto.png`]: PHOTO,
     [`elements/${element}/previous/${element}.html`]: 'noch älter',
     'pages/start/layouts-round-2/neu.html': nextHtmlOf(element),
@@ -62,7 +62,7 @@ const assertNew = async ({ read, ids, folder }, { element, component, split }) =
   assert.deepEqual([await ids('elements'), await ids('components')], [[element], []]);
   assert.deepEqual(settledAtOf(JSON.parse(await read('pages/start/changes.json'))), {
     [element]: 2,
-    [`new:${element}`]: 3,
+    'new:new-sections': 3,
   });
   assert.equal(JSON.parse(await read('pages/start/changes.json')).asked, undefined);
   assert.equal(await read('start/replacing.json'), null);

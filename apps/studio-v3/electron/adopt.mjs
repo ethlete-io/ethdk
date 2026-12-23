@@ -21,6 +21,9 @@ import {
   roundKindOf,
   settledAtOf,
   settleKeyOf,
+  newSectionRoundDirOf,
+  NEW_SECTIONS,
+  pageIdsOf,
   START_PAGE_ID,
   NOT_SPLIT_REFUSAL,
 } from './page.mjs';
@@ -41,6 +44,7 @@ import {
   logoFolderOf,
   ROUNDS_KEY_OF_STEP,
   startStateOf,
+  pageFolderNamesOf,
 } from './product-state.mjs';
 
 /** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`). A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
@@ -125,21 +129,6 @@ const withoutInWorkMark = (option) => {
   return copy;
 };
 
-/** The write that takes the frame section `section` off the `asked` list of `pageId`, the other page that holds it; none while a round of that page still needs it. */
-const withoutAskedOf = async (folder, pageId, section) => {
-  const path = join(folder, pageFilesOf(pageId).changes);
-  const stored = await readJson(path);
-  const asked = askedOf(stored);
-  const rounds = sectionRoundsOn(await startStateOf(folder, { pageId }), pageId);
-  const isOpen = rounds.some(
-    (round) => !round.component && round.section === section && (pageId === START_PAGE_ID || round.after),
-  );
-  if (isOpen || !asked.includes(section)) return [];
-  const left = asked.filter((id) => id !== section);
-
-  return [[path, `${JSON.stringify({ ...stored, asked: left.length ? left : undefined }, null, 2)}\n`]];
-};
-
 const withoutFolders = (files, folders) =>
   Object.fromEntries(Object.entries(files).filter(([path]) => !folders.some((dir) => path.startsWith(`${dir}/`))));
 
@@ -152,9 +141,10 @@ async function adoptSectionAlternative(
   const { free } = await splitStartPageOf(folder);
   const isAtFrame =
     !component &&
+    !after &&
     pageId !== START_PAGE_ID &&
     (await import('./further-page.mjs')).frameIdsOf(free.html).includes(section);
-  const ownerId = isAtFrame && !after ? START_PAGE_ID : pageId;
+  const ownerId = isAtFrame ? START_PAGE_ID : pageId;
   const files = component ? componentRoundsOf(section) : pageFilesOf(ownerId);
   await ownHtmlOf(folder, ownerId);
   const kind = roundKindOf({ component, after });
@@ -163,7 +153,7 @@ async function adoptSectionAlternative(
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
     throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   }
-  const roundDir = `${files.dir}/${after ? 'new-after-' : ''}${section}-round-${round}`;
+  const roundDir = `${files.dir}/${section}-round-${round}`;
 
   return changing(folder, change && shown.direct ? { ...change, direct: roundDir } : change, async () => {
     const fresh = await startStateOf(folder, { pageId });
@@ -183,21 +173,12 @@ async function adoptSectionAlternative(
         .filter((candidate) => candidate.section === section && roundKindOf(candidate) === kind)
         .map((candidate) => candidate.number),
     );
-    const settleKey = settleKeyOf(section, after);
+    const settleKey = settleKeyOf(after ? alternative.section.id : section, after);
     const storedChanges = await readJson(changesPath);
     const settledAt = settledAtOf(storedChanges);
-    const otherOpen = ownerRounds.some(
-      (candidate) =>
-        !component &&
-        !candidate.component &&
-        candidate.section === section &&
-        Boolean(candidate.after) !== after &&
-        candidate.number > (settledAt[settleKeyOf(section, !after)] ?? 0),
-    );
-    const asked = askedOf(storedChanges).filter((askedId) => otherOpen || askedId !== section);
-    const otherPage = isAtFrame ? await withoutAskedOf(folder, after ? START_PAGE_ID : pageId, section) : [];
+    const asked = component ? askedOf(storedChanges).filter((askedId) => askedId !== section) : [];
     const changesOf = (older = {}) => ({
-      [files.changes]: `${JSON.stringify({ settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
+      [files.changes]: `${JSON.stringify({ ...storedChanges, settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, asked: asked.length ? asked : undefined }, null, 2)}\n`,
     });
     const { pickedSectionOf } = await import('./split-edit.mjs');
     const { entries, settled } = await pickedSectionOf(folder, {
@@ -211,7 +192,7 @@ async function adoptSectionAlternative(
     });
     const recordPath = join(folder, files.dir, `${section}.split.json`);
     const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
-    const changed = [...entries.filter((_, index) => !isWritten[index]), ...otherPage];
+    const changed = entries.filter((_, index) => !isWritten[index]);
     const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
     const next = {
       ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
@@ -515,32 +496,6 @@ export const removePrinciple = (folder, text) =>
     }),
   );
 
-/** Adds the section ids `ids` of page `pageId` to the `asked` list of its `changes.json`; an id of the start page's frame named from a further page goes to the start page's list too, for the section itself; the page's own list lets a new section after it stand there. Any id the page does not hold is dropped. */
-export const markAsked = (folder, pageId, ids) =>
-  serialized(folder, async () => {
-    const markOn = async (id, wanted, known) => {
-      const path = join(folder, pageFilesOf(id).changes);
-      const stored = await readJson(path);
-      const asked = askedOf(stored);
-      const added = [...new Set(wanted)].filter((section) => known.has(section) && !asked.includes(section));
-      if (!added.length) return;
-      await writeAllAtomic([
-        [
-          path,
-          `${JSON.stringify({ ...stored, settledAt: settledAtOf(stored), asked: [...asked, ...added] }, null, 2)}\n`,
-        ],
-      ]);
-    };
-    const own = await readPageOf(folder, pageId).catch(() => null);
-    if (own === null) return;
-    const start = pageId === START_PAGE_ID ? null : await readPageOf(folder, START_PAGE_ID).catch(() => null);
-    const splitFrame = start?.split
-      ? new Set((await import('./further-page.mjs')).frameIdsOf(start.free.html))
-      : new Set();
-    await markOn(pageId, ids, new Set(own.sections.map((section) => section.id)));
-    if (splitFrame.size) await markOn(START_PAGE_ID, ids, splitFrame);
-  });
-
 /** Lets a round of component `id` stand: only one the person named may have one. An id no component has is dropped. */
 export const markComponentAsked = (folder, id) =>
   serialized(folder, async () => {
@@ -551,6 +506,26 @@ export const markComponentAsked = (folder, id) =>
     const stored = await readJson(path);
     if (askedOf(stored).includes(id)) return;
     await writeAtomic(path, `${JSON.stringify({ settledAt: settledAtOf(stored), asked: [id] }, null, 2)}\n`);
+  });
+
+/** Ends the open rounds of new sections that the person has moved on from: every one of the product but those among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended, and later ones. */
+export const settleNewSections = (folder, drawn) =>
+  serialized(folder, async () => {
+    const key = settleKeyOf(NEW_SECTIONS, true);
+    for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
+      const files = pageFilesOf(id);
+      const names = await readdir(join(folder, files.dir)).catch(() => []);
+      const numbers = names.flatMap((name) => newSectionRoundDirOf(name)?.number ?? []);
+      const current = drawn.filter(({ after, pageId }) => after && pageId === id).map(({ number }) => number);
+      const last = Math.max(0, ...numbers.filter((number) => number < Math.min(...current)));
+      const stored = await readJson(join(folder, files.changes));
+      const settledAt = settledAtOf(stored);
+      if (last <= (settledAt[key] ?? 0)) continue;
+      await writeAtomic(
+        join(folder, files.changes),
+        `${JSON.stringify({ ...stored, settledAt: { ...settledAt, [key]: last } }, null, 2)}\n`,
+      );
+    }
   });
 
 /** Resolves once every queued page write of `folder` has landed. */

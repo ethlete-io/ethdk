@@ -162,19 +162,19 @@ test('a section nothing needs goes without a word: rounds settled, the picked pa
   const app = await open(t, {
     'pages/start/page.html': page,
     'pages/start/previous/page.html': `<p>Alt</p>${place('regal', 'Regal')}`,
-    'pages/start/changes.json': JSON.stringify({ settledAt: { fuss: 2 }, asked: ['regal', 'fuss'] }),
+    'pages/start/changes.json': JSON.stringify({ settledAt: { fuss: 2 } }),
     ...element('regal', '<p>Regal</p>'),
     ...element('fuss', '<p>Ende</p>'),
   });
-  for (const dir of ['regal-round-3', 'new-after-regal-round-1']) {
+  for (const dir of ['regal-round-3', 'new-sections-round-1']) {
     await mkdir(join(app.product, 'pages/start', dir));
     await writeFile(join(app.product, 'pages/start', dir, 'a.html'), '<p>A</p>');
   }
   assert.equal(await drop(app), '');
   assert.equal(await app.read('pages/start/page.html'), `<main>\n  ${place('fuss', 'Fuss')}\n</main>`);
   assert.deepEqual(JSON.parse(await app.read('pages/start/changes.json')), {
-    settledAt: { fuss: 2, regal: 3, 'new:regal': 1 },
-    asked: ['fuss'],
+    settledAt: { fuss: 2, regal: 3 },
+    gone: { regal: null },
   });
   assert.ok(existsSync(join(app.product, 'pages/start/previous/page.html')));
   assert.ok(!existsSync(join(app.product, 'elements/regal')));

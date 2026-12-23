@@ -497,21 +497,23 @@ export const sectionRoundsOf = (
     }));
 };
 
-/** The rounds that add a section after `section`, titled by the section they follow. */
-export const newSectionRoundsOf = (
-  rounds: readonly SectionRound[],
-  { section, page }: { section: PageSection; page: StartPage },
-) =>
+/** The target of the rounds that add sections: each of their proposals has its own place on the page. */
+export const NEW_SECTIONS = 'new-sections';
+
+export const newSectionRoundsOf = (rounds: readonly SectionRound[]) =>
   rounds
-    .filter((round) => isRoundsOf(round, { section: section.id, after: true }))
+    .filter((round) => isRoundsOf(round, { section: NEW_SECTIONS, after: true }))
     .map((round) => ({
       number: round.number,
       note: '',
       replies: round.replies,
       open: round.open,
-      title: `Neuer Abschnitt nach ${sectionLabelOf(page, section)}`,
-      plural: 'Alternativen',
-      alternatives: round.alternatives.map((alternative) => ({ alternative, section: shownOf(section, alternative) })),
+      title: 'Neue Abschnitte',
+      plural: 'Vorschläge',
+      alternatives: round.alternatives.map((alternative) => ({
+        alternative,
+        sectionId: alternative.section?.id ?? NEW_SECTIONS,
+      })),
     }));
 
 type RoundTarget = { kind: 'section' | 'new' | 'component'; targetId: string; number: number };

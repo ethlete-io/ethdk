@@ -46,7 +46,7 @@ export const declaredClassesOf = (css: string, isCounted: (selector: string) => 
 
 const ownClassesByTemplate = new Map<string, string>();
 
-const NEW_SECTION_PAGE = /\/new-after-[^/]+\/[^/]+\.page\.html$/u;
+const NEW_SECTION_PAGE = /\/new-sections-round-[^/]+\/[^/]+\.page\.html$/u;
 
 const stylesheetOf = (template: string) =>
   NEW_SECTION_PAGE.test(template)

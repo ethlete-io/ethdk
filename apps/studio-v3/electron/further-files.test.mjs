@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { sectionToolsOf } from '../src/app/explorer-tree.ts';
-import { adoptOption, markAsked } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const START_HTML = `<header studio-element-kopf data-section="kopf" data-shared [offen]="offen()"></header>
@@ -147,7 +147,6 @@ test("a round of the start page's header is shown on the further page and a pick
   });
   const nav = FILES['elements/kopf/kopf.html'];
   await startStateOf(folder);
-  await markAsked(folder, 'team', ['kopf', 'leute']);
   await write({ ...alternative('a', `<b>Eins</b>${nav}`), ...alternative('b', `<b>Zwei</b>${nav}`) });
   const { sectionRounds, errors } = await startStateOf(folder, { pageId: 'team' });
   assert.deepEqual(errors, []);
@@ -159,7 +158,6 @@ test("a round of the start page's header is shown on the further page and a pick
   await adoptOption(folder, { step: 'startseite', section: 'kopf', round: 1, id: 'b', shown, pageId: 'team' });
   assert.match(await read('elements/kopf/kopf.html'), /Zwei/u);
   assert.equal(JSON.parse(await read('pages/start/changes.json')).settledAt.kopf, 1);
-  assert.deepEqual(JSON.parse(await read('pages/team/changes.json')).asked, ['leute']);
   for (const pageId of ['start', 'team']) {
     const state = await startStateOf(folder, { pageId });
     assert.deepEqual([state.sectionRounds, state.errors], [[], []]);
@@ -167,25 +165,23 @@ test("a round of the start page's header is shown on the further page and a pick
 });
 
 test('a header picked from the further page leaves the open round for a new section after it on the start page', async (t) => {
-  const { folder, write, read } = await openProduct(t);
+  const { folder, write } = await openProduct(t);
   const round = (dir, more = {}) => ({
     [`${dir}/a.json`]: JSON.stringify({ name: 'a', why: 'Weil.', recommended: true, ...more }),
     [`${dir}/a.html`]: FILES['elements/kopf/kopf.html'],
     [`${dir}/a.css`]: '',
   });
   await startStateOf(folder);
-  await markAsked(folder, 'team', ['kopf']);
   await write({
     ...round('pages/start/kopf-round-1'),
     'pages/start/kopf-round-1/a.component.ts': FILES['elements/kopf/kopf.component.ts'],
-    ...round('pages/start/new-after-kopf-round-1', { section: { id: 'hinweis', name: 'Hinweis' } }),
+    ...round('pages/start/new-sections-round-1', { section: { id: 'hinweis', name: 'Hinweis', after: 'kopf' } }),
   });
   const openOf = async () =>
     (await startStateOf(folder)).sectionRounds.map(({ section, after = false }) => [section, after]);
   assert.equal((await openOf()).length, 2);
   await adoptOption(folder, { step: 'startseite', section: 'kopf', round: 1, id: 'a', pageId: 'team' });
-  assert.deepEqual(JSON.parse(await read('pages/start/changes.json')).asked, ['kopf']);
-  assert.deepEqual(await openOf(), [['kopf', true]]);
+  assert.deepEqual(await openOf(), [['new-sections', true]]);
 });
 
 test('a further page variant whose component source is a symlink is refused and never copied into the frame', async (t) => {

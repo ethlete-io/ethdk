@@ -96,12 +96,14 @@ const commentsAfter = (texts, { split, finished }) => {
 
 const isNamedIn = (keys, path, text) => {
   const [, , roundDir = ''] = path.split('/');
-  const section = (newSectionRoundDirOf(roundDir) ?? sectionRoundDirOf(roundDir))?.section;
+  const section = sectionRoundDirOf(roundDir)?.section;
+  const isProposal = newSectionRoundDirOf(roundDir) !== null && path.endsWith('.json');
   const isRecord = path.startsWith('comments/') || path === CHANGES;
 
   return keys.some((key) => {
     const [dir, id] = key.split('/');
     if (section === id && path.startsWith(dir === 'components' ? 'components/' : 'pages/')) return true;
+    if (isProposal && new RegExp(`"after"\\s*:\\s*"\\s*${id}\\s*"`, 'u').test(text)) return true;
     if (isRecord && new RegExp(`"(?:new:)?${id}"`, 'u').test(text)) return true;
 
     return new RegExp(`(?:studio-${dir.slice(0, -1)}-|${dir}/)${id}(?![\\w-])`, 'u').test(text);

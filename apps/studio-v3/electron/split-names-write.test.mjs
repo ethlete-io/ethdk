@@ -187,7 +187,11 @@ test('a removed section takes only its own name with it', async (t) => {
 for (const [what, path, text] of [
   ['a comment on a section', 'comments/c1.json', JSON.stringify({ ...COMMENT, sectionId: 'one' })],
   ['a round of a section', 'pages/start/one-round-1/a.html', '<p>x</p>'],
-  ['a round for a new section after one', 'pages/start/new-after-two-round-1/a.html', '<p>x</p>'],
+  [
+    'a proposal of a new section that follows one',
+    'pages/start/new-sections-round-1/a.json',
+    JSON.stringify({ name: 'A', section: { id: 'neu', name: 'Neu', after: 'one' } }),
+  ],
   ['a round that places a component', 'pages/start/hero-round-1/a.html', '<li studio-component-tile titel="x"></li>'],
   ['a settled round of a section', 'pages/start/changes.json', JSON.stringify({ settledAt: { 'new:one': 1 } })],
   ['another page that places a component', 'pages/shop/content.html', '<li studio-component-tile titel="x"></li>'],

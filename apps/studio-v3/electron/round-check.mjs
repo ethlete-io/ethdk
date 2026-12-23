@@ -108,8 +108,8 @@ export const roundFindingsOf = ({ state }) => {
   }
   for (const round of state.sectionRounds ?? []) {
     const targets = round.component ? state.page?.components : state.page?.sections;
-    if (!targets?.some(({ id }) => id === round.section)) continue;
-    const name = `${round.after ? `new-after-${round.section}` : round.section}-round-${round.number}`;
+    if (!round.after && !targets?.some(({ id }) => id === round.section)) continue;
+    const name = `${round.section}-round-${round.number}`;
     const dir = `${(round.component ? componentRoundsOf(round.section) : pageFilesOf(pageId)).dir}/${name}`;
     const tag = sectionRoundTagOf(round);
     const most = round.direct ? 1 : round.replace ? 4 : 3;
@@ -125,6 +125,7 @@ export const roundFindingsOf = ({ state }) => {
       });
     } else if (
       !round.direct &&
+      !round.after &&
       round.files === round.alternatives.filter((alternative) => !alternative.unreadable).length &&
       round.alternatives.filter((alternative) => alternative.recommended).length !== 1
     ) {

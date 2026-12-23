@@ -99,19 +99,22 @@ for (const [name, ids] of Object.entries(PRODUCTS)) {
 
   test(`${name}: an undone new-section pick takes the section away and opens its round again`, async (t) => {
     const folder = await folderOf(t, ids);
-    const round = `pages/start/new-after-${second}-round-1`;
+    const round = `pages/start/new-sections-round-1`;
     await writeFiles(folder, {
-      'pages/start/changes.json': JSON.stringify({ asked: [second] }),
-      [`${round}/a.json`]: JSON.stringify({ name: 'A', why: 'Weil.', section: { id: 'dazu', name: 'Dazu' } }),
+      [`${round}/a.json`]: JSON.stringify({
+        name: 'A',
+        why: 'Weil.',
+        section: { id: 'dazu', name: 'Dazu', after: second },
+      }),
       [`${round}/a.html`]: '<section data-section="dazu" data-name="Dazu"><h2>Dazu</h2></section>',
     });
     const openNew = async () =>
       (await startStateOf(folder)).sectionRounds.filter(({ after }) => after).map(({ section }) => section);
-    assert.deepEqual(await openNew(), [second]);
+    assert.deepEqual(await openNew(), ['new-sections']);
     const before = await filesOf(folder);
     await adoptOption(folder, {
       step: 'startseite',
-      section: second,
+      section: 'new-sections',
       round: 1,
       id: 'a',
       after: true,
@@ -123,7 +126,7 @@ for (const [name, ids] of Object.entries(PRODUCTS)) {
     await undoChange(folder, 'neu');
     await startStateOf(folder);
     assert.deepEqual(await filesOf(folder), before);
-    assert.deepEqual(await openNew(), [second]);
+    assert.deepEqual(await openNew(), ['new-sections']);
   });
 
   test(`${name}: an undone leave out brings the section back with its open round`, async (t) => {

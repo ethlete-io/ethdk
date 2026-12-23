@@ -107,10 +107,9 @@ export const writeLook = async (product, look) => {
 /** Opens a round for a new section `dazu` after `after`, with the markup and css of `drawn`. */
 export const writeLater = (product, after, drawn) =>
   writeFiles(product, {
-    'pages/start/changes.json': JSON.stringify({ asked: [after] }),
-    ...roundOf(`pages/start/new-after-${after}-round-1`, 'a', {
+    ...roundOf(`pages/start/new-sections-round-1`, 'a', {
       ...drawn,
       source: SOURCE,
-      section: { id: 'dazu', name: 'Dazu' },
+      section: { id: 'dazu', name: 'Dazu', after },
     }),
   });

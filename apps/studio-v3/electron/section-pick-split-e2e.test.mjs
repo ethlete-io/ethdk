@@ -38,7 +38,7 @@ test(
         await startStateOf(product);
         await adoptOption(product, {
           step: 'startseite',
-          section: one.section,
+          section: 'new-sections',
           round: 1,
           id,
           pageId: 'start',

@@ -7,6 +7,7 @@ import {
   askedOf,
   freePageOf,
   newSectionRoundDirOf,
+  sectionRoundDirOf,
   pageFilesOf,
   pageIdOf,
   pageIdsOf,
@@ -210,22 +211,11 @@ test('askedOf reads the section ids and ignores anything else', () => {
   assert.deepEqual(askedOf(null), []);
 });
 
-test('a round for a section the person did not name is refused', () => {
+test('a round stands for every section of the page, also one the person did not mark', () => {
   const page = splitPage();
-  const [first, second] = page.sections;
-
-  assert.throws(
-    () => sectionRoundOf(askedRound(), { section: first.id, number: 1, page, asked: [] }),
-    /keinen Abschnitt genannt/,
-  );
-  assert.throws(
-    () => sectionRoundOf(askedRound(), { section: first.id, number: 1, page, asked: [second.id] }),
-    new RegExp(`nur „${second.name}“ genannt`),
-  );
-  assert.equal(
-    sectionRoundOf(askedRound(), { section: first.id, number: 1, page, asked: [first.id] }).round.section,
-    first.id,
-  );
+  for (const { id } of page.sections) {
+    assert.equal(sectionRoundOf(askedRound(), { section: id, number: 1, page }).round.section, id);
+  }
 });
 
 test('an alternative that changes area or id is refused', () => {
@@ -250,21 +240,21 @@ const newRound = (ids = ['neu-a', 'neu-b'], extra = {}) =>
       why: 'x',
       recommended: index === 0,
       ...(index === 0 ? { replies: ['Ruhiger'] } : {}),
-      section: { id, name: id, purpose: 'p', html: `<p>${id}</p>`, ...extra },
+      section: { id, after: splitPage().sections[0].id, name: id, purpose: 'p', html: `<p>${id}</p>`, ...extra },
     })),
   );
 
-test('a new-section round folder names the section it follows', () => {
-  assert.deepEqual(newSectionRoundDirOf('new-after-serien-round-2'), { section: 'serien', number: 2 });
+test('a round of new sections has one folder name, which is no section of a page', () => {
+  assert.deepEqual(newSectionRoundDirOf('new-sections-round-2'), { section: 'new-sections', number: 2 });
   assert.equal(newSectionRoundDirOf('serien-round-2'), null);
-  assert.equal(newSectionRoundDirOf('new-after-serien-round-2.json'), null);
+  assert.equal(sectionRoundDirOf('new-sections-round-2'), null);
+  assert.equal(newSectionRoundDirOf('new-sections-round-2.json'), null);
 });
 
 test('a new-section round needs a free section id and a named section it follows', () => {
   const page = splitPage();
   const after = page.sections[0].id;
-  const of = (files, asked = [after], section = after) =>
-    sectionRoundOf(files, { section, number: 1, page, asked, after: true });
+  const of = (files) => sectionRoundOf(files, { section: 'new-sections', number: 1, page, after: true });
   const leftOut = (files) =>
     of(files)
       .errors.map((error) => error.message)
@@ -283,8 +273,9 @@ test('a new-section round needs a free section id and a named section it follows
     ['alt-0', 'alt-1'],
   );
   assert.match(leftOut(askedRound()), /eigene Abschnitts-"id"/);
-  assert.throws(() => of(newRound(), []), /keinen Abschnitt genannt/);
-  assert.throws(() => of(newRound(), [after], 'gibt-es-nicht'), /gibt es in .* nicht/);
+  assert.equal(round.alternatives[0].section.after, after);
+  assert.match(leftOut(newRound(['neu-a'], { after: undefined })), /in "section" ein "after"/);
+  assert.match(leftOut(newRound(['neu-a'], { after: 'gibt-es-nicht' })), /aus "after" gibt es auf der Seite nicht/);
   assert.match(leftOut(newRound(['neu-a', 'neu-b'], { area: 'top' })), /ändert "area"/);
 });
 

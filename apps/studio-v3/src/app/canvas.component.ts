@@ -564,6 +564,7 @@ export class CanvasComponent {
   });
   private pressed = false;
   private viewMoved = false;
+  private pointerRests = false;
   private fitRun = 0;
   private fittedKey = signal('');
   private settledReveal: RevealRequest | null = null;
@@ -1033,6 +1034,7 @@ export class CanvasComponent {
 
   protected zoomWheel(event: WheelEvent) {
     event.preventDefault();
+    this.pointerRests = false;
     const rect = this.viewport().nativeElement.getBoundingClientRect();
     const outcome = wheelOutcomeOf(this.layout(), {
       point: {
@@ -1064,6 +1066,7 @@ export class CanvasComponent {
   }
 
   protected startPan(event: PointerEvent) {
+    this.pointerRests = false;
     if (event.button > 1) return;
 
     this.pressed = true;
@@ -1072,6 +1075,7 @@ export class CanvasComponent {
   }
 
   protected pan(event: PointerEvent) {
+    this.pointerRests = false;
     if (!this.pressed) return;
 
     if (!this.dragging()) {
@@ -1283,9 +1287,11 @@ export class CanvasComponent {
     );
   }
 
-  /** The heading row or frame the person works at: the one whose label is under the pointer, else the one the comment box is on. */
+  /** The heading row or frame the person works at: the one whose label is under the pointer, unless a pan of Studio put it there, else the one the comment box is on. */
   private heldId() {
-    const label = this.canvasLabels().find(({ nativeElement }) => nativeElement.matches(':hover'))?.nativeElement;
+    const label = this.pointerRests
+      ? undefined
+      : this.canvasLabels().find(({ nativeElement }) => nativeElement.matches(':hover'))?.nativeElement;
     const draft = this.draft();
 
     return label?.dataset['row'] ?? label?.dataset['chip'] ?? draft?.place?.frame.id ?? draft?.editFrameId ?? null;
@@ -1304,6 +1310,7 @@ export class CanvasComponent {
   }
 
   private panToRow(rowId: string) {
+    this.pointerRests = true;
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     if (layoutAt(1).bounds.width * this.scale() > element.clientWidth) {

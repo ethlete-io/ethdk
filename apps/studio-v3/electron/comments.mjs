@@ -136,7 +136,7 @@ export const sendDrafts = (folder, ids, { newestRoundOf, now = new Date() }) =>
 const placeOf = (comment) =>
   comment.round === null
     ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`
-    : `„${comment.optionName}“${comment.device === 'phone' ? ' (Mobil)' : ''} aus Runde ${comment.round}${comment.newSection ? ` (neuer Abschnitt nach ${comment.sectionId})` : ''}`;
+    : `„${comment.optionName}“${comment.device === 'phone' ? ' (Mobil)' : ''} aus Runde ${comment.round}${comment.newSection ? ' (neuer Abschnitt)' : ''}`;
 
 const isOnWholePage = (comment) => comment.step === 'startseite' && !comment.componentId && !comment.sectionId;
 

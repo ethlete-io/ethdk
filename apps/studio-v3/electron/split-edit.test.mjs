@@ -31,7 +31,7 @@ const textsUnder = async (folder) =>
 for (const { name, files, split } of PRODUCTS) {
   const section = SECTIONS[name];
   const own = `pages/start/${section}-round-1`;
-  const after = `pages/start/new-after-${section}-round-1`;
+  const after = `pages/start/new-sections-round-1`;
   const placed = Object.keys(split)
     .find((path) => /^components\/.*\.html$/u.test(path))
     .split('/')[1];
@@ -76,7 +76,7 @@ for (const { name, files, split } of PRODUCTS) {
     assert.equal(now[`elements/${section}/hinweis.ts`], "export const HINWEIS = 'Frisch';\n");
     assert.deepEqual([state.errors, state.sectionRounds], [[], []]);
     assert.equal(state.page.component.error, undefined);
-    assert.deepEqual(JSON.parse(now['pages/start/changes.json']), { settledAt: { [section]: 1 }, asked: ['fuss'] });
+    assert.deepEqual(JSON.parse(now['pages/start/changes.json']), { settledAt: { [section]: 1 } });
     const changed = Object.keys(now).filter((path) => now[path] !== before[path]);
     assert.deepEqual(
       changed.sort(),
@@ -129,13 +129,13 @@ for (const { name, files, split } of PRODUCTS) {
   });
 
   test(`${name}: a picked new section stands after the section it follows`, async (t) => {
-    const its = { section: { id: 'dazu', name: 'Dazu & mehr' } };
+    const its = { section: { id: 'dazu', name: 'Dazu & mehr', after: section } };
     const product = await openWith(t, {
       ...alternative(after, 'a', '<h2>Dazu</h2>', its),
       ...alternative(after, 'b', '<h3>Dazu</h3>', its),
       ...alternative('pages/start/dazu-round-3', 'a', '<h3>Von früher</h3>'),
     });
-    await pick(product, 'b', { after: true });
+    await pick(product, 'b', { section: 'new-sections', after: true });
     const state = await startStateOf(product);
     const now = await textsUnder(product);
     assert.deepEqual(
@@ -155,7 +155,7 @@ for (const { name, files, split } of PRODUCTS) {
       tag: 'section',
     });
     assert.match(now['pages/start/page.component.ts'], /elements\/dazu\/dazu\.component/u);
-    assert.deepEqual(JSON.parse(now['pages/start/changes.json']).settledAt, { [`new:${section}`]: 1, dazu: 3 });
+    assert.deepEqual(JSON.parse(now['pages/start/changes.json']).settledAt, { 'new:dazu': 1, dazu: 3 });
   });
 
   test(`${name}: an alternative the page cannot take is refused and no file changes`, async (t) => {

@@ -26,7 +26,7 @@ export type CanvasOption = {
   view?: FoundationView;
 };
 
-/** `new` is a round that adds a section after `targetId`; its rounds and frame ids are apart from the rounds of that section itself. */
+/** `new` is a round that adds sections to the page; its rounds and frame ids are apart from the rounds of a section. */
 type RoundKind = 'section' | 'new' | 'component';
 
 export type CanvasRound = {

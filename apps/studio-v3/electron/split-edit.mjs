@@ -119,7 +119,7 @@ export async function pickedSectionOf(
   const nextHtml = isComponent
     ? pageHtml
     : after
-      ? withNewSectionOf(pageHtml, section, own, framePlaceOf(folder, { pageId, section }))
+      ? withNewSectionOf(pageHtml, own.after, own, framePlaceOf(folder, { pageId, section: own.after }))
       : withSectionNameOf(
           current ? pageHtml : withEmptySectionOf(pageHtml, section, ` studio-element-${target.id}`),
           section,

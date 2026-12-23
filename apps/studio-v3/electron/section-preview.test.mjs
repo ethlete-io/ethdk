@@ -65,7 +65,7 @@ const productOf = async (t, { section, files, alternative }, { after = false } =
   const root = await mkdtemp(join(tmpdir(), 'studio-section-preview-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const product = join(root, '.ethlete', 'design', 'produkt-a');
-  const round = `pages/start/${after ? 'new-after-' : ''}${section}-round-1`;
+  const round = `pages/start/${after ? 'new-sections' : section}-round-1`;
   await writeSplitPage(product, {
     ...files,
     'pages/start/changes.json': JSON.stringify({ asked: [section] }),
@@ -73,7 +73,7 @@ const productOf = async (t, { section, files, alternative }, { after = false } =
       name: 'Anders',
       why: 'Weil.',
       recommended: true,
-      ...(after ? { section: { id: 'neues', name: 'Neues "Stück"' } } : {}),
+      ...(after ? { section: { id: 'neues', name: 'Neues "Stück"', after: section } } : {}),
     }),
     [`${round}/a.html`]: alternative.html,
     [`${round}/a.css`]: ':host { display: block; }',
