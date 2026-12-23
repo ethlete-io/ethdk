@@ -95,6 +95,19 @@ const studioOf = async (t, one) => {
     boxOf,
     painted,
     fit,
+    /** Drags the canvas until `target` stands in the middle of it, clear of the toolbars. */
+    dragIntoView: async (target) => {
+      const view = await page.locator('iframe[title="Canvas"]').boundingBox();
+      const middle = view.y + view.height / 2;
+      for (let left = middle - (await target.boundingBox()).y; Math.abs(left) > view.height / 4;) {
+        const step = Math.max(-300, Math.min(300, left));
+        await page.mouse.move(view.x + 20, middle);
+        await page.mouse.down();
+        await page.mouse.move(view.x + 20, middle + step, { steps: 4 });
+        await page.mouse.up();
+        left -= step;
+      }
+    },
     turns: () => readFile(log, 'utf8').catch(() => ''),
     shot: async (name) => {
       if (!shotDir) return;
@@ -151,6 +164,7 @@ for (const one of CASES) {
     async (t) => {
       const studio = await studioOf(t, one);
       const { page, product, canvas, sectionRow, componentRow, pinOf, field, painted, fit, shot, comment } = studio;
+      const { dragIntoView } = studio;
       const isTold = (line) =>
         waitFor(async () => (await studio.turns()).includes(line), `the agent reads ${line}`, 20_000);
       const stored = async () => {
@@ -161,7 +175,7 @@ for (const one of CASES) {
       };
       const pressOlderRound = async () => {
         const older = page.getByRole('button', { name: /Runde 1 · 2/u }).last();
-        await fit();
+        await dragIntoView(older);
         await older.hover();
         await older.click();
       };
@@ -243,7 +257,7 @@ for (const one of CASES) {
     `${id}: an older round stays under the pointer while the rounds above it are measured, so a press opens it`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, product, sectionRow, painted, boxOf, fit, shot, pickVariant } = await studioOf(t, one);
+      const { page, product, sectionRow, painted, boxOf, dragIntoView, shot, pickVariant } = await studioOf(t, one);
       await pickVariant('r1:seite');
       await waitFor(
         () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
@@ -255,7 +269,7 @@ for (const one of CASES) {
       await sectionRow(section.name).first().click({ timeout: 30_000 });
       const above = `new:${section.id}:r1:b:desktop`;
       await painted(above);
-      await fit();
+      await page.waitForTimeout(1_000);
 
       const older = page.locator('[data-row="round-1"] button');
       const growAbove = async (padding) => {
@@ -274,6 +288,7 @@ for (const one of CASES) {
           10_000,
         );
 
+      await dragIntoView(older);
       await older.hover();
       await growAbove(600);
       await page.mouse.down();
