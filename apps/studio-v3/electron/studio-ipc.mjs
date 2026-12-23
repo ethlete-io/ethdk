@@ -113,6 +113,7 @@ export function registerStudioIpc({
       return marked;
     },
     isWorkedOn: (productId) => isWorkedOn(productId),
+    questionsHeldFor: (productId) => sessionsOn(productId).some(({ busy }) => busy),
     renderBitmaps,
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
@@ -390,7 +391,7 @@ export function registerStudioIpc({
       }
       await recordEvent(key, productId, text);
       await emitStart(key, productId);
-      emit({ key, type: 'busy', busy: false });
+      if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
     },
     'option:adopt': async (
       _event,
@@ -545,7 +546,7 @@ export function registerStudioIpc({
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       const { pictures, pasted } = await picturesOf({ key, productId, messageId, folder }, picked);
       if (picked.length && !pictures.length && !text.trim() && !commentIds.length) {
-        if (!chat.liveSession(key)?.openTurns.open) emit({ key, type: 'busy', busy: false });
+        if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
 
         return;
       }

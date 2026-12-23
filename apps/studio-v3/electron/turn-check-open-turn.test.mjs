@@ -36,7 +36,11 @@ test('a questions file the next open turn is still writing is not sent back to t
       checkSplits: async () => false,
       openRoundFindingsOf: () => [],
     },
-    chat: { liveSession: () => session, record: () => undefined, send: async (_key, _id, text) => sent.push(text) },
+    chat: {
+      liveSession: () => session,
+      queueQuestions: (_session, set) => events.push({ type: 'questions', set }),
+      send: async (_key, _id, text) => sent.push(text),
+    },
   });
 
   try {

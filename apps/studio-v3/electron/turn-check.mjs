@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { withQuestions } from './chat-log.mjs';
 import { questionSetOf } from './questions.mjs';
 import { boundProductOf, reservedByOthersOf } from './product-claim.mjs';
 import { storeBaseReporting } from './sdk-base.mjs';
@@ -164,7 +163,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     watchProduct,
     shownPageIdFor,
   } = watch;
-  const { send, record } = chat;
+  const { send, record, queueQuestions } = chat;
   const afterTurn = async (key, session, bound) => {
     const active = () => chat.liveSession(key) === session;
     if (!active()) return;
@@ -201,6 +200,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     bound();
     await emitStart(key, session.productId);
     const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
+    if (!active()) return;
     const questionErrors = [];
     if (text !== null && text !== session.questions) {
       const before = session.questions;
@@ -208,9 +208,10 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       if (text !== session.settledQuestions) {
         try {
           const brief = await readJson(join(productFolderOf(session.productId), 'start', 'brief.json'));
-          const set = questionSetOf(text, { principles: principlesOf(brief) });
-          record(session, (items) => withQuestions(items, set));
-          emit({ key, type: 'questions', set });
+          if (!active()) return;
+          if (text === session.questions && text !== session.settledQuestions) {
+            queueQuestions(session, questionSetOf(text, { principles: principlesOf(brief) }));
+          }
         } catch (error) {
           // An open turn may still be writing the file; its own after-turn check reads it again.
           if (session.openTurns.open) session.questions = before;

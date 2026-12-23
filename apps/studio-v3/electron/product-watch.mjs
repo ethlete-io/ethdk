@@ -71,6 +71,7 @@ export const productWatchOf = ({
   startedOf = (_productId, state) => state,
   startedPagesOf = () => [],
   isWorkedOn = () => true,
+  questionsHeldFor = () => false,
   renderBitmaps = null,
 }) => {
   const watchers = new Map();
@@ -252,18 +253,27 @@ export const productWatchOf = ({
   const emitHistory = async (key, target) => {
     const items = await readChatLog(chatLogPathOf(target.folder));
     if (target.generation === run.generation) emit({ key, type: 'history', items });
+
+    return items;
   };
 
-  const emitOpenQuestions = async (key, target) => {
+  const emitOpenQuestions = async (key, productId, target, items) => {
+    if (questionsHeldFor(productId)) return;
     const start = join(target.folder, 'start');
     const text = await readText(join(start, 'questions.json'));
     if (text === null) return;
     const answers = (await readJson(join(start, 'answers.json'))) ?? {};
-    if (target.generation !== run.generation || text === (await readText(settledQuestionsPathOf(target.folder))))
-      return;
+    const settled = await readText(settledQuestionsPathOf(target.folder));
+    if (target.generation !== run.generation || questionsHeldFor(productId) || text === settled) return;
     try {
       const set = questionSetOf(text);
       if (set.questions.some((question) => question.id in answers)) return;
+      if (
+        items.some(
+          (item) => item.kind === 'questions' && !item.next && JSON.stringify(item.set) === JSON.stringify(set),
+        )
+      )
+        return;
       emit({ key, type: 'questions', set });
     } catch (error) {
       emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
@@ -281,8 +291,8 @@ export const productWatchOf = ({
   const watchProductNow = async (key, productId, target) => {
     const stale = () => target.generation !== run.generation;
     if (stale()) return;
-    await emitHistory(key, target);
-    await emitOpenQuestions(key, target);
+    const items = await emitHistory(key, target);
+    await emitOpenQuestions(key, productId, target, items);
     if (stale()) return;
     const { folder } = target;
     if (watchedFolders.get(key) === folder && watchers.get(folder)?.active) {

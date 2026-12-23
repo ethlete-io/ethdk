@@ -1,12 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const QUESTION = 'Womit wollen wir weitermachen?';
 const PAUSE = 'Erstmal Pause machen';
@@ -168,6 +169,58 @@ for (const one of CASES) {
         'the agent answers the typed message',
         60_000,
       );
+    },
+  );
+}
+
+for (const one of CASES) {
+  test(
+    `${one.id}: the next-page question can be answered as soon as it appears after a repair`,
+    { timeout: 300_000 },
+    async (t) => {
+      const dir = await mkdtemp(join(tmpdir(), 'studio-v3-question-repair-'));
+      t.after(() => rm(dir, { recursive: true, force: true }));
+      const log = join(dir, 'turns.jsonl');
+      const previousLog = process.env.FAKE_AGENT_TURN_LOG;
+      const restoreLog = () => {
+        if (previousLog === undefined) delete process.env.FAKE_AGENT_TURN_LOG;
+        else process.env.FAKE_AGENT_TURN_LOG = previousLog;
+      };
+      process.env.FAKE_AGENT_TURN_LOG = log;
+      const studio = await studioOf(t, one).finally(() => t.after(restoreLog));
+      const checkedFile = 'foundations/colors/colors.json';
+      const clean = await studio.read(checkedFile);
+      const fixGate = join(dirname(studio.project), 'fix');
+      const repair = 'Korrigiere sie.';
+      const turns = async () => completeJsonlLines(await readFile(log, 'utf8').catch(() => ''));
+      await studio.script([
+        { when: 'Startseite „', files: { [checkedFile]: '{' }, say: 'Fertig.' },
+        { when: repair, gate: fixGate, files: { [checkedFile]: clean }, say: 'Korrigiert.' },
+      ]);
+      await studio.shows('r1:seite:desktop', '');
+      await studio.take('r1:seite');
+
+      const chat = studio.page.locator('et-chat-panel');
+      const question = chat.getByText(QUESTION, { exact: true });
+      const pause = chat.getByRole('radio', { name: PAUSE, exact: true });
+      await waitFor(async () => (await turns()).some((text) => text.includes(repair)), 'the hidden repair starts');
+      assert.equal(await question.count(), 0);
+
+      await writeFile(fixGate, '');
+      await question.waitFor({ timeout: 60_000 });
+      assert.equal(await question.count(), 1);
+      assert.equal(await pause.isEnabled(), true);
+      await studio.shot('g12-after-repair');
+      await pause.click();
+      await studio.button('Antworten').click();
+      await waitFor(
+        async () =>
+          JSON.parse(await studio.read('start/chat.json')).some(
+            (item) => item.answered?.['next-page']?.[0] === 'pause',
+          ),
+        'the answer is saved',
+      );
+      assert.equal((await turns()).filter((text) => text.includes(repair)).length, 1);
     },
   );
 }

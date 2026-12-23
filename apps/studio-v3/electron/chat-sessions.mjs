@@ -10,6 +10,7 @@ import {
   withAnswers,
   withEventText,
   withNextPages,
+  withQuestions,
   withoutNextPages,
   withoutOpenQuestions,
   withUserText,
@@ -87,7 +88,7 @@ export const chatSessionsOf = ({
   };
 
   const flushChats = () => {
-    for (const session of sessions.values()) record(session, (items) => items);
+    for (const session of sessions.values()) saveQuestions(session);
   };
 
   const recordInBackground = (session, change) => {
@@ -118,6 +119,50 @@ export const chatSessionsOf = ({
     else session.saveTimer = setTimeout(() => saveInBackground(session, save), 400);
   };
 
+  const queueQuestions = (session, set, next = false) => {
+    if (set.questions.length || !session.pendingQuestions.has(next)) session.pendingQuestions.set(next, set);
+  };
+  const saveQuestions = (session) => {
+    let items = session.items;
+    const questions = [];
+    for (const [next, set] of session.pendingQuestions) {
+      const updated = next ? withNextPages(items, set) : withQuestions(items, set);
+      if (updated !== items || !set.questions.length) {
+        questions.push({ key: session.key, type: 'questions', set, ...(next ? { next } : {}) });
+      }
+      items = updated;
+    }
+    record(session, () => items);
+    session.pendingQuestions.clear();
+
+    return questions;
+  };
+  const publishIdle = (session) => {
+    let questions = [];
+    if (session.pendingQuestions.size) {
+      try {
+        questions = saveQuestions(session);
+      } catch (error) {
+        reportSaveFailure(session, error);
+      }
+    }
+    session.busy = false;
+    emit({ key: session.key, type: 'busy', busy: false });
+    for (const question of questions) emit(question);
+  };
+  const releaseIfIdle = (session) => {
+    if (
+      sessions.get(session.key) === session &&
+      isCurrent(session.generation) &&
+      !session.openTurns.open &&
+      !session.turnChecks &&
+      !session.busyHeld
+    ) {
+      if (session.exited) sessions.delete(session.key);
+      if (session.busy) publishIdle(session);
+    }
+  };
+
   const eventQueue = queueOf();
   const recordEvent = (key, productId, text, changeId = null) =>
     eventQueue.run(async () => {
@@ -141,6 +186,7 @@ export const chatSessionsOf = ({
     const session = sessions.get(key);
     if (session && text !== null) {
       session.settledQuestions = text;
+      session.pendingQuestions.delete(false);
       record(session, withoutOpenQuestions);
     }
     if (text !== null) await writeAtomic(settledQuestionsPathOf(folder), text);
@@ -163,12 +209,12 @@ export const chatSessionsOf = ({
     const running = sessions.get(key);
     const settings = readAgentSettingsSync(agentSettingsPath);
     const settingsKey = JSON.stringify(settings);
-    const reuse = sessionReuseOf({ running, step, only });
+    const reuse = sessionReuseOf({ running: liveSession(key), step, only });
     if (reuse === 'skip') return null;
     const settingsChanged = !!running && running.settingsKey !== settingsKey;
     if (reuse === 'reuse' && (only || !settingsChanged)) return running;
     // A new session would orphan the round this one draws.
-    if (running?.busyHeld && !only) return running;
+    if (running?.busyHeld && !running.exited && !only) return running;
     if (running?.openTurns.open && (settingsChanged || waits)) {
       await new Promise((resolve) => running.idleWaiters.push(resolve));
       await running.binding;
@@ -191,6 +237,7 @@ export const chatSessionsOf = ({
     const storedId = retry ? null : (ids[resumeKey] ?? null);
     const resumedId = retry ? null : (storedId ?? carried);
     const sessionId = resumedId ?? (codex ? null : randomUUID());
+    const previous = retry?.session ?? running;
     const items = retry?.items ?? running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []);
     const replaces = !!retry || running?.step === step || hadSessionInStepOf(ids, step);
     const summary = resumedId || !replaces ? null : chatSummaryOf(items.slice(0, retry?.before ?? items.length));
@@ -217,13 +264,19 @@ export const chatSessionsOf = ({
       written: null,
       writes: new Set(),
       pendingWrites: new Map(),
-      questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
+      questions: previous
+        ? previous.questions
+        : productId
+          ? await readText(join(cwd, 'start', 'questions.json'))
+          : null,
       settledQuestions: productId ? await readText(settledQuestionsPathOf(cwd)) : null,
+      pendingQuestions: previous?.pendingQuestions ?? new Map(),
       items,
       check: checkTrackerOf(),
       userTurns: 0,
       openTurns: quietTurnsOf(),
       turnChecks: 0,
+      busy: !!retry,
       busyHeld: busyHeldFor(key, productId),
       saveTimer: null,
       status: null,
@@ -283,17 +336,18 @@ export const chatSessionsOf = ({
             return;
           }
           session.clock.end();
+          session.exited = true;
+          session.openTurns = quietTurnsOf();
+          if (session.layoutBrief) {
+            session.layoutBrief = null;
+            session.busyHeld = false;
+          }
           const roundsShown = onTurnEnd(session, roundsOf(session));
           recordInBackground(session, (items) => items);
-          if (sessions.get(key) === session) sessions.delete(key);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
           emit({ key, type: 'error', text: event.error });
-          if (roundsShown) {
-            void roundsShown.then(() => {
-              if (!sessions.has(key)) emit({ key, type: 'busy', busy: false });
-            });
-          } else emit({ key, type: 'busy', busy: false });
-          onWorkEnded(session);
+          session.turnChecks++;
+          void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session));
           return;
         }
         const written = session.productId
@@ -338,11 +392,6 @@ export const chatSessionsOf = ({
           }
           session.heldText = null;
           const roundsShown = onTurnEnd(session, answered?.round ? [answered.round] : []);
-          // A message the person sent meanwhile is their answer already.
-          if (answered?.asks && !session.waiting.some(({ silent }) => !silent)) {
-            recordInBackground(session, (items) => withNextPages(items, answered.asks));
-            emit({ key, type: 'questions', set: answered.asks, next: true });
-          }
           if (!session.busyHeld) {
             session.clock.end();
             session.status = null;
@@ -352,29 +401,16 @@ export const chatSessionsOf = ({
           const next = session.waiting.shift();
           if (next) dispatch(session, next);
           recordInBackground(session, (items) => items);
-          if (!session.openTurns.open && !session.busyHeld) {
-            const awaited = [session.idSaved, roundsShown].filter(Boolean);
-            if (awaited.length) {
-              void Promise.all(awaited).then(() => {
-                if (sessions.get(key) === session && !session.openTurns.open && !session.busyHeld) {
-                  emit({ key, type: 'busy', busy: false });
-                }
-              });
-            } else emit({ key, type: 'busy', busy: false });
-          }
           if (event.error) emit({ key, type: 'error', text: event.error });
-          session.binding = new Promise((resolve) => {
-            afterTurn(key, session, resolve)
-              .catch((error) => {
-                if (sessions.get(key) === session)
-                  emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
-              })
-              .finally(() => {
-                resolve();
-                session.turnChecks--;
-                onWorkEnded(session);
-              });
+          const bound = Promise.withResolvers();
+          session.binding = bound.promise;
+          const check = afterTurn(key, session, bound.resolve).catch((error) => {
+            if (sessions.get(key) === session)
+              emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
           });
+          void Promise.allSettled([check.finally(bound.resolve), session.idSaved, roundsShown]).then(() =>
+            finishCheck(session),
+          );
           idle();
           return;
         }
@@ -453,6 +489,9 @@ export const chatSessionsOf = ({
           ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text, changeId)
           : (items) => withUserText(withoutNextPages(items), text, { comments, about, pictures });
       if (!silent) record(session, recorded);
+      if (!silent && !answers && !event) session.pendingQuestions.delete(true);
+      if (asks) queueQuestions(session, asks, true);
+      session.busy = true;
       emit({ key, type: 'busy', busy: true });
       const shown = withShownContextOf(
         messageWithPastedOf(
@@ -477,7 +516,6 @@ export const chatSessionsOf = ({
         quiet,
         event,
         before,
-        asks,
         round,
         images: [...images, ...pasted],
         fanOut: fanOut && { ...fanOut, request: shown },
@@ -488,14 +526,14 @@ export const chatSessionsOf = ({
     });
   };
 
-  const dispatch = (session, { message, silent, quiet, event, before, asks, round, images, fanOut }) => {
+  const dispatch = (session, { message, silent, quiet, event, before, round, images, fanOut }) => {
     if (!session.busyHeld) {
       session.clock.begin();
       session.status = null;
     }
     onTurnStart(session);
     session.openTurns.sent(quiet);
-    session.unanswered.push({ message, quiet, before, asks, round, images, fanOut });
+    session.unanswered.push({ message, quiet, before, round, images, fanOut });
     deliver(session, message, { silent, quiet, event }, images);
   };
 
@@ -531,22 +569,22 @@ export const chatSessionsOf = ({
   const resumeFresh = async (key, failed) => {
     try {
       const session = await sessionOf(key, failed.productId, failed.step, null, {
-        retry: { project: failed.project, items: failed.items, before: failed.unanswered[0]?.before },
+        retry: { project: failed.project, items: failed.items, before: failed.unanswered[0]?.before, session: failed },
         at: failed.generation,
       });
       if (!session) return;
       session.userTurns = failed.userTurns;
       onTurnStart(session);
-      for (const { message, quiet, before, asks, round, images, fanOut } of failed.unanswered) {
+      for (const { message, quiet, before, round, images, fanOut } of failed.unanswered) {
         session.openTurns.sent(quiet);
-        session.unanswered.push({ message, quiet, before, asks, round, images, fanOut });
+        session.unanswered.push({ message, quiet, before, round, images, fanOut });
         deliver(session, message, { quiet, retried: true }, images);
       }
       session.waiting.push(...failed.waiting);
     } catch (error) {
       onTurnEnd(failed, roundsOf(failed));
       emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
-      emit({ key, type: 'busy', busy: false });
+      if (isCurrent(failed.generation)) publishIdle(failed);
     } finally {
       for (const resolve of failed.idleWaiters.splice(0)) resolve();
     }
@@ -568,17 +606,24 @@ export const chatSessionsOf = ({
   const setSessionStatus = (session, text) => {
     if (sessions.get(session.key) === session) session.clock.set(text);
   };
+  const finishCheck = (session) => {
+    session.turnChecks--;
+    onWorkEnded(session);
+    releaseIfIdle(session);
+  };
   const releaseBusy = (session) => {
     session.busyHeld = false;
     if (!session.openTurns.open) {
       session.clock.end();
       session.status = null;
     }
-    if (sessions.get(session.key) === session && !session.openTurns.open && isCurrent(session.generation)) {
-      emit({ key: session.key, type: 'busy', busy: false });
-    }
+    releaseIfIdle(session);
   };
-  const liveSession = (key) => sessions.get(key);
+  const liveSession = (key) => {
+    const session = sessions.get(key);
+
+    return session?.exited ? undefined : session;
+  };
   const drawsRound = (key) => {
     const session = sessions.get(key);
 
@@ -606,6 +651,7 @@ export const chatSessionsOf = ({
     recordEvent,
     answerNextPages,
     settleQuestions,
+    queueQuestions,
     flushChats,
     stopAgents,
     clear,
