@@ -38,7 +38,7 @@ const menuOf = (list) =>
 const PRODUCTS = {
   werkstatt: {
     section: { id: 'auftraege', name: 'Auftraege' },
-    one: { id: 'auftrag', name: 'Auftrag', tag: 'article' },
+    one: { id: 'auftrag', tag: 'article' },
     list: 'schritte',
     rows: ['Zuschnitt', 'Leimen', 'Abholung'],
     cards: [
@@ -48,7 +48,7 @@ const PRODUCTS = {
   },
   verein: {
     section: { id: 'kurse', name: 'Kurse' },
-    one: { id: 'kurs', name: 'Kurs', tag: 'li' },
+    one: { id: 'kurs', tag: 'li' },
     list: 'zeiten',
     rows: ['Montag', 'Mittwoch'],
     cards: [
@@ -177,7 +177,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
       const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
       if ((await folder.getAttribute('aria-expanded')) === 'false')
         await folder.locator('et-tree-marker').first().click();
-      await row(one.name).first().click();
+      await row(cards[0][0]).first().click();
       const shown = `component:${one.id}:r1:karte:desktop`;
       for (const id of [shown, `component:${one.id}:r1:marke:desktop`])
         await waitFor(async () => (await frame(id).locator('.neu').count()) === cards.length, `${id} is drawn`).catch(
