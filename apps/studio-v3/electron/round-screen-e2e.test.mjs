@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { freePort } from './fixtures/free-port.mjs';
-import { startXvfb } from './xvfb-display.mjs';
+import { startHeadlessElectron } from './headless-electron.mjs';
 
-const electronBin = fileURLToPath(new URL('../../../node_modules/.bin/electron', import.meta.url));
 const script = fileURLToPath(new URL('./fixtures/round-screen-run.mjs', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixtures/b1979-ref-startseite/', import.meta.url));
 const perBreakpoint = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint/', import.meta.url));
@@ -58,20 +56,9 @@ const runOf = async (t, variants) => {
   const shotDir = keepShots ?? join(dir, 'shots');
   const specFile = join(dir, 'spec.json');
   await writeFile(specFile, JSON.stringify({ variants }));
-  const { display, server } = await startXvfb();
-  const env = {
-    ...process.env,
-    DISPLAY: display,
-    ELECTRON_OZONE_PLATFORM_HINT: 'x11',
-    STUDIO_V3_PORT: String(await freePort()),
-    XDG_CONFIG_HOME: join(dir, 'config'),
-  };
-  delete env.WAYLAND_DISPLAY;
-  delete env.XAUTHORITY;
-  const child = spawn(
-    electronBin,
-    [script, '--ozone-platform=x11', join(dir, '.ethlete', 'design', 'tomflix'), shotDir, specFile],
-    { env, stdio: ['ignore', 'pipe', 'inherit'] },
+  const { child, server } = await startHeadlessElectron(
+    [script, join(dir, '.ethlete', 'design', 'tomflix'), shotDir, specFile],
+    { env: { STUDIO_V3_PORT: String(await freePort()), XDG_CONFIG_HOME: join(dir, 'config') } },
   );
   t.after(async () => {
     child.kill('SIGKILL');

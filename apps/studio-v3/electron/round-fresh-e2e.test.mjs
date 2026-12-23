@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,9 +7,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, openCanvas, paintedCanvasOf, waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
-import { startXvfb } from './xvfb-display.mjs';
+import { startHeadlessElectron } from './headless-electron.mjs';
 
-const electron = fileURLToPath(new URL('../../../node_modules/.bin/electron', import.meta.url));
 const run = fileURLToPath(new URL('./fixtures/round-fresh-run.mjs', import.meta.url));
 const project = fileURLToPath(new URL('./fixtures/b1979-ref-startseite', import.meta.url));
 const LOOKS = 20;
@@ -22,23 +20,14 @@ const pictureRunOf = async (t, looks) => {
   await cp(project, dir, { recursive: true });
   const spec = join(dir, 'spec.json');
   await writeFile(spec, JSON.stringify({ looks, ids: ['eins', 'zwei'] }));
-  const { display, server } = await startXvfb();
-  t.after(() => server.kill());
-  const env = {
-    ...process.env,
-    DISPLAY: display,
-    ELECTRON_OZONE_PLATFORM_HINT: 'x11',
-    STUDIO_V3_PORT: String(await freePort()),
-    XDG_CONFIG_HOME: join(dir, 'config'),
-  };
-  delete env.WAYLAND_DISPLAY;
-  delete env.XAUTHORITY;
-  const child = spawn(
-    electron,
-    [run, '--ozone-platform=x11', join(dir, '.ethlete/design/tomflix'), join(dir, 'shots'), spec],
-    { env, stdio: ['ignore', 'pipe', 'inherit'] },
+  const { child, server } = await startHeadlessElectron(
+    [run, join(dir, '.ethlete/design/tomflix'), join(dir, 'shots'), spec],
+    { env: { STUDIO_V3_PORT: String(await freePort()), XDG_CONFIG_HOME: join(dir, 'config') } },
   );
-  t.after(() => child.kill('SIGKILL'));
+  t.after(() => {
+    child.kill('SIGKILL');
+    server.kill();
+  });
   let out = '';
   child.stdout.on('data', (chunk) => (out += chunk));
   await once(child, 'close');

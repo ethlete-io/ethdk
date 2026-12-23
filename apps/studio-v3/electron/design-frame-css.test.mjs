@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { compile } from 'tailwindcss';
 import { designTailwindCssOf } from '../design-tailwind.mts';
 import { sizedLogoOf } from '../src/canvas/logo-url.ts';
+import { quietBrowser } from './headless-electron.mjs';
 
 const scrollableClass = 'gap-[var(--track-gap,var(--space-3,1.6rem))] px-(--track-inset) scroll-px-(--track-inset)';
 
@@ -13,7 +14,7 @@ const pageOf = async (t, body, css = '') => {
   const canvas = await readFile(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
   const tailwind = await compile('@layer utilities { @tailwind utilities; }');
   const utilities = tailwind.build([...scrollableClass.split(' '), 'flex']);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(quietBrowser);
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.setContent(

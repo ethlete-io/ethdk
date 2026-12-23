@@ -11,6 +11,7 @@ import {
   outlineWayTo,
   withUndrawnImages,
 } from '../src/app/page-outline.ts';
+import { quietBrowser } from './headless-electron.mjs';
 
 const source = stripTypeScriptTypes(
   readFileSync(new URL('../src/canvas/page-outline-dom.ts', import.meta.url), 'utf8'),
@@ -19,7 +20,7 @@ let browser;
 let page;
 
 before(async () => {
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch(quietBrowser);
   page = await browser.newPage();
 });
 after(() => browser?.close());

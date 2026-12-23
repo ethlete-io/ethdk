@@ -13,6 +13,7 @@ import { startStateOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { quietBrowser } from './headless-electron.mjs';
 
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
@@ -285,7 +286,7 @@ test(
 
     if (shot) {
       // The hidden render window paints no frame, so the shot renders the same canvas page in a visible Chromium.
-      const viewer = await chromium.launch();
+      const viewer = await chromium.launch(quietBrowser);
       const view = await viewer.newPage({ viewport: { width: 1920, height: 1200 } });
       await view.goto(new URL('canvas.html', page.url()).href);
       await view.waitForFunction(() => !!window.studioRoundRender);

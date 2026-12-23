@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { freePort } from './fixtures/free-port.mjs';
-import { startXvfb } from './xvfb-display.mjs';
+import { startHeadlessElectron } from './headless-electron.mjs';
 
-const electronBin = fileURLToPath(new URL('../../../node_modules/.bin/electron', import.meta.url));
 const script = fileURLToPath(new URL('./fixtures/check-render-run.mjs', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixtures/video-logo-project/', import.meta.url));
 const keptShots = process.env.STUDIO_V3_CHECK_RENDER_SHOT;
@@ -25,20 +23,12 @@ test(
     await mkdir(project);
     const shotDir = keptShots ?? join(dir, 'shots');
     await mkdir(shotDir, { recursive: true });
-    const { display, server } = await startXvfb();
-    const env = {
-      ...process.env,
-      DISPLAY: display,
-      ELECTRON_OZONE_PLATFORM_HINT: 'x11',
-      STUDIO_V3_PORT: String(await freePort()),
-      XDG_CONFIG_HOME: join(dir, 'config'),
-    };
-    delete env.WAYLAND_DISPLAY;
-    delete env.XAUTHORITY;
-    delete env.STUDIO_V3_PROJECT;
-    const child = spawn(electronBin, [script, '--ozone-platform=x11', source, project, shotDir], {
-      env,
-      stdio: ['ignore', 'pipe', 'inherit'],
+    const { child, server } = await startHeadlessElectron([script, source, project, shotDir], {
+      env: {
+        STUDIO_V3_PORT: String(await freePort()),
+        XDG_CONFIG_HOME: join(dir, 'config'),
+        STUDIO_V3_PROJECT: undefined,
+      },
     });
     t.after(async () => {
       child.kill('SIGKILL');

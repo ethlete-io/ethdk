@@ -15,6 +15,7 @@ import {
   waitFor,
 } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
+import { quietBrowser } from './headless-electron.mjs';
 
 const viteChild = fileURLToPath(new URL('./vite-child.mjs', import.meta.url));
 const SETTLE_MS = 3000;
@@ -109,7 +110,7 @@ test(
     child.stdout.resume();
     const origin = `http://127.0.0.1:${port}`;
     await waitFor(async () => (await fetch(`${origin}/canvas.html`)).ok, 'Vite answers');
-    const browser = await chromium.launch();
+    const browser = await chromium.launch(quietBrowser);
     t.after(() => browser.close());
     t.after(() => rm(dir, { recursive: true, force: true }));
     const shell = await browser.newPage();

@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
-import { startXvfb } from './xvfb-display.mjs';
+import { startHeadlessElectron } from './headless-electron.mjs';
 
 const SENTENCE =
   'Wegen eines Fehlers wird hier nichts gezeichnet – bleibt das so, bitte im Chat darum, ihn zu beheben.';
@@ -17,7 +17,6 @@ const shots = process.env['STUDIO_V3_ERROR_BOX_SHOTS'];
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
-const electronBin = fileURLToPath(new URL('../../../node_modules/.bin/electron', import.meta.url));
 const agentRun = fileURLToPath(new URL('./fixtures/runtime-error-run.mjs', import.meta.url));
 
 const COMPONENT = (kebab, body = '') => `import { Component } from '@angular/core';
@@ -91,19 +90,8 @@ const productOf = async (design, template, product) => {
 const agentTextsOf = async (t, { folder, dir }) => {
   const specFile = join(dir, 'spec.json');
   await writeFile(specFile, JSON.stringify(Object.keys(KINDS).map((render) => ({ files: {}, render }))));
-  const { display, server } = await startXvfb();
-  const env = {
-    ...process.env,
-    DISPLAY: display,
-    ELECTRON_OZONE_PLATFORM_HINT: 'x11',
-    STUDIO_V3_PORT: String(await freePort()),
-    XDG_CONFIG_HOME: join(dir, 'agent-config'),
-  };
-  delete env.WAYLAND_DISPLAY;
-  delete env.XAUTHORITY;
-  const child = spawn(electronBin, [agentRun, '--ozone-platform=x11', folder, specFile], {
-    env,
-    stdio: ['ignore', 'pipe', 'inherit'],
+  const { child, server } = await startHeadlessElectron([agentRun, folder, specFile], {
+    env: { STUDIO_V3_PORT: String(await freePort()), XDG_CONFIG_HOME: join(dir, 'agent-config') },
   });
   t.after(() => {
     child.kill('SIGKILL');

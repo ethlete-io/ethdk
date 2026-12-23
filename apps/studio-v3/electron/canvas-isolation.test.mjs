@@ -96,7 +96,6 @@ test(
         ...process.env,
         PATH: `${opener.bin}:${dirname(process.execPath)}:${process.env.PATH}`,
         LAUNCH_EDITOR: opener.editor,
-        DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(dir, 'no-bus')}`,
         XDG_CONFIG_HOME: join(dir, 'config'),
         CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
         CODEX_HOME: join(dir, 'codex-config'),

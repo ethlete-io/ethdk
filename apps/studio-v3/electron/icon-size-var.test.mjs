@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
+import { quietBrowser } from './headless-electron.mjs';
 
 const canvasCss = readFileSync(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
 const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
 
 const sizesOf = async (rowCss) => {
   const iconRule = /studio-icon \{[^}]*\}/u.exec(canvasCss)?.[0] ?? '';
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(quietBrowser);
   try {
     const page = await browser.newPage();
     await page.setContent(
