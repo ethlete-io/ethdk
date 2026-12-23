@@ -365,6 +365,40 @@ for (const one of CASES) {
     assert.equal((await studio.asked()).length, asked + 1);
   });
 
+  test(`${one.id}: a direct change is taken over once when the ends of two turns overlap`, async (t) => {
+    const studio = await withNewSections(t);
+    await studio.pick(1);
+    await studio.open('names');
+    await until(async () => studio.logged.some((line) => line.endsWith(': named')), 'the names of the start page');
+    await until(studio.chatIdle, 'the chat idle');
+    await studio.close('chat');
+    const from = studio.events.length;
+    const asked = (await studio.chats()).length;
+    await studio.wish();
+    await Promise.all([
+      studio.call('chat:send', { text: 'Mach daraus eine Reihe.' }),
+      studio.call('chat:send', { key: 'zweiter', text: 'Und noch etwas.' }),
+    ]);
+    await until(async () => (await studio.chats()).length === asked + 2, 'two turns at work');
+    await studio.open('chat');
+    const later = () => studio.events.slice(from);
+    await until(() => later().some(({ type, changeId }) => type === 'noted' && changeId), 'the change in the page');
+    await until(
+      () => ['tomflix', 'zweiter'].every((key) => later().some((event) => event.key === key && event.busy === false)),
+      'both chats idle',
+    );
+    await delay(1000);
+    assert.equal(later().filter(({ type, changeId }) => type === 'noted' && changeId).length, 1);
+    assert.deepEqual(
+      later().filter(({ text }) => /hat nicht geklappt/u.test(text ?? '')),
+      [],
+    );
+    assert.deepEqual(
+      studio.logged.filter((line) => /is dropped/u.test(line)),
+      [],
+    );
+  });
+
   test(`${one.id}: picks that follow each other fast lose no name, those of the start page included`, async (t) => {
     const studio = await withNewSections(t);
     await studio.propose();

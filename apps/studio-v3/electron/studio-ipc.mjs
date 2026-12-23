@@ -256,10 +256,17 @@ export function registerStudioIpc({
       onWritten: () => emitStart(key, productId),
     });
 
+  const directQueues = new Map();
   /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. */
-  const takeDirect = async (key, productId) => {
+  const takeDirect = (key, productId) => {
     const at = run.generation;
     const folder = productFolderOf(productId);
+    if (!directQueues.has(folder)) directQueues.set(folder, queueOf());
+
+    return directQueues.get(folder).run(() => takeDirectIn(folder, { key, productId, at }));
+  };
+  const takeDirectIn = async (folder, { key, productId, at }) => {
+    if (!isCurrent(at)) return;
     const { directPages } = await startStateOf(folder);
     for (const pageId of directPages) {
       const state = await startStateOf(folder, { pageId });
