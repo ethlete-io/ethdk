@@ -29,6 +29,13 @@ test('the agent message carries the section id beside the readable label', () =>
   );
 });
 
+test('a component marked in the page is named with its section', () => {
+  assert.equal(
+    withShownContextOf('weiter', 'Startseite › Liste › Karte', { section: 'liste', component: 'karte' }),
+    'Gezeigt in Studio: Startseite › Liste › Karte (Komponente karte, Abschnitt liste).\n\nweiter',
+  );
+});
+
 test('a note chip and a replace wish name the section they are about', () => {
   const round = {
     section: second.id,
