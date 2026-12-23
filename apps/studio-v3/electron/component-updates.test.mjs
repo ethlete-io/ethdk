@@ -118,6 +118,21 @@ test('a second event for the same content draws no window again', async (t) => {
   assert.match(await firstLoad(), /second/u, 'a class compiled before the edit still gets it');
 });
 
+test('a window that asks for an edit only after a second event for the same content still gets it, once', async (t) => {
+  const { html, css, sent, saved, ask } = await studioOf(t);
+  await writeFile(html, '<p>first</p>');
+  await writeFile(css, 'p { color: rebeccapurple }');
+  await saved(html);
+  const first = sent.at(-1).timestamp;
+  assert.match(await ask(first), /rebeccapurple/u, 'the first window gets the edit');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await saved(css);
+  const second = sent.at(-1).timestamp;
+  assert.equal(await ask(second), '', 'the first window has it already');
+  assert.match(await ask(first), /rebeccapurple/u, 'the slower window gets the edit');
+  assert.equal(await ask(second), '', 'and draws it once');
+});
+
 test('an edit saved while the one before it compiles reaches both windows', async (t) => {
   const { html, sent, saved, ask, compile } = await studioOf(t);
   await writeFile(html, '<p>second</p>');
