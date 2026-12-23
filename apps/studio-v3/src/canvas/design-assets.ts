@@ -4,7 +4,7 @@ import { placeholderSrcOf } from '../app/picture-placeholder';
 import { designRefOf, fsUrlOf } from './design-frame-urls';
 
 type Asset = { url: string; state: 'real' | 'placeholder' };
-type Placeholder = { label?: string; aspect?: string };
+type Placeholder = { aspect?: string };
 type ResolveAsset = (ref: string | null | undefined, placeholder?: Placeholder) => Asset;
 
 export const STUDIO_ASSETS = new InjectionToken<ResolveAsset>('STUDIO_ASSETS');
@@ -21,7 +21,7 @@ const localRefOf = (ref: string) => {
 
 export const studioAssetsOf =
   (file: Signal<string>, urls: Signal<Readonly<Record<string, string>>>): ResolveAsset =>
-  (ref, { label = '', aspect } = {}) => {
+  (ref, { aspect } = {}) => {
     const local = localRefOf(ref ?? '');
     const path = freeAssetPathOf(local);
     const root = path && productRootOf(file());
@@ -30,9 +30,7 @@ export const studioAssetsOf =
       ? `${assets[path] ?? fsUrlOf(root + path)}${/#.*$/u.exec(local)?.[0] ?? ''}`
       : Object.hasOwn(assets, local) && assets[local];
 
-    return url
-      ? { url, state: 'real' }
-      : { url: placeholderSrcOf({ id: local || label, aspect }), state: 'placeholder' };
+    return url ? { url, state: 'real' } : { url: placeholderSrcOf(aspect), state: 'placeholder' };
   };
 
 /** Resolves an asset id or product-relative asset path against the live canvas assets. */

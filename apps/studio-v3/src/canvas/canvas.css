@@ -225,6 +225,52 @@ div:where([data-free-body]) {
     aspect-ratio: var(--studio-media-ratio, 16 / 9);
     background-size: cover;
   }
+
+  [data-design-host] :where(studio-media[data-media-placeholder]) {
+    position: relative;
+  }
+
+  [data-design-host] studio-media > studio-media-label {
+    position: absolute;
+    z-index: 10;
+    top: 8px;
+    right: 8px;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: 4px;
+    padding: 2px 6px;
+    background: rgb(0 0 0 / 55%);
+    color: #fff;
+    font: 400 12px/1.25 var(--et-font-family, sans-serif);
+    letter-spacing: normal;
+    text-transform: none;
+    pointer-events: none;
+  }
+
+  [data-design-host] studio-media > studio-media-label[data-slot^='bottom'] {
+    top: auto;
+    bottom: 8px;
+  }
+
+  [data-design-host] studio-media > studio-media-label[data-slot$='left'] {
+    right: auto;
+    left: 8px;
+  }
+
+  [data-design-host] studio-media > studio-media-label[data-slot='center'] {
+    top: 50%;
+    right: auto;
+    left: 50%;
+    translate: -50% -50%;
+  }
+
+  [data-design-host] studio-media > studio-media-label[hidden] {
+    display: none;
+  }
 }
 
 /* Studio's utilities stay out of a design frame, whose classes mean the page's own css or the product's Tailwind.

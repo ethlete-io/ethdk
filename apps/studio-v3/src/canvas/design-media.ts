@@ -1,6 +1,7 @@
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { aspectRatioOf } from '../app/studio-image';
 import { injectStudioAssets } from './design-assets';
+import { PlaceholderLabelComponent } from './placeholder-label.component';
 
 /** `<studio-media>`: the product's image `asset` or a placeholder, and with `kind="video"` the placeholder of a video. */
 @Component({
@@ -16,10 +17,15 @@ import { injectStudioAssets } from './design-assets';
         [attr.data-image-state]="media().state"
       />
     }
+    @if (tagText(); as text) {
+      <studio-media-label [text]="text" />
+    }
   `,
   encapsulation: ViewEncapsulation.None,
+  imports: [PlaceholderLabelComponent],
   host: {
     '[attr.data-media]': "isVideo() ? 'video' : null",
+    '[attr.data-media-placeholder]': "media().state === 'placeholder' ? '' : null",
     '[attr.role]': "isVideo() ? 'img' : null",
     '[attr.aria-label]': 'isVideo() ? label() || null : null',
     '[attr.title]': 'isVideo() ? label() || null : null',
@@ -40,9 +46,11 @@ export class StudioMediaComponent {
   protected ratio = computed(() => aspectRatioOf(this.aspect()));
   protected media = computed(() =>
     this.resolve(this.isVideo() ? '' : this.asset(), {
-      label: this.label() ?? '',
       aspect: this.isVideo() && !this.ratio() ? '16:9' : this.aspect(),
     }),
+  );
+  protected tagText = computed(() =>
+    this.media().state === 'placeholder' ? this.label()?.trim() || this.purpose().trim() : '',
   );
   protected about = computed(() =>
     [this.label(), [this.purpose(), this.aspect()].join(' ').trim()].filter(Boolean).join(' · '),

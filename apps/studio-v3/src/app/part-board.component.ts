@@ -8,7 +8,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
-import { placeholderStyleOf } from './picture-placeholder';
+import { PLACEHOLDER_COLOUR } from './picture-placeholder';
 import { rowCountLabelOf } from './row-count-label';
 import { aspectRatioOf } from './studio-image';
 import { DataRow, ProductDataSet, ProductImage } from './studio-bridge';
@@ -42,7 +42,7 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
             >
               <div
                 [style.aspect-ratio]="ASPECT_RATIO_OF(image.aspect) ?? '1 / 1'"
-                [style]="imageUrls()[image.id] ? null : PLACEHOLDER_STYLE_OF(image.id)"
+                [style.background-color]="imageUrls()[image.id] ? null : PLACEHOLDER_COLOUR"
                 class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md"
               >
                 @if (imageUrls()[image.id]; as url) {
@@ -224,7 +224,7 @@ export class PartBoardComponent {
   private items = viewChildren('item', { read: ElementRef<HTMLElement> });
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
-  protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
+  protected readonly PLACEHOLDER_COLOUR = PLACEHOLDER_COLOUR;
   protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
   protected readonly USE_LABEL_OF = useLabelOf;
   protected readonly PAGE_NODE_VALUE_OF = pageNodeValueOf;
