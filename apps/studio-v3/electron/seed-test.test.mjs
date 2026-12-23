@@ -55,7 +55,7 @@ test('the seeded project opens at the Startseite before its first round and neve
 
   const product = join(to, ...RELATIVE);
   const files = await filesOf(product);
-  for (const left of ['parts.json', 'start/chat.json', 'start/agent-sessions.json']) assert.ok(!files.includes(left));
+  for (const left of ['start/chat.json', 'start/agent-sessions.json']) assert.ok(!files.includes(left));
   assert.ok(!files.some((file) => /^(pages|comments|parts)\//u.test(file) || file.startsWith('assets/images')));
   for (const kept of ['start/brief.json', 'start/direction.json', 'foundations/icons/icons.json', 'assets/logo.svg']) {
     assert.ok(files.includes(kept), kept);

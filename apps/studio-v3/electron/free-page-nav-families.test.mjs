@@ -58,16 +58,22 @@ const PAGE_CSS = `body { margin: 0; background: #10131a; color: #eef2f8; font-fa
 
 const TWIN_HTML = `<header data-section="kopf" class="kopf">
 <nav class="haupt" data-only="desktop"><a class="link" href="/start">Start</a><a class="link" href="/kader">Kader</a><a class="link" href="/tickets">Tickets</a></nav>
-<studio-part ref="navi" data-only="phone"><studio-icon name="menu"></studio-icon>Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part>
+<div etMenu class="navi" data-only="phone"><button et-button etMenuTrigger type="button">Menü</button><ng-template etMenuSurface><et-menu><a et-menu-item href="/start">Start</a><a et-menu-item href="/kader">Kader</a><a et-menu-item href="/tickets">Tickets</a></et-menu></ng-template></div>
 </header>`;
 
-test('the render keeps a phone-only studio-part as phone-only', () => {
-  const nodes = freePageTreeOf(TWIN_HTML);
-  const header = nodes.find((node) => node.kind === 'raw' && node.tag === 'header');
+test('the render keeps a phone-only SDK menu as phone-only', () => {
+  const errors = [];
+  const [header] = freePageTreeOf(TWIN_HTML, errors);
 
+  assert.deepEqual(errors, []);
   assert.deepEqual(
-    header.children.filter((node) => node.kind === 'part').map(({ ref, only }) => [ref, only]),
-    [['navi', 'phone']],
+    header.children
+      .filter((node) => node.kind === 'raw')
+      .map(({ tag, attributes }) => [tag, Object.fromEntries(attributes)['data-only']]),
+    [
+      ['nav', 'desktop'],
+      ['div', 'phone'],
+    ],
   );
 });
 
