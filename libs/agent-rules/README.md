@@ -389,6 +389,10 @@ package ships (`yarn agents:sync` writes the marketplace and `enabledPlugins` in
   count from the `### Warteschlange` list of the `report.planFiles` markdown files, `❓N` from the
   `-` lines of `<git common dir>/ethlete/open-questions.md`, and `⛔ CI rot` when the latest `gh run`
   of the branch failed (checked every 2 minutes). A field whose source is missing is left out.
+- **`topic-pages`** - puts a repository page into the sessions and subagents that work on its topic. The repo's
+  `.claude/topic-pages.json` says which: `{ "briefFolders": [".claude/handoffs"], "pages": [{ "page": "docs/x.md",
+"skills": ["my-skill"], "mentions": ["apps/x"] }] }`. A session gets the page once it loads a listed skill, again
+  after compaction and resume, and a one-line pointer after `/clear`; a subagent gets it when its prompt, or a brief file it names, mentions a listed path.
 - **`usage-line`** - a status line entry in every session: `5h 36% bis 01:40 · Woche 42%`. The reset time is left
   out when the window reports none. The Codex 5h and weekly limit left follows it (`⛔ codex 5h 0% (02:55) · wk 72%`,
   read from `~/.codex/sessions`, the reset time shown only for an exhausted window).

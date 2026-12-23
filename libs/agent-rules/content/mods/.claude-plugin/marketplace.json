@@ -23,6 +23,11 @@
       "description": "Always-visible band with the running task, its duration, the open queue, open questions and a CI blocked mark"
     },
     {
+      "name": "topic-pages",
+      "source": "./plugins/topic-pages",
+      "description": "Puts a repository page into the sessions and subagents that work on its topic"
+    },
+    {
       "name": "usage-line",
       "source": "./plugins/usage-line",
       "description": "Status line entry with the 5 hour and weekly usage, the reset time of the 5 hour window and the Codex limit"

@@ -1,0 +1,10 @@
+{
+  "briefFolders": [".claude/handoffs"],
+  "pages": [
+    {
+      "page": "plans/studio-v3/principles.md",
+      "skills": ["doc-agent"],
+      "mentions": ["apps/studio-v3", "plans/studio-v3"]
+    }
+  ]
+}

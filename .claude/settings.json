@@ -189,6 +189,7 @@
     "e2e-progress@ethlete": true,
     "rm-guard@ethlete": true,
     "status-line@ethlete": true,
+    "topic-pages@ethlete": true,
     "usage-line@ethlete": true
   }
 }
