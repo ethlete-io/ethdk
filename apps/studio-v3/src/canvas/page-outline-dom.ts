@@ -52,6 +52,32 @@ const isSeen = (element: Element) => {
   return width > NOT_SEEN && height > NOT_SEEN;
 };
 
+const PICTURE_ATTRIBUTES = ['data-image', 'src', 'alt', 'aria-label'];
+
+/** The words and pictures in `element`; empty when it has none. */
+const contentOf = (element: Element) => {
+  const pictures = [...element.querySelectorAll('img, [aria-label]')].flatMap((one) =>
+    PICTURE_ATTRIBUTES.map((name) => one.getAttribute(name) ?? ''),
+  );
+  const content = [cleaned(element.textContent), ...pictures];
+
+  return content.some(Boolean) ? content.join('|') : '';
+};
+
+/** Whether `element` is there for the eye alone and repeats what stands beside it. */
+const isCopy = (element: Element) => {
+  if (element.getAttribute('aria-hidden') !== 'true') return false;
+  const content = contentOf(element);
+
+  return (
+    !!content &&
+    [...(element.parentElement?.children ?? [])].some(
+      (other) =>
+        other.getAttribute('aria-hidden') !== 'true' && contentOf(other) === content && isDrawn(other) && isSeen(other),
+    )
+  );
+};
+
 const isInline = (element: Element) => getComputedStyle(element).display.startsWith('inline');
 
 const canBeUsed = (element: Element) => (element as HTMLElement).tabIndex >= 0;
@@ -279,7 +305,9 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     const { height } = element.getBoundingClientRect();
     if (!isSeen(element) || (!name && height < SIGN_HEIGHT * prominenceOf(element)[0])) return [];
 
-    return [{ entry: { name, picture: true }, kind: 'picture', prominence: NONE, source: element }];
+    return [
+      { entry: { name, picture: true }, kind: 'picture', prominence: NONE, source: element },
+    ];
   };
 
   const namesField = (element: Element) =>
@@ -382,7 +410,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   };
 
   const read = (element: Element): Found[] => {
-    if (left <= 0 || !isDrawn(element)) return [];
+    if (left <= 0 || !isDrawn(element) || isCopy(element)) return [];
     if (element instanceof SVGElement) return readPicture(element);
     const found = isField(element)
       ? readField(element)

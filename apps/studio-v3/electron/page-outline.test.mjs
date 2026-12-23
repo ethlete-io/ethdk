@@ -122,6 +122,26 @@ test('a picture without a description says nothing of what Studio wrote on it', 
   );
 });
 
+test('what a list repeats for the eye alone is there once, a hidden thing of its own stays', async () => {
+  const slide = (text, attributes = '') =>
+    `<div class="k" ${attributes}><div><h3 class="big">${text}</h3><img data-image="${text}" alt="" src="data:," width="90" height="90"></div></div>`;
+  const copy = 'aria-hidden="true" inert';
+  const loop = await outlineOf(
+    `<div>${slide('Alma', copy)}${slide('Bruno', copy)}${slide('Alma', 'aria-label="1 of 2"')}${slide('Bruno', 'aria-label="2 of 2"')}${slide('Alma', copy)}${slide('Bruno', copy)}</div>`,
+  );
+  assert.deepEqual(namesIn(loop), ['Alma', 'Bruno']);
+  const band = '<p>Hof</p><p>Tor</p>';
+  assert.deepEqual(drawnOf(await outlineOf(`<div><div>${band}</div><div aria-hidden="true">${band}</div></div>`)), [
+    'Hof',
+    'Tor',
+  ]);
+  const read = '<p style="position:absolute;width:1px;height:1px;overflow:hidden">4,5</p>';
+  assert.deepEqual(
+    drawnOf(await outlineOf(`<div><p aria-hidden="true">4,5</p>${read}<p aria-hidden="true">Hof</p></div>`)),
+    ['4,5', 'Hof'],
+  );
+});
+
 test('a control is called by its label or its present value, not by all its options', async () => {
   const options = '<option>Alle Orte</option><option selected>Hof 1</option><option>Hof 2</option>';
   const found = await outlineOf(
