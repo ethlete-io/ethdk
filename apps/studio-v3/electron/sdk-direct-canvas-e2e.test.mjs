@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const PAGE = `<section data-section="antraege" data-name="Anträge"><h2>Anträge</h2>
@@ -262,7 +263,7 @@ const CAROUSEL_PAGE = `<section data-section="regal" data-name="Regal"><h2>Neu i
 const CAROUSEL_SOURCE = "export class Seite { protected readonly ware = ['Teekanne', 'Becher', 'Schale']; }";
 
 test(
-  'a comment on a card in a carousel written directly opens there and names its section and component',
+  'a comment on a card in a carousel written directly opens there, keeps its section and names its component',
   { timeout: 300_000 },
   async (t) => {
     const picked = await pickedPage(t, { html: CAROUSEL_PAGE, css: CSS, source: CAROUSEL_SOURCE });
@@ -278,8 +279,9 @@ test(
     await page.mouse.click(x, y);
     const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
     await field.fill(text, { timeout: 10_000 });
-    const place = 'Regal · et-carousel';
+    const place = 'Ansehen';
     await page.getByText(`Desktop · ${place}`, { exact: true }).waitFor({ timeout: 10_000 });
+    await componentRowsIn(page, place).waitFor({ timeout: 10_000 });
     const opened = await field.boundingBox();
     await shot('carousel-1-box');
     assert.ok(Math.abs(opened.x - x) < 400 && Math.abs(opened.y - y) < 250, JSON.stringify({ x, y, opened }));

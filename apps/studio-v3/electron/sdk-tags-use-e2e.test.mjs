@@ -46,7 +46,6 @@ const PRODUCTS = {
       tag: 'article',
       rows: ['Tisch', 'Regal'],
       html: '<b>{{ titel() }}</b><button et-button class="los" type="button" variant="tonal">Öffnen</button>',
-      sdk: 'et-button',
     },
     colored: `${COLORED}<button et-button class="doppelt" etProvideColor="accent" type="button">Doppelt</button>`,
   },
@@ -58,7 +57,6 @@ const PRODUCTS = {
       tag: 'div',
       rows: ['Yoga', 'Rudern'],
       html: '<et-card class="los" variant="outlined"><b>{{ titel() }}</b></et-card>',
-      sdk: 'et-card',
     },
     colored: COLORED.replaceAll('<button et-button', '<button et-button size="sm"'),
   },
@@ -66,7 +64,7 @@ const PRODUCTS = {
 
 for (const [name, product] of Object.entries(PRODUCTS)) {
   test(
-    `${name}: SDK tags in a section and its component take a colour and a comment, and the component draws alone`,
+    `${name}: SDK tags in a section and its component take a colour, a comment there names the component or the tag, and the component draws alone`,
     { timeout: 300_000 },
     async (t) => {
       const app = await openProduct(t, productOf(product));
@@ -86,13 +84,16 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
       const both = box.locator('.doppelt');
       if (await both.count()) assert.equal(await fill(both), eigen);
 
-      const target = await box.locator('.los').first().boundingBox();
-      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
-      await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
-      const place = page.getByText(new RegExp(`^Desktop · ${section.name} · .*${one.sdk}$`, 'u'));
-      await place.first().waitFor({ timeout: 10_000 });
-      await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
+      const assertPlaceAt = async (selector, place) => {
+        const target = await box.locator(selector).first().boundingBox();
+        await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+        await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+        await page.getByText(`Desktop · ${place}`, { exact: true }).waitFor({ timeout: 10_000 });
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+      };
+      await assertPlaceAt('.los', one.name);
+      await assertPlaceAt('.grund', `${section.name} · et-button`);
 
       await pick(one.name);
       const alone = canvas().locator('[data-studio-alone]').first();
