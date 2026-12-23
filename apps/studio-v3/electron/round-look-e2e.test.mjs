@@ -97,3 +97,67 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
     assert.equal(others.length, 0, 'the limit of the first round holds');
   });
 }
+
+test(
+  `${lager.id}: after a picked start page, its next round and round 2 of a further page open only after the look`,
+  { timeout: 900_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-v3-round-look-'));
+    const log = join(dir, 'turns.log');
+    process.env.FAKE_AGENT_TURN_LOG = log;
+    t.after(async () => {
+      delete process.env.FAKE_AGENT_TURN_LOG;
+      await rm(dir, { recursive: true, force: true });
+    });
+    const studio = await studioOf(t, lager);
+    const { page } = studio;
+    const drawn = (pageId, number, title, more = {}) => {
+      const [section, name, shared] = pageId === 'start' ? ['gruss', 'Gruß', ' data-shared'] : ['dienst', 'Dienst', ''];
+      const html = `<section data-section="${section}" data-name="${name}"${shared}><h1>${title}</h1></section>`;
+      const round = `pages/${pageId}/layouts-round-${number}`;
+
+      return {
+        say: 'Zwei Wege gezeichnet.',
+        files: {
+          ...alternativeOf(round, 'a', { html, css: REPAIRED, more }),
+          ...alternativeOf(round, 'b', { html: html.replace('</h1>', ' heute</h1>'), css: REPAIRED, more }),
+        },
+      };
+    };
+    const further = { page: { name: 'Schichten' } };
+    const gated = [
+      ['start', 2],
+      ['schichten', 2],
+    ].map(([pageId, number]) => ({ path: `pages/${pageId}/layouts-round-${number}/a.html`, gate: join(dir, pageId) }));
+    const startWish = 'Zeig mir die Startseite ruhiger.';
+    const pageWish = 'Zeig mir diese Seite auch ruhiger.';
+    await studio.script([
+      ...gated.map(({ path, gate }) => ({ when: path, say: 'Passt so.', gate, files: {} })),
+      { when: startWish, ...drawn('start', 2, 'Guten Morgen in der Halle') },
+      { when: 'Bau die Seite Schichten.', ...drawn('schichten', 1, 'Wer früh da ist', further) },
+      { when: pageWish, ...drawn('schichten', 2, 'Wer spät da ist', further) },
+    ]);
+    const looksAt = async (path) =>
+      (await readFile(log, 'utf8')).split('\n').filter((line) => line.includes(LOOK) && line.includes(path)).length;
+    const pickable = () => page.locator('[data-chip="r2:a:desktop"] [role="button"]:not([aria-disabled])').count();
+    const opensAfterTheLook = async ({ path, gate }) => {
+      await waitFor(() => looksAt(path), `the look at ${path}`, 90_000);
+      await studio.fit();
+      await page.locator('[data-chip="r2:a:desktop"]').waitFor();
+      assert.equal(await pickable(), 0, `no pick of ${path} while the look runs`);
+      await writeFile(gate, '');
+      await studio.take('r2:a');
+    };
+
+    await studio.take('r1:seite');
+    await studio.say(startWish);
+    await opensAfterTheLook(gated[0]);
+    await studio.shows('page:phone', 'Guten Morgen');
+    await studio.build('Schichten');
+    await studio.take('r1:a');
+    await studio.shows('page:phone', 'Wer früh da ist');
+    await studio.say(pageWish);
+    await opensAfterTheLook(gated[1]);
+    await studio.shows('page:phone', 'Wer spät da ist');
+  },
+);

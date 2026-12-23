@@ -106,7 +106,7 @@ export const pageTurnOf = ({ name, id, html, source }) => {
   };
 };
 
-const productOf = async (dir, { id, pages }) => {
+export const productOf = async (dir, { id, pages }) => {
   const { project } = await canvasProductOf(dir);
   const product = join(project, '.ethlete', 'design', 'produkt-a');
   const base = join(checkedInCase, '.ethlete/design/tomflix');
@@ -187,7 +187,9 @@ export const studioOf = async (t, one, { args } = {}) => {
     row,
     box,
     boxes: () =>
-      canvasFrame().locator('[data-frame-box]').evaluateAll((all) => all.map((one) => one.getAttribute('data-frame-box'))),
+      canvasFrame()
+        .locator('[data-frame-box]')
+        .evaluateAll((all) => all.map((one) => one.getAttribute('data-frame-box'))),
     button,
     fit,
     shows,
@@ -238,7 +240,8 @@ export const studioOf = async (t, one, { args } = {}) => {
     build: async (name) => {
       const option = page.locator('et-chat-panel').getByRole('radio', { name, exact: true }).last();
       await waitFor(
-        async () => ((await option.count()) > 0 && (await option.isEnabled())) || (await button(`${name} bauen`).isVisible()),
+        async () =>
+          ((await option.count()) > 0 && (await option.isEnabled())) || (await button(`${name} bauen`).isVisible()),
         `the offer of ${name}`,
         60_000,
       );
