@@ -102,20 +102,22 @@ const openStart = async (t, { dir, project, id }) => {
   }, 'the page on the canvas');
   const tree = await startPageTreeOf(page);
   const pick = async (component, devices) => {
-    const row = await waitFor(
+    const file = join(project, '.ethlete/design', id, 'components', component, `${component}.json`);
+    const { name } = JSON.parse(await readFile(file, 'utf8'));
+    await waitFor(
       async () => {
         const titles = await tree
           .locator('.et-tree-node-label [title]')
           .evaluateAll((labels) => labels.map((label) => label.title));
 
-        return titles.find((title) => title.toLowerCase().replaceAll(' ', '-') === component);
+        return titles.includes(name);
       },
       `the row of ${component}`,
       30_000,
     );
     await tree
       .locator('.et-tree-node-label')
-      .filter({ has: page.locator(`[title="${row}"]`) })
+      .filter({ has: page.getByTitle(name, { exact: true }) })
       .first()
       .click();
     await canvas
