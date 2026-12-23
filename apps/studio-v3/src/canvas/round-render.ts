@@ -76,10 +76,9 @@ const STUDIO_CLASS = /^(et-|ng-|@|-?[a-z]+:|[a-z-]+-\(|.*[[\]/()])/u;
 
 const elementNameOf = (element: Element) => {
   const classes = [...element.classList].filter((name) => !STUDIO_CLASS.test(name)).slice(0, 2);
-  const { partId, sdk } = element.closest<HTMLElement>('[data-part-id]')?.dataset ?? {};
-  const part = partId || sdk;
+  const sdk = element.closest<HTMLElement>('[data-part-id]')?.dataset['sdk'];
 
-  return `${element.tagName.toLowerCase()}${classes.map((name) => `.${name}`).join('')}${part ? ` (Teil ${part})` : ''}`;
+  return `${element.tagName.toLowerCase()}${classes.map((name) => `.${name}`).join('')}${sdk ? ` (Teil ${sdk})` : ''}`;
 };
 
 const selectorOf = (element: Element, site: Element) => {
