@@ -216,6 +216,7 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   Found 22.12. (B2022s3b4): on a split page a missing picture is a coloured gradient without its drawn label
   (`pictureOf` in studio-media-markup.mjs emits a plain `<img>`); B2023b fixes both, with placeholder-label.test.mjs
   moved to a split page.
+  Tom 23.12. (Q1 ok): built before his next test. Slices: neutral labelled placeholders, drop into the chat, the question.
 - General, not Tomflix (Tom 22.12., "roter Alarm", "das ist illegal"): Tomflix is only one test product. No wording, field, picture
   kind, question, example or assignment rule in a prompt, format or code of Studio may come from it. Which pictures matter, what they
   are called and what they belong to, the agent derives from this product's brief (a shop, a craftsman, a club and
