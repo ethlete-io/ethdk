@@ -148,6 +148,7 @@ const FIT_ICON: IconDefinition = {
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 const FIT_PADDING = 72;
+const FIT_TOOLS_GAP = 10;
 const CLICK_SLOP = 3;
 const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;
@@ -537,6 +538,7 @@ export class CanvasComponent {
   private viewportSize = signalElementDimensions(this.viewport);
   private commentBoxSize = signalElementDimensions(this.commentBox);
   private bottomToolsSize = signalElementDimensions(this.bottomTools);
+  private bottomToolsHeight = computed(() => this.bottomToolsSize().client?.height ?? 0);
   protected commentText = signal('');
   private draft = signal<CommentBoxState | null>(null);
   public scale = signal(1);
@@ -640,7 +642,7 @@ export class CanvasComponent {
           box: { width: measured?.width || COMMENT_BOX_W, height: measured?.height ?? 0 },
           viewport: {
             width: viewport.width,
-            height: viewport.height - (this.bottomToolsSize().client?.height ?? 0),
+            height: viewport.height - this.bottomToolsHeight(),
           },
         }),
         label: draft.label,
@@ -718,7 +720,7 @@ export class CanvasComponent {
       untracked(() => {
         const row = newRoundPanOf({ previous: this.seenRounds, count: next.count, rowId: next.row });
         this.seenRounds = next.count;
-        if (row) requestAnimationFrame(() => requestAnimationFrame(() => this.panToRow(row)));
+        if (row && !this.heldId()) requestAnimationFrame(() => requestAnimationFrame(() => this.panToRow(row)));
       });
     });
 
@@ -849,7 +851,8 @@ export class CanvasComponent {
       return;
     }
 
-    const room = element.clientHeight - FIT_PADDING * 2;
+    const bottom = element.clientHeight - Math.max(FIT_PADDING, this.bottomToolsHeight() + FIT_TOOLS_GAP);
+    const room = bottom - FIT_PADDING;
     const widthScale = Math.max(MIN_SCALE, Math.min((element.clientWidth - FIT_PADDING * 2) / width, 1));
     const scale =
       mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale, min: MIN_SCALE });
@@ -859,7 +862,7 @@ export class CanvasComponent {
     this.scale.set(scale);
     this.tx.set((element.clientWidth - width * scale) / 2);
     if (focus) this.ty.set(FIT_PADDING - focus.y * scale);
-    else this.ty.set(height > room ? FIT_PADDING : (element.clientHeight - height) / 2);
+    else this.ty.set(Math.max(FIT_PADDING, Math.min((element.clientHeight - height) / 2, bottom - height)));
   }
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
@@ -1261,8 +1264,6 @@ export class CanvasComponent {
   }
 
   private panToRow(rowId: string) {
-    if (this.heldId()) return;
-
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     if (layoutAt(1).bounds.width * this.scale() > element.clientWidth) {

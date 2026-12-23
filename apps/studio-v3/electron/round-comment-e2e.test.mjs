@@ -355,4 +355,87 @@ for (const one of CASES) {
       await pinOf('Ganz unten').waitFor();
     },
   );
+
+  test(
+    `${id}: the canvas moves to a new round whose heading appears under a resting pointer`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, product, sectionRow, painted, boxOf, pickVariant } = await studioOf(t, one);
+      await pickVariant('r1:seite');
+      await waitFor(
+        () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
+        'the pick splits the page',
+      );
+      await sectionRow(section.name).first().click({ timeout: 30_000 });
+      const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen' });
+      await tools.waitFor();
+      await page.waitForTimeout(1_000);
+
+      const view = await page.locator('iframe[title="Canvas"]').boundingBox();
+      const middle = view.y + view.height / 2;
+      const headingSpot = async () => {
+        const frames = [await boxOf('page:desktop'), await boxOf('page:phone')];
+        const end = Math.max(...frames.map(({ y, height }) => y + height));
+
+        return { x: frames[0].x + 20, y: end + 320 * (frames[0].width / 1280) + 12 };
+      };
+      for (let left = middle - (await headingSpot()).y; Math.abs(left) > 1;) {
+        const step = Math.max(-300, Math.min(300, left));
+        await page.mouse.move(view.x + 20, middle);
+        await page.mouse.down();
+        await page.mouse.move(view.x + 20, middle + step, { steps: 4 });
+        await page.mouse.up();
+        left -= step;
+      }
+      const spot = await headingSpot();
+      await page.mouse.move(spot.x, spot.y);
+      const heading = page.locator('[data-row="round-new-1"]');
+      await page.evaluate(() => {
+        const frame = globalThis.requestAnimationFrame;
+        const held = [];
+        globalThis.requestAnimationFrame = (callback) => held.push(callback);
+        globalThis.releaseFrames = () => {
+          globalThis.requestAnimationFrame = frame;
+          for (const callback of held) frame(callback);
+        };
+      });
+      await writeFile(join(product, 'pages/start/changes.json'), JSON.stringify({ asked: [section.id] }));
+      await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
+      await heading.waitFor({ timeout: 30_000 });
+      await page.mouse.move(spot.x + 1, spot.y);
+      await waitFor(() => heading.evaluate((row) => row.matches(':hover')), 'the heading is under the pointer');
+      await page.evaluate(() => globalThis.releaseFrames());
+      await page.waitForTimeout(100);
+      await page.mouse.move(view.x + 20, middle);
+      await painted(`new:${section.id}:r1:a:desktop`);
+      await page.waitForTimeout(1_000);
+      const { y } = await heading.boundingBox();
+      assert.ok(Math.abs(y - view.y - 72) <= 2, `the new round stands ${y - view.y} below the top of the canvas`);
+    },
+  );
+
+  test(`${id}: the fit keeps the lowest row above the section tools`, { timeout: 300_000 }, async (t) => {
+    const { page, product, sectionRow, painted, fit, shot, pickVariant } = await studioOf(t, one);
+    await pickVariant('r1:seite');
+    await waitFor(
+      () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
+      'the pick splits the page',
+    );
+    await sectionRow(section.name).first().click({ timeout: 30_000 });
+    const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen' });
+    await tools.waitFor();
+    await writeFile(join(product, 'pages/start/changes.json'), JSON.stringify({ asked: [section.id] }));
+    await writeRound(product, `new-after-${section.id}-round-1`, newSectionOf);
+    await writeRound(product, `${section.id}-round-1`);
+    const lowest = page.locator('[data-row="round-1"] button');
+    await lowest.waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(1_000);
+    await fit();
+    await shot('9-fit-above-the-tools');
+    const row = await lowest.boundingBox();
+    const bar = await tools.boundingBox();
+    assert.ok(row.y + row.height <= bar.y, `the row ends at ${row.y + row.height}, the tools start at ${bar.y}`);
+    await lowest.click({ timeout: 5_000 });
+    await painted(`section:${section.id}:r1:a:desktop`);
+  });
 }
