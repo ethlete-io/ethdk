@@ -3,7 +3,7 @@ import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale, StartP
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts';
 
 /** The view a foundation step draws in place of the sample site, on `ground`, the palette adopted now. */
-export type FoundationView = { name: 'farben' | 'schrift'; ground: PaletteColors | null };
+export type FoundationView = { name: 'farben' | 'schrift' | 'abstaende'; ground: PaletteColors | null };
 
 export type CanvasOption = {
   id: string;

@@ -38,6 +38,8 @@ export const foundationCanvasOf = (
   }
 
   if (step === 'abstaende' && chat.colors && chat.typography) {
+    const view = { name: 'abstaende', ground: site.palette } as const;
+
     return {
       rounds: chat.spacingRounds.map((round) => ({
         number: round.number,
@@ -45,9 +47,9 @@ export const foundationCanvasOf = (
         replies: round.replies,
         title: 'Abstände',
         plural: 'Abstandsskalen',
-        options: round.scales.map((scale) => ({ ...scale, ...site, spacing: scale })),
+        options: round.scales.map((scale) => ({ ...scale, ...site, spacing: scale, view })),
       })),
-      current: currentOf(chat.spacing ?? chat.typography),
+      current: { ...currentOf(chat.spacing ?? chat.typography), view },
       adoptedRound: chat.spacing?.round ?? null,
     };
   }

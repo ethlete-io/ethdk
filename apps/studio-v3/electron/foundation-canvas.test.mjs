@@ -48,8 +48,8 @@ for (const [step, field, expected] of [
   });
 }
 
-test('the farben and schrift steps show their own view, on the ground of the adopted palette, and their frames carry it', () => {
-  for (const step of ['farben', 'schrift']) {
+test('the farben, schrift and abstaende steps show their own view, on the ground of the adopted palette, and their frames carry it', () => {
+  for (const step of ['farben', 'schrift', 'abstaende']) {
     const canvas = foundationCanvasOf(chat, { step, adopted });
     const view = { name: step, ground: colors };
 
@@ -62,7 +62,7 @@ test('the farben and schrift steps show their own view, on the ground of the ado
     );
   }
 
-  for (const step of ['abstaende', 'icons']) {
+  for (const step of ['icons']) {
     assert.equal(foundationCanvasOf(chat, { step, adopted }).current.view, undefined);
   }
 });

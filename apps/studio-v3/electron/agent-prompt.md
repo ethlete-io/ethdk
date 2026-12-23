@@ -336,8 +336,8 @@ Abstände.
 
 Write the first spacing round as `start/spacing-round-1.json` (then
 `spacing-round-2.json`, …; never change an older round) and reply in at most two sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). The canvas shows each scale on the adopted direction's sample site in the
-adopted colours and fonts.
+Chat in a step). The canvas shows each scale by itself: the base, every step and the
+three radii in true size, in the adopted colours and fonts.
 
 ```
 {
