@@ -109,8 +109,23 @@ for (const one of PICKS) {
           30_000,
         );
       };
+      // A frame takes the height of its content once it is drawn, which moves every chip below it.
+      const settled = async (chip) => {
+        let last = '';
+        await waitFor(async () => {
+          await page.waitForTimeout(500);
+          const frames = await app.framesOf();
+          const at = await page.locator(`[data-chip="${chip}"]`).boundingBox();
+          const next = JSON.stringify([at, frames.map(({ id, box }) => [id, box])]);
+          const isStill = next === last;
+          last = next;
+
+          return isStill && frames.some(({ id, ready }) => id === chip && ready);
+        }, `the frames around ${chip} stand still`);
+      };
       const take = async (chip) => {
         await page.getByRole('button', { name: 'Einpassen' }).click();
+        await settled(chip);
         await page.locator(`[data-chip="${chip}"] [role="button"]`).click();
         await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       };
