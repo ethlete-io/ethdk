@@ -65,7 +65,14 @@ const PRODUCTS = [
     name: 'choir',
     start: 'pin',
     files: {
-      'pages/start/page.html': '<section studio-element-proben data-section="proben" data-name="Proben"></section>',
+      'pages/start/page.html':
+        '<section studio-element-konzerte data-section="konzerte" data-name="Konzerte"></section><section studio-element-proben data-section="proben" data-name="Proben"></section>',
+      ...part('elements', 'konzerte', {
+        name: 'Konzerte',
+        tag: 'section',
+        page: 'start',
+        html: '<h1>Konzerte</h1><ul><li studio-component-abend>Samstag</li></ul>',
+      }),
       ...part('elements', 'proben', {
         name: 'Proben',
         tag: 'section',
@@ -76,7 +83,7 @@ const PRODUCTS = [
     },
     section: { id: 'proben', name: 'Proben' },
     component: { id: 'abend', name: 'Abend', label: 'Abend · Mittwoch' },
-    uses: 3,
+    uses: 4,
     at: 0,
     target: 'Mittwoch',
     inside: '<h2 class="neu"><ng-content /></h2><p>ab 19 Uhr</p>',
@@ -200,8 +207,17 @@ for (const product of PRODUCTS) {
 
       const picked = `component:${component.id}:r1:zweite:desktop`;
       await step('1-round', async () => {
-        await canvas().locator(`[data-frame-box="${picked}"] .neu`).first().waitFor();
+        const round = canvas().locator(`[data-frame-box="${picked}"]`);
+        await round.locator('.neu:visible').first().waitFor();
         await fit();
+        await waitFor(async () => {
+          const [box, text] = await Promise.all([
+            round.boundingBox(),
+            round.getByText(target, { exact: true }).nth(at).boundingBox(),
+          ]);
+
+          return text.y >= box.y && text.y + text.height <= box.y + box.height + 1;
+        }, `the round shows the place in ${section.name}`);
       });
 
       await step('2-picked', async () => {

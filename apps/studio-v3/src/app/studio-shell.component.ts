@@ -152,6 +152,8 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
   return page && section ? sectionLabelOf(page, section) : null;
 };
 
+type AskedPlace = { key: string; component: string; section: string };
+
 type SectionPick = { key: string; section: string; components?: readonly ComponentPlace[] };
 
 const canvasOf = (
@@ -160,7 +162,8 @@ const canvasOf = (
     step,
     roundSection,
     roundComponent,
-  }: { step: GuideStep; roundSection: string | null; roundComponent: string | null },
+    askedAt,
+  }: { step: GuideStep; roundSection: string | null; roundComponent: string | null; askedAt: AskedPlace | null },
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
@@ -179,8 +182,10 @@ const canvasOf = (
       };
       const component = page.components?.find((candidate) => candidate.id === roundComponent);
       if (component) {
+        const at = askedAt?.key === chat.key && askedAt.component === component.id ? askedAt.section : null;
+
         return {
-          rounds: componentRoundsOf(chat.sectionRounds, { component, page }).map(({ alternatives, ...round }) => ({
+          rounds: componentRoundsOf(chat.sectionRounds, { component, page, at }).map(({ alternatives, ...round }) => ({
             ...round,
             options: alternatives.map(({ alternative, page: shown }) => ({
               id: alternative.id,
@@ -994,11 +999,13 @@ export class StudioShellComponent {
     },
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
   );
+  private askedAt = signal<AskedPlace | null>(null);
   private canvasState = computed(() =>
     canvasOf(this.chat(), {
       step: this.step(),
       roundSection: this.markedSection(),
       roundComponent: this.aloneComponent()?.id ?? null,
+      askedAt: this.askedAt(),
     }),
   );
   private adoptedUpTo = computed(() => {
@@ -1632,6 +1639,7 @@ export class StudioShellComponent {
     if (message) {
       if (!replaceSendOf({ replacing: !!this.replacingSection(), text: message.text, typed: false }).keeps)
         this.replacing.set(null);
+      this.keepAskedPlace(chat);
       this.bridge.send(chat, {
         ...message,
         step: this.step(),
@@ -1853,6 +1861,7 @@ export class StudioShellComponent {
   private deliver(chat: Chat, { text, typed }: { text: string; typed: boolean }) {
     const replacing = this.replacingSection();
     const flow = replaceSendOf({ replacing: !!replacing, text, typed });
+    this.keepAskedPlace(chat);
     if (replacing && chat.page && flow.wish) {
       this.replacing.set(null);
       this.bridge.send(chat, {
@@ -1875,6 +1884,13 @@ export class StudioShellComponent {
       frameErrors: this.frameErrors(),
       comments: this.drafts(),
     });
+  }
+
+  private keepAskedPlace({ key }: Chat) {
+    const pin = this.drafts().findLast((draft) => draft.componentId && draft.sectionId);
+    const component = pin?.componentId ?? this.markedPlace()?.id;
+    const section = pin?.sectionId ?? this.chatContextSection();
+    if (component && section) this.askedAt.set({ key, component, section });
   }
 
   private frameErrors() {
