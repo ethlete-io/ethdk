@@ -54,9 +54,18 @@ const TAG_NAMES = {
   img: 'bild',
 };
 const STUDIO_INPUTS = {
-  'studio-media': { asset: 'bild', label: 'alternativtext' },
+  'studio-media': {
+    asset: 'bild',
+    label: 'alternativtext',
+    aspect: 'seitenverhaeltnis',
+    purpose: 'zweck',
+    fit: 'einpassung',
+    kind: 'medium',
+  },
   'studio-icon': { name: 'symbol' },
 };
+/** What a Studio element does without the attribute, where an empty value does something else. */
+const STUDIO_DEFAULTS = { fit: 'cover' };
 const ATTRIBUTE_NAMES = { src: 'bild', href: 'ziel', alt: 'alternativtext', class: 'art', title: 'hinweis' };
 
 const COMPONENT_KEY = /^components\//u;
@@ -882,8 +891,10 @@ const mergerOf = (count, prefix, isRow = false, known = null, states = new Set()
       )
         return ` ${given[0].source}`;
       const studioInput = STUDIO_INPUTS[first.tag]?.[name];
-      if (studioInput && values.every((value) => value && isStatic(value))) {
-        return ` [${name}]="${slotOf(spread(at, values), studioInput, scope, 'studio').read}"`;
+      if (studioInput && values.every((value) => value === undefined || isStatic(value))) {
+        const own = values.map((value) => value ?? STUDIO_DEFAULTS[name]);
+
+        return ` [${name}]="${slotOf(spread(at, own), studioInput, scope, 'studio').read}"`;
       }
       if (all.every(({ defaults }) => defaults?.has(name))) {
         const mixed = mixedOf(values, at, scope);

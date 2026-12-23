@@ -115,6 +115,22 @@ test('an image, its label and an icon that differ are inputs', () => {
   assert.match(split.elements[0].html, /studio-component-tile bild="two"/u);
 });
 
+test('what differs between two pictures of a component reaches the picture, one without the attribute stays without it', () => {
+  const tile = (more) => `<li class="tile"><studio-media asset="one"${more}></studio-media><b>A</b><i>x</i></li>`;
+  const split = splitComponentsOf({
+    html: pageOf(`${tile(' kind="image" purpose="Plan" aspect="1:2" fit="contain"')}${tile('')}`),
+    css: '',
+  });
+  assert.match(
+    split.components[0].html,
+    /<studio-media asset="one" \[kind\]="medium\(\)" \[purpose\]="zweck\(\)" \[aspect\]="seitenverhaeltnis\(\)" \[fit\]="einpassung\(\)">/u,
+  );
+  assert.match(
+    split.elements[0].html,
+    /<li studio-component-tile medium="image" zweck="Plan" seitenverhaeltnis="1:2" einpassung="contain" class="tile"><\/li><li studio-component-tile einpassung="cover" class="tile">/u,
+  );
+});
+
 test('a picture whose asset is bound in the page is cut into a component with an input', () => {
   const tile = (film) =>
     `<li class="tile"><studio-media kind="image" [asset]="${film}.poster" purpose="Cover" aspect="2:3"></studio-media><b>A</b><i>x</i></li>`;
