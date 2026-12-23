@@ -44,7 +44,7 @@ test('product switch: each product paints its own Baustein css', { timeout: 400_
   const [[key, entry]] = Object.entries(config.products);
   for (const { id } of PRODUCTS) {
     await cp(join(design, key), join(design, id), { recursive: true });
-    for (const part of ['pages', 'elements', 'components', 'data', 'parts.json'])
+    for (const part of ['pages', 'elements', 'components', 'data'])
       await rm(join(design, id, part), { recursive: true, force: true });
   }
   await rm(join(design, key), { recursive: true, force: true });

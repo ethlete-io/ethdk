@@ -65,7 +65,7 @@ const studioOf = async (t, one) => {
   const { project } = await canvasProductOf(dir);
   const product = join(project, '.ethlete', 'design', 'produkt-a');
   const base = join(checkedInCase, '.ethlete/design/tomflix');
-  for (const path of ['pages', 'elements', 'components', 'comments', 'parts.json'])
+  for (const path of ['pages', 'elements', 'components', 'comments'])
     await rm(join(product, path), { recursive: true, force: true });
   await cp(join(base, 'start'), join(product, 'start'), { recursive: true });
   for (const path of ['adopted.json', 'agent-sessions.json']) await rm(join(product, 'start', path), { force: true });

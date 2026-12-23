@@ -97,7 +97,7 @@ test(
       );
     const zoom = async () => (await desktop.boundingBox()).width;
 
-    const button = section('hero').locator('[data-part-id="button-haupt"]').first();
+    const button = section('hero').locator('button[et-button]').first();
     const background = () => button.evaluate((element) => getComputedStyle(element).backgroundColor);
     const resting = await background();
     await page.mouse.move(...Object.values(await centerOf(button)));

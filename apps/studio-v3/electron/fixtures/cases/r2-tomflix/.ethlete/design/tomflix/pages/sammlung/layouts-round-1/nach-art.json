@@ -10,7 +10,7 @@
         "name": "Sammlung Einstieg",
         "purpose": "Nennt die Seite und springt zu Filmen oder Serien.",
         "why": "Zwei Sprungmarken führen direkt zum gewünschten Block.",
-        "html": "<div class=\"intro\"><h1>Sammlung</h1><p class=\"sub\">Alle Filme und Serien aus dem Blu-ray-Regal.</p><nav class=\"chips\" aria-label=\"Bereiche\"><studio-part ref=\"filter-chip\">Filme</studio-part><studio-part ref=\"filter-chip\">Serien</studio-part></nav></div>",
+        "html": "<div class=\"intro\"><h1>Sammlung</h1><p class=\"sub\">Alle Filme und Serien aus dem Blu-ray-Regal.</p><nav class=\"chips\" aria-label=\"Bereiche\"><button et-button type=\"button\" variant=\"tonal\" size=\"sm\">Filme</button><button et-button type=\"button\" variant=\"tonal\" size=\"sm\">Serien</button></nav></div>",
         "css": ".intro{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--space-2);padding:var(--space-6) var(--space-7) var(--space-4)}h1{margin:0;font-size:var(--font-size-4xl);font-weight:700}.sub{margin:0;color:var(--et-surface-text-muted);font-size:var(--font-size-md)}.chips{display:flex;gap:var(--space-2);margin-top:var(--space-2)}@container (max-width: 600px){.intro{padding:var(--space-5) var(--space-4) var(--space-3)}h1{font-size:var(--font-size-2xl)}}"
       },
       {

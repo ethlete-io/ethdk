@@ -47,7 +47,7 @@ const writeList = async (product) => {
 };
 
 const writeSplitPage = (id) => async (product) => {
-  for (const part of ['pages', 'assets', 'foundations', 'parts.json']) {
+  for (const part of ['pages', 'assets', 'foundations']) {
     await rm(join(product, part), { recursive: true, force: true });
     await cp(join(SPLIT_PAGES, id, part), join(product, part), { recursive: true }).catch((error) => {
       if (error.code !== 'ENOENT') throw error;

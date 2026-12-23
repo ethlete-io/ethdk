@@ -75,7 +75,7 @@ const projectOf = async ({ split, files, title, element, component, componentNam
   const folder = join(design, id);
   await rename(join(design, key), folder);
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: { [id]: entry } }));
-  for (const part of ['pages', 'elements', 'components', 'data', 'parts.json'])
+  for (const part of ['pages', 'elements', 'components', 'data'])
     await rm(join(folder, part), { recursive: true, force: true });
   await writeAll(folder, {
     ...files,

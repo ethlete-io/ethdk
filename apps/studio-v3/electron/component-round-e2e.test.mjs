@@ -70,9 +70,7 @@ const productOf = async (t, one) => {
   const paths = (await readdir(dir, { recursive: true, withFileTypes: true }))
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
-    .filter(
-      (path) => /^(?:elements|components)\/|^pages\/start\/page\.|^parts\.json$/u.test(path) && !path.startsWith(round),
-    );
+    .filter((path) => /^(?:elements|components)\/|^pages\/start\/page\./u.test(path) && !path.startsWith(round));
   const files = Object.fromEntries(
     await Promise.all(paths.map(async (path) => [path, await readFile(join(dir, path), 'utf8')])),
   );
