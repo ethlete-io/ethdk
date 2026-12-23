@@ -10,6 +10,7 @@ import { PICKS, writeComponentPick } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
+const buttonOf = (icon) => `<button et-button type="button">Los <studio-icon name="${icon}"></studio-icon></button>`;
 const WISHES = ['Bitte ruhiger.', 'Mehr Abstand hier.', 'Davon eine kräftigere Fassung.'];
 
 /** A `claude` that answers the n-th wish with round n of the component `piece`, drawn from the files in `from`. */
@@ -23,6 +24,7 @@ const agentOf = async (t, { piece, from }) => {
       ]),
     ),
   );
+  nested.html += buttonOf('check');
   const script = WISHES.map((when, index) => {
     const at = `components/${piece}/${piece}-round-${index + 1}`;
 
@@ -31,7 +33,7 @@ const agentOf = async (t, { piece, from }) => {
       say: `Runde ${index + 1}.`,
       files: {
         ...Object.fromEntries(Object.entries(nested).map(([type, text]) => [`${at}/nested.${type}`, text])),
-        [`${at}/zweite.html`]: '<p class="neu"><i>{{ text() }}</i></p>',
+        [`${at}/zweite.html`]: '<p class="neu"><i>{{ text() }}</i></p>' + buttonOf('arrow-right'),
         [`${at}/zweite.css`]: ':host { display: block; } .neu { color: rgb(160 40 20); }',
         [`${at}/zweite.component.ts`]: nested['component.ts'],
         [`${at}/zweite.json`]: JSON.stringify({ name: 'Zweite', why: 'Weil.' }),
@@ -75,6 +77,7 @@ const productOf = async (t, one) => {
     await Promise.all(paths.map(async (path) => [path, await readFile(join(dir, path), 'utf8')])),
   );
   delete files[`components/${piece}/changes.json`];
+  files[`components/${piece}/${piece}.html`] += buttonOf('arrow-right');
   const member = (path, text) =>
     (files[path] = (files[path] ?? 'export class Teil {}').replace(/(export class [^{]*\{)/u, `$1 ${text}`));
   member('pages/start/page.component.ts', "protected readonly aussen = viewChild<any>('aussenRef');");
@@ -119,6 +122,10 @@ for (const one of PICKS) {
               ),
             piece,
           );
+      const iconsIn = (frame) =>
+        canvas()
+          .locator(`[data-frame-box="${frame}"] [studio-component-${piece}] button[et-button] studio-icon`)
+          .evaluateAll((icons) => [...new Set(icons.map((icon) => getComputedStyle(icon).maskImage))]);
       const allNew = (frame, least = 2) =>
         waitFor(async () => {
           const uses = await usesIn(frame);
@@ -130,6 +137,8 @@ for (const one of PICKS) {
         throw new Error(`${error.message} ${await canvas().locator('body').innerText()} ${app.errors.join('\n')}`);
       });
       assert.ok((await usesIn('page:desktop')).every((isNew) => !isNew));
+      const oldIcon = await iconsIn('page:desktop');
+      assert.match(oldIcon.join(), /^url\([^,]+,[^,]*\)$/u);
       await app.shot(`component-${name}-1-before`);
 
       const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
@@ -180,6 +189,10 @@ for (const one of PICKS) {
       await allNew(`component:${piece}:r1:zweite:desktop`);
       await allNew(`component:${piece}:r1:nested:phone`);
       await allNew(`component:${piece}:r1:zweite:phone`);
+      const newIcon = await iconsIn(shown);
+      assert.equal(newIcon.length, 1);
+      assert.notDeepEqual(newIcon, oldIcon);
+      assert.deepEqual(await iconsIn(`component:${piece}:r1:zweite:desktop`), oldIcon);
       const readThrough = await canvas()
         .locator(`[data-frame-box="${shown}"] [data-gelesen]`)
         .evaluate((element) => element.textContent.trim());
@@ -227,6 +240,7 @@ for (const one of PICKS) {
         throw new Error(`${error.message}: ${uses} in ${frames}; ${app.errors.join(' ').slice(0, 500)}`);
       });
       assert.ok(await canvas().locator('[data-frame-box="page:desktop"] [studio-component-marke]').count());
+      assert.deepEqual(await iconsIn('page:desktop'), newIcon);
       await app.shot(`component-${name}-4-after`);
       await row('Team').first().click();
       await canvas().locator('[data-frame-box="page:desktop"] [data-section="gruppe"]').first().waitFor();
