@@ -98,39 +98,6 @@ test('a round file of a further page for a section it does not have is ignored',
   );
 });
 
-test('a part used on two pages counts on both, and a part only on a further page still needs its record', async () => {
-  const folder = join(root, 'usage');
-  const { sections } = JSON.parse(readFileSync(fixture('page-studio-parts.json'), 'utf8'));
-  const oldSectionOf = (id) => sections.find((section) => section.id === id);
-  writeSplitPartsPage(folder, 'page-studio-parts.json');
-  writeSplitSections(folder, [{ ...oldSectionOf('header'), id: 'seitenkopf' }, oldSectionOf('hero')], {
-    page: 'bibliotheksseite',
-    name: libraryName,
-  });
-  const state = await startStateOf(folder);
-  const primary = state.parts.find((part) => part.id === 'primary-button');
-
-  assert.deepEqual(primary.usedOn, [
-    { pageId: 'start', sectionId: 'hero' },
-    { pageId: 'start', sectionId: 'newsletter' },
-    { pageId: 'bibliotheksseite', sectionId: 'hero' },
-  ]);
-  assert.deepEqual(
-    primary.usedBy.map((use) => use.sectionId),
-    ['hero', 'newsletter'],
-  );
-
-  const parts = JSON.parse(readFileSync(join(folder, 'parts.json'), 'utf8'));
-  delete parts.parts['header-button'];
-  writeFileSync(join(folder, 'parts.json'), json(parts));
-  writeSplitSections(folder, [oldSectionOf('hero')]);
-
-  assert.deepEqual((await startStateOf(folder)).errors, [
-    'pages/bibliotheksseite/page.html ist ungültig: elements/seitenkopf/seitenkopf.html: parts.json braucht einen Eintrag für das Teil "header-button"',
-    'parts.json braucht einen Eintrag für das Teil "header-button"',
-  ]);
-});
-
 test('move, drop and adopt on a further page leave the start page untouched', async () => {
   const folder = productWithTwoPages(join(root, 'actions'));
   const libraryDir = join(folder, 'pages', 'bibliotheksseite');

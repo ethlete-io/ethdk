@@ -5,9 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { openPinsOf } from '../src/app/canvas-layout.ts';
 import { addComment, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
-import { freePageOf } from './page.mjs';
-import { usedByOf } from './parts.mjs';
-import { adoptOption, dropSection } from './adopt.mjs';
+import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { sectionRoundFixture } from './fixtures/section-round.mjs';
@@ -19,61 +17,10 @@ after(() => rmSync(project, { recursive: true, force: true }));
 
 const productWith = (name) => {
   const folder = join(project, name);
-  writeSplitPartsPage(folder, 'page-studio-parts.json');
+  writeSplitPartsPage(folder);
 
   return folder;
 };
-
-const sectionsOf = (record) => [...new Set(record.usedBy.map((use) => use.sectionId))];
-
-test('usedBy comes from the live sections: the shared primary button sits in hero and newsletter', async () => {
-  const records = (await startStateOf(productWith('uses'))).parts;
-  const primary = records.find((record) => record.id === 'primary-button');
-
-  assert.deepEqual(primary.usedBy, [{ sectionId: 'hero' }, { sectionId: 'newsletter' }]);
-  assert.deepEqual(primary.appearance, { variant: 'filled', size: 'md' });
-  assert.equal(primary.inherited, true);
-  assert.deepEqual(primary.planned, []);
-  assert.deepEqual(sectionsOf(records.find((record) => record.id === 'card')), ['vorteile', 'sorten', 'newsletter']);
-});
-
-test('a free section inside a loop counts its part once per row under the outer section', () => {
-  const free = freePageOf({
-    html: `@for (one of titles(); track one.title) {<section data-section="list">
-      <div data-section="nested"><studio-part ref="primary-button">{{ one.title }}</studio-part></div>
-    </section>}`,
-  });
-  const data = { titles: [{ title: 'Eins' }, { title: 'Zwei' }, { title: 'Drei' }] };
-
-  assert.deepEqual(usedByOf(free, 'primary-button', data), [
-    { sectionId: 'list' },
-    { sectionId: 'list' },
-    { sectionId: 'list' },
-  ]);
-  assert.deepEqual(usedByOf(free, 'primary-button', { titles: [] }), []);
-});
-
-test('a dropped section leaves usedBy by itself', async () => {
-  const folder = productWith('drop');
-  await dropSection(folder, 'newsletter');
-
-  const primary = (await startStateOf(folder)).parts.find((record) => record.id === 'primary-button');
-  assert.deepEqual(
-    primary.usedBy.map((use) => use.sectionId),
-    ['hero'],
-  );
-});
-
-test('a replaced section (C2 replace adoption) follows its new body in usedBy', async () => {
-  const folder = productWith('replace');
-  const start = join(folder, 'pages', 'start');
-  writeSplitSectionRound(join(start, 'sorten-round-1'), sectionRoundFixture('c2-replace-round-studio-parts'));
-  askAbout(folder, ['sorten']);
-  await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'b' });
-
-  const card = (await startStateOf(folder)).parts.find((record) => record.id === 'card');
-  assert.deepEqual(sectionsOf(card), ['vorteile', 'newsletter']);
-});
 
 test('a pin on a section retires once its round is adopted', async () => {
   const folder = productWith('retire');

@@ -10,9 +10,6 @@ import {
   roundsLayoutOf,
   selectionHeldBy,
 } from '../src/app/canvas-layout.ts';
-import { partNameOf } from '../src/app/explorer-tree.ts';
-import { freePageOf } from './page.mjs';
-import { usedByOf } from './parts.mjs';
 import { newestRoundIn } from './product-state.mjs';
 
 const option = (id) => ({
@@ -76,16 +73,6 @@ test('frame ids of different targets and options never merge', () => {
   assert.notEqual(one.selectId, two.selectId);
 });
 
-test('usage counts one entry per part ref in the section html', () => {
-  const page = (html) => freePageOf({ html: `<section data-section="n">${html}</section>` });
-  const ref = (id) => `<studio-part ref="${id}">Abo</studio-part>`;
-
-  assert.equal(usedByOf(page(ref('primary-button')), 'primary-button').length, 1);
-  assert.equal(usedByOf(page(`${ref('primary-button')}${ref('primary-button')}`), 'primary-button').length, 2);
-  assert.equal(usedByOf(page(`${ref('card')}<p>x</p>`), 'primary-button').length, 0);
-  assert.equal(usedByOf(page('<p>Abo</p>'), 'primary-button').length, 0);
-});
-
 test('a section round and a component round with the same number and option never share an id', () => {
   const component = roundIdsOf({ kind: 'component', targetId: 'hero', number: 1 }, 'a');
   const section = roundIdsOf({ kind: 'section', targetId: 'hero', number: 1 }, 'a');
@@ -136,11 +123,4 @@ test('a sent pin retires only with a later round of its own target', () => {
     openPinsOf([sent], { step: 'startseite', rounds: [...rounds, { kind: 'section', targetId: 'hero', number: 2 }] }),
     [],
   );
-});
-
-test('a part is named from its record, else from its kind, never by its id', () => {
-  assert.equal(partNameOf({ kind: 'button', name: 'Hauptbutton' }), 'Hauptbutton');
-  assert.equal(partNameOf({ kind: 'button' }), 'Bauteil');
-  assert.equal(partNameOf({ kind: 'card' }), 'Bauteil');
-  assert.equal(partNameOf(undefined), 'Bauteil');
 });

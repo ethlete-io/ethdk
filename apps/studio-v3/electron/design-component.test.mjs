@@ -326,3 +326,19 @@ test('a dialog component beside the page class stays, above it or below it, and 
     assert.equal(scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES }).written, false);
   }
 });
+
+test('the Studio icon and logo are imported from studio:design, beside a hand import of it that stays', () => {
+  const read = templateImportsOf('<header><studio-logo></studio-logo><studio-icon name="home"></studio-icon></header>');
+  assert.deepEqual(read.unknownElements, []);
+  assert.deepEqual(read.studioImports, ['StudioIconComponent', 'StudioLogoComponent']);
+
+  const names = designClassOf(['p', 'start', 'page']);
+  const hand = `import { injectStudioData } from 'studio:design';\n\nexport class ${names.className} {\n  data = injectStudioData();\n}\n`;
+  const source = designSourceOf({ files: PAGE_FILES, ...names, ...read, source: hand });
+  assert.match(source, /^import \{ StudioIconComponent, StudioLogoComponent \} from 'studio:design';$/mu);
+  assert.match(source, /^import \{ injectStudioData \} from 'studio:design';$/mu);
+
+  const again = designSourceOf({ files: PAGE_FILES, ...names, imports: [], source });
+  assert.doesNotMatch(again, /StudioIconComponent|StudioLogoComponent/u);
+  assert.match(again, /^import \{ injectStudioData \} from 'studio:design';$/mu);
+});
