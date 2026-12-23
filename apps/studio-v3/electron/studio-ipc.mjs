@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { PICTURE_DIALOG, readPictures, storePictures } from './chat-pictures.mjs';
+import { heldPicturesOf, keepPasted, PICTURE_DIALOG, readPictures, storePictures } from './chat-pictures.mjs';
 import { addComment, deleteDraft, sendDrafts, updateDraft } from './comments.mjs';
 import { writeDataRows } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
@@ -116,6 +116,7 @@ export function registerStudioIpc({
     renderBitmaps,
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
+  const held = heldPicturesOf();
   const chat = chatSessionsOf({
     run,
     emit,
@@ -124,7 +125,9 @@ export function registerStudioIpc({
     agentSettingsPath,
     shownPageOf: watch.shownPage,
     afterTurn: async (key, session, bound) => {
+      const wasDraft = !session.productId;
       await turn.afterTurn(key, session, bound);
+      if (wasDraft && session.productId) await keepDraftPictures(key, session);
       if (chat.liveSession(key) !== session) return;
       await repairs.turnEnded(key);
       if (session.productId) await takeDirect(key, session.productId);
@@ -133,7 +136,7 @@ export function registerStudioIpc({
     onAgentEvent: (session, event) => starts.event(session, event),
     onTurnStart: (session) => looks.turnStarted(session),
     onPersonWrote: (session) => looks.personWrote(session),
-    addDirsOf: () => looks.addDirs(),
+    addDirsOf: async (productId) => [...(await looks.addDirs()), ...(productId ? [] : [await held.dir()])],
     onTurnEnd: (session, ended) => {
       looks.turnEnded(session);
 
@@ -255,19 +258,45 @@ export function registerStudioIpc({
     if (!picked.length) {
       await imageWrites.settled();
 
-      return [];
+      return { pictures: [], pasted: [] };
     }
-    const { pictures, refused } = await imageWrites.run(async () => {
-      const { imageIds } = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
-      const stored = await storePictures(folder, picked, { taken: imageIds });
-      await emitStart(key, productId);
+    const forProduct = folder ? picked.filter((picture) => !picture.pasted) : [];
+    const { pictures, refused, paths } = await imageWrites.run(async () => {
+      const { imageIds } = forProduct.length
+        ? await startStateOf(folder, { pageId: shownPageIdFor(key, productId) })
+        : {};
+      const stored = forProduct.length
+        ? await storePictures(folder, forProduct, { taken: imageIds })
+        : { pictures: [], refused: null };
+      const kept = await keepPasted(
+        folder,
+        picked.filter((picture) => picture.pasted),
+      );
+      if (folder) await emitStart(key, productId);
 
-      return stored;
+      return {
+        pictures: [...stored.pictures, ...kept.pictures],
+        refused: [stored.refused, kept.refused].filter(Boolean).join(' '),
+        paths: kept.paths,
+      };
     });
     emit({ key, type: 'pictures-stored', messageId, pictures });
     if (refused) emit({ key, type: 'error', text: refused });
 
-    return pictures;
+    return { pictures, pasted: paths };
+  };
+  /** Moves what a chat without a product was shown to the product the chat has made. */
+  const keepDraftPictures = async (key, session) => {
+    const dir = await held.dir();
+    const pasted = session.items.flatMap(({ pictures = [] }) => pictures.filter((picture) => picture.pasted));
+    if (!pasted.length) return;
+    await imageWrites.run(() =>
+      keepPasted(
+        join(session.root, session.productId),
+        pasted.map(({ name }) => ({ name, path: join(dir, name) })),
+      ),
+    );
+    if (isCurrent(session.generation)) await emitStart(key, session.productId);
   };
 
   const handlers = {
@@ -475,6 +504,7 @@ export function registerStudioIpc({
       return readPictures(picked.canceled ? [] : picked.filePaths);
     },
     'pictures:read': (_event, paths) => readPictures(paths),
+    'pictures:hold': (_event, files) => held.hold(files),
     'data:rows': async (_event, { key, productId, id, rows }) => {
       await writeDataRows(productFolderOf(productId), { id, rows });
       await emitStart(key, productId);
@@ -513,7 +543,7 @@ export function registerStudioIpc({
       const at = run.generation;
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
-      const pictures = folder ? await picturesOf({ key, productId, messageId, folder }, picked) : [];
+      const { pictures, pasted } = await picturesOf({ key, productId, messageId, folder }, picked);
       if (picked.length && !pictures.length && !text.trim() && !commentIds.length) {
         if (!chat.liveSession(key)?.openTurns.open) emit({ key, type: 'busy', busy: false });
 
@@ -537,6 +567,7 @@ export function registerStudioIpc({
             contextComponent,
             frameErrors,
             pictures,
+            pasted,
             waits: true,
             round,
             ...firstRound,
@@ -565,6 +596,7 @@ export function registerStudioIpc({
         frameErrors,
         comments,
         pictures,
+        pasted,
         waits: true,
         ...firstRound,
         at,
@@ -593,6 +625,7 @@ export function registerStudioIpc({
     'project:open-in-editor',
     'agent-settings:get',
     'view:remember',
+    'pictures:hold',
     'board:force-states',
     'board:release-states',
   ]);
@@ -658,6 +691,7 @@ export function registerStudioIpc({
 
   return () => {
     run.closed = true;
+    held.clear();
 
     return stopAll();
   };

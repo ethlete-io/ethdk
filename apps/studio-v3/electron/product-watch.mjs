@@ -2,6 +2,7 @@ import { statSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { chatLogPathOf, readChatLog, settledQuestionsPathOf } from './chat-log.mjs';
+import { pastedUrlsOf } from './chat-pictures.mjs';
 import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { questionSetOf } from './questions.mjs';
@@ -153,7 +154,8 @@ export const productWatchOf = ({
     if (open.length) lockedProducts.add(productId);
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;
-    const checked = renames.has(folder) ? { ...marked, renames: renames.get(folder) } : marked;
+    const pastedUrls = await pastedUrlsOf(folder);
+    const checked = { ...marked, ...(renames.has(folder) ? { renames: renames.get(folder) } : {}), pastedUrls };
     const shown = JSON.stringify(checked);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;

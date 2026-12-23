@@ -1,5 +1,9 @@
-import { mkdir, open, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, sep } from 'node:path';
+import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { writeAtomic } from './atomic-write.mjs';
 import { IMAGES_DIR, imageFaultOf, imageFileOf, readImageRecord, writeImageRecord } from './images.mjs';
 import { pageIdOf } from './page.mjs';
@@ -17,15 +21,13 @@ export const PICTURE_DIALOG = {
   properties: ['openFile', 'multiSelections', ...(PICKS_FOLDERS ? ['openDirectory'] : [])],
 };
 
-const isPictureStart = (bytes) => {
-  const text = bytes.toString('latin1');
+const typeOf = (bytes) => {
+  const text = bytes.toString('latin1', 0, 12);
+  if (text.startsWith('\x89PNG')) return '.png';
+  if (text.startsWith('\xff\xd8\xff')) return '.jpg';
+  if (text.startsWith('GIF8')) return '.gif';
 
-  return (
-    text.startsWith('\x89PNG') ||
-    text.startsWith('\xff\xd8\xff') ||
-    text.startsWith('GIF8') ||
-    (text.startsWith('RIFF') && text.slice(8, 12) === 'WEBP')
-  );
+  return text.startsWith('RIFF') && text.slice(8, 12) === 'WEBP' ? '.webp' : null;
 };
 
 const startOf = async (path) => {
@@ -66,7 +68,7 @@ const faultOf = async ({ path, name }) => {
     const fault = imageFaultOf(name, size);
     if (fault) return fault;
 
-    return isPictureStart(await startOf(path)) ? null : 'kein Bild';
+    return typeOf(await startOf(path)) ? null : 'kein Bild';
   } catch {
     return UNREADABLE;
   }
@@ -102,6 +104,80 @@ export async function readPictures(paths) {
   const read = await readFiles([...files.values()]);
 
   return { pictures: read.pictures, refused: refusedLineOf([...refusals, ...read.refusals]) };
+}
+
+const PASTED_DIR = 'start/pictures';
+
+/** Holds pictures without a file (`{ name, bytes }`, `bytes` null when unreadable) in a temporary folder until their message is sent. */
+export const heldPicturesOf = () => {
+  let made = null;
+  let folder = null;
+  const make = async () => (folder = await mkdtemp(join(tmpdir(), 'studio-v3-pasted-')));
+  const dir = () => (made ??= make());
+
+  return {
+    dir,
+    hold: async (files) => {
+      const pictures = [];
+      const refusals = [];
+      for (const { name, bytes } of files) {
+        const type = bytes && typeOf(Buffer.from(bytes));
+        const fault = bytes ? imageFaultOf(`bild${type ?? ''}`, bytes.length) : UNREADABLE;
+        if (fault) {
+          refusals.push({ name, fault });
+          continue;
+        }
+        const held = `${randomUUID()}${type}`;
+        const path = join(await dir(), held);
+        await writeFile(path, bytes);
+        pictures.push({ path, name: held, pasted: true });
+      }
+
+      return { pictures, refused: refusedLineOf(refusals) };
+    },
+    clear: () => {
+      if (folder) rmSync(folder, { recursive: true, force: true });
+      folder = null;
+      made = null;
+    },
+  };
+};
+
+/**
+ * Keeps the held pictures `files` with the chat of the product `folder`, outside its `assets/`; without a product they
+ * stay where they are held. Returns them as the chat stores them, the `paths` the agent reads and the refusal line.
+ */
+export async function keepPasted(folder, files) {
+  const pictures = [];
+  const paths = [];
+  const refusals = [];
+  for (const { path, name } of files) {
+    const file = `${PASTED_DIR}/${basename(name)}`;
+    const bytes = await readFile(path).catch(() => null);
+    if (!bytes) {
+      refusals.push({ name: 'Bild', fault: UNREADABLE });
+      continue;
+    }
+    if (folder) {
+      await mkdir(join(folder, PASTED_DIR), { recursive: true });
+      await writeAtomic(join(folder, file), bytes);
+    }
+    pictures.push({ file, name, pasted: true });
+    paths.push(folder ? join(folder, file) : path);
+  }
+
+  return { pictures, paths, refused: refusedLineOf(refusals) };
+}
+
+/** The address of each picture kept with the chat of the product `folder`, by its `file` on the message. */
+export async function pastedUrlsOf(folder) {
+  const entries = await readdir(join(folder, PASTED_DIR), { withFileTypes: true }).catch(() => []);
+
+  return Object.fromEntries(
+    entries
+      .filter((entry) => entry.isFile() && imageFaultOf(entry.name, 1) === null)
+      .map(({ name }) => [`${PASTED_DIR}/${name}`, fsUrlOf(join(folder, PASTED_DIR, name).split(sep).join('/'))]),
+  );
 }
 
 const idOf = (name) =>
@@ -179,6 +255,17 @@ export async function storePictures(folder, files, { taken = [] } = {}) {
   }
 
   return { pictures: [...result.values()], refused: refusedLineOf(refusals) };
+}
+
+/** The message with the `paths` of pasted pictures listed for the agent. */
+export function messageWithPastedOf(text, paths) {
+  if (!paths.length) return text;
+  const lines = [
+    'Bilder der Person zu dieser Nachricht, nur zum Ansehen. Sie liegen nicht im Produkt; soll eins auf die Seite, fügt die Person es über „Bilder“ hinzu. Sieh sie dir an:',
+    ...paths.map((path) => `- ${path}`),
+  ];
+
+  return [text.trim(), lines.join('\n')].filter(Boolean).join('\n\n');
 }
 
 /** The message with the stored `pictures` listed for the agent; `root` is the product folder as seen from where the agent runs. */

@@ -2,7 +2,23 @@ import { FreePageFiles } from './free-page';
 import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
-import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
+import {
+  catchError,
+  EMPTY,
+  forkJoin,
+  from,
+  map,
+  merge,
+  mergeMap,
+  Observable,
+  ObservableInput,
+  of,
+  scan,
+  share,
+  Subject,
+  switchMap,
+  tap,
+} from 'rxjs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameError } from './canvas-messages';
 import { withHistory, withoutActivityLines, withoutOpenQuestions } from './chat-items';
@@ -320,6 +336,8 @@ export type StartState = {
   images: ProductImage[];
   imageUrls: Record<string, string>;
   designImageUrls: Record<string, string>;
+  /** The address of each picture kept with the chat, by its `file` on the message. */
+  pastedUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
   settled: { kind: 'section' | 'new' | 'component'; targetId: string; number: number }[];
@@ -366,10 +384,12 @@ type AdoptRequest = {
   pageId?: string;
 };
 
-/** A picture on a message; `file` is its place in the product, absent until it is stored. */
-export type ChatPicture = { name: string; file?: string };
+/** A picture on a message; `file` is its place in the product, absent until it is stored. A `pasted` one stays with the chat. */
+export type ChatPicture = { name: string; file?: string; pasted?: boolean };
 
-type PickedPicture = { path: string; name: string };
+type PickedPicture = { path: string; name: string; pasted?: boolean };
+
+export const pastedFileOf = (name: string) => `start/pictures/${name}`;
 
 type PickedPictures = { pictures: PickedPicture[]; refused: string | null };
 
@@ -436,6 +456,8 @@ export type Chat = {
   images: ProductImage[];
   imageUrls: Record<string, string>;
   designImageUrls: Record<string, string>;
+  /** The address of each picture kept with the chat, by its `file` on the message. */
+  pastedUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
   settled: { kind: 'section' | 'new' | 'component'; targetId: string; number: number }[];
@@ -528,6 +550,8 @@ type StudioApi = {
   picturePath: (file: File) => string;
   pickPictures: () => Promise<PickedPictures>;
   readPictures: (paths: string[]) => Promise<PickedPictures>;
+  /** Holds pictures that have no path of their own; `bytes` is null for one that cannot be read. */
+  holdPictures: (files: { name: string; bytes: Uint8Array | null }[]) => Promise<PickedPictures>;
   setDataRows: (request: { key: string; productId: string; id: string; rows: DataRow[] }) => Promise<void>;
   removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
@@ -549,6 +573,8 @@ type Action =
     }
   | { key: string; type: 'pictures-picked'; picked: PickedPictures }
   | { key: string; type: 'pictures-dropped' }
+  | { key: string; type: 'pasted-dropped'; path: string }
+  | { key: string; type: 'pasted-shown'; urls: Record<string, string> }
   | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string }
   | { key: string; type: 'next-page-answered'; itemId: string; answers: Answers };
 
@@ -585,6 +611,10 @@ const withStoredPictures = (items: ChatItem[], { id, pictures }: { id: string; p
 
     return pictures.length || item.text || item.comments?.length ? [{ ...item, pictures }] : [];
   });
+
+/** Whether a picked picture goes with the next message: one for the product waits until the chat has a product. */
+export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture) =>
+  !!chat.productId || !!picture.pasted;
 
 const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
@@ -654,6 +684,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         images: action.images ?? [],
         imageUrls: action.imageUrls ?? {},
         designImageUrls: action.designImageUrls ?? {},
+        pastedUrls: { ...chat.pastedUrls, ...action.pastedUrls },
         dataSets: action.dataSets ?? [],
         dataRows: action.dataRows ?? {},
         settled: action.settled ?? [],
@@ -664,14 +695,23 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'pictures-picked':
       return { ...chat, picked: withPicked(chat.picked, action.picked) };
     case 'pictures-dropped':
-      return { ...chat, picked: NO_PICTURES };
+      return { ...chat, picked: { pictures: chat.picked.pictures.filter(({ pasted }) => pasted), refused: null } };
+    case 'pasted-dropped':
+      return {
+        ...chat,
+        picked: { ...chat.picked, pictures: chat.picked.pictures.filter(({ path }) => path !== action.path) },
+      };
+    case 'pasted-shown':
+      return { ...chat, pastedUrls: { ...chat.pastedUrls, ...action.urls } };
     case 'pictures-stored':
       return { ...chat, items: withStoredPictures(chat.items, { id: action.messageId, pictures: action.pictures }) };
     case 'sent':
       return {
         ...chat,
         busy: true,
-        picked: action.pictures ? NO_PICTURES : chat.picked,
+        picked: action.pictures
+          ? { pictures: chat.picked.pictures.filter((picture) => !goesAlong(chat, picture)), refused: null }
+          : chat.picked,
         status: chat.busy ? chat.status : null,
         round: chat.busy ? chat.round : null,
         items: [
@@ -765,6 +805,7 @@ const reduce = (state: State, action: Action): State => {
       images: [],
       imageUrls: {},
       designImageUrls: {},
+      pastedUrls: {},
       dataSets: [],
       dataRows: {},
       settled: [],
@@ -960,12 +1001,46 @@ class StudioBridge {
     if (!api) return;
     const paths = files.map((file) => api.picturePath(file)).filter(Boolean);
     if (paths.length) this.pickedRequest(chat.key, api.readPictures(paths));
-    else
-      this.local$.next({
-        key: chat.key,
-        type: 'pictures-picked',
-        picked: { pictures: [], refused: 'Nicht lesbar. Speichere das Bild zuerst als Datei.' },
-      });
+    const loose = files.filter((file) => !api.picturePath(file));
+    if (loose.length) this.pastePictures(chat, loose);
+  }
+
+  /** Puts pictures without a file of their own on the next message of `chat`; they never become pictures of the product. */
+  public pastePictures(chat: Chat, files: File[]) {
+    const api = this.api;
+    if (!api) return;
+    const read = files.map((file) =>
+      from(file.arrayBuffer()).pipe(
+        map((buffer) => ({ name: file.name, bytes: new Uint8Array(buffer) })),
+        catchError(() => of({ name: file.name, bytes: null })),
+      ),
+    );
+    const held$ = forkJoin(read).pipe(
+      switchMap((read) =>
+        forkJoin(read.map((file) => from(api.holdPictures([file])).pipe(map((held) => ({ held, bytes: file.bytes }))))),
+      ),
+      map((all) => {
+        const urls: Record<string, string> = {};
+        for (const { held, bytes } of all) {
+          for (const { name } of held.pictures) {
+            if (bytes) urls[pastedFileOf(name)] = URL.createObjectURL(new Blob([bytes]));
+          }
+        }
+        this.local$.next({ key: chat.key, type: 'pasted-shown', urls });
+
+        return {
+          pictures: all.flatMap(({ held }) => held.pictures),
+          refused: all.flatMap(({ held }) => held.refused ?? []).join(' ') || null,
+        };
+      }),
+    );
+    this.pickedRequest(chat.key, held$);
+  }
+
+  public dropPasted(chat: Chat, { path, name }: PickedPicture) {
+    const url = chat.pastedUrls[pastedFileOf(name)];
+    if (url) URL.revokeObjectURL(url);
+    this.local$.next({ key: chat.key, type: 'pasted-dropped', path });
   }
 
   public clearPictures(chat: Chat) {
@@ -993,7 +1068,7 @@ class StudioBridge {
     const about = message.about ?? (contextSection || contextComponent ? context : null);
     const commentIds = comments.map((comment) => comment.id);
     const messageId = nextId();
-    const picked = chat.productId ? chat.picked.pictures : [];
+    const picked = chat.picked.pictures.filter((picture) => goesAlong(chat, picture));
     this.local$.next({
       key: chat.key,
       type: 'sent',
@@ -1002,7 +1077,13 @@ class StudioBridge {
       text,
       about,
       comments,
-      ...(picked.length ? { pictures: picked.map(({ name }) => ({ name })) } : {}),
+      ...(picked.length
+        ? {
+            pictures: picked.map(({ name, pasted }) =>
+              pasted ? { name, pasted, file: pastedFileOf(name) } : { name },
+            ),
+          }
+        : {}),
     });
     this.call(chat.key, (api) =>
       api.send({
@@ -1037,7 +1118,7 @@ class StudioBridge {
     this.call(chat.key, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
   }
 
-  private pickedRequest(key: string, request: Promise<PickedPictures>) {
+  private pickedRequest(key: string, request: ObservableInput<PickedPictures>) {
     this.requests$.next(
       from(request).pipe(
         map((picked): Action => ({ key, type: 'pictures-picked', picked })),

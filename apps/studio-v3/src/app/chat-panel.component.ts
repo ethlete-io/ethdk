@@ -5,13 +5,28 @@ import {
   CHECKBOX_IMPORTS,
   CHOICE_FIELD_IMPORTS,
   FORM_FIELD_IMPORTS,
+  ICON_IMPORTS,
+  IconDefinition,
+  provideIcons,
   RADIO_GROUP_IMPORTS,
   TEXTAREA_IMPORTS,
   TextareaDirective,
 } from '@ethlete/components';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
-import { Answers, Chat, ChatItem, ChatPicture, GuideStep, Question, StudioComment, UNSURE_ID } from './studio-bridge';
+import {
+  Answers,
+  Chat,
+  ChatItem,
+  ChatPicture,
+  goesAlong,
+  GuideStep,
+  injectStudioBridge,
+  pastedFileOf,
+  Question,
+  StudioComment,
+  UNSURE_ID,
+} from './studio-bridge';
 
 const REJECT_REPLY = 'Nichts davon';
 
@@ -22,6 +37,13 @@ const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
 const OWN_ID = '__own';
 
 const MAX_THUMBNAILS = 8;
+
+const PASTED_ALT = 'Eingefügtes Bild';
+
+const REMOVE_ICON: IconDefinition = {
+  name: 'studio-remove',
+  data: `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M6 6l12 12M18 6L6 18" /></svg>`,
+};
 
 const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
 
@@ -77,7 +99,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
                           <img
                             [src]="picture.url"
                             [alt]="picture.name"
-                            [title]="picture.name"
+                            [title]="picture.title"
                             class="size-full object-cover"
                             loading="lazy"
                             decoding="async"
@@ -293,7 +315,32 @@ const linesOf = (questions: Question[], answers: Answers) =>
           </button>
         </div>
       }
-      @if (chat().picked.pictures.length) {
+      @if (pastedPictures().length) {
+        <ul class="flex flex-wrap gap-2" aria-label="Eingefügte Bilder">
+          @for (picture of pastedPictures(); track picture.path) {
+            <li class="relative size-16">
+              <img
+                [src]="picture.url"
+                [alt]="picture.alt"
+                class="size-full rounded-md border border-et-surface-border object-cover"
+              />
+              <button
+                [attr.aria-label]="picture.alt + ' entfernen'"
+                (click)="bridge.dropPasted(chat(), picture)"
+                class="absolute top-0.5 right-0.5"
+                et-icon-button
+                type="button"
+                size="xs"
+                variant="filled"
+                color="surface"
+              >
+                <i etIcon="studio-remove"></i>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      @if (filePictures().length) {
         <div class="flex items-start gap-2 text-xs text-et-surface-text-muted">
           <span class="line-clamp-2 min-w-0 flex-1 wrap-break-word" role="status">{{ pickedLine() }}</span>
           <button
@@ -344,18 +391,23 @@ const linesOf = (questions: Question[], answers: Answers) =>
     CHECKBOX_IMPORTS,
     CHOICE_FIELD_IMPORTS,
     FORM_FIELD_IMPORTS,
+    ICON_IMPORTS,
     RADIO_GROUP_IMPORTS,
     TEXTAREA_IMPORTS,
   ],
+  providers: [provideIcons(REMOVE_ICON)],
   host: {
     class: 'relative flex min-h-0 flex-1 flex-col',
     '(dragenter)': 'dragOver($event)',
     '(dragover)': 'dragOver($event)',
     '(dragleave)': 'dragLeave($event)',
     '(drop)': 'dropFiles($event)',
+    '(paste)': 'pasteFiles($event)',
   },
 })
 export class ChatPanelComponent {
+  protected bridge = injectStudioBridge();
+
   public chat = input.required<Chat>();
   public replies = input<ChatReplies | null>(null);
   public context = input<string | null>(null);
@@ -396,11 +448,27 @@ export class ChatPanelComponent {
 
     return opened && opened.key === this.visibleReplies()?.key ? opened.note : null;
   });
-  private sendsPictures = computed(() => !!this.chat().productId && this.chat().picked.pictures.length > 0);
+  private sendsPictures = computed(() =>
+    this.chat().picked.pictures.some((picture) => goesAlong(this.chat(), picture)),
+  );
+  protected filePictures = computed(() => this.chat().picked.pictures.filter(({ pasted }) => !pasted));
+  protected pastedPictures = computed(() => {
+    const { picked, pastedUrls } = this.chat();
+
+    return picked.pictures
+      .filter(({ pasted }) => pasted)
+      .map(({ path, name }, index) => ({
+        path,
+        name,
+        url: pastedUrls[pastedFileOf(name)],
+        alt: `${PASTED_ALT} ${index + 1}`,
+      }));
+  });
   protected pickedLine = computed(() => {
-    const { picked, productId } = this.chat();
-    const names = picked.pictures.map(({ name }) => name).join(', ');
-    const count = picked.pictures.length === 1 ? '1 Bild' : `${picked.pictures.length} Bilder`;
+    const { productId } = this.chat();
+    const pictures = this.filePictures();
+    const names = pictures.map(({ name }) => name).join(', ');
+    const count = pictures.length === 1 ? '1 Bild' : `${pictures.length} Bilder`;
 
     return productId ? `${count}: ${names}` : `${count}, gehen mit, sobald das Produkt angelegt ist: ${names}`;
   });
@@ -484,11 +552,13 @@ export class ChatPanelComponent {
   }
 
   protected thumbnailsOf(pictures: ChatPicture[]) {
-    const urls = this.chat().designImageUrls;
+    const { designImageUrls, pastedUrls } = this.chat();
 
-    return pictures
-      .slice(0, MAX_THUMBNAILS)
-      .map(({ name, file }) => ({ name, url: file ? (urls[file] ?? null) : null }));
+    return pictures.slice(0, MAX_THUMBNAILS).map(({ name, file, pasted }) => ({
+      name: pasted ? PASTED_ALT : name,
+      title: pasted ? null : name,
+      url: file ? ((pasted ? pastedUrls : designImageUrls)[file] ?? null) : null,
+    }));
   }
 
   protected dragOver(event: DragEvent) {
@@ -512,6 +582,14 @@ export class ChatPanelComponent {
     event.preventDefault();
     this.isDropTarget.set(false);
     this.picturesDrop.emit([...(event.dataTransfer?.files ?? [])]);
+  }
+
+  protected pasteFiles(event: ClipboardEvent) {
+    const files = [...(event.clipboardData?.files ?? [])];
+    if (!files.length || event.clipboardData?.getData('text/plain').trim()) return;
+
+    event.preventDefault();
+    this.bridge.pastePictures(this.chat(), files);
   }
 
   protected sendOnEnter(event: Event) {

@@ -16,7 +16,7 @@ import {
   writeChatLog,
 } from './chat-log.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { messageWithPicturesOf } from './chat-pictures.mjs';
+import { messageWithPastedOf, messageWithPicturesOf } from './chat-pictures.mjs';
 import { messageWithCommentsOf } from './comments.mjs';
 import { claimedByOthersOf, reservedByOthersOf, reservedWriteOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
@@ -249,7 +249,7 @@ export const chatSessionsOf = ({
     const sdkBase = productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk';
     if (!isCurrent(at)) return null;
     if (!storedId && sessionId) await rememberSessionId(session, sessionId);
-    const addDirs = await addDirsOf();
+    const addDirs = await addDirsOf(productId);
     if (!isCurrent(at)) return null;
     const idle = () => {
       if (session.openTurns.open) return;
@@ -425,6 +425,7 @@ export const chatSessionsOf = ({
       frameErrors = [],
       comments = [],
       pictures = [],
+      pasted = [],
       only = null,
       waits = false,
       instruction = null,
@@ -454,10 +455,13 @@ export const chatSessionsOf = ({
       if (!silent) record(session, recorded);
       emit({ key, type: 'busy', busy: true });
       const shown = withShownContextOf(
-        messageWithPicturesOf(
-          messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments),
-          pictures,
-          productId && relative(session.cwd, productFolderOf(productId)),
+        messageWithPastedOf(
+          messageWithPicturesOf(
+            messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments),
+            pictures.filter((picture) => !picture.pasted),
+            productId && relative(session.cwd, productFolderOf(productId)),
+          ),
+          pasted,
         ),
         context,
         {
@@ -475,7 +479,7 @@ export const chatSessionsOf = ({
         before,
         asks,
         round,
-        images,
+        images: [...images, ...pasted],
         fanOut: fanOut && { ...fanOut, request: shown },
       };
       // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.

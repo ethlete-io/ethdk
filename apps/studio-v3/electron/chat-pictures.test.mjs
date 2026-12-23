@@ -1,11 +1,18 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { messageWithPicturesOf, readPictures, storePictures } from './chat-pictures.mjs';
+import {
+  heldPicturesOf,
+  keepPasted,
+  messageWithPicturesOf,
+  pastedUrlsOf,
+  readPictures,
+  storePictures,
+} from './chat-pictures.mjs';
 import { imageRecordOf, swapImage } from './images.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
@@ -224,3 +231,109 @@ setInterval(() => undefined, 1000);
     assert.ok(events.some(({ type, text }) => type === 'error' && text === 'Nicht dabei: weg.png (nicht lesbar).'));
   });
 }
+
+test('a picture without a file is held, kept with the chat and never becomes one of the product', async (t) => {
+  const dir = await dirOf(t);
+  const held = heldPicturesOf();
+  t.after(() => held.clear());
+  const read = await held.hold([
+    { name: 'image.png', bytes: new Uint8Array(PNG) },
+    { name: 'brief.pdf', bytes: new Uint8Array([1, 2, 3]) },
+    { name: 'gross.png', bytes: new Uint8Array(Buffer.concat([PNG, Buffer.alloc(8 * 1024 * 1024)])) },
+    { name: 'weg.png', bytes: null },
+  ]);
+  assert.equal(
+    read.refused,
+    'Nicht dabei: brief.pdf (kein Bild), gross.png (größer als 8 MB), weg.png (nicht lesbar).',
+  );
+  const [{ path, name, pasted }] = read.pictures;
+  assert.equal(pasted, true);
+
+  const kept = await keepPasted(dir, read.pictures);
+  const file = `start/pictures/${name}`;
+  assert.deepEqual(kept, { pictures: [{ file, name, pasted: true }], paths: [join(dir, file)], refused: null });
+  assert.deepEqual(await readFile(join(dir, file)), PNG);
+  assert.deepEqual(await readdir(dir), ['start']);
+  assert.ok((await pastedUrlsOf(dir))[file].endsWith(`/${file}`));
+
+  held.clear();
+  await assert.rejects(readFile(path));
+});
+
+test('a chat without a product shows the agent a pasted picture and keeps it once the product exists', async (t) => {
+  const dir = await dirOf(t);
+  const project = join(dir, 'project');
+  const root = join(project, '.ethlete/design');
+  const log = join(dir, 'stdin.log');
+  await mkdir(root, { recursive: true });
+  await write(dir, {
+    'bin/claude': `#!${process.execPath}
+const fs = require('node:fs');
+const say = (line) => process.stdout.write(JSON.stringify(line) + '\\n');
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv) + '\\n');
+process.stdin.on('data', (chunk) => {
+  fs.appendFileSync(${JSON.stringify(log)}, chunk);
+  if (String(chunk).includes('Leg es an')) {
+    const file_path = ${JSON.stringify(join(root, 'neu/product.json'))};
+    fs.mkdirSync(require('node:path').dirname(file_path), { recursive: true });
+    fs.writeFileSync(file_path, '{"name":"Neu"}');
+    say({ type: 'assistant', message: { id: 'm', content: [{ type: 'tool_use', id: 't1', name: 'Write', input: { file_path } }] } });
+    say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } });
+  }
+  say({ type: 'result', is_error: false, duration_ms: 1, result: 'Gut.' });
+});
+setInterval(() => undefined, 1000);
+`,
+  });
+  await chmod(join(dir, 'bin/claude'), 0o755);
+  const before = { PATH: process.env.PATH, STUDIO_V3_PROJECT: process.env.STUDIO_V3_PROJECT };
+  process.env.PATH = `${join(dir, 'bin')}:${before.PATH}`;
+  process.env.STUDIO_V3_PROJECT = project;
+  const handlers = new Map();
+  const events = [];
+  const stop = registerStudioIpc({
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    dialog: {},
+    app: { getPath: () => dir },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_channel, event) => events.push(event) },
+    },
+  });
+  t.after(async () => {
+    await stop();
+    process.env.PATH = before.PATH;
+    if (before.STUDIO_V3_PROJECT === undefined) delete process.env.STUDIO_V3_PROJECT;
+    else process.env.STUDIO_V3_PROJECT = before.STUDIO_V3_PROJECT;
+  });
+  const until = async (found, what) => {
+    for (let tries = 0; tries < 400; tries++) {
+      const value = await found();
+      if (value) return value;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(`${what}: ${JSON.stringify(events.filter(({ type }) => type === 'error'))}`);
+  };
+  const call = (name, request) => handlers.get(name)({}, request);
+  const { pictures } = await call('pictures:hold', [{ name: 'image.png', bytes: new Uint8Array(PNG) }]);
+  const [{ path, name }] = pictures;
+  const request = { key: 'neu-1', productId: null, step: 'start' };
+  await call('chat:send', { ...request, text: '', picked: pictures, messageId: 'm1' });
+  const sent = await until(async () => {
+    const text = await readFile(log, 'utf8').catch(() => '');
+
+    return text.includes(path) && text;
+  }, 'the picture at the agent');
+  assert.ok(JSON.parse(sent.split('\n')[0]).includes(join(path, '..')), 'the agent may read the folder');
+  assert.deepEqual(await readFile(path), PNG);
+
+  await call('chat:send', { ...request, text: 'Leg es an', messageId: 'm2' });
+  const file = `start/pictures/${name}`;
+  await until(
+    () => events.some(({ type, pastedUrls }) => type === 'start' && pastedUrls?.[file]),
+    'the picture in the product',
+  );
+  assert.deepEqual(await readFile(join(root, 'neu', file)), PNG);
+  const [first] = JSON.parse(await readFile(join(root, 'neu/start/chat.json'), 'utf8'));
+  assert.deepEqual(first.pictures, [{ file, name, pasted: true }]);
+});

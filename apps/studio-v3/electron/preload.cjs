@@ -31,6 +31,7 @@ if (isShellEntry)
     picturePath: (file) => webUtils.getPathForFile(file),
     pickPictures: () => ipcRenderer.invoke('pictures:pick'),
     readPictures: (paths) => ipcRenderer.invoke('pictures:read', paths),
+    holdPictures: (files) => ipcRenderer.invoke('pictures:hold', files),
     setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
     removePrinciple: (request) => ipcRenderer.invoke('principle:remove', request),
     onEvent: (listener) => {
