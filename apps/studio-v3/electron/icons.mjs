@@ -66,9 +66,6 @@ const FORBIDDEN_MARKUP = [
   [/(?:href|url\()/iu, 'darf nichts verlinken'],
 ];
 
-/** The icons the sample site shows outside its cards: the button arrow. */
-export const SITE_ICONS = ['arrow-right'];
-
 export const ICONS_DIR = new URL('../src/icons/', import.meta.url);
 
 export const iconFileOf = (setId, name) => `${setId}/${name}.svg`;
@@ -245,15 +242,24 @@ export const iconFilesOf = (setId) => [
   { from: iconLicenseOf(setId), to: `LICENSE-${setId}.txt` },
 ];
 
+const listPlaceOf = (file) => {
+  const place = ICON_NAMES.indexOf(file.slice(0, -'.svg'.length));
+
+  return place < 0 ? ICON_NAMES.length : place;
+};
+
 const svgFilesIn = (dir) =>
   readdir(dir)
-    .then((files) => files.filter((file) => file.endsWith('.svg')).sort())
+    .then((files) =>
+      files.filter((file) => file.endsWith('.svg')).sort((a, b) => listPlaceOf(a) - listPlaceOf(b) || (a < b ? -1 : 1)),
+    )
     .catch(() => []);
 
 /**
- * The SVG text of every icon the canvas shows, by `svgKey` and icon name: the arrow and card icons of each library set
- * of a round, every valid file of a drawn set, and every valid file of the adopted set in `assets/icons/` (the copied
- * set plus the icons a layout variant drew). A drawn file that breaks the drawing rules is left out with an error.
+ * The SVG text of every icon the canvas shows, by `svgKey` and icon name, in `ICON_NAMES` order: all of them for each
+ * library set of a round, every valid file of a drawn set, and every valid file of the adopted set in `assets/icons/`
+ * (the copied set plus the icons a layout variant drew). A drawn file that breaks the drawing rules is left out with an
+ * error.
  */
 export async function iconSvgsOf(folder, iconRounds, adopted, errors = []) {
   const svgs = {};
@@ -270,16 +276,15 @@ export async function iconSvgsOf(folder, iconRounds, adopted, errors = []) {
   };
   for (const round of iconRounds) {
     for (const choice of round.sets) {
-      const shown = [...SITE_ICONS, ...round.cardIcons];
       if (choice.set === DRAWN_SET) {
         const dir = drawnFolderOf(round.number, choice.id);
         await readValid(dir, dir, choice.svgKey);
-        const missing = shown.filter((name) => !svgs[choice.svgKey][name]);
+        const missing = ICON_NAMES.filter((name) => !svgs[choice.svgKey][name]);
         if (missing.length) errors.push(`${dir}/ fehlt: ${missing.map((name) => `${name}.svg`).join(', ')}`);
         continue;
       }
       svgs[choice.svgKey] ??= {};
-      for (const name of shown) {
+      for (const name of ICON_NAMES) {
         svgs[choice.svgKey][name] ??= await readFile(new URL(iconFileOf(choice.set, name), ICONS_DIR), 'utf8');
       }
     }

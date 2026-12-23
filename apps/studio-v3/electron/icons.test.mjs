@@ -130,7 +130,7 @@ test('a drawn icon must paint with currentColor, carry a viewBox and hold only s
   assert.ok(drawnIconErrorOf(DRAWN('<g/>')));
 });
 
-test('the canvas gets a drawn set, the adopted set and an icon a layout variant drew, never a refused file', async () => {
+test('the canvas gets every icon of each set of a round in one order, and what a variant drew, never a refused file', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'icons-'));
   try {
     const raw = JSON.parse(fixture);
@@ -140,7 +140,7 @@ test('the canvas gets a drawn set, the adopted set and an icon a layout variant 
     );
     const drawnDir = join(folder, drawnFolderOf(1, 'eigen'));
     mkdirSync(drawnDir, { recursive: true });
-    for (const name of ['arrow-right', ...round.cardIcons])
+    for (const name of ICON_NAMES.filter((name) => name !== 'play' && name !== 'bag'))
       writeFileSync(join(drawnDir, `${name}.svg`), DRAWN('<path d="M5 12h14"/>'));
     writeFileSync(join(drawnDir, 'play.svg'), DRAWN('<path fill="red" d="M5 5l14 7-14 7z"/>'));
     const assets = join(folder, 'assets', 'icons');
@@ -156,12 +156,16 @@ test('the canvas gets a drawn set, the adopted set and an icon a layout variant 
     const svgs = await iconSvgsOf(folder, [round], adopted, errors);
 
     const drawn = round.sets[1].svgKey;
-    assert.deepEqual(Object.keys(svgs[drawn]).sort(), ['arrow-right', ...round.cardIcons].sort());
-    assert.ok(svgs[round.sets[0].svgKey]['arrow-right']);
+    assert.deepEqual(
+      Object.keys(svgs[drawn]),
+      ICON_NAMES.filter((name) => name !== 'play' && name !== 'bag'),
+    );
+    assert.deepEqual(Object.keys(svgs[round.sets[0].svgKey]), [...ICON_NAMES, 'ticket']);
     assert.ok(svgs[adopted.svgKey].ticket);
     assert.ok(svgs[adopted.svgKey]['arrow-right']);
-    assert.equal(errors.length, 1);
+    assert.equal(errors.length, 2);
     assert.match(errors[0], /icons-round-1\/eigen\/play\.svg .*currentColor/);
+    assert.match(errors[1], /icons-round-1\/eigen\/ fehlt: bag\.svg, play\.svg/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

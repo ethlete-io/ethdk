@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { DRAWN_SET, drawnFolderOf, iconRoundOf } from './icons.mjs';
+import { DRAWN_SET, drawnFolderOf, ICON_NAMES, iconRoundOf } from './icons.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const DRAWN = (body) =>
@@ -21,17 +21,13 @@ test('the state of a product with an icons round carries the SVGs of a drawn set
     writeFileSync(join(folder, 'start', 'icons-round-1.json'), JSON.stringify({ ...raw, sets }));
     const dir = join(folder, drawnFolderOf(1, 'eigen'));
     mkdirSync(dir, { recursive: true });
-    for (const name of ['arrow-right', ...round.cardIcons])
-      writeFileSync(join(dir, `${name}.svg`), DRAWN('<path d="M5 12h14"/>'));
+    for (const name of ICON_NAMES) writeFileSync(join(dir, `${name}.svg`), DRAWN('<path d="M5 12h14"/>'));
 
     const state = await startStateOf(folder);
 
     assert.deepEqual(state.errors, []);
     assert.ok(state.iconSvgs[round.sets[0].svgKey]['arrow-right']);
-    assert.deepEqual(
-      Object.keys(state.iconSvgs[round.sets[1].svgKey]).sort(),
-      ['arrow-right', ...round.cardIcons].sort(),
-    );
+    assert.deepEqual(Object.keys(state.iconSvgs[round.sets[1].svgKey]), [...ICON_NAMES]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
