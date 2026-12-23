@@ -17,8 +17,7 @@ import {
   pageFilesOf,
   pageIdsOf,
   pageOf,
-  pageRoleErrorsOf,
-  partRefsOf,
+  pageErrorsOf,
   askedOf,
   componentRoundsOf,
   roundKindOf,
@@ -32,7 +31,6 @@ import {
   missingPagesOf,
   NOT_SPLIT_REFUSAL,
 } from './page.mjs';
-import { PARTS_FILE, partRecordsOf, storedPartsOf } from './parts.mjs';
 import { laterStepOf } from './questions.mjs';
 import { principlesOf } from './principles.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -51,12 +49,6 @@ export const readJson = (path) =>
     },
     () => null,
   );
-
-/** The errors for each part ref that has no entry in `parts.json` (`stored.parts`). */
-export const missingPartErrorsOf = (refs, stored) =>
-  [...refs]
-    .filter((ref) => !stored?.parts?.[ref])
-    .map((ref) => `${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
 
 export const designRootOf = (project) => join(project, '.ethlete', 'design');
 
@@ -634,15 +626,10 @@ export async function startStateOf(
           (entry) => entry.kind === 'section' && frameSectionIds.has(entry.targetId),
         )),
   ];
-  const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
   const dataSets = await readDataSets(folder, errors);
   const { pagesWithBausteine } = await import('./bausteine.mjs');
   const readPages = pagesWithBausteine(folder, pages);
-  const readPage = pagesWithBausteine(folder, [{ id: pageId, page }])[0].page;
-  const parts = partRecordsOf(storedParts, readPage, readPages, dataRowsOf(dataSets));
-  const refs = new Set(readPages.flatMap((candidate) => partRefsOf(candidate.page)));
-  errors.push(...missingPartErrorsOf(refs, storedParts));
-  errors.push(...new Set(readPages.flatMap((candidate) => pageRoleErrorsOf(candidate.page, storedParts))));
+  errors.push(...new Set(readPages.flatMap((candidate) => pageErrorsOf(candidate.page))));
   const iconSvgs = await iconSvgsOf(folder, iconRounds, icons, errors);
   const byNumber = (a, b) => a.number - b.number;
   const logoSvgs = {};
@@ -725,7 +712,7 @@ export async function startStateOf(
     principles: principlesOf(brief),
     sectionRounds,
     directPages: pages.filter((one) => one.sectionRounds.some(({ direct }) => direct)).map(({ id }) => id),
-    parts,
+    parts: [],
     base: await baseOf(dirname(folder), basename(folder)),
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
     imageUrls,

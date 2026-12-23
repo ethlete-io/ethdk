@@ -2,7 +2,7 @@ import { childrenOf } from '../src/app/free-section.ts';
 import { sectionLabelOf } from '../src/app/explorer-tree.ts';
 
 /** The nodes of a free page cut at its sections: per outermost `data-section` element its id and its nodes, inside the loops that stand around it, and as `rest` what stands in no section. */
-export const freeSectionBodiesOf = (nodes) => {
+const freeSectionBodiesOf = (nodes) => {
   const sections = [];
   const cut = (list, wrap) =>
     list.flatMap((node) => {

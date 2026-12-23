@@ -9,14 +9,7 @@ import {
   TmplAstText,
 } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
-import {
-  freeRefsOf,
-  isDroppedTag,
-  keptAttributesOf,
-  partChildErrorsOf,
-  studioNodeOf,
-} from '../src/app/free-section.ts';
-import { sdkPartRowOf } from '../src/app/sdk-parts.ts';
+import { isDroppedTag, keptAttributesOf, studioNodeOf } from '../src/app/free-section.ts';
 import { freeSectionsOf, outermostSectionsOf } from '../src/canvas/free-page-frame.ts';
 import { repliesOf } from './replies.mjs';
 import { sdkRowsOf } from './sdk-hosts.mjs';
@@ -93,26 +86,11 @@ export const freePageErrorsOf = (html) => {
   return errors;
 };
 
-/** The part refs the html of a parsed page uses, each once. */
-export const partRefsOf = (page) =>
-  page?.free?.html ? Object.keys(freeRefsOf(freePageTreeOf(page.free.html)).parts) : [];
-
-/** The errors of a parsed page's html, its parts checked against `parts.json` (`stored.parts`). */
-export const pageRoleErrorsOf = (page, stored = null) => {
-  if (!page?.free?.html) return [];
-  const triggerKindOf = (ref) => {
-    const kind = stored?.parts?.[ref]?.kind;
-
-    return kind && sdkPartRowOf(kind)?.shape === 'trigger' ? kind : undefined;
-  };
-
-  return [
-    ...new Set([
-      ...partChildErrorsOf(freePageTreeOf(page.free.html), triggerKindOf),
-      ...freePageErrorsOf(page.free.html).map((error) => `Seite "${START_PAGE_ID}": ${error}`),
-    ]),
-  ];
-};
+/** The errors of a parsed page's html, each once. */
+export const pageErrorsOf = (page) =>
+  page?.free?.html
+    ? [...new Set(freePageErrorsOf(page.free.html).map((error) => `Seite "${START_PAGE_ID}": ${error}`))]
+    : [];
 
 export const START_PAGE_ID = 'start';
 

@@ -11,7 +11,7 @@ import {
   pageIdOf,
   pageIdsOf,
   pageOf,
-  pageRoleErrorsOf,
+  pageErrorsOf,
   sectionRoundOf,
   shownPageIdOf,
   missingPagesOf,
@@ -353,7 +353,7 @@ test('the check reports a studio element the page cannot show, naming element, a
   const free = freePageOf({
     html: '<section data-section="kopf"><studio-icon name="menu" color="red"></studio-icon><studio-media kind="audio"></studio-media><p>bleibt</p></section>',
   });
-  const errors = pageRoleErrorsOf(free, { parts: {} });
+  const errors = pageErrorsOf(free);
 
   assert.equal(errors.length, 2);
   assert.ok(errors.every((error) => error.startsWith('Seite "start": ')));
