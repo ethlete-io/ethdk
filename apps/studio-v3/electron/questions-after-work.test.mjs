@@ -31,7 +31,11 @@ const until = async (check) => {
   assert.fail('timed out');
 };
 
-const setup = async (t, id, { next = false, fail = false, holdFollowUp = false } = {}) => {
+const setup = async (
+  t,
+  id,
+  { next = false, fail = false, holdFollowUp = false, intact = false, holdCheck = false } = {},
+) => {
   const project = await mkdtemp(join(here, '.questions-after-work-'));
   const root = join(project, '.ethlete', 'design');
   const folder = join(root, id);
@@ -46,7 +50,7 @@ const setup = async (t, id, { next = false, fail = false, holdFollowUp = false }
     {
       when: REQUEST,
       files: {
-        [CHECKED_FILE]: '{',
+        ...(intact ? {} : { [CHECKED_FILE]: '{' }),
         ...(next ? {} : { 'start/questions.json': JSON.stringify(QUESTION) }),
       },
       say: 'Fertig.',
@@ -98,10 +102,14 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const events = [];
   const emit = (event) => events.push(event);
   const run = { project, generation: 0 };
+  const checkGate = Promise.withResolvers();
+  if (!holdCheck) checkGate.resolve();
+  let checks = 0;
+  let startFails = false;
   const watch = {
     emitStart: async () => undefined,
     shownPageIdFor: () => null,
-    checkSizes: async () => undefined,
+    checkSizes: () => (checks++ ? undefined : checkGate.promise),
     checkSplits: async () => false,
     openRoundFindingsOf: () => [],
   };
@@ -113,6 +121,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     agentSettingsPath: join(project, 'agent-settings.json'),
     shownPageOf: () => null,
     afterTurn: (...args) => turn.afterTurn(...args),
+    addDirsOf: async () => {
+      if (startFails) throw new Error('Start fehlgeschlagen');
+
+      return [];
+    },
   });
   const turn = turnAfterOf({
     run,
@@ -129,6 +142,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     chat.clear();
   };
   t.after(async () => {
+    checkGate.resolve();
     stop();
     process.env = previous;
     await rm(project, { recursive: true, force: true });
@@ -169,6 +183,12 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     repairStarted,
     stop,
     reopen,
+    checkStarted: () => until(() => checks),
+    releaseCheck: () => checkGate.resolve(),
+    failNextStart: async () => {
+      startFails = true;
+      await writeFile(join(project, 'agent-settings.json'), JSON.stringify({ cli: 'claude', model: 'haiku' }));
+    },
     releaseFix: () => writeFile(fixGate, ''),
     releaseFollowUp: () => writeFile(followUpGate, ''),
     send: (text, options) => chat.send(id, id, text, options),
@@ -230,6 +250,50 @@ test('a message during repair leaves the guide question pending through its own 
   await studio.releaseFollowUp();
   await until(() => studio.cardEvents().length && studio.idleEvents().length);
   assert.equal(studio.cardEvents().length, 1);
+});
+
+for (const id of ['tischlerei', 'lagerleitstand']) {
+  test(`${id}: a message during the check is answered and the chat is idle without waiting for that check`, async (t) => {
+    const studio = await setup(t, id, { next: true, intact: true, holdCheck: true });
+    await studio.start();
+    await studio.checkStarted();
+    assert.equal(studio.idleEvents().length, 0, 'the chat is busy through the check');
+    await studio.send(FOLLOW_UP);
+    await until(() => studio.idleEvents().length);
+    const shown = studio.events.length;
+    studio.releaseCheck();
+    await delay(300);
+
+    assert.deepEqual(studio.events.slice(shown), []);
+  });
+
+  test(`${id}: a check that a message ended sends no repair of its own`, async (t) => {
+    const studio = await setup(t, id, { next: true, holdCheck: true, holdFollowUp: true });
+    await studio.start();
+    await studio.checkStarted();
+    await studio.send(FOLLOW_UP);
+    studio.releaseCheck();
+    await delay(300);
+    await studio.releaseFollowUp();
+    await studio.repairStarted();
+    await delay(300);
+    await studio.releaseFix();
+    await until(() => studio.idleEvents().length);
+
+    assert.equal((await studio.turns()).filter((text) => text.includes(FIX)).length, 1);
+  });
+}
+
+test('the chat is idle when the session that replaces a checked one does not start', async (t) => {
+  const studio = await setup(t, 'tischlerei', { next: true, intact: true, holdCheck: true });
+  await studio.start();
+  await studio.checkStarted();
+  await studio.failNextStart();
+  await assert.rejects(studio.send(FOLLOW_UP), /Start fehlgeschlagen/u);
+  studio.releaseCheck();
+  await delay(300);
+
+  assert.equal(studio.idleEvents().length, 1);
 });
 
 test('a message during repair answers the pending next-page question', async (t) => {

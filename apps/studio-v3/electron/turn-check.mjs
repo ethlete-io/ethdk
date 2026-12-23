@@ -164,7 +164,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     shownPageIdFor,
   } = watch;
   const { send, record, queueQuestions } = chat;
-  const afterTurn = async (key, session, bound) => {
+  const afterTurn = async (key, session, bound, isEnded = () => false) => {
     const active = () => chat.liveSession(key) === session;
     if (!active()) return;
     const info = await projectInfo();
@@ -200,7 +200,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     bound();
     await emitStart(key, session.productId);
     const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
-    if (!active()) return;
+    if (!active() || isEnded()) return;
     const questionErrors = [];
     if (text !== null && text !== session.questions) {
       const before = session.questions;
@@ -234,7 +234,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     }).catch(() => []);
     await checkSizes(session.productId, [state, ...hidden]);
     const isUncut = await checkSplits(session.productId, [state, ...hidden]);
-    if (chat.liveSession(key) !== session) return;
+    if (!active() || isEnded()) return;
     const { message, giveUp, released } = turnCheckOf({
       tracker: session.check,
       userTurn: session.userTurns,
@@ -251,6 +251,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     if (released.length) {
       releaseRoundFindings(session.productId, released);
       await emitStart(key, session.productId);
+      if (isEnded()) return;
     }
     if (!message) {
       const brief = session.layoutBrief;
@@ -265,6 +266,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       step: session.step,
       only: session,
       at: session.generation,
+      isWanted: () => !isEnded(),
     });
     // The state Studio shows was read before the split check: it marks the refused variant once the repair turn is open.
     if (isUncut) await emitStart(key, session.productId);

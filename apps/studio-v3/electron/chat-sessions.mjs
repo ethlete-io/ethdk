@@ -155,7 +155,7 @@ export const chatSessionsOf = ({
       sessions.get(session.key) === session &&
       isCurrent(session.generation) &&
       !session.openTurns.open &&
-      !session.turnChecks &&
+      !session.turnChecks.size &&
       !session.busyHeld
     ) {
       if (session.exited) sessions.delete(session.key);
@@ -275,7 +275,7 @@ export const chatSessionsOf = ({
       check: checkTrackerOf(),
       userTurns: 0,
       openTurns: quietTurnsOf(),
-      turnChecks: 0,
+      turnChecks: new Set(),
       busy: !!retry,
       busyHeld: busyHeldFor(key, productId),
       saveTimer: null,
@@ -346,8 +346,8 @@ export const chatSessionsOf = ({
           recordInBackground(session, (items) => items);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
           emit({ key, type: 'error', text: event.error });
-          session.turnChecks++;
-          void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session));
+          const ending = startCheck(session);
+          void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session, ending));
           return;
         }
         const written = session.productId
@@ -396,7 +396,7 @@ export const chatSessionsOf = ({
             session.clock.end();
             session.status = null;
           }
-          session.turnChecks++;
+          const check = startCheck(session);
           session.openTurns.ended();
           const next = session.waiting.shift();
           if (next) dispatch(session, next);
@@ -404,12 +404,12 @@ export const chatSessionsOf = ({
           if (event.error) emit({ key, type: 'error', text: event.error });
           const bound = Promise.withResolvers();
           session.binding = bound.promise;
-          const check = afterTurn(key, session, bound.resolve).catch((error) => {
-            if (sessions.get(key) === session)
+          const checked = afterTurn(key, session, bound.resolve, () => check.ended).catch((error) => {
+            if (sessions.get(key) === session && !check.ended)
               emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
           });
-          void Promise.allSettled([check.finally(bound.resolve), session.idSaved, roundsShown]).then(() =>
-            finishCheck(session),
+          void Promise.allSettled([checked.finally(bound.resolve), session.idSaved, roundsShown]).then(() =>
+            finishCheck(session, check),
           );
           idle();
           return;
@@ -476,11 +476,16 @@ export const chatSessionsOf = ({
     if (productId) await writesSettled(productFolderOf(productId));
     await eventQueue.settled();
     await inSendQueue(key, async () => {
-      const session = await sessionOf(key, productId, step, only, { waits, at });
+      const running = sessions.get(key);
+      const session = await sessionOf(key, productId, step, only, { waits, at }).catch((error) => {
+        if (running?.busy && !sessions.has(key) && isCurrent(at)) publishIdle(running);
+        throw error;
+      });
       if (!session || !isWanted()) return;
       const before = session.items.length;
       if (!silent) {
         session.userTurns++;
+        endChecks(session);
         onPersonWrote(session);
       }
       const recorded = answers
@@ -606,8 +611,20 @@ export const chatSessionsOf = ({
   const setSessionStatus = (session, text) => {
     if (sessions.get(session.key) === session) session.clock.set(text);
   };
-  const finishCheck = (session) => {
-    session.turnChecks--;
+  const startCheck = (session) => {
+    const check = { ended: false };
+    session.turnChecks.add(check);
+
+    return check;
+  };
+  const endChecks = (session) => {
+    // This check still has to start the drawing of a planned round: ended here, the drawing would wait for another turn.
+    if (session.layoutBrief) return;
+    for (const check of session.turnChecks) check.ended = true;
+    session.turnChecks.clear();
+  };
+  const finishCheck = (session, check) => {
+    if (!session.turnChecks.delete(check)) return;
     onWorkEnded(session);
     releaseIfIdle(session);
   };

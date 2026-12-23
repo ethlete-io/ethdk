@@ -339,14 +339,17 @@ setInterval(() => undefined, 1000);
     await call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Eins' });
     await call('agent-settings:set', { cli: 'claude', model: 'haiku' });
     await call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Zwei' });
-    await until(() => ended() === 2);
     await until(async () => (await runs()).length === 2);
+    await until(() => ended());
     const [first, second] = await runs();
 
     assert.equal(first.argv.includes('--model'), false);
     assert.equal(second.argv[second.argv.indexOf('--model') + 1], 'haiku');
     assert.equal(second.argv[second.argv.indexOf('--resume') + 1], first.argv[first.argv.indexOf('--session-id') + 1]);
-    assert.equal(ended(), 2);
+    assert.deepEqual(
+      events.filter(({ type }) => type === 'busy').map(({ busy }) => busy),
+      [true, true, false],
+    );
   } finally {
     stop();
     process.env = previous;

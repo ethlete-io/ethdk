@@ -125,11 +125,11 @@ export function registerStudioIpc({
     productFolderOf,
     agentSettingsPath,
     shownPageOf: watch.shownPage,
-    afterTurn: async (key, session, bound) => {
+    afterTurn: async (key, session, bound, isEnded) => {
       const wasDraft = !session.productId;
-      await turn.afterTurn(key, session, bound);
+      await turn.afterTurn(key, session, bound, isEnded);
       if (wasDraft && session.productId) await keepDraftPictures(key, session);
-      if (chat.liveSession(key) !== session) return;
+      if (chat.liveSession(key) !== session || isEnded()) return;
       await repairs.turnEnded(key);
       if (session.productId) await takeDirect(key, session.productId);
     },
@@ -201,7 +201,7 @@ export function registerStudioIpc({
   const sessionsOn = (productId) =>
     chat.sessionList().filter((session) => (session.productId ?? session.written) === productId);
   const isWorkedOn = (productId) =>
-    sessionsOn(productId).some(({ openTurns, turnChecks }) => openTurns.open || turnChecks);
+    sessionsOn(productId).some(({ openTurns, turnChecks }) => openTurns.open || turnChecks.size);
   const isTurnOpenIn = async (productId) => {
     await Promise.all(sessionsOn(productId).map(({ binding }) => binding));
 
