@@ -232,6 +232,28 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Thinking label (Tom 19.12., Q1; B1868): the chat shows a label that grows with duration and token estimate,
   then the duration; never the thinking text.
 
+## Explorer (Tom 23.12., Q1 to Q3 ok with changes; replaces every earlier explorer decision that differs)
+
+Built in slices, each one step to click. Closes G9, G29, G30, G32.
+
+1. **Sections, like the VS Code sidebar.** The explorer is a stack of sections: Foundations, Seiten, Komponenten, Daten,
+   "Aufbau", and on demand "Eingaben" and "Verwendet". Each has a head, folds, scrolls on its own and is resized by dragging the
+   border between two. Studio remembers height and folded state per product. A section without an entry is not shown.
+2. **"Aufbau"** is a section of its own, no longer under the page row. It shows what stands on the canvas (a page or a component
+   opened alone), for one device: the one clicked last, with a switch Desktop / Mobil in its head.
+3. **Rows.** A nameless box is no row, its children take its place. A repeat is one row with its count and lists its entries by
+   their own words. A component on a page is a leaf: a click inside it marks the whole component; its inside is seen by opening it.
+4. **Open follows the mark.** Start: the page's sections only. A mark opens the way to its row and closes the way the mark
+   before had opened; what the person opened by hand stays.
+5. **Every row in "Komponenten" opens a component screen, SDK components too** (Button, Menu); a click there never only marks
+   things on a page. An SDK component's screen shows it the way the product uses it, each different use once. SDK rows carry
+   an icon of their own.
+6. **"Eingaben" and "Verwendet" are extra sections below "Aufbau"** and never replace it. They appear only while a component is
+   open and go when it closes. "Eingaben": fields from the component's own inputs, a trial that writes no file, "Zurücksetzen".
+   "Verwendet": its places; a click opens the page with the place marked.
+7. **No Desktop / Mobil distinction for components**, no device mark in "Komponenten": a component is one thing for both sizes.
+   Only the switch at "Aufbau" knows the device.
+
 ## Agent choice (B1836, Tom 18.12.)
 
 - Today the agent is fixed to `claude` with `CLAUDE_CONFIG_DIR=~/.claude-second` (studio-ipc.mjs:618). That folder is a
