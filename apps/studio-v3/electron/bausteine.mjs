@@ -213,14 +213,15 @@ export const splitPartsIn = (folder, pageId, html) => {
 };
 
 /** The attributes of a start tag as written, `[name, value]`, the names in lower case. */
-const givenOn = (element, html) => {
+export const givenOn = (element, html) => {
   const { start, end } = element.startSourceSpan;
   const tag = html.slice(start.offset, end.offset).replace(/^<[^\s/>]+/u, '<i');
 
   return [...JSDOM.fragment(tag).firstElementChild.attributes].map(({ name, value }) => [name, value]);
 };
 
-const elementsIn = (html) => {
+/** Every element of a template, also those in its blocks. */
+export const elementsIn = (html) => {
   const found = [];
   const { nodes } = parseTemplate(html, 'baustein.html', {
     preserveWhitespaces: true,

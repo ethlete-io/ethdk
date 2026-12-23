@@ -132,6 +132,16 @@ const withoutInWorkMark = (option) => {
 const withoutFolders = (files, folders) =>
   Object.fromEntries(Object.entries(files).filter(([path]) => !folders.some((dir) => path.startsWith(`${dir}/`))));
 
+/** The files `next` of a change without the components it leaves without a use or with nothing to draw, whose folders are `unused`. */
+const withoutUnusedOf = async (folder, { next, remove = [] }) => {
+  const { drawsNothingOf } = await import('./draws-nothing.mjs');
+  const empty = await drawsNothingOf(folder, { next, remove });
+  const written = { ...next, ...empty.next };
+  const unused = [...new Set([...empty.gone, ...(await unusedAfterOf(folder, { next: written, remove }))])];
+
+  return { next: withoutFolders(written, unused), unused };
+};
+
 async function adoptSectionAlternative(
   folder,
   state,
@@ -194,13 +204,14 @@ async function adoptSectionAlternative(
     const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
     const changed = entries.filter((_, index) => !isWritten[index]);
     const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
-    const next = {
-      ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
-      ...changesOf(older),
-    };
-    const unused = await unusedAfterOf(folder, { next });
+    const { next, unused } = await withoutUnusedOf(folder, {
+      next: {
+        ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
+        ...changesOf(older),
+      },
+    });
     await replaceFiles(folder, {
-      next: withoutFolders(next, unused),
+      next,
       // Without a new record the old one still describes the replaced markup: a later split would put the new look in its place.
       remove: [
         ...unused,
@@ -544,9 +555,9 @@ export const dropSection = (folder, section, pageId = START_PAGE_ID, change = nu
   changing(folder, change, async () => {
     const sections = await ownSectionsOf(folder, pageId, section);
     const { droppedSectionOf } = await import('./split-drop.mjs');
-    const { next, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
-    const unused = await unusedAfterOf(folder, { next, remove });
-    await replaceFiles(folder, { next: withoutFolders(next, unused), remove: [...remove, ...unused] });
+    const { next: dropped, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
+    const { next, unused } = await withoutUnusedOf(folder, { next: dropped, remove });
+    await replaceFiles(folder, { next, remove: [...remove, ...unused] });
 
     return broken;
   });

@@ -15,7 +15,7 @@ import {
 import { ELEMENTS_DIR } from './page-files.mjs';
 import { readJson, readText, startStateOf } from './product-state.mjs';
 
-const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
+export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
 const JOURNAL = join('start', 'replacing.json');
 const PREVIOUS = 'previous';
 
@@ -44,7 +44,8 @@ export async function finishReplaceFiles(folder) {
   await rm(join(folder, JOURNAL), { force: true });
 }
 
-const filesUnder = async (folder, path) => {
+/** Every file under `path` of the product, but nothing a pick replaced. */
+export const filesUnder = async (folder, path) => {
   const info = await stat(join(folder, path)).catch(() => null);
   if (!info) return [];
   if (!info.isDirectory()) return [path];
@@ -128,7 +129,7 @@ export const ownBausteineOf = async (folder, pageId, next = '') => {
 };
 
 /** Whether the html at `path` is of a section round that `changesOf` (the text of a changes file by its path) calls settled. */
-const isSettledRound = async (path, textOf) => {
+export const isSettledRound = async (path, textOf) => {
   const [root, id, dir] = path.split('/');
   const after = newSectionRoundDirOf(dir);
   const round = root === PAGES_DIR && (after ?? sectionRoundDirOf(dir));
