@@ -282,7 +282,12 @@ export type SectionRound = {
   note: string;
   replies: string[];
   alternatives: SectionAlternative[];
+  /** Set on a pending round as long as the agent has not said whether it is one or a direct change. */
+  open?: boolean;
 };
+
+/** A section or component the agent changes directly. */
+export type ChangingTarget = { id: string; component: boolean };
 
 type ImageUse = { pageId: string; pageName: string; sectionId: string; section: string; count: number };
 
@@ -339,6 +344,7 @@ export type StartState = {
   missingPages: string[];
   principles: string[];
   sectionRounds: SectionRound[];
+  changing?: ChangingTarget[];
   base: 'sdk' | null;
   images: ProductImage[];
   imageUrls: Record<string, string>;
@@ -459,6 +465,7 @@ export type Chat = {
   missingPages: string[];
   principles: string[];
   sectionRounds: SectionRound[];
+  changing?: ChangingTarget[];
   base: 'sdk' | null;
   images: ProductImage[];
   imageUrls: Record<string, string>;
@@ -687,6 +694,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         missingPages: action.missingPages ?? [],
         principles: action.principles ?? [],
         sectionRounds: action.sectionRounds ?? [],
+        changing: action.changing ?? [],
         base: action.base ?? null,
         images: action.images ?? [],
         imageUrls: action.imageUrls ?? {},

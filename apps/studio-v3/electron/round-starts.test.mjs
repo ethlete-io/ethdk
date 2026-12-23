@@ -98,12 +98,18 @@ test('a foundation step opened at turn start shows its round until the round fil
 
 test('a section round shows a placeholder per alternative as soon as the agent writes into it', () => {
   const { starts } = trackerOf();
-  const session = sessionOf();
+  const root = mkdtempSync(join(tmpdir(), 'studio-v3-section-round-'));
+  const session = { ...sessionOf(), root, cwd: join(root, 'p') };
+  const named = (path) => {
+    mkdirSync(join(root, 'p', path, '..'), { recursive: true });
+    writeFileSync(join(root, 'p', path), '{}');
+    starts.event(session, { type: 'tool', id: path, name: 'Write', path: join(root, 'p', path) });
+  };
   const settled = { section: 'hero', number: 2, alternatives: [{ id: 'a', name: 'Alt' }] };
   const state = { pageId: 'start', sectionRounds: [settled] };
-  starts.event(session, write('pages/start/hero-round-3/b.json'));
-  starts.event(session, write('pages/start/new-after-hero-round-1/a.json'));
-  starts.event(session, write('pages/sammlung/kopf-round-2/a.json'));
+  named('pages/start/hero-round-3/b.json');
+  named('pages/start/new-after-hero-round-1/a.json');
+  named('pages/sammlung/kopf-round-2/a.json');
   const shown = starts.marked('p', state, () => session).sectionRounds;
   assert.deepEqual(
     shown.map(({ section, number, after }) => [section, number, !!after]),
@@ -149,6 +155,7 @@ test('a section round shows a placeholder per alternative as soon as the agent w
     state,
   );
   starts.clear();
+  rmSync(root, { recursive: true });
 });
 
 test("the class file of a section alternative starts its placeholder, Studio's generated files do not", () => {
@@ -266,3 +273,59 @@ test('a correction in a round that already stands adds no placeholder', () => {
   );
   starts.clear();
 });
+
+for (const { product, section, component } of [
+  { product: 'tischlerei', section: 'werkstatt', component: 'preisschild' },
+  { product: 'lagerleitstand', section: 'bestand', component: 'ampel' },
+]) {
+  test(`${product}: before the first .json a round shows one frame, then a direct change or a round`, () => {
+    const root = mkdtempSync(join(tmpdir(), 'studio-v3-round-open-'));
+    for (const { target, folder, state, isComponent } of [
+      { target: section, folder: `pages/start/${section}-round-1`, state: { pageId: 'start' }, isComponent: false },
+      {
+        target: component,
+        folder: `components/${component}/${component}-round-1`,
+        state: { pageId: 'start', page: { components: [{ id: component }] } },
+        isComponent: true,
+      },
+    ]) {
+      for (const direct of [true, false]) {
+        const { starts } = trackerOf();
+        const session = { ...sessionOf(), root, cwd: join(root, product) };
+        const dir = join(root, product, folder);
+        const writeOf = (file, text) => {
+          writeFileSync(join(dir, file), text);
+          starts.event(session, { type: 'tool', id: file, name: 'Write', path: join(dir, file) });
+        };
+        const shown = () => starts.marked(product, { ...state, sectionRounds: [] }, () => session);
+        mkdirSync(dir, { recursive: true });
+        writeOf('a.html', '<p>Neu</p>');
+        const [open, ...others] = shown().sectionRounds;
+        assert.deepEqual(
+          [others.length, open.open, open.alternatives.map(({ id, name }) => [id, name])],
+          [0, true, [['a', '']]],
+        );
+        writeOf('a.json', JSON.stringify({ name: 'Ruhiger', ...(direct ? { direct } : {}) }));
+        const after = shown();
+        if (direct) {
+          assert.deepEqual(after.sectionRounds, []);
+          assert.deepEqual(after.changing, [{ id: target, component: isComponent }]);
+          const landed = { section: target, component: isComponent, number: 1, direct: true, alternatives: [] };
+          starts.turnEnded(session);
+          const waiting = starts.marked(product, { ...state, sectionRounds: [landed] }, () => session);
+          assert.deepEqual([waiting.sectionRounds, waiting.changing], [[], after.changing]);
+          assert.equal(shown().changing, undefined);
+        } else {
+          assert.equal(after.changing, undefined);
+          assert.deepEqual(
+            [after.sectionRounds[0].open, after.sectionRounds[0].alternatives.map(({ name }) => name)],
+            [undefined, ['Ruhiger', 'Alternative 2', 'Alternative 3']],
+          );
+        }
+        starts.clear();
+        rmSync(dir, { recursive: true });
+      }
+    }
+    rmSync(root, { recursive: true });
+  });
+}

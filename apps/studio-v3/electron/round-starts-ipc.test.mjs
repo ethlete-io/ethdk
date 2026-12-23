@@ -412,9 +412,7 @@ for (const [name, last] of [
       await studio.call('chat:send', { ...studio.request, text: 'Andere Highlights.', step: 'startseite' });
       await until(() => sectionRoundOf(lastStart(studio.events)), 'the section round before its file lands');
       assert.deepEqual(shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives'), [
-        ['a', 'Alternative 1', 'Wird gezeichnet'],
-        ['plant-2', 'Alternative 2', 'Wird gezeichnet'],
-        ['plant-3', 'Alternative 3', 'Wird gezeichnet'],
+        ['a', '', 'Wird gezeichnet'],
       ]);
 
       await studio.open('s1');

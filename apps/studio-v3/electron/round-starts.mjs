@@ -182,6 +182,16 @@ const storedOf = (dir, id) => {
   }
 };
 
+/** What the stored `.json` files of a section or component round say it is; `open` while there is none. */
+const sectionKindOf = (entry) => {
+  const stored = entry.ids.map((id) => storedOf(entry.dir, id)).filter(Boolean);
+  if (!stored.length) return 'open';
+
+  return !entry.after && stored.some(({ direct }) => direct === true) ? 'direct' : 'round';
+};
+
+const isSameTarget = (round, entry) => isRoundOf(round, { ...entry, section: entry.target });
+
 const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 const byFileOrder = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -324,8 +334,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     const known = landed.length + missing.length;
     const nameOf = (id) => textOf(storedOf(entry.dir, id)?.name) ?? `${label} ${entry.ids.indexOf(id) + 1}`;
     const started = missing.map((id) => placeholderOf({ id, name: nameOf(id), drawing }));
-    const isDirect = entry.ids.some((id) => storedOf(entry.dir, id)?.direct === true);
-    const rest = labelsOf(label, { from: known, to: entry.planned ?? (isDirect ? 1 : countOf(entry)) });
+    const rest = labelsOf(label, { from: known, to: entry.planned ?? countOf(entry) });
 
     return { started, rest: rest.map((option) => placeholderOf({ ...option, drawing })) };
   };
@@ -345,6 +354,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   /** `state` with every pending round of its product that has not landed yet shown as placeholders. */
   const marked = (productId, state, sessionOf = () => null) => {
     let shown = state;
+    const direct = [];
     for (const entry of entriesOf(productId)) {
       const session = sessionOf(entry.key);
       const steps = isOfRunningTurn(entry, session) ? (session?.roundSteps ?? null) : null;
@@ -373,12 +383,22 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
           ? state.page?.components?.some(({ id }) => id === entry.target)
           : (state.pageId ?? START_PAGE_ID) === (entry.pageId ?? START_PAGE_ID);
         if (!isShown) continue;
+        const kind = sectionKindOf(entry);
+        if (kind === 'direct') {
+          direct.push(entry);
+          continue;
+        }
         const rounds = shown.sectionRounds ?? [];
-        const landed = rounds.find((candidate) => isRoundOf(candidate, { ...entry, section: entry.target })) ?? null;
+        const landed = rounds.find((candidate) => isSameTarget(candidate, entry)) ?? null;
         const alternatives = (landed?.alternatives ?? []).filter(
           ({ id, unreadable }) => !unreadable || !entry.ids.includes(id),
         );
-        const { started, rest } = missingOf(entry, { landed: alternatives, label: 'Alternative', drawing });
+        const missing = missingOf(entry, { landed: alternatives, label: 'Alternative', drawing });
+        const isOpen = kind === 'open' && !alternatives.length;
+        const started = isOpen
+          ? missing.started.slice(0, 1).map((option) => ({ ...option, name: '' }))
+          : missing.started;
+        const rest = isOpen ? [] : missing.rest;
         if (landed && !started.length && !rest.length) continue;
         const sectionless = (option) => ({ ...option, section: null });
         const round = {
@@ -393,6 +413,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
             replies: [],
           }),
           alternatives: [...[...alternatives, ...started.map(sectionless)].sort(byFileOrder), ...rest.map(sectionless)],
+          ...(isOpen ? { open: true } : {}),
         };
         shown = {
           ...shown,
@@ -428,7 +449,19 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       if (entry.kind === 'icons') shown = { ...shown, iconSvgs: { ...shown.iconSvgs, [BLANK_ICONS]: blankIcons() } };
     }
 
-    return shown;
+    return withoutDirectOf(shown, direct);
+  };
+
+  /** A direct change is no round for the person: `state` without its rounds, their targets in `changing`. */
+  const withoutDirectOf = (state, entries) => {
+    const rounds = state.sectionRounds ?? [];
+    const isDirect = (round) => round.direct || entries.some((entry) => isSameTarget(round, entry));
+    const changing = [
+      ...entries.map(({ target, component }) => ({ id: target, component })),
+      ...rounds.filter(isDirect).map(({ section, component }) => ({ id: section, component: !!component })),
+    ].filter(({ id }, index, all) => all.findIndex((other) => other.id === id) === index);
+
+    return changing.length ? { ...state, sectionRounds: rounds.filter((round) => !isDirect(round)), changing } : state;
   };
 
   const clear = () => {

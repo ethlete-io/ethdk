@@ -370,7 +370,11 @@ for (const { id, files, section, component } of SPLIT) {
         const all = Object.assign({}, ...alternatives);
         const starts = Object.keys(all).filter((path) => path.endsWith('.html'));
 
-        return { kind, when, gate, steps: [{ starts }], files: all, say: 'Gezeichnet.' };
+        // The first `.json` says it is a round; until then Studio shows one frame only.
+        const [first] = Object.keys(all).filter((path) => path.endsWith('.json'));
+        const steps = [{ files: { [first]: all[first] }, starts }];
+
+        return { kind, when, gate, steps, files: all, say: 'Gezeichnet.' };
       });
       await writeFile(script, JSON.stringify(turns));
       await waitFor(

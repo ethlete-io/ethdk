@@ -48,7 +48,7 @@ import {
   studioRectOf,
   CanvasMeasure,
 } from './canvas-bridge';
-import { GuideStep, injectStudioBridge, ProductDataSet, ViewZoom } from './studio-bridge';
+import { ChangingTarget, GuideStep, injectStudioBridge, ProductDataSet, ViewZoom } from './studio-bridge';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   CHIP_H,
@@ -216,7 +216,7 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
                 <span class="w-3 text-et-surface-text-muted">{{ toggle.open ? '▾' : '▸' }}</span>
                 <span class="text-lg">{{ row.label }}</span>
               </button>
-            } @else {
+            } @else if (row.label) {
               <span class="rounded-sm bg-et-surface-next-background px-2 text-xl font-semibold whitespace-nowrap">{{
                 row.label
               }}</span>
@@ -233,22 +233,24 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
             [attr.data-chip]="chip.frame.id"
             class="absolute flex h-7 origin-top-left flex-wrap items-center gap-x-1.5 overflow-hidden"
           >
-            <span
-              [title]="chip.frame.label"
-              [class.bg-et-tone-brand-fill]="isFrameSelected(chip.frame)"
-              [class.text-et-tone-brand-on-fill]="isFrameSelected(chip.frame)"
-              [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
-              [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
-              [class.cursor-pointer]="!chip.frame.inWork"
-              [attr.aria-disabled]="chip.frame.inWork || null"
-              [attr.tabindex]="chip.frame.inWork ? -1 : 0"
-              (click)="chooseFrame(chip.frame)"
-              (keydown.enter)="chooseFrame(chip.frame)"
-              class="pointer-events-auto max-w-full min-w-0 shrink-0 truncate rounded-sm px-1.5 text-base leading-7"
-              role="button"
-            >
-              {{ chip.frame.label }}
-            </span>
+            @if (chip.frame.label) {
+              <span
+                [title]="chip.frame.label"
+                [class.bg-et-tone-brand-fill]="isFrameSelected(chip.frame)"
+                [class.text-et-tone-brand-on-fill]="isFrameSelected(chip.frame)"
+                [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
+                [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
+                [class.cursor-pointer]="!chip.frame.inWork"
+                [attr.aria-disabled]="chip.frame.inWork || null"
+                [attr.tabindex]="chip.frame.inWork ? -1 : 0"
+                (click)="chooseFrame(chip.frame)"
+                (keydown.enter)="chooseFrame(chip.frame)"
+                class="pointer-events-auto max-w-full min-w-0 shrink-0 truncate rounded-sm px-1.5 text-base leading-7"
+                role="button"
+              >
+                {{ chip.frame.label }}
+              </span>
+            }
             @if (chip.frame.inWork) {
               <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-in-work>{{
                 inWorkLabelOf(chip.frame)
@@ -263,6 +265,15 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
           </div>
         }
       </div>
+      @for (change of changingOnScreen(); track change.key) {
+        <span
+          [style.left.px]="change.left"
+          [style.top.px]="change.top"
+          class="pointer-events-none absolute rounded-sm bg-et-surface-next-background px-1.5 text-base leading-7 whitespace-nowrap text-et-surface-text-muted"
+          data-changing
+          >Wird geändert</span
+        >
+      }
       @for (pin of pinsOnScreen(); track pin.id) {
         <button
           [style.left.px]="pin.left"
@@ -493,6 +504,7 @@ export class CanvasComponent {
   public sdkBase = input(false);
   public markedComponent = input<MarkedComponent | null>(null);
   public busy = input(false);
+  public changing = input<readonly ChangingTarget[]>([]);
   public changeMode = input(false);
   public sectionTools = input<SectionTools | null>(null);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
@@ -588,7 +600,7 @@ export class CanvasComponent {
   );
   protected chipsOnScreen = computed(() =>
     this.layout()
-      .frames.filter((frame) => frame.label)
+      .frames.filter((frame) => frame.label || frame.inWork)
       .map((frame) => ({
         frame,
         left: this.tx() + frame.x * this.scale(),
@@ -621,6 +633,34 @@ export class CanvasComponent {
       top: this.ty() + pin.y * this.scale(),
     })),
   );
+
+  protected changingOnScreen = computed(() => {
+    const tops = this.sectionTops();
+    const scrolls = this.scrolls();
+
+    return this.layout()
+      .frames.filter((frame) => frame.round === null && frame.page)
+      .flatMap((frame) =>
+        this.changing().flatMap(({ id, component }) => {
+          const sections = component ? (frame.page?.components?.find((one) => one.id === id)?.elements ?? []) : [id];
+          const ys =
+            component && frame.component?.id === id
+              ? [0]
+              : sections.flatMap((section) => {
+                  const top = tops[frame.id]?.[section];
+                  const y = top === undefined ? -1 : top - (scrolls[frame.id] ?? 0);
+
+                  return y < 0 || y > frame.h ? [] : [y];
+                });
+
+          return ys.map((y) => ({
+            key: `${frame.id}:${id}:${y}`,
+            left: this.tx() + frame.x * this.scale(),
+            top: this.ty() + (frame.y + y) * this.scale(),
+          }));
+        }),
+      );
+  });
 
   protected draftOnScreen = computed(() => {
     const draft = this.draft();

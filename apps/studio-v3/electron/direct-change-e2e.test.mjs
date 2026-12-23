@@ -158,3 +158,93 @@ for (const { name, files, id, label, gone, to } of PRODUCTS) {
     },
   );
 }
+
+for (const { name, files, id, label, gone, to } of PRODUCTS) {
+  test(
+    `${name}: Studio announces no round until it knows one, and a direct change shows at its section`,
+    { timeout: 240_000 },
+    async (t) => {
+      const dir = await mkdtemp(join(tmpdir(), 'studio-direct-gate-'));
+      t.after(() => rm(dir, { recursive: true, force: true }));
+      const html = files[`elements/${id}/${id}.html`];
+      const { css = '', 'component.ts': source } = copyOf(files, id).files;
+      const roundOf = (number, keys, extra) =>
+        Object.fromEntries(
+          keys.flatMap((key) => {
+            const at = `pages/start/${id}-round-${number}/${key}`;
+
+            return [
+              [`${at}.html`, html.replace(gone, to)],
+              [`${at}.css`, css],
+              ...(source ? [[`${at}.component.ts`, source]] : []),
+              [`${at}.json`, JSON.stringify({ name: `Weg ${key}`, why: 'Weil.', ...extra })],
+            ];
+          }),
+        );
+      const turns = [
+        ['Kürze den Text', 'direct', roundOf(1, ['a'], { direct: true })],
+        ['Andere Wege', 'round', roundOf(2, ['a', 'b', 'c'], {})],
+      ].map(([when, kind, all]) => {
+        const gates = { json: join(dir, `${kind}-json`), end: join(dir, `${kind}-end`) };
+        const paths = Object.keys(all);
+        const json = paths.find((path) => path.endsWith('a.json'));
+        const steps = [
+          { starts: [paths[0]] },
+          { gate: gates.json, files: { [paths[0]]: all[paths[0]], [json]: all[json] } },
+        ];
+
+        return { when, gates, steps, gate: gates.end, files: all, say: 'Fertig.' };
+      });
+      await agentOf(t, turns);
+      const { page, canvas, pick, shot, framesOf } = await openProduct(t, files);
+      const isPageChanged = async () => {
+        const frame = (await framesOf()).find(({ id }) => id === 'page:desktop');
+
+        return !!frame?.ready && !frame.text.includes(textOf(gone));
+      };
+      const inRound = () => page.locator(`[data-chip^="section:${id}:r2:"]`).count();
+      const drawn = () => canvas().locator('[data-drawing]').count();
+      const changing = () => page.locator('[data-changing]').count();
+      const heading = () => page.getByText(/^Runde \d/u).count();
+      const alternatives = () => page.getByText(/^Alternative \d/u).count();
+      await pick(label);
+      await waitFor(async () => (await canvas().locator('[data-ready]').count()) > 0, 'the page paints');
+      for (const { when, gates } of turns) {
+        const kind = gates.end.endsWith('direct-end') ? 'direct' : 'round';
+        const input = page.getByLabel('Nachricht an den Agent');
+        await input.fill(when);
+        await input.press('Enter');
+        await waitFor(async () => (await drawn()) === 2, 'one frame, desktop and phone', 30_000);
+        await shot(`g24-${name}-${kind}-1-before-json`);
+        assert.deepEqual([await heading(), await alternatives(), await changing()], [0, 0, 0]);
+        await writeFile(gates.json, '');
+        if (kind === 'direct') {
+          await waitFor(
+            async () => (await changing()) > 0 && (await drawn()) === 0,
+            'the change at its section',
+            30_000,
+          );
+          assert.deepEqual([await heading(), await alternatives()], [0, 0]);
+        } else {
+          await waitFor(
+            async () => (await inRound()) === 6 && (await heading()) === 1 && (await drawn()) === 4,
+            'the round: the first alternative stands, the other two are drawn',
+            30_000,
+          );
+          await waitFor(
+            async () => (await framesOf()).find(({ id }) => id.includes(':r2:a:desktop'))?.ready,
+            'the first alternative paints',
+            30_000,
+          );
+          assert.equal(await changing(), 0);
+        }
+        await shot(`g24-${name}-${kind}-2-running`);
+        await writeFile(gates.end, '');
+        await waitFor(async () => (await drawn()) === 0 && (await changing()) === 0, 'it lands', 60_000);
+        if (kind === 'direct') await waitFor(isPageChanged, 'the page shows the change', 30_000);
+        else assert.deepEqual([await heading(), await inRound()], [1, 6]);
+        await shot(`g24-${name}-${kind}-3-landed`);
+      }
+    },
+  );
+}

@@ -35,6 +35,8 @@ export type CanvasRound = {
   number: number;
   note: string;
   title: string;
+  /** A round not known to be one yet: its row has no heading. */
+  open?: boolean;
   plural: string;
   replies: string[];
   options: CanvasOption[];
@@ -1087,8 +1089,8 @@ export const pinLabelOf = ({ frame, section }: { frame: string; section: string 
   [frame, section].filter(Boolean).join(' · ');
 
 /** The row heading of an open round: its number, its title and the agent's note, whichever exist. */
-export const roundHeadingOf = (round: { number: number; title: string; note: string }) =>
-  [`Runde ${round.number}`, round.title, round.note].filter(Boolean).join(' · ');
+export const roundHeadingOf = (round: { number: number; title: string; note: string; open?: boolean }) =>
+  round.open ? '' : [`Runde ${round.number}`, round.title, round.note].filter(Boolean).join(' · ');
 
 /** The row of a collapsed round: its option count, or the name of its only option. */
 export const collapsedRoundLabelOf = ({

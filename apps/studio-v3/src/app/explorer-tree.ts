@@ -455,6 +455,7 @@ export const componentRoundsOf = (
       number: round.number,
       note: '',
       replies: round.replies,
+      open: round.open,
       title: component.name,
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative) => ({
@@ -476,6 +477,7 @@ export const sectionRoundsOf = (
       number: round.number,
       note: '',
       replies: round.replies,
+      open: round.open,
       title: page ? sectionLabelOf(page, section) : section.name,
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative: SectionAlternative) => {
@@ -506,6 +508,7 @@ export const newSectionRoundsOf = (
       number: round.number,
       note: '',
       replies: round.replies,
+      open: round.open,
       title: `Neuer Abschnitt nach ${sectionLabelOf(page, section)}`,
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative) => ({ alternative, section: shownOf(section, alternative) })),
@@ -528,6 +531,7 @@ type ChangeTarget = {
   contextComponent?: string | null;
   rounds: readonly {
     number: number;
+    open?: boolean;
     replace: boolean;
     replies: string[];
     alternatives: readonly { name: string; recommended: boolean }[];
@@ -538,7 +542,7 @@ const repliesOfTarget = (
   { replyKey, name, context, contextSection, contextComponent, rounds }: ChangeTarget,
   selected: PickedVariant | null,
 ) => {
-  const newest = rounds.at(-1);
+  const newest = rounds.filter((round) => !round.open).at(-1);
   if (!newest) return { key: replyKey, texts: [], notes: [] } satisfies ChangeReplies;
 
   const none: NoteChip = {
