@@ -294,8 +294,8 @@ sends you "Farben „<name>“ übernommen.". That starts the step Schrift.
 
 Write the first font round as `start/typography-round-1.json` (then `typography-round-2.json`, …; never change an older round) and reply
 in at most two sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). The canvas shows each pairing on the
-adopted direction's sample site in the adopted colours.
+Chat in a step). The canvas shows each pairing by
+itself: both fonts with name and weight and every text size step, in the adopted colours.
 
 ```json
 {

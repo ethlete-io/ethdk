@@ -48,19 +48,21 @@ for (const [step, field, expected] of [
   });
 }
 
-test('only the farben step shows its own view, on the ground of the adopted palette, and its frames carry it', () => {
-  const farben = foundationCanvasOf(chat, { step: 'farben', adopted });
-  const view = { name: 'farben', ground: colors };
+test('the farben and schrift steps show their own view, on the ground of the adopted palette, and their frames carry it', () => {
+  for (const step of ['farben', 'schrift']) {
+    const canvas = foundationCanvasOf(chat, { step, adopted });
+    const view = { name: step, ground: colors };
 
-  assert.deepEqual(farben.current.view, view);
-  assert.deepEqual(farben.rounds[0].options[0].view, view);
-  for (const step of ['schrift', 'abstaende', 'icons']) {
-    assert.equal(foundationCanvasOf(chat, { step, adopted }).current.view, undefined);
+    assert.deepEqual(canvas.current.view, view);
+    assert.deepEqual(canvas.rounds[0].options[0].view, view);
+    const { frames } = roundsLayoutOf({ ...canvas, expanded: new Set([2]) });
+    assert.deepEqual(
+      frames.map((frame) => frame.view),
+      [view, view],
+    );
   }
 
-  const { frames } = roundsLayoutOf({ ...farben, expanded: new Set([2]) });
-  assert.deepEqual(
-    frames.map((frame) => frame.view),
-    [view, view],
-  );
+  for (const step of ['abstaende', 'icons']) {
+    assert.equal(foundationCanvasOf(chat, { step, adopted }).current.view, undefined);
+  }
 });

@@ -53,6 +53,8 @@ export const foundationCanvasOf = (
   }
 
   if (step === 'schrift' && chat.colors) {
+    const view = { name: 'schrift', ground: site.palette } as const;
+
     return {
       rounds: chat.typographyRounds.map((round) => ({
         number: round.number,
@@ -60,9 +62,9 @@ export const foundationCanvasOf = (
         replies: round.replies,
         title: 'Schrift',
         plural: 'Schriftpaare',
-        options: round.pairings.map((pairing) => ({ ...pairing, ...site, typography: pairing })),
+        options: round.pairings.map((pairing) => ({ ...pairing, ...site, typography: pairing, view })),
       })),
-      current: currentOf(chat.typography ?? chat.colors),
+      current: { ...currentOf(chat.typography ?? chat.colors), view },
       adoptedRound: chat.typography?.round ?? null,
     };
   }

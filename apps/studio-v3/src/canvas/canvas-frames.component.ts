@@ -34,6 +34,7 @@ import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
 import { FrameOutline } from '../app/page-outline';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { FarbenViewComponent } from '../app/farben-view.component';
+import { SchriftViewComponent } from '../app/schrift-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
 import { FrameScopeDirective } from './frame-scope';
@@ -73,7 +74,7 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 
 const MAX_FRAME_ERROR = 2000;
 
-type FrameSite = DesignComponentSiteComponent | DirectionSiteComponent | FarbenViewComponent;
+type FrameSite = DesignComponentSiteComponent | DirectionSiteComponent | FarbenViewComponent | SchriftViewComponent;
 
 const isPageSite = (site: FrameSite | null | undefined): site is DesignComponentSiteComponent =>
   site instanceof DesignComponentSiteComponent;
@@ -166,6 +167,15 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
+            } @else if (frame.view?.name === 'schrift' && !frame.drawing) {
+              <et-schrift-view
+                #site
+                [direction]="frame.direction"
+                [palette]="frame.palette"
+                [typography]="frame.typography"
+                [style.min-height.px]="FRAME_MIN_H"
+                [attr.data-frame-id]="frame.id"
+              />
             } @else if (!frame.page && (!frame.drawing || (frame.logo && !frame.device))) {
               <et-direction-site
                 #site
@@ -197,6 +207,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
     DesignComponentSiteComponent,
     DirectionSiteComponent,
     FarbenViewComponent,
+    SchriftViewComponent,
     FrameScopeDirective,
     FrameViewportDirective,
   ],
