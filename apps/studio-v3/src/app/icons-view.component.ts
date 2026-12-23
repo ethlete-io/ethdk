@@ -13,8 +13,8 @@ const COMPARED = ['arrow-right', 'mail', 'heart', 'star', 'user', 'search', 'cal
     <div [style]="groundStyle()" class="flex flex-1 flex-col gap-8 bg-et-surface-background p-8 text-et-surface-text">
       @if (view().set; as set) {
         <div class="flex items-baseline justify-between gap-4" etSiteSection="Iconset">
-          <span class="text-4xl font-semibold">{{ set.name }}</span>
-          <span class="text-2xl">{{ set.style }}</span>
+          <span class="text-3xl font-semibold">{{ set.name }}</span>
+          <span class="text-xl">{{ set.style }}</span>
         </div>
       }
       <div class="flex flex-col gap-5" etSiteSection="Größen">
@@ -38,7 +38,7 @@ const COMPARED = ['arrow-right', 'mail', 'heart', 'star', 'user', 'search', 'cal
         @for (icon of tiles(); track icon.name) {
           <div [etSiteSection]="icon.name" class="flex min-w-0 flex-col items-center gap-2">
             <span [style]="icon.mask" class="size-16 bg-current"></span>
-            <span class="max-w-full truncate text-xl">{{ icon.name }}</span>
+            <span class="max-w-full text-center text-lg wrap-anywhere">{{ icon.name }}</span>
           </div>
         }
       </div>
