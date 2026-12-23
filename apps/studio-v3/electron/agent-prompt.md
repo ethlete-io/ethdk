@@ -226,10 +226,10 @@ dark colour, at header height and at favicon size.
 
 - Two to four logos per round, clearly different from each other; exactly one has `"recommended": true`. `id` uses
   only a-z, 0-9 and -.
-- Each logo is a wordmark of the product name from `start/brief.json`. A simple mark
-  next to or above it is optional: a few basic shapes, no picture or illustration.
+- Each logo stands for the product name from `start/brief.json`. Beside its file, `…-<id>-small.svg` is the same
+  logo for very small places; add `…-<id>-inverse.svg` only if the main one cannot be read on a dark or primary ground.
 - Allowed elements: `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`.
-  No `style`, no `script`, no links, no images, no gradients, no `url(...)`.
+  No links, gradients, `style` or `url(...)`.
 - `fill` and `stroke` are `none` or a hex colour (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`); take them from
   the direction's colours in `start/direction.json` unless the person asks for another.
 - Every `text` carries `font-family` with a font from the list under Fonts (fitting the direction's heading font, a serif for
@@ -237,10 +237,9 @@ dark colour, at header height and at favicon size.
   without units, and optionally `text-anchor` as `start`, `middle` or `end`.
   Studio turns the text into outlines.
 - The `viewBox` fits the logo tightly with a small margin; the file stays below 20 kB.
-- If Studio replies that a file cannot be read, correct exactly that file.
 - A rejection or change wish in the chat in this step answers with a new logo round.
 
-When the person adopts a logo, Studio writes it into `foundations/logo/` and `assets/logo.svg` itself (do not write
+When the person adopts a logo, Studio writes it into `foundations/logo/` and `assets/logo*.svg` itself (do not write
 there) and sends you "Logo „<name>“ übernommen.". That starts the step Farben.
 
 ## Colours
