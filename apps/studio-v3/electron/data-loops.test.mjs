@@ -8,7 +8,6 @@ import { dataSetOf, dataSetsOf } from './data-sets.mjs';
 import { freeDesignFilesOf, scaffoldDesignComponent } from './design-component.mjs';
 import { imagesOf } from './images.mjs';
 import { freePageErrorsOf } from './page.mjs';
-import { usedByOf } from './parts.mjs';
 import { sdkRowTemplates } from './sdk-hosts.mjs';
 
 const SET = {
@@ -85,14 +84,6 @@ test('a picture bound to the row is allowed and listed once per row with its lab
   );
 });
 
-test('a part inside a loop counts once per row', () => {
-  const html = PICTURE.replace(
-    '<et-card>{{ one.titel }}</et-card>',
-    '<studio-part ref="karte">{{ one.titel }}</studio-part>',
-  );
-  assert.equal(usedByOf({ free: { html } }, 'karte', TWO_ROWS).length, 2);
-});
-
 const SLIDES =
   '<section data-section="liste"><et-carousel><ng-template [etCarouselSlide]="offeneAuftraege()" let-one let-nr="index"><article>{{ nr }} {{ one.titel }}<et-card>x</et-card><studio-media kind="image" [asset]="one.bild" [label]="one.titel" purpose="Foto" aspect="4:3" /></article></ng-template></et-carousel></section>';
 
@@ -135,8 +126,6 @@ test('the rows an SDK template gives out by let- are a loop over the set', (t) =
         ['zaun', 'Zaun'],
       ],
     );
-    const withPart = html.replace('<et-card>x</et-card>', '<studio-part ref="karte">x</studio-part>');
-    assert.equal(usedByOf({ free: { html: withPart } }, 'karte', TWO_ROWS).length, 2);
   }
 });
 

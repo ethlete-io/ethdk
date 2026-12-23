@@ -4,11 +4,10 @@ import { existsSync } from 'node:fs';
 import { cssAssetPathsOf, cssWithAssetUrlsOf, freeAssetPathOf } from '../src/app/free-page.ts';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
-import { freePageOf, layoutVariantOf, pageOf, partRefsOf } from './page.mjs';
+import { freePageOf, layoutVariantOf, pageOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { dataSetsOf } from './data-sets.mjs';
 import { imagesOf } from './images.mjs';
-import { usedByOf } from './parts.mjs';
 
 const HTML = `<!-- Kopf -->
 <header data-section="kopf"><nav><a data-section="innen" href="#">Start</a></nav></header>
@@ -64,10 +63,8 @@ test('a template that binds its section ids leaves the missing-section check to 
 test('every reader of section markup skips a free page instead of crashing on it', () => {
   const page = freePageOf({ html: HTML, css: '' });
 
-  assert.deepEqual(partRefsOf(page), []);
   assert.deepEqual(imagesOf([{ id: 'start', name: 'Startseite', page }]), []);
   assert.deepEqual(dataSetsOf([{ id: 'start', name: 'Startseite', page }], {}), []);
-  assert.deepEqual(usedByOf(page, 'knopf', {}), []);
 });
 
 test('asset refs resolve to product paths under assets/, anything else stays out', () => {
@@ -278,7 +275,7 @@ test('the pick keeps a free variant component class, so the adopted page renders
   assert.match(await readFile(join(folder, 'elements', 'kopf', 'kopf.html'), 'utf8'), /@if \(showHero\) \{<h1/u);
 });
 
-test('an adopted free page Angular cannot parse names its parse error; one with a part Studio cannot expand names the refusal', async (t) => {
+test('an adopted free page Angular cannot parse names its parse error; one with a tag the SDK does not have names the refusal', async (t) => {
   const { readFile, rm, writeFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { dir, folder, start } = await adoptedFreeProductOf();
@@ -292,15 +289,10 @@ test('an adopted free page Angular cannot parse names its parse error; one with 
   assert.match(broken.error, /^Die Vorlage ist fehlerhaft/u);
   assert.match(broken.refusals.join('\n'), /\{/u);
 
-  await writeFile(join(start, 'page.html'), html.replace('</header>', '<studio-part ref="x">X</studio-part></header>'));
-  const unknownRef = (await startStateOf(folder)).page.component;
-  assert.equal(unknownRef.file, join(start, 'page.component.ts'));
-  assert.match(unknownRef.error, /^parts\.json braucht einen Eintrag für das Teil "x"/u);
-  await writeFile(
-    join(start, 'page.html'),
-    html.replace('</header>', '<studio-part ref="x"><div studio-role="track">X</div></studio-part></header>'),
-  );
-  assert.match((await startStateOf(folder)).page.component.error, /Teil "x"/u);
+  await writeFile(join(start, 'page.html'), html.replace('</header>', '<et-buton>X</et-buton></header>'));
+  const unknownTag = (await startStateOf(folder)).page.component;
+  assert.equal(unknownTag.file, join(start, 'page.component.ts'));
+  assert.match(unknownTag.error, /<et-buton> ist kein SDK-Element/u);
 });
 
 test('a free start page from before the scaffold with literal braces Angular cannot parse shows its error instead of the free page site', async (t) => {

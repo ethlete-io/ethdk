@@ -23,16 +23,6 @@ test('freePageTreeOf keeps elements as themselves and drops scripts and handlers
   assert.deepEqual(header.children[2].attributes, []);
 });
 
-test('a studio-part keeps the device it declares with data-only, like any element of the page', () => {
-  const [part, plain] = freePageTreeOf(
-    '<studio-part ref="navi" data-only="phone">Menü</studio-part><nav data-only="desktop">Start</nav>',
-  );
-
-  assert.equal(part?.kind, 'part');
-  assert.equal(part.only, 'phone');
-  assert.deepEqual(plain.attributes, [['data-only', 'desktop']]);
-});
-
 test('every Studio element keeps the device it declares with data-only', () => {
   const nodes = freePageTreeOf(
     '<studio-icon name="menu" data-only="phone"></studio-icon><studio-logo data-only="desktop"></studio-logo>' +

@@ -26,13 +26,13 @@ const OLD_PAGE_JSON = JSON.stringify({
   replies: ['Ruhiger'],
 });
 const PAGE_HTML =
-  '<header data-section="kopf" data-name="Abschnitt kopf">Kopf</header><section data-section="buehne" data-name="Abschnitt buehne"><studio-part ref="main-cta">Los</studio-part></section>';
+  '<header data-section="kopf" data-name="Abschnitt kopf">Kopf</header><section data-section="buehne" data-name="Abschnitt buehne"><button et-button>Los</button></section>';
 const splitPage = () => pageOf(PAGE_JSON, { html: PAGE_HTML });
 
 test('a page.json with sections is a named error, not a page', async () => {
   assert.throws(() => pageOf(OLD_PAGE_JSON, { html: PAGE_HTML }), /"free" fehlt/u);
   assert.throws(() => pageOf(OLD_PAGE_JSON, { id: 'sammlung', html: PAGE_HTML }), /"free" fehlt/u);
-  const folder = productWith(OLD_PAGE_JSON, null);
+  const folder = productWith(OLD_PAGE_JSON);
   try {
     const state = await startStateOf(folder);
 
@@ -46,7 +46,7 @@ test('a page.json with sections is a named error, not a page', async () => {
 });
 
 test('a round for a further page names the start page that is not split yet, and its pick writes nothing', async () => {
-  const folder = productWith(JSON.stringify({ free: true }), MAIN_CTA);
+  const folder = productWith(JSON.stringify({ free: true }));
   try {
     const round = join(folder, 'pages', 'sammlung', 'layouts-round-1');
     mkdirSync(round, { recursive: true });
@@ -87,40 +87,18 @@ test('a valid page keeps its free sections in order', () => {
 const filesOf = (alternatives) =>
   alternatives.map(({ id, ...data }) => ({ id, text: JSON.stringify(data), html: `<p>${id}</p>`, css: '' }));
 
-const productWith = (page, parts) => {
+const productWith = (page) => {
   const folder = mkdtempSync(join(tmpdir(), 'v3-page-'));
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   writeFileSync(join(folder, 'pages', 'start', 'page.json'), page);
   writeFileSync(join(folder, 'pages', 'start', 'page.html'), PAGE_HTML);
   writeFileSync(join(folder, 'pages', 'start', 'page.css'), '');
-  if (parts) writeFileSync(join(folder, 'parts.json'), JSON.stringify(parts));
 
   return folder;
 };
 
-const MAIN_CTA = {
-  parts: { 'main-cta': { name: 'Hauptbutton', kind: 'button', appearance: { variant: 'filled', size: 'md' } } },
-};
-
-test('a part ref without a record in parts.json goes back as a file error, the page still renders', async () => {
-  const folder = productWith(JSON.stringify({ free: true }), null);
-  try {
-    const state = await startStateOf(folder);
-
-    assert.deepEqual(state.errors, [
-      'pages/start/page.html ist ungültig: parts.json braucht einen Eintrag für das Teil "main-cta"',
-      'parts.json braucht einen Eintrag für das Teil "main-cta"',
-    ]);
-    assert.equal(state.page.sections.length, 2);
-    writeFileSync(join(folder, 'parts.json'), JSON.stringify(MAIN_CTA));
-    assert.deepEqual((await startStateOf(folder)).errors, []);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
 test('an invalid page.json keeps the last valid page of that folder while the error goes to the agent', async () => {
-  const folder = productWith(JSON.stringify({ free: true }), MAIN_CTA);
+  const folder = productWith(JSON.stringify({ free: true }));
   try {
     const valid = (await startStateOf(folder)).page;
     writeFileSync(join(folder, 'pages', 'start', 'page.json'), OLD_PAGE_JSON);
@@ -135,7 +113,7 @@ test('an invalid page.json keeps the last valid page of that folder while the er
 });
 
 test('an invalid page.json in a folder with no valid page before shows no page', async () => {
-  const folder = productWith(OLD_PAGE_JSON, MAIN_CTA);
+  const folder = productWith(OLD_PAGE_JSON);
   try {
     const state = await startStateOf(folder);
 
@@ -333,19 +311,6 @@ test('startStateOf reports the brief pages that have no folder yet', async () =>
   }
 });
 
-test('a menu or navigation sheet without a link is refused on a free page', () => {
-  const stored = {
-    parts: { mehr: { kind: 'menu' }, navi: { kind: 'navigation-sheet' }, los: { kind: 'button' } },
-  };
-  const free = freePageOf({
-    html: '<section data-section="kopf"><studio-part ref="mehr">Mehr</studio-part><studio-part ref="navi">Menü<ul><li><a href="/liga">Liga</a></li></ul></studio-part><studio-part ref="los">Los</studio-part></section>',
-  });
-  assert.deepEqual(
-    pageRoleErrorsOf(free, stored).map((error) => error.split(':')[0]),
-    ['Teil "mehr"'],
-  );
-});
-
 test('a free page section declares the device it exists on with data-only, phone or desktop only', () => {
   const page = freePageOf({
     html: '<header data-section="kopf"><nav data-only="desktop">Start</nav></header><nav data-section="leiste" data-name="Leiste" data-only="phone">Start</nav><main data-section="inhalt">Text</main>',
@@ -386,13 +351,12 @@ test('onlyNodesOf names the declared nodes per device for the review turn', () =
 
 test('the check reports a studio element the page cannot show, naming element, attribute and page', () => {
   const free = freePageOf({
-    html: '<section data-section="kopf"><studio-part>Los</studio-part><studio-icon name="menu" color="red"></studio-icon><studio-media kind="audio"></studio-media><p>bleibt</p></section>',
+    html: '<section data-section="kopf"><studio-icon name="menu" color="red"></studio-icon><studio-media kind="audio"></studio-media><p>bleibt</p></section>',
   });
   const errors = pageRoleErrorsOf(free, { parts: {} });
 
-  assert.equal(errors.length, 3);
+  assert.equal(errors.length, 2);
   assert.ok(errors.every((error) => error.startsWith('Seite "start": ')));
-  assert.ok(errors.some((error) => error.includes('<studio-part> braucht "ref"')));
   assert.ok(errors.some((error) => error.includes('Attribut "color"')));
   assert.ok(errors.some((error) => error.includes('"kind" ist image oder video')));
 });

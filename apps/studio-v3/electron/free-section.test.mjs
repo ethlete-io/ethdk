@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freeRefsOf, partChildErrorsOf, triggerChildrenOf } from '../src/app/free-section.ts';
 import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
 
 const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 
 test('page markup becomes a tree of elements and Studio references', () => {
-  const [nav, part, logo, video] = freePageTreeOf(
-    '<nav class="links" aria-label="Haupt"><a href="#">Spiele &amp; Tore</a></nav><studio-part ref="cta">Los <studio-icon name="arrow-right"></studio-icon></studio-part><studio-logo class="logo"></studio-logo><studio-media kind="video" label="Stream"></studio-media>',
+  const [nav, button, logo, video] = freePageTreeOf(
+    '<nav class="links" aria-label="Haupt"><a href="#">Spiele &amp; Tore</a></nav><button et-button>Los <studio-icon name="arrow-right"></studio-icon></button><studio-logo class="logo"></studio-logo><studio-media kind="video" label="Stream"></studio-media>',
   );
 
   assert.deepEqual(
@@ -15,15 +14,11 @@ test('page markup becomes a tree of elements and Studio references', () => {
     ['raw', 'nav', { class: 'links', 'aria-label': 'Haupt' }],
   );
   assert.deepEqual(nav.children[0].children, [{ kind: 'text', text: 'Spiele & Tore' }]);
-  assert.deepEqual(part, {
-    kind: 'part',
-    ref: 'cta',
-    className: '',
-    children: [
-      { kind: 'text', text: 'Los ' },
-      { kind: 'icon', name: 'arrow-right', className: '' },
-    ],
-  });
+  assert.deepEqual([button.kind, button.tag], ['raw', 'button']);
+  assert.deepEqual(button.children, [
+    { kind: 'text', text: 'Los ' },
+    { kind: 'icon', name: 'arrow-right', className: '' },
+  ]);
   assert.deepEqual(logo, { kind: 'logo', className: 'logo' });
   assert.deepEqual(video, { kind: 'media', media: 'video', label: 'Stream', className: '' });
 });
@@ -33,53 +28,4 @@ test('a video keeps an optional aspect and refuses a malformed one', () => {
     { kind: 'media', media: 'video', label: 'Stream', className: '', aspect: '21:9' },
   ]);
   assert.match(errorsOf('<studio-media kind="video" label="Stream" aspect="wide"></studio-media>'), /aspect "wide"/);
-});
-
-test('a studio-part without a ref is refused', () => {
-  assert.match(errorsOf('<studio-part>a</studio-part>'), /braucht "ref"/);
-});
-
-test('part refs count once per rendered occurrence, a nested button on its own', () => {
-  const card = '<studio-part ref="card"><h3>Pokal</h3><studio-part ref="main-cta">Anmelden</studio-part></studio-part>';
-
-  assert.deepEqual(freeRefsOf(freePageTreeOf(`${card}${card}<studio-part ref="main-cta">Los</studio-part>`)).parts, {
-    card: 2,
-    'main-cta': 3,
-  });
-});
-
-test('a part ref named like an object property counts as a part', () => {
-  const refs = freeRefsOf(
-    freePageTreeOf('<studio-part ref="constructor">a</studio-part><studio-part ref="__proto__">b</studio-part>'),
-  );
-
-  assert.equal(Object.getOwnPropertyDescriptor(refs.parts, 'constructor')?.value, 1);
-  assert.equal(Object.getOwnPropertyDescriptor(refs.parts, '__proto__')?.value, 1);
-});
-
-test('a menu or sheet part splits its children into the button label and its links, and is refused without a link', () => {
-  const [part] = freePageTreeOf(
-    '<studio-part ref="navi">Menü <studio-icon name="menu"></studio-icon><ul><li><a href="#">Start</a></li></ul><a href="#">Ligen</a></studio-part>',
-  );
-  const { label, links } = triggerChildrenOf(part.children);
-  assert.deepEqual(
-    label.map((node) => node.kind),
-    ['text', 'icon'],
-  );
-  assert.deepEqual(
-    links.map((node) => [node.kind, node.tag]),
-    [
-      ['raw', 'a'],
-      ['raw', 'a'],
-    ],
-  );
-
-  const kindOf = (ref) => (ref === 'leer' || ref === 'navi' ? 'menu' : undefined);
-  assert.deepEqual(partChildErrorsOf([part], kindOf), []);
-  const errors = partChildErrorsOf(
-    freePageTreeOf('<div><studio-part ref="leer">Mehr</studio-part><studio-part ref="knopf">Los</studio-part></div>'),
-    kindOf,
-  );
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /^Teil "leer": menu .*mindestens einen Link <a href="…">/u);
 });
