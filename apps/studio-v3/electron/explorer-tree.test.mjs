@@ -155,9 +155,10 @@ test('the written start page draft fills the Startseite node', async () => {
 });
 
 test('the board groups list the data sets, a picture has its row in „Aufbau“ alone', () => {
-  assert.deepEqual(boardGroupsOf({ images: [{ id: 'hof', label: 'Hof' }], dataSets: [{ id: 'orte', name: 'Orte' }] }), [
-    { id: 'daten', name: 'Daten', items: [{ id: 'orte', name: 'Orte' }] },
-  ]);
+  assert.deepEqual(
+    boardGroupsOf({ images: [{ id: 'hof', label: 'Hof' }], dataSets: [{ id: 'orte', name: 'Orte', uses: [{}] }] }),
+    [{ id: 'daten', name: 'Daten', items: [{ id: 'orte', name: 'Orte' }] }],
+  );
 });
 
 test('a board names the item it shows', () => {
@@ -166,7 +167,7 @@ test('a board names the item it shows', () => {
       { id: 'hof', label: 'Hof' },
       { id: 'ohne-label', label: '' },
     ],
-    dataSets: [{ id: 'orte', name: 'Orte' }],
+    dataSets: [{ id: 'orte', name: 'Orte', uses: [{}] }],
     principles: ['Ruhig'],
   };
   const nameOf = (view, id) => boardItemNameOf({ view, id }, sources);

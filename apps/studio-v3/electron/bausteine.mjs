@@ -262,14 +262,24 @@ const withBausteineHtml = (html, bausteine, open = []) => {
     .reduce((text, { at, text: own }) => text.slice(0, at) + own + text.slice(at), html);
 };
 
-/** `pages` (each with its `page`) as the readers of parts, images and data sets see them: the free html of a split page holds the html of each Baustein it places. With `split` every page counts as split, also one that is no stored page. */
+/** `pages` (each with its `page`) as the readers of parts, images and data sets see them: the free html of a split page holds the html of each Baustein it places, and `classes` the class sources of the page and these Bausteine. With `split` every page counts as split, also one that is no stored page. */
 export const pagesWithBausteine = (folder, pages, { split = false } = {}) => {
   const bausteine = bausteineIn(folder, basename(folder));
 
   return pages.map((entry) => {
     const { free } = entry.page ?? {};
-    if (!free || !(split || isSplit(folder, entry.id))) return entry;
+    if (!free) return entry;
+    const own = split ? null : textOf(join(folder, ownFilesOf(entry.id).source));
+    if (!split && !isSplit(folder, entry.id)) return { ...entry, classes: own === null ? [] : [own] };
+    const html = withBausteineHtml(free.html, bausteine);
+    const names = new Set(elementsIn(html).flatMap(({ attributes }) => attributes.map(({ name }) => name)));
+    const placed = bausteine.filter(({ attribute }) => names.has(attribute));
+    const classes = [own, ...placed.map(({ dir, id }) => textOf(join(dir, `${id}.component.ts`)))];
 
-    return { ...entry, page: { ...entry.page, free: { ...free, html: withBausteineHtml(free.html, bausteine) } } };
+    return {
+      ...entry,
+      page: { ...entry.page, free: { ...free, html } },
+      classes: classes.filter((source) => source !== null),
+    };
   });
 };

@@ -12,6 +12,7 @@ import { dataMemberOf } from '../src/app/free-section.ts';
 import { sdkRowsOf } from './sdk-hosts.mjs';
 
 /** @import { AST, ASTWithSource, SafePropertyRead, TmplAstForLoopBlock, TmplAstLetDeclaration, TmplAstNode, TmplAstReference, TmplAstTemplate, TmplAstVariable } from '@angular/compiler' */
+/** @typedef {{ set: string; sectionId: string }} Read */
 /** @typedef {{ set: string; sectionId: string; fields: Set<string>; imageFields: Set<string>; elements: TmplAstElement[] }} Loop */
 
 /**
@@ -60,7 +61,7 @@ const rowElementsOf = (nodes) =>
   );
 
 /**
- * What a template reads from the data sets `ids` through their members: `sets`, the ids it calls or hands on anywhere, and `loops`, each `@for`
+ * What a template reads from the data sets `ids` through their members: `sets`, the ids it calls or hands on anywhere, `reads`, each of these places as `{ set, sectionId }`, and `loops`, each `@for`
  * or SDK row template over one as `{ set, sectionId, fields, imageFields, elements }`, `elements` the outermost elements of a row; `foreign`, the
  * members such a loop calls that are neither a set nor declared in the template. Empty when `html`
  * does not parse.
@@ -79,10 +80,12 @@ export function dataReadsOf(html, ids) {
   const lets = new Set();
   /** @type {Set<string>} */
   const declared = new Set();
-  /** @type {Set<string>} */
-  const read = new Set();
+  /** @type {{ name: string; sectionId: string }[]} */
+  const properties = [];
+  /** @type {Read[]} */
+  const reads = [];
   const { nodes, errors } = parseTemplate(html, 'data.html', { preserveWhitespaces: true });
-  if (errors?.length) return { sets, loops: [], foreign };
+  if (errors?.length) return { sets, reads, loops: [], foreign };
   /** @param {Call} call */
   const setOf = ({ receiver }) =>
     receiver instanceof PropertyRead && isOwn(receiver.receiver) ? byMember.get(receiver.name) : undefined;
@@ -199,7 +202,7 @@ export function dataReadsOf(html, ids) {
      */
     visitCall(call, context) {
       const set = setOf(call);
-      if (set) sets.add(set);
+      if (set) reads.push({ set, sectionId });
       super.visitCall(call, context);
     }
     /**
@@ -209,7 +212,7 @@ export function dataReadsOf(html, ids) {
      */
     visitPropertyRead(property, context) {
       addField(property);
-      if (isOwn(property.receiver)) read.add(property.name);
+      if (isOwn(property.receiver)) properties.push({ name: property.name, sectionId });
       super.visitPropertyRead(property, context);
     }
     /**
@@ -223,19 +226,25 @@ export function dataReadsOf(html, ids) {
     }
   })();
   for (const node of nodes) visitor.visit(node);
-  for (const name of read) {
+  for (const { name, sectionId: at } of properties) {
     const set = byMember.get(name);
-    if (set && !declared.has(name) && !lets.has(name)) sets.add(set);
+    if (set && !declared.has(name) && !lets.has(name)) reads.push({ set, sectionId: at });
   }
+  for (const { set } of reads) sets.add(set);
 
   return {
     sets,
+    reads,
     foreign: new Set([...foreign].filter((name) => !lets.has(name))),
     loops: loops.map((loop) => ({ ...loop, fields: [...loop.fields], imageFields: [...loop.imageFields] })),
   };
 }
 
 const GENERATED_MEMBER = /^ {2}protected readonly ([\w$]+) = injectStudioRows\('([a-z0-9-]+)'\);\n/gmu;
+
+/** The ids of the data sets the class in `source` holds a member for. */
+export const dataSetsOfClass = (/** @type {string} */ source) =>
+  [...source.matchAll(/\binjectStudioRows\(\s*['"]([a-z0-9-]+)['"]/gu)].map(([, id]) => /** @type {string} */ (id));
 
 /** `source` without the data set members Studio writes: those name a member, they do not declare that the set exists. */
 export const withoutDataMembers = (/** @type {string} */ source) => source.replace(GENERATED_MEMBER, '');

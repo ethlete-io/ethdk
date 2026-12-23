@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { isAssetId } from '../src/app/studio-image.ts';
-import { dataReadsOf } from './data-loops.mjs';
+import { dataReadsOf, dataSetsOfClass } from './data-loops.mjs';
 import { splitBodiesOf } from './page-bodies.mjs';
 
 export const DATA_DIR = 'data';
@@ -91,14 +91,18 @@ export async function readDataSets(folder, errors = []) {
   return sets;
 }
 
-/** The data sets with their uses on the pages (each `{ id, name, page }`): every set under `data/` once, in id order, with `uses` per section. A page that reads a field its set lacks is reported in `errors`. */
+/** The data sets with their uses on the pages (each `{ id, name, page, classes }`): every set under `data/` once, in id order, with `uses` per section, and for the page alone when only a class of `classes` reads it. A page that reads a field its set lacks is reported in `errors`. */
 export function dataSetsOf(pages, sets, errors = []) {
   const uses = Object.fromEntries(Object.keys(sets).map((id) => [id, []]));
-  for (const { id: pageId, name: pageName, page } of pages) {
+  for (const { id: pageId, name: pageName, page, classes = [] } of pages) {
     const where = `Seite "${pageName}"`;
     if (!page?.free) continue;
     const sections = page.split ? splitBodiesOf(page) : [{ id: pageId, name: '' }];
-    const { loops } = dataReadsOf(page.free.html, Object.keys(sets));
+    const addUse = (id, section) => {
+      if (uses[id].some((entry) => entry.pageId === pageId && entry.sectionId === section.id)) return;
+      uses[id].push({ pageId, pageName, sectionId: section.id, section: section.name });
+    };
+    const { loops, reads } = dataReadsOf(page.free.html, Object.keys(sets));
     for (const section of sections) {
       for (const use of loops.filter(({ sectionId }) => !page.split || sectionId === section.id)) {
         const set = sets[use.set];
@@ -111,9 +115,12 @@ export function dataSetsOf(pages, sets, errors = []) {
             );
           }
         }
-        const at = uses[use.set].find((entry) => entry.pageId === pageId && entry.sectionId === section.id);
-        if (!at) uses[use.set].push({ pageId, pageName, sectionId: section.id, section: section.name });
       }
+      for (const { set, sectionId } of reads) if (!page.split || sectionId === section.id) addUse(set, section);
+    }
+    for (const id of classes.flatMap(dataSetsOfClass)) {
+      if (Object.hasOwn(uses, id) && !uses[id].some((entry) => entry.pageId === pageId))
+        addUse(id, { id: '', name: '' });
     }
   }
 

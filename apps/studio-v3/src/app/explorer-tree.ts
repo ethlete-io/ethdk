@@ -173,17 +173,21 @@ export const boardTargetOf = (value: string): BoardSelection | null => {
 /** The id of principle number `index` (0-based) on the board: its 1-based number. */
 export const principleIdOf = (index: number) => String(index + 1);
 
-/** The groups „Daten“ and „Grundsätze“ of a product: its data sets and the person's principles, each with its items; a group without an item is left out. */
+/** The data sets a page of the product reads; a set only an open round reads is none of them. */
+export const usedDataSetsOf = <T extends Pick<ProductDataSet, 'uses'>>(dataSets: readonly T[]) =>
+  dataSets.filter(({ uses }) => uses.length > 0);
+
+/** The groups „Daten“ and „Grundsätze“ of a product: the data sets its pages read and the person's principles, each with its items; a group without an item is left out. */
 export const boardGroupsOf = ({
   dataSets,
   principles = [],
 }: {
-  dataSets: readonly Pick<ProductDataSet, 'id' | 'name'>[];
+  dataSets: readonly Pick<ProductDataSet, 'id' | 'name' | 'uses'>[];
   principles?: readonly string[];
 }): BoardGroup[] =>
   (
     [
-      { id: 'daten', name: BOARD_VIEWS.daten, items: dataSets.map(({ id, name }) => ({ id, name })) },
+      { id: 'daten', name: BOARD_VIEWS.daten, items: usedDataSetsOf(dataSets).map(({ id, name }) => ({ id, name })) },
       {
         id: 'grundsaetze',
         name: BOARD_VIEWS.grundsaetze,

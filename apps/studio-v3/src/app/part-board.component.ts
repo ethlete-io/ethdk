@@ -1,6 +1,7 @@
 import {
   afterRenderEffect,
   Component,
+  computed,
   ElementRef,
   input,
   output,
@@ -18,6 +19,7 @@ import {
   principleIdOf,
   sectionNodeValueOf,
   START_PAGE_ID,
+  usedDataSetsOf,
   useLabelOf,
 } from './explorer-tree';
 
@@ -94,7 +96,7 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
             >Dummy-Daten für Inhalte, die später vom Server kommen. Eine Änderung gilt überall, wo sie verwendet
             werden.</span
           >
-          @for (set of dataSets(); track set.id) {
+          @for (set of usedDataSets(); track set.id) {
             <div
               #item
               [attr.data-data-entry]="set.id"
@@ -125,8 +127,6 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
                   >
                     {{ USE_LABEL_OF(use) }}
                   </button>
-                } @empty {
-                  <span>noch nirgends</span>
                 }
               </div>
               <table class="w-full border-collapse text-sm">
@@ -222,6 +222,7 @@ export class PartBoardComponent {
   public swap = output<ImageSwap>();
   public rows = output<DataRowsEdit>();
   private items = viewChildren('item', { read: ElementRef<HTMLElement> });
+  protected usedDataSets = computed(() => usedDataSetsOf(this.dataSets()));
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_COLOUR = PLACEHOLDER_COLOUR;
