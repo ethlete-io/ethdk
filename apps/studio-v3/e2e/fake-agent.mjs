@@ -75,7 +75,7 @@ const NEXT = [
         );
         writeFileSync(
           join(dir, `${id}.html`),
-          `<header class="kopf" data-section="kopf"><a href="#">Start</a></header>\n<main class="${id}" data-section="inhalt"><h1>${name}</h1></main>\n`,
+          `<header class="kopf" data-section="kopf" data-shared><a href="#">Start</a></header>\n<main class="${id}" data-section="inhalt"><h1>${name}</h1></main>\n`,
         );
         writeFileSync(join(dir, `${id}.css`), `.${id} { display: grid; gap: ${16 * (index + 1)}px; }\n`);
       });

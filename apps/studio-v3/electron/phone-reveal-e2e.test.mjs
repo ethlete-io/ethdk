@@ -21,6 +21,10 @@ const heightsOf = (heights) =>
 const productOf = (files, heights) => ({
   ...files,
   ...TEAM,
+  'pages/start/page.html': files['pages/start/page.html'].replace(
+    /data-section="(?:kopf|fuss|leiste)"/gu,
+    '$& data-shared',
+  ),
   'pages/start/page.css': `${files['pages/start/page.css']} body { padding-bottom: 900px; }${heightsOf(heights)}`,
 });
 
