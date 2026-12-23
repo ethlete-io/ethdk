@@ -29,10 +29,9 @@ fi
 # Git reads a pack on /mnt/c through 9p at ~150 objects/s; a plain copy reads it at disk speed.
 local_mirror="$HOME/rack-linux/mirror-$slot.git"
 [ -d "$local_mirror" ] || git init --quiet --bare "$local_mirror"
-# Git writes commit-graph files read-only, so cp -u cannot replace a changed one in place.
-cp -ru --remove-destination "$mirror/objects/." "$local_mirror/objects/"
 rr_home="${mirror%/*}/ethlete-rr"
 . "$RR_GUARD"
+rr_copy_objects "$mirror" "$local_mirror"
 rr_checkout "$work" "$local_mirror" "$sha"
 git -C "$work" clean -fdxq -e node_modules -e .yarn/install-state.gz -e .yarn/cache -e target
 if [ -f "$rr_home/lfs-lists/$sha" ]; then

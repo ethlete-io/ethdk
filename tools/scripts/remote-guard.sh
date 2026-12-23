@@ -22,6 +22,17 @@ rr_checkout() {
   rr_tidy "$1"
 }
 
+# Usage: rr_copy_objects <mirror> <local> copies the new objects of the bare repo <mirror> into <local>.
+# Other jobs push into the mirror meanwhile, so git's temporary files must not reach cp: they vanish under it.
+# Git writes commit-graph files read-only, so cp -u cannot replace a changed one in place.
+rr_copy_objects() (
+  set -o pipefail
+  dest=$(cd "$2/objects" && pwd) || exit 1
+  cd "$1/objects" || exit 1
+  find . -ignore_readdir_race ! -name 'tmp_*' ! -name '.tmp-*' ! -name '*.lock' ! -name '*.keep' -type f -print0 |
+    xargs -0 -r cp -u --remove-destination --parents -t "$dest"
+)
+
 # Usage: rr_tidy <work> repacks once fetched packs pile up and writes a commit-graph with changed-path filters;
 # without both, a path-limited `git log` slows with every fetch.
 rr_tidy() {

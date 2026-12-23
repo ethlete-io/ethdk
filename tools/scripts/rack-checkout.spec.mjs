@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -137,4 +140,74 @@ test('rr_checkout fetches into a fresh checkout', () => {
   assert.equal(checkedOut.status, 0, checkedOut.stderr);
 
   assert.equal(check().status, 0);
+});
+
+const mirrorPair = () => {
+  const root = mkdtempSync(join(tmpdir(), 'rack-copy-'));
+  created.push(root);
+  const mirror = join(root, 'mirror');
+  const local = join(root, 'local');
+  mkdirSync(join(local, 'objects'), { recursive: true });
+  put(mirror, 'objects/pack/pack-1.pack', 'pack');
+  put(mirror, 'objects/pack/pack-1.idx', 'idx');
+  put(mirror, 'objects/ab/cdef', 'loose');
+  const copy = () =>
+    spawnSync('bash', ['-c', `. "$GUARD"; rr_copy_objects ${JSON.stringify(mirror)} ${JSON.stringify(local)}`], {
+      encoding: 'utf8',
+      env: gitEnv({ GUARD: join(scripts, 'remote-guard.sh') }),
+    });
+  return { mirror, local, copy };
+};
+
+// An unreadable file stands for one that git renames between the listing and the read: the copy fails if it opens it.
+const unreadable = (repo, file) => {
+  put(repo, file, 'partial');
+  chmodSync(join(repo, file), 0o000);
+};
+
+const asRoot = process.getuid?.() === 0 && 'root reads every file';
+
+test("rr_copy_objects leaves git's temporary files out", { skip: asRoot }, () => {
+  const { mirror, local, copy } = mirrorPair();
+  const temporary = [
+    'objects/pack/tmp_pack_t9ETM7',
+    'objects/pack/tmp_idx_a1',
+    'objects/pack/tmp_rev_a1',
+    'objects/ab/tmp_obj_a1',
+    'objects/pack/.tmp-12-pack-1.pack',
+    'objects/pack/pack-2.keep',
+    'objects/info/commit-graphs/commit-graph-chain.lock',
+  ];
+  for (const file of temporary) unreadable(mirror, file);
+
+  const result = copy();
+
+  assert.equal(result.status, 0, result.stderr);
+  for (const file of temporary) assert.ok(!existsSync(join(local, file)), file);
+  for (const file of ['objects/pack/pack-1.pack', 'objects/pack/pack-1.idx', 'objects/ab/cdef'])
+    assert.ok(existsSync(join(local, file)), file);
+});
+
+test('rr_copy_objects fails when a finished pack cannot be copied', { skip: asRoot }, () => {
+  const { mirror, copy } = mirrorPair();
+  chmodSync(join(mirror, 'objects/pack/pack-1.pack'), 0o000);
+
+  const result = copy();
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /pack-1\.pack/);
+});
+
+test('rr_copy_objects replaces a changed read-only commit-graph file', () => {
+  const { mirror, local, copy } = mirrorPair();
+  const graph = 'objects/info/commit-graphs/commit-graph-chain';
+  put(local, graph, 'old');
+  utimesSync(join(local, graph), new Date(0), new Date(0));
+  chmodSync(join(local, graph), 0o444);
+  put(mirror, graph, 'new');
+
+  const result = copy();
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(local, graph), 'utf8'), 'new');
 });
