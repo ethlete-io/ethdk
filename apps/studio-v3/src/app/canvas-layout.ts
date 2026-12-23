@@ -4,7 +4,7 @@ import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts'
 
 /** The view a foundation step draws in place of the sample site, on `ground`, the palette adopted now. */
 export type FoundationView = {
-  name: 'farben' | 'schrift' | 'abstaende' | 'icons';
+  name: 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo';
   ground: PaletteColors | null;
   set?: { name: string; style: string };
 };

@@ -35,6 +35,9 @@ const contrast = (a: Rgb, b: Rgb) => {
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 };
 
+/** The darker of two hex colours. */
+export const darkerOf = (a: string, b: string) => (luminance(rgbOf(a)) <= luminance(rgbOf(b)) ? a : b);
+
 const readableOn = (background: Rgb, { wanted, toward }: { wanted: Rgb; toward: Rgb }) => {
   for (let amount = 0; amount <= 1; amount += 0.1) {
     const candidate = mix(wanted, [toward, amount]);

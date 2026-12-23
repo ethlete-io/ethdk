@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { roundsLayoutOf } from '../src/app/canvas-layout.ts';
 import { foundationCanvasOf } from '../src/app/foundation-canvas.ts';
+import { logoCanvasOf } from '../src/app/logo-canvas.ts';
 
 const colors = { primary: '#112233', background: '#ffffff', text: '#000000' };
 const palette = { id: 'a', name: 'P', why: 'w', recommended: true, round: 1, colors };
@@ -76,4 +77,17 @@ test('the icons view names each set once with its style; before an adopt there i
   assert.deepEqual(canvas.current.view, { ...view, set: { name: 'I', style: 'kantig' } });
   assert.deepEqual(canvas.rounds[0].options[0].view, { ...view, set: { name: 'Set', style: 'fein' } });
   assert.equal(foundationCanvasOf({ ...chat, icons: null }, { step: 'icons', adopted }).current, null);
+});
+
+test('the logo step draws its own view on the adopted palette; "Aktuell" has no logo before an adopt', () => {
+  const view = { name: 'logo', ground: colors };
+  const rounds = [{ number: 2, note: '', replies: [], logos: [{ id: 'a', name: 'L' }] }];
+  const before = { ...chat, logo: null, logoSvgs: { '2:a': '<svg/>' }, logoRounds: rounds };
+
+  const canvas = logoCanvasOf(before, adopted);
+
+  assert.deepEqual(canvas.current.view, view);
+  assert.equal(canvas.current.logo, null);
+  assert.deepEqual(canvas.rounds[0].options[0].view, view);
+  assert.equal(canvas.rounds[0].options[0].logo, '<svg/>');
 });

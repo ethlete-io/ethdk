@@ -36,6 +36,7 @@ import { DirectionSiteComponent } from '../app/direction-site.component';
 import { FarbenViewComponent } from '../app/farben-view.component';
 import { SchriftViewComponent } from '../app/schrift-view.component';
 import { AbstaendeViewComponent } from '../app/abstaende-view.component';
+import { LogoViewComponent } from '../app/logo-view.component';
 import { IconsViewComponent } from '../app/icons-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
@@ -82,7 +83,8 @@ type FrameSite =
   | FarbenViewComponent
   | SchriftViewComponent
   | AbstaendeViewComponent
-  | IconsViewComponent;
+  | IconsViewComponent
+  | LogoViewComponent;
 
 const isPageSite = (site: FrameSite | null | undefined): site is DesignComponentSiteComponent =>
   site instanceof DesignComponentSiteComponent;
@@ -204,7 +206,18 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
-            } @else if (!frame.page && (!frame.drawing || (frame.logo && !frame.device))) {
+            } @else if (frame.view?.name === 'logo') {
+              <et-logo-view
+                #site
+                [view]="frame.view"
+                [direction]="frame.direction"
+                [typography]="frame.typography"
+                [logo]="frame.logo"
+                [class.invisible]="frame.drawing"
+                [style.min-height.px]="FRAME_MIN_H"
+                [attr.data-frame-id]="frame.id"
+              />
+            } @else if (!frame.page && !frame.drawing) {
               <et-direction-site
                 #site
                 [direction]="frame.direction"
@@ -213,7 +226,6 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [spacing]="frame.spacing"
                 [icons]="frame.icons"
                 [logo]="frame.logo"
-                [class.invisible]="frame.drawing"
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
               />
@@ -237,6 +249,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
     FarbenViewComponent,
     SchriftViewComponent,
     AbstaendeViewComponent,
+    LogoViewComponent,
     IconsViewComponent,
     FrameScopeDirective,
     FrameViewportDirective,

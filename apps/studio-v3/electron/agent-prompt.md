@@ -198,8 +198,8 @@ Draw two to four logos for the product yourself and reply in at most
 two sentences. Write `start/questions.json` here only to ask back (see
 Chat in a step). Write the round as `start/logo-round-1.json` (then
 `logo-round-2.json`, …; never change an older round) and each logo as its own file
-`start/logo-round-<n>-<id>.svg` next to it. The canvas shows each logo in the navigation of the adopted direction's
-sample site and once large below it.
+`start/logo-round-<n>-<id>.svg` next to it. The canvas shows each logo large, on the background, surface, primary and
+dark colour, at header height and at favicon size.
 
 ```
 {

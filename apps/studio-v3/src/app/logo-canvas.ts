@@ -19,13 +19,14 @@ export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
 /** Stands in for a logo still being drawn, so its hidden sample site is as tall as with the real one. */
 const BLANK_LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
 
-/** The Logo step's canvas: each logo of each round in the navigation of the adopted direction's sample site. */
+/** The Logo step's canvas: the drawing of each logo on the grounds and at the small sizes it has to work in. */
 export const logoCanvasOf = (
   chat: LogoChat,
   direction: AdoptedDirection,
 ): { rounds: CanvasRound[]; current: CanvasOption; adoptedRound: number | null } => {
   const site = adoptedSiteOf(chat, direction);
   const logo = chat.logo;
+  const view = { name: 'logo', ground: site.palette } as const;
 
   return {
     rounds: chat.logoRounds.map((round) => ({
@@ -37,10 +38,11 @@ export const logoCanvasOf = (
       options: round.logos.map((choice) => ({
         ...choice,
         ...site,
+        view,
         logo: chat.logoSvgs[[round.number, choice.id].join(':')] ?? (choice.inWork ? BLANK_LOGO : null),
       })),
     })),
-    current: { ...(logo ?? direction), recommended: false, ...site },
+    current: { ...(logo ?? direction), recommended: false, ...site, view },
     adoptedRound: logo?.round ?? null,
   };
 };
