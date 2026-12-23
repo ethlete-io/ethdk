@@ -337,9 +337,9 @@ test('a rack job runs on tank when rack is down', () => {
   assert.equal(entries()[0].machine, 'tank');
 });
 
-test('a rack job runs on tank when both rack slots are taken and tank is free', () => {
+test('a rack job runs on tank when all rack slots are taken and tank is free', () => {
   const { dir, runHeavy, remoteCalls, entries, hold } = setup();
-  for (const n of [1, 2]) {
+  for (const n of [1, 2, 3, 4]) {
     hold(join(dir, `lock.rack-${n}.lock`));
     waitForLock(join(dir, `lock.rack-${n}.lock`));
   }
@@ -497,12 +497,12 @@ test('a rack job runs on tank when its rack run ends without a verdict', () => {
 test('with every slot on every machine taken a run waits for the first free one', async () => {
   const ctx = setup();
   const tank = loadTank(ctx);
-  for (const lock of ['lock.rack-1.lock', 'lock.rack-2.lock', 'lock.mac-1.lock']) {
+  for (const lock of [...[1, 2, 3, 4].map((n) => `lock.rack-${n}.lock`), 'lock.mac-1.lock']) {
     ctx.hold(join(ctx.dir, lock));
     waitForLock(join(ctx.dir, lock));
   }
   const run = startHeavy(ctx, ['--movable', '--', 'sh', '-c', 'echo e2e-ran-local']);
-  await run.waitFor(/all 4 slots are taken/);
+  await run.waitFor(/all 6 slots are taken/);
   process.kill(-tank.pid, 'SIGKILL');
   assert.equal(await run.end(), 0, run.err);
   assert.match(run.out, /e2e-ran-local/);
@@ -519,12 +519,12 @@ test('a --cpus run never falls back to an unlimited tank run', async () => {
   assert.doesNotMatch(noVerdict.stdout, /ran-unlimited/);
   assert.equal(remoteCalls()[0].argv[remoteCalls()[0].argv.indexOf('--cpus') + 1], '0.25');
 
-  for (const n of [1, 2]) {
+  for (const n of [1, 2, 3, 4]) {
     hold(join(dir, `lock.rack-${n}.lock`));
     waitForLock(join(dir, `lock.rack-${n}.lock`));
   }
   const busy = startHeavy(ctx, limited);
-  await busy.waitFor(/all 2 slots are taken/);
+  await busy.waitFor(/all 4 slots are taken/);
   await busy.stop();
   assert.doesNotMatch(busy.out, /ran-unlimited/);
 });

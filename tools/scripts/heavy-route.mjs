@@ -9,7 +9,7 @@ import { splitSuite } from './studio-v3-electron-suite.mjs';
 /** The machines heavy.mjs routes to, with their slot counts; `tank` is this PC. */
 export const MACHINES = {
   tank: { slots: 3 },
-  rack: { slots: 2, linux: true },
+  rack: { slots: 4, linux: true },
   mac: { slots: 1 },
 };
 
