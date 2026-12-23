@@ -1,7 +1,7 @@
 {
   "button": {
-    "about": "Starts an action, or is a link that looks like one.",
-    "html": "<button et-button type=\"button\" variant=\"tonal\" size=\"lg\">Save</button>"
+    "about": "Starts an action, or is a link that looks like one. With only an icon it is `et-icon-button`, with the same inputs.",
+    "html": "<button et-button type=\"button\" variant=\"tonal\" size=\"lg\">Save</button><button et-icon-button type=\"button\" variant=\"tonal\" size=\"lg\" aria-label=\"Search\"><studio-icon name=\"search\" /></button>"
   },
   "card": {
     "about": "A box around content that belongs together.",

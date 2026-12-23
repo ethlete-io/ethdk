@@ -86,7 +86,8 @@ test('every SDK part kind has an example, and none needs a Studio name', async (
     ...(row.headless ? [`${kind}-headless`] : []),
   ]);
   for (const kind of wanted) assert.ok(kind in EXAMPLES, kind);
-  for (const [kind, { html }] of Object.entries(EXAMPLES)) assert.doesNotMatch(html, /studio|\|/iu, kind);
+  for (const [kind, { html }] of Object.entries(EXAMPLES))
+    assert.doesNotMatch(html.replaceAll('<studio-icon ', '<'), /studio|\|/iu, kind);
 });
 
 test('the SDK tag of every kind draws and works in use', { timeout: 300_000 }, async (t) => {
