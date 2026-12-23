@@ -161,6 +161,7 @@ for (const one of CASES) {
       };
       const pressOlderRound = async () => {
         const older = page.getByRole('button', { name: /Runde 1 · 2/u }).last();
+        await fit();
         await older.hover();
         await older.click();
       };
@@ -242,7 +243,7 @@ for (const one of CASES) {
     `${id}: an older round stays under the pointer while the rounds above it are measured, so a press opens it`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, product, sectionRow, painted, boxOf, shot, pickVariant } = await studioOf(t, one);
+      const { page, product, sectionRow, painted, boxOf, fit, shot, pickVariant } = await studioOf(t, one);
       await pickVariant('r1:seite');
       await waitFor(
         () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
@@ -254,7 +255,7 @@ for (const one of CASES) {
       await sectionRow(section.name).first().click({ timeout: 30_000 });
       const above = `new:${section.id}:r1:b:desktop`;
       await painted(above);
-      await page.waitForTimeout(1_000);
+      await fit();
 
       const older = page.locator('[data-row="round-1"] button');
       const growAbove = async (padding) => {
