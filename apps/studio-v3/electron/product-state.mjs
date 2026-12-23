@@ -493,8 +493,8 @@ export async function startStateOf(
       }
     }
     if (page.split) {
-      const { splitComponentsIn } = await import('./bausteine.mjs');
-      page.components = splitComponentsIn(folder, id, page.free.html);
+      const { splitPartsIn } = await import('./bausteine.mjs');
+      Object.assign(page, splitPartsIn(folder, id, page.free.html));
       page.moves = isGenerated && !generated ? {} : (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
     }
     const inFrame = isGenerated ? (await import('./further-page.mjs')).frameIdsOf(startPage?.free?.html ?? '') : [];

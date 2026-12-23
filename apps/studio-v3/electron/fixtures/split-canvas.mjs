@@ -126,10 +126,11 @@ export const openProduct = async (t, files) => {
     .filter({ hasText: /Produkt A/u })
     .first()
     .click();
-  const tree = await startPageTreeOf(page);
+  await startPageTreeOf(page);
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const pick = (row) =>
-    tree
+    page
+      .locator('nav[aria-label="Explorer"]')
       .locator('.et-tree-node-label')
       .filter({ has: page.locator(`[title="${row}"]`) })
       .first()
@@ -188,6 +189,22 @@ export const roundShown = ({ framesOf }, { id, alternatives, devices }) => {
     },
     `the round of ${id} paints on ${devices.join(' and ')}`,
   );
+};
+
+/** Resolves once `chip` can be clicked: a frame takes the height of its content once it is drawn, which moves every chip below it. */
+export const chipSettled = ({ page, framesOf }, chip) => {
+  let last = '';
+
+  return waitFor(async () => {
+    await page.waitForTimeout(500);
+    const frames = await framesOf();
+    const at = await page.locator(`[data-chip="${chip}"]`).boundingBox();
+    const next = JSON.stringify([at, frames.map(({ id, box }) => [id, box])]);
+    const isStill = next === last;
+    last = next;
+
+    return isStill && frames.some(({ id, ready }) => id === chip && ready);
+  }, `the frames around ${chip} stand still`);
 };
 
 /** Studio's own marks on a frame: the round corners and the ring around the chosen section. */

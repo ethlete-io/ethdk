@@ -202,11 +202,17 @@ export type StartPage = {
     uses: number;
     pages: string[];
     elements: string[];
+    /** Whether it stands on the page outside of any other component. */
+    isPlaced: boolean;
+    /** The ids of the components it stands in. */
+    within: string[];
     /** The attribute that places the component alone on each device; null on a device no use of it shows on. */
     alone: Record<'desktop' | 'phone', string | null>;
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';
   }[];
+  /** The SDK parts a split page draws, each with the ids of the sections it is in. */
+  sdkParts?: { id: string; name: string; sections: string[] }[];
 };
 
 type LayoutVariant = {

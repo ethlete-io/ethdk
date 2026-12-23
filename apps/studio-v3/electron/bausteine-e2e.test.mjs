@@ -201,13 +201,12 @@ for (const { name, files, split } of PRODUCTS) {
       const element = { shop: 'Regal', club: 'Kalender' }[name];
       const rows = async () => (await tree.locator('[role="treeitem"]').allInnerTexts()).map((text) => text.trim());
       const listed = async () => {
-        const texts = (await rows()).map((text) => text.replace(/\s+/gu, ' '));
-        const at = texts.indexOf('Bausteine');
+        const texts = await rows();
+        const entries = page.locator('et-tree[aria-label="Komponenten"] [role="treeitem"]');
 
         return (
           texts.indexOf('Aufbau') < texts.indexOf(element) &&
-          texts.indexOf(element) < at &&
-          texts[at + 1] === 'Kachel 1×'
+          (await entries.allInnerTexts()).map((text) => text.trim()).join() === 'Kachel,Button'
         );
       };
       await waitFor(listed, 'the Baustein rows', 60_000).catch(async (error) => {

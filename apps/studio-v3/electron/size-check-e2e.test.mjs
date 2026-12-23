@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { BOTH, CLUB, copyOf, openProduct, roundShown, SHOP } from './fixtures/split-canvas.mjs';
+import { BOTH, chipSettled, CLUB, copyOf, openProduct, roundShown, SHOP } from './fixtures/split-canvas.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
@@ -182,7 +182,9 @@ test('shop: an alternative that keeps changing the desktop is named in the chat'
   await roundShown(app, { id: shop.id, alternatives: ['a', 'b'], devices: BOTH });
   await app.shot('size-shop-4-round-open');
   await app.page.getByRole('button', { name: 'Einpassen' }).click();
-  await app.page.locator(`[data-chip="section:${shop.id}:r1:b:desktop"] [role="button"]`).click();
+  const chip = `section:${shop.id}:r1:b:desktop`;
+  await chipSettled(app, chip);
+  await app.page.locator(`[data-chip="${chip}"] [role="button"]`).click();
   await app.page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   await waitFor(
     async () => (await pageFilesIn(app.product))[`elements/${shop.id}/${shop.id}.css`].includes('90px'),

@@ -123,7 +123,7 @@ const studioOf = async (t, one) => {
   const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
   const row = (name) => tree.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${name}"]`) });
   const sectionRow = (name) => sectionRowsIn(tree, name);
-  const componentRow = (name) => componentRowsIn(tree, name);
+  const componentRow = (name) => componentRowsIn(page, name);
   const frame = (id) => canvas.locator(`[data-frame-id="${id}"][data-ready]`);
 
   return {
@@ -142,7 +142,7 @@ const studioOf = async (t, one) => {
       await page.screenshot({ path: join(shotDir, `${one.id}-${name}.png`) });
     },
     open: async () => {
-      for (const name of ['Startseite', 'Bausteine']) {
+      for (const name of ['Startseite']) {
         const node = tree.locator('[role="treeitem"]').filter({ hasText: name }).first();
         if ((await node.count()) && (await node.getAttribute('aria-expanded')) === 'false')
           await node.locator('et-tree-marker').first().click();

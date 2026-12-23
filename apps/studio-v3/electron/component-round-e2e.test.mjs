@@ -140,9 +140,6 @@ for (const one of PICKS) {
       assert.match(oldIcon.join(), /^url\([^,]+,[^,]*\)$/u);
       await app.shot(`component-${name}-1-before`);
 
-      const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
-      if ((await folder.getAttribute('aria-expanded')) === 'false')
-        await folder.locator('et-tree-marker').first().click();
       await componentRowsIn(page, label).first().click();
       await canvas().locator(`[data-frame-box^="component-${piece}:"]`).first().waitFor();
 

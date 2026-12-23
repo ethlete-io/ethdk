@@ -153,10 +153,11 @@ const openProduct = async (t, files) => {
     .filter({ hasText: /Produkt A/u })
     .first()
     .click();
-  const tree = await startPageTreeOf(page);
+  await startPageTreeOf(page);
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const pick = (row) =>
-    tree
+    page
+      .locator('nav[aria-label="Explorer"]')
       .locator('.et-tree-node-label')
       .filter({ has: page.locator(`[title="${row}"]`) })
       .first()
@@ -382,7 +383,7 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
     async (t) => {
       const split = await openSplit(t, files);
       const { page, pick, shot } = split;
-      const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+      const tree = page.locator('nav[aria-label="Explorer"]');
       const markOf = (row) =>
         tree
           .locator('.et-tree-node-label')

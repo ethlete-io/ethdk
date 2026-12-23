@@ -74,7 +74,7 @@ const studioOf = async (t, one) => {
   );
   const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
   const sectionRow = (name) => sectionRowsIn(tree, name);
-  const componentRow = (name) => componentRowsIn(tree, name);
+  const componentRow = (name) => componentRowsIn(page, name);
   const pinOf = (text) => page.locator(`[data-pin][title="${text}"]`);
   const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });
   const boxOf = (id) => canvas.locator(`[data-frame-box="${id}"]`).boundingBox();
@@ -163,7 +163,7 @@ for (const one of CASES) {
       const oldA = `section:${section.id}:r1:a:desktop`;
 
       await studio.pickVariant('r1:seite');
-      for (const name of ['Startseite', 'Bausteine']) {
+      for (const name of ['Startseite']) {
         const node = page.locator('[role="treeitem"]').filter({ hasText: name }).first();
         if ((await node.count()) && (await node.getAttribute('aria-expanded')) === 'false')
           await node.locator('et-tree-marker').first().click();

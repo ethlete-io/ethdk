@@ -9,7 +9,7 @@ import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick, writeSectionPick } from './fixtures/section-pick.mjs';
-import { openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
+import { chipSettled, openProduct, STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
 import { frameDiffOf } from './frame-diff.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -109,23 +109,9 @@ for (const one of PICKS) {
           30_000,
         );
       };
-      // A frame takes the height of its content once it is drawn, which moves every chip below it.
-      const settled = async (chip) => {
-        let last = '';
-        await waitFor(async () => {
-          await page.waitForTimeout(500);
-          const frames = await app.framesOf();
-          const at = await page.locator(`[data-chip="${chip}"]`).boundingBox();
-          const next = JSON.stringify([at, frames.map(({ id, box }) => [id, box])]);
-          const isStill = next === last;
-          last = next;
-
-          return isStill && frames.some(({ id, ready }) => id === chip && ready);
-        }, `the frames around ${chip} stand still`);
-      };
       const take = async (chip) => {
         await page.getByRole('button', { name: 'Einpassen' }).click();
-        await settled(chip);
+        await chipSettled(app, chip);
         await page.locator(`[data-chip="${chip}"] [role="button"]`).click();
         await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       };
@@ -174,9 +160,6 @@ for (const one of PICKS) {
       const moved = await stand();
       assert.notDeepEqual(moved, picked);
 
-      const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
-      if ((await folder.getAttribute('aria-expanded')) === 'false')
-        await folder.locator('et-tree-marker').first().click();
       await componentRowsIn(page, labelOf(`components/${piece}/${piece}.json`))
         .first()
         .click();

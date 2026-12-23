@@ -10,10 +10,9 @@ export const sectionRowsIn = (tree, name, page) => {
   const from = page === undefined ? '' : `${holds(page)}[aria-level="1"] ~ `;
 
   return tree.locator(
-    `${from}${holds('Aufbau')} ~ ${holds(name)}[aria-level="3"]:not(${from}${holds('Bausteine')} ~ *) ${LABEL}`,
+    `${from}${holds('Aufbau')} ~ ${holds(name)}[aria-level="3"] ${LABEL}`,
   );
 };
 
-/** The rows of the components called `name` in the list „Bausteine“. */
-export const componentRowsIn = (tree, name) =>
-  tree.locator(`${holds('Bausteine')} ~ ${holds(name)}[aria-level="3"] ${LABEL}`);
+/** The rows of the components called `name` in „Komponenten“. */
+export const componentRowsIn = (page, name) => page.locator(`et-tree[aria-label="Komponenten"] ${holds(name)} ${LABEL}`);

@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; part: string; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -21,9 +21,9 @@ export const sdkClasses = () => {
   if (listed) return listed;
   /** @type {{ parts: Record<string, { classes: Record<string, { from?: string; selector?: string; inputs: SdkClass['inputs'] }> }> }} */
   const { parts } = JSON.parse(readFileSync(SDK_LIST, 'utf8'));
-  listed = Object.values(parts).flatMap(({ classes }) =>
+  listed = Object.entries(parts).flatMap(([part, { classes }]) =>
     Object.entries(classes).flatMap(([name, { from = '@ethlete/components', selector, inputs }]) =>
-      selector ? [{ name, from, selector, inputs }] : [],
+      selector ? [{ name, from, selector, part, inputs }] : [],
     ),
   );
 
@@ -109,6 +109,19 @@ export const sdkImportStatementsOf = (names, writtenOf = (_, own) => own) => {
     return all.length ? [`import { ${all.join(', ')} } from '${from}';`] : [];
   });
 };
+
+/** The SDK parts whose component stands on `node`: the id and the name of each. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+export function sdkPartsOn(node) {
+  /** @type {Map<string, { id: string; name: string }>} */
+  const parts = new Map();
+  sdkMatcher().match(createCssSelectorFromNode(node), (_, { name, from, part }) => {
+    if (from !== '@ethlete/components' || !name.endsWith('Component')) return;
+    const words = part.slice(part.lastIndexOf('/') + 1).replaceAll('-', ' ');
+    parts.set(part, { id: part, name: words.charAt(0).toUpperCase() + words.slice(1) });
+  });
+
+  return [...parts.values()];
+}
 
 /** Whether an element or template node of a parsed template is the host of an SDK component or directive. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function isSdkHost(node) {

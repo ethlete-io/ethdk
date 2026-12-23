@@ -7,6 +7,7 @@ import { filledTemplateOf } from './baustein-inputs.mjs';
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { ownFilesOf, pageFilesOf } from './page.mjs';
+import { sdkPartsOn } from './sdk-hosts.mjs';
 import { hasPlainState } from './split-state.mjs';
 
 const KINDS = [
@@ -152,10 +153,11 @@ const nameOf = ({ dir, id }) => {
   }
 };
 
-/** The components the split page `html` of page `pageId` places, each with the number of places (multiplied through the Bausteine around them; a repeated one is one place) the ids of the page sections they sit in, and per device the attribute that places it when a place shows there by its nearest `data-only`. */
-export const splitComponentsIn = (folder, pageId, html) => {
+/** The components the split page `html` of page `pageId` places, each with the number of places (multiplied through the Bausteine around them; a repeated one is one place) the ids of the page sections they sit in, and per device the attribute that places it when a place shows there by its nearest `data-only`; `within` are the components it stands in, `isPlaced` tells whether it stands outside of any too. `sdkParts` are the SDK parts drawn, each with the page sections it is in. */
+export const splitPartsIn = (folder, pageId, html) => {
   const bausteine = bausteineIn(folder, basename(folder));
   const places = new Map();
+  const sdkParts = new Map();
   const walk = (markup, section, only, open) => {
     tmplAstVisitAll(
       new (class extends TmplAstRecursiveVisitor {
@@ -165,10 +167,15 @@ export const splitComponentsIn = (folder, pageId, html) => {
           const valueOf = (attribute) => element.attributes.find(({ name }) => name === attribute)?.value;
           section = valueOf('data-section') || outer;
           only = valueOf('data-only') || outerOnly;
+          for (const { id, name } of sdkPartsOn(element)) {
+            const sections = sdkParts.get(id)?.sections ?? new Set();
+            sdkParts.set(id, { id, name, sections: section ? sections.add(section) : sections });
+          }
+          const within = open.findLast(({ kind }) => kind === 'component')?.id ?? null;
           for (const { name } of element.attributes) {
             const baustein = bausteine.find((candidate) => candidate.attribute === name);
             if (!baustein || open.includes(baustein)) continue;
-            places.set(baustein, [...(places.get(baustein) ?? []), { section, only }]);
+            places.set(baustein, [...(places.get(baustein) ?? []), { section, only, within }]);
             walk(readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8'), section, only, [...open, baustein]);
           }
           super.visitElement(element);
@@ -181,7 +188,7 @@ export const splitComponentsIn = (folder, pageId, html) => {
   };
   walk(html, null, null, []);
 
-  return bausteine
+  const components = bausteine
     .filter((baustein) => baustein.kind === 'component' && places.has(baustein))
     .map((baustein) => {
       const placed = places.get(baustein);
@@ -193,12 +200,16 @@ export const splitComponentsIn = (folder, pageId, html) => {
         uses: placed.length,
         pages: [pageId],
         elements: [...new Set(placed.map(({ section }) => section).filter(Boolean))],
+        isPlaced: placed.some((place) => place.within === null),
+        within: [...new Set(placed.map((place) => place.within).filter(Boolean))],
         alone: Object.fromEntries(
           DEVICES.map((device) => [device, shown.includes(device) ? baustein.attribute : null]),
         ),
         ...(shown.length === 1 ? { only: shown[0] } : {}),
       };
     });
+
+  return { components, sdkParts: [...sdkParts.values()].map((part) => ({ ...part, sections: [...part.sections] })) };
 };
 
 /** The attributes of a start tag as written, `[name, value]`, the names in lower case. */

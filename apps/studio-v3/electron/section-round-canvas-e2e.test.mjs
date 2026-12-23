@@ -6,6 +6,7 @@ import { markAsked } from './adopt.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import {
   BOTH,
+  chipSettled,
   CLUB,
   copyOf,
   differentPixels,
@@ -323,6 +324,7 @@ for (const [name, files, id, others, newName] of [
         });
       const take = async (prefix, row) => {
         await overview();
+        await chipSettled(app, `${prefix}:desktop`);
         await app.page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
         await app.shot(`pick-${name}-${row}-before`);
         await app.page.getByRole('button', { name: 'Übernehmen' }).click();

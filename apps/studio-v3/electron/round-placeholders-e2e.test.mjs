@@ -347,11 +347,6 @@ for (const { id, files, section, component } of SPLIT) {
         'the page paints',
       );
       for (const { kind, when, gate } of turns) {
-        if (kind === 'component') {
-          const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
-          if ((await folder.getAttribute('aria-expanded')) === 'false')
-            await folder.locator('et-tree-marker').first().click();
-        }
         await pick(titleOf(kind === 'component' ? component : section));
         if (kind === 'component') {
           await canvas().locator(`[data-frame-box^="component-${component}:"]`).first().waitFor({ timeout: 30_000 });

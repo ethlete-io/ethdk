@@ -175,9 +175,6 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
         ...alternative('karte', `<et-card class="neu" variant="elevated">${markup}</et-card>`),
         ...alternative('marke', `<et-badge class="neu">Neu</et-badge>${markup}`),
       });
-      const folder = page.locator('[role="treeitem"]').filter({ hasText: 'Bausteine' }).last();
-      if ((await folder.getAttribute('aria-expanded')) === 'false')
-        await folder.locator('et-tree-marker').first().click();
       await componentRowsIn(page, cards[0][0]).first().click();
       const shown = `component:${one.id}:r1:karte:desktop`;
       for (const id of [shown, `component:${one.id}:r1:marke:desktop`])

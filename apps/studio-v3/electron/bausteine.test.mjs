@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { pagesWithBausteine } from './bausteine.mjs';
 import { withoutDesignReloads } from '../design-components.vite.mts';
 import { designSourceRefusalOf } from '../design-source-fence.mts';
-import { explorerOf, useLabelOf } from '../src/app/explorer-tree.ts';
+import { useLabelOf } from '../src/app/explorer-tree.ts';
 import { PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
 import { swapImage } from './images.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -126,28 +126,6 @@ for (const { name, image, files, whole, split } of PRODUCTS) {
   });
 }
 
-const bausteinRowsOf = async (product) => {
-  const { page, pages } = await startStateOf(product);
-  const [, , seiten] = explorerOf('startseite', { page, pages });
-  const rowOf = ({ name, note, children }) => [name, note, ...(children ? [children.map(rowOf)] : [])];
-  const { sections, elements, components = [] } = seiten.nodes[0];
-
-  return { sections, elements: elements.map(rowOf), components: components.map(rowOf) };
-};
-
-test('the explorer lists the Bausteine of a split page with their use count', async (t) => {
-  const expected = { shop: ['Regal', [['Kachel', '1×']]], club: ['Kalender', [['Kachel', '1×']]] };
-  for (const { name, files, split } of PRODUCTS) {
-    const { product } = await splitOf(t, { ...files, ...split });
-    const [element, children] = expected[name];
-    assert.deepEqual(await bausteinRowsOf(product), {
-      sections: [],
-      elements: [[element, undefined, children]],
-      components: [],
-    });
-  }
-});
-
 test('a use count multiplies through nested Bausteine, and a repeated place is one place', async (t) => {
   const { product } = await splitOf(t, {
     'elements/liste/liste.html':
@@ -156,14 +134,14 @@ test('a use count multiplies through nested Bausteine, and a repeated place is o
     'components/punkt/punkt.json': '{ "name": "Punkt", "tag": "i" }',
     'components/punkt/punkt.html': '<b></b>',
   });
-  assert.deepEqual(await bausteinRowsOf(product), {
-    sections: [],
-    elements: [['Liste', undefined]],
-    components: [
-      ['Karte', '2×'],
-      ['Punkt', '4×'],
+  const { page } = await startStateOf(product);
+  assert.deepEqual(
+    page.components.map(({ name, uses }) => [name, uses]),
+    [
+      ['Karte', 2],
+      ['Punkt', 4],
     ],
-  });
+  );
 });
 
 test('a component of a split page shows alone on each device where a place of it shows by its nearest data-only', async (t) => {

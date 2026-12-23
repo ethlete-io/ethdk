@@ -102,10 +102,8 @@ import {
   sectionNodeValueOf,
   componentNodeValueOf,
   componentTargetOf,
-  elementsNodeValueOf,
   ELEMENTS_VALUE_PREFIX,
   ExplorerNode,
-  ExplorerSection,
   START_PAGE_ID,
   withRenderedSectionsOf,
 } from './explorer-tree';
@@ -121,6 +119,8 @@ import {
   Answers,
 } from './studio-bridge';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
+import { ComponentTreeRow, componentTreeOf, flatComponentRowsOf, isComponentTreeValue, placesOfComponent } from './component-tree';
+import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
 import { DeviceMarkComponent } from './device-mark.component';
 
@@ -557,7 +557,10 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                 (expandedValuesChange)="foldRows(group.expanded, $event)"
               >
                 <ng-template let-node etTreeNodeDef>
-                  <span class="flex min-w-0 items-baseline gap-x-2">
+                  <span
+                    [etRevealRow]="group.id === 'komponenten' && group.value === node.value"
+                    class="flex min-w-0 items-baseline gap-x-2"
+                  >
                     @if (componentValues().has(node.value)) {
                       <et-component-mark />
                     }
@@ -698,6 +701,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
     ChatPanelComponent,
     CanvasComponent,
     ComponentMarkComponent,
+    RevealRowDirective,
     DeviceMarkComponent,
   ],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
@@ -752,6 +756,7 @@ export class StudioShellComponent {
   /** The rows a person opened or folded, by tree value: a new state of the tree keeps them. */
   private foldedByHand = signal<ReadonlyMap<string, boolean>>(new Map());
   private outlinePick = signal<{ section: string; value: string } | null>(null);
+  private componentRowPick = signal<string | null>(null);
   protected entries = computed(() => {
     return productEntriesOf(this.project()?.products ?? [], Object.values(this.bridge.chats()));
   });
@@ -896,17 +901,28 @@ export class StudioShellComponent {
       }),
     );
   });
+  private componentTree = computed(() => componentTreeOf(this.chat()?.pages ?? []));
+  private componentRows = computed(() => flatComponentRowsOf(this.componentTree()));
+  private componentRowValue = computed(() => {
+    const alone = this.aloneComponent();
+    const outlinePick = this.outlinePick();
+    if (alone) {
+      const places = placesOfComponent(this.componentRows(), alone.id);
+
+      return (places.find((row) => row.value === this.componentRowPick()) ?? places[0])?.value ?? null;
+    }
+
+    return outlinePick &&
+      isComponentTreeValue(outlinePick.value) &&
+      outlinePick.section === sectionNodeValueOf(this.chat()?.pageId, this.markedSection() ?? '')
+      ? outlinePick.value
+      : null;
+  });
   /** The tree values of the rows that lead to a component. */
   protected componentValues = computed(() => {
     const usedIn = (rows: OutlineRow[]): string[] =>
       rows.flatMap((row) => [...(row.component ? [row.value] : []), ...usedIn(row.children)]);
-    const listed = this.explorer()
-      .flatMap((group) => group.nodes)
-      .flatMap((node) =>
-        [...(node.components ?? []), ...node.elements.flatMap((element) => element.children ?? [])].map(({ id }) =>
-          componentNodeValueOf(node.pageId, id),
-        ),
-      );
+    const listed = this.componentRows().flatMap((row) => (row.component ? [row.value] : []));
 
     return new Set<unknown>([...listed, ...[...this.outlineRows().values()].flatMap(usedIn)]);
   });
@@ -944,6 +960,7 @@ export class StudioShellComponent {
 
       const outlineRows = this.outlineRows();
       const outlinePick = this.outlinePick();
+      const componentRowValue = this.componentRowValue();
       const foldedByHand = untracked(this.foldedByHand);
       const outlineChildrenOf = (value: string, rows: OutlineRow[]): [string, TreeNode<string>[]][] =>
         rows.length
@@ -958,11 +975,6 @@ export class StudioShellComponent {
 
           return { value, children: outlineRows.get(value) ?? [] };
         });
-      const listedComponentsOf = (item: ExplorerNode) => [
-        ...item.elements.flatMap((element) => element.children ?? []),
-        ...(item.components ?? []),
-      ];
-
       const guideSources = this.explorer().map((group) => {
         const nodes: TreeNode<string>[] = group.nodes.map((item) => ({
           value: nodeValueOf(item),
@@ -977,47 +989,33 @@ export class StudioShellComponent {
             isLeaf: !outlineRows.get(sectionNodeValueOf(item.pageId, section.id))?.length,
             disabled: section.state === 'open',
           }));
-        const componentRowsOf = (item: ExplorerNode, components: ExplorerSection[] = []) =>
-          components.map((component): TreeNode<string> => ({
-            value: componentNodeValueOf(item.pageId, component.id),
-            label: component.name,
-            isLeaf: true,
-          }));
         const children: Record<string, TreeNode<string>[]> = Object.fromEntries(
           group.nodes.flatMap((item): [string, TreeNode<string>[]][] => [
             ...(item.elements.length
               ? ([
                   [
                     nodeValueOf(item),
-                    [
-                      { value: outlineNodeValueOf(item.pageId ?? START_PAGE_ID), label: 'Aufbau', isLeaf: false },
-                      ...(listedComponentsOf(item).length
-                        ? [{ value: elementsNodeValueOf(item.pageId), label: 'Bausteine', isLeaf: false }]
-                        : []),
-                    ],
+                    [{ value: outlineNodeValueOf(item.pageId ?? START_PAGE_ID), label: 'Aufbau', isLeaf: false }],
                   ],
                   [outlineNodeValueOf(item.pageId ?? START_PAGE_ID), sectionRowsOf(item, item.elements)],
-                  [elementsNodeValueOf(item.pageId), componentRowsOf(item, listedComponentsOf(item))],
                 ] satisfies [string, TreeNode<string>[]][])
               : ([[nodeValueOf(item), sectionRowsOf(item, item.sections)]] satisfies [string, TreeNode<string>[]][])),
             ...drawnRowsOf(item).flatMap((row) => outlineChildrenOf(row.value, row.children)),
           ]),
         );
         const marked = node === 'startseite' ? this.markedSection() : null;
-        const alone = this.aloneComponent();
-        const value = shown
-          ? null
-          : group.nodes.some((item) => item.step === node)
-            ? alone
-              ? componentNodeValueOf(pageId, alone.id)
-              : marked
+        const value =
+          shown || componentRowValue
+            ? null
+            : group.nodes.some((item) => item.step === node)
+              ? marked
                 ? outlinePick?.section === sectionNodeValueOf(pageId, marked)
                   ? outlinePick.value
                   : sectionNodeValueOf(pageId, marked)
                 : node === 'startseite'
                   ? pageNodeValueOf(pageId)
                   : node
-            : null;
+              : null;
 
         return {
           id: group.id,
@@ -1032,9 +1030,7 @@ export class StudioShellComponent {
             ...new Set([
               ...group.nodes.flatMap((item) => [
                 ...(item.sections.length || item.elements.length ? [nodeValueOf(item)] : []),
-                ...(item.elements.length
-                  ? [outlineNodeValueOf(item.pageId ?? START_PAGE_ID), elementsNodeValueOf(item.pageId)]
-                  : []),
+                ...(item.elements.length ? [outlineNodeValueOf(item.pageId ?? START_PAGE_ID)] : []),
                 ...drawnRowsOf(item).flatMap(openedRowsOf),
               ]),
               ...[...foldedByHand.keys()].filter((row) => children[row]),
@@ -1044,7 +1040,36 @@ export class StudioShellComponent {
         };
       });
 
-      return [...guideSources, ...boardSources];
+      const componentTree = this.componentTree();
+      const nodesOf = (rows: ComponentTreeRow[]) =>
+        rows.map((row): TreeNode<string> => ({ value: row.value, label: row.label, isLeaf: !row.children.length }));
+      const rowsByValue = new Map(this.componentRows().map((row) => [row.value, row]));
+      const rootNodes = nodesOf(componentTree);
+      const value = shown ? null : componentRowValue;
+      const componentSources = componentTree.length
+        ? [
+            {
+              id: 'komponenten',
+              name: 'Komponenten',
+              view: null,
+              headValue: '',
+              source: {
+                loadChildren: (parent: TreeNode<string> | null) =>
+                  parent ? nodesOf(rowsByValue.get(parent.value)?.children ?? []) : rootNodes,
+              },
+              value,
+              expanded: [
+                ...new Set([
+                  ...componentTree.flatMap(openedRowsOf),
+                  ...[...foldedByHand.keys()].filter((row) => rowsByValue.get(row)?.children.length),
+                ]),
+              ].filter((row) => foldedByHand.get(row) !== false),
+              key: JSON.stringify([componentTree, value]),
+            },
+          ]
+        : [];
+
+      return [...guideSources, ...componentSources, ...boardSources];
     },
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
   );
@@ -1242,17 +1267,17 @@ export class StudioShellComponent {
   protected onlyOfValue = computed(
     () =>
       new Map<unknown, 'phone' | 'desktop'>(
-        this.explorer()
-          .flatMap((group) => group.nodes)
-          .flatMap((node) => [
-            ...[...node.sections, ...node.elements].map(
-              (row) => [sectionNodeValueOf(node.pageId, row.id), row] as const,
+        [
+          ...this.explorer()
+            .flatMap((group) => group.nodes)
+            .flatMap((node) =>
+              [...node.sections, ...node.elements].map(({ id, only }) => ({
+                value: sectionNodeValueOf(node.pageId, id),
+                only,
+              })),
             ),
-            ...[...(node.components ?? []), ...node.elements.flatMap((element) => element.children ?? [])].map(
-              (row) => [componentNodeValueOf(node.pageId, row.id), row] as const,
-            ),
-          ])
-          .flatMap(([value, row]) => (row.only ? [[value, row.only] as const] : [])),
+          ...this.componentRows(),
+        ].flatMap(({ value, only }) => (only ? [[value, only] as const] : [])),
       ),
   );
 
@@ -1490,7 +1515,7 @@ export class StudioShellComponent {
 
   protected foldRows(shown: readonly string[], opened: readonly string[]) {
     const sections = this.outlineRows();
-    const isDrawnRow = (row: string) => sections.has(row) || isOutlineValue(row);
+    const isDrawnRow = (row: string) => sections.has(row) || isOutlineValue(row) || isComponentTreeValue(row);
     this.foldedByHand.update((folded) => {
       const next = new Map(folded);
       for (const row of [...shown, ...folded.keys()])
@@ -1505,6 +1530,11 @@ export class StudioShellComponent {
     this.outlinePick.set(null);
     if (typeof value === 'string' && isOutlineValue(value)) {
       this.pickOutlineRow(value);
+
+      return;
+    }
+    if (typeof value === 'string' && isComponentTreeValue(value)) {
+      this.pickComponentRow(value);
 
       return;
     }
@@ -1795,20 +1825,45 @@ export class StudioShellComponent {
       const row = outlineRowIn(rows, value);
       if (!row) continue;
       const { pageId } = nodeTargetOf(section);
-      this.pickNode(row.component ? componentNodeValueOf(pageId, row.component) : section);
-      if (!row.component) this.outlinePick.set({ section, value });
+      if (row.component) {
+        const [entry] = placesOfComponent(this.componentRows(), row.component);
+        this.foldedByHand.update(
+          (folded) => new Map([...folded, ...(entry?.around ?? []).map((at) => [at, true] as const)]),
+        );
+        this.pickNode(componentNodeValueOf(pageId, row.component));
+
+        return;
+      }
+      this.pickNode(section);
+      this.outlinePick.set({ section, value });
 
       return;
     }
   }
 
+  private pickComponentRow(value: string) {
+    const row = this.componentRows().find((candidate) => candidate.value === value);
+    if (!row) return;
+    const shownPageId = this.chat()?.pageId ?? START_PAGE_ID;
+    if (row.component) {
+      const pageId = row.pages.includes(shownPageId) ? shownPageId : row.pages[0];
+      this.componentRowPick.set(value);
+      this.pickNode(componentNodeValueOf(pageId, row.component));
+
+      return;
+    }
+    const place = row.places?.find(({ pageId }) => pageId === shownPageId) ?? row.places?.[0];
+    if (!place) return;
+    const section = sectionNodeValueOf(place.pageId, place.section);
+    this.pickNode(section);
+    this.outlinePick.set({ section, value });
+  }
+
   private elementRowOf(value: unknown) {
+    const componentRow = this.componentRows().find((row) => row.value === value);
+    if (componentRow) return componentRow;
     for (const node of this.explorer().flatMap((group) => group.nodes)) {
-      const row =
-        node.elements.find((element) => sectionNodeValueOf(node.pageId, element.id) === value) ??
-        [...(node.components ?? []), ...node.elements.flatMap((element) => element.children ?? [])].find(
-          (component) => componentNodeValueOf(node.pageId, component.id) === value,
-        );
+      const row = node.elements.find((element) => sectionNodeValueOf(node.pageId, element.id) === value);
       if (row) return row;
     }
 
