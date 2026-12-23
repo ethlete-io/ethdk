@@ -166,6 +166,8 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   next flows (prototype 2, start page). Decided (Tom 16.12.): dedicated foundation screens come later, as the next foundations
   stage (they also end the stale Aktuell). Next: the five test rows B1781-B1786 without acceptance in between,
   then the start page flow of prototype 2 (full draft first, then section by section), with Tom present.
+  Tom 23.12.: this stands, do not ask again. The fixed sample page (link bar, heading with button, three boxes) goes; no
+  sample page drawn by the agent replaces it. Built after group 2 (B2029).
 - Start question (Tom 16.12.): "Was hast du schon?" (Figma, logo, nothing) offers "Weiß ich nicht, empfiehl
   mir was"; that makes no sense there, "Noch nichts" covers it. The don't-know option only where a
   recommendation can answer the question (B1786).
