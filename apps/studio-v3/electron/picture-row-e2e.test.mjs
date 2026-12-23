@@ -50,12 +50,12 @@ const PRODUCTS = [
       ...element('werkbank', {
         name: 'Werkbank',
         tag: 'section',
-        html: `<h1>Werkbank</h1><p>Eiche geölt</p>${media('hobelbank', 'Hobelbank').replace('<studio-media ', '<studio-media style="width: 200px" id="bank" ')}`,
+        html: `<h1>Neue Stücke</h1><p>Eiche geölt</p>${media('hobelbank', 'Hobelbank').replace('<studio-media ', '<studio-media style="width: 200px" id="bank" ')}`,
         css: ':host { display: block; padding: 24px; } studio-media { display: block; width: 320px; }',
       }),
     },
     picture: { id: 'hobelbank', name: 'Hobelbank', drawn: true, width: '200px' },
-    once: ['Werkbank'],
+    once: ['Neue Stücke'],
   },
 ];
 
