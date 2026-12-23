@@ -122,6 +122,36 @@ test('a picture without a description says nothing of what Studio wrote on it', 
   );
 });
 
+test('a control is called by its label or its present value, not by all its options', async () => {
+  const options = '<option>Alle Orte</option><option selected>Hof 1</option><option>Hof 2</option>';
+  const found = await outlineOf(
+    `<div><label><span>Ort</span><select>${options}</select></label><p>Hof</p><select>${options}</select><input value="Alma"><input type="checkbox"></div>`,
+  );
+  assert.deepEqual(drawnOf(found), ['Ort', 'Hof', 'Hof 1', 'Alma', '']);
+});
+
+test('a text of punctuation alone is no row, a number or a word beside one is', async () => {
+  const found = await outlineOf('<div><p>Hof</p><span>, </span><p>– 12</p><p>·</p><p>Tor.</p></div>');
+  assert.deepEqual(drawnOf(found), ['Hof', '– 12', 'Tor.']);
+});
+
+test('a field and its own label are one row, wherever the label stands', async () => {
+  const found = await outlineOf(
+    `<div><div><label for="a">Name</label><input id="a"></div><div><i data-sdk="schild" id="o"><span>Ort</span></i><input aria-labelledby="o"></div><label>Tag <input></label>
+    <div><span id="t">Art</span><div role="radiogroup" aria-labelledby="t"><button>Krug</button><button>Vase</button></div></div>
+    <fieldset><legend>Farbe</legend><button>Rot</button><button>Blau</button></fieldset>
+    <label for="weg">Ohne Feld</label></div>`,
+  );
+  assert.deepEqual(drawnOf(found), [
+    'Name',
+    'Ort',
+    'Tag',
+    ['Art', ['Krug', 'Vase']],
+    ['Farbe', ['Rot', 'Blau']],
+    'Ohne Feld',
+  ]);
+});
+
 test('an ornament without words is no row, a field without a label is one', async () => {
   const found = await outlineOf(
     '<div><p>Hof</p><span data-sdk="farbe" style="display:flex"><i style="display:block;width:20px;height:20px"></i></span><input></div>',

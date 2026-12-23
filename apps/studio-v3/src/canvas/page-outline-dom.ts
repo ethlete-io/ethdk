@@ -28,6 +28,8 @@ const AS_GOOD = 0.9;
 
 const cleaned = (text: string | null | undefined) => (text ?? '').replace(/\s+/gu, ' ').trim();
 
+const isPunctuation = (text: string) => /^[\p{P}\s]+$/u.test(text);
+
 const cut = (text: string) => (text.length > MAX_NAME ? `${text.slice(0, MAX_NAME - 1).trimEnd()}…` : text);
 
 const componentIdOf = (element: Element) => {
@@ -76,11 +78,42 @@ const wordsOf = (element: Element): string =>
       .join(''),
   );
 
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** Several fields that have one name together. */
+const FIELD_GROUPS = 'fieldset, [role="group"], [role="radiogroup"], [role="listbox"]';
+const VALUELESS_INPUTS: readonly string[] = ['checkbox', 'radio', 'password'];
+
+const isField = (element: Element): element is Field =>
+  element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement;
+
+const valueOf = (field: Field) => {
+  if (field instanceof HTMLSelectElement)
+    return cleaned([...field.selectedOptions].map(({ textContent }) => textContent).join(' '));
+
+  return VALUELESS_INPUTS.includes(field.type) ? '' : cleaned(field.value);
+};
+
+const textBesideFields = (node: Node): string =>
+  node instanceof Element && isField(node)
+    ? ''
+    : node.hasChildNodes()
+      ? [...node.childNodes].map(textBesideFields).join('')
+      : (node.textContent ?? '');
+
+const legendOf = (element: Element) => (element.localName === 'fieldset' ? element.querySelector('legend') : null);
+
+const elementById = (from: Element, id: string) => {
+  const root = from.getRootNode();
+
+  return root instanceof Document || root instanceof ShadowRoot ? root.getElementById(id) : null;
+};
+
 const describedBy = (element: Element) =>
   cleaned(
     (element.getAttribute('aria-labelledby') ?? '')
       .split(/\s+/u)
-      .map((id) => (id ? (element.ownerDocument.getElementById(id)?.textContent ?? '') : ''))
+      .map((id) => (id ? (elementById(element, id)?.textContent ?? '') : ''))
       .join(' '),
   );
 
@@ -91,7 +124,8 @@ const labelOf = (element: Element) => {
     cleaned(element.getAttribute('aria-label')) ||
     describedBy(element) ||
     cleaned(element.getAttribute('alt')) ||
-    cleaned(labels?.[0]?.textContent) ||
+    cleaned(labels?.[0] && textBesideFields(labels[0])) ||
+    cleaned(legendOf(element)?.textContent) ||
     cleaned(element.getAttribute('placeholder')) ||
     (element.hasAttribute('data-image-state') ? '' : cleaned(element.getAttribute('title'))) ||
     (element instanceof SVGSVGElement ? cleaned(element.querySelector('title')?.textContent) : '')
@@ -103,6 +137,19 @@ const prominenceOf = (element: Element): Prominence => {
 
   return [parseFloat(fontSize) || 0, parseFloat(fontWeight) || 0];
 };
+
+/** The elements that hold the name of a seen field or group of fields in `section`, and nothing else a row is for. */
+const fieldLabelsIn = (section: Element) =>
+  [...section.querySelectorAll(`input, select, textarea, ${FIELD_GROUPS}`)]
+    .filter((element) => isDrawn(element) && isSeen(element))
+    .flatMap((element) => [
+      ...((element as HTMLInputElement).labels ?? []),
+      legendOf(element),
+      ...(element.getAttribute('aria-labelledby') ?? '')
+        .split(/\s+/u)
+        .map((id) => (id ? elementById(element, id) : null)),
+    ])
+    .filter((label) => label !== null);
 
 const NONE: Prominence = [0, 0];
 
@@ -202,6 +249,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   shapes = new WeakMap();
   const groups = new Map<OutlineEntry, Found[]>();
   const worths = new Map<Element, Map<string, number>>();
+  const fieldLabels = fieldLabelsIn(section);
   let left = MAX_ENTRIES;
 
   /** Those of `found` in `element` whose words tell it from the equal rows beside it; all of them where there are none. */
@@ -234,6 +282,24 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     return [{ entry: { name, picture: true }, kind: 'picture', prominence: NONE, source: element }];
   };
 
+  const namesField = (element: Element) =>
+    !componentIdOf(element) && !canBeUsed(element) && fieldLabels.some((label) => label.contains(element));
+
+  const readField = (field: Field): Found[] => {
+    const component = componentIdOf(field);
+    const name = cut(labelOf(field) || valueOf(field));
+    if (!isSeen(field) || (!name && !component && !canBeUsed(field))) return [];
+
+    return [
+      {
+        entry: { name, ...(component && { component }) },
+        kind: 'thing',
+        prominence: prominenceOf(field),
+        source: field,
+      },
+    ];
+  };
+
   const readWords = (element: Element): Found[] => {
     const component = componentIdOf(element);
     const isThing = !!component || element.hasAttribute('data-sdk') || canBeUsed(element);
@@ -241,10 +307,14 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     const inner = [...element.children].flatMap((child) =>
       isInline(child) ? read(child).filter(({ kind }) => kind === 'thing' || kind === 'picture') : read(child),
     );
+    if (namesField(element)) return inner;
+    const words = wordsOf(element);
+    const name = cut(isPunctuation(words) ? labelOf(element) : words);
+    if (!name && !component) return inner;
 
     return [
       {
-        entry: { name: cut(wordsOf(element)), ...(component && { component }), ...childrenOf(inner) },
+        entry: { name, ...(component && { component }), ...childrenOf(inner) },
         kind: isThing ? 'thing' : 'words',
         prominence: prominenceOf(element),
         source: element,
@@ -254,7 +324,8 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
 
   const readHolder = (element: Element): Found[] => {
     const component = componentIdOf(element);
-    const isThing = !!component || element.hasAttribute('data-sdk') || canBeUsed(element);
+    const isNamedGroup = element.matches(FIELD_GROUPS) && !!(describedBy(element) || legendOf(element));
+    const isThing = !!component || isNamedGroup || element.hasAttribute('data-sdk') || canBeUsed(element);
     const holders = [...element.children]
       .map((child) => ({ child, found: read(child) }))
       .filter(({ found }) => found.length);
@@ -264,8 +335,9 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     if (!only) {
       if (isPicture(element))
         return isThing ? readPicture(element).map((one) => ({ ...one, kind: 'thing' })) : readPicture(element);
-      if (!isThing || !isSeen(element)) return [];
+      if (!isThing || !isSeen(element) || namesField(element)) return [];
       const name = cut(labelOf(element) || cleaned(element.textContent));
+      if (isPunctuation(name) && !component) return [];
       if (!name && !component && !canBeUsed(element)) return [];
 
       return [
@@ -277,7 +349,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
         },
       ];
     }
-    if (found.length === 1) {
+    if (found.length === 1 && !isNamedGroup) {
       if (!isThing) return found;
       if (!component)
         return [{ ...only, kind: 'thing', entry: { ...only.entry, name: only.entry.name || cut(labelOf(element)) } }];
@@ -312,7 +384,11 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   const read = (element: Element): Found[] => {
     if (left <= 0 || !isDrawn(element)) return [];
     if (element instanceof SVGElement) return readPicture(element);
-    const found = hasOwnWords(element) ? readWords(element) : readHolder(element);
+    const found = isField(element)
+      ? readField(element)
+      : hasOwnWords(element)
+        ? readWords(element)
+        : readHolder(element);
     left -= found.length;
 
     return found;
