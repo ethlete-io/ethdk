@@ -236,6 +236,7 @@ export class DesignComponentSiteComponent {
 
     return { ...withoutThemeVars(style), ...(palette && { '--accent': palette.accent }) };
   });
+  private frameCss = computed(() => frameCssOf(this.frameId(), { themes: this.themes(), style: this.hostStyle() }));
   private ref: ComponentRef<unknown> | null = null;
   private type: Type<unknown> | null = null;
   /** The file of the component mounted now; it trails `file` while the next one loads. */
@@ -310,14 +311,12 @@ export class DesignComponentSiteComponent {
       });
     });
     const document = inject(DOCUMENT);
-    effect((onCleanup) => {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(frameCssOf(this.frameId(), { themes: this.themes(), style: this.hostStyle() }));
-      document.adoptedStyleSheets.push(sheet);
-      onCleanup(() => {
-        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== sheet);
-      });
+    const sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets.push(sheet);
+    this.destroyRef.onDestroy(() => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== sheet);
     });
+    effect(() => sheet.replaceSync(this.frameCss()));
     const mutations = signalElementMutations(this.elementRef.nativeElement, {
       subtree: true,
       childList: true,
