@@ -3,8 +3,8 @@ import type { CanvasOption, CanvasRound } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type { AdoptedDirection, Chat } from './studio-bridge';
 
-type SiteChat = Pick<Chat, 'colors' | 'typography' | 'spacing' | 'icons' | 'iconSvgs'>;
-type LogoChat = SiteChat & Pick<Chat, 'logo' | 'logoRounds' | 'logoSvgs'>;
+type SiteChat = Pick<Chat, 'colors' | 'typography' | 'spacing' | 'icons' | 'iconSvgs' | 'logoSvgs'>;
+type LogoChat = SiteChat & Pick<Chat, 'logo' | 'logoRounds'>;
 
 /** The sample site of the adopted direction with every foundation adopted so far; one not adopted yet is null. */
 export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
@@ -13,6 +13,7 @@ export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
   typography: chat.typography,
   spacing: chat.spacing,
   icons: chat.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {}, cardIcons: chat.icons.cardIcons } : null,
+  logo: chat.logoSvgs['adopted'] ?? null,
 });
 
 /** Stands in for a logo still being drawn, so its hidden sample site is as tall as with the real one. */
@@ -39,16 +40,14 @@ export const logoCanvasOf = (
         logo: chat.logoSvgs[[round.number, choice.id].join(':')] ?? (choice.inWork ? BLANK_LOGO : null),
       })),
     })),
-    current: logo
-      ? { ...logo, recommended: false, ...site, logo: chat.logoSvgs['adopted'] ?? null }
-      : { ...direction, recommended: false, ...site },
+    current: { ...(logo ?? direction), recommended: false, ...site },
     adoptedRound: logo?.round ?? null,
   };
 };
 
 /** The Startseite step's canvas before the page exists: the layout rounds, and nothing else while there are none. */
 export const layoutCanvasOf = (
-  chat: SiteChat & Pick<Chat, 'layoutRounds' | 'logoSvgs'>,
+  chat: SiteChat & Pick<Chat, 'layoutRounds'>,
   direction: AdoptedDirection,
 ): { rounds: CanvasRound[]; current: null; adoptedRound: null } => {
   const site = adoptedSiteOf(chat, direction);
@@ -66,7 +65,6 @@ export const layoutCanvasOf = (
         recommended: variant.recommended,
         inWork: variant.inWork,
         ...site,
-        logo: chat.logoSvgs['adopted'] ?? null,
         page: variant.page,
         drawing: variant.drawing ?? null,
       })),

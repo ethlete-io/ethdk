@@ -18,6 +18,7 @@ import {
   TreeNode,
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
+import { foundationCanvasOf } from './foundation-canvas';
 import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
@@ -173,7 +174,6 @@ const canvasOf = (
         name: pageNameOf(page),
         recommended: false,
         ...site,
-        logo: chat.logoSvgs['adopted'] ?? null,
         page: chat.page,
       };
       const component = page.components?.find((candidate) => candidate.id === roundComponent);
@@ -188,7 +188,6 @@ const canvasOf = (
               inWork: alternative.inWork,
               drawing: alternative.drawing,
               ...site,
-              logo: chat.logoSvgs['adopted'] ?? null,
               page: shown,
             })),
           })),
@@ -221,7 +220,6 @@ const canvasOf = (
                     inWork: alternative.inWork,
                     drawing: alternative.drawing,
                     ...site,
-                    logo: chat.logoSvgs['adopted'] ?? null,
                     page: { ...page, component: alternative.component, crop: shown.id },
                   })),
                 }))
@@ -239,142 +237,8 @@ const canvasOf = (
     return logoCanvasOf(chat, adopted);
   }
 
-  if (step === 'icons' && adopted && chat.colors && chat.typography) {
-    const palette = chat.colors.colors;
-    const typography = chat.typography;
-    const spacing = chat.spacing;
-    const icons = chat.icons;
-    const site = { direction: adopted, palette, typography, spacing };
-
-    return {
-      rounds: chat.iconRounds.map((round) => ({
-        number: round.number,
-        note: round.note,
-        replies: round.replies,
-        title: 'Icons',
-        plural: 'Iconsets',
-        options: round.sets.map((choice) => ({
-          ...choice,
-          ...site,
-          icons: { svgs: chat.iconSvgs[choice.svgKey] ?? {}, cardIcons: round.cardIcons },
-        })),
-      })),
-      current: icons
-        ? {
-            ...icons,
-            recommended: false,
-            ...site,
-            icons: { svgs: chat.iconSvgs[icons.svgKey] ?? {}, cardIcons: icons.cardIcons },
-          }
-        : { ...(spacing ?? typography), recommended: false, ...site, icons: null },
-      adoptedRound: icons?.round ?? null,
-    };
-  }
-
-  if (step === 'abstaende' && adopted && chat.colors && chat.typography) {
-    const palette = chat.colors.colors;
-    const typography = chat.typography;
-    const spacing = chat.spacing;
-
-    return {
-      rounds: chat.spacingRounds.map((round) => ({
-        number: round.number,
-        note: round.note,
-        replies: round.replies,
-        title: 'Abstände',
-        plural: 'Abstandsskalen',
-        options: round.scales.map((scale) => ({
-          ...scale,
-          direction: adopted,
-          palette,
-          typography,
-          spacing: scale,
-          icons: null,
-        })),
-      })),
-      current: spacing
-        ? { ...spacing, recommended: false, direction: adopted, palette, typography, spacing, icons: null }
-        : { ...typography, recommended: false, direction: adopted, palette, typography, spacing: null, icons: null },
-      adoptedRound: spacing?.round ?? null,
-    };
-  }
-
-  if (step === 'schrift' && adopted && chat.colors) {
-    const palette = chat.colors.colors;
-    const typography = chat.typography;
-
-    return {
-      rounds: chat.typographyRounds.map((round) => ({
-        number: round.number,
-        note: round.note,
-        replies: round.replies,
-        title: 'Schrift',
-        plural: 'Schriftpaare',
-        options: round.pairings.map((pairing) => ({
-          ...pairing,
-          direction: adopted,
-          palette,
-          typography: pairing,
-          spacing: null,
-          icons: null,
-        })),
-      })),
-      current: typography
-        ? { ...typography, recommended: false, direction: adopted, palette, typography, spacing: null, icons: null }
-        : {
-            ...chat.colors,
-            recommended: false,
-            direction: adopted,
-            palette,
-            typography: null,
-            spacing: null,
-            icons: null,
-          },
-      adoptedRound: typography?.round ?? null,
-    };
-  }
-
-  if (step === 'farben' && adopted) {
-    const colors = chat.colors;
-
-    return {
-      rounds: chat.colorRounds.map((round) => ({
-        number: round.number,
-        note: round.note,
-        replies: round.replies,
-        title: 'Farben',
-        plural: 'Paletten',
-        options: round.palettes.map((palette) => ({
-          ...palette,
-          direction: adopted,
-          palette: palette.colors,
-          typography: null,
-          spacing: null,
-          icons: null,
-        })),
-      })),
-      current: colors
-        ? {
-            ...colors,
-            recommended: false,
-            direction: adopted,
-            palette: colors.colors,
-            typography: null,
-            spacing: null,
-            icons: null,
-          }
-        : {
-            ...adopted,
-            recommended: false,
-            direction: adopted,
-            palette: null,
-            typography: null,
-            spacing: null,
-            icons: null,
-          },
-      adoptedRound: colors?.round ?? null,
-    };
-  }
+  const foundation = adopted && foundationCanvasOf(chat, { step, adopted });
+  if (foundation) return foundation;
 
   return {
     rounds: chat.rounds.map((round) => ({
