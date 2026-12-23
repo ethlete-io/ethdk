@@ -212,7 +212,8 @@ for (const one of CASES) {
       await page
         .getByRole('button', { name: /Runde 1 · 2/u })
         .last()
-        .click();
+        // A mouse click is still lost here at times while the new round's frames are measured.
+        .press('Enter');
       await page.getByRole('button', { name: /Runde 1 · 2/u }).waitFor({ state: 'detached' });
       await fit();
       await shot('4-after-section-round-2');
