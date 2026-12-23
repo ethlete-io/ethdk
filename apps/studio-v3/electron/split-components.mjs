@@ -1089,8 +1089,7 @@ const canBeComponent = (node) =>
  * `reused` are the groups of the known components: they are no groups again, nor is anything inside them. `claimed` are the
  * places that widen one.
  */
-const groupsOf = (tree, rules, same, refused, reused, claimed) => {
-  const joined = new Map(same.map(([from, to]) => [to, from]));
+const groupsOf = (tree, rules, joined, refused, reused, claimed) => {
   const isReused = (node) => Boolean(node && (node.component || isReused(node.parent)));
   const marked = [];
   const nodes = [];
@@ -1163,11 +1162,20 @@ const groupsOf = (tree, rules, same, refused, reused, claimed) => {
 };
 
 /**
+ * Whether a place can be the known component `one`. A single piece is like any other of its tag, so its build tells nothing:
+ * the mark of the agent makes it one, or its key where the component stood in the markup this page replaces.
+ */
+const canBeKnown = (node, one, joined) =>
+  leavesOf(node) > 1 ||
+  (node.mark
+    ? node.mark === one.name
+    : Boolean(one.isReplaced) && (joined.get(keyOf(node)) ?? keyOf(node)) === one.key);
+
+/**
  * The places that a page split at once would have put into one group with a known component, each with the first one that fits. A
  * known component with `isReplaced` that no place takes this way also takes the first one built like it, whatever its class.
  */
-const widerOf = (tree, known, same, isBarred) => {
-  const joined = new Map(same.map(([from, to]) => [to, from]));
+const widerOf = (tree, known, joined, isBarred) => {
   const componentsById = new Map(known.map((one) => [one.id, one]));
   const isTaken = (node) => Boolean(node && (node.component || isTaken(node.parent)));
   const seeds = known.flatMap((one) => {
@@ -1199,6 +1207,7 @@ const widerOf = (tree, known, same, isBarred) => {
         one.tag === node.tag &&
         !one.places.some((outer) => isInside(node, outer)) &&
         !isBarred(node, one.id) &&
+        canBeKnown(node, one, joined) &&
         (node.mark ? one.name === node.mark : one.key === key && isBuiltAsSeed(one, node)),
     );
     seed?.places.push(node);
@@ -1215,6 +1224,7 @@ const widerOf = (tree, known, same, isBarred) => {
         !placed.has(one.id) &&
         one.tag === node.tag &&
         !isBarred(node, one.id) &&
+        canBeKnown(node, one, joined) &&
         isBuiltAsSeed(one, node),
     );
     seed?.places.push(node);
@@ -1867,6 +1877,7 @@ function cutOf(
   const same = (Array.isArray(agent?.same) ? agent.same : []).filter(
     (pair) => Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1] && pair.every((key) => keys.has(key)),
   );
+  const joined = new Map(same.map(([from, to]) => [to, from]));
   const refused = [];
   const kept = [];
   const planned = new Map(plan?.groups.flat().map((one) => [one.ats[0], one]));
@@ -1928,14 +1939,23 @@ function cutOf(
       if (group.isJoin) broken ??= error.message;
     }
   };
-  const reused = reuseOf(tree, known, (node, id) => banned.has(node.at) || unlike.has(`${node.at} ${id}`));
-  const wider = widerOf(tree, known, same, (node, id) => {
+  const fitting = reuseOf(tree, known, (node, id) => banned.has(node.at) || unlike.has(`${node.at} ${id}`));
+  const wider = widerOf(tree, known, joined, (node, id) => {
     if (banned.has(node.at)) return true;
     const reason = unlike.get(`${node.at} ${id} +`);
     if (reason && !refused.some((one) => one.key === keyOf(node) && one.reason === reason))
       refused.push({ key: keyOf(node), reason });
 
     return Boolean(reason);
+  });
+  const sure = new Set(
+    [...fitting, ...wider].flatMap((one) => one.places.filter((node) => canBeKnown(node, one, joined))),
+  );
+  const reused = fitting.flatMap((one) => {
+    const places = one.places.filter((node) => sure.has(node) || [...sure].some((outer) => isInside(node, outer)));
+    for (const node of one.places) if (!places.includes(node)) delete node.component;
+
+    return places.length ? [{ ...one, places }] : [];
   });
   const current = new Map(known.map((one) => [one.id, one]));
   const widened = [];
@@ -1992,7 +2012,7 @@ function cutOf(
     }
   };
   const claimed = new Set(wider.flatMap(({ places }) => places));
-  const groups = [...wider, ...groupsOf(tree, rulesOf(css), same, refused, [...reused, ...wider], claimed)].sort(
+  const groups = [...wider, ...groupsOf(tree, rulesOf(css), joined, refused, [...reused, ...wider], claimed)].sort(
     (a, b) => depth(b) - depth(a),
   );
   const order = plan ? plannedOf(tree, groups, plan) : { groups };

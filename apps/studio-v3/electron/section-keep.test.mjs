@@ -231,3 +231,88 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     assert.deepEqual(await filesNow(), start);
   });
 }
+
+for (const { name, tag, label } of [
+  { name: 'shop', tag: 'span', label: 'Lager' },
+  { name: 'club', tag: 'b', label: 'Halle' },
+]) {
+  const area = 'Hinweis';
+  const css = `.zeichen { display: inline-block; } .zeichen[data-stufe='hoch'] { color: red; }`;
+  const mark = ` data-component="${area}"`;
+  const word = (text, own = '') => `<${tag}${own} class="zeichen" data-stufe="hoch">${text}</${tag}>`;
+  const plain = `<label><${tag}>${label}</${tag}><i>x</i></label><${tag} class="leise">Suche</${tag}>`;
+  const looped = (own = '') =>
+    `@for (one of ['a', 'b']; track one) {${word('{{ one }}', own)}<${tag}>{{ one }}</${tag}>}`;
+  const usesIn = (html) => html.split(' studio-component-hinweis').length - 1;
+  const section = (key, body) => `<section data-section="${key}" data-name="${key}">${body}</section>`;
+
+  const drawnOver = async (t, { first = word('Neu', mark), other = first, body, isShared = true }) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-section-keep-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const product = join(root, '.ethlete', 'design', 'produkt-a');
+    const rest = section('unten', `<p>Rest</p>${isShared ? other : ''}`);
+    const html = `<main>${section('oben', `<p>Kopf</p>${first}`)}${rest}</main>`;
+    const { files } = splitOf(await tailwindPageOf(product, { html, css }));
+    assert.ok(files['components/hinweis/hinweis.html']);
+    await writeFiles(product, {
+      ...files,
+      'pages/start/changes.json': JSON.stringify({ asked: ['oben'] }),
+      'pages/start/oben-round-1/a.json': JSON.stringify({ name: 'A', why: 'Weil.', recommended: true }),
+      'pages/start/oben-round-1/a.html': body,
+      'pages/start/oben-round-1/a.css': css,
+    });
+    await startStateOf(product, { pageId: 'start' });
+    await adoptOption(product, {
+      step: 'startseite',
+      section: 'oben',
+      round: 1,
+      id: 'a',
+      pageId: 'start',
+      change: { id: 'c1' },
+    });
+    const state = await startStateOf(product, { pageId: 'start' });
+    assert.deepEqual([state.errors, state.page.component.error], [[], undefined]);
+
+    return readFile(join(product, 'elements/oben/oben.html'), 'utf8');
+  };
+
+  for (const isShared of [true, false])
+    for (const [how, first, body, uses] of [
+      ['the changed section without it', undefined, `<p>Kopf</p>${plain}`, 0],
+      ['marked beside them', undefined, `<p>Kopf</p>${plain}${word('Neu', mark)}`, 1],
+      ['drawn as it was beside them', undefined, `<p>Kopf</p>${plain}${word('Neu')}`, 1],
+      ['marked in a loop beside them', looped(mark), `<p>Kopf</p>${plain}${looped(mark)}`, 1],
+      ['drawn as it was in a loop beside them', looped(mark), `<p>Kopf</p>${plain}${looped()}`, 1],
+    ])
+      test(`${name}: a component of one text takes no other text, ${how}, ${isShared ? 'used' : 'not used'} elsewhere`, async (t) => {
+        const html = await drawnOver(t, { first, body, isShared });
+        assert.equal(usesIn(html), uses, html);
+        assert.match(html, new RegExp(`<label><${tag}>${label}</${tag}>`, 'u'));
+        if (uses) assert.match(html, new RegExp(`<${tag} studio-component-hinweis [^>]*data-stufe="hoch"`, 'u'));
+      });
+
+  test(`${name}: one text with the look of a component is it only by its mark, as in a split at once`, async (t) => {
+    const html = await drawnOver(t, {
+      first: '<p>Mehr</p>',
+      other: word('Alt', mark),
+      body: `<p>Kopf</p>${word('Neu')}`,
+    });
+    const once = splitOf({
+      html: `<main>${section('oben', `<p>Kopf</p>${word('Neu')}`)}${section('unten', word('Alt', mark))}</main>`,
+      css,
+    });
+    assert.deepEqual([usesIn(html), usesIn(once.files['elements/oben/oben.html'])], [0, 0]);
+  });
+
+  test(`${name}: a component of one text stays one inside another component that is drawn out`, async (t) => {
+    const row = (text, own = '', inner = '') =>
+      `<div${own} class="zeile"><h3>${text}</h3>${word(`${text} neu`, inner)}<p>${text} mehr</p></div>`;
+    const html = await drawnOver(t, {
+      first: '<p>Mehr</p>',
+      other: ['Eins', 'Zwei'].map((text) => row(text, ' data-component="Reihe"', mark)).join(''),
+      body: `<p>Kopf</p>${plain}${row('Drei')}`,
+    });
+    assert.match(html, /<div studio-component-reihe /u);
+    assert.equal(usesIn(html), 0);
+  });
+}
