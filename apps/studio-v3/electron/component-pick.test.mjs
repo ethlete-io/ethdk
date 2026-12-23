@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -163,5 +163,55 @@ for (const look of LOOKS) {
     const itself = id === piece ? '' : await readFile(join(product, `components/${id}/${id}.html`), 'utf8');
     assert.match(`${html}${itself}`, /rgb\(20_90_160\)/u);
     assert.doesNotMatch(`${html}${itself}`, /rgb\(160_40_20\)/u);
+  });
+}
+
+const ROWS = [
+  {
+    product: PICKS[0],
+    built: 'no class and no word of its own',
+    row: '<span class="{{ reihe.wort }}">@if (reihe.wort) {<studio-icon name="mail" class="shrink-0" />} @else {<studio-icon name="phone" class="shrink-0" />}<span>{{ reihe.wort }}</span></span>',
+    made: [],
+  },
+  {
+    product: PICKS[1],
+    built: 'a word of its own',
+    row: '<span class="{{ reihe.wort }}"><em class="shrink-0">Anrufen</em><b>{{ reihe.wort }}</b></span>',
+    made: [['anrufen', 'Anrufen']],
+  },
+];
+
+for (const { product: one, built, row, made } of ROWS) {
+  test(`${one.name}: the pick lifts a repeated piece with ${built} only under a name a person understands`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-component-row-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const product = join(root, '.ethlete', 'design', 'produkt-a');
+    const { dir } = await writeComponentPick(product, one);
+    const { piece } = one;
+    await writeFiles(product, {
+      [`${dir}/nested.html`]: `<p>{{ text() }}</p>@for (reihe of reihen(); track $index) {${row}}`,
+      [`${dir}/nested.component.ts`]: `export class Reihen {\n  public readonly text = input('');\n  public readonly reihen = input<{ wort: string }[]>([]);\n}\n`,
+      [`${dir}/nested.css`]: '',
+    });
+    const folders = async () => (await readdir(join(product, 'components'))).sort();
+    const before = await folders();
+    await adoptOption(product, {
+      step: 'startseite',
+      section: piece,
+      component: true,
+      round: 1,
+      id: 'nested',
+      pageId: 'start',
+    });
+    const added = (await folders()).filter((id) => !before.includes(id));
+    const named = await Promise.all(
+      added.map(async (id) => [
+        id,
+        JSON.parse(await readFile(join(product, `components/${id}/${id}.json`), 'utf8')).name,
+      ]),
+    );
+    assert.deepEqual(named, made);
+    const { errors, page } = await startStateOf(product);
+    assert.deepEqual([errors, page.component.error], [[], undefined]);
   });
 }

@@ -84,7 +84,7 @@ const componentsCutOf = async (folder, { drawn, replaced, unused, target, elemen
         };
       });
     const cut = (section) => ({
-      ...(splitSectionOf({ ...section, id: target.id }, { known, taken }) ?? wholeOf(section)),
+      ...(splitSectionOf({ ...section, id: target.id }, { known, taken, isFinal: true }) ?? wholeOf(section)),
       cutHtml: section.html,
       names: ownNamesOf(section),
     });

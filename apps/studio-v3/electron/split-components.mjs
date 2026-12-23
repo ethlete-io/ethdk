@@ -1907,7 +1907,7 @@ const saidOf = (place) => {
  */
 function cutOf(
   { html, css, source, names: classNames },
-  { agent = {}, taken = [], known = [], plan, ...options },
+  { agent = {}, taken = [], known = [], plan, isFinal, ...options },
   banned,
   unlike,
 ) {
@@ -1942,15 +1942,20 @@ function cutOf(
     const [first] = /[\w-]+(?=>[^>]*$)|[\w-]+$/u.exec(key.replace(/^.*\./u, '')) ?? ['teil'];
     const own = places[0].own[0] ?? first;
     const given = agent?.names?.[key];
+    const before = planned.get(places[0].at);
+    const isGiven = typeof given === 'string' && Boolean(given.trim());
+    const said = mark || isGiven ? null : saidOf(places[0]);
+    // No names turn follows a final split, so a tag would stay the name for good.
+    const isUnnamed = Boolean(isFinal) && !mark && !isGiven && !before && !places[0].own.length;
+    if (isUnnamed && !said) return;
     const base =
-      (typeof given === 'string' && given.trim()) ||
+      (isGiven && given.trim()) ||
+      (isUnnamed && said) ||
       own
         .slice(own.startsWith(shared) ? shared.length : 0)
         .replace(/[-_]+/gu, ' ')
         .trim();
-    const before = planned.get(places[0].at);
     const written = mark ?? base[0].toUpperCase() + base.slice(1);
-    const said = mark || (typeof given === 'string' && given.trim()) ? null : saidOf(places[0]);
     let name = before?.name ?? said ?? written;
     for (let number = 2; !before && said && names.has(name); number++) name = `${said} ${number}`;
     names.add(name);

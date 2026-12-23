@@ -10,7 +10,7 @@ const knownFor = (folder, removed) => knownIn(folder).filter(({ id }) => !remove
 
 const contentCutOf = (pageId, whole, { taken, known, sets }) => {
   const content = signalStateOf(whole);
-  const split = splitComponentFilesOf(content, { page: pageId, known, taken, sets });
+  const split = splitComponentFilesOf(content, { page: pageId, known, taken, sets, isFinal: true });
   const { page, html, css } = pageFilesOf(pageId);
   const own = ownFilesOf(pageId);
   const { [html]: contentHtml, [css]: contentCss, ...bausteine } = split.files;
