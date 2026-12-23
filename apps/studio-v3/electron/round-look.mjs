@@ -39,10 +39,8 @@ export const repairPromptOf = (lines, { shots = [], files, only = null, again = 
   return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${again ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
-/** What Studio has seen of one variant so far: spread it into the object `nextLookOf` and `mayRefuse` count on. */
 export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null });
 
-/** Counts one refusal of the variant; false once it had its repairs. */
 export const mayRefuse = (variant) => {
   if (variant.refusalRepairs >= MAX_REFUSAL_REPAIRS) return false;
   variant.refusalRepairs++;
@@ -56,7 +54,6 @@ const contentKeyOf = ({ files, sets }, state) => {
   return JSON.stringify([files, sets, svgs.filter(([name]) => files.html.includes(name))]);
 };
 
-/** Renders the written `content` of `variant` with `render` and says what follows: `settled`, `refused` with its lines (the page is not drawn), or `look` with what goes back to its agent. The version with the fewest findings is kept as `variant.best`. */
 export const nextLookOf = async (variant, { content, state, render, onFailed }) => {
   const key = contentKeyOf(content, state);
   if (key === variant.renderedKey) return { type: 'settled' };
@@ -82,7 +79,6 @@ export const nextLookOf = async (variant, { content, state, render, onFailed }) 
   return { type: 'look', lines, shots, only: only ?? onlyNodesOf(content.files.html), again: variant.looks > 1 };
 };
 
-/** The folder the shots of a run go to, made on first use: in the recording, else a temporary one that `clear` removes. */
 export const shotRootOf = (recorder) => {
   let made = null;
   let temporary = null;
@@ -124,7 +120,6 @@ const roundsIn = (folder) => {
   );
 };
 
-/** The rendered look at the page rounds a chat agent draws itself: a round is in work from the end of the turn that wrote it until each variant was rendered and its shots and findings went back to the same chat session, as often as a variant of the first start page round. A new message of the person ends it. */
 export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, recorder = null, shotRoot }) {
   const looks = new Map();
 
@@ -201,7 +196,6 @@ export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, 
           ),
         };
 
-  /** What goes back to the agent for one variant; null once the variant is done. */
   const stepOf = async (look, shown, state, shotDir) => {
     const { id, name } = shown;
     if (!look.variants.has(id)) look.variants.set(id, { ...freshLook(), done: false });
@@ -255,7 +249,6 @@ export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, 
     return steps;
   };
 
-  /** Runs once the checks after a turn of `session` left nothing to fix: sends the next look of its rounds in one silent turn, or opens them. */
   const run = async (key, session) => {
     const own = ofSession(session);
     if (!own.length || session.openTurns.open || own.some(({ running }) => running)) return;
@@ -297,7 +290,6 @@ export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, 
     turnEnded,
     personWrote,
     run,
-    /** The rounds of the shown page a look still holds, in the shape of open round findings. */
     openOf: (folder, state) =>
       openOf(folder, state.pageId ?? START_PAGE_ID).map(({ number }) => ({ round: `layout:${number}` })),
     blocks: (folder, { pageId, round, section = null }) =>

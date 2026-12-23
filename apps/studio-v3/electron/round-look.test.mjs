@@ -48,7 +48,6 @@ const wideOf = (element) => ({
   numbers: { shown: element, right: 1100, width: 390 },
 });
 
-/** A chat on a start page whose second round the agent draws; `render(id, css)` returns the findings of a variant or throws. */
 const studioWith = async (t, one, { render, script = [], files = {} }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-'));
   const { project, product } = await productOf(dir, one);
