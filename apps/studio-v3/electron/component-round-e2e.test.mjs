@@ -122,9 +122,12 @@ for (const one of PICKS) {
             piece,
           );
       const iconsIn = (frame) =>
-        canvas()
-          .locator(`[data-frame-box="${frame}"] [studio-component-${piece}] button[et-button] studio-icon`)
-          .evaluateAll((icons) => [...new Set(icons.map((icon) => getComputedStyle(icon).maskImage))]);
+        canvas().evaluate(
+          (icons) => [
+            ...new Set([...document.querySelectorAll(icons)].map((icon) => getComputedStyle(icon).maskImage)),
+          ],
+          `[data-frame-box="${frame}"] [studio-component-${piece}] button[et-button] studio-icon`,
+        );
       const allNew = (frame, least = 2) =>
         waitFor(async () => {
           const uses = await usesIn(frame);
