@@ -7,7 +7,9 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { alternativeOf, CASES, productOf } from './fixtures/further-studio.mjs';
+import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
+import { chatLooksOf } from './round-look.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -48,9 +50,11 @@ const wideOf = (element) => ({
   numbers: { shown: element, right: 1100, width: 390 },
 });
 
-const studioWith = async (t, one, { render, script = [], files = {} }) => {
+const studioWith = async (t, one, { render, script = [], files = {}, number = 2, prepare = null }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-'));
   const { project, product } = await productOf(dir, one);
+  await prepare?.(product);
+  const shownRound = `pages/start/layouts-round-${number}`;
   const bin = join(dir, 'bin');
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
@@ -93,8 +97,8 @@ const studioWith = async (t, one, { render, script = [], files = {} }) => {
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
     layoutFanOut: {
-      renderCheck: async (_state, _round, id, { shotDir }) => {
-        const css = await readFile(join(product, ROUND, `${id}.css`), 'utf8');
+      renderCheck: async (_state, _number, id, { shotDir }) => {
+        const css = await readFile(join(product, shownRound, `${id}.css`), 'utf8');
         rendered.push(id);
         const findings = await render(id, css);
         const path = join(shotDir, `${id}-phone.png`);
@@ -116,8 +120,8 @@ const studioWith = async (t, one, { render, script = [], files = {} }) => {
 
     return completeJsonlLines(text).map((content) => JSON.stringify(content));
   };
-  const variants = () =>
-    events.findLast(({ type }) => type === 'start')?.layoutRounds?.find(({ number }) => number === 2)?.variants ?? [];
+  const rounds = () => events.findLast(({ type }) => type === 'start')?.layoutRounds ?? [];
+  const variants = () => rounds().find((round) => round.number === number)?.variants ?? [];
   await call('product:watch', request);
 
   return {
@@ -128,17 +132,19 @@ const studioWith = async (t, one, { render, script = [], files = {} }) => {
     say: (text) => call('chat:send', { ...request, text }),
     looks: async () => (await turns()).filter((turn) => turn.includes(LOOK)),
     turns,
-    css: (id) => readFile(join(product, ROUND, `${id}.css`), 'utf8'),
+    css: (id) => readFile(join(product, shownRound, `${id}.css`), 'utf8'),
+    rounds,
+    variants,
     opened: () =>
       until(
         () =>
-          variants().length === 2 &&
+          variants().length >= 2 &&
           variants().every(({ inWork }) => !inWork) &&
           !events.findLast(({ type }) => type === 'busy').busy,
         'the round opens',
       ),
     inWork: () => variants().some(({ inWork }) => inWork),
-    pick: (id) => call('option:adopt', { ...request, step: 'startseite', round: 2, id, text: `Weg ${id}.` }),
+    pick: (id) => call('option:adopt', { ...request, step: 'startseite', round: number, id, text: `Weg ${id}.` }),
     failures: () =>
       events
         .filter(({ type, text }) => type === 'error' && /fehlgeschlagen|render/u.test(text))
@@ -296,3 +302,122 @@ test(`${tischlerei.id}: a repair that leaves the page undrawn brings the earlier
   await studio.opened();
   assert.equal(await studio.css('a'), FAULTY);
 });
+
+const REWRITE = 'Zeichne die Varianten mit mehr Luft.';
+const CALM = 'h1 { margin: 0; }';
+
+const rewriteOf = (ids, gate) => ({
+  when: REWRITE,
+  say: 'Neu gezeichnet.',
+  steps: [rewrittenOf(ids, { html: (id) => htmlOf(`Neu ${id}`), css: () => FAULTY })],
+  gate,
+  files: {},
+});
+
+const inWorkOf = (studio) =>
+  studio
+    .variants()
+    .filter(({ inWork }) => inWork)
+    .map(({ id }) => id)
+    .sort();
+
+const gateFileOf = async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-gate-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  return join(dir, 'turn');
+};
+
+for (const one of CASES) {
+  test(`${one.id}: a rewrite of all three variants of the open round is shown in work, looked at and repaired once`, async (t) => {
+    const gate = await gateFileOf(t);
+    const studio = await studioWith(t, one, {
+      number: 1,
+      prepare: withThird,
+      render: (id, css) => (id === 'zweite' && css === FAULTY ? [wideOf('h1')] : []),
+      script: [
+        { when: SECOND_LOOK, say: 'Passt.' },
+        { when: LOOK, say: 'Repariert.', files: { [`${OPEN_ROUND}/zweite.css`]: CALM } },
+        rewriteOf(STANDING, gate),
+      ],
+    });
+    await until(() => studio.variants().length === 3, 'the open round');
+    const names = studio.variants().map(({ id, name }) => [id, name]);
+    const from = studio.events.length;
+    await studio.say(REWRITE);
+    await until(() => inWorkOf(studio).length === 3, 'all three are in work during the turn');
+    assert.ok(studio.variants().every(({ page, drawing }) => page && !drawing));
+    await writeFile(gate, '');
+    await until(async () => (await studio.looks()).length === 2, 'the look and the look after the repair');
+    await studio.opened();
+    await delay(1_000);
+    const [first, second, ...more] = await studio.looks();
+    for (const [, name] of names) assert.ok(first.includes(`Variante „${name}“`), `${name} is looked at`);
+    assert.match(second, /Variante „Zweite“/u);
+    assert.equal(second.match(/Variante „/gu).length, 1, 'only the repaired variant is sent again');
+    assert.deepEqual(more, []);
+    assert.equal(await studio.css('zweite'), CALM);
+    assert.deepEqual(
+      studio.variants().map(({ id, name }) => [id, name]),
+      names,
+    );
+    const seen = studio.events.slice(from).filter(({ type }) => type === 'start');
+    assert.ok(seen.every(({ layoutRounds }) => layoutRounds.length === 1 && layoutRounds[0].variants.length === 3));
+  });
+
+  test(`${one.id}: a rewrite of one variant of the open round leaves the others pickable`, async (t) => {
+    const gate = await gateFileOf(t);
+    const render = gateOf();
+    const studio = await studioWith(t, one, {
+      number: 1,
+      prepare: withThird,
+      render: async () => {
+        await render.wait;
+
+        return [];
+      },
+      script: [rewriteOf(['dritte'], gate)],
+    });
+    await until(() => studio.variants().length === 3, 'the open round');
+    const before = await Promise.all(['seite', 'zweite'].map(studio.css));
+    await studio.say(REWRITE);
+    await until(() => studio.inWork(), 'a variant is in work during the turn');
+    assert.deepEqual(inWorkOf(studio), ['dritte']);
+    await writeFile(gate, '');
+    await until(() => studio.rendered.length, 'the look runs');
+    assert.deepEqual(studio.rendered, ['dritte']);
+    assert.deepEqual(inWorkOf(studio), ['dritte']);
+    await studio.pick('dritte').catch(() => null);
+    assert.equal(studio.picked(), false, 'the variant under the look is locked');
+    assert.deepEqual(await Promise.all(['seite', 'zweite'].map(studio.css)), before);
+    await studio.pick('zweite');
+    assert.ok(studio.picked(), 'an untouched variant is picked during the look');
+    render.open();
+    await delay(1_000);
+    assert.deepEqual(await studio.looks(), [], 'a picked round gets no look');
+  });
+}
+
+for (const [isFanOut, looked] of [
+  [true, []],
+  [false, [{ round: 'layout:1', only: new Set(['zweite']) }]],
+]) {
+  test(`${tischlerei.id}: a rewritten round ${isFanOut ? 'the fan-out owns gets no look of the chat' : 'of the chat is looked at'}`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const { product } = await productOf(dir, tischlerei);
+    const session = { key: 'chat', productId: 'produkt-a', openTurns: { quiet: false } };
+    const looks = chatLooksOf({
+      chat: { liveSession: () => session },
+      watch: {},
+      productFolderOf: () => product,
+      renderCheck: () => assert.fail('nothing renders here'),
+      shotRoot: { dir: async () => dir, clear: () => undefined },
+      isFanOutRound: () => isFanOut,
+    });
+    looks.turnStarted(session);
+    await writeFile(join(product, OPEN_ROUND, 'zweite.css'), CALM);
+    looks.turnEnded(session);
+    assert.deepEqual(looks.openOf(product, { pageId: 'start' }), looked);
+  });
+}

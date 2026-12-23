@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { agentStepsOf } from './agent-status.mjs';
 import { ICON_NAMES } from './icons.mjs';
@@ -67,7 +67,8 @@ const BLANK_ICONS = 'placeholder';
 const blankIcons = () =>
   Object.fromEntries(ICON_NAMES.map((name) => [name, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>']));
 
-const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
+const LAYOUT_FILE =
+  /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/(?:data\/)?([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts)$/u;
 const SECTION_FILE =
   /^(pages|components)\/([a-z0-9][a-z0-9-]*)\/([a-z0-9-]+-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json|component\.ts)$/u;
 
@@ -190,6 +191,21 @@ const sectionKindOf = (entry) => {
   return !entry.after && stored.some(({ direct }) => direct === true) ? 'direct' : 'round';
 };
 
+const variantPathOf = (path) => path.replace(/\.[^/]*$/u, '').replace(/(\/layouts-round-\d+)\/data\//u, '$1/');
+
+/** The variants of the page and section rounds that stand in the product `folder`, as paths without file type. */
+const standingIn = (folder) =>
+  ['pages', 'components'].flatMap((dir) => {
+    try {
+      return readdirSync(join(folder, dir), { recursive: true })
+        .map((path) => [dir, ...path.split(sep)].join('/'))
+        .filter((path) => path.endsWith('.html') && roundOfPath(path))
+        .map(variantPathOf);
+    } catch {
+      return [];
+    }
+  });
+
 const isSameTarget = (round, entry) => isRoundOf(round, { ...entry, section: entry.target });
 
 const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -244,6 +260,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     void refresh(key, productId);
   };
 
+  /** Notes which variants stand when a turn of `session` starts: a write into one of them rewrites it. */
+  const turnStarted = (session) => {
+    session.standing = session.productId ? new Set(standingIn(join(session.root, session.productId))) : null;
+  };
+
   const isOfRunningTurn = (entry, session) => !entry.turn || entry.turn === session?.unanswered?.[0]?.round;
 
   /** Feeds one event of a chat agent's turn: its state goes into every placeholder of its turn, and a write into a round file shows that round. */
@@ -268,12 +289,16 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       const ids = [...(entry?.ids ?? []), round.variantId].filter(
         (id, index, all) => id !== null && all.indexOf(id) === index,
       );
+      const standing = written.productId === session.productId ? [...(session.standing ?? [])] : [];
+      const variantPath = variantPathOf(written.path);
+      const isStandingRound = standing.some((path) => dirname(path) === dirname(variantPath));
       const isDrawn = !event.path.endsWith('.json');
       const next = {
         ...(entry ?? { key: session.key, held: false }),
-        dir: dirname(event.path),
+        dir: join(session.root, written.productId, dirname(variantPath)),
         drawn: !!entry?.drawn || isDrawn,
-        planned: entry || event.name === 'Write' ? plannedOf(entry, { isDrawn, ids }) : 0,
+        planned: !isStandingRound && (entry || event.name === 'Write') ? plannedOf(entry, { isDrawn, ids }) : 0,
+        rewritten: [...(entry?.rewritten ?? []), ...(standing.includes(variantPath) ? [round.variantId] : [])],
         kind: round.kind,
         number: round.number,
         pageId: round.pageId,
@@ -363,6 +388,9 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       return [{ id: entry.pageId, name: stored ?? entry.pageName ?? 'Neue Seite' }];
     });
 
+  const withRewritten = ({ rewritten = [] }, variants) =>
+    variants.map((variant) => (rewritten.includes(variant.id) ? { ...variant, inWork: true } : variant));
+
   const stateTextOf = (entry, steps) =>
     [entry.planning ? PLANNING : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
 
@@ -375,12 +403,13 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       const steps = isOfRunningTurn(entry, session) ? (session?.roundSteps ?? null) : null;
       const drawing = stateTextOf(entry, steps);
       if (entry.kind === 'layout') {
-        if (state.page || (state.pageId ?? START_PAGE_ID) !== (entry.pageId ?? START_PAGE_ID)) continue;
+        if ((state.pageId ?? START_PAGE_ID) !== (entry.pageId ?? START_PAGE_ID)) continue;
         const rounds = shown.layoutRounds ?? [];
         const landed = rounds.find(({ number }) => number === entry.number) ?? null;
-        const variants = landed?.variants ?? [];
+        if (state.page && !(landed && entry.rewritten?.length)) continue;
+        const variants = withRewritten(entry, landed?.variants ?? []);
         const { started, rest } = missingOf(entry, { landed: variants, label: 'Variante', drawing });
-        if (landed && !started.length && !rest.length) continue;
+        if (landed && !started.length && !rest.length && !entry.rewritten?.length) continue;
         const round = {
           ...(landed ?? { number: entry.number, files: 0, note: '', replies: [], ...pageNameIn(state) }),
           variants: [...[...variants, ...started].sort(byFileOrder), ...rest],
@@ -405,8 +434,9 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         }
         const rounds = shown.sectionRounds ?? [];
         const landed = rounds.find((candidate) => isSameTarget(candidate, entry)) ?? null;
-        const alternatives = (landed?.alternatives ?? []).filter(
-          ({ id, unreadable }) => !unreadable || !entry.ids.includes(id),
+        const alternatives = withRewritten(
+          entry,
+          (landed?.alternatives ?? []).filter(({ id, unreadable }) => !unreadable || !entry.ids.includes(id)),
         );
         const missing = missingOf(entry, { landed: alternatives, label: 'Alternative', drawing });
         const isOpen = kind === 'open' && !alternatives.length;
@@ -414,7 +444,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
           ? missing.started.slice(0, 1).map((option) => ({ ...option, name: '' }))
           : missing.started;
         const rest = isOpen ? [] : missing.rest;
-        if (landed && !started.length && !rest.length) continue;
+        if (landed && !started.length && !rest.length && !entry.rewritten?.length) continue;
         const sectionless = (option) => ({ ...option, section: null });
         const round = {
           ...(landed ?? {
@@ -485,5 +515,5 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     pending.clear();
   };
 
-  return { open, close, event, drawnIn, turnEnded, end, marked, pagesOf, clear };
+  return { open, close, turnStarted, event, drawnIn, turnEnded, end, marked, pagesOf, clear };
 }

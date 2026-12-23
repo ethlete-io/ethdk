@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { alternativeOf, CASES, studioOf } from './fixtures/further-studio.mjs';
+import { OPEN_ROUND, rewrittenOf, STANDING, withThird } from './fixtures/open-round.mjs';
 
 const shotDir = process.env['STUDIO_V3_FLOW_SHOTS'];
 const LOOK = 'So sieht deine Variante gerendert aus';
@@ -161,3 +162,97 @@ test(
     await studio.shows('page:phone', 'Wer spät da ist');
   },
 );
+
+for (const one of CASES) {
+  test(
+    `${one.id}: rewritten variants of the open round are in work, looked at and pickable again`,
+    { timeout: 600_000 },
+    async (t) => {
+      const dir = await mkdtemp(join(tmpdir(), 'studio-v3-rewrite-'));
+      const log = join(dir, 'turns.log');
+      process.env.FAKE_AGENT_TURN_LOG = log;
+      t.after(async () => {
+        delete process.env.FAKE_AGENT_TURN_LOG;
+        await rm(dir, { recursive: true, force: true });
+      });
+      const studio = await studioOf(t, one);
+      const { page, shows } = studio;
+      const chips = page.locator('[data-chip$=":desktop"]');
+      const idsOf = async (selector) =>
+        (
+          await chips
+            .filter({ has: page.locator(selector) })
+            .evaluateAll((all) => all.map(({ dataset }) => dataset.chip))
+        )
+          .map((id) => id.split(':')[1])
+          .sort();
+      const inWork = () => idsOf('[data-in-work]');
+      const pickable = () => idsOf('[role="button"]:not([aria-disabled])');
+      const looks = async () => (await readFile(log, 'utf8')).split('\n').filter((line) => line.includes(LOOK));
+      const isInWork = (ids, what) => waitFor(async () => (await inWork()).join() === ids.join(), what, 90_000);
+      const turnOf = (when, ids, title, css) => {
+        const { starts, files } = rewrittenOf(ids, {
+          html: (id) =>
+            `<section data-section="gruss" data-name="Gruß" data-shared><h1>${title}, Weg ${id}</h1></section>`,
+          css,
+        });
+
+        return { when, say: 'Neu gezeichnet.', steps: [{ starts }], gate: join(dir, when), files };
+      };
+      const ALL = 'Zeichne alle drei mit mehr Luft.';
+      const ONE = 'Zeichne die dritte noch ruhiger.';
+      await studio.script([
+        {
+          when: LOOK,
+          say: 'Repariert.',
+          gate: join(dir, 'repair'),
+          files: { [`${OPEN_ROUND}/zweite.css`]: REPAIRED },
+        },
+        turnOf(ALL, STANDING, 'Guten Morgen', (id) => (id === 'zweite' ? FAULTY : REPAIRED)),
+        turnOf(ONE, ['dritte'], 'Guten Abend', () => REPAIRED),
+      ]);
+      await withThird(studio.product);
+      await waitFor(async () => (await pickable()).join() === STANDING.join(), 'the open round of three', 60_000);
+      const frames = (await studio.boxes()).sort();
+      const old = await studio.box('r1:seite:phone').innerText();
+      await studio.fit();
+      await page.locator('[data-chip="r1:seite:desktop"] [role="button"]').click();
+      await studio.button('Übernehmen').waitFor();
+
+      await studio.say(ALL);
+      await isInWork(STANDING, 'all three are in work');
+      assert.deepEqual(await pickable(), []);
+      assert.deepEqual((await studio.boxes()).sort(), frames, 'no placeholder and no further round');
+      assert.equal(await studio.box('r1:seite:phone').innerText(), old, 'the page stays visible');
+      await studio.shot('1-all-during');
+      await writeFile(join(dir, ALL), '');
+      await waitFor(async () => (await looks()).length, 'the look at the rewritten round', 90_000);
+      const [look] = await looks();
+      for (const id of STANDING) assert.ok(look.includes(`${id}-phone.png`), `${id} is looked at`);
+      assert.deepEqual(await pickable(), [], 'no pick while the look runs');
+      await studio.shot('2-all-look');
+      await writeFile(join(dir, 'repair'), '');
+      await waitFor(async () => (await pickable()).join() === STANDING.join(), 'the round opens again', 90_000);
+      for (const id of STANDING) await shows(`r1:${id}:phone`, `Guten Morgen, Weg ${id}`);
+      assert.deepEqual((await studio.boxes()).sort(), frames);
+      assert.deepEqual(await inWork(), []);
+      await studio.shot('3-all-after');
+
+      const before = (await looks()).length;
+      await studio.say(ONE);
+      await isInWork(['dritte'], 'only the third is in work');
+      assert.deepEqual(await pickable(), ['seite', 'zweite']);
+      await studio.shot('4-one-during');
+      await writeFile(join(dir, ONE), '');
+      await waitFor(async () => (await looks()).length > before, 'the look at the third', 90_000);
+      const last = (await looks()).at(-1);
+      assert.ok(last.includes('dritte-phone.png') && !/(?:seite|zweite)-phone\.png/u.test(last));
+      await waitFor(async () => (await pickable()).join() === STANDING.join(), 'the third opens again', 90_000);
+      assert.deepEqual((await studio.boxes()).sort(), frames);
+      await shows('r1:seite:phone', 'Guten Morgen, Weg seite');
+      await studio.shot('5-one-after');
+      await studio.take('r1:dritte');
+      await shows('page:phone', 'Guten Abend, Weg dritte');
+    },
+  );
+}

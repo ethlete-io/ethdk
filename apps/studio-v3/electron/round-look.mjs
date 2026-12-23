@@ -1,7 +1,7 @@
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pickRefusalOf } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { ownSetsFileOf } from './data-loops.mjs';
@@ -104,24 +104,55 @@ export const shotRootOf = (recorder) => {
   };
 };
 
-const roundsIn = (folder) => {
-  const namesIn = (dir) => {
-    try {
-      return readdirSync(dir);
-    } catch {
-      return [];
-    }
-  };
-
-  return namesIn(join(folder, 'pages')).flatMap((pageId) =>
-    namesIn(join(folder, 'pages', pageId))
-      .map(layoutRoundNumberOf)
-      .filter((number) => number !== null && !(pageId === START_PAGE_ID && number === 1))
-      .map((number) => ({ pageId, number, id: `${pageId}/${number}` })),
-  );
+const namesIn = (dir) => {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
 };
 
-export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, recorder = null, shotRoot }) {
+const roundsIn = (folder) =>
+  namesIn(join(folder, 'pages')).flatMap((pageId) =>
+    namesIn(join(folder, 'pages', pageId)).flatMap((name) => {
+      const number = layoutRoundNumberOf(name);
+
+      return number === null
+        ? []
+        : [{ pageId, number, id: `${pageId}/${number}`, dir: join(folder, 'pages', pageId, name) }];
+    }),
+  );
+
+const textIn = (path) => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+/** What each variant in a round folder draws, by its id: its page files and its own data sets. */
+const drawnIn = (dir) => {
+  const drawn = new Map();
+  const files = namesIn(dir).filter((name) => /\.(?:html|css|component\.ts)$/u.test(name));
+  const sets = namesIn(join(dir, 'data')).map((name) => join('data', name));
+  for (const name of [...files, ...sets].sort()) {
+    const [id] = basename(name).split('.');
+    drawn.set(id, `${drawn.get(id) ?? ''}${JSON.stringify([name, textIn(join(dir, name))])}`);
+  }
+
+  return drawn;
+};
+
+export function chatLooksOf({
+  chat,
+  watch,
+  productFolderOf,
+  renderCheck = null,
+  recorder = null,
+  shotRoot,
+  isFanOutRound = () => false,
+}) {
   const looks = new Map();
 
   const folderOf = (session) => (session.productId ? productFolderOf(session.productId) : null);
@@ -133,18 +164,43 @@ export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, 
     for (const look of ended) if (looks.get(look.id) === look) looks.delete(look.id);
   };
 
+  const isFanOuts = (folder, { pageId, number }) =>
+    pageId === START_PAGE_ID && isFanOutRound(folder, `layout:${number}`);
+
   const turnStarted = (session) => {
     const folder = renderCheck && folderOf(session);
-    if (folder) session.roundsBefore = new Set(roundsIn(folder).map(({ id }) => id));
+    if (!folder) return;
+    session.roundsBefore = new Map(
+      roundsIn(folder).map((round) => [round.id, isFanOuts(folder, round) ? null : drawnIn(round.dir)]),
+    );
+  };
+
+  const changedIn = (session, folder, round) => {
+    const before = session.roundsBefore.get(round.id);
+    if (!before || session.openTurns.quiet || isFanOuts(folder, round)) return [];
+
+    return [...drawnIn(round.dir)].filter(([id, drawn]) => before.get(id) !== drawn).map(([id]) => id);
   };
 
   const turnEnded = (session) => {
     const folder = renderCheck && folderOf(session);
     if (!folder || !session.roundsBefore) return;
-    for (const { pageId, number, id: round } of roundsIn(folder)) {
-      const id = `${folder}|${round}`;
-      if (session.roundsBefore.has(round) || (looks.has(id) && isLive(looks.get(id)))) continue;
-      looks.set(id, { id, session, folder, pageId, number, variants: new Map(), begun: false });
+    for (const round of roundsIn(folder)) {
+      const { pageId, number } = round;
+      const id = `${folder}|${round.id}`;
+      const live = looks.has(id) && isLive(looks.get(id)) ? looks.get(id) : null;
+      const isNew = !session.roundsBefore.has(round.id);
+      const changed = isNew ? [] : changedIn(session, folder, round);
+      if (live) {
+        for (const variant of changed) {
+          live.only?.add(variant);
+          live.variants.delete(variant);
+        }
+        continue;
+      }
+      if (isNew ? pageId === START_PAGE_ID && number === 1 : !changed.length) continue;
+      const only = isNew ? null : new Set(changed);
+      looks.set(id, { id, session, folder, pageId, number, only, variants: new Map(), begun: false });
     }
   };
 
@@ -234,17 +290,20 @@ export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, 
     return { shots: next.shots ?? [], text: `Variante „${name}“:\n${repairPromptOf(next.lines, { ...next, files })}` };
   };
 
+  const isLookedAt = ({ only }, id) => !only || only.has(id);
+
   const lookAt = async (look) => {
     const state = await watch.tracked(() => startStateOf(look.folder, { pageId: look.pageId }));
     const round = state?.layoutRounds?.find(({ number }) => number === look.number);
-    if (!isLive(look) || !round) return [];
+    const isPicked = look.pageId === START_PAGE_ID && look.number <= (state?.adoptedUpTo?.startseite ?? 0);
+    if (!isLive(look) || !round || isPicked) return [];
     const shotDir = join(
       await shotRoot.dir(),
       `${look.session.productId}-${look.pageId}-round-${look.number}-${look.session.generation}`,
     );
     mkdirSync(shotDir, { recursive: true });
     const steps = [];
-    for (const variant of round.variants.filter(({ page }) => page?.free)) {
+    for (const variant of round.variants.filter(({ id, page }) => page?.free && isLookedAt(look, id))) {
       if (!isLive(look)) return [];
       const step = await stepOf(look, variant, state, shotDir);
       if (step) steps.push(step);
@@ -295,9 +354,9 @@ export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, 
     personWrote,
     run,
     openOf: (folder, state) =>
-      openOf(folder, state.pageId ?? START_PAGE_ID).map(({ number }) => ({ round: `layout:${number}` })),
-    blocks: (folder, { pageId, round, section = null }) =>
-      !section && openOf(folder, pageId ?? START_PAGE_ID).some(({ number }) => number === round),
+      openOf(folder, state.pageId ?? START_PAGE_ID).map(({ number, only }) => ({ round: `layout:${number}`, only })),
+    blocks: (folder, { pageId, round, id, section = null }) =>
+      !section && openOf(folder, pageId ?? START_PAGE_ID).some((look) => look.number === round && isLookedAt(look, id)),
     addDirs: async () => (renderCheck ? [await shotRoot.dir()] : []),
     clear: () => {
       looks.clear();

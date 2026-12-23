@@ -200,11 +200,11 @@ export const roundFindingsOf = ({ state }) => {
   ];
 };
 
-/** The start state with `inWork` set on each variant of a round that still has an open finding, and on each alternative Studio cannot read: Studio shows it marked and refuses every action on it. A direct round shows as a placeholder: Studio takes it over by itself. */
+/** The start state with `inWork` set on each variant of a round that still has an open finding (one with `only`: just on the variants whose ids it holds), and on each alternative Studio cannot read: Studio shows it marked and refuses every action on it. A direct round shows as a placeholder: Studio takes it over by itself. */
 export const withRoundsInWorkOf = (state, open) => {
-  const inWork = new Set(open.map((finding) => finding.round));
+  const isInWork = (tag, id) => open.some(({ round, only }) => round === tag && (!only || only.has(id)));
   const marked = (tag, options) =>
-    options.map((option) => ({ ...option, inWork: option.unreadable === true || inWork.has(tag) }));
+    options.map((option) => ({ ...option, inWork: option.unreadable === true || isInWork(tag, option.id) }));
 
   return {
     ...state,

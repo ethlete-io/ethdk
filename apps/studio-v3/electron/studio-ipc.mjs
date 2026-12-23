@@ -137,7 +137,10 @@ export function registerStudioIpc({
       }),
     recorder,
     onAgentEvent: (session, event) => starts.event(session, event),
-    onTurnStart: (session) => looks.turnStarted(session),
+    onTurnStart: (session) => {
+      looks.turnStarted(session);
+      starts.turnStarted(session);
+    },
     onPersonWrote: (session) => looks.personWrote(session),
     addDirsOf: async (productId) => [...(await looks.addDirs()), ...(productId ? [] : [await held.dir()])],
     onTurnEnd: (session, ended) => {
@@ -179,6 +182,7 @@ export function registerStudioIpc({
     renderCheck: layoutFanOut.renderCheck,
     recorder,
     shotRoot: shotRootOf(recorder),
+    isFanOutRound: fanOut.owns,
   });
   const opened = (key, productId, firstRound) => {
     if (firstRound.fanOut) starts.open(key, productId, { kind: 'layout', pageId: START_PAGE_ID, held: true });
@@ -424,7 +428,7 @@ export function registerStudioIpc({
       const at = run.generation;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
-      if ([fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, section })))
+      if ([fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
         throw new Error('Die Runde ist noch in Arbeit.');
       const again = sessionStepOf(await stepOf(folder)) !== step;
       const seen = watch.shownState(key, folder);

@@ -329,3 +329,92 @@ for (const { product, section, component } of [
     rmSync(root, { recursive: true });
   });
 }
+
+for (const [what, stateOf, dir] of [
+  [
+    'an open start page',
+    (variants) => ({ pageId: 'start', page: null, layoutRounds: [{ number: 1, variants }] }),
+    'pages/start/layouts-round-1',
+  ],
+  [
+    'a further page',
+    (variants) => ({ pageId: 'team', page: null, layoutRounds: [{ number: 1, variants }] }),
+    'pages/team/layouts-round-1',
+  ],
+  [
+    'a page that is taken',
+    (variants) => ({ pageId: 'start', page: {}, layoutRounds: [{ number: 2, variants }] }),
+    'pages/start/layouts-round-2',
+  ],
+]) {
+  test(`${what}: exactly the rewritten variants of a standing round are in work, without a placeholder`, () => {
+    const design = mkdtempSync(join(tmpdir(), 'studio-v3-rewrite-'));
+    try {
+      mkdirSync(join(design, 'p', dir), { recursive: true });
+      for (const id of ['a', 'b']) writeFileSync(join(design, 'p', dir, `${id}.html`), '<h1>Alt</h1>');
+      const { starts } = trackerOf();
+      const session = { ...sessionOf(), root: design, cwd: join(design, 'p'), productId: 'p' };
+      const state = stateOf(['a', 'b'].map((id) => ({ id, name: id, page: {}, inWork: false })));
+      const shown = () =>
+        starts
+          .marked('p', state, () => session)
+          .layoutRounds[0].variants.map(({ id, inWork, drawing }) => [id, inWork, drawing]);
+      const writes = (file) => starts.event(session, { ...write(file), path: join(design, 'p', file) });
+      starts.turnStarted(session);
+      writes(`${dir}/data/b.json`);
+      assert.deepEqual(shown(), [
+        ['a', false, undefined],
+        ['b', true, undefined],
+      ]);
+      writes(`${dir}/a.html`);
+      assert.deepEqual(shown(), [
+        ['a', true, undefined],
+        ['b', true, undefined],
+      ]);
+      starts.turnEnded(session);
+      assert.deepEqual(shown(), [
+        ['a', false, undefined],
+        ['b', false, undefined],
+      ]);
+      starts.clear();
+    } finally {
+      rmSync(design, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const { product, section } of [
+  { product: 'tischlerei', section: 'werkstatt' },
+  { product: 'lagerleitstand', section: 'bestand' },
+]) {
+  test(`${product}: exactly the rewritten alternative of a standing section round is in work, without a placeholder`, () => {
+    const design = mkdtempSync(join(tmpdir(), 'studio-v3-rewrite-'));
+    const dir = `pages/start/${section}-round-1`;
+    mkdirSync(join(design, product, dir), { recursive: true });
+    for (const id of ['a', 'b']) {
+      writeFileSync(join(design, product, dir, `${id}.html`), '<p>Alt</p>');
+      writeFileSync(join(design, product, dir, `${id}.json`), JSON.stringify({ name: id }));
+    }
+    const { starts } = trackerOf();
+    const session = { ...sessionOf(), root: design, cwd: join(design, product), productId: product };
+    const alternatives = ['a', 'b'].map((id) => ({ id, name: id, inWork: false }));
+    const state = { pageId: 'start', page: {}, sectionRounds: [{ section, number: 1, alternatives }] };
+    const shown = () =>
+      starts
+        .marked(product, state, () => session)
+        .sectionRounds.map((round) => round.alternatives.map(({ id, inWork, drawing }) => [id, inWork, drawing]));
+    const after = (inWork) => [
+      [
+        ['a', false, undefined],
+        ['b', inWork, undefined],
+      ],
+    ];
+    starts.turnStarted(session);
+    starts.event(session, { ...write('b'), path: join(design, product, dir, 'b.html') });
+    assert.deepEqual(shown(), after(true));
+    starts.turnEnded(session);
+    assert.deepEqual(shown(), after(false));
+    starts.clear();
+    rmSync(design, { recursive: true, force: true });
+  });
+}
