@@ -5,10 +5,9 @@ import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { compile } from 'tailwindcss';
 import { designTailwindCssOf } from '../design-tailwind.mts';
-import { SCROLLABLE_PART } from '../src/app/sdk-parts/scrollable.ts';
 import { sizedLogoOf } from '../src/canvas/logo-url.ts';
 
-const { scrollableClass } = SCROLLABLE_PART.attrs;
+const scrollableClass = 'gap-[var(--track-gap,var(--space-3,1.6rem))] px-(--track-inset) scroll-px-(--track-inset)';
 
 const pageOf = async (t, body, css = '') => {
   const canvas = await readFile(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');

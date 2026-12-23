@@ -9,12 +9,9 @@ export type FreeNode =
       label: string;
       href?: string;
       datetime?: string;
-      role?: string;
       only?: 'phone' | 'desktop';
       children: FreeNode[];
     }
-  | { kind: 'role'; roleKey: string; tag: string; className: string; label: string; children: FreeNode[] }
-  | { kind: 'part'; ref: string; className: string; only?: 'phone' | 'desktop'; children: FreeNode[] }
   | { kind: 'raw'; tag: string; namespace: 'svg' | 'math' | null; attributes: [string, string][]; children: FreeNode[] }
   | { kind: 'logo'; className: string; only?: 'phone' | 'desktop' }
   | { kind: 'icon'; name: string; className: string; only?: 'phone' | 'desktop' }
@@ -55,16 +52,7 @@ const DATETIME_FORMS = [
 const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 
 /** The attributes a plain element takes. */
-export const PLAIN_ATTRIBUTES = [
-  'class',
-  'aria-label',
-  'aria-current',
-  'data-page',
-  'datetime',
-  'href',
-  'studio-role',
-  'data-only',
-];
+export const PLAIN_ATTRIBUTES = ['class', 'aria-label', 'aria-current', 'data-page', 'datetime', 'href', 'data-only'];
 
 /** The attributes each Studio element takes. */
 export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
@@ -131,51 +119,9 @@ const imageAssetOf = (open: Open) => {
   return { ...source, purpose, aspect, fit: 'contain' as const };
 };
 
-const STUDIO_ROLE = /^[a-z][a-z-]*$/u;
-
 /** The child nodes of `node`; empty for a node that holds none. */
 export const childrenOf = (node: FreeNode): FreeNode[] =>
-  node.kind === 'part' || node.kind === 'element' || node.kind === 'raw' || node.kind === 'role' || node.kind === 'loop'
-    ? node.children
-    : [];
-
-type FreeLink = Extract<FreeNode, { kind: 'element' | 'raw' }>;
-
-const isLink = (node: FreeNode): node is FreeLink =>
-  (node.kind === 'element' || node.kind === 'raw') && node.tag === 'a';
-
-const holdsLink = (node: FreeNode): boolean =>
-  isLink(node) || (node.kind !== 'part' && childrenOf(node).some(holdsLink));
-
-/** A trigger part's children split into the label of its button (text, icons) and its links, each `<a>` one entry, also inside a list. */
-export const triggerChildrenOf = (children: readonly FreeNode[]): { label: FreeNode[]; links: FreeLink[] } => {
-  const label: FreeNode[] = [];
-  const links: FreeLink[] = [];
-  const walk = (list: readonly FreeNode[], top: boolean) => {
-    for (const child of list) {
-      if (isLink(child)) links.push(child);
-      else if (holdsLink(child)) walk(childrenOf(child), false);
-      else if (top && !(child.kind === 'text' && !child.text.trim())) label.push(child);
-    }
-  };
-  walk(children, true);
-
-  return { label, links };
-};
-
-/** The errors of every trigger part of `nodes` that holds no link to open; `kindOf` gives the kind of a ref that is a trigger part, else `undefined`. */
-export const partChildErrorsOf = (nodes: readonly FreeNode[], kindOf: (ref: string) => string | undefined): string[] =>
-  nodes.flatMap((node) => {
-    const kind = node.kind === 'part' ? kindOf(node.ref) : undefined;
-    const own =
-      node.kind === 'part' && kind && !triggerChildrenOf(node.children).links.length
-        ? [
-            `Teil "${node.ref}": ${kind} öffnet seine Links, braucht also mindestens einen Link <a href="…"> als Kind; der übrige Inhalt ist die Beschriftung des Knopfs`,
-          ]
-        : [];
-
-    return [...own, ...partChildErrorsOf(childrenOf(node), kindOf)];
-  });
+  node.kind === 'element' || node.kind === 'raw' || node.kind === 'loop' ? node.children : [];
 
 /** The node of a `studio-*` element; throws the reason when Studio cannot show it. */
 export const studioNodeOf = (open: Open): FreeNode => {
@@ -184,9 +130,6 @@ export const studioNodeOf = (open: Open): FreeNode => {
     if (!allowed.includes(name)) throw new Error(`<${open.name}>: Attribut "${name}" ist nicht erlaubt`);
   }
   const className = open.attributes.get('class')?.trim() ?? '';
-  if (open.name === 'studio-part') {
-    return { kind: 'part', ref: required(open, 'ref'), className, ...onlyOf(open), children: open.children };
-  }
   if (open.name === 'studio-logo') return { kind: 'logo', className, ...onlyOf(open) };
   if (open.name === 'studio-icon') return { kind: 'icon', name: required(open, 'name'), className, ...onlyOf(open) };
   if (open.name === 'studio-media') {
@@ -219,9 +162,6 @@ export const studioNodeOf = (open: Open): FreeNode => {
   const only = onlyOf(open);
   const href = open.attributes.get('href');
   const datetime = open.attributes.get('datetime');
-  const role = open.attributes.get('studio-role')?.trim();
-  if (role !== undefined && !STUDIO_ROLE.test(role))
-    throw new Error(`<${open.name}>: studio-role "${role}" ist kein Rollenname (a-z, -)`);
   if (datetime !== undefined && open.name !== 'time') throw new Error(`<${open.name}>: "datetime" gehört an <time>`);
   if (datetime !== undefined && !DATETIME.test(datetime.trim())) {
     throw new Error(
@@ -237,7 +177,6 @@ export const studioNodeOf = (open: Open): FreeNode => {
     ...only,
     ...(href === undefined ? {} : { href }),
     ...(datetime === undefined ? {} : { datetime: datetime.trim() }),
-    ...(role === undefined ? {} : { role }),
     children: open.children,
   };
 };
@@ -277,29 +216,12 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
 
       return { ...node, children: children.map(walk) };
     }
-    if (node.kind === 'part' || node.kind === 'element' || node.kind === 'raw')
-      return { ...node, children: node.children.map(walk) };
+    if (node.kind === 'element' || node.kind === 'raw') return { ...node, children: node.children.map(walk) };
 
     return node;
   };
 
   return nodes.map(walk);
-};
-
-/** The part refs (one count per rendered occurrence, nested parts counted on their own) and icon names a tree uses. With `data`, a `@for` over a set counts once per row of its set; without it, or for a set it lacks, once. */
-export const freeRefsOf = (nodes: readonly FreeNode[], data?: FreeDataRows) => {
-  const parts = new Map<string, number>();
-  const icons: string[] = [];
-  const visit = (node: FreeNode, times: number) => {
-    if (node.kind === 'part') parts.set(node.ref, (parts.get(node.ref) ?? 0) + times);
-    if (node.kind === 'icon' && !icons.includes(node.name)) icons.push(node.name);
-    const rows = node.kind === 'loop' && data ? loopRowsOf(node.member, data) : undefined;
-    const inner = times * (rows?.length ?? 1);
-    childrenOf(node).forEach((child) => visit(child, inner));
-  };
-  nodes.forEach((node) => visit(node, 1));
-
-  return { parts: Object.fromEntries(parts), icons };
 };
 
 type FreeImage = { asset: string; purpose: string; aspect: string; label: string; fit?: 'contain' };
@@ -321,12 +243,6 @@ export const freeImagesOf = (nodes: readonly FreeNode[]): FreeImage[] =>
 
     return freeImagesOf(childrenOf(node));
   });
-
-const PART_STYLE = /^--et-[a-z0-9-]+$/u;
-
-/** The `--et-*` entries of a part's appearance: the SDK variables its host gets as inline style. */
-export const partStyleOf = (appearance: Record<string, string>) =>
-  Object.fromEntries(Object.entries(appearance).filter(([key]) => PART_STYLE.test(key)));
 
 const DROPPED_TAGS = new Set([
   'script',

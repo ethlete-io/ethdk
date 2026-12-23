@@ -1,10 +1,6 @@
 /** The `studio:design` helpers a template can use, each with the markup that needs it. */
 /** @type {[string, RegExp][]} */
-const STUDIO_HELPERS = [
-  ['SheetTriggerDirective', /\[etSheetTrigger\]/u],
-  ['StudioFrameBoxPipe', /\|\s*studioFrameBox\b/u],
-  ['StudioPartPipe', /\|\s*studioPart\b/u],
-];
+const STUDIO_HELPERS = [['SheetTriggerDirective', /\[etSheetTrigger\]/u]];
 
 /** The names of the `studio:design` helpers `markup` needs. @param {string} markup */
 export const studioHelpersIn = (markup) => STUDIO_HELPERS.filter(([, uses]) => uses.test(markup)).map(([name]) => name);
