@@ -266,89 +266,101 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
           </div>
         }
       </div>
-      @for (change of changingOnScreen(); track change.key) {
-        <span
-          [style.left.px]="change.left"
-          [style.top.px]="change.top"
-          class="pointer-events-none absolute rounded-sm bg-et-surface-next-background px-1.5 text-base leading-7 whitespace-nowrap text-et-surface-text-muted"
-          data-changing
-          >Wird geändert</span
-        >
-      }
-      @for (pin of pinsOnScreen(); track pin.id) {
-        <button
-          [style.left.px]="pin.left"
-          [style.top.px]="pin.top"
-          [attr.data-pin]="pin.id"
-          [attr.data-draft]="pin.draft || null"
-          [title]="pin.text"
-          [class.border-2]="pin.draft"
-          [class.border-et-tone-brand-fill]="pin.draft"
-          [class.bg-et-surface-background]="pin.draft"
-          [class.text-et-tone-brand-text]="pin.draft"
-          [class.bg-et-tone-brand-fill]="!pin.draft"
-          [class.text-et-tone-brand-on-fill]="!pin.draft"
-          [class.cursor-pointer]="pin.draft"
-          (pointerdown)="$event.stopPropagation()"
-          (click)="editDraft(pin)"
-          class="absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none text-xs font-semibold"
-          type="button"
-        >
-          {{ pin.number }}
-        </button>
-      }
-      @for (pending of draftOnScreen(); track pending.key) {
-        @if (!pending.editing) {
-          <span
-            [style.left.px]="pending.left"
-            [style.top.px]="pending.top"
-            class="pointer-events-none absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none border-2 border-et-tone-brand-fill bg-et-surface-background text-xs font-semibold text-et-tone-brand-text"
-          >
-            {{ pending.number }}
-          </span>
-        }
-        <div
-          #commentBox
-          [style.left.px]="pending.box.left"
-          [style.top.px]="pending.box.top"
-          (pointerdown)="$event.stopPropagation()"
-          (wheel)="$event.stopPropagation()"
-          class="absolute flex w-80 flex-col gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-3"
-          etAutoSurface
-        >
-          <span class="truncate text-xs text-et-surface-text-muted">{{ pending.label }}</span>
-          <et-form-field size="sm">
-            <et-textarea
-              [(value)]="commentText"
-              [rows]="3"
-              [maxRows]="8"
-              (keydown.enter)="submitCommentOnEnter($event)"
-              (keydown.escape)="cancelComment()"
-              resize="none"
-              aria-label="Kommentar"
-            />
-          </et-form-field>
-          <div class="flex gap-2">
-            <button [disabled]="!commentText().trim()" (click)="submitComment()" et-button type="button" size="sm">
-              {{ pending.editing ? 'Speichern' : 'Hinzufügen' }}
+      @for (group of markGroups(); track group.key) {
+        <div [class.invisible]="group.frameId === operated()" class="contents">
+          @for (change of group.changing; track change.key) {
+            <span
+              [style.left.px]="change.left"
+              [style.top.px]="change.top"
+              class="pointer-events-none absolute rounded-sm bg-et-surface-next-background px-1.5 text-base leading-7 whitespace-nowrap text-et-surface-text-muted"
+              data-changing
+              >Wird geändert</span
+            >
+          }
+          @for (pin of group.pins; track pin.id) {
+            <button
+              [style.left.px]="pin.left"
+              [style.top.px]="pin.top"
+              [attr.data-pin]="pin.id"
+              [attr.data-draft]="pin.draft || null"
+              [title]="pin.text"
+              [class.border-2]="pin.draft"
+              [class.border-et-tone-brand-fill]="pin.draft"
+              [class.bg-et-surface-background]="pin.draft"
+              [class.text-et-tone-brand-text]="pin.draft"
+              [class.bg-et-tone-brand-fill]="!pin.draft"
+              [class.text-et-tone-brand-on-fill]="!pin.draft"
+              [class.cursor-pointer]="pin.draft"
+              (pointerdown)="$event.stopPropagation()"
+              (click)="editDraft(pin)"
+              class="absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none text-xs font-semibold"
+              type="button"
+            >
+              {{ pin.number }}
             </button>
-            <button (click)="cancelComment()" et-button type="button" size="sm" variant="transparent" color="surface">
-              Abbrechen
-            </button>
-            @if (pending.editing) {
-              <button
-                (click)="deleteDraft()"
-                class="ml-auto"
-                et-button
-                type="button"
-                size="sm"
-                variant="transparent"
-                color="danger"
+          }
+          @for (pending of group.drafts; track pending.key) {
+            @if (!pending.editing) {
+              <span
+                [style.left.px]="pending.left"
+                [style.top.px]="pending.top"
+                class="pointer-events-none absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none border-2 border-et-tone-brand-fill bg-et-surface-background text-xs font-semibold text-et-tone-brand-text"
+                data-draft-marker
               >
-                Löschen
-              </button>
+                {{ pending.number }}
+              </span>
             }
-          </div>
+            <div
+              #commentBox
+              [style.left.px]="pending.box.left"
+              [style.top.px]="pending.box.top"
+              (pointerdown)="$event.stopPropagation()"
+              (wheel)="$event.stopPropagation()"
+              class="absolute flex w-80 flex-col gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-3"
+              etAutoSurface
+            >
+              <span class="truncate text-xs text-et-surface-text-muted">{{ pending.label }}</span>
+              <et-form-field size="sm">
+                <et-textarea
+                  [(value)]="commentText"
+                  [rows]="3"
+                  [maxRows]="8"
+                  (keydown.enter)="submitCommentOnEnter($event)"
+                  (keydown.escape)="cancelComment()"
+                  resize="none"
+                  aria-label="Kommentar"
+                />
+              </et-form-field>
+              <div class="flex gap-2">
+                <button [disabled]="!commentText().trim()" (click)="submitComment()" et-button type="button" size="sm">
+                  {{ pending.editing ? 'Speichern' : 'Hinzufügen' }}
+                </button>
+                <button
+                  (click)="cancelComment()"
+                  et-button
+                  type="button"
+                  size="sm"
+                  variant="transparent"
+                  color="surface"
+                >
+                  Abbrechen
+                </button>
+                @if (pending.editing) {
+                  <button
+                    (click)="deleteDraft()"
+                    class="ml-auto"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="transparent"
+                    color="danger"
+                  >
+                    Löschen
+                  </button>
+                }
+              </div>
+            </div>
+          }
         </div>
       }
     </div>
@@ -580,7 +592,7 @@ export class CanvasComponent {
 
   protected chromeTransform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
 
-  private operated = computed(() => {
+  protected operated = computed(() => {
     const id = this.operating();
 
     return id && this.layout().frames.some((frame) => frame.id === id) ? id : null;
@@ -624,7 +636,7 @@ export class CanvasComponent {
       ),
     };
   });
-  protected pinsOnScreen = computed(() =>
+  private pinsOnScreen = computed(() =>
     pinsOnCanvasOf(this.pinLayout(), {
       pins: this.pins(),
       sectionTops: this.sectionTops(),
@@ -637,7 +649,7 @@ export class CanvasComponent {
     })),
   );
 
-  protected changingOnScreen = computed(() => {
+  private changingOnScreen = computed(() => {
     const tops = this.sectionTops();
     const scrolls = this.scrolls();
 
@@ -658,6 +670,7 @@ export class CanvasComponent {
 
           return ys.map((y) => ({
             key: `${frame.id}:${id}:${y}`,
+            frameId: frame.id,
             left: this.tx() + frame.x * this.scale(),
             top: this.ty() + (frame.y + y) * this.scale(),
           }));
@@ -665,7 +678,7 @@ export class CanvasComponent {
       );
   });
 
-  protected draftOnScreen = computed(() => {
+  private draftOnScreen = computed(() => {
     const draft = this.draft();
     if (!draft) return [];
 
@@ -678,6 +691,7 @@ export class CanvasComponent {
     return [
       {
         key: draft.key,
+        frameId: draft.place?.frame.id ?? draft.editFrameId ?? '',
         left,
         top,
         box: commentBoxPlacementOf({
@@ -692,6 +706,25 @@ export class CanvasComponent {
         number: draft.number,
         editing: draft.editId !== null,
       },
+    ];
+  });
+
+  /** Every mark over a frame belongs in its group: the group hides them together while the frame is interactive. */
+  protected markGroups = computed(() => {
+    const changing = this.changingOnScreen();
+    const pins = this.pinsOnScreen();
+    const drafts = this.draftOnScreen();
+    const frameIds = [...new Set([...changing, ...pins].map(({ frameId }) => frameId))];
+
+    return [
+      ...frameIds.map((frameId) => ({
+        key: `frame:${frameId}`,
+        frameId,
+        changing: changing.filter((change) => change.frameId === frameId),
+        pins: pins.filter((pin) => pin.frameId === frameId),
+        drafts: [],
+      })),
+      ...drafts.map((draft) => ({ key: 'draft', frameId: draft.frameId, changing: [], pins: [], drafts: [draft] })),
     ];
   });
 

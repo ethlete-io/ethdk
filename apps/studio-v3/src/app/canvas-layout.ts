@@ -682,7 +682,15 @@ export type CanvasSelection = {
   variant?: { round: number; id: string; label: string; kind: RoundKind | null; targetId: string | null };
 };
 
-export type CanvasPin = { id: string; number: number; x: number; y: number; text: string; draft: boolean };
+export type CanvasPin = {
+  id: string;
+  frameId: string;
+  number: number;
+  x: number;
+  y: number;
+  text: string;
+  draft: boolean;
+};
 
 export type FramePin = {
   id: string;
@@ -837,6 +845,7 @@ export const pinsOnCanvasOf = (
       ? [
           {
             id: pin.id,
+            frameId: frame.id,
             number: index + 1,
             x: frame.x + Math.min(pin.x, frame.w),
             y: frame.y + Math.min(y, frame.h),

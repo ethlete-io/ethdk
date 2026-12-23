@@ -152,34 +152,36 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         class="absolute inset-x-0 top-0 m-0 bg-et-surface-background p-4 font-mono text-sm whitespace-pre-wrap text-red-400"
         >{{ sectionError }}</pre>
     }
-    @if (markedRect(); as rect) {
-      <div
-        [style.left.px]="rect.left"
-        [style.top.px]="rect.top"
-        [style.width.px]="rect.width"
-        [style.height.px]="rect.height"
-        class="pointer-events-none absolute outline-4 -outline-offset-4 outline-et-tone-brand-fill"
-      ></div>
-    }
-    @for (block of dataBlocks(); track block.set) {
-      <div
-        [style.left.px]="block.rect.left"
-        [style.top.px]="block.rect.top"
-        [style.width.px]="block.rect.width"
-        [style.height.px]="block.rect.height"
-        class="pointer-events-none absolute outline-2 outline-offset-4 outline-et-tone-brand-fill outline-dashed"
-        data-set-outline
-      ></div>
-      <span
-        #setBadge
-        [style.left.px]="block.rect.left"
-        [style.top.px]="block.badgeTop"
-        [style.height.px]="DATA_BADGE_HEIGHT"
-        [attr.data-set-badge]="block.set"
-        class="pointer-events-none absolute z-10 block w-fit rounded-sm bg-et-tone-brand-fill px-1.5 py-0.5 text-xs leading-4 whitespace-nowrap text-et-tone-brand-on-fill"
-        >Serverdaten · {{ block.name }}</span
-      >
-    }
+    <div class="contents in-data-operating:invisible">
+      @if (markedRect(); as rect) {
+        <div
+          [style.left.px]="rect.left"
+          [style.top.px]="rect.top"
+          [style.width.px]="rect.width"
+          [style.height.px]="rect.height"
+          class="pointer-events-none absolute outline-4 -outline-offset-4 outline-et-tone-brand-fill"
+        ></div>
+      }
+      @for (block of dataBlocks(); track block.set) {
+        <div
+          [style.left.px]="block.rect.left"
+          [style.top.px]="block.rect.top"
+          [style.width.px]="block.rect.width"
+          [style.height.px]="block.rect.height"
+          class="pointer-events-none absolute outline-2 outline-offset-4 outline-et-tone-brand-fill outline-dashed"
+          data-set-outline
+        ></div>
+        <span
+          #setBadge
+          [style.left.px]="block.rect.left"
+          [style.top.px]="block.badgeTop"
+          [style.height.px]="DATA_BADGE_HEIGHT"
+          [attr.data-set-badge]="block.set"
+          class="pointer-events-none absolute z-10 block w-fit rounded-sm bg-et-tone-brand-fill px-1.5 py-0.5 text-xs leading-4 whitespace-nowrap text-et-tone-brand-on-fill"
+          >Serverdaten · {{ block.name }}</span
+        >
+      }
+    </div>
   `,
   encapsulation: ViewEncapsulation.None,
   host: { class: 'relative block', '[attr.data-ready]': '(ready() && !isPlacing()) || null' },

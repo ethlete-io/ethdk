@@ -187,3 +187,121 @@ for (const fixture of PICKS) {
     },
   );
 }
+
+const SHELL_MARKS = 'et-canvas [data-pin], et-canvas [data-draft-marker], et-canvas textarea[aria-label="Kommentar"]';
+const FRAME_MARKS = '.outline-4, [data-set-outline], [data-set-badge]';
+
+/** The marks a person sees, by name: those Studio draws in each frame and those it lays over the canvas. */
+const marksSeen = async ({ page, canvas }) => {
+  const seenIn = (elements) =>
+    elements
+      .filter((element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+      .map(
+        (element) =>
+          element.dataset.setBadge ??
+          (element.matches('[data-set-outline]') ? 'outline' : null) ??
+          (element.matches('[data-pin]') ? element.title : null) ??
+          (element.matches('textarea') ? `draft: ${element.value}` : null) ??
+          (element.matches('[data-draft-marker]') ? 'draft marker' : 'mark'),
+      )
+      .sort();
+  const of = (id) => canvas().locator(`[data-frame-box="${id}"]`).locator(FRAME_MARKS).evaluateAll(seenIn);
+
+  return {
+    desktop: await of('page:desktop'),
+    phone: await of('page:phone'),
+    shell: await page.locator(SHELL_MARKS).evaluateAll(seenIn),
+  };
+};
+
+for (const fixture of PICKS) {
+  test(`${fixture.name}: an interactive frame shows only the design`, { timeout: 280_000 }, async (t) => {
+    const files = await filesOf(fixture);
+    const path = `elements/${fixture.section}/${fixture.section}`;
+    files[`${path}.html`] += '<div class="rolle"><p>Ende</p></div>';
+    files[`${path}.css`] += `
+      .rolle { width: 300px; height: 160px; margin-top: 24px; overflow-y: auto; background: rgb(120 130 140); }
+      .rolle p { margin: 600px 0 0; }`;
+    const { page, canvas, shot } = await openProduct(t, files);
+    const boxOf = (id) => canvas().locator(`[data-frame-box="${id}"]`);
+    const sectionIn = (id) => boxOf(id).locator(`[data-section="${fixture.section}"]`);
+    const desktop = sectionIn('page:desktop');
+    const button = desktop.getByRole('button', { name: 'Verschieben' });
+    const roll = desktop.locator('.rolle');
+    await button.waitFor({ timeout: 60_000 });
+    await sectionIn('page:phone').waitFor();
+
+    const fit = async () => {
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await waitFor(async () => {
+        const before = await desktop.boundingBox();
+        await page.waitForTimeout(500);
+
+        return sameBox(before, await desktop.boundingBox());
+      }, 'the canvas stands');
+    };
+    const pointIn = async (locator, [x, y] = [0.5, 0.5]) => {
+      const box = await locator.boundingBox();
+
+      return [box.x + box.width * x, box.y + box.height * y];
+    };
+    const comment = async (at, text) => {
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      await page.mouse.click(...at);
+      await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill(text);
+    };
+    const add = async (text) => {
+      await page.getByRole('button', { name: 'Hinzufügen' }).click();
+      await page.locator(`[data-pin][title="${text}"]`).waitFor();
+    };
+
+    await pickSection(page, desktop);
+    await boxOf('page:desktop').locator('.outline-4').waitFor();
+    await fit();
+    await comment(await pointIn(button, [0.2, 0.9]), 'Am Knopf');
+    await add('Am Knopf');
+    await comment(await pointIn(boxOf('page:phone')), 'Am Telefon');
+    await add('Am Telefon');
+    await comment(await pointIn(desktop, [0.8, 0.5]), 'Noch offen');
+    await page.getByRole('button', { name: 'Bewegen (V)' }).click();
+
+    const marks = () => marksSeen({ page, canvas });
+    const before = await marks();
+    assert.deepEqual(before.desktop, ['eins', 'mark', 'outline', 'outline', 'zwei']);
+    assert.ok(before.phone.length, 'the phone frame has marks too');
+    assert.deepEqual(before.shell, ['Am Knopf', 'Am Telefon', 'draft marker', 'draft: Noch offen']);
+    const places = async () => ({
+      section: await desktop.boundingBox(),
+      mark: await boxOf('page:desktop').locator('.outline-4').boundingBox(),
+      picked: await page.locator('nav[aria-label="Explorer"] [aria-selected="true"]').allTextContents(),
+    });
+    const placesBefore = await places();
+    const assertPlacesStand = async (message) => {
+      const now = await places();
+      assert.ok(sameBox(now.section, placesBefore.section) && sameBox(now.mark, placesBefore.mark), message);
+      assert.deepEqual(now.picked, placesBefore.picked, message);
+    };
+    await shot(`g33-${fixture.name}-1-before`);
+
+    await page.mouse.dblclick(...(await pointIn(desktop, [0.6, 0.1])));
+    await canvas().locator('[data-frame-box="page:desktop"][data-operating]').waitFor();
+    await waitFor(async () => !(await marks()).desktop.length, 'no hint and no mark over the interactive frame', 5_000);
+    assert.deepEqual(await marks(), { desktop: [], phone: before.phone, shell: ['Am Telefon'] });
+    await assertPlacesStand('nothing moves and the selection stands');
+    await shot(`g33-${fixture.name}-2-interactive`);
+
+    await page.mouse.click(...(await pointIn(button)));
+    await waitFor(() => desktop.locator('.versetzt').count(), 'the click under a hidden pin reaches the page', 5_000);
+    await page.mouse.move(...(await pointIn(roll)));
+    await page.mouse.wheel(0, 120);
+    await waitFor(() => roll.evaluate((element) => element.scrollTop > 0), 'the wheel scrolls in the page', 5_000);
+    assert.deepEqual((await marks()).desktop, [], 'using the page brings no mark back');
+
+    await page.keyboard.press('Escape');
+    await canvas().locator('[data-frame-box="page:desktop"]:not([data-operating])').waitFor();
+    await waitFor(async () => (await marks()).desktop.length, 'the marks are back', 5_000);
+    assert.deepEqual(await marks(), before);
+    await assertPlacesStand('the same thing is still selected');
+    await shot(`g33-${fixture.name}-3-after`);
+  });
+}
