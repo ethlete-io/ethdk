@@ -13,13 +13,13 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
       [style]="style()"
       [style.background-color]="colors().background"
       [style.color]="colors().text"
-      class="flex flex-1 flex-col gap-6 p-8"
+      class="flex flex-1 flex-col gap-4 p-6"
     >
       <div class="grid grid-cols-2 gap-8">
         @for (face of faces(); track face.role) {
-          <div [etSiteSection]="face.role" class="flex flex-col gap-3">
-            <span class="text-[2rem] text-(--et-surface-text-muted)">{{ face.role }} · {{ face.weight }}</span>
-            <div [style.font-family]="face.family" [style.font-weight]="face.weight" class="flex flex-col gap-3">
+          <div [etSiteSection]="face.role" class="flex flex-col gap-2">
+            <span class="text-2xl text-(--et-surface-text-muted)">{{ face.role }} · {{ face.weight }}</span>
+            <div [style.font-family]="face.family" [style.font-weight]="face.weight" class="flex flex-col gap-2">
               <span class="text-[5.6rem] leading-tight">{{ face.name }}</span>
               <div class="flex flex-col text-[3.2rem] leading-snug">
                 @for (line of GLYPHS; track line) {
@@ -34,12 +34,12 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
         @for (step of STEPS; track step.step) {
           <div
             [etSiteSection]="'Größe ' + step.step"
-            class="grid grid-cols-2 items-center gap-8 border-t border-(--et-surface-border) py-1"
+            class="grid grid-cols-2 items-center gap-8 border-t border-(--et-surface-border) py-0.5"
           >
             @for (face of faces(); track face.role; let first = $first) {
               <div class="flex items-center gap-4">
                 @if (first) {
-                  <span class="w-[10rem] shrink-0 text-[2rem] leading-none">{{ step.step }}<br />{{ step.px }} px</span>
+                  <span class="w-[10rem] shrink-0 text-2xl leading-none">{{ step.step }}<br />{{ step.px }} px</span>
                 }
                 <span
                   [style.font-family]="face.family"

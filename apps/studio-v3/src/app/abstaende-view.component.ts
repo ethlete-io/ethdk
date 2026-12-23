@@ -26,15 +26,15 @@ const format = (px: number) => Math.round(px * 100) / 100 + ' px';
         @if (base(); as base) {
           <div class="flex flex-col items-center gap-2" etSiteSection="Basis">
             <div [style]="fill()" [style.width.px]="base.px" [style.height.px]="base.px" [class]="FILLED"></div>
-            <span class="text-[2.4rem] font-semibold">Basis</span>
-            <span class="text-[2rem]">{{ base.value }}</span>
+            <span class="text-2xl font-semibold">Basis</span>
+            <span class="text-2xl">{{ base.value }}</span>
           </div>
         }
         @for (step of steps(); track $index) {
           <div [etSiteSection]="'Stufe ' + ($index + 1)" class="flex flex-col items-center gap-2">
             <div [style]="fill()" [style.width.px]="step.px" [style.height.px]="step.px" [class]="FILLED"></div>
-            <span class="text-[2.4rem] font-semibold">{{ $index + 1 }}</span>
-            <span class="text-[2rem]">{{ step.value }}</span>
+            <span class="text-2xl font-semibold">{{ $index + 1 }}</span>
+            <span class="text-2xl">{{ step.value }}</span>
           </div>
         }
       </div>
@@ -45,8 +45,8 @@ const format = (px: number) => Math.round(px * 100) / 100 + ' px';
               [style.border-radius]="radius.css"
               class="h-[18rem] border-4 border-(--et-surface-text) bg-(--et-surface-next-background)"
             ></div>
-            <span class="text-[2.4rem] font-semibold">{{ radius.name }}</span>
-            <span class="text-[2rem]">{{ radius.value }}</span>
+            <span class="text-2xl font-semibold">{{ radius.name }}</span>
+            <span class="text-2xl">{{ radius.value }}</span>
           </div>
         }
       </div>
@@ -56,7 +56,7 @@ const format = (px: number) => Math.round(px * 100) / 100 + ' px';
             <div class="h-[8rem] flex-1 rounded-(--et-radius-md) bg-(--et-surface-background)"></div>
           }
         </div>
-        <div class="flex gap-8 text-[2rem]">
+        <div class="flex gap-8 text-2xl">
           <span>Innenabstand 6</span>
           <span>Lücke 4</span>
         </div>

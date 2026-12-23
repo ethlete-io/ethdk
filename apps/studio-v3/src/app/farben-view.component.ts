@@ -7,8 +7,8 @@ import { Direction, Pairing, PaletteColors } from './studio-bridge';
 type Role = Exclude<keyof PaletteColors, 'material'>;
 
 const FILLS: readonly { role: Role; name: string; class: string }[] = [
-  { role: 'primary', name: 'Primär', class: 'col-span-3 h-56' },
-  { role: 'accent', name: 'Akzent', class: 'col-span-3 h-56' },
+  { role: 'primary', name: 'Primär', class: 'col-span-3 h-64' },
+  { role: 'accent', name: 'Akzent', class: 'col-span-3 h-64' },
   { role: 'success', name: 'Erfolg', class: 'col-span-2 h-36' },
   { role: 'warning', name: 'Hinweis', class: 'col-span-2 h-36' },
   { role: 'danger', name: 'Fehler', class: 'col-span-2 h-36' },
@@ -29,12 +29,12 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
         <div class="flex flex-col justify-between gap-4 py-2">
           <div class="flex items-baseline justify-between gap-3">
             <span class="text-2xl font-semibold">Hintergrund</span>
-            <span class="text-lg">{{ colors.background }}</span>
+            <span class="text-2xl">{{ colors.background }}</span>
           </div>
           <div class="flex flex-col gap-2">
             <div class="flex items-baseline justify-between gap-3" etSiteSection="Text">
-              <span class="text-4xl font-semibold">Text</span>
-              <span class="text-lg">{{ colors.text }}</span>
+              <span class="text-2xl font-semibold">Text</span>
+              <span class="text-2xl">{{ colors.text }}</span>
             </div>
             @if (colors.textMuted; as muted) {
               <div
@@ -42,8 +42,8 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
                 class="flex items-baseline justify-between gap-3"
                 etSiteSection="Gedämpfter Text"
               >
-                <span class="text-3xl">Gedämpft</span>
-                <span class="text-lg">{{ muted }}</span>
+                <span class="text-2xl">Gedämpft</span>
+                <span class="text-2xl">{{ muted }}</span>
               </div>
             }
           </div>
@@ -57,21 +57,21 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
           >
             <div class="flex items-baseline justify-between gap-3">
               <span class="text-2xl font-semibold">Fläche</span>
-              <span class="text-lg">{{ surface }}</span>
+              <span class="text-2xl">{{ surface }}</span>
             </div>
             <div class="flex items-baseline justify-between gap-3" etSiteSection="Text">
-              <span class="text-4xl font-semibold">Text</span>
+              <span class="text-2xl font-semibold">Text</span>
             </div>
             @if (colors.textMuted; as muted) {
               <div [style.color]="muted" etSiteSection="Gedämpfter Text">
-                <span class="text-3xl">Gedämpft</span>
+                <span class="text-2xl">Gedämpft</span>
               </div>
             }
             <div class="flex flex-col gap-2" etSiteSection="Rahmen">
               <div [style.background-color]="colors.border" class="h-3 rounded-full"></div>
               <div class="flex items-baseline justify-between gap-3">
                 <span class="text-2xl font-semibold">Rahmen</span>
-                <span class="text-lg">{{ colors.border }}</span>
+                <span class="text-2xl">{{ colors.border }}</span>
               </div>
             </div>
           </div>
@@ -85,8 +85,8 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
             [etSiteSection]="fill.name"
             class="flex flex-col justify-end rounded-xl bg-(--et-tone-fill-rest) p-4 text-(--et-tone-on-fill-rest)"
           >
-            <span class="text-3xl font-semibold">{{ fill.name }}</span>
-            <span class="text-lg">{{ fill.value }}</span>
+            <span class="text-2xl font-semibold">{{ fill.name }}</span>
+            <span class="text-2xl">{{ fill.value }}</span>
           </div>
         }
         @if (material(); as panel) {
@@ -96,7 +96,7 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
             etSiteSection="Material"
           >
             <span class="text-2xl font-semibold">Material</span>
-            <span class="text-lg">{{ panel.values }}</span>
+            <span class="text-2xl">{{ panel.values }}</span>
           </div>
         }
       </div>
