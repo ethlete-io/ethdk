@@ -97,6 +97,21 @@ export const jobStartsElectron = (command, cwd = process.cwd()) => {
     });
 };
 
+const SHELL = /(^|\/)(ba|z)?sh$/;
+
+/** Whether a command runs a shell script file or holds a variable, so the specs it starts cannot be read. */
+export const jobCannotBeRead = (command) => {
+  const words = command
+    .join(' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.replace(/['"]/g, ''));
+  return words.some(
+    (word, at) =>
+      word.includes('$') || word.endsWith('.sh') || (SHELL.test(word) && words[at + 1]?.startsWith('-') === false),
+  );
+};
+
 const launchesElectronApp = (command) =>
   command
     .join(' ')

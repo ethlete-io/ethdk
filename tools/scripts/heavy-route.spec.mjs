@@ -375,6 +375,22 @@ test('--env, --forward and --yarn-cache reach remote-run, --yarn-cache only for 
   assert.equal(runHeavy(['--yarnCache', 'x', '--', 'true']).status, 2);
 });
 
+test('a rack run whose command cannot be read gets the Electron sandbox profile', () => {
+  const { runHeavy, remoteCalls } = setup();
+  const commands = [
+    ['bash', 'run.sh'],
+    ['sh', 'checks/all'],
+    ['./run.sh'],
+    ['sh', '-c', 'node --test "$SPEC"'],
+    ['sh', '-c', 'echo x'],
+  ];
+  for (const command of commands) runHeavy(['--on', 'rack', '--', ...command]);
+  assert.deepEqual(
+    remoteCalls().map(({ argv }) => argv.slice(0, argv.indexOf('--')).includes('--electron')),
+    [true, true, true, true, false],
+  );
+});
+
 test('a movable job leaves a loaded tank for the first usable remote, and waits on tank when none is', () => {
   const order = (preferred, { movable = true, loaded = true, up = ['rack', 'mac'] } = {}) =>
     machineOrder({ preferred, movable, tankLoaded: () => loaded, usable: (machine) => up.includes(machine) });

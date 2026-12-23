@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   jobIsPinned,
   jobStartsElectron,
+  jobCannotBeRead,
   jobMachine,
   jobMayNeedLinuxBrowser,
   machineHealth,
@@ -253,7 +254,7 @@ const run = async (command, wanted, remoteOpts) => {
   const runTmp = runTmpDir();
   runTmpToRemove = runTmp;
   const env = { ...process.env, TMPDIR: runTmp };
-  const electron = jobStartsElectron(command);
+  const electron = jobStartsElectron(command) || jobCannotBeRead(command);
   const attempts = [
     ...remotes.flatMap((machine) =>
       Array.from({ length: MACHINES[machine].slots }, (_, i) => ({
