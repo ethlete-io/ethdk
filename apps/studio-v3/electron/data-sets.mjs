@@ -75,6 +75,24 @@ export function dataSetOf(text, id) {
   };
 }
 
+/** The data sets a page round variant brings along, from its `data/<id>.json` (`{ "sets": { "<id>": <data set> } }`): as written; none without the file (`text` null). Throws when one is no data set. */
+export const roundSetsOf = (text) => {
+  if (text === null) return {};
+  const sets = JSON.parse(text)?.sets;
+  if (!sets || typeof sets !== 'object' || Array.isArray(sets)) {
+    throw new Error('braucht { "sets": { "<id>": <Datensatz> } }');
+  }
+  for (const [id, set] of Object.entries(sets)) {
+    try {
+      dataSetOf(JSON.stringify(set), id);
+    } catch (error) {
+      throw new Error(`"${id}": ${error.message}`, { cause: error });
+    }
+  }
+
+  return sets;
+};
+
 /** Every valid data set under `data/`, by id; an unreadable file is reported in `errors` and left out. */
 export async function readDataSets(folder, errors = []) {
   const sets = {};

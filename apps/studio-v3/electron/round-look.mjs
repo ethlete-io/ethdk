@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pickRefusalOf } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
+import { ownSetsFileOf } from './data-loops.mjs';
 import { layoutRoundNumberOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 
 const MAX_REFUSAL_REPAIRS = 1;
 const MAX_LOOKS = 2;
-const VARIANT_FILES = ['html', 'css', 'component.ts'];
+const VARIANT_FILES = ['html', 'css', 'component.ts', 'sets'];
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
 const shotNameOf = ({ device, screen }) =>
@@ -157,7 +158,10 @@ export function chatLooksOf({ chat, watch, productFolderOf, renderCheck = null, 
   const filesOf = (look, id) => {
     const base = `${pageFilesOf(look.pageId).dir}/layouts-round-${look.number}/${id}`;
 
-    return Object.fromEntries(VARIANT_FILES.map((ext) => [ext, `${base}.${ext}`]));
+    return {
+      ...Object.fromEntries(VARIANT_FILES.map((ext) => [ext, `${base}.${ext}`])),
+      sets: ownSetsFileOf(`${base}.html`),
+    };
   };
 
   const contentOf = async (look, id, state) => {

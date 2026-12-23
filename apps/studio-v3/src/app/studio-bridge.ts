@@ -204,7 +204,14 @@ export type StartPage = {
   free?: FreePageFiles;
   /** Set on a page drawn as an Angular component: its `page.component.ts` path and the custom elements its template uses that no SDK part matches; `error` when its template does not parse. */
   /** `pageId` names the page whose links are marked when the file lies in the folder of another page. */
-  component?: { file: string; unknownElements: string[]; error?: string; pageId?: string };
+  /** `dataSets` are the own data sets of a page round variant: its frames draw them in place of the product's sets with the same id. */
+  component?: {
+    file: string;
+    unknownElements: string[];
+    error?: string;
+    pageId?: string;
+    dataSets?: Omit<ProductDataSet, 'uses'>[];
+  };
   /** Set on a free page stored as Angular Bausteine under `elements/` and `components/`. */
   split?: boolean;
   /** On a split page: whether each section, by id, can trade places with the one above and the one below it. */

@@ -9,7 +9,7 @@ import { agentOf, pageInstructionsOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
-import { DATA_DIR, dataSetOf } from './data-sets.mjs';
+import { DATA_DIR, roundSetsOf } from './data-sets.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
@@ -91,35 +91,6 @@ const layoutBriefOf = (text) => {
 const variantMetaTextOf = ({ name, why }, { recommended, place }) =>
   `${JSON.stringify({ name, why, recommended, place }, null, 2)}\n`;
 
-const plannedDataSetsOf = (text) => {
-  if (text === null) return {};
-  const sets = JSON.parse(text)?.sets;
-  if (!sets || typeof sets !== 'object' || Array.isArray(sets)) {
-    throw new Error('braucht { "sets": { "<id>": <Datensatz> } }');
-  }
-  for (const [id, set] of Object.entries(sets)) {
-    try {
-      dataSetOf(JSON.stringify(set), id);
-    } catch (error) {
-      throw new Error(`"${id}": ${error.message}`, { cause: error });
-    }
-  }
-
-  return sets;
-};
-
-/** Replaces the data sets `ids` names under `data/` with `sets` and returns the ids added; a set the product already had stays. */
-const storeDataSetsOf = async (folder, ids, sets) => {
-  const path = (id) => join(folder, DATA_DIR, `${id}.json`);
-  const added = Object.entries(sets).filter(([id]) => ids.has(id) || !existsSync(path(id)));
-  const addedIds = new Set(added.map(([id]) => id));
-  await Promise.all([...ids].filter((id) => !addedIds.has(id)).map((id) => rm(path(id), { force: true })));
-  if (added.length) await mkdir(join(folder, DATA_DIR), { recursive: true });
-  for (const [id, set] of added) await writeAtomic(path(id), `${JSON.stringify(set, null, 2)}\n`);
-
-  return addedIds;
-};
-
 const setsFileOf = (dir, id) => `${dir}/${DATA_DIR}/${id}.json`;
 
 /** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings'. */
@@ -136,7 +107,7 @@ ${facts.length ? `What Studio knows of the product (do not read these files agai
 The other variants:
 ${siblings}
 Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
-Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), and, when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
+Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), and, when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\`. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
 const announcementOf = (names, recommended) => {
@@ -314,7 +285,6 @@ export function layoutFanOutOf({
       ending: false,
       ...freshLook(),
       published: false,
-      addedSets: new Set(),
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
       steps: agentStepsOf({ folder: round.folder, now }),
     };
@@ -366,7 +336,6 @@ export function layoutFanOutOf({
     await Promise.all([
       ...['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
       rm(join(round.folder, setsFileOf(round.dir, worker.id)), { force: true }),
-      storeSets(round, worker, {}),
     ]);
   };
 
@@ -376,24 +345,10 @@ export function layoutFanOutOf({
   const plannedSetsOf = async (round, worker) => {
     const file = setsFileOf(round.dir, worker.id);
     try {
-      return { sets: plannedDataSetsOf(await readText(join(round.folder, file))), errors: [] };
+      return { sets: roundSetsOf(await readText(join(round.folder, file))), errors: [] };
     } catch (error) {
       return { sets: {}, errors: [`${file}: ${error.message}`] };
     }
-  };
-
-  const storeSets = (round, worker, sets) => {
-    const store = async () => {
-      try {
-        worker.addedSets = await storeDataSetsOf(round.folder, worker.addedSets, sets);
-      } catch (error) {
-        throw new Error(`${DATA_DIR}/: ${error.message}`, { cause: error });
-      }
-    };
-    // The workers of a round end at the same time: unordered, one write would lose the other's sets.
-    round.setsWrite = (round.setsWrite ?? Promise.resolve()).catch(() => undefined).then(store);
-
-    return round.setsWrite;
   };
 
   const freeFilesOf = async (round, worker) => ({
@@ -425,12 +380,6 @@ export function layoutFanOutOf({
     }
     const { sets, errors } = await plannedSetsOf(round, worker);
     if (errors.length) return refuse(round, worker, errors);
-    if (!active(round, worker)) return;
-    try {
-      await storeSets(round, worker, sets);
-    } catch (error) {
-      return refuse(round, worker, [error.message]);
-    }
     if (!active(round, worker)) return;
     await writeAtomic(fileOf(round, worker), text);
     if (!active(round, worker)) return;
@@ -484,10 +433,13 @@ export function layoutFanOutOf({
 
   const restoreBestOf = async (round, worker) => {
     const { files, sets } = worker.best;
+    const setsFile = join(round.folder, setsFileOf(round.dir, worker.id));
     await Promise.all([
       writeAtomic(fileOf(round, worker, 'html'), files.html),
       writeAtomic(fileOf(round, worker, 'css'), files.css),
-      storeSets(round, worker, sets),
+      Object.keys(sets).length
+        ? writeAtomic(setsFile, `${JSON.stringify({ sets }, null, 2)}\n`)
+        : rm(setsFile, { force: true }),
     ]);
   };
 
@@ -550,7 +502,6 @@ export function layoutFanOutOf({
     const leftovers = await releaseLeftoversOf(round);
     if (!live(round)) return;
     round.closed = true;
-    await rm(join(round.folder, round.dir, DATA_DIR), { recursive: true, force: true });
     clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);

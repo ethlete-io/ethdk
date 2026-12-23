@@ -427,7 +427,7 @@ digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
   Studio cannot read costs only that variant: fix only that file.
 
 Unless Studio's message names other files, write only files in `pages/start/` (or the folder of a further
-page, see Further pages), data sets in `data/`, new icons in `assets/icons/`, and the round files of a component a message
+page, see Further pages), data sets, new icons in `assets/icons/`, and the round files of a component a message
 names in this step. State in the class of a `.component.ts` is a `signal`; replace its value, never change it in place.
 
 Reply in at most three sentences: which layouts you offer. When the person picks a variant, Studio stores it as `pages/start/page.html`,
@@ -516,7 +516,8 @@ bindings, each in place of the plain attribute, never next to it.
 
 A class or css on `studio-media` or `studio-logo` always wins over Studio's default size and shape.
 
-Lists that come from a server (products, dates, news) are data sets, never fixed copy: `data/<id>.json` as
+Lists that come from a server (products, dates, news) are data sets, never fixed copy: `data/<id>.json`, in a page round
+`<round folder>/data/<variant id>.json` as `{ "sets": { "<id>": <data set> } }` with the new sets of that variant, each as
 
 `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Termin-API>", "fields": { "<feld>": "<Bezeichnung>" },
 "images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with German dummy rows

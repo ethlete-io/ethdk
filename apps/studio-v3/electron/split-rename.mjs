@@ -145,6 +145,18 @@ const readEditsOf = (html, { expressions }, names) => {
   return edits;
 };
 
+/** `html` with what it reads from its class under the names of `names` (`Map` of old to new). Throws where it declares such a name itself or a read cannot be found in the text. */
+export const templateWithReadsNamed = (html, names) => {
+  const template = readTemplate(html, 'template.html');
+  const own = [...names.keys()].find((name) => template.declared.has(name));
+  if (own)
+    throw new Error(`"${own}" heißt hier der Datensatz und eine Zeile oder Variable der Vorlage: benenne sie um`);
+  const edits = readEditsOf(html, template, names);
+  if (!edits) throw new Error(`Studio kann ${[...names.keys()].join(', ')} in der Vorlage nicht umbenennen`);
+
+  return editedOf(html, edits);
+};
+
 const isInput = ({ type }) => type === undefined || type === BindingType.Property || type === BindingType.TwoWay;
 /** What stands on a tag: its attributes, input bindings and output bindings. */
 export const givenOn = ({ attributes, inputs, outputs }) => [...attributes, ...inputs.filter(isInput), ...outputs];

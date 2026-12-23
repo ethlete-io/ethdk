@@ -34,10 +34,10 @@ const contentCutOf = (pageId, whole, { taken, known, sets }) => {
 export const contentSplitOf = (folder, pageId, whole, { taken, removed = [] }) =>
   contentCutOf(pageId, whole, { taken, known: knownFor(folder, removed), sets: dataSetIdsIn(folder) }).files;
 
-/** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `reasons` says why a section stays. */
-export const drawnContentSplitOf = async (folder, pageId, drawn, { taken, removed = [] }) => {
+/** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `newSets` are the ids of the data sets it brings along; `reasons` says why a section stays. */
+export const drawnContentSplitOf = async (folder, pageId, drawn, { taken, removed = [], newSets = [] }) => {
   const known = knownFor(folder, removed);
-  const sets = dataSetIdsIn(folder);
+  const sets = [...dataSetIdsIn(folder), ...newSets];
   const { files, reasons } = await cutWithKnownOf(drawn, {
     known,
     convert: (page) => tailwindPageOf(folder, page),

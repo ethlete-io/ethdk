@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
-import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
+import { dataRowsOf, dataSetOf, dataSetsOf, readDataSets, roundSetsOf } from './data-sets.mjs';
 import { drawnCssOf, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
@@ -181,7 +181,9 @@ const freeDesignComponentOf = async (dir, id, html, names, root, { split = false
   ];
   const read = scaffoldDesignComponent(dir, names, { root, files, bausteine, body });
   if (read.error) {
-    const missing = (read.missingSets ?? []).map((set) => ` Der Datensatz "${set}" fehlt (data/${set}.json).`).join('');
+    const missing = (read.missingSets ?? [])
+      .map(({ id: set, place }) => ` Der Datensatz "${set}" fehlt (${place}).`)
+      .join('');
 
     const broken = brokenComponentOf(
       join(dir, files.source),
@@ -331,6 +333,16 @@ export async function startStateOf(
     }
   };
   const quietErrors = [];
+  /** The data sets a page round variant brings along, as written; an unreadable file is reported and counts as none. */
+  const ownSetsOf = async (roundDir, id) => {
+    const file = `${roundDir}/data/${id}.json`;
+
+    return (await parsed(join(folder, file), file, roundSetsOf)) ?? {};
+  };
+  const withOwnSets = (component, sets) =>
+    Object.keys(sets).length
+      ? { ...component, dataSets: Object.entries(sets).map(([id, set]) => dataSetOf(JSON.stringify(set), id)) }
+      : component;
   const framedVariantOf = async (roundDir, { id, html, css, start: framedBy, names }) => {
     const { writeFramedVariant } = await import('./further-files.mjs');
     const content = { html, css };
@@ -344,8 +356,23 @@ export async function startStateOf(
         folder,
         { split: true, body: page.source },
       );
+      const sets = await ownSetsOf(roundDir, id);
+      const { clashingSetsOf } = await import('./round-sets.mjs');
+      const clashes = (await clashingSetsOf(folder, { page: page.html, content: html, sets })).map(
+        (set) =>
+          `Der Datensatz "${set}" in ${roundDir}/data/${id}.json hat die id eines anderen Datensatzes, den ein gemeinsamer Teil dieser Seite liest: gib ihm eine neue id.`,
+      );
+      const refusals = [...(component.refusals ?? []), ...clashes];
 
-      return { content, html: page.html, css: page.css, component };
+      return {
+        content,
+        html: page.html,
+        css: page.css,
+        component: withOwnSets(
+          clashes.length ? { ...component, error: component.error ?? refusals.join('\n'), refusals } : component,
+          sets,
+        ),
+      };
     } catch (error) {
       return { content, error: error.message };
     }
@@ -393,7 +420,7 @@ export async function startStateOf(
         continue;
       }
       const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder);
-      roundFiles.push({ id, text, html, css, component });
+      roundFiles.push({ id, text, html, css, component: withOwnSets(component, await ownSetsOf(roundDir, id)) });
     }
 
     return roundFiles;

@@ -796,7 +796,7 @@ test('the review turn names the phone first screen as its own shot', () => {
 });
 
 test(
-  'the data sets each variant session plans land in data/, a refused one comes back to it, a dropped variant leaves none, the product keeps its own',
+  'the data sets each variant session plans stay with the round, a refused one comes back to it, a dropped variant leaves none, the product keeps its own',
   { timeout: 60_000 },
   async () => {
     const studio = await studioWith({
@@ -838,14 +838,14 @@ test(
       await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
       await until(() => announcements(studio.events).length === 1, 'the announcement');
 
-      assert.deepEqual(await dataOf(), {
-        ...before,
-        'kopfleiste-filme.json': set('Filme'),
-        'pille-filme.json': set('Serien'),
-      });
+      assert.deepEqual(await dataOf(), before);
+      const roundData = join(studio.roundDir, 'data');
+      assert.deepEqual((await readdir(roundData)).sort(), ['kopfleiste.json', 'pille.json']);
+      const setsOf = async (id) => JSON.parse(await readFile(join(roundData, `${id}.json`), 'utf8')).sets;
+      assert.deepEqual(await setsOf('kopfleiste'), { 'kopfleiste-filme': set('Filme'), bestand: set('Überschrieben') });
+      assert.deepEqual(await setsOf('pille'), { 'pille-filme': set('Serien') });
       const repair = (await studio.turns()).find(({ variant, n }) => variant === 'pille' && n === 2);
       assert.match(repair.text, /layouts-round-1\/data\/pille\.json: "pille-filme": rows: "rows" braucht eine Liste/u);
-      assert.equal((await readdir(studio.roundDir)).includes('data'), false);
     } finally {
       await studio.close();
     }
@@ -936,7 +936,7 @@ test(
     const { turns, rendered, final } = await lookedRoundOf([refused, drawn]);
 
     assert.equal(turns.length, 3);
-    assert.match(turns[1], /fehlt der Datensatz "fehlt" \(data\/fehlt\.json\)/u);
+    assert.match(turns[1], /fehlt der Datensatz "fehlt" \(pages\/start\/layouts-round-1\/data\/pille\.json\)/u);
     assert.doesNotMatch(turns[1], /\.png/u, 'the error line is no picture');
     assert.match(turns[2], /wenn du sie besser machen kannst/u);
     assert.match(turns[2], /pille-desktop\.png/u);

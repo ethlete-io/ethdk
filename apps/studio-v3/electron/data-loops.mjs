@@ -7,7 +7,7 @@ import {
   TmplAstElement,
 } from '@angular/compiler';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { sdkRowsOf } from './sdk-hosts.mjs';
 
@@ -15,19 +15,48 @@ import { sdkRowsOf } from './sdk-hosts.mjs';
 /** @typedef {{ set: string; sectionId: string }} Read */
 /** @typedef {{ set: string; sectionId: string; fields: Set<string>; imageFields: Set<string>; elements: TmplAstElement[] }} Loop */
 
+const LAYOUT_ROUND_FOLDER = /^layouts-round-\d+$/u;
+
 /**
- * The ids of the data sets under `<productDir>/data`; none without the folder.
- * @param {string} productDir
+ * The file with the own data sets of the page round variant that `file` (its template or class) belongs to; null for any other file.
+ * @param {string} file
  */
-export const dataSetIdsIn = (productDir) => {
+export const ownSetsFileOf = (file) => {
+  const dir = dirname(file);
+
+  return LAYOUT_ROUND_FOLDER.test(basename(dir)) ? join(dir, 'data', `${basename(file).split('.')[0]}.json`) : null;
+};
+
+/**
+ * @param {string | null} file
+ * @returns {string[]}
+ */
+const ownSetIdsIn = (file) => {
   try {
-    return readdirSync(join(productDir, 'data'))
-      .filter((file) => file.endsWith('.json'))
-      .map((file) => file.slice(0, -'.json'.length))
-      .sort();
+    return file ? Object.keys(JSON.parse(readFileSync(file, 'utf8')).sets) : [];
   } catch {
     return [];
   }
+};
+
+/**
+ * The ids of the data sets under `<productDir>/data`, and with `file` also those its page round variant brings along.
+ * @param {string} productDir
+ * @param {string | null} [file]
+ */
+export const dataSetIdsIn = (productDir, file = null) => {
+  const own = ownSetIdsIn(file && ownSetsFileOf(file));
+  /** @type {string[]} */
+  let stored = [];
+  try {
+    stored = readdirSync(join(productDir, 'data'))
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => name.slice(0, -'.json'.length));
+  } catch {
+    // A product without data sets has no such folder.
+  }
+
+  return [...new Set([...stored, ...own])].sort();
 };
 
 /** @param {AST} receiver */
@@ -277,7 +306,7 @@ export function isClassBehind(file) {
   const source = file.replace(/(?:\.component)?\.html$/u, '.component.ts');
   const product = /^.*\/\.ethlete\/design\/[^/]+(?=\/)/u.exec(file)?.[0];
   if (!product || !existsSync(file) || !existsSync(source)) return false;
-  const { sets, foreign } = dataReadsOf(readFileSync(file, 'utf8'), dataSetIdsIn(product));
+  const { sets, foreign } = dataReadsOf(readFileSync(file, 'utf8'), dataSetIdsIn(product, file));
   const text = readFileSync(source, 'utf8');
   const declares = (/** @type {string} */ member) =>
     new RegExp(`^ {2}(?:[a-z]+ +)*${member}\\b *[=:(!]`, 'mu').test(text);

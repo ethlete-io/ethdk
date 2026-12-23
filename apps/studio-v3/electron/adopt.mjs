@@ -267,12 +267,12 @@ const checkWhole = (html, { files, reasons }) => {
   }
 };
 
-const splitOfPick = async (folder, page, removed) => {
+const splitOfPick = async (folder, page, { removed, newSets }) => {
   const { splitOf } = await import('./split-start-page.mjs');
   const { tailwindPageOf } = await import('./split-tailwind.mjs');
   const { dataSetIdsIn } = await import('./data-loops.mjs');
   const split = splitOf(await tailwindPageOf(folder, page), {
-    sets: dataSetIdsIn(folder),
+    sets: [...dataSetIdsIn(folder), ...newSets],
     taken: await takenIdsOf(folder, removed),
   });
   checkWhole(page.html, { files: split.files, reasons: split.plain.reasons });
@@ -280,11 +280,14 @@ const splitOfPick = async (folder, page, removed) => {
   return split;
 };
 
-const furtherSplitOf = async (folder, pageId, content, removed) => {
+const pickedSetsOf = async (folder, page) => (await import('./round-sets.mjs')).pickedSetsOf(folder, page);
+
+const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => {
   const { drawnContentSplitOf } = await import('./split-content.mjs');
   const split = await drawnContentSplitOf(folder, pageId, content, {
     taken: await takenIdsOf(folder, removed),
     removed,
+    newSets,
   });
   checkWhole(content.html, split);
 
@@ -299,17 +302,25 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
   const files = pageFilesOf(pageId);
   const toDir = join(folder, files.dir);
   const roundDir = join(toDir, `layouts-round-${round}`);
-  const [json, html, drawnSource] = await Promise.all(
+  const [json, drawnHtml, writtenSource] = await Promise.all(
     ['json', 'html', 'component.ts'].map((ending) => readText(join(roundDir, `${id}.${ending}`))),
   );
   const css = await drawnCssOf(roundDir, id);
+  const {
+    html,
+    source: drawnSource,
+    ids: newSets,
+    files: setFiles,
+  } = await refusingPick(() =>
+    pickedSetsOf(folder, { file: join(roundDir, `${id}.html`), html: drawnHtml, source: writtenSource }),
+  );
   const { source, copies } =
     drawnSource === null
       ? { source: null, copies: [] }
       : await refusingPick(() => relocatedSourceOf({ source: drawnSource, fromDir: roundDir, toDir, roundDir }));
   const stands = existsSync(join(folder, files.page));
   const removed = stands ? await ownBausteineOf(folder, pageId, html) : [];
-  const split = await refusingPick(() => furtherSplitOf(folder, pageId, { html, css, source }, removed));
+  const split = await refusingPick(() => furtherSplitOf(folder, pageId, { html, css, source }, { removed, newSets }));
   if (dry) return null;
   const page = {
     free: true,
@@ -319,6 +330,7 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
     replaced: true,
   };
   const entries = [
+    ...setFiles,
     ...Object.entries({ ...split, [files.page]: JSON.stringify(page) }).map(([path, text]) => [
       join(folder, path),
       text,
@@ -370,11 +382,22 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
     const roundDir = join(folder, files.dir, `layouts-round-${round}`);
     const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
     const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
-    const html = await readText(join(roundDir, `${id}.html`));
+    const drawnHtml = await readText(join(roundDir, `${id}.html`));
     const css = await drawnCssOf(roundDir, id);
-    layoutVariantOf(text, id, { html: html ?? undefined, css });
+    layoutVariantOf(text, id, { html: drawnHtml ?? undefined, css });
     const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
-    const variantSource = await readText(join(roundDir, freeDesignFilesOf(id).source));
+    const {
+      html,
+      source: variantSource,
+      ids: newSets,
+      files: setFiles,
+    } = await refusingPick(async () =>
+      pickedSetsOf(folder, {
+        file: join(roundDir, `${id}.html`),
+        html: drawnHtml,
+        source: await readText(join(roundDir, freeDesignFilesOf(id).source)),
+      }),
+    );
     const removed = stands ? await ownBausteineOf(folder, pageId) : [];
     const { split, copies } = await refusingPick(async () => {
       const { source, copies } =
@@ -391,10 +414,11 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
           ? null
           : adoptedFreePageSourceOf({ names: freePageNamesOf(basename(folder), pageId), html, source });
 
-      return { split: await splitOfPick(folder, { html, css, source: pageSource }, removed), copies };
+      return { split: await splitOfPick(folder, { html, css, source: pageSource }, { removed, newSets }), copies };
     });
     if (dry) return null;
     const entries = [
+      ...setFiles,
       ...Object.entries(split.files)
         .map(([path, text]) => [join(folder, path), text])
         .reverse(),

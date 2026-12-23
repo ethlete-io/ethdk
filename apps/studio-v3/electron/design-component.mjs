@@ -10,7 +10,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataMemberOf } from '../src/app/free-section.ts';
-import { dataReadsOf, dataSetIdsIn, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
+import { dataReadsOf, dataSetIdsIn, ownSetsFileOf, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
 import { SDK_PACKAGES, sdkImportsOf, sdkImportStatementsOf, sdkMatcher } from './sdk-hosts.mjs';
 import { STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES, studioHelpersIn } from './studio-helpers.mjs';
 
@@ -327,8 +327,8 @@ const missingSetsIn = (members, source) => {
     .map((member) => ({ member, id: member.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`) }));
 };
 
-const missingSetErrorOf = ({ member, id }) =>
-  `Eine Schleife liest "${member}()": dafür fehlt der Datensatz "${id}" (data/${id}.json), und die Klasse hat kein "${member}"`;
+const missingSetErrorOf = ({ member, id, place }) =>
+  `Eine Schleife liest "${member}()": dafür fehlt der Datensatz "${id}" (${place}), und die Klasse hat kein "${member}"`;
 
 const WRITE_ATTEMPTS = 5;
 
@@ -362,7 +362,9 @@ export function scaffoldDesignComponent(
     const read = templateImportsOf(html, TEMPLATE, { bausteine });
     if (read.error) return { ...read, written: false };
     const target = join(dir, SOURCE);
-    const ids = root ? dataSetIdsIn(root) : [];
+    const ids = root ? dataSetIdsIn(root, templatePath) : [];
+    const ownSets = ownSetsFileOf(templatePath);
+    const setPlaceOf = (id) => (root && ownSets ? relative(root, ownSets).split(sep).join('/') : `data/${id}.json`);
     const reads = dataReadsOf(html, ids);
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const existing = lstatSync(target, { throwIfNoEntry: false });
@@ -374,7 +376,10 @@ export function scaffoldDesignComponent(
       const stubIds = stubbed.map(({ id }) => id);
       const dataSets = { ids: [...ids, ...stubIds], read: new Set([...reads.sets, ...stubIds]) };
       const failed = missing.length
-        ? { error: missing.map(missingSetErrorOf).join('. '), missingSets: missing.map(({ id }) => id) }
+        ? {
+            error: missing.map((one) => missingSetErrorOf({ ...one, place: setPlaceOf(one.id) })).join('. '),
+            missingSets: missing.map(({ id }) => ({ id, place: setPlaceOf(id) })),
+          }
         : {};
       const next = designSourceOf({
         ...designClassOf(names),

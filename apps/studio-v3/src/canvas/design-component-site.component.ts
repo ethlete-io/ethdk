@@ -212,9 +212,15 @@ export class DesignComponentSiteComponent {
   public device = input.required<FrameDevice>();
   public width = input.required<number>();
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
+  /** The product's data sets, under those the variant of the page brings along. */
+  private shownSets = computed(() => {
+    const own = this.page()?.component?.dataSets ?? [];
+
+    return [...this.dataSets().filter(({ id }) => !own.some((set) => set.id === id)), ...own];
+  });
   /** The rows as Studio sent them. A design writes to its rows, so they are no measure for whether Studio sent others. */
   private sentRows = computed(() =>
-    JSON.stringify(Object.fromEntries(this.dataSets().map(({ id, rows }) => [id, rows]))),
+    JSON.stringify(Object.fromEntries(this.shownSets().map(({ id, rows }) => [id, rows]))),
   );
   private themes = computed(() => (this.sdkBase() ? productThemesOf(this.direction(), this.palette()) : null), {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
@@ -287,7 +293,7 @@ export class DesignComponentSiteComponent {
 
     return this.sectionDom
       .dataBlocksOf(this.marked())
-      .map((block) => ({ ...block, name: this.dataSets().find((set) => set.id === block.set)?.name ?? block.set }));
+      .map((block) => ({ ...block, name: this.shownSets().find((set) => set.id === block.set)?.name ?? block.set }));
   });
 
   public constructor() {

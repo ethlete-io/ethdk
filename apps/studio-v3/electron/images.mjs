@@ -69,12 +69,14 @@ export async function readImageRecord(folder) {
 export const writeImageRecord = (folder, record) =>
   writeAtomic(join(folder, IMAGES_FILE), `${JSON.stringify({ images: record }, null, 2)}\n`);
 
-/** Every image with an asset id the pages use (each `{ id, name, page }`), an image of a repeated row with the row's id from `data` (rows by data set id), one entry per id in first-use order: its purpose, aspect and label from the first use, its uses per section and its real file from `record` (null while it is a placeholder). */
+/** Every image with an asset id the pages use (each `{ id, name, page }`), an image of a repeated row with the row's id from `data` (rows by data set id) or from the sets its variant brings along, one entry per id in first-use order: its purpose, aspect and label from the first use, its uses per section and its real file from `record` (null while it is a placeholder). */
 export function imagesOf(pages, record = {}, data = {}) {
   const images = new Map();
   for (const { id: pageId, name: pageName, page } of pages) {
     if (!page?.free) continue;
-    const tree = () => withDataRowsOf(freePageTreeOf(page.free.html), data);
+    const own = page.component?.dataSets ?? [];
+    const rows = own.length ? { ...data, ...Object.fromEntries(own.map((set) => [set.id, set.rows])) } : data;
+    const tree = () => withDataRowsOf(freePageTreeOf(page.free.html), rows);
     const bodies = page.split ? splitBodiesOf(page, tree) : [{ id: pageId, name: '', tree }];
     for (const section of bodies) {
       let found;
