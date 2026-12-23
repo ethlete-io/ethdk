@@ -117,7 +117,9 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     await round('team', 1, team);
     const before = await ids('elements');
 
-    assert.deepEqual(await pick('team', 1), { replyRepeatsEvent: false });
+    const { picked, ...reply } = await pick('team', 1);
+    assert.deepEqual(reply, { replyRepeatsEvent: false });
+    assert.ok(picked.written.includes('pages/team/content.html'));
     assert.deepEqual(JSON.parse(await read('pages/team/page.json')), {
       free: true,
       split: true,
@@ -167,10 +169,8 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     const shared = (await state('preise')).page.components.filter(
       ({ id: one, pages }) => pages.includes('team') && !startIds.components.includes(one),
     );
-    assert.deepEqual(
-      shared.map(({ id: one }) => one),
-      ['karte'],
-    );
+    assert.equal(shared.length, 1);
+    assert.match(shared[0].id, /^baustein-\d+$/u);
     assert.deepEqual(shared[0].pages.sort(), ['preise', 'team']);
     const card = shared[0].id;
     const row = teamComponents.filter((one) => one !== card);

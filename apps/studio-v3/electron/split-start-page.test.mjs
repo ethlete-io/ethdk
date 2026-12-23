@@ -125,7 +125,7 @@ test('an entry that cannot be one leaves its components and the names of both', 
   assert.deepEqual(result.unjoined, [{ entry: PAIR, reason: 'a rule of one would change the other' }]);
 });
 
-test('an input keeps its name through a join that calls it something else, or its name is left out', () => {
+test('an input keeps its name through a join that calls it something else, or its name is left out; a number becomes a letter', () => {
   const rich = (name, title, text) =>
     `<li class="${name}"><h3 class="${name}-kopf">${title}</h3><p class="${name}-inhalt">${text}</p></li>`;
   const list = (name) => `<ul>${rich(name, `${name} a`, 'One')}${rich(name, `${name} b`, 'Two')}</ul>`;
@@ -140,7 +140,7 @@ test('an input keeps its name through a join that calls it something else, or it
     },
     same: [PAIR],
   });
-  assert.deepEqual(components[0].inputs, ['art', 'ueberschrift', 'art2', 'menge']);
+  assert.deepEqual(components[0].inputs, ['art', 'ueberschrift', 'artB', 'menge']);
   assert.match(files['elements/two/two.html'], /ueberschrift="box a"[^>]* menge="One"/u);
   assert.equal(renamed[`components/tile.${inputsOf('tile')[0]}`], 'ueberschrift');
   assert.deepEqual(skipped, [{ key: 'components/box.gone', reason: 'the joined component has no such input' }]);

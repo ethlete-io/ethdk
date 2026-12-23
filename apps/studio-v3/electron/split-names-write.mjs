@@ -14,7 +14,9 @@ import {
   START_PAGE_ID,
 } from './page.mjs';
 import { bausteineOf, editedOf, escaped } from './split-rename.mjs';
-import { finishedSplitOf } from './split-start-page.mjs';
+import { isUnnamed } from './split-components.mjs';
+import { namesPromptOf } from './split-names-prompt.mjs';
+import { finishedSplitOf, isNumbered } from './split-start-page.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 
 const { dir: START_DIR, html: START_HTML, changes: CHANGES } = pageFilesOf(START_PAGE_ID);
@@ -51,6 +53,47 @@ const productFilesOf = async (folder) => {
   for (const dir of NAMING_DIRS) await walk(dir);
 
   return { texts, paths };
+};
+
+const SPLIT_JSON = /^components\/([^/]+)\/\1\.split\.json$/u;
+const OWN_FILE =
+  /^(?:(?:elements|components)\/([^/]+)\/\1|pages\/[^/]+\/(?:page|content))\.(?:html|css|json|component\.ts)$/u;
+
+/** What a names turn over `split` asks for: the key of each Baustein, with true when it gets a name and false when only its inputs do. */
+export const askedIn = ({ asked, plain, marked }) =>
+  asked ?? new Map(bausteineOf(plain.files).map(({ key }) => [key, !marked.has(key)]));
+
+/**
+ * The `split` of the product as it stands, for `namesTurnOf`: asks for the components in the files `written`, for each one without
+ * a name or with a numbered input, and for what is left `open` (see `askedIn`). Null when there is none, or when `live`, the split of
+ * a turn that still runs, asks for all of it and stands as it was written. Call it under `serialized(folder)`.
+ */
+export const standingSplitOf = async (folder, { written, open, live = null }) => {
+  const { texts } = await productFilesOf(folder);
+  const files = Object.fromEntries(
+    Object.entries(texts).filter(([path]) => OWN_FILE.test(path) || SPLIT_JSON.test(path)),
+  );
+  const plain = Object.fromEntries(Object.entries(files).filter(([path]) => !SPLIT_JSON.test(path)));
+  const all = bausteineOf(plain);
+  const isNew = ({ base, name, inputs, kind }) =>
+    kind === 'component' &&
+    (isUnnamed(name) || inputs.some(isNumbered) || written.some((path) => path.startsWith(`${base}.`)));
+  const asked = new Map(
+    all
+      .filter((one) => open.has(one.key) || isNew(one))
+      .map((one) => [one.key, open.get(one.key) || (one.kind === 'component' && isUnnamed(one.name))]),
+  );
+  if (live && [...asked.keys()].every((key) => askedIn(live).has(key)) && isStanding(texts, live)) return null;
+  const marked = new Set(all.filter(({ key }) => !asked.get(key)).map(({ key }) => key));
+  const prompt = asked.size ? namesPromptOf({ files: plain, marked, asked }) : null;
+  if (!prompt) return null;
+  const components = Object.entries(files).flatMap(([path, text]) => {
+    const id = SPLIT_JSON.exec(path)?.[1];
+
+    return id ? [{ id, ...JSON.parse(text) }] : [];
+  });
+
+  return { source: null, options: {}, plain: { files: plain, components, widened: [] }, files, marked, asked, prompt };
 };
 
 const isPageNew = async (folder, round) => {
@@ -136,23 +179,42 @@ const isAsWritten = (path, text, written) => {
   return ownSourceOf(path, text) === (written === undefined ? EMPTY_SOURCE : ownSourceOf(path, written));
 };
 
-/** True while the split stands as it was written and nothing beside it names, or stands in the way of, what `finished` renames. */
-const isUntouched = ({ texts, paths }, { split, finished }) => {
-  if (Object.entries(split.files).some(([path, text]) => !isAsWritten(path, texts[path], text))) return false;
+const isStanding = (texts, split) =>
+  Object.entries(split.files).every(([path, text]) => isAsWritten(path, texts[path], text));
+
+/** The keys of the Bausteine that `finished` gives another id while something beside the split names them, or stands in the way. */
+const heldIn = ({ texts, paths }, { split, finished }) => {
   const dirsOf = (files) => new Set(Object.keys(files).map(dirname));
   const [before, after] = [dirsOf(split.files), dirsOf(finished.files)];
   const others = [...paths].filter(
     (path) => !(path in split.files) && !(before.has(dirname(path)) && isAsWritten(path, texts[path], undefined)),
   );
-  const moved = [...before, ...after].filter((dir) => !before.has(dir) || !after.has(dir));
-  if (others.some((path) => moved.some((dir) => path.startsWith(`${dir}/`)))) return false;
+  const outside = others.filter((path) => path in texts).map((path) => [path, withoutComponentOf(path, texts[path])]);
+  const isInTheWay = (dir) => before.has(dir) !== after.has(dir) && others.some((path) => path.startsWith(`${dir}/`));
   const keys = [...new Set(Object.keys(finished.renamed).map((key) => key.split('.')[0]))];
 
-  return !others.some((path) => path in texts && isNamedIn(keys, path, withoutComponentOf(path, texts[path])));
+  return keys.filter(
+    (key) =>
+      isInTheWay(key) ||
+      isInTheWay(`${dirname(key)}/${finished.renamed[key]}`) ||
+      outside.some(([path, text]) => isNamedIn([key], path, text)),
+  );
 };
 
-/** The writes that change only the visible names, of the Bausteine that still have the label of the split. */
-const labelWritesOf = (folder, texts, { split, finished }) => {
+/** `finished` without a new id for what `heldIn` finds, and the keys it kept. */
+const freeOf = (product, { split, answer, finished }) => {
+  const kept = new Set();
+  let free = finished;
+  for (;;) {
+    const held = heldIn(product, { split, finished: free }).filter((key) => !kept.has(key));
+    if (!held.length) return { free, kept };
+    for (const key of held) kept.add(key);
+    free = finishedSplitOf(split, answer, { kept });
+  }
+};
+
+/** The files, as `[path, text]`, that change only the visible names, of the Bausteine (of those in `only`) that still have the label of the split. */
+const labelWritesOf = (folder, texts, { split, finished, only = null }) => {
   const live = Object.fromEntries(
     Object.entries(texts).filter(
       ([path]) =>
@@ -166,6 +228,7 @@ const labelWritesOf = (folder, texts, { split, finished }) => {
   );
   const bausteine = bausteineOf(live);
   let entries = bausteine.flatMap((one) => {
+    if (only && !only.has(one.key)) return [];
     const path = `${one.base}.json`;
     const next = finished.renamed[one.key] ?? one.id;
     const nextJson = finished.files[`${dirname(one.key)}/${next}/${next}.json`];
@@ -200,53 +263,61 @@ const labelWritesOf = (folder, texts, { split, finished }) => {
         ({ one }) => one.kind === 'component' && one.id === comment.componentId && one.name === comment.section,
       );
 
-    return renamed
-      ? [[join(folder, path), `${JSON.stringify({ ...comment, section: renamed.label }, null, 2)}\n`]]
-      : [];
+    return renamed ? [[path, `${JSON.stringify({ ...comment, section: renamed.label }, null, 2)}\n`]] : [];
   });
 
   return [
     ...comments,
-    ...entries.map(({ path, label }) => [
-      join(folder, path),
-      JSON.stringify({ ...JSON.parse(live[path]), name: label }),
-    ]),
-    ...[...edits].map(([path, all]) => [join(folder, path), editedOf(live[path], all)]),
+    ...entries.map(({ path, label }) => [path, JSON.stringify({ ...JSON.parse(live[path]), name: label })]),
+    ...[...edits].map(([path, all]) => [path, editedOf(live[path], all)]),
   ];
 };
 
 /**
- * Writes the `answer` of a names turn over the split it was asked for: whole, in one journalled write, while nobody
- * touched the split (`named`, `renamed` as `finishedSplitOf` returns it); else only the visible names, every id stays
- * (`labels`); not at all once the start page has a newer round or pick than `round`, its number in `start/adopted.json`
- * when the split was written (`dropped`).
+ * Writes the `answer` of a names turn over the split it was asked for, in one journalled write (`named`). A Baustein that something
+ * beside the split names keeps its id and its inputs and gets only the visible name, and once somebody changed a file of the split
+ * that holds for all of them (`labels`); `renamed`, as `finishedSplitOf` returns it, is what got another id. Nothing is written once
+ * the start page has a newer round or pick than `round`, its number in `start/adopted.json` when the split was written (`dropped`);
+ * without a `round` that does not count. `isDropped` is asked once the write has its turn.
  */
-export const writeNames = (folder, { split, answer, round, finished = finishedSplitOf(split, answer) }) =>
+export const writeNames = (
+  folder,
+  { split, answer, round = null, finished = finishedSplitOf(split, answer), isDropped = () => false },
+) =>
   serialized(folder, async () => {
+    if (isDropped()) return { state: 'dropped', renamed: {} };
     await finishReplaceFiles(folder);
-    if (await isPageNew(folder, round)) return { state: 'dropped', renamed: {} };
+    if (round !== null && (await isPageNew(folder, round))) return { state: 'dropped', renamed: {} };
     const product = await productFilesOf(folder);
-    if (isUntouched(product, { split, finished })) {
-      const remove = [
-        ...new Set(
-          Object.keys(split.files)
-            .filter((path) => !(path in finished.files))
-            .map(dirname),
-        ),
-      ];
-      // New folders first, the page last: whoever reads in between finds every Baustein that is placed.
-      const orderOf = ([path]) => (path === START_HTML ? 2 : path in split.files ? 1 : 0);
-      const next = Object.entries(finished.files)
-        .filter(([path, text]) => split.files[path] !== text)
-        .sort((a, b) => orderOf(a) - orderOf(b));
-      const comments = commentsAfter(product.texts, { split, finished });
-      if (next.length) await replaceFiles(folder, { next: { ...comments, ...Object.fromEntries(next) }, remove });
+    if (!isStanding(product.texts, split)) {
+      const labels = finished.joined.length ? finishedSplitOf(split, { names: answer?.names }) : finished;
+      const writes = labelWritesOf(folder, product.texts, { split, finished: labels });
+      if (writes.length) await writeAllAtomic(writes.map(([path, text]) => [join(folder, path), text]));
 
-      return { state: 'named', renamed: finished.renamed };
+      return { state: 'labels', renamed: {} };
     }
-    const labels = finished.joined.length ? finishedSplitOf(split, { names: answer?.names }) : finished;
-    const writes = labelWritesOf(folder, product.texts, { split, finished: labels });
-    if (writes.length) await writeAllAtomic(writes);
 
-    return { state: 'labels', renamed: {} };
+    const { free, kept } = freeOf(product, { split, answer, finished });
+    const gone = Object.keys(split.files).filter((path) => !(path in free.files));
+    const changed = Object.fromEntries(Object.entries(free.files).filter(([path, text]) => split.files[path] !== text));
+    const next = { ...commentsAfter(product.texts, { split, finished: free }), ...changed };
+    if (kept.size) {
+      const texts = Object.fromEntries(
+        Object.entries({ ...product.texts, ...next }).filter(([path]) => !gone.includes(path)),
+      );
+      const isFree = (entry) => ![entry].flat().some((key) => kept.has(key));
+      const same = Array.isArray(answer?.same) ? answer.same.filter(isFree) : [];
+      const named = finishedSplitOf(split, { ...answer, same });
+      Object.assign(
+        next,
+        Object.fromEntries(labelWritesOf(folder, texts, { split: free, finished: named, only: kept })),
+      );
+    }
+    // New folders first, the page last: whoever reads in between finds every Baustein that is placed.
+    const orderOf = ([path]) => (path === START_HTML ? 2 : path in split.files ? 1 : 0);
+    const writes = Object.entries(next).sort((a, b) => orderOf(a) - orderOf(b));
+    const remove = [...new Set(gone.map(dirname))];
+    if (writes.length) await replaceFiles(folder, { next: Object.fromEntries(writes), remove });
+
+    return { state: kept.size ? 'labels' : 'named', renamed: free.renamed };
   });

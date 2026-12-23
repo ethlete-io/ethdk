@@ -1873,36 +1873,7 @@ const plannedOf = (tree, groups, plan) => {
 
 /** What a component is called until the names turn says its role. */
 export const UNNAMED = 'Baustein';
-
-const SAID_IN = ['aria-label', 'label', 'title', 'alt', 'placeholder'];
-const NAME_LENGTH = 40;
-
-/** What `text` says in the length of a name, null when it holds no word. */
-const wordsOf = (text) => {
-  const words = text.trim().replace(/\s+/gu, ' ');
-  if (!/\p{L}/u.test(words)) return null;
-  if (words.length <= NAME_LENGTH) return words;
-
-  return `${words.slice(0, NAME_LENGTH).replace(/\s+\S*$/u, '')} …`;
-};
-
-const describedBy = ({ attributes = [] }) =>
-  SAID_IN.map((name) => attributes.find((one) => one.name === name)?.value)
-    .filter(isStatic)
-    .map(wordsOf)
-    .find(Boolean);
-
-/** What the page itself says of `place`: its own label, else the first text in it, else the first description in it. */
-const saidOf = (place) => {
-  const texts = [];
-  const descriptions = [];
-  walk(place.children, (node) => {
-    if (node.kind === 'text') texts.push(node.parts.every(isStatic) ? wordsOf(node.parts.join('')) : null);
-    else descriptions.push(describedBy(node));
-  });
-
-  return describedBy(place) ?? [...texts, ...descriptions].find(Boolean) ?? null;
-};
+export const isUnnamed = (name) => new RegExp(`^${UNNAMED}(?: \\d+)?$`, 'u').test(name);
 
 /**
  * One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason, and `others`
@@ -1949,13 +1920,10 @@ function cutOf(
     const given = agent?.names?.[key];
     const before = planned.get(places[0].at);
     const isGiven = typeof given === 'string' && Boolean(given.trim());
-    const said = mark || isGiven ? null : isFinal ? saidOf(places[0]) : UNNAMED;
-    // No names turn follows a final split, so a tag would stay the name for good.
-    const isUnnamed = Boolean(isFinal) && !mark && !isGiven && !before && !named;
-    if (isUnnamed && !said) return;
+    const said = mark || isGiven ? null : UNNAMED;
     const base =
       (isGiven && given.trim()) ||
-      (isUnnamed && said) ||
+      (isFinal && said) ||
       own
         .slice(own.startsWith(shared) ? shared.length : 0)
         .replace(/[-_]+/gu, ' ')
@@ -1964,8 +1932,9 @@ function cutOf(
     let name = before?.name ?? said ?? written;
     for (let number = 2; !before && said && names.has(name); number++) name = `${said} ${number}`;
     names.add(name);
-    let id = before?.id ?? (wordOf(written) || 'teil');
-    for (let number = 2; !before && ids.has(id); number++) id = `${wordOf(written) || 'teil'}-${number}`;
+    let id = before?.id ?? (wordOf(isFinal && said ? name : written) || 'teil');
+    for (let number = 2; !before && ids.has(id); number++)
+      id = `${wordOf(isFinal && said ? name : written) || 'teil'}-${number}`;
     const merger = mergerOf(places.length, own);
     try {
       const markup = merger.mergeInside(places);

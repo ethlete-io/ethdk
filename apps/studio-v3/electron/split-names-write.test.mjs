@@ -184,24 +184,55 @@ test('a removed section takes only its own name with it', async (t) => {
   await assertLabelsOnly(product, ALL_LABELS);
 });
 
-for (const [what, path, text] of [
-  ['a comment on a section', 'comments/c1.json', JSON.stringify({ ...COMMENT, sectionId: 'one' })],
-  ['a round of a section', 'pages/start/one-round-1/a.html', '<p>x</p>'],
+for (const [what, kept, path, text] of [
+  ['a comment on a section', 'elements/one', 'comments/c1.json', JSON.stringify({ ...COMMENT, sectionId: 'one' })],
+  ['a round of a section', 'elements/one', 'pages/start/one-round-1/a.html', '<p>x</p>'],
   [
     'a proposal of a new section that follows one',
+    'elements/one',
     'pages/start/new-sections-round-1/a.json',
     JSON.stringify({ name: 'A', section: { id: 'neu', name: 'Neu', after: 'one' } }),
   ],
-  ['a round that places a component', 'pages/start/hero-round-1/a.html', '<li studio-component-tile titel="x"></li>'],
-  ['a settled round of a section', 'pages/start/changes.json', JSON.stringify({ settledAt: { 'new:one': 1 } })],
-  ['another page that places a component', 'pages/shop/content.html', '<li studio-component-tile titel="x"></li>'],
-  ['a file of somebody beside a Baustein', 'components/tile/notes.md', 'x'],
-  ['a Baustein that has the new id', 'components/angebot/angebot.html', '<p>x</p>'],
+  [
+    'a round that places a component',
+    'components/tile',
+    'pages/start/hero-round-1/a.html',
+    '<li studio-component-tile titel="x"></li>',
+  ],
+  [
+    'a settled round of a section',
+    'elements/one',
+    'pages/start/changes.json',
+    JSON.stringify({ settledAt: { 'new:one': 1 } }),
+  ],
+  [
+    'another page that places a component',
+    'components/tile',
+    'pages/shop/content.html',
+    '<li studio-component-tile titel="x"></li>',
+  ],
+  ['a file of somebody beside a Baustein', 'components/tile', 'components/tile/notes.md', 'x'],
+  ['a Baustein that has the new id', 'components/tile', 'components/angebot/angebot.html', '<p>x</p>'],
 ])
-  test(`${what} keeps every id, only the names change`, async (t) => {
+  test(`${what} keeps the id it names, the rest gets its names`, async (t) => {
     const product = await productOf(t);
+    const ids = { 'components/tile': 'angebot', 'elements/one': 'auswahl', 'elements/two': 'zwei-mehr' };
     await product.write(path, text);
-    await assertLabelsOnly(product, ALL_LABELS);
+    const { state, renamed } = await product.named();
+    assert.equal(state, 'labels');
+    const changed = Object.entries(renamed).filter(([key]) => key in ids);
+    const others = Object.entries(ids).filter(([key]) => key !== kept);
+    assert.deepEqual(Object.fromEntries(changed), Object.fromEntries(others));
+    assert.ok(!Object.keys(renamed).some((key) => key.startsWith(`${kept}.`)));
+    assert.equal(await product.read(path), text);
+    for (const key of Object.keys(ids)) {
+      const id = key === kept ? key.split('/')[1] : ids[key];
+      const base = `${dirname(key)}/${id}`;
+      assert.equal(JSON.parse(await product.read(`${base}/${id}.json`)).name, ALL_LABELS[key]);
+      if (key !== kept) assert.ok(!existsSync(join(product.folder, key)), key);
+    }
+    if (!kept.startsWith('elements/')) return;
+    assert.match(await product.read(PAGE_HTML), /studio-element-one [^>]*data-name="Auswahl"/u);
   });
 
 test('a comment or a round on what keeps its id does not hold the names back', async (t) => {

@@ -126,6 +126,8 @@ const studioWith = async (t, { id, component, section, answer }) => {
     logged,
     stop,
     open: (name) => writeFile(join(dir, name), ''),
+    close: (name) => rm(join(dir, name)),
+    answer: (names) => writeFile(join(dir, 'answer.txt'), JSON.stringify({ names, same: [] })),
     asked: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && !end),
     ended: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && end),
     chats: async () => (await lines()).filter(({ kind, end }) => kind === 'chat' && !end),
@@ -261,6 +263,109 @@ for (const one of CASES) {
     const errors = studio.events.filter(({ type }) => type === 'error');
     assert.equal(errors.length, 1);
     assert.match(errors[0].text, /^Zwei Flächen, die übereinander liegen/u);
+  });
+}
+
+const rowsOf = (words, tag) =>
+  `<h2>${words[0]}</h2><ul>${words.map((word) => `<li class="zeile"><${tag}>${word}</${tag}><${tag}>${word} mehr</${tag}></li>`).join('')}</ul>`;
+const NEW_SECTIONS = {
+  a: rowsOf(['Eins', 'Zwei', 'Drei'], 'strong'),
+  b: `<h2>Weiter</h2><div>${['Vier', 'Fünf'].map((word) => `<p class="spalte"><img src="x.png" alt="${word}" /><em>${word}</em></p>`).join('')}</div>`,
+};
+const inputsIn = (source) => [...source.matchAll(/(\w+) = input/gu)].map(([, name]) => name);
+
+for (const one of CASES) {
+  const sectionOf = ({ folder }) => readFile(join(folder, `elements/${one.section}/${one.section}.json`), 'utf8');
+  const withNewSections = async (t, { answer } = {}) => {
+    const studio = await studioWith(t, { ...one, answer });
+    await studio.open('chat');
+    const sourceOf = (id) => readFile(join(studio.folder, `components/${id}/${id}.component.ts`), 'utf8');
+
+    return {
+      ...studio,
+      sourceOf,
+      inputs: async (id) => inputsIn(await sourceOf(id)),
+      /** The write removes the old folders last. */
+      settled: async (names = []) => {
+        const left = async () =>
+          (await studio.ids()).components.filter((id) => !names.includes(id) && !/^baustein(?:-\d+)?$/u.test(id));
+        await until(async () => (await left()).length === 0, 'no component is called after a class');
+      },
+      propose: async (after = one.section) => {
+        const dir = join(studio.folder, 'pages/start/new-sections-round-1');
+        await mkdir(dir, { recursive: true });
+        for (const [id, html] of Object.entries(NEW_SECTIONS)) {
+          await writeFile(join(dir, `${id}.html`), html);
+          await writeFile(join(dir, `${id}.css`), 'h2 { margin: 0; }');
+          const section = { id: `neu-${id}`, name: `Neu ${id}`, after };
+          await writeFile(join(dir, `${id}.json`), JSON.stringify({ name: id, why: 'Weil.', section }));
+        }
+      },
+      take: async (id) => {
+        const before = (await studio.ids()).components;
+        await studio.pick(1, { section: 'new-sections', after: true, id });
+
+        return (await studio.ids()).components.filter((component) => !before.includes(component));
+      },
+    };
+  };
+
+  test(`${one.id}: the pick of a new section names its component and its numbered input`, async (t) => {
+    const studio = await withNewSections(t);
+    await studio.pick(1);
+    await studio.open('names');
+    await until(async () => studio.logged.some((line) => line.endsWith(': named')), 'the names of the start page');
+    await studio.propose();
+    await studio.close('names');
+    const asked = (await studio.asked()).length;
+    const [id, ...others] = await studio.take('a');
+    assert.deepEqual(others, []);
+    assert.match(id, /^baustein-\d+$/u);
+    const numbered = (await studio.inputs(id)).filter((input) => /\d$/u.test(input));
+    assert.equal(numbered.length, 1);
+    await studio.answer({ [`components/${id}`]: 'Ware', [`components/${id}.${numbered[0]}`]: 'Zusatz' });
+    await studio.open('names');
+    await until(async () => (await studio.ids()).components.includes('ware'), 'the name of the new component');
+    assert.ok((await studio.inputs('ware')).includes('zusatz'));
+    assert.equal((await studio.asked()).length, asked + 1);
+  });
+
+  test(`${one.id}: picks that follow each other fast lose no name, those of the start page included`, async (t) => {
+    const studio = await withNewSections(t);
+    await studio.propose();
+    await studio.pick(1);
+    const first = await studio.take('a');
+    const second = await studio.take('b');
+    assert.deepEqual([first.length, second.length], [1, 1]);
+    await studio.answer({
+      [`components/${one.component}`]: 'Neuer Name',
+      [`elements/${one.section}`]: 'Neuer Bereich',
+      [`components/${first[0]}`]: 'Ware',
+      [`components/${second[0]}`]: 'Spalte',
+    });
+    await studio.open('names');
+    await until(async () => (await studio.ids()).components.includes('ware'), 'the names');
+    await until(
+      async () => /"Neuer Bereich"/u.test(await sectionOf(studio)),
+      'the label of the section, its id is in the round',
+    );
+    const names = ['neuer-name', 'ware', 'spalte'];
+    await studio.settled(names);
+    const { components } = await studio.ids();
+    assert.ok(
+      names.every((id) => components.includes(id)),
+      String(components),
+    );
+  });
+
+  test(`${one.id}: a failed names turn after a new section leaves no class and no numbered input`, async (t) => {
+    const studio = await withNewSections(t, { answer: 'Das kann ich nicht.' });
+    await studio.propose();
+    await studio.pick(1);
+    const [id] = await studio.take('a');
+    await studio.open('names');
+    await until(async () => (await studio.inputs(id)).every((input) => !/\d$/u.test(input)), 'inputs without a number');
+    await studio.settled();
   });
 }
 

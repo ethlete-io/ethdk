@@ -1,4 +1,4 @@
-import { splitComponentFilesOf, UNNAMED } from './split-components.mjs';
+import { isUnnamed, splitComponentFilesOf } from './split-components.mjs';
 import { filledOf, knownFilesOf, markedNamesIn } from './split-known.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
 import { bausteineOf, givenOn, renamedSplitOf, spanTextOf } from './split-rename.mjs';
@@ -120,12 +120,38 @@ const splitWithClassOf = (source, options) => {
 };
 
 const MARKED = 'the agent named this component itself';
+const KEPT = 'something else names it by its id';
 
-const joinedSplitOf = ({ source, options, plain, marked }, asked) => {
-  if (!Array.isArray(asked) || !asked.length) return { split: plain, joined: [], unjoined: [] };
-  const isMarked = (entry) => [entry].flat().some((key) => marked.has(key));
-  const same = asked.filter((entry) => !isMarked(entry));
-  const refused = asked.filter(isMarked).map((entry) => ({ entry, reason: MARKED }));
+const NUMBERED = /^(.*\D)([1-9]\d*)$/u;
+export const isNumbered = (input) => NUMBERED.test(input);
+const letterOf = (number) =>
+  (number > 26 ? letterOf(Math.floor((number - 1) / 26)) : '') + String.fromCodePoint(65 + ((number - 1) % 26));
+
+/** What Studio calls the things in `files` that have no name of their own until an agent gives one: no class, no number on an input. */
+const standInsOf = (files) =>
+  Object.fromEntries(
+    bausteineOf(files)
+      .filter(({ kind }) => kind === 'component')
+      .flatMap(({ key, name, inputs }) => [
+        ...(isUnnamed(name) ? [[key, name]] : []),
+        ...inputs.flatMap((input) => {
+          const [, word, number] = NUMBERED.exec(input) ?? [];
+
+          return word ? [[`${key}.${input}`, `${word}${letterOf(Number(number))}`]] : [];
+        }),
+      ]),
+  );
+
+const joinedSplitOf = ({ source, options, plain, marked }, asked, kept) => {
+  if (!source || !Array.isArray(asked) || !asked.length) return { split: plain, joined: [], unjoined: [] };
+  const reasonOf = (entry) => {
+    const keys = [entry].flat();
+    if (keys.some((key) => marked.has(key))) return MARKED;
+
+    return keys.some((key) => kept.has(key)) ? KEPT : null;
+  };
+  const same = asked.filter((entry) => !reasonOf(entry));
+  const refused = asked.filter(reasonOf).map((entry) => ({ entry, reason: reasonOf(entry) }));
   const none = { split: plain, joined: [], unjoined: refused };
   if (!same.length) return none;
   try {
@@ -166,11 +192,13 @@ export function splitOf(page, options = {}) {
 /**
  * The `split` of `splitOf` with the `answer` of an agent, `{ names, same }`: first the components it calls one thing become one,
  * then the names count. What is wrong in it is left out alone (`skipped`, `unjoined`), without a good answer `files` are those of `split`.
+ * A Baustein whose key is in `kept` keeps its id, its name and its inputs, and joins nothing.
  * `renamed` maps each key of `split` that changed: a Baustein to its id now, `components/<id>.<input>` to the input now, or
  * to null when no single input of a joined component stands for it.
  */
-export function finishedSplitOf(split, answer) {
-  const { split: base, joined, unjoined } = joinedSplitOf(split, answer?.same);
+export function finishedSplitOf(split, answer, { kept = new Set() } = {}) {
+  const isKept = ([key]) => kept.has(key.split('.')[0]);
+  const { split: base, joined, unjoined } = joinedSplitOf(split, answer?.same, kept);
   const headOf = headsOf(joined);
   const inputs = joined.length ? inputsAfter(split.plain.files, base.files, headOf) : null;
   const targetOf = (key) => {
@@ -184,16 +212,22 @@ export function finishedSplitOf(split, answer) {
   const isMarked = ([key]) => split.marked.has(key);
   const entries = Object.entries(given);
   const { names, askedBy, skipped } = namesAfter(
-    Object.fromEntries(entries.filter((entry) => !isMarked(entry))),
+    Object.fromEntries(entries.filter((entry) => !isMarked(entry) && !isKept(entry))),
     targetOf,
   );
   skipped.push(...entries.filter(isMarked).map(([key]) => ({ key, reason: MARKED })));
-  for (const { id, name } of base.components)
-    if (name.startsWith(UNNAMED) && !String(names[`components/${id}`] ?? '').match(/\p{L}/u))
-      names[`components/${id}`] = name;
+  skipped.push(...entries.filter((entry) => !isMarked(entry) && isKept(entry)).map(([key]) => ({ key, reason: KEPT })));
   let named = { files: base.files, renamed: {}, skipped: [] };
   try {
-    named = renamedSplitOf(base.files, { names }, { taken: takenOf(split.options) });
+    const taken = takenOf(split.options);
+    const standIns = Object.fromEntries(Object.entries(standInsOf(base.files)).filter((entry) => !isKept(entry)));
+    named = renamedSplitOf(base.files, { names: { ...standIns, ...names } }, { taken });
+    const refused = named.skipped.filter(({ key }) => key in names && key in standIns);
+    if (refused.length) {
+      const kept = Object.fromEntries(refused.map(({ key }) => [key, standIns[key]]));
+      const again = renamedSplitOf(base.files, { names: { ...standIns, ...names, ...kept } }, { taken });
+      named = { ...again, skipped: [...again.skipped.filter(({ key }) => !(key in kept)), ...refused] };
+    }
   } catch (error) {
     skipped.push({ key: 'names', reason: error.message });
   }

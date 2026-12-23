@@ -89,10 +89,11 @@ const sharesOf = (lengths, budget) => {
  * The prompt that asks an agent for the names of a split (see `splitComponentFilesOf`) and for its components that are one thing: `{ names, same }`.
  * It stays within 8000 characters: long markup is cut first, then the last blocks are left out, which keep Studio's names.
  * The components in `marked` (their keys) have the agent's own name: only their inputs are asked for. Null when the split has nothing to name, or when all its components are marked and have no input.
+ * `asked` are the keys to ask for, all by default.
  */
-export function namesPromptOf({ files, marked = new Set() }) {
+export function namesPromptOf({ files, marked = new Set(), asked = null }) {
   const all = bausteineOf(files).sort((a, b) => a.kind.localeCompare(b.kind));
-  const bausteine = all.filter(({ key, inputs }) => !marked.has(key) || inputs.length);
+  const bausteine = all.filter(({ key, inputs }) => (!marked.has(key) || inputs.length) && (!asked || asked.has(key)));
   if (!bausteine.length || (marked.size && !bausteine.some(({ kind }) => kind === 'component'))) return null;
   const standing = all.filter(({ key }) => marked.has(key)).map(({ name }) => name);
   const rules = standing.length

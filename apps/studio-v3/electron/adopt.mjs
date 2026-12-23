@@ -47,7 +47,7 @@ import {
   pageFolderNamesOf,
 } from './product-state.mjs';
 
-/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`). A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
+/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
 export async function adoptOption(folder, request) {
   const state = await startStateOf(folder, { pageId: request.pageId ?? START_PAGE_ID });
   if (request.step === 'startseite' && !request.section) {
@@ -208,7 +208,7 @@ async function adoptSectionAlternative(
       ],
     });
 
-    return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }) };
+    return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }), picked: { written: Object.keys(next) } };
   });
 }
 
@@ -325,7 +325,7 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
         remove: [],
       }));
 
-  return null;
+  return { written: Object.keys(split) };
 };
 
 const dryPickOf = async (folder, { round, id, pageId = START_PAGE_ID }) => {

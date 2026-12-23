@@ -1,27 +1,34 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { serialized } from './adopt.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { namesTurnOf } from './split-names-turn.mjs';
 import { finishedSplitOf } from './split-start-page.mjs';
-import { writeNames } from './split-names-write.mjs';
+import { askedIn, standingSplitOf, writeNames } from './split-names-write.mjs';
 
 const POLL_MS = 200;
 
 /**
- * The better names of a picked start page, one turn per product folder beside every chat: `start` asks for them and
- * writes them once `handed` settled and `isTurnOpen()` is false, then calls `onWritten`. `stop` drops them, `seen` too
- * when the page got a newer round. After a turn that brings no names, no id is left from a CSS class either. `running` holds what a stop of the app
- * has to stop, `tracked` runs a write that such a stop waits for.
+ * The better names after a pick, one turn per product folder beside every chat: `start` asks for them and
+ * writes them once `handed` settled and `isTurnOpen()` is false, then calls `onWritten`. `picked` is what `adoptOption` returned.
+ * A turn that starts while another one is open takes over what that one still had to name; a pick that brings nothing to name leaves it alone.
+ * `stop` drops the names, `seen` too when a picked start page got a newer round. After a turn that brings no names, no id is left
+ * from a CSS class and no input ends in a number. `running` holds what a stop of the app has to stop, `tracked` runs a write that such a stop waits for.
  */
 export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => undefined }) {
   const turns = new Map();
   const stop = (folder) => turns.get(folder)?.stop();
 
-  const start = (folder, { productId, picked, handed, isTurnOpen, onWritten }) => {
-    stop(folder);
-    const asked = namesTurnOf(picked.split, { spawn: spawnOf() });
+  const begin = (folder, { split, round = null, open }, request) => {
+    const { productId, handed, isTurnOpen, onWritten } = request;
+    const asked = namesTurnOf(split, { spawn: spawnOf() });
     let isStopped = false;
+    const own = askedIn(split);
+    const later = new Map([...open].filter(([key]) => !own.has(key)));
     const turn = {
-      round: picked.round,
+      round,
+      split,
+      open: new Map([...later, ...own]),
+      written: null,
       stop: () => {
         isStopped = true;
         end();
@@ -37,20 +44,36 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
       if (isStopped) return;
       if (reason) console.error(`Studio v3: names of ${productId} after ${turnMs} ms: ${reason}`);
       const answer = asking.answer ?? { names: {} };
-      const finished = asking.finished ?? finishedSplitOf(picked.split, answer);
+      const finished = asking.finished ?? finishedSplitOf(split, answer);
       await handed;
       while (!isStopped && (await isTurnOpen())) await delay(POLL_MS);
       if (isStopped) return;
       let state = null;
+      let renamed = {};
       const isRenaming = Object.keys(finished.renamed).length > 0;
       if (isRenaming) onRenamed(productId, finished.renamed);
+      const wrote = Promise.withResolvers();
+      const isDropped = () => {
+        if (!isStopped) turn.written = wrote.promise;
+
+        return isStopped;
+      };
       try {
-        state = (await tracked(() => writeNames(folder, { ...picked, answer, finished })))?.state ?? null;
+        const result = await tracked(() => writeNames(folder, { split, round, answer, finished, isDropped }));
+        state = result?.state ?? null;
+        renamed = result?.renamed ?? {};
       } finally {
-        if (isRenaming && state !== 'named' && !isStopped) onRenamed(productId, {});
+        if (state === 'named' || Object.keys(renamed).length > 0) turn.open = later;
+        wrote.resolve();
+        if (isRenaming && state !== 'named') onRenamed(productId, renamed);
       }
       console.info(`Studio v3: names of ${productId} after ${turnMs} ms: ${state}`);
-      if (!isStopped) await onWritten();
+      if (isStopped) return;
+      await onWritten();
+      if (!isStopped && later.size) {
+        end();
+        start(folder, { ...request, picked: { written: [], open: later } });
+      }
     };
     turns.set(folder, turn);
     running.add(turn);
@@ -59,12 +82,43 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
       .finally(end);
   };
 
+  const startStanding = (folder, request) => {
+    const { written, open = new Map() } = request.picked;
+    let isStopped = false;
+    const waiting = { stop: () => (isStopped = true) };
+    running.add(waiting);
+    void serialized(folder, async () => {
+      const live = turns.get(folder);
+      await live?.written;
+      const left = new Map([...open, ...(live?.open ?? [])]);
+      const split = await standingSplitOf(folder, {
+        written,
+        open: left,
+        live: live && !live.written ? live.split : null,
+      });
+      if (isStopped || !split) return;
+      const current = turns.get(folder);
+      const still = current === live ? left : new Map([...left, ...(current?.open ?? [])]);
+      current?.stop();
+      begin(folder, { split, open: still }, request);
+    })
+      .catch((error) => console.error(`Studio v3: names of ${request.productId}: ${error.message}`))
+      .finally(() => running.delete(waiting));
+  };
+
+  const start = (folder, request) => {
+    if (!request.picked.split) return startStanding(folder, request);
+    const open = turns.get(folder)?.open ?? new Map();
+    stop(folder);
+    begin(folder, { ...request.picked, open }, request);
+  };
+
   return {
     start,
     stop,
     seen: (folder, { pageId, layoutRounds }) => {
       const turn = turns.get(folder);
-      if (!turn || (pageId ?? START_PAGE_ID) !== START_PAGE_ID) return;
+      if (!turn || turn.round === null || (pageId ?? START_PAGE_ID) !== START_PAGE_ID) return;
       if (layoutRounds?.some(({ number }) => number > turn.round)) turn.stop();
     },
   };

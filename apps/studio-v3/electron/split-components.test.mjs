@@ -1116,34 +1116,32 @@ test('a component inside a component passes on what mixes the names of both side
   );
 });
 
-test('a component without a name of the agent has none until the names turn; a final split takes what the page says', () => {
+test('a component without a name of the agent has none until the names turn, after a final split too', () => {
   const split = (body, options) =>
     splitComponentsOf({ html: pageOf(body), css: '' }, options).components.map(({ name }) => name);
-  const namesOf = (body) => {
-    assert.deepEqual(split(body), ['Baustein']);
-
-    return split(body, { isFinal: true });
-  };
+  const namesOf = (body) => [...split(body), ...split(body, { isFinal: true })];
   const pair = (tag, inner) =>
     `<${tag} class="m-0 flex">${inner('Drehen')}</${tag}><${tag} class="m-0 flex">${inner('Brennen')}</${tag}>`;
-  assert.deepEqual(namesOf(pair('li', (word) => `<h3>${word}</h3><p>${word} am Montag</p>`)), ['Drehen']);
-  assert.deepEqual(namesOf(pair('div', (word) => `<b>1</b><i>${word}</i><u>x</u>`)), ['Drehen']);
+  assert.deepEqual(namesOf(pair('li', (word) => `<h3>${word}</h3><p>${word} am Montag</p>`)), ['Baustein', 'Baustein']);
+  assert.deepEqual(namesOf(pair('div', (word) => `<b>1</b><i>${word}</i><u>x</u>`)), ['Baustein', 'Baustein']);
   assert.deepEqual(
     namesOf(pair('div', (word) => `<img src="a.png" alt="${word} im Hof"><b>{{ one.a }}</b><i>{{ one.b }}</i>`)),
-    ['Drehen im Hof'],
+    ['Baustein', 'Baustein'],
   );
-  assert.deepEqual(namesOf(pair('div', (word) => `<b>ab {{ one.a }}</b><i>${word}</i>`)), ['Drehen']);
+  assert.deepEqual(namesOf(pair('div', (word) => `<b>ab {{ one.a }}</b><i>${word}</i>`)), ['Baustein', 'Baustein']);
 });
 
-test('a utility class never names a component; a class with its own rule or one Tailwind does not know does', async () => {
+test('no class names a component; a final split gives no id of one either', async () => {
   const split = async (classes, css, options) => {
     const row = `<p class="${classes}"><span>{{ one.titel }}</span><span>{{ one.preis }}</span></p>`;
     const page = await tailwindPageOf('/nowhere', { html: pageOf(row + row), css, source: '' });
 
     return splitComponentsOf(page, options).components.map(({ id, name }) => [id, name]);
   };
-  assert.deepEqual(await split('m-0 flex', '', { isFinal: true }), []);
+  assert.deepEqual(await split('m-0 flex', '', { isFinal: true }), [['baustein', 'Baustein']]);
   assert.deepEqual(await split('m-0 flex', ''), [['p', 'Baustein']]);
-  assert.deepEqual(await split('m-0 zeile', '', { isFinal: true }), [['zeile', 'Zeile']]);
-  assert.deepEqual(await split('m-0 flex', '.flex span { color: red; }', { isFinal: true }), [['flex', 'Flex']]);
+  assert.deepEqual(await split('m-0 zeile', '', { isFinal: true }), [['baustein', 'Baustein']]);
+  assert.deepEqual(await split('m-0 flex', '.flex span { color: red; }', { isFinal: true }), [
+    ['baustein', 'Baustein'],
+  ]);
 });
