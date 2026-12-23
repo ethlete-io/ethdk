@@ -173,35 +173,28 @@ const HEADLESS_CSS = [
 ].join('\n');
 
 const withHeadlessCarousel = async (product) => {
-  const partsFile = join(product, 'parts.json');
-  const parts = JSON.parse(await readFile(partsFile, 'utf8'));
-  parts.parts['karussell-buehne'] = {
-    name: 'Bühne',
-    kind: 'carousel',
-    tier: 'headless',
-    appearance: { itemSize: 'full' },
-  };
-  await writeFile(partsFile, JSON.stringify(parts, null, 2));
   const hero = await readHero(product);
   const { before, slides, after } = staticSlidesOf(hero.html);
-  hero.html = `${before}<studio-part ref="karussell-buehne" class="buehne"><div studio-role="track" class="slides">${slides}</div><div class="pfeile"><div class="pfeil" studio-role="previous">‹</div><div class="pfeil" studio-role="next">›</div></div></studio-part>${after}`;
+  const items = slides
+    .replaceAll('<article', '<div etCarouselItem><article')
+    .replaceAll('</article>', '</article></div>');
+  hero.html = `${before}<div etCarousel class="buehne"><et-scrollable etScrollableSnap etScrollableDrag renderMasks="false" scrollMode="element" itemSize="full" class="slides">${items}</et-scrollable><div class="pfeile"><button etCarouselPrevious class="pfeil">‹</button><button etCarouselNext class="pfeil">›</button></div></div>${after}`;
   hero.css = `${hero.css.replace(/\.slides \{[^}]*\}/gu, '')}\n${HEADLESS_CSS}`;
   await writeHero(product, hero);
 };
 
 test(
-  'a headless carousel part renders the agent anatomy: its own arrows carry the SDK carousel directives',
+  'a headless carousel with its own arrows renders them with the SDK carousel directives',
   { timeout: 240_000 },
   async (t) => {
     const { page, root, errors } = await openStart(t, withHeadlessCarousel);
 
     for (const device of ['desktop', 'phone']) {
       const hero = root.locator(`[data-frame-box="page:${device}"] [data-section="hero"]`);
-      const host = hero.locator('[data-part-id="karussell-buehne"]');
+      const host = hero.locator('.buehne');
       await host.waitFor({ timeout: 30_000 });
       assert.equal(await host.getAttribute('role'), 'region', device);
       assert.equal(await host.getAttribute('aria-roledescription'), 'carousel', device);
-      assert.equal(await host.getAttribute('data-part-tier'), 'headless', device);
       assert.equal(await hero.locator('et-carousel, .et-carousel-controls, .et-carousel-dot').count(), 0, device);
       const slides = host.locator('et-scrollable.slides [etCarouselItem]');
       assert.ok((await slides.count()) > 1, `${device}: slides`);

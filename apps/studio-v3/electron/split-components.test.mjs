@@ -271,7 +271,7 @@ test('a state on a tag around one block leaves the block the component', () => {
 test('an @if inside a component keeps its branches, its condition is one input for all that read it', () => {
   const row =
     '<li class="cell"><b>{{ one.name }}</b>@if (one.isNew && one.kind === "a") {<i>New</i>} @else {<i>Since {{ one.year }}</i>}' +
-    '<p>Text</p>@if (one.isNew && one.kind === "a") {<u>!</u>}<studio-part ref="go" (click)="add(one)">Go</studio-part></li>';
+    '<p>Text</p>@if (one.isNew && one.kind === "a") {<u>!</u>}<button et-button type="button" (click)="add(one)">Go</button></li>';
   const { components, elements, refused } = splitComponentsOf({
     html: pageOf(`@for (one of all; track one) {${row}}`),
     css: '',
@@ -281,7 +281,7 @@ test('an @if inside a component keeps its branches, its condition is one input f
   assert.equal(
     components[0].html,
     '<b>{{ bezeichnung() }}</b>@if (bedingung()) {<i>New</i>} @else {<i>Since {{ year() }}</i>}<p>Text</p>' +
-      '@if (bedingung()) {<u>!</u>}<studio-part ref="go" (click)="beiclick.emit($event)">Go</studio-part>',
+      '@if (bedingung()) {<u>!</u>}<button et-button type="button" (click)="beiclick.emit($event)">Go</button>',
   );
   assert.match(elements[0].html, /\[bedingung\]="one\.isNew && one\.kind === &quot;a&quot;"/u);
 });
@@ -413,7 +413,8 @@ test('a known component takes a state, an event, a condition and a loop of the p
 test('a rule that asks for a class the place has not is no other look, nor is one written with other spaces', () => {
   const css =
     '.cell { animation: in 1s; }\n@keyframes in {\n  from {\n    opacity: 0;\n  }\n}\n.cell.isOn { color: red; } .cell b { margin: 0; }';
-  const row = (state = '') => `<li class="cell"${state}><b>{{ one.a }}</b><studio-part ref="go">Go</studio-part></li>`;
+  const row = (state = '') =>
+    `<li class="cell"${state}><b>{{ one.a }}</b><button et-button type="button">Go</button></li>`;
   const loop = (state) => `@for (one of all; track one) {${row(state)}}`;
   const first = splitComponentsOf({ html: pageOf(loop(' [class.isOn]="one.on"')), css });
   assert.deepEqual(summaryOf(first), [['cell', 1, ['a']]]);
@@ -756,10 +757,10 @@ const ofReason = ({ refused }) => refused.map(({ key, reason }) => `${key}: ${re
 const good = (inner) =>
   `<article class="good"><studio-media kind="image" [asset]="one.bild" aspect="1:1"></studio-media><h3>{{ one.name }}</h3>${inner}</article>`;
 
-test('a card in a loop inside an SDK part is a component, its picture and texts are inputs', () => {
+test('a card in a loop inside an SDK element is a component, its picture and texts are inputs', () => {
   const split = splitComponentsOf({
     html: pageOf(
-      `<h2>Goods</h2><studio-part ref="shelf">@for (one of goods(); track one.id) {${good('<p>{{ one.price }}</p>')}}</studio-part><p>End</p>`,
+      `<h2>Goods</h2><et-scrollable>@for (one of goods(); track one.id) {${good('<p>{{ one.price }}</p>')}}</et-scrollable><p>End</p>`,
     ),
     css: '.good { color: red; }',
   });
@@ -771,31 +772,18 @@ test('a card in a loop inside an SDK part is a component, its picture and texts 
   );
   assert.match(
     split.elements[0].html,
-    /<studio-part ref="shelf">@for \(one of goods\(\); track one\.id\) \{<article studio-component-good [^>]*\[\w+\]="one\.bild"[^>]*><\/article>\}<\/studio-part>/u,
+    /<et-scrollable>@for \(one of goods\(\); track one\.id\) \{<article studio-component-good [^>]*\[\w+\]="one\.bild"[^>]*><\/article>\}<\/et-scrollable>/u,
   );
 });
 
-test('slides written one by one in an SDK part are one component', () => {
+test('slides written one by one in an SDK element are one component', () => {
   const slide = (name) => `<div class="slide"><h3>${name}</h3><p>Shift ${name}</p></div>`;
   const split = splitComponentsOf({
-    html: pageOf(`<h2>Week</h2><studio-part ref="week">${slide('Mon')}${slide('Tue')}</studio-part><p>End</p>`),
+    html: pageOf(`<h2>Week</h2><et-scrollable>${slide('Mon')}${slide('Tue')}</et-scrollable><p>End</p>`),
     css: '',
   });
   assert.deepEqual(ofReason(split), []);
   assert.deepEqual(summaryOf(split), [['slide', 2, ['titel', 'text']]]);
-});
-
-test('what an SDK part reads inside a place keeps that place as markup', () => {
-  const entry = (name) => `<div class="entry"><a href="#${name}">${name}</a><p>About ${name}</p></div>`;
-  const split = splitComponentsOf(
-    {
-      html: pageOf(`<h2>Menu</h2><studio-part ref="more">More${entry('a')}${entry('b')}</studio-part><p>End</p>`),
-      css: '',
-    },
-    { kindOf: () => ({ kind: 'menu' }) },
-  );
-  assert.deepEqual(split.components, []);
-  assert.deepEqual(ofReason(split), ['div.entry: the SDK part around it reads what is inside it']);
 });
 
 test('a @switch inside a component keeps its cases, what it asks is an input, and a later page takes the component', () => {
