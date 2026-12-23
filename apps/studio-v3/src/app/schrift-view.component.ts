@@ -9,11 +9,16 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
 @Component({
   selector: 'et-schrift-view',
   template: `
-    <div [style]="style()" class="flex flex-1 flex-col gap-8 bg-et-surface-background p-8 text-et-surface-text">
+    <div
+      [style]="style()"
+      [style.background-color]="colors().background"
+      [style.color]="colors().text"
+      class="flex flex-1 flex-col gap-8 p-8"
+    >
       <div class="grid grid-cols-2 gap-8">
         @for (face of faces(); track face.role) {
           <div [etSiteSection]="face.role" class="flex flex-col gap-3">
-            <span class="text-[2rem] text-et-surface-text-muted">{{ face.role }} · {{ face.weight }}</span>
+            <span class="text-[2rem] text-(--et-surface-text-muted)">{{ face.role }} · {{ face.weight }}</span>
             <div [style.font-family]="face.family" [style.font-weight]="face.weight" class="flex flex-col gap-3">
               <span class="text-[5.6rem] leading-tight">{{ face.name }}</span>
               <div class="flex flex-col text-[3.2rem] leading-snug">
@@ -29,7 +34,7 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
         @for (step of STEPS; track step.step) {
           <div
             [etSiteSection]="'Größe ' + step.step"
-            class="grid grid-cols-[14rem_1fr_1fr] items-center gap-4 border-t border-et-surface-border py-2"
+            class="grid grid-cols-[14rem_1fr_1fr] items-center gap-4 border-t border-(--et-surface-border) py-2"
           >
             <span class="text-[2rem]">{{ step.step }} · {{ step.px }} px</span>
             @for (face of faces(); track face.role) {
@@ -58,6 +63,7 @@ export class SchriftViewComponent {
 
   protected readonly GLYPHS = GLYPHS;
   protected readonly STEPS = STEPS;
+  protected colors = computed(() => this.palette() ?? this.direction().colors);
   protected style = computed(() =>
     siteStyleOf(this.direction(), { palette: this.palette(), typography: this.typography(), spacing: null }),
   );

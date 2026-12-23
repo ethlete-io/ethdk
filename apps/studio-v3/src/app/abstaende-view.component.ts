@@ -16,7 +16,12 @@ const format = (px: number) => Math.round(px * 100) / 100 + ' px';
 @Component({
   selector: 'et-abstaende-view',
   template: `
-    <div [style]="style()" class="flex flex-1 flex-col gap-10 bg-et-surface-background p-8 text-et-surface-text">
+    <div
+      [style]="style()"
+      [style.background-color]="colors().background"
+      [style.color]="colors().text"
+      class="flex flex-1 flex-col gap-10 p-8"
+    >
       <div class="flex min-h-[21rem] flex-wrap items-end gap-6">
         @if (base(); as base) {
           <div class="flex flex-col items-center gap-2" etSiteSection="Basis">
@@ -38,7 +43,7 @@ const format = (px: number) => Math.round(px * 100) / 100 + ' px';
           <div [etSiteSection]="'Radius ' + radius.name" class="flex flex-col gap-2">
             <div
               [style.border-radius]="radius.css"
-              class="h-[18rem] border-4 border-et-surface-text bg-et-surface-next-background"
+              class="h-[18rem] border-4 border-(--et-surface-text) bg-(--et-surface-next-background)"
             ></div>
             <span class="text-[2.4rem] font-semibold">{{ radius.name }}</span>
             <span class="text-[2rem]">{{ radius.value }}</span>
@@ -47,16 +52,16 @@ const format = (px: number) => Math.round(px * 100) / 100 + ' px';
       </div>
       <div
         [style]="spaced()"
-        class="grid grid-cols-3 gap-(--space-4) rounded-(--et-radius-lg) border-2 border-et-surface-border bg-et-surface-next-background p-(--space-6)"
+        class="grid grid-cols-3 gap-(--space-4) rounded-(--et-radius-lg) border-2 border-(--et-surface-border) bg-(--et-surface-next-background) p-(--space-6)"
         etSiteSection="Anwendung"
       >
         @for (box of BOXES; track box) {
           <div
-            class="flex flex-col gap-(--space-2) rounded-(--et-radius-md) border-2 border-et-surface-text bg-et-surface-background p-(--space-4)"
+            class="flex flex-col gap-(--space-2) rounded-(--et-radius-md) border-2 border-(--et-surface-text) bg-(--et-surface-background) p-(--space-4)"
           >
-            <div class="h-[8rem] rounded-(--et-radius-sm) bg-et-surface-text-muted"></div>
-            <div class="h-[3rem] rounded-(--et-radius-sm) bg-et-surface-text-muted"></div>
-            <div class="h-[3rem] rounded-(--et-radius-sm) bg-et-surface-text-muted"></div>
+            <div class="h-[8rem] rounded-(--et-radius-sm) bg-(--et-surface-text-muted)"></div>
+            <div class="h-[3rem] rounded-(--et-radius-sm) bg-(--et-surface-text-muted)"></div>
+            <div class="h-[3rem] rounded-(--et-radius-sm) bg-(--et-surface-text-muted)"></div>
           </div>
         }
       </div>
@@ -75,9 +80,10 @@ export class AbstaendeViewComponent {
 
   protected readonly BOXES = BOXES;
   protected readonly FILLED = 'bg-(--et-tone-fill-rest)';
+  protected colors = computed(() => this.palette() ?? this.direction().colors);
   protected style = computed(() => this.styleWith(null));
   protected spaced = computed(() => this.styleWith(this.spacing()));
-  protected fill = computed(() => toneStyleOf((this.palette() ?? this.direction().colors).primary));
+  protected fill = computed(() => toneStyleOf(this.colors().primary));
   protected base = computed(() => {
     const spacing = this.spacing();
 
