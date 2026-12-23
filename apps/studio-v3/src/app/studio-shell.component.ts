@@ -81,7 +81,6 @@ import {
   boardViewNameOf,
   boardValueOf,
   explorerOf,
-  deeperPlacesOf,
   markedSectionOf,
   pickedComponentOf,
   sectionPickableOf,
@@ -138,7 +137,6 @@ import {
 } from './component-tree';
 import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
-import { DeviceMarkComponent } from './device-mark.component';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   richtung: { adopted: 'Richtung', option: 'Richtung' },
@@ -464,9 +462,6 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                       class="min-w-0 truncate"
                       >{{ node.label }}</span
                     >
-                    @if (onlyOfValue().get(node.value); as device) {
-                      <et-device-mark [device]="device" />
-                    }
                     @if (resultOfValue(node.value); as result) {
                       <span
                         [class.truncate]="!isElementRow(node.value)"
@@ -618,7 +613,6 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
     CanvasComponent,
     ComponentMarkComponent,
     RevealRowDirective,
-    DeviceMarkComponent,
   ],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
 })
@@ -850,18 +844,21 @@ export class StudioShellComponent {
     const rows = this.outlineRows().get(sectionNodeValueOf(this.chat()?.pageId, section ?? '')) ?? [];
     const found = (section ? (this.sectionPick()?.components ?? []) : []).map((place) => ({
       place,
-      row: outlineWayTo(rows, place).at(-1),
+      way: outlineWayTo(rows, place).filter(({ component }) => component),
     }));
-    const lost = found.findIndex(({ row }) => !row);
+    const lost = found.findIndex(({ way }) => !way.length);
 
     return lost < 0 ? found : found.slice(0, lost);
   });
   /** The component place marked in the page, with its row under „Aufbau“. */
   protected markedPlace = computed(() => {
-    const { place, row } = this.markedPlaces().at(-1) ?? {};
+    const { place, way = [] } = this.markedPlaces().at(-1) ?? {};
+    const row = way.at(-1);
     if (!place || !row || this.step() !== 'startseite' || this.selection()?.variant) return null;
 
-    return { id: place.id, at: place.at, value: row.value, label: row.label, places: row.places ?? [] };
+    const label = way.map((above) => above.label).join(' › ');
+
+    return { id: place.id, at: place.at, value: row.value, label, places: row.places ?? [] };
   });
   protected sectionTools = computed(() => {
     const chat = this.chat();
@@ -892,14 +889,21 @@ export class StudioShellComponent {
       ? outlinePick.value
       : null;
   });
+  private flatOutlineRows = computed(() => {
+    const flat = (rows: OutlineRow[]): OutlineRow[] => rows.flatMap((row) => [row, ...flat(row.children)]);
+
+    return flat([...this.outlineRows().values()].flat());
+  });
   /** The tree values of the rows that lead to a component. */
   protected componentValues = computed(() => {
-    const usedIn = (rows: OutlineRow[]): string[] =>
-      rows.flatMap((row) => [...(row.component ? [row.value] : []), ...usedIn(row.children)]);
-    const listed = this.componentRows().flatMap((row) => (row.component ? [row.value] : []));
+    const rows = [...this.componentRows(), ...this.flatOutlineRows()];
 
-    return new Set<unknown>([...listed, ...[...this.outlineRows().values()].flatMap(usedIn)]);
+    return new Set<unknown>(rows.flatMap((row) => (row.component ? [row.value] : [])));
   });
+  private useCounts = computed(
+    () =>
+      new Map<unknown, number>(this.flatOutlineRows().flatMap(({ value, count }) => (count ? [[value, count]] : []))),
+  );
   protected explorerSources = computed(
     () => {
       const node = this.selectedNode();
@@ -1272,12 +1276,6 @@ export class StudioShellComponent {
     key: string;
     rounds: { kind: 'section' | 'new' | 'component'; targetId: string; number: number }[];
   } | null = null;
-  protected onlyOfValue = computed(
-    () =>
-      new Map<unknown, 'phone' | 'desktop'>(
-        this.componentRows().flatMap(({ value, only }) => (only ? [[value, only] as const] : [])),
-      ),
-  );
 
   constructor() {
     effect(() => {
@@ -1619,14 +1617,16 @@ export class StudioShellComponent {
   }
 
   protected isElementRow(value: unknown) {
-    return !!this.elementRowOf(value);
+    return !!this.elementRowOf(value) || this.useCounts().has(value);
   }
 
   protected resultOfValue(value: unknown) {
     return (
       this.explorer()
         .flatMap((group) => group.nodes)
-        .find((node) => nodeValueOf(node) === value)?.result ?? this.elementRowOf(value)?.note
+        .find((node) => nodeValueOf(node) === value)?.result ??
+      this.elementRowOf(value)?.note ??
+      this.useCounts().get(value)
     );
   }
 
@@ -1751,7 +1751,7 @@ export class StudioShellComponent {
     const sectionValue = sectionNodeValueOf(pageId, section);
     const rows = this.outlineRows().get(sectionValue) ?? [];
     const listed = components.filter((place) => outlineWayTo(rows, place).length);
-    const places = section === this.markedSection() ? deeperPlacesOf(this.markedPlaces().at(-1)?.place, listed) : [];
+    const places = section === this.markedSection() ? listed : [];
     const [marked] = places.slice(-1);
     if (marked) {
       const above = outlineWayTo(rows, marked).slice(0, -1);

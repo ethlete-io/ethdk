@@ -145,16 +145,12 @@ for (const { product, section, holder } of [
     );
   });
 
-  test(`${product}: a group of controls does not take the first control's name`, async () => {
+  test(`${product}: a group of controls is no row, each control is one`, async () => {
     const template = `${opening}<h2>Übersicht</h2><div><button>Öffnen</button><a href="#">Weiter</a></div></section>`;
     const rows = tree(readOutline(await render(product, template)).entries);
     assert.deepEqual(
       rows.map(({ label }) => label),
-      ['Übersicht', '2 Einträge'],
-    );
-    assert.deepEqual(
-      rows[1].children.map(({ label }) => label),
-      ['Öffnen', 'Weiter'],
+      ['Übersicht', 'Öffnen', 'Weiter'],
     );
   });
 }

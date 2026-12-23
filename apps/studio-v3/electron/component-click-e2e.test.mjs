@@ -56,10 +56,7 @@ const PRODUCTS = [
     section: { id: 'annahme', name: 'Annahme' },
     outside: 'Bis 18 Uhr',
     target: 'Bereit zur Abholung',
-    chain: [
-      { id: 'auftrag', label: 'Auftrag' },
-      { id: 'stand', label: 'Stand' },
-    ],
+    component: { id: 'auftrag', label: 'Auftrag' },
   },
   {
     name: 'choir with a component in a loop',
@@ -80,13 +77,13 @@ const PRODUCTS = [
     section: { id: 'proben', name: 'Proben' },
     outside: 'Alle willkommen',
     target: 'Mittwoch',
-    chain: [{ id: 'abend', label: 'Probenabend · Mittwoch' }],
+    component: { id: 'abend', label: 'Probenabend › Mittwoch' },
   },
 ];
 
-for (const { name, files, section, outside, target, chain } of PRODUCTS) {
+for (const { name, files, section, outside, target, component } of PRODUCTS) {
   test(
-    `the ${name}: each click in the marked section marks one component further in, Escape one further out`,
+    `the ${name}: a click in the marked section marks the whole component, a further one keeps it, Escape goes back to the section`,
     { timeout: 300_000 },
     async (t) => {
       const turns = await fakeAgentTurns(t);
@@ -130,7 +127,7 @@ for (const { name, files, section, outside, target, chain } of PRODUCTS) {
         await page.getByText(`Im Kontext: ${context}`, { exact: true }).waitFor({ timeout: 20_000 });
         const label = row.locator('.et-tree-node-label').first();
         await waitFor(
-          async () => (await label.innerText()).trim() === (labels.at(-1) ?? section.name),
+          async () => (await label.innerText()).trim() === (labels.at(-1)?.split(' › ').at(-1) ?? section.name),
           `the row of ${context}`,
         );
         await waitFor(
@@ -159,15 +156,15 @@ for (const { name, files, section, outside, target, chain } of PRODUCTS) {
       await contextIs([]);
       await markIsAround(`[data-section="${section.id}"]`);
       await shot('1');
-      for (const [index, { id, label }] of [...chain, chain.at(-1)].entries()) {
+      const { id, label } = component;
+      for (const at of ['2', '3']) {
         await clickOn(target);
         await contextIs([label]);
         await markIsAround(`[studio-component-${id}]`);
-        await shot(`${index + 2}`);
+        await shot(at);
       }
 
       const wish = 'Bitte ruhiger.';
-      const { id, label } = chain.at(-1);
       await field.fill(wish);
       await field.press('Enter');
       const told = `Gezeigt in Studio: Startseite › ${section.name} › ${label} (Komponente ${id}, Abschnitt ${section.id}).`;
@@ -177,19 +174,14 @@ for (const { name, files, section, outside, target, chain } of PRODUCTS) {
       );
 
       await page.locator('[data-canvas-header]').click();
-      for (const above of chain.slice(0, -1).reverse()) {
-        await page.keyboard.press('Escape');
-        await contextIs([above.label]);
-        await markIsAround(`[studio-component-${above.id}]`);
-      }
       await page.keyboard.press('Escape');
       await contextIs([]);
       await clickOn(target);
-      await contextIs([chain[0].label]);
+      await contextIs([label]);
       await clickOn(outside);
       await contextIs([]);
       await clickOn(target);
-      await contextIs([chain[0].label]);
+      await contextIs([label]);
       await clickWhilePageRefreshes(outside);
       await contextIs([]);
       await page.locator('[data-canvas-header]').click();

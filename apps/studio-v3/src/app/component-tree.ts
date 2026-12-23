@@ -11,7 +11,6 @@ export type ComponentTreeRow = {
   label: string;
   note?: string;
   pages: string[];
-  only?: 'phone' | 'desktop';
   component?: string;
   places?: Place[];
   /** The values of the rows around it, the outermost first. */
@@ -50,7 +49,6 @@ export const componentTreeOf = (pages: readonly PageEntry[]): ComponentTreeRow[]
         const [first] = uses;
         if (!first) return [];
         const inner = [...path, id];
-        const only = uses.every((use) => use.only === first.only) ? first.only : undefined;
 
         return [
           {
@@ -58,7 +56,6 @@ export const componentTreeOf = (pages: readonly PageEntry[]): ComponentTreeRow[]
             label: first.name,
             ...noteOf(first.pages),
             pages: first.pages,
-            ...(only ? { only } : {}),
             component: id,
             around: path.map((_, at) => valueOf(path.slice(0, at + 1))),
             children: rowsIn(id, inner),

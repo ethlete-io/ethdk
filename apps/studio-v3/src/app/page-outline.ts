@@ -6,7 +6,7 @@ export type OutlineEntry = {
   /** The numbers of the places it stands for, among those of `component` in the section. */
   places?: number[];
   picture?: true;
-  group?: 'pictures' | 'entries';
+  group?: 'pictures' | 'entries' | 'uses';
   loop?: string;
   /** The id of the product's image it shows. */
   image?: string;
@@ -30,6 +30,8 @@ export type OutlineRow = {
   component?: string;
   places?: number[];
   image?: string;
+  /** How many uses of `component` the row holds. */
+  count?: number;
   folded?: true;
   children: OutlineRow[];
 };
@@ -40,7 +42,6 @@ const OUTLINE_VALUE_PREFIX = 'aufbau:';
 const MANY = 8;
 
 const PICTURE_NAME = 'Bild';
-const NAMELESS_NAME = 'Feld';
 
 export const withFrameOutline = (outlines: PageOutlines, frame: FrameOutline): PageOutlines => ({
   ...outlines,
@@ -48,7 +49,11 @@ export const withFrameOutline = (outlines: PageOutlines, frame: FrameOutline): P
 });
 
 const identityOf = ({ name, component, image, group, loop }: OutlineEntry) =>
-  group === 'pictures' ? `bilder:${loop ?? ''}` : `${component ?? ''}|${image ?? ''}|${name}`;
+  group === 'pictures'
+    ? `bilder:${loop ?? ''}`
+    : group === 'uses'
+      ? `mehrmals:${component ?? ''}`
+      : `${component ?? ''}|${image ?? ''}|${name}`;
 
 /** Each entry with an identity unique among its siblings: equal ones are counted. */
 const identified = (entries: readonly OutlineEntry[]) => {
@@ -111,28 +116,69 @@ const wordsIn = (entry: OutlineEntry): string =>
 
 const entryLabelOf = ({ name, picture, group, children }: OutlineEntry) => {
   const count = children?.length ?? 0;
-  if (name && !group) return name;
   if (group === 'pictures' && count) return `${count} ${count === 1 ? 'Bild' : 'Bilder'}`;
-  if (count) return `${count} ${count === 1 ? 'Eintrag' : 'Einträge'}`;
 
-  return picture ? PICTURE_NAME : NAMELESS_NAME;
+  return name || (picture ? PICTURE_NAME : '');
+};
+
+type ComponentNames = ReadonlyMap<string, string>;
+
+const componentNameOf = ({ component }: OutlineEntry, names: ComponentNames) =>
+  component === undefined ? undefined : names.get(component);
+
+/** `entries` with what stands in a nameless box in the place of the box. */
+const withoutBoxes = (entries: readonly OutlineEntry[], names: ComponentNames): OutlineEntry[] =>
+  entries.flatMap((entry) =>
+    componentNameOf(entry, names) || (entry.group !== 'entries' && entryLabelOf(entry))
+      ? [entry]
+      : withoutBoxes(entry.children ?? [], names),
+  );
+
+/** `entries` with the uses of one component that follow each other as one entry that holds them. */
+const withRepeats = (entries: readonly OutlineEntry[], names: ComponentNames) => {
+  const runs: OutlineEntry[][] = [];
+  for (const entry of entries) {
+    const run = runs.at(-1);
+    if (run && componentNameOf(entry, names) && run[0]?.component === entry.component) run.push(entry);
+    else runs.push([entry]);
+  }
+
+  return runs.flatMap((run): OutlineEntry[] =>
+    run.length > 1 ? [{ name: '', group: 'uses', component: run[0]?.component, children: run }] : run,
+  );
 };
 
 /** The tree rows of `entries` under the row `parent`; `names` are the component names by id. */
 export const outlineRowsOf = (
   entries: readonly OutlineEntry[],
-  { parent, names }: { parent: string; names: ReadonlyMap<string, string> },
+  { parent, names }: { parent: string; names: ComponentNames },
 ): OutlineRow[] => {
   const root = parent.startsWith(OUTLINE_VALUE_PREFIX) ? parent : `${OUTLINE_VALUE_PREFIX}${parent}`;
-  const uses = entries.flatMap(({ component }) => component ?? []);
 
-  return identified(entries).map(({ id, entry }) => {
+  return identified(withRepeats(withoutBoxes(entries, names), names)).map(({ id, entry }): OutlineRow => {
     const value = `${root}>${id}`;
-    const named = entry.component === undefined ? undefined : names.get(entry.component);
-    const words = named && wordsIn(entry);
-    const isShared = uses.filter((component) => component === entry.component).length > 1;
-    const label = named ? (isShared && words && words !== named ? `${named} · ${words}` : named) : entryLabelOf(entry);
-    const [only, ...others] = entry.children ?? [];
+    const named = componentNameOf(entry, names);
+    if (named) {
+      const uses = entry.group === 'uses' ? (entry.children ?? []) : [];
+
+      return {
+        value,
+        label: named,
+        component: entry.component,
+        ...(entry.places && { places: entry.places }),
+        ...(uses.length && { count: uses.length }),
+        children: identified(uses).map(({ id, entry: use }) => ({
+          value: `${value}>${id}`,
+          label: wordsIn(use) || named,
+          component: use.component,
+          ...(use.places && { places: use.places }),
+          children: [],
+        })),
+      };
+    }
+    const label = entryLabelOf(entry);
+    const inner = withoutBoxes(entry.children ?? [], names);
+    const [only, ...others] = inner;
     const isRepeated =
       !entry.group &&
       !!only?.name &&
@@ -145,10 +191,9 @@ export const outlineRowsOf = (
     return {
       value,
       label,
-      ...(named ? { component: entry.component, ...(entry.places && { places: entry.places }) } : {}),
       ...(entry.image ? { image: entry.image } : {}),
       ...(entry.group === 'pictures' && { folded: true as const }),
-      children: only && !isRepeated ? outlineRowsOf(entry.children ?? [], { parent: value, names }) : [],
+      children: isRepeated ? [] : outlineRowsOf(inner, { parent: value, names }),
     };
   });
 };

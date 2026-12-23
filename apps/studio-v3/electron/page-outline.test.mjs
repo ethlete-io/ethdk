@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
-import { deeperPlacesOf } from '../src/app/explorer-tree.ts';
 import {
   openedRowsOf,
   outlineRowsOf,
@@ -162,7 +161,7 @@ test('every picture of the product has a row that leads to it', async () => {
     ['hof', 'Hof'],
     ['hof', 'Hof'],
   ]);
-  assert.deepEqual(await pictures(`<div studio-component-karte>${media('tor', '', 20)}</div>`, []), [['tor', 'Bild']]);
+  assert.deepEqual(await pictures(`<div>${media('tor', '', 90)}</div>`, []), [['tor', 'Bild']]);
   assert.deepEqual(
     await pictures(`<h2>Raum</h2><details><summary>Mehr</summary>${media('hof', 'Hof')}</details>`, [hof]),
     [['hof', 'Hof']],
@@ -218,23 +217,45 @@ test('other names, texts and tag kinds build the same tree', async () => {
   assert.deepEqual(shape(await outlineOf(other)), shape(await outlineOf(one)));
 });
 
-test('uses of one component carry its name, several of one parent their words too', () => {
-  const names = new Map([['karte', 'Karte']]);
-  const use = (name) => ({ name, component: 'karte' });
-  const labels = (entries) => outlineRowsOf(entries, { parent: 'start/a', names }).map(({ label }) => label);
-  assert.deepEqual(labels([use('Alma')]), ['Karte']);
-  assert.deepEqual(labels([use('Alma'), use('Bruno'), { name: 'Mehr' }]), ['Karte · Alma', 'Karte · Bruno', 'Mehr']);
+const NAMES = new Map([
+  ['karte', 'Karte'],
+  ['stand', 'Stand'],
+]);
+const listed = (rows) =>
+  rows.map(({ label, count, children }) => [count ? `${label} ${count}` : label, ...listed(children)]);
+const listOf = (entries) => listed(outlineRowsOf(entries, { parent: 'start/a', names: NAMES }));
+const use = (name, children) => ({ name, component: 'karte', ...(children && { children }) });
+
+test('a nameless box is no row, its children stand in its place', async () => {
+  const box = (children) => ({ name: children[0].name, group: 'entries', children });
+  assert.deepEqual(
+    listOf([{ name: 'Titel' }, box([{ name: 'Eins' }, box([{ name: 'Zwei' }, { name: '' }])]), { name: 'Ende' }]),
+    [['Titel'], ['Eins'], ['Zwei'], ['Ende']],
+  );
+  assert.deepEqual(listOf([{ name: 'Leute', children: [box([{ name: 'Alma' }, { name: 'Bruno' }])] }]), [
+    ['Leute', ['Alma'], ['Bruno']],
+  ]);
+  const drawn = await outlineOf(
+    '<h2>Übersicht</h2><div><button>Öffnen</button><a href="#">Weiter</a></div><p>Ende</p><input>',
+  );
+  assert.deepEqual(listOf(drawn), [['Übersicht'], ['Öffnen'], ['Weiter'], ['Ende']]);
 });
 
-test('a component keeps the row of the one picture without a name in it', () => {
-  const [row] = outlineRowsOf([{ name: '', component: 'karte', children: [{ name: '', picture: true }] }], {
-    parent: 'start/a',
-    names: new Map([['karte', 'Karte']]),
-  });
-  assert.deepEqual(
-    row.children.map(({ label }) => label),
-    ['Bild'],
-  );
+test('a repeat is one row with its count, its entries are named by their own words', () => {
+  assert.deepEqual(listOf([use('Alma')]), [['Karte']]);
+  assert.deepEqual(listOf([use('Alma'), use('', [{ name: 'Bruno' }]), { name: 'Mehr' }, use('Cleo')]), [
+    ['Karte 2', ['Alma'], ['Bruno']],
+    ['Mehr'],
+    ['Karte'],
+  ]);
+  const box = { name: 'Alma', group: 'entries', children: [use('Alma'), use('Bruno')] };
+  assert.deepEqual(listOf([box, { ...box, children: [use('Cleo')] }]), [['Karte 3', ['Alma'], ['Bruno'], ['Cleo']]]);
+});
+
+test('a component use has no child rows', () => {
+  const inside = [{ name: 'Seit Alma' }, { name: 'Neu', component: 'stand' }, { name: '', picture: true }];
+  assert.deepEqual(listOf([use('Alma', inside)]), [['Karte']]);
+  assert.deepEqual(listOf([use('Alma', inside), use('Bruno', inside)]), [['Karte 2', ['Alma'], ['Bruno']]]);
 });
 
 test('a section lists what the shown device draws, never what the other one draws', () => {
@@ -265,35 +286,17 @@ test('equal rows have values of their own, many entries start folded', () => {
   assert.deepEqual(openedRowsOf({ value: 'a', children: children.slice(0, 3) }), ['a']);
 });
 
-const NAMES = new Map([
-  ['karte', 'Karte'],
-  ['stand', 'Stand'],
-]);
 const labelsTo = (entries, place) =>
   outlineWayTo(outlineRowsOf(entries, { parent: 'start/a', names: NAMES }), place).map(({ label }) => label);
 const card = (name) =>
   `<article studio-component-karte><h3 class="big">${name}</h3><p studio-component-stand><b>Seit ${name}</b></p></article>`;
 
-test('each place of a repeated component leads to its own row, a copy for the eye to the row it repeats', async () => {
+test('each place of a repeated component leads to its own row, a copy for the eye to the row it repeats, a component in it to none', async () => {
   const cards = CARDS.map(card).join('');
   const found = await outlineOf(`<div>${cards}</div>`);
-  assert.deepEqual(labelsTo(found, { id: 'karte', at: 1 }), ['Karte · Bruno']);
-  assert.deepEqual(labelsTo(found, { id: 'stand', at: 2 }), ['Karte · Cleo', 'Stand']);
-  assert.deepEqual(labelsTo(found, { id: 'stand', at: 3 }), []);
+  assert.deepEqual(labelsTo(found, { id: 'karte', at: 1 }), ['Karte', 'Bruno']);
+  assert.deepEqual(labelsTo(found, { id: 'stand', at: 2 }), []);
 
   const copied = await outlineOf(`<div><div>${cards}</div><div aria-hidden="true">${cards}</div></div>`);
-  assert.deepEqual(labelsTo(copied, { id: 'karte', at: 4 }).at(-1), 'Karte · Bruno');
-  assert.deepEqual(labelsTo(copied, { id: 'stand', at: 5 }).at(-2), 'Karte · Cleo');
-});
-
-test('a click in the marked section marks the outermost component, each further one the next inside', () => {
-  const hit = [
-    { id: 'karte', at: 1 },
-    { id: 'stand', at: 1 },
-  ];
-  assert.deepEqual(deeperPlacesOf(undefined, hit), hit.slice(0, 1));
-  assert.deepEqual(deeperPlacesOf(hit[0], hit), hit);
-  assert.deepEqual(deeperPlacesOf(hit[1], hit), hit);
-  assert.deepEqual(deeperPlacesOf({ id: 'karte', at: 0 }, hit), hit.slice(0, 1));
-  assert.deepEqual(deeperPlacesOf(hit[0], []), []);
+  assert.deepEqual(labelsTo(copied, { id: 'karte', at: 4 }), ['Karte', 'Bruno']);
 });
