@@ -1,0 +1,83 @@
+import { join } from 'node:path';
+import { shotOf } from './size-check.mjs';
+
+const DEVICES = ['desktop', 'phone'];
+const NEIGHBOUR = 80;
+const MAX_HEIGHT = 2400;
+const NOISE = 1;
+
+const isSameRow = (before, after, beforeRow, afterRow) => {
+  const bytes = after.width * 4;
+  const [one, other] = [
+    before.data.subarray(beforeRow * bytes, (beforeRow + 1) * bytes),
+    after.data.subarray(afterRow * bytes, (afterRow + 1) * bytes),
+  ];
+
+  return one.equals(other) || one.every((value, at) => Math.abs(value - other[at]) <= NOISE);
+};
+
+/** The rows of `after` between those it shares with `before` at the top and at the bottom, `{ top, bottom }` with `bottom` left out; null when both pictures (`{ width, height, data }`, four bytes a pixel) are the same. */
+export const changedRowsOf = (before, after) => {
+  if (before.width !== after.width) return { top: 0, bottom: after.height };
+  const shared = Math.min(before.height, after.height);
+  let top = 0;
+  while (top < shared && isSameRow(before, after, top, top)) top++;
+  if (top === shared && before.height === after.height) return null;
+  let below = 0;
+  while (below < shared - top && isSameRow(before, after, before.height - 1 - below, after.height - 1 - below)) below++;
+
+  return { top, bottom: after.height - below };
+};
+
+/** The rows to show of a changed page: the box of `section`, else of the first section the change touches, with a little of its neighbours. */
+export const placeOf = ({ height, sections }, rows, section) => {
+  const touched = sections.filter(
+    (one) => one.y < Math.max(rows.bottom, rows.top + 1) && one.y + one.height > rows.top,
+  );
+  const box = touched.find(({ id }) => id === section) ?? touched[0];
+  const [from, to] = box ? [box.y, box.y + box.height] : [rows.top, rows.bottom];
+  // A place taller than the picture starts where the change does.
+  const start = to - from > MAX_HEIGHT - 2 * NEIGHBOUR ? Math.max(from, rows.top) : from;
+  const top = Math.max(0, Math.floor(start) - NEIGHBOUR);
+
+  return { top, bottom: Math.min(height, Math.ceil(to) + NEIGHBOUR, top + MAX_HEIGHT) };
+};
+
+/** The picture of the page as it is on `device`, drawn once for each `pageNow`. */
+const pageShotOf = ({ state, device, pageNow, renderBitmaps }) => {
+  if (!pageNow.has(device)) {
+    const drawn = shotOf({ state, id: 'jetzt', component: state.page.component, device, renderBitmaps });
+    pageNow.set(device, drawn);
+    drawn.catch(() => pageNow.delete(device));
+  }
+
+  return pageNow.get(device);
+};
+
+/** Draws the page as it is on each device into `pageNow`, ahead of `changeShotsOf`. */
+export const drawPageNow = (input) => Promise.all(DEVICES.map((device) => pageShotOf({ ...input, device })));
+
+/**
+ * The pictures of the changed place of each device where a page with `component` in place of its own looks different.
+ * `pageNow` keeps the pictures of the page as it is between the alternatives of one round.
+ */
+export const changeShotsOf = async ({ state, id, section, component, pageNow, dir, renderBitmaps, savePng }) => {
+  const shots = [];
+  for (const device of DEVICES) {
+    const before = await pageShotOf({ state, device, pageNow, renderBitmaps });
+    const after = await shotOf({ state, id, component, device, renderBitmaps });
+    const rows = changedRowsOf(before, after);
+    if (!rows) continue;
+    const { top, bottom } = placeOf(after, rows, section);
+    const { width } = after;
+    const path = join(dir, `${id}-${device}.png`);
+    await savePng(path, {
+      width,
+      height: bottom - top,
+      bitmap: after.data.subarray(top * width * 4, bottom * width * 4),
+    });
+    shots.push({ device, width, height: bottom - top, path });
+  }
+
+  return shots;
+};

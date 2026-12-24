@@ -167,6 +167,7 @@ async function openWindow(url) {
     window: studioWindow,
     layoutFanOut: { renderCheck: roundRender.render, openRender: roundRender.open },
     renderBitmaps: roundRender.renderBitmaps,
+    savePng: roundRender.savePng,
     onProject: (root) => {
       project = root;
       if (!vite?.connected) return undefined;

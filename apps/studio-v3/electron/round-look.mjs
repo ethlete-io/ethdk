@@ -1,12 +1,23 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { pickRefusalOf } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
+import { changeShotsOf, drawPageNow } from './change-shots.mjs';
 import { ownSetsFileOf } from './data-loops.mjs';
-import { layoutRoundNumberOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import {
+  componentRoundsOf,
+  isRoundOf,
+  layoutRoundNumberOf,
+  newSectionRoundDirOf,
+  onlyNodesOf,
+  pageFilesOf,
+  sectionRoundDirOf,
+  START_PAGE_ID,
+} from './page.mjs';
 import { readText, startStateOf } from './product-state.mjs';
+import { sectionRoundTagOf } from './round-check.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 
 const MAX_REFUSAL_REPAIRS = 1;
@@ -23,12 +34,15 @@ const SHOT_JUDGEMENT =
 const SECOND_LOOK_JUDGEMENT =
   'Das ist die Seite nach deiner Änderung. Lies alle Bilder und behebe nur, was dabei kaputtgegangen ist oder nicht gewirkt hat, sonst behalte sie.';
 
+const PLACE_JUDGEMENT =
+  'Die Bilder zeigen nur die geänderte Stelle. Lies sie und behebe, was daran kaputt ist, sonst lass sie, wie sie ist.';
+
 const onlyLineOf = (only) =>
   only
     ? `\nMit data-only erklärt – Nur Mobil: ${only.phone.join(', ') || 'keins'}. Nur Desktop: ${only.desktop.join(', ') || 'keins'}. Prüfe an den Bildern, ob das so gewollt ist.`
     : '';
 
-export const repairPromptOf = (lines, { shots = [], files, only = null, again = false }) => {
+export const repairPromptOf = (lines, { shots = [], files, only = null, again = false, isPlace = false }) => {
   const findings = lines.length
     ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
     : '';
@@ -37,7 +51,7 @@ export const repairPromptOf = (lines, { shots = [], files, only = null, again = 
     .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
     .join('\n');
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${again ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${isPlace ? PLACE_JUDGEMENT : again ? SECOND_LOOK_JUDGEMENT : SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 export const freshLook = () => ({ refusalRepairs: 0, looks: 0, renderedKey: null, best: null });
@@ -123,6 +137,47 @@ const roundsIn = (folder) =>
     }),
   );
 
+const placeRoundsIn = (folder) => [
+  ...namesIn(join(folder, 'pages')).flatMap((pageId) =>
+    namesIn(join(folder, 'pages', pageId)).flatMap((name) => {
+      const after = newSectionRoundDirOf(name);
+      const of = after ?? sectionRoundDirOf(name);
+      const { dir } = pageFilesOf(pageId);
+
+      return of
+        ? [
+            {
+              pageId,
+              number: of.number,
+              id: `${dir}/${name}`,
+              dir: join(folder, dir, name),
+              place: { ...of, after: !!after },
+            },
+          ]
+        : [];
+    }),
+  ),
+  ...namesIn(join(folder, 'components')).flatMap((component) => {
+    const { dir } = componentRoundsOf(component);
+
+    return namesIn(join(folder, dir)).flatMap((name) => {
+      const of = sectionRoundDirOf(name);
+
+      return of?.section === component
+        ? [
+            {
+              pageId: null,
+              number: of.number,
+              id: `${dir}/${name}`,
+              dir: join(folder, dir, name),
+              place: { ...of, component: true },
+            },
+          ]
+        : [];
+    });
+  }),
+];
+
 const textIn = (path) => {
   try {
     return readFileSync(path, 'utf8');
@@ -144,35 +199,107 @@ const drawnIn = (dir) => {
   return drawn;
 };
 
+const PAGE_FOLDERS = ['elements', 'components', 'data', 'assets', 'pages'];
+const isRoundPath = (path) => path.split('/').some((name) => /-round-\d+$/u.test(name));
+
+/** Changes with everything the page of `state` is drawn from; the rounds, which it does not show, leave it as it is. */
+const pageKeyOf = (folder, state) => {
+  const { pageId, page, adopted, colors, typography, spacing, icons, base, dataSets, designImageUrls } = state;
+  const files = PAGE_FOLDERS.flatMap((name) => {
+    let paths;
+    try {
+      paths = readdirSync(join(folder, name), { recursive: true });
+    } catch {
+      return [];
+    }
+
+    return paths
+      .filter((path) => !isRoundPath(path))
+      .sort()
+      .flatMap((path) => {
+        const stat = statSync(join(folder, name, path), { throwIfNoEntry: false });
+
+        return stat?.isFile() ? [`${name}/${path}|${stat.size}|${stat.mtimeMs}`] : [];
+      });
+  });
+
+  return JSON.stringify([
+    pageId,
+    page.component?.file,
+    adopted,
+    colors,
+    typography,
+    spacing,
+    icons,
+    base,
+    dataSets,
+    designImageUrls,
+    files,
+  ]);
+};
+
 export function chatLooksOf({
   chat,
   watch,
   productFolderOf,
   renderCheck = null,
+  renderBitmaps = null,
+  savePng = null,
+  openRender = null,
+  shownPageIdFor = () => null,
   recorder = null,
   shotRoot,
   isFanOutRound = () => false,
 }) {
   const looks = new Map();
+  let pageDrawn = { key: null, shots: new Map() };
+
+  const pageNowOf = (folder, state) => {
+    const key = `${folder}|${pageKeyOf(folder, state)}`;
+    if (pageDrawn.key !== key) pageDrawn = { key, shots: new Map() };
+
+    return pageDrawn.shots;
+  };
+
+  /** Loads the hidden window and draws the shown page as it is while the agent works, so its look finds both. */
+  const prepare = async (session, folder) => {
+    // The turn counts as open once the message is sent, right after `turnStarted`.
+    await null;
+    if (session.openTurns.quiet) return;
+    openRender?.();
+    const pageId = shownPageIdFor(session.key, session.productId) ?? START_PAGE_ID;
+    const state = await watch.tracked(() => startStateOf(folder, { pageId }));
+    if (!state?.page?.split || !state.page.component || state.page.component.error) return;
+    if (!session.openTurns.open) return;
+    await drawPageNow({ state, pageNow: pageNowOf(folder, state), renderBitmaps });
+  };
 
   const folderOf = (session) => (session.productId ? productFolderOf(session.productId) : null);
+  const allRoundsIn = (folder) => [...roundsIn(folder), ...(renderBitmaps && savePng ? placeRoundsIn(folder) : [])];
   const isLive = (look) => looks.get(look.id) === look && chat.liveSession(look.session.key) === look.session;
   const openOf = (folder, pageId) =>
-    [...looks.values()].filter((look) => look.folder === folder && look.pageId === pageId && isLive(look));
+    [...looks.values()].filter(
+      (look) => !look.place && look.folder === folder && look.pageId === pageId && isLive(look),
+    );
   const ofSession = (session) => [...looks.values()].filter((look) => look.session === session);
   const end = (ended) => {
     for (const look of ended) if (looks.get(look.id) === look) looks.delete(look.id);
   };
 
-  const isFanOuts = (folder, { pageId, number }) =>
-    pageId === START_PAGE_ID && isFanOutRound(folder, `layout:${number}`);
+  const isFanOuts = (folder, { pageId, number, place }) =>
+    !place && pageId === START_PAGE_ID && isFanOutRound(folder, `layout:${number}`);
 
   const turnStarted = (session) => {
     const folder = renderCheck && folderOf(session);
     if (!folder) return;
     session.roundsBefore = new Map(
-      roundsIn(folder).map((round) => [round.id, isFanOuts(folder, round) ? null : drawnIn(round.dir)]),
+      allRoundsIn(folder).map((round) => [round.id, isFanOuts(folder, round) ? null : drawnIn(round.dir)]),
     );
+    if (renderBitmaps && savePng) {
+      prepare(session, folder).catch((error) =>
+        console.error(`Studio v3: the page is not drawn ahead: ${error.message}`),
+      );
+    }
   };
 
   const changedIn = (session, folder, round) => {
@@ -185,8 +312,8 @@ export function chatLooksOf({
   const turnEnded = (session) => {
     const folder = renderCheck && folderOf(session);
     if (!folder || !session.roundsBefore) return;
-    for (const round of roundsIn(folder)) {
-      const { pageId, number } = round;
+    for (const round of allRoundsIn(folder)) {
+      const { pageId, number, dir, place = null } = round;
       const id = `${folder}|${round.id}`;
       const live = looks.has(id) && isLive(looks.get(id)) ? looks.get(id) : null;
       const isNew = !session.roundsBefore.has(round.id);
@@ -198,9 +325,21 @@ export function chatLooksOf({
         }
         continue;
       }
-      if (isNew ? pageId === START_PAGE_ID && number === 1 : !changed.length) continue;
+      if (place ? !(isNew || changed.length) : isNew ? pageId === START_PAGE_ID && number === 1 : !changed.length)
+        continue;
       const only = isNew ? null : new Set(changed);
-      looks.set(id, { id, session, folder, pageId, number, only, variants: new Map(), begun: false });
+      looks.set(id, {
+        id,
+        session,
+        folder,
+        pageId,
+        number,
+        dir,
+        place,
+        only,
+        variants: new Map(),
+        begun: false,
+      });
     }
   };
 
@@ -292,16 +431,78 @@ export function chatLooksOf({
 
   const isLookedAt = ({ only }, id) => !only || only.has(id);
 
+  /** The state of the page the changed place is on: a component shows on the first page that uses it. */
+  const placeStateOf = async (look) => {
+    const pageIds = [look.pageId ?? START_PAGE_ID];
+    for (const pageId of pageIds) {
+      const state = await startStateOf(look.folder, { pageId });
+      const round = state.sectionRounds.find((one) => isRoundOf(one, look.place));
+      if (round) return { state, round };
+      if (!look.pageId && pageId === START_PAGE_ID) {
+        pageIds.push(...state.pages.map(({ id }) => id).filter((id) => id !== START_PAGE_ID));
+      }
+    }
+
+    return null;
+  };
+
+  const lookAtPlace = async (look, shotDir) => {
+    // One look per change: what the agent leaves after it goes on.
+    if (look.asked) return [];
+    look.asked = true;
+    const found = await watch.tracked(() => placeStateOf(look));
+    if (!isLive(look) || !found?.state.page?.component) return [];
+    const { state, round } = found;
+    const isRefused = watch
+      .openRoundFindingsOf(look.session.productId, state)
+      .some((finding) => finding.round === sectionRoundTagOf(round));
+    if (isRefused) return [];
+    const pageNow = pageNowOf(look.folder, state);
+    const steps = [];
+    for (const { id, name, component, unreadable } of round.alternatives) {
+      if (!isLookedAt(look, id) || unreadable || !component || component.error || component.refusals?.length) continue;
+      const shots = await changeShotsOf({
+        state,
+        id: `${look.place.section}-${look.number}-${id}`,
+        section: look.place.section,
+        component,
+        pageNow,
+        dir: shotDir,
+        renderBitmaps,
+        savePng,
+      }).catch((error) => {
+        console.error(`Studio v3: round render of ${look.place.section} ${id}: ${error.message}`);
+        recorder?.verdict({ key: look.session.key, type: 'round-render-failed', variant: id, text: error.message });
+
+        return [];
+      });
+      if (!isLive(look)) return [];
+      if (!shots.length) continue;
+      const files = namesIn(look.dir)
+        .filter((file) => file.startsWith(`${id}.`) && /\.(?:html|css|component\.ts)$/u.test(file))
+        .map((file) => `\`${relative(look.folder, join(look.dir, file))}\``)
+        .join(', ');
+      steps.push({ shots, text: `Variante „${name}“:\n${repairPromptOf([], { shots, files, isPlace: true })}` });
+    }
+
+    return steps;
+  };
+
+  const shotDirOf = async ({ session, pageId, number, place }) => {
+    const name = [session.productId, pageId, place?.section, 'round', number, session.generation];
+    const dir = join(await shotRoot.dir(), name.filter((part) => part !== null && part !== undefined).join('-'));
+    mkdirSync(dir, { recursive: true });
+
+    return dir;
+  };
+
   const lookAt = async (look) => {
+    if (look.place) return lookAtPlace(look, await shotDirOf(look));
     const state = await watch.tracked(() => startStateOf(look.folder, { pageId: look.pageId }));
     const round = state?.layoutRounds?.find(({ number }) => number === look.number);
     const isPicked = look.pageId === START_PAGE_ID && look.number <= (state?.adoptedUpTo?.startseite ?? 0);
     if (!isLive(look) || !round || isPicked) return [];
-    const shotDir = join(
-      await shotRoot.dir(),
-      `${look.session.productId}-${look.pageId}-round-${look.number}-${look.session.generation}`,
-    );
-    mkdirSync(shotDir, { recursive: true });
+    const shotDir = await shotDirOf(look);
     const steps = [];
     for (const variant of round.variants.filter(({ id, page }) => page?.free && isLookedAt(look, id))) {
       if (!isLive(look)) return [];
@@ -328,7 +529,7 @@ export function chatLooksOf({
       throw error;
     } finally {
       for (const look of own) look.running = false;
-      if (!own.every(isLive)) void watch.refresh(key, session.productId);
+      if (own.some((look) => !look.place && !isLive(look))) void watch.refresh(key, session.productId);
     }
     const wanted = steps.filter(({ look }) => isLive(look));
     if (!wanted.length) return;

@@ -183,3 +183,34 @@ for (const fails of [false, true]) {
     assert.deepEqual(log, [fails ? 'EACCES' : 'kopfleiste', 'announcement']);
   });
 }
+
+for (const direct of [true, false]) {
+  test(`an open finding of a round ${direct ? 'Studio takes over by itself stays open' : 'the person picks from is released'} once no agent works`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+    const alternatives = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id, recommended: id === 'a' }));
+    const state = {
+      ...stateOfPage('start'),
+      page: { name: 'Start', sections: [{ id: 'fuss' }] },
+      sectionRounds: [{ section: 'fuss', number: 1, files: 5, direct, alternatives }],
+    };
+    let isWorkedOn = true;
+    const watch = productWatchOf({
+      run: { project: root, generation: 0 },
+      emit: () => undefined,
+      productFolderOf: (productId) => join(root, productId),
+      stateOf: async () => state,
+      isWorkedOn: () => isWorkedOn,
+    });
+    t.after(async () => {
+      watch.clear();
+      await rm(root, { recursive: true, force: true });
+    });
+    await watch.watchProduct('chat', 'werkstatt');
+    const { length } = watch.openRoundFindingsOf('werkstatt', state);
+    assert.ok(length);
+
+    isWorkedOn = false;
+    await watch.emitStart('chat', 'werkstatt');
+    assert.equal(watch.openRoundFindingsOf('werkstatt', state).length, direct ? length : 0);
+  });
+}

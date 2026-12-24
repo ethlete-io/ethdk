@@ -267,13 +267,13 @@ export function roundRenderOf({
     return shots;
   };
 
+  const savePng = (path, { bitmap, width, height }) =>
+    writeFile(path, nativeImage.createFromBitmap(bitmap, { width, height }).toPNG());
+
   const pngTo = (shotDir, variantId) => async (device, image) => {
     await mkdir(shotDir, { recursive: true });
     const path = join(shotDir, `${variantId}-${device}.png`);
-    await writeFile(
-      path,
-      nativeImage.createFromBitmap(image.bitmap, { width: image.width, height: image.height }).toPNG(),
-    );
+    await savePng(path, image);
 
     return { path };
   };
@@ -333,5 +333,5 @@ export function roundRenderOf({
     windowReady().catch(() => undefined);
   };
 
-  return { open, render, renderBitmaps, stop };
+  return { open, render, renderBitmaps, savePng, stop };
 }

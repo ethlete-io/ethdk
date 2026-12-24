@@ -63,6 +63,7 @@ export function registerStudioIpc({
   window,
   layoutFanOut = {},
   renderBitmaps = null,
+  savePng = null,
   onProject = () => undefined,
 }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
@@ -128,12 +129,20 @@ export function registerStudioIpc({
     // Tracked as a whole: its state reads write files into the product folder, a stop has to wait for them.
     afterTurn: (key, session, bound, isEnded) =>
       watch.tracked(async () => {
-        const wasDraft = !session.productId;
-        await turn.afterTurn(key, session, bound, isEnded);
-        if (wasDraft && session.productId) await keepDraftPictures(key, session);
-        if (chat.liveSession(key) !== session || isEnded()) return;
-        await repairs.turnEnded(key);
-        if (session.productId) await takeDirect(key, session.productId);
+        const turnEnd = ++turnEnds;
+        session.lastTurnEnd = turnEnd;
+        let isTaking = false;
+        try {
+          const wasDraft = !session.productId;
+          await turn.afterTurn(key, session, bound, isEnded);
+          if (wasDraft && session.productId) await keepDraftPictures(key, session);
+          if (chat.liveSession(key) !== session || isEnded()) return;
+          await repairs.turnEnded(key);
+          isTaking = true;
+          if (session.productId) await takeDirect(key, session.productId, turnEnd);
+        } finally {
+          if (!isTaking && !isEnded() && isCurrent(session.generation)) await takeLeft(key, session, turnEnd);
+        }
       }),
     recorder,
     onAgentEvent: (session, event) => starts.event(session, event),
@@ -182,6 +191,10 @@ export function registerStudioIpc({
     watch,
     productFolderOf,
     renderCheck: layoutFanOut.renderCheck,
+    renderBitmaps,
+    savePng,
+    openRender: layoutFanOut.openRender,
+    shownPageIdFor,
     recorder,
     shotRoot: shotRootOf(recorder),
     isFanOutRound: fanOut.owns,
@@ -258,17 +271,22 @@ export function registerStudioIpc({
       onWritten: () => emitStart(key, productId),
     });
 
+  let turnEnds = 0;
+  const hasTurnEndedAfter = (productId, turnEnd) =>
+    sessionsOn(productId).some(({ lastTurnEnd = 0 }) => lastTurnEnd > turnEnd);
   const directQueues = new Map();
-  /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. */
-  const takeDirect = (key, productId) => {
+  const leftToLaterTurn = new Set();
+  /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. A turn that ended after `turnEnd` may have drawn them anew, so they are left to the end of its own checks. */
+  const takeDirect = (key, productId, turnEnd) => {
     const at = run.generation;
     const folder = productFolderOf(productId);
     if (!directQueues.has(folder)) directQueues.set(folder, queueOf());
 
-    return directQueues.get(folder).run(() => takeDirectIn(folder, { key, productId, at }));
+    return directQueues.get(folder).run(() => takeDirectIn(folder, { key, productId, at, turnEnd }));
   };
-  const takeDirectIn = async (folder, { key, productId, at }) => {
+  const takeDirectIn = async (folder, { key, productId, at, turnEnd }) => {
     if (!isCurrent(at)) return;
+    leftToLaterTurn.delete(folder);
     const { directPages } = await startStateOf(folder);
     for (const pageId of directPages) {
       const state = await startStateOf(folder, { pageId });
@@ -276,6 +294,11 @@ export function registerStudioIpc({
       const targets = [...(state.page.sections ?? []), ...(state.page.components ?? [])];
       for (const round of state.sectionRounds.filter(({ direct }) => direct)) {
         if (!isCurrent(at) || (await isTurnOpenIn(productId))) return;
+        if (hasTurnEndedAfter(productId, turnEnd)) {
+          leftToLaterTurn.add(folder);
+
+          return;
+        }
         const { name } = round.alternatives[0];
         const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
         const change = { ...changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId), pick: true };
@@ -289,6 +312,11 @@ export function registerStudioIpc({
       }
     }
     if (directPages.length) await emitStart(key, productId);
+  };
+  const takeLeft = async (key, session, turnEnd) => {
+    if (session.lastTurnEnd === turnEnd) session.lastTurnEnd = 0;
+    const { productId } = session;
+    if (productId && leftToLaterTurn.has(productFolderOf(productId))) await takeDirect(key, productId, turnEnd);
   };
 
   const imageWrites = queueOf();

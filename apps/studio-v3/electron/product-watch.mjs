@@ -148,9 +148,9 @@ export const productWatchOf = ({
     if (open.length && !isWorkedOn(productId)) {
       releaseRoundFindings(
         productId,
-        open.map((finding) => finding.key),
+        open.filter(({ direct }) => !direct).map((finding) => finding.key),
       );
-      open = [];
+      open = open.filter(({ direct }) => direct);
     }
     if (isWorkedOn(productId)) open = [...open, ...(looksOf()?.openOf(folder, state) ?? [])];
     if (open.length) lockedProducts.add(productId);

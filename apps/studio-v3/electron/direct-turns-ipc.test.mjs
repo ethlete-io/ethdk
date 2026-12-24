@@ -1,0 +1,170 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { copyOfCase } from './fixtures/case-dir.mjs';
+import { writeFiles } from './fixtures/section-pick.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+
+const LEAK = '\n:host { padding-bottom: 91px; }';
+const PHONE_ONLY = '\n@media (max-width: 600px) { :host { padding-bottom: 92px; } }';
+
+const pageWith = (section) => ({
+  'pages/start/page.json': JSON.stringify({ free: true, split: true, name: 'Startseite' }),
+  'pages/start/page.html': `<section studio-element-${section} data-section="${section}" data-name="${section}"></section>`,
+  'pages/start/page.css': '',
+  'pages/start/page.component.ts': 'export class Seite {}',
+  'pages/start/changes.json': JSON.stringify({ asked: [section] }),
+  [`elements/${section}/${section}.json`]: JSON.stringify({ name: section, page: 'start', tag: 'section' }),
+  [`elements/${section}/${section}.html`]: '<h1>Eins</h1>',
+  [`elements/${section}/${section}.css`]: ':host { display: block; }',
+});
+
+const fakeClaude = (dir) => `#!${process.execPath}
+const fs = require('node:fs');
+const { css, leak, phoneOnly } = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, 'answers.json'))}, 'utf8'));
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  for (const line of chunk.split('\\n').filter(Boolean)) {
+    const isRepair = JSON.stringify(JSON.parse(line).message.content).includes('ändert aber auch');
+    const isWish = line.includes('Mehr Platz am Handy');
+    if (isRepair || isWish) fs.writeFileSync(css, isRepair ? phoneOnly : leak);
+    const say = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+    say({ type: 'assistant', message: { id: 'msg-' + Date.now(), content: [{ type: 'text', text: 'Fertig.' }] } });
+    say({ type: 'result', is_error: false, duration_ms: 1, result: 'Fertig.' });
+  }
+});
+setInterval(() => fs.existsSync(${JSON.stringify(join(dir, 'exit'))}) && process.exit(1), 50);
+`;
+
+const until = async (check, what) => {
+  for (let tries = 0; tries < 800; tries++) {
+    if (await check()) return;
+    await delay(25);
+  }
+  assert.fail(`timed out: ${what}`);
+};
+
+const studioWith = async (t, { section, renderBitmaps }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-direct-turns-'));
+  const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-direct-turns-project-');
+  const folder = join(project, '.ethlete', 'design', 'tomflix');
+  for (const part of ['pages', 'elements', 'components', 'start/adopted.json', 'start/agent-sessions.json'])
+    await rm(join(folder, part), { recursive: true, force: true });
+  await writeFiles(folder, pageWith(section));
+  const round = join(folder, `pages/start/${section}-round-1`);
+  const element = join(folder, `elements/${section}/${section}`);
+  const css = await readFile(`${element}.css`, 'utf8');
+  await writeFile(
+    join(dir, 'answers.json'),
+    JSON.stringify({ css: join(round, 'a.css'), leak: css + LEAK, phoneOnly: css + PHONE_ONLY }),
+  );
+  const drawRound = async () => {
+    await mkdir(round, { recursive: true });
+    await cp(`${element}.html`, join(round, 'a.html'));
+    await writeFile(join(round, 'a.css'), css);
+    await writeFile(
+      join(round, 'a.json'),
+      JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true, only: 'phone' }),
+    );
+  };
+  await mkdir(join(dir, 'bin'));
+  await writeFile(join(dir, 'bin', 'claude'), fakeClaude(dir), { mode: 0o755 });
+  await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [join(dir, 'bin'), process.env.PATH].join(delimiter),
+    STUDIO_V3_PROJECT: project,
+    STUDIO_V3_RECORD: '',
+    STUDIO_V3_AGENT_LOG: '',
+    CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+  });
+  for (const level of ['error', 'info']) t.mock.method(console, level, () => undefined);
+  const handlers = new Map();
+  const events = [];
+  const stop = registerStudioIpc({
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    dialog: {},
+    app: { getPath: () => dir },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+    },
+    renderBitmaps: (state) => renderBitmaps(state, join(round, 'a.css')),
+  });
+  t.after(async () => {
+    await stop();
+    process.env = previous;
+    await rm(dir, { recursive: true, force: true });
+    await rm(project, { recursive: true, force: true });
+  });
+  const call = (name, more = {}) => handlers.get(name)({}, { key: 'tomflix', productId: 'tomflix', ...more });
+  await call('product:watch');
+
+  return {
+    call,
+    drawRound,
+    events,
+    round,
+    exitAgent: () => writeFile(join(dir, 'exit'), ''),
+    pageCss: () => readFile(`${element}.css`, 'utf8'),
+  };
+};
+
+const heldRecheckOf = (section) => {
+  const recheck = Promise.withResolvers();
+  const held = { isRechecked: false, release: recheck.resolve };
+  const renderBitmaps = async ({ layoutRounds }, cssPath) => {
+    const css = existsSync(cssPath) ? readFileSync(cssPath, 'utf8') : '';
+    const isChange = layoutRounds[0].variants[0].id.startsWith(`${section}-`);
+    if (css.includes('92px')) {
+      held.isRechecked = true;
+      await recheck.promise;
+    }
+
+    return {
+      shots: [
+        { width: 1, height: 1, sections: [], bitmap: Buffer.alloc(4, isChange && css.includes('91px') ? 9 : 200) },
+      ],
+    };
+  };
+
+  return { held, renderBitmaps };
+};
+
+for (const section of ['angebot', 'stoerungen']) {
+  test(`${section}: a repaired direct change waits for the check of its repair, then goes into the page`, async (t) => {
+    const { held, renderBitmaps } = heldRecheckOf(section);
+    const { call, drawRound, events, round, pageCss } = await studioWith(t, { section, renderBitmaps });
+    const failed = () => events.filter(({ type, text }) => type === 'text' && text?.includes('hat nicht geklappt'));
+    const before = await pageCss();
+    await drawRound();
+    await call('chat:send', { text: 'Mehr Platz am Handy' });
+    await until(() => held.isRechecked, 'the repair is checked');
+    await delay(1000);
+    assert.deepEqual(failed(), []);
+    assert.equal(await pageCss(), before, 'not taken over before its check is through');
+    assert.ok(existsSync(round));
+
+    held.release();
+    await until(async () => (await pageCss()).includes('92px'), 'the change is taken over');
+    assert.deepEqual(failed(), []);
+  });
+
+  test(`${section}: a direct change left to a turn whose agent dies is still taken over`, async (t) => {
+    const { held, renderBitmaps } = heldRecheckOf(section);
+    const { call, drawRound, events, exitAgent, pageCss } = await studioWith(t, { section, renderBitmaps });
+    await drawRound();
+    await call('chat:send', { text: 'Mehr Platz am Handy' });
+    await until(() => held.isRechecked, 'the repair is checked');
+    await delay(1000);
+    await exitAgent();
+    await until(() => events.some(({ type }) => type === 'error'), 'the agent is gone');
+
+    held.release();
+    await until(async () => (await pageCss()).includes('92px'), 'the change is taken over');
+  });
+}
