@@ -131,7 +131,15 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
 
 const FALLBACK_SEMANTICS = { success: '#2e7d32', warning: '#b26a00', danger: '#c62828' };
 
-/** The SDK themes of a product: its own when the palette carries them, else made of the palette: the surfaces `level-0` to `level-2`, the colours `primary` and `accent` and one per semantic type. */
+/** The name of a surface theme in the SDK scheme: `<type>` at elevation 0, `<type>-elevated`, `<type>-elevated-<n>`, `<type>-sunken` below 0. */
+export const surfaceThemeNameOf = ({ type, elevation }: { type: 'light' | 'dark'; elevation: number }) => {
+  if (elevation === 0) return type;
+  const step = Math.abs(elevation);
+
+  return `${type}-${elevation > 0 ? 'elevated' : 'sunken'}${step === 1 ? '' : `-${step}`}`;
+};
+
+/** The SDK themes of a product: its own when the palette carries them, else made of the palette: three surfaces named by `surfaceThemeNameOf`, the colours `primary` and `accent` and one per semantic type. */
 export const productThemesOf = (direction: Direction, palette: PaletteColors | null): ProductThemes => {
   if (palette?.themes) return palette.themes;
   const colors = palette ?? { ...FALLBACK_SEMANTICS, ...direction.colors, accent: direction.colors.primary };
@@ -141,9 +149,10 @@ export const productThemesOf = (direction: Direction, palette: PaletteColors | n
   const first = palette ? rgbOf(palette.surface) : mix(background, [lift, 0.05]);
   const muted = palette ? rgbOf(palette.textMuted) : mix(text, [background, 0.3]);
   const tint = mix(text, [background, 0.3]);
-  const surfaceOf = (name: string, { elevation, fill }: { elevation: number; fill: Rgb }) => ({
-    name,
-    type: lift === WHITE ? ('dark' as const) : ('light' as const),
+  const type: 'light' | 'dark' = lift === WHITE ? 'dark' : 'light';
+  const surfaceOf = ({ elevation, fill }: { elevation: number; fill: Rgb }) => ({
+    name: surfaceThemeNameOf({ type, elevation }),
+    type,
     elevation,
     isDefault: elevation === 0,
     background: triplet(fill),
@@ -164,9 +173,9 @@ export const productThemesOf = (direction: Direction, palette: PaletteColors | n
 
   return {
     surfaceThemes: [
-      surfaceOf('level-0', { elevation: 0, fill: background }),
-      surfaceOf('level-1', { elevation: 1, fill: first }),
-      surfaceOf('level-2', { elevation: 2, fill: mix(first, [lift, 0.05]) }),
+      surfaceOf({ elevation: 0, fill: background }),
+      surfaceOf({ elevation: 1, fill: first }),
+      surfaceOf({ elevation: 2, fill: mix(first, [lift, 0.05]) }),
     ],
     colorThemes: [
       { name: 'primary', isDefault: true, ...primaryOf(colors.primary) },

@@ -151,7 +151,7 @@ test('no base, no check; with the SDK base the check reads the product folder', 
     await writeFile(join(folder, THEMES_FILE), themesTextOf(productThemesOf(null, { ...GOOD, surface: '#fafafa' })));
     assert.deepEqual(
       (await sdkCheckOf({ root, productId: 'shop', folder })).map((finding) => finding.key),
-      ['SURFACE-LEVELS:level-0:level-1'],
+      ['SURFACE-LEVELS:light:light-elevated'],
     );
     await storeBase(root, 'shop', null);
     assert.deepEqual(await sdkCheckOf({ root, productId: 'shop', folder }), []);

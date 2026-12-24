@@ -68,7 +68,7 @@ import { DesignCompileError, importDesign$ } from './design-import';
 import { MarkedComponent } from '../app/canvas-messages';
 import { freeSectionDomOf, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
-import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-themes';
+import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
 import { watchMoves } from './marked-motion';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -790,7 +790,7 @@ export class DesignComponentSiteComponent {
       createComponent(type, {
         environmentInjector: this.environment,
         elementInjector,
-        directives: hasThemes ? FRAME_THEME_DIRECTIVES : [],
+        directives: hasThemes ? frameThemeDirectivesOf(this.themes) : [],
       }),
     );
     this.ref = ref;

@@ -85,15 +85,15 @@ test('keeps the surfaces of one type together, the type of the default surface f
   );
 });
 
-test('the generated levels are named by height, and the person reads German words for all generated names', () => {
+test('the generated levels carry the names of the SDK scheme, and the person reads German words for all generated names', () => {
   const preview = farbenThemesOf(themes);
 
   assert.deepEqual(
     preview.surfaces.map(({ name, label }) => [name, label]),
     [
-      ['level-0', 'Grund'],
-      ['level-1', 'Stufe 1'],
-      ['level-2', 'Stufe 2'],
+      ['dark', 'Grund'],
+      ['dark-elevated', 'Stufe 1'],
+      ['dark-elevated-2', 'Stufe 2'],
     ],
   );
   assert.deepEqual(
@@ -119,7 +119,9 @@ test('the level Studio derives itself is no finding, the same level changed by h
   const surfaceThemes = [ground, card, { ...raised, background: card.background }];
 
   assert.ok(
-    (await findingsOf(t, { ...themes, surfaceThemes })).some(({ key }) => key === 'SURFACE-LEVELS:level-1:level-2'),
+    (await findingsOf(t, { ...themes, surfaceThemes })).some(
+      ({ key }) => key === 'SURFACE-LEVELS:dark-elevated:dark-elevated-2',
+    ),
   );
 });
 

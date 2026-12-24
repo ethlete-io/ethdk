@@ -71,7 +71,7 @@ test('a value or name changed in the file is what Studio draws, checks and tells
   assert.equal(colors.background, '#010203');
   assert.equal(productThemesOf(direction, colors).surfaceThemes[0].background, '1 2 3');
 
-  await edit("name: 'level-1'", "name: 'eigene'");
+  await edit("name: 'dark-elevated'", "name: 'eigene'");
   assert.match(stepFactsOf(folder, 'schrift').join('\n'), /`eigene` \(dark, elevation 1\)/u);
 
   await edit(`color: '${before.themes.surfaceThemes[0].color}'`, "color: '1 2 3'");

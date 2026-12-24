@@ -47,8 +47,11 @@ export const provideFrameThemes = (themes: Signal<ProductThemes | null>): Static
       !('ɵproviders' in provider),
   );
 
+const groundNameOf = (themes: ProductThemes | null) =>
+  (themes?.surfaceThemes.find((theme) => theme.isDefault) ?? themes?.surfaceThemes[0])?.name;
+
 /** The SDK's own providers on the page's root element, as an app puts them on its root component. */
-export const FRAME_THEME_DIRECTIVES = [
-  { type: ProvideSurfaceDirective, bindings: [inputBinding('etProvideSurface', () => 'page')] },
+export const frameThemeDirectivesOf = (themes: Signal<ProductThemes | null>) => [
+  { type: ProvideSurfaceDirective, bindings: [inputBinding('etProvideSurface', () => groundNameOf(themes()))] },
   { type: ProvideColorDirective, bindings: [inputBinding('etProvideColor', () => 'primary')] },
 ];

@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BindingType, parseTemplate } from '@angular/compiler';
 import ts from 'typescript';
+import { surfaceThemeNameOf } from '../src/app/direction-theme.ts';
 import { paletteRoundOf } from './colors.mjs';
 import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -144,13 +145,6 @@ const deltaE2000 = (first, second) => {
   const rt = -Math.sin(2 * rotation * RAD) * rc;
 
   return Math.sqrt((dL / sl) ** 2 + (dC / sc) ** 2 + (dH / sh) ** 2 + rt * (dC / sc) * (dH / sh));
-};
-
-const surfaceThemeNameOf = ({ type, elevation }) => {
-  if (elevation === 0) return type;
-  const step = Math.abs(elevation);
-
-  return `${type}-${elevation > 0 ? 'elevated' : 'sunken'}${step === 1 ? '' : `-${step}`}`;
 };
 
 /** The surface themes of a product: `surfaceThemes` of `colors.json` when the agent wrote them, else the page background (elevation 0) and the card surface (elevation 1) of the adopted palette. */
