@@ -491,10 +491,11 @@ export class DesignComponentSiteComponent {
         tap(() => {
           this.mountingSince = Date.now();
           if (this.error() !== null) this.ready.set(false);
-          this.frames.settle(this.frameId(), false);
+          this.frames.unsettle(this.frameId(), { redraws: !!this.ref });
         }),
         switchMap(({ file, source, refusal }) =>
-          (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal))).pipe(
+          (this.ref ? of(undefined) : this.frames.redrawn$()).pipe(
+            switchMap(() => (refusal === null ? importDesign$(source) : throwError(() => new Error(refusal)))),
             map(componentOf),
             switchMap((type) => this.renamedAlone$({ file, type }).pipe(map(() => this.create(type, file)))),
             catchError((error: unknown) => {
@@ -509,7 +510,7 @@ export class DesignComponentSiteComponent {
         ),
         tap(() => {
           this.ready.set(true);
-          this.frames.settle(this.frameId(), true);
+          this.frames.settle(this.frameId());
         }),
         takeUntilDestroyed(),
       )
@@ -575,7 +576,7 @@ export class DesignComponentSiteComponent {
       stopObserving();
       this.stopCropWatch?.();
       this.stopAloneWatch?.();
-      this.frames.settle(this.frameId(), true);
+      this.frames.settle(this.frameId());
       unregister();
       this.unmount();
     });

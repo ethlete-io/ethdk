@@ -117,11 +117,21 @@ export const productWatchOf = ({
   };
   /** Shows the state of `productId` in the chat of `key`; a call that a newer one overtakes resolves with that one, so what the caller emits next never comes before the state. */
   const emitStart = (key, productId, options) => {
-    const read = { shown: null };
-    latestReads.set(shownPageKeyOf(key, productId), read);
+    const shownKey = shownPageKeyOf(key, productId);
+    const overtaken = latestReads.get(shownKey);
+    const watcher = watchers.get(productFolderOf(productId));
+    // Before the read starts: it sees every change reported so far, and one reported later is due again.
+    const isDue = watcher?.due.delete(key);
+    const read = { shown: null, tookChange: isDue || !!overtaken?.tookChange };
+    latestReads.set(shownKey, read);
     // Held outside the read: a newer call that overtakes this one must still announce.
-    if (options?.announce) announceWanted.add(shownPageKeyOf(key, productId));
+    if (options?.announce) announceWanted.add(shownKey);
     read.shown = tracked(() => readAndEmit(key, productId, read));
+    read.shown
+      .catch(() => read.tookChange && watcher?.changed([key]))
+      .finally(() => {
+        read.tookChange = false;
+      });
 
     return read.shown;
   };
@@ -345,16 +355,20 @@ export const productWatchOf = ({
     unwatch(key);
     if (!watchers.get(folder)?.active) {
       let timer = null;
+      const due = new Set();
+      const changed = (keys) => {
+        for (const one of keys) due.add(one);
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const shown = watchers.get(folder)?.shown;
+          const dueNow = [...due].filter((one) => shown?.has(one));
+          due.clear();
+          for (const one of dueNow) void refresh(one, productId);
+        }, WATCH_DEBOUNCE);
+      };
       const fsWatcher = await watchRoundFolders(
         folder,
-        () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => {
-            for (const watcherKey of watchers.get(folder)?.shown.keys() ?? []) {
-              void refresh(watcherKey, productId);
-            }
-          }, WATCH_DEBOUNCE);
-        },
+        () => changed(watchers.get(folder)?.shown.keys() ?? []),
         () => {
           const failed = watchers.get(folder);
           if (!failed) return;
@@ -368,8 +382,8 @@ export const productWatchOf = ({
       };
       const current = watchers.get(folder);
       if (stale() || current?.active) close();
-      else if (current) Object.assign(current, { close, active: true });
-      else watchers.set(folder, { shown: new Map(), close, active: true });
+      else if (current) Object.assign(current, { close, due, changed, active: true });
+      else watchers.set(folder, { shown: new Map(), close, due, changed, active: true });
     }
     if (stale() || !watchers.has(folder)) return;
     watchers.get(folder).shown.set(key, null);

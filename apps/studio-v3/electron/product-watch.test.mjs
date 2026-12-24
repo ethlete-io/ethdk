@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -243,3 +243,123 @@ for (const direct of [true, false]) {
     assert.equal(watch.openRoundFindingsOf('werkstatt', state).length, direct ? length : 0);
   });
 }
+
+/** A watched product whose state is the text of `start/note.txt` as its read begins; a held read ends with `pending[n].end()` or `.fail()`. */
+const watchedNote = async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  const note = join(root, 'tomflix', 'start', 'note.txt');
+  await mkdir(join(root, 'tomflix', 'start'), { recursive: true });
+  await writeFile(note, 'alt');
+  const pending = [];
+  const reading = { held: false, count: 0 };
+  const stateOf = async () => {
+    reading.count++;
+    const state = { ...stateOfPage('start'), note: await readFile(note, 'utf8') };
+    if (reading.held) await new Promise((end, fail) => pending.push({ end, fail }));
+
+    return state;
+  };
+  const shown = [];
+  const watch = productWatchOf({
+    run: { project: root, generation: 0 },
+    emit: (event) => event.type === 'start' && shown.push(event.note),
+    productFolderOf: (productId) => join(root, productId),
+    stateOf,
+  });
+  t.after(async () => {
+    reading.held = false;
+    for (const { end } of pending) end();
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  await watch.watchProduct('chat', 'tomflix');
+  await delay(400);
+  reading.count = 0;
+
+  return { watch, note, pending, reading, shown };
+};
+const REPORTED = 60;
+const until = async (isTrue) => {
+  for (let tries = 0; !isTrue() && tries < 200; tries++) await delay(10);
+};
+
+test('a change reported before a read starts is not read a second time', async (t) => {
+  const { watch, note, reading, shown } = await watchedNote(t);
+
+  await writeFile(note, 'neu');
+  await delay(REPORTED);
+  await watch.emitStart('chat', 'tomflix');
+  await delay(400);
+
+  assert.deepEqual(shown, ['alt', 'neu']);
+  assert.equal(reading.count, 1);
+});
+
+test('a file written while a state read runs still reaches the window', async (t) => {
+  const { watch, note, pending, reading, shown } = await watchedNote(t);
+
+  await writeFile(note, 'neu');
+  await delay(REPORTED);
+  reading.held = true;
+  const read = watch.emitStart('chat', 'tomflix');
+  await until(() => pending.length === 1);
+  await writeFile(note, 'neuer');
+  await delay(REPORTED);
+  reading.held = false;
+  pending[0].end();
+  await read;
+  await until(() => shown.at(-1) === 'neuer');
+
+  assert.equal(shown.at(-1), 'neuer');
+});
+
+test('a change whose read failed is read again', async (t) => {
+  const { watch, note, pending, reading, shown } = await watchedNote(t);
+
+  await writeFile(note, 'neu');
+  await delay(REPORTED);
+  reading.held = true;
+  const read = watch.emitStart('chat', 'tomflix');
+  await until(() => pending.length === 1);
+  reading.held = false;
+  pending[0].fail(new Error('EACCES'));
+  await assert.rejects(read, /EACCES/u);
+  await until(() => shown.at(-1) === 'neu');
+
+  assert.equal(shown.at(-1), 'neu');
+});
+
+test('a read in one chat leaves a reported change due in the other', async (t) => {
+  const { watch, note, reading } = await watchedNote(t);
+  await watch.watchProduct('second', 'tomflix');
+  await delay(400);
+  reading.count = 0;
+
+  await writeFile(note, 'neu');
+  await delay(REPORTED);
+  await watch.emitStart('chat', 'tomflix');
+  await until(() => watch.shownState('second', join(note, '../..'))?.note === 'neu');
+
+  assert.equal(watch.shownState('second', join(note, '../..')).note, 'neu');
+  assert.equal(reading.count, 2);
+});
+
+test('a change whose read was overtaken by a failed one is read again', async (t) => {
+  const { watch, note, pending, reading, shown } = await watchedNote(t);
+
+  await writeFile(note, 'neu');
+  await delay(REPORTED);
+  reading.held = true;
+  const first = watch.emitStart('chat', 'tomflix');
+  await until(() => pending.length === 1);
+  const second = watch.emitStart('chat', 'tomflix');
+  await until(() => pending.length === 2);
+  reading.held = false;
+  pending[1].fail(new Error('EACCES'));
+  await assert.rejects(second, /EACCES/u);
+  pending[0].end();
+  await first;
+  await until(() => shown.at(-1) === 'neu');
+
+  assert.equal(shown.at(-1), 'neu');
+});

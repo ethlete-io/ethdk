@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { DOCUMENT, ErrorHandler, inject, Provider } from '@angular/core';
 import { defineRootProvider, injectRenderer, toInjectFn } from '@ethlete/core';
-import { fromEvent, merge, tap } from 'rxjs';
+import { filter, fromEvent, merge, Observable, startWith, take, tap } from 'rxjs';
 import { decodedUrlsOf, isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
@@ -27,7 +27,8 @@ class DesignFrames {
   private frames = new Set<DesignFrame>();
   private changes = new Map<string, number>();
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
-  private unsettledFrames = new Set<string>();
+  /** Each frame that is not settled, and whether it already shows a drawing that it draws again. */
+  private unsettledFrames = new Map<string, { redraws: boolean }>();
   private unsettledListeners = new Set<() => void>();
   private changeListeners = new Set<(paths: string[]) => void>();
 
@@ -95,19 +96,28 @@ class DesignFrames {
     import.meta.hot?.send('studio:design-failed', failed);
   }
 
-  /** Marks the canvas frame `frameId` as running design code until it is settled again, and tells every listener at once. */
-  public settle(frameId: string, settled: boolean) {
-    if (settled !== this.unsettledFrames.has(frameId)) return;
-    if (settled) this.unsettledFrames.delete(frameId);
-    else this.unsettledFrames.add(frameId);
-    const root = this.document.documentElement;
-    if (this.unsettledFrames.size > 0) this.renderer.setAttribute(root, 'data-frames-loading', '');
-    else this.renderer.removeAttribute(root, 'data-frames-loading');
-    for (const listener of this.unsettledListeners) listener();
+  /** Marks the canvas frame `frameId` as running design code until `settle`, and tells every listener at once. */
+  public unsettle(frameId: string, state: { redraws: boolean }) {
+    const isNew = !this.unsettledFrames.has(frameId);
+    this.unsettledFrames.set(frameId, state);
+    if (isNew) this.tellUnsettled();
+  }
+
+  public settle(frameId: string) {
+    if (this.unsettledFrames.delete(frameId)) this.tellUnsettled();
+  }
+
+  /** Emits once no frame draws again what it already shows: a frame with nothing drawn yet starts after those. */
+  public redrawn$() {
+    return new Observable<void>((subscriber) => this.watchUnsettled(() => subscriber.next())).pipe(
+      startWith(undefined),
+      filter(() => ![...this.unsettledFrames.values()].some(({ redraws }) => redraws)),
+      take(1),
+    );
   }
 
   public unsettled() {
-    return [...this.unsettledFrames];
+    return [...this.unsettledFrames.keys()];
   }
 
   public watchUnsettled(listener: () => void) {
@@ -142,6 +152,13 @@ class DesignFrames {
     for (const owner of owners) owner.fail(error, inChangeDetection);
 
     return owners.length > 0;
+  }
+
+  private tellUnsettled() {
+    const root = this.document.documentElement;
+    if (this.unsettledFrames.size > 0) this.renderer.setAttribute(root, 'data-frames-loading', '');
+    else this.renderer.removeAttribute(root, 'data-frames-loading');
+    for (const listener of this.unsettledListeners) listener();
   }
 }
 
