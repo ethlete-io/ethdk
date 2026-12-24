@@ -334,6 +334,7 @@ const outlineEntryAt =
     const image = entry['image'] === undefined ? undefined : textOf(entry['image']);
     const group = entry['group'];
     const loop = textOf(entry['loop']);
+    const set = textOf(entry['set']);
     if (component === null || places === null || path === null || children === null || image === null) return null;
 
     return {
@@ -345,6 +346,7 @@ const outlineEntryAt =
       ...((group === 'pictures' || group === 'entries') && { group }),
       ...(group === 'pictures' && loop !== null && { loop }),
       ...(image !== undefined && { image }),
+      ...(set !== null && { set }),
       ...(children && { children }),
     };
   };
@@ -623,7 +625,11 @@ const soughtPlacesOf = (value: unknown): SoughtPlaces | null => {
     }),
   );
 
-  return key !== null && file !== null && section !== null && paths ? { key, file, section, paths } : null;
+  const set = textOf(sought?.['set']);
+
+  return key !== null && file !== null && section !== null && paths
+    ? { key, file, section, paths, ...(set !== null && { set }) }
+    : null;
 };
 
 const markedElementOf = (value: unknown): MarkedElement | null => {

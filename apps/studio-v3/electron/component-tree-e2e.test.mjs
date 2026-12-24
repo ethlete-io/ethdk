@@ -370,18 +370,43 @@ for (const {
   );
 }
 
+const FED = {
+  repeats:
+    '<ul>@for (one of stuecke(); track one.titel) {<li>{{ one.titel }}</li>}</ul><div>@for (one of saal(); track one.titel) {<p studio-component-reihe></p>}</div><div>@for (one of fotos(); track one.titel) {<studio-media kind="image" [asset]="one.bild" purpose="Foto" aspect="1:1"></studio-media>}</div>',
+  files: {
+    ...Object.fromEntries(
+      Object.entries({ stuecke: 'Stücke', saal: 'Saal', fotos: 'Fotos' }).map(([id, name]) => [
+        `data/${id}.json`,
+        JSON.stringify({
+          name,
+          fields: { titel: 'Titel', bild: 'Bild' },
+          rows: ['Abendlied', 'Kanon'].map((titel) => ({ titel, bild: '' })),
+        }),
+      ]),
+    ),
+    ...part('components', 'reihe', { name: 'Reihe', tag: 'p', html: '<b>Platz</b>' }),
+  },
+};
+
 for (const { name, files, only, section } of PRODUCTS.slice(1)) {
   test(
     `the ${name}: „Aufbau“ lists one device, the switch and a click on a frame change it, a row marks on it`,
     { timeout: 300_000 },
     async (t) => {
-      const { page, canvas } = await openProduct(t, files);
+      const template = `elements/${section.id}/${section.id}.html`;
+      const { page, canvas } = await openProduct(t, {
+        ...files,
+        ...FED.files,
+        [template]: `${files[template]}${FED.repeats}`,
+      });
       const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
       const tree = pageTreesIn(page);
       const row = (label) => tree.locator(`.et-tree-node-label [title="${label}"]`);
       const device = (label) => page.getByRole('radio', { name: label, exact: true });
       const markedRow = async () =>
-        (await tree.locator('[role="treeitem"][aria-selected="true"]').allInnerTexts()).join().trim();
+        (await tree.locator('[role="treeitem"][aria-selected="true"] .et-tree-node-label span[title]').allInnerTexts())
+          .join()
+          .trim();
       const lists = async (shown, hidden) => {
         await row(shown).waitFor({ timeout: 60_000 });
         await waitFor(async () => (await row(hidden).count()) === 0, `"${hidden}" is not listed`, 20_000);
@@ -408,7 +433,9 @@ for (const { name, files, only, section } of PRODUCTS.slice(1)) {
 
       await row(only.phone).click();
       await waitFor(async () => (await markedRow()) === only.phone, 'the phone row is marked', 20_000);
-      await canvas().locator('[data-frame-box="page:phone"] .outline-et-tone-brand-fill').waitFor({ timeout: 20_000 });
+      await canvas()
+        .locator('[data-frame-box="page:phone"] .outline-et-tone-brand-fill:not([data-set-outline])')
+        .waitFor({ timeout: 20_000 });
       await shot('mobil');
 
       await clickFrame('desktop');
@@ -418,6 +445,48 @@ for (const { name, files, only, section } of PRODUCTS.slice(1)) {
       await lists(only.phone, only.desktop);
       assert.equal(await device('Mobil').getAttribute('aria-checked'), 'true');
       assert.equal(await markedRow(), section.name);
+
+      const setName = tree.locator('[data-row-set="stuecke"]');
+      assert.equal(await setName.count(), 1);
+      assert.deepEqual(
+        (await tree.locator('[data-row-set]').allInnerTexts()).map((text) => text.trim()),
+        ['Stücke', 'Saal', 'Fotos'],
+      );
+      const fold = page.locator('[data-section-stack="daten"] button[aria-expanded]').first();
+      await fold.click();
+      await waitFor(async () => (await fold.getAttribute('aria-expanded')) === 'false', '„Daten“ is folded', 5_000);
+      await shot('set-row');
+      for (let step = 0; step < 4; step++) await page.keyboard.press('+');
+      await setName.click();
+      await page.locator('[data-data-entry="stuecke"][aria-current="true"]').waitFor({ timeout: 20_000 });
+      const chosen = page.locator('et-tree[aria-label="Daten"] [aria-selected="true"]');
+      assert.equal((await chosen.innerText()).trim(), 'Stücke');
+      const places = page.locator('et-tree[aria-label="Verwendet"] .et-tree-node-label');
+      assert.deepEqual(
+        (await places.allInnerTexts()).map((text) => text.trim()),
+        [`Startseite · ${section.name}`],
+      );
+      await shot('set-open');
+      await places.first().click();
+      await waitFor(async () => (await markedRow()).startsWith(section.name), 'the place is marked', 20_000);
+      assert.equal(await page.locator('[data-data-entry]').count(), 0);
+      await waitFor(
+        async () => {
+          const frame = canvas().locator('[data-frame-box="page:phone"]');
+          const [box, around, view] = [
+            await frame.locator('[data-set="stuecke"]').first().boundingBox(),
+            await frame.boundingBox(),
+            await page.locator('iframe').first().boundingBox(),
+          ];
+
+          return [around, view].every(
+            (outer) => box && box.y >= outer.y - 1 && box.y + box.height <= outer.y + outer.height + 1,
+          );
+        },
+        'the entries of the set come into view',
+        10_000,
+      );
+      await shot('set-place');
     },
   );
 }

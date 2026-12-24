@@ -7,8 +7,8 @@ import type { SectionSpan } from './canvas-reveal';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SourcePlace } from '../canvas/source-mark';
 
-/** The places of an open component's list the canvas looks up on the page `file`; `key` names the click that asked. */
-export type SoughtPlaces = { key: string; file: string; section: string; paths: SourcePlace[][] };
+/** The places of a list the canvas looks up on the page `file`: those of a component by their `paths`, or what the data set `set` draws; `key` names the click that asked. */
+export type SoughtPlaces = { key: string; file: string; section: string; paths: SourcePlace[][]; set?: string };
 
 type DrawnPlace = { components: ComponentPlace[]; span: SectionSpan; count: number };
 

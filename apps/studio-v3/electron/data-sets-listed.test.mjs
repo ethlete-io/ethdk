@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { boardGroupsOf } from '../src/app/explorer-tree.ts';
+import { setsOfRows, usedRowsOfSet } from '../src/app/data-set-way.ts';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -53,5 +54,13 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
     assert.deepEqual(usesOf('reihe'), ['liste']);
     assert.deepEqual(usesOf('anzahl'), ['summe']);
     assert.equal(usesOf('klasse').length, 1);
+    assert.deepEqual(
+      usedRowsOfSet(picked.dataSets, 'reihe').map(({ pageId, section, sectionName }) => [pageId, section, sectionName]),
+      [['start', 'liste', 'Liste']],
+    );
+    const rows = ['reihe', 'anders'].map((set) => ({ value: set, set, children: [] }));
+    const namedOn = (pageId) => [...setsOfRows(rows, { dataSets: picked.dataSets, pageId }).keys()];
+    assert.deepEqual(namedOn('start'), ['reihe'], 'a set the page does not read is not named');
+    assert.deepEqual(namedOn('weitere'), []);
   });
 }

@@ -559,6 +559,8 @@ const outlineIn = (section: Element, { name = '', alone = false } = {}): Outline
           ? readWords(element)
           : readHolder(element);
     if (!svg) left -= found.length;
+    const set = element.getAttribute('data-set');
+    if (set) for (const { entry } of found) entry.set ??= set;
     if (!alone) return found;
 
     return found.map((one) => {

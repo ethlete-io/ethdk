@@ -14,7 +14,6 @@ import {
   pickedComponentOf,
   renderedSectionsByFileOf,
   renderedSectionsUnionOf,
-  sectionPickableOf,
   selectedNodeOf,
   withRenderedSectionsOf,
 } from '../src/app/explorer-tree.ts';
@@ -210,20 +209,6 @@ test('the real case lists its data sets in the tree group', async () => {
     groups[0].items.map((item) => item.id),
     ['filmabend', 'highlights', 'lieblingsfilme', 'neu-im-regal', 'serien'],
   );
-});
-
-test('a usage jump reaches any section of the page and nothing else', () => {
-  const page = {
-    sections: [
-      { id: 'angebot', name: 'Angebot' },
-      { id: 'fragen', name: 'Fragen' },
-    ],
-  };
-
-  assert.equal(sectionPickableOf({ page, id: 'angebot' }), true);
-  assert.equal(sectionPickableOf({ page, id: 'fragen' }), true);
-  assert.equal(sectionPickableOf({ page, id: 'nope' }), false);
-  assert.equal(sectionPickableOf({ page: null, id: 'angebot' }), false);
 });
 
 test('a section or element that exists on one device only carries that device to its row', async () => {

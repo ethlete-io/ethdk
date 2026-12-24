@@ -10,6 +10,7 @@ import {
   outlineWayTo,
   withUndrawnImages,
 } from '../src/app/page-outline.ts';
+import { looseSetOf } from '../src/app/data-set-way.ts';
 import { quietBrowser } from './headless-electron.mjs';
 
 const source = stripTypeScriptTypes(
@@ -299,4 +300,27 @@ test('each place of a repeated component leads to its own row, a copy for the ey
 
   const copied = await outlineOf(`<div><div>${cards}</div><div aria-hidden="true">${cards}</div></div>`);
   assert.deepEqual(labelsTo(copied, { id: 'karte', at: 4 }), ['Karte', 'Bruno']);
+});
+
+test('the row of a repeat names its data set: the uses of a component, pictures, or else the row around plain entries', async () => {
+  const setsIn = async (body) => {
+    const rows = outlineRowsOf(await outlineOf(body), { parent: 'start/a', names: NAMES });
+
+    return [looseSetOf(rows) ?? null, rows.map(({ label, set }) => [label, set ?? null])];
+  };
+  const fed = (html) => html.replace(/^<\w+/u, '$& data-set="liste"');
+
+  assert.deepEqual(await setsIn(`<div>${CARDS.map((name) => fed(card(name))).join('')}</div>`), [
+    null,
+    [['Karte', 'liste']],
+  ]);
+  assert.deepEqual(await setsIn(`<div>${CARDS.map(card).join('')}</div>`), [null, [['Karte', null]]]);
+  assert.deepEqual(await setsIn(`<ul>${CARDS.map((name) => fed(`<li>${name}</li>`)).join('')}</ul>`), [
+    'liste',
+    CARDS.map((name) => [name, null]),
+  ]);
+  assert.deepEqual(
+    await setsIn(`<ul>${CARDS.map((name, at) => `<li data-set="liste-${at}">${name}</li>`).join('')}</ul>`),
+    [null, CARDS.map((name) => [name, null])],
+  );
 });

@@ -10,7 +10,7 @@ import type { MarkedUse } from './used-places';
 
 type Place = CanvasMark['place'];
 type NodePick = { key: string; current: GuideStep; step: GuideStep };
-type OutlinePick = { section: string; value: string; image?: string };
+type OutlinePick = { section: string; value: string; image?: string; set?: string };
 type Replacing = { key: string; section: string };
 
 export type MarkPicks = {

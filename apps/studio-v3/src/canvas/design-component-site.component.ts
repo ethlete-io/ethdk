@@ -605,7 +605,7 @@ export class DesignComponentSiteComponent {
 
   private markedUseElements() {
     const uses = this.markedUses();
-    if (!uses || uses.file !== this.file() || uses.section !== this.marked()) return [];
+    if (!uses || uses.set || uses.file !== this.file() || uses.section !== this.marked()) return [];
     const section = this.sectionDom.sectionEntriesOf().find(([id]) => id === uses.section)?.[1];
 
     return soughtElementsOf(uses, { root: this.host().nativeElement, section });

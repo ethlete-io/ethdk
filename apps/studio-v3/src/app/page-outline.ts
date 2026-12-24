@@ -1,5 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FoundPlace } from './used-places';
+import { looseSetOf, sharedSetOf } from './data-set-way.ts';
 
 /** One thing a person can point at on a drawn page: its words, and what it holds in page order. */
 export type OutlineEntry = {
@@ -11,6 +12,8 @@ export type OutlineEntry = {
   picture?: true;
   group?: 'pictures' | 'entries' | 'uses';
   loop?: string;
+  /** The data set whose repeat drew it. */
+  set?: string;
   /** The id of the product's image it shows. */
   image?: string;
   path?: number[];
@@ -39,6 +42,10 @@ export type OutlineRow = {
   path?: number[];
   /** How many uses of `component` the row holds. */
   count?: number;
+  /** The data set of the repeat the row stands for. */
+  set?: string;
+  /** The data set the row is one entry of. */
+  entryOf?: string;
   children: OutlineRow[];
 };
 
@@ -153,7 +160,9 @@ const withoutBoxes = (entries: readonly OutlineEntry[], names: ComponentNames): 
   entries.flatMap((entry) =>
     componentNameOf(entry, names) || (entry.group !== 'entries' && entryLabelOf(entry))
       ? [entry]
-      : withoutBoxes(entry.children ?? [], names),
+      : withoutBoxes(entry.children ?? [], names).map((inner) =>
+          entry.set && !inner.set ? { ...inner, set: entry.set } : inner,
+        ),
   );
 
 /** `entries` with the uses of one component that follow each other as one entry that holds them. */
@@ -184,6 +193,7 @@ export const outlineRowsOf = (
     const named = componentNameOf(entry, names);
     if (named) {
       const uses = entry.group === 'uses' ? (entry.children ?? []) : [];
+      const set = uses.length ? sharedSetOf(uses) : entry.set;
 
       return {
         value,
@@ -192,6 +202,7 @@ export const outlineRowsOf = (
         ...(entry.places && { places: entry.places }),
         ...(entry.path && { path: entry.path }),
         ...(uses.length && { count: uses.length }),
+        ...(set && { set }),
         children: identified(uses).map(({ id, entry: use }) => ({
           value: rowValue(value, id),
           label: wordsIn(use) || named,
@@ -214,12 +225,18 @@ export const outlineRowsOf = (
       !only.image &&
       label.includes(only.name);
 
+    const children = isRepeated ? [] : outlineRowsOf(inner, { parent: value, names });
+    const isPictures = entry.group === 'pictures';
+    const set = isPictures ? sharedSetOf(entry.children ?? []) : looseSetOf(children);
+
     return {
       value,
       label,
       ...(entry.image ? { image: entry.image } : {}),
       ...(entry.path && { path: entry.path }),
-      children: isRepeated ? [] : outlineRowsOf(inner, { parent: value, names }),
+      ...(set && { set }),
+      ...(!isPictures && entry.set && { entryOf: entry.set }),
+      children,
     };
   });
 };
@@ -247,14 +264,15 @@ const wayToRow = (rows: readonly OutlineRow[], isIt: (row: OutlineRow) => boolea
   return [];
 };
 
-/** The rows down to the selected one: the row with `value`, or else the one that shows `image`. */
+/** The rows down to the selected one: the row with `value`, or else the one that shows `image` or the repeat of the data set `set`. */
 export const outlineSelectionWayOf = (
   rows: readonly OutlineRow[],
-  { value, image }: { value: string; image?: string },
+  { value, image, set }: { value: string; image?: string; set?: string },
 ) => {
   const way = wayToRow(rows, (row) => row.value === value);
+  if (way.length || (!image && !set)) return way;
 
-  return way.length || !image ? way : wayToRow(rows, (row) => row.image === image);
+  return wayToRow(rows, (row) => (set ? row.set === set : row.image === image));
 };
 
 /** The row of `rows` or below it with the tree value `value`. */

@@ -151,7 +151,11 @@ test('a split-page data usage opens its page from the data board', { timeout: 24
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page.getByRole('option', { name: 'Product A' }).click();
   await page.getByRole('navigation', { name: 'Explorer' }).locator('[data-board-group="daten"]').click();
-  await page.getByRole('button', { name: 'Startseite · list' }).click();
+  await page.locator('et-tree[aria-label="Daten"] .et-tree-node-label').filter({ hasText: 'Titel' }).click();
+  await page
+    .locator('et-tree[aria-label="Verwendet"] .et-tree-node-label')
+    .filter({ hasText: 'Startseite · list' })
+    .click();
 
   await page.locator('[data-part-board]').waitFor({ state: 'detached', timeout: 5_000 });
   const header = page.locator('[data-canvas-header]');

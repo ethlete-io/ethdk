@@ -13,15 +13,7 @@ import { PLACEHOLDER_COLOUR } from './picture-placeholder';
 import { rowCountLabelOf } from './row-count-label';
 import { aspectRatioOf } from './studio-image';
 import { DataRow, ProductDataSet, ProductImage } from './studio-bridge';
-import {
-  BoardView,
-  pageNodeValueOf,
-  principleIdOf,
-  sectionNodeValueOf,
-  START_PAGE_ID,
-  usedDataSetsOf,
-  useLabelOf,
-} from './explorer-tree';
+import { BoardView, principleIdOf, START_PAGE_ID, usedDataSetsOf, useLabelOf } from './explorer-tree';
 
 export type ImageSwap = { id: string; file: File };
 
@@ -108,25 +100,6 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
                 <span class="text-sm text-et-surface-text-muted">{{ ROW_COUNT_LABEL_OF(set.rows.length) }}</span>
                 @if (set.source) {
                   <span class="text-sm text-et-surface-text-muted">Später aus: {{ set.source }}</span>
-                }
-              </div>
-              <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
-                <span>Verwendet auf:</span>
-                @for (use of set.uses; track use.pageId + use.sectionId) {
-                  <button
-                    [attr.data-data-usage]="use.sectionId"
-                    (click)="
-                      jump.emit(
-                        use.section ? SECTION_NODE_VALUE_OF(use.pageId, use.sectionId) : PAGE_NODE_VALUE_OF(use.pageId)
-                      )
-                    "
-                    et-button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                  >
-                    {{ USE_LABEL_OF(use) }}
-                  </button>
                 }
               </div>
               <table class="w-full border-collapse text-sm">
@@ -217,7 +190,6 @@ export class PartBoardComponent {
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
   public principles = input<readonly string[]>([]);
-  public jump = output<string>();
   public principleRemove = output<string>();
   public swap = output<ImageSwap>();
   public rows = output<DataRowsEdit>();
@@ -228,8 +200,6 @@ export class PartBoardComponent {
   protected readonly PLACEHOLDER_COLOUR = PLACEHOLDER_COLOUR;
   protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
   protected readonly USE_LABEL_OF = useLabelOf;
-  protected readonly PAGE_NODE_VALUE_OF = pageNodeValueOf;
-  protected readonly SECTION_NODE_VALUE_OF = sectionNodeValueOf;
   public readonly START_PAGE_ID = START_PAGE_ID;
   protected readonly PRINCIPLE_ID_OF = principleIdOf;
 

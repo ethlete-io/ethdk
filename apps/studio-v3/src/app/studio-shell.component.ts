@@ -66,8 +66,9 @@ import {
   isComponentOutlined,
   withUndrawnImages,
 } from './page-outline';
-import { MarkedUse, usedIndexOf, usedTargetOf, markedUseLabelOf } from './used-places';
+import { MarkedUse, SoughtPlaces, usedIndexOf, usedTargetOf, markedUseLabelOf } from './used-places';
 import { elementRowAt, markedPathOf } from './component-outline';
+import { looseSetOf, setsOfRows, usedRowsOfSet } from './data-set-way';
 import { foldOpenRows, markOpenRows, nextOpenRows, OpenRowsSource, OpenRowsState, openValuesOf } from './open-rows';
 import {
   chooseNewProductBase,
@@ -105,7 +106,6 @@ import {
   markForRounds,
   MarkSource,
   pickedComponentOf,
-  sectionPickableOf,
   nodeStepOf,
   NoteChip,
   noteSendOf,
@@ -381,9 +381,10 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                         group.value === node.value &&
                         (group.id === 'komponenten' ||
                           markedPlace()?.value === node.value ||
+                          rowSets().has(node.value) ||
                           elementRow()?.value === node.value)
                       "
-                      class="flex min-w-0 items-baseline gap-x-2"
+                      class="flex w-full min-w-0 items-baseline gap-x-2"
                     >
                       @if (componentValues().has(node.value)) {
                         <et-component-mark />
@@ -403,6 +404,20 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                           class="text-xs opacity-70"
                           >{{ result }}</span
                         >
+                      }
+                      @if (group.id === 'aufbau' && rowSets().get(node.value); as set) {
+                        <button
+                          [title]="set.name"
+                          [attr.aria-label]="'Daten: ' + set.name"
+                          [attr.data-row-set]="set.id"
+                          (click)="openDataSet($event, set.id)"
+                          (keydown)="$event.stopPropagation()"
+                          class="ml-auto min-w-0 shrink-[9999] text-xs opacity-70"
+                          et-text-button
+                          type="button"
+                        >
+                          <span class="block min-w-0 truncate">{{ set.name }}</span>
+                        </button>
                       }
                     </span>
                   </ng-template>
@@ -449,7 +464,6 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
               [imageUrls]="chat()?.imageUrls ?? {}"
               [dataSets]="chat()?.dataSets ?? []"
               [principles]="chat()?.principles ?? []"
-              (jump)="jumpToUse($event)"
               (swap)="swapImage($event)"
               (rows)="setDataRows($event)"
               (principleRemove)="removePrinciple($event)"
@@ -868,7 +882,21 @@ export class StudioShellComponent {
   });
   /** The click on „Verwendet“ whose place is not in view yet. */
   private soughtKey = signal<string | null>(null);
-  protected soughtPlaces = computed(() => {
+  private soughtSet = computed(() => {
+    const key = this.soughtKey();
+    const picked = this.outlinePick();
+    const chat = this.design();
+    const file = chat?.page?.component?.file;
+    const section = this.markedSection();
+    if (!key || !picked?.set || !file || !section || this.step() !== 'startseite') return null;
+
+    return picked.section === sectionNodeValueOf(chat.pageId, section)
+      ? { key, file, section, paths: [], set: picked.set }
+      : null;
+  });
+  protected soughtPlaces = computed<SoughtPlaces | null>(() => {
+    const soughtSet = this.soughtSet();
+    if (soughtSet) return soughtSet;
     const picked = this.sectionPick();
     const used = picked?.used;
     const chat = this.design();
@@ -955,6 +983,8 @@ export class StudioShellComponent {
   });
   private usedRows = computed(() => {
     const pages = this.chat()?.pages ?? [];
+    const shown = this.board();
+    if (shown) return shown.view === 'daten' && shown.id ? usedRowsOfSet(this.chat()?.dataSets ?? [], shown.id) : [];
     const alone = this.aloneComponent();
     if (alone) return usedRowsOf(pages, { kind: 'product', id: alone.id });
     const sdkRow = this.aloneSdkRow();
@@ -1026,10 +1056,21 @@ export class StudioShellComponent {
       ...sections.map(({ id, name, state }) => {
         const value = sectionNodeValueOf(page.pageId, id);
 
-        return { value, label: name, disabled: state === 'open', children: rows.get(value) ?? [] };
+        const children = rows.get(value) ?? [];
+
+        return { value, label: name, disabled: state === 'open', set: looseSetOf(children), children };
       }),
       ...(rows.get(outlineNodeValueOf(page.pageId ?? START_PAGE_ID)) ?? []).map((row) => ({ ...row, disabled: false })),
     ];
+  });
+  /** The data set of each repeat in „Aufbau“, by the tree value of its row. */
+  protected rowSets = computed(() => {
+    const chat = this.chat();
+
+    return setsOfRows(this.outlineTree(), {
+      dataSets: chat?.dataSets ?? [],
+      pageId: chat?.pageId ?? START_PAGE_ID,
+    });
   });
   /** The marked row of „Aufbau“; a mark without a row of its own stands on the nearest one above it. */
   private outlineValue = computed(() => {
@@ -1443,25 +1484,6 @@ export class StudioShellComponent {
       type: 'productSelected',
       node: current && remembered ? { key, current, step: remembered } : null,
     });
-  }
-
-  protected jumpToUse(value: string) {
-    const chat = this.chat();
-    const target = nodeTargetOf(value);
-    const section = target.section;
-    if (!section && target.pageId) {
-      this.pickNode(value);
-
-      return;
-    }
-    const page =
-      target.pageId === (chat?.pageId ?? START_PAGE_ID)
-        ? chat?.page
-        : chat?.pages.find((candidate) => candidate.id === target.pageId)?.page;
-    if (!section || !sectionPickableOf({ page, id: section })) return;
-
-    this.pickNode(value);
-    this.requestReveal({ section }, target.pageId);
   }
 
   protected showDevice(device: unknown) {
@@ -1934,6 +1956,13 @@ export class StudioShellComponent {
     else if (event.key === 'c' || event.key === 'C') this.tool.set('comment');
   }
 
+  protected openDataSet(event: Event, id: string) {
+    event.stopPropagation();
+    this.pickNode(boardValueOf({ view: 'daten', id }));
+    const views = this.sectionViews();
+    if (views['daten']?.folded) this.keepSections({ ...views, daten: { ...views['daten'], folded: false } });
+  }
+
   // nodePick decides the step and the step is a source of canvasMark: one signal for both would be a cycle.
   private mark(event: MarkEvent) {
     const { canvas, picks } = markReduce({ canvas: this.canvasMark(), picks: this.markPicks() }, event);
@@ -1952,6 +1981,18 @@ export class StudioShellComponent {
   }
 
   private pickUsedRow(row: UsedRow | undefined) {
+    const shown = this.board();
+    if (row && shown?.view === 'daten' && shown.id) {
+      const section = row.section ? sectionNodeValueOf(row.pageId, row.section) : null;
+      this.pickNode(section ?? pageNodeValueOf(row.pageId));
+      if (section) {
+        this.pendingReveal.set(null);
+        this.mark({ type: 'outlineRowMarked', row: { section, value: '', set: shown.id } });
+        this.soughtKey.set(crypto.randomUUID());
+      }
+
+      return;
+    }
     const alone = this.aloneComponent();
     const sdkRow = this.aloneSdkRow();
     if (!row || (!alone && !sdkRow)) return;
@@ -1971,11 +2012,11 @@ export class StudioShellComponent {
     const target = usedTargetOf(this.outlines()[sought.file], { key: sought.key, shown: this.outlineDevice() });
     if (target === undefined) return;
     this.soughtKey.set(null);
-    const { section } = sought;
+    const { section, set } = sought;
     const used = this.sectionPick()?.used;
     if (target) {
       this.showDevice(target.device);
-      this.pickSection({ section, components: target.components, used });
+      if (!set) this.pickSection({ section, components: target.components, used });
     }
     this.requestReveal({ section, span: target?.span, onlyIfHidden: true, nearest: !!target });
   }

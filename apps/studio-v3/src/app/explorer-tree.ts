@@ -371,10 +371,6 @@ export const sectionContextOf = (page: StartPage, section: PageSection) =>
 export const markedSectionOf = ({ page, picked }: { page: StartPage | null | undefined; picked: string | null }) =>
   page?.sections.some((section) => section.id === picked) ? picked : null;
 
-/** Whether section `id` of `page` can be selected. */
-export const sectionPickableOf = ({ page, id }: { page: StartPage | null | undefined; id: string }) =>
-  !!page?.sections.some((section) => section.id === id);
-
 export const framePickOf = ({
   changeMode,
   frame,
