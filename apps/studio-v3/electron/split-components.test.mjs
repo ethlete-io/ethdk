@@ -95,7 +95,7 @@ test('a self-closing tag inside a component is closed again', () => {
   const split = splitComponentsOf({ html: pageOf(`${cell('One', icon)}${cell('Two', icon)}`), css: '' });
   assert.match(
     split.components[0].html,
-    /<svg viewBox="0 0 4 4"><circle r="2"><\/circle><path d="M0 0"><\/path><\/svg>$/u,
+    /<svg viewBox="0 0 4 4">\n {2}<circle r="2"><\/circle>\n {2}<path d="M0 0"><\/path>\n<\/svg>$/u,
   );
 });
 
@@ -624,7 +624,7 @@ for (const [tag, body, classes] of [
       assert.equal(shared.slots.filter(({ type }) => type === 'flag').length, 1);
     }
     assert.equal(
-      expandPlaced(split.elements[0].html, split.components),
+      expandPlaced(split.elements[0].html, split.components).replaceAll(/\n */gu, ''),
       html.replace(/^<section[^>]*>|<\/section>$| data-component="[^"]*"/gu, ''),
     );
 
@@ -659,7 +659,7 @@ test('a shared group below the size threshold stays inline inside each part', ()
     ['erster', 'zweiter'],
   );
   for (const { html } of components)
-    assert.match(html, /<div><span>\{\{ a\(\) \}\}<\/span><span>\{\{ b\(\) \}\}<\/span><\/div>/u);
+    assert.match(html, /<div>\n {2}<span>\{\{ a\(\) \}\}<\/span>\n {2}<span>\{\{ b\(\) \}\}<\/span>\n<\/div>/u);
 });
 
 test('sharing inside different parts keeps independent class changes apart', () => {
@@ -1195,7 +1195,7 @@ test('a card in a loop inside an SDK element is a component, its picture and tex
   assert.equal(split.components[0].inputs.length, 3);
   assert.match(
     split.components[0].html,
-    /^<studio-media kind="image" aspect="1:1" \[asset\]="\w+\(\)"><\/studio-media><h3>\{\{ \w+\(\) \}\}<\/h3>/u,
+    /^<studio-media kind="image" aspect="1:1" \[asset\]="\w+\(\)"><\/studio-media>\n<h3>\{\{ \w+\(\) \}\}<\/h3>/u,
   );
   assert.match(
     split.elements[0].html,
@@ -1294,7 +1294,7 @@ test('a repeated card with a menu is one component, the menu inside it, its text
   assert.deepEqual([summaryOf(fixed), fixed.refused], [[['cell', 2, ['titel', 'text', 'text2']]], []]);
   assert.match(
     fixed.components[0].html,
-    /<ng-template etMenuSurface><et-menu><button et-menu-item type="button">\{\{ text2\(\) \}\}<\/button><button et-menu-item type="button">Weg<\/button><\/et-menu><\/ng-template><\/div>$/u,
+    /<ng-template etMenuSurface>\s+<et-menu>\s+<button et-menu-item type="button">\{\{ text2\(\) \}\}<\/button>\s+<button et-menu-item type="button">Weg<\/button>\s+<\/et-menu>\s+<\/ng-template>\s+<\/div>$/u,
   );
 
   const rows = `@for (one of row.steps; track one) {${item('{{ one }}')}}`;
@@ -1316,7 +1316,7 @@ test('the names a template gives out stay inside the component, what it reads fr
   assert.deepEqual([summaryOf(split), split.refused], [[['cell', 2, ['titel', 'text', 'etcarouselslide']]], []]);
   assert.match(
     split.components[0].html,
-    /<ng-template \[etCarouselSlide\]="etcarouselslide\(\)" let-one><p>\{\{ one \}\}<\/p>/u,
+    /<ng-template \[etCarouselSlide\]="etcarouselslide\(\)" let-one>\s+<p>\{\{ one \}\}<\/p>/u,
   );
   assert.match(split.elements[0].html, /\[etcarouselslide\]="right"/u);
 });
@@ -1439,7 +1439,7 @@ test('a component inside a component passes on what mixes the names of both side
   assert.deepEqual([components.map(({ id }) => id), refused], [['player', 'team'], []]);
   assert.match(
     components[1].html,
-    /\[bezeichnung\]="player\.name \+ bezeichnung2\(\)" \[bezeichnung2\]="player\.name" \(beiclick\)="beiclick\.emit\(player\)"/u,
+    /\[bezeichnung\]="player\.name \+ bezeichnung2\(\)"\s+\[bezeichnung2\]="player\.name"\s+\(beiclick\)="beiclick\.emit\(player\)"/u,
   );
 });
 
@@ -1513,11 +1513,11 @@ test('blocks built alike choose a whole drawing, none of its shapes becomes an i
   const { html: markup } = split.components[0];
   assert.match(
     markup,
-    /^@switch \(zeichnung\(\)\) \{\n {2}@case \('haus-am-weg'\) \{\n {4}<svg viewBox="0 0 8 8" role="img" aria-label="Haus am Weg"><path d="M0 4 4 0 8 4">/u,
+    /^@switch \(zeichnung\(\)\) \{\n {2}@case \('haus-am-weg'\) \{\n {4}<svg viewBox="0 0 8 8" role="img" aria-label="Haus am Weg">\n {6}<path d="M0 4 4 0 8 4">/u,
   );
   assert.match(
     markup,
-    /@case \('baum'\) \{\n {4}<svg .*\n {2}\}\n {2}@case \('zeichnung-3'\) \{\n {4}<svg viewBox="0 0 9 3"/u,
+    /@case \('baum'\) \{\n {4}<svg [^@]*\n {2}\}\n {2}@case \('zeichnung-3'\) \{\n {4}<svg viewBox="0 0 9 3"/u,
   );
   assert.equal(markup.match(/<svg/gu).length, 3);
   assert.match(split.elements[0].html, /zeichnung="baum" titel="Four"/u);

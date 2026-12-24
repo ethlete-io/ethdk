@@ -80,29 +80,32 @@ const [DEEPER, HIGHER, LINE] = ['\uFDD0', '\uFDD1', '\uFDD2'];
 const LINES = /[\uFDD0-\uFDD2]/gu;
 const KEEPS_BLANKS = new Set(['pre', 'textarea']);
 const isText = (node) => (node.kind === 'run' ? node.items.some(isText) : node.kind === 'text');
-const isLong = (pieces) =>
-  pieces.some((piece) => !piece.isText && (piece.text.startsWith('@') || piece.text.search(LINES) >= 0));
+const LONGEST_TAG = 120;
 /** Pieces `{ text, isText }` in a row. A line breaks only between tags and blocks: Angular drops blanks there, but beside a text it draws them. */
-const rowOf = (pieces) => {
-  const joint = isLong(pieces) ? LINE : '';
-
-  return pieces
-    .map(({ text, isText: own }, index) => `${index && !own && !pieces[index - 1].isText ? joint : ''}${text}`)
+const rowOf = (pieces) =>
+  pieces
+    .map(({ text, isText: own }, index) => `${index && !own && !pieces[index - 1].isText ? LINE : ''}${text}`)
     .join('');
-};
 const onOwnLines = (pieces) =>
   pieces.length && !pieces[0].isText && !pieces.at(-1).isText ? `${DEEPER}${rowOf(pieces)}${HIGHER}` : rowOf(pieces);
 const bodyOf = (pieces) => `{${onOwnLines(pieces)}}`;
-const insideOf = (host, pieces) => {
-  if (KEEPS_BLANKS.has(host.tag) || host.attributes.some(({ name }) => name === 'ngPreserveWhitespaces'))
-    return rowOf(pieces).replaceAll(LINES, '');
+const insideOf = (host, pieces) =>
+  KEEPS_BLANKS.has(host.tag) || host.attributes.some(({ name }) => name === 'ngPreserveWhitespaces')
+    ? rowOf(pieces).replaceAll(LINES, '')
+    : onOwnLines(pieces);
+/** The open tag with `all` its attributes, each with a blank before it or empty. */
+const openTagOf = (tag, all) => {
+  const attributes = all.filter(Boolean);
+  const text = `<${tag}${attributes.join('')}>`;
 
-  return isLong(pieces) ? onOwnLines(pieces) : rowOf(pieces);
+  return attributes.length > 1 && text.length > LONGEST_TAG
+    ? `<${tag}${DEEPER}${attributes.join(LINE)}${HIGHER}>`
+    : text;
 };
 const indented = (text) => {
   let depth = 0;
 
-  return text.replaceAll(LINES, (mark) => {
+  return text.replaceAll(/([\uFDD0-\uFDD2]) ?/gu, (_, mark) => {
     depth += { [DEEPER]: 1, [HIGHER]: -1, [LINE]: 0 }[mark];
 
     return `\n${'  '.repeat(depth)}`;
@@ -873,9 +876,9 @@ export const mergerOf = (
         return ` [${name}]="${slotOf(spread(at, values), name, scope, type).read}"`;
       });
 
-      return `<${first.tag} studio-component-${first.component.id}${attributes.join('')}${inputs.join('')}></${first.tag}>`;
+      return `${openTagOf(first.tag, [` studio-component-${first.component.id}`, ...attributes, ...inputs])}</${first.tag}>`;
     }
-    const open = `<${first.tag}${attributes.join('')}>`;
+    const open = openTagOf(first.tag, attributes);
 
     return first.isVoid && !first.children.length
       ? open

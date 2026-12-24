@@ -28,7 +28,12 @@ const drawnOf = (html) => {
 
   return JSON.stringify(plain(nodes));
 };
-const drawsAsOneLine = (markup) => assert.equal(drawnOf(markup), drawnOf(markup.replaceAll(/\n */gu, '')));
+/** The same template with nothing between its tags, and one blank between the attributes that stand on lines of their own. */
+const onOneLine = (markup) =>
+  markup
+    .replaceAll(/(<[\w-]+)((?:\n +[^\n>]+)+)\n *>/gu, (_, tag, all) => `${tag}${all.replaceAll(/\n +/gu, ' ')}>`)
+    .replaceAll(/\n */gu, '');
+const drawsAsOneLine = (markup) => assert.equal(drawnOf(markup), drawnOf(onOneLine(markup)));
 
 test('each block and each drawing of a component stands on lines of its own', () => {
   const house = '<svg viewBox="0 0 8 8"><path d="M0 4 4 0 8 4"/></svg>';
@@ -40,10 +45,14 @@ test('each block and each drawing of a component stands on lines of its own', ()
     `<div class="top">
   @switch (zeichnung()) {
     @case ('zeichnung-1') {
-      <svg viewBox="0 0 8 8"><path d="M0 4 4 0 8 4"></path></svg>
+      <svg viewBox="0 0 8 8">
+        <path d="M0 4 4 0 8 4"></path>
+      </svg>
     }
     @case ('zeichnung-2') {
-      <svg viewBox="0 0 6 6"><circle cx="3" cy="3" r="3"></circle></svg>
+      <svg viewBox="0 0 6 6">
+        <circle cx="3" cy="3" r="3"></circle>
+      </svg>
     }
   }
 </div>
@@ -77,4 +86,50 @@ test('what keeps its blanks gets no line of its own', () => {
     /<p>\n {2}@if \([^\n]*\) \{\n {4}<b>now<\/b>\n {2}\} @else \{\n {4}<i>later<\/i>\n {2}\}\n<\/p>$/u,
   );
   drawsAsOneLine(markup);
+});
+
+const LONG =
+  'absolute top-0 left-0 block h-auto w-full overflow-hidden rounded-lg text-sm transition-all duration-500 ease-out';
+const nested = (title, extra = '') =>
+  `<li class="cell"><div><p class="${LONG}" title="${title}">${title}</p><span><i>a</i><i>b</i></span></div><p>One <b>two</b><i>three</i></p><em>Same</em>${extra}</li>`;
+
+test('a component without a block has a line for each nested tag, a long tag one for each attribute', () => {
+  const markup = markupOf([nested('A'), nested('B')]);
+  assert.equal(
+    markup,
+    `<div>
+  <p
+    class="${LONG}"
+    [title]="hinweis()"
+  >{{ hinweis() }}</p>
+  <span>
+    <i>a</i>
+    <i>b</i>
+  </span>
+</div>
+<p>One <b>two</b>
+<i>three</i></p>
+<em>Same</em>`,
+  );
+  drawsAsOneLine(markup);
+});
+
+test('a long tag where blanks are kept stays on one line, its attributes apart', () => {
+  const cell = (title) =>
+    `<li class="cell"><pre><b class="${LONG}" title="${title}">x</b><i>y</i></pre><p>Same</p></li>`;
+  const markup = markupOf([cell('A'), cell('B')]);
+  assert.equal(markup, `<pre><b class="${LONG}" [title]="hinweis()">x</b><i>y</i></pre>\n<p>Same</p>`);
+});
+
+test('a later split reads a component with lines as the same one and writes the same lines', () => {
+  const html = pageOf([nested('A'), nested('B')]);
+  const { components } = splitComponentsOf({ html, css: '' });
+  const again = splitComponentsOf({ html, css: '' }, { known: components, taken: ['list'] });
+  assert.deepEqual([again.components, again.widened], [[], []]);
+  assert.deepEqual(again.reused, [{ id: components[0].id, uses: 2 }]);
+  const wider = splitComponentsOf(
+    { html: pageOf([nested('A', '<u>New</u>')]), css: '' },
+    { known: components, taken: ['list'] },
+  );
+  assert.equal(wider.widened[0].html, `${components[0].html}\n@if (mitzusatz()) {\n  <u>New</u>\n}`);
 });

@@ -66,7 +66,7 @@ test('lagerleitstand: the looks of a row that exclude each other are one input a
   );
   assert.match(source, / zustand = input<'spaet' \| 'arbeit'>\(\);/u);
   assert.doesNotMatch(source + html + section, /classspaet|classarbeit/iu);
-  assert.match(html, /\[class\.spaet\]="zustand\(\) === 'spaet'" \[class\.arbeit\]="zustand\(\) === 'arbeit'"/u);
+  assert.match(html, /\[class\.spaet\]="zustand\(\) === 'spaet'"\s+\[class\.arbeit\]="zustand\(\) === 'arbeit'"/u);
   assert.match(
     section,
     /\[zustand\]="auftrag\.status === 'spaet' \? 'spaet' : auftrag\.status === 'arbeit' \? 'arbeit' : undefined"/u,
