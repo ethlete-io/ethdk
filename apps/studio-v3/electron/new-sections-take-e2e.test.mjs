@@ -80,7 +80,7 @@ const agentOf = async (t, proposals) => {
 const splitFilesOf = async (t, one) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-take-product-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await writeSectionPick(dir, one);
+  await writeSectionPick(dir, one, { named: true });
   const paths = (await readdir(dir, { recursive: true, withFileTypes: true }))
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))

@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, copyOf, openProduct } from './fixtures/split-canvas.mjs';
-import { withNames } from './fixtures/split-pixels.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const shotDir = process.env['STUDIO_V3_FLOW_SHOTS'];
@@ -26,14 +25,14 @@ const knopfOf = (place) =>
 const filesOf = async (t, one) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-look-product-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await writeSectionPick(dir, one);
+  await writeSectionPick(dir, one, { named: true });
   const paths = (await readdir(dir, { recursive: true, withFileTypes: true }))
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
     .filter((path) => /^(?:elements|components|data|assets)\/|^pages\/start\/page\.|^parts\.json$/u.test(path));
 
-  return withNames(
-    Object.fromEntries(await Promise.all(paths.map(async (path) => [path, await readFile(join(dir, path), 'utf8')]))),
+  return Object.fromEntries(
+    await Promise.all(paths.map(async (path) => [path, await readFile(join(dir, path), 'utf8')])),
   );
 };
 

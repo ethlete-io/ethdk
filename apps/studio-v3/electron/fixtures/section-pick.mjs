@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { splitSectionsOf } from '../split-page.mjs';
 import { splitOf } from '../split-start-page.mjs';
 import { grownPageOf, sectionsOf } from './later-section.mjs';
+import { namedSplitOf } from './named-split.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'split-pages');
 /** Two unlike products: `section` has pieces the page repeats, `piece` is one of them. */
@@ -31,18 +32,19 @@ export const writeFiles = async (product, files) => {
 /**
  * Writes the page `name` split over `product`, with an open round after `section`: `like` is built from the pieces of the
  * page, `wide` has one more thing in the first of them, `fresh` is a structure the product does not have. `pages` are the whole page with `like` or `wide` in its place, never split,
- * and `placedBy` is the class there that the page places it by.
+ * and `placedBy` is the class there that the page places it by. `named` gives every component and input of the split a name.
  */
 export const writeSectionPick = async (
   product,
   { name, section, piece },
-  { pageId = 'start', replaces = false } = {},
+  { pageId = 'start', replaces = false, named = false } = {},
 ) => {
   await cp(join(PAGES, name), product, { recursive: true });
   const base = join(PAGES, name, 'pages/start/layouts-round-1/seite.');
   const read = (ending) => readFile(`${base}${ending}`, 'utf8');
   const page = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
-  const { files } = splitOf(page);
+  const split = splitOf(page);
+  const { files } = named ? namedSplitOf(split) : split;
   const grown = grownPageOf(page, section);
   const own = sectionsOf(grown.html).find((one) => one.name === `${section}-neu`);
   const markup = grown.html.slice(own.from, own.to);

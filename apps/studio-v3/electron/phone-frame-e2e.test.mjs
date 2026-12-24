@@ -34,6 +34,7 @@ const openPage = async (t, one) => {
     const { dir } = await writeSectionPick(
       product,
       PICKS.find(({ name }) => name === one.id),
+      { named: true },
     );
     for (const round of [dir, ROUND]) await rm(join(product, round), { recursive: true });
     await writeFile(join(product, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
