@@ -6,6 +6,7 @@ import { finishedSplitOf } from './split-start-page.mjs';
 import { askedIn, hasUnnamed, standingSplitOf, writeNames } from './split-names-write.mjs';
 
 const POLL_MS = 200;
+const WAITS = Symbol('waits');
 
 /**
  * The better names after a pick, one turn per product folder beside every chat: `start` asks for them and
@@ -49,30 +50,42 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
       const answer = asking.answer ?? { names: {} };
       const finished = asking.finished ?? finishedSplitOf(split, answer);
       await handed;
-      while (!isStopped && (await isTurnOpen())) await delay(POLL_MS);
-      if (isStopped) return;
       let state = null;
       let renamed = {};
-      const isRenaming = Object.keys(finished.renamed).length > 0;
-      if (isRenaming) onRenamed(productId, finished.renamed);
       const wrote = Promise.withResolvers();
       const isDropped = () => {
         if (!isStopped) turn.written = wrote.promise;
 
         return isStopped;
       };
+      const writeNow = async () => {
+        const isRenaming = Object.keys(finished.renamed).length > 0;
+        if (isRenaming) onRenamed(productId, finished.renamed);
+        let result = null;
+        try {
+          result = await writeNames(folder, { split, round, answer, finished, isDropped, changeId: turn.changeId });
+        } finally {
+          if (isRenaming && result?.state !== 'named') {
+            onRenamed(productId, {});
+            if (Object.keys(result?.renamed ?? {}).length) onRenamed(productId, result.renamed);
+          }
+        }
+
+        return result;
+      };
       try {
-        const result = await tracked(() =>
-          serialized(folder, () =>
-            writeNames(folder, { split, round, answer, finished, isDropped, changeId: turn.changeId }),
-          ),
-        );
+        let result = WAITS;
+        while (result === WAITS) {
+          while (!isStopped && (await isTurnOpen())) await delay(POLL_MS);
+          if (isStopped) return;
+          // A message queued before this write opens its turn first, so only the check inside the queue counts.
+          result = await tracked(() => serialized(folder, async () => ((await isTurnOpen()) ? WAITS : writeNow())));
+        }
         state = result?.state ?? null;
         renamed = result?.renamed ?? {};
       } finally {
         if (state === 'named' || Object.keys(renamed).length > 0) turn.open = later;
         wrote.resolve();
-        if (isRenaming && state !== 'named') onRenamed(productId, renamed);
       }
       console.info(`Studio v3: names of ${productId} after ${turnMs} ms: ${state}`);
       if (isStopped) return;

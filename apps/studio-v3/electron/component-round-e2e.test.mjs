@@ -2,13 +2,15 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeComponentPick } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
+import { standingSplitOf } from './split-names-write.mjs';
+import { finishedSplitOf } from './split-start-page.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const buttonOf = (icon) => `<button et-button type="button">Los <studio-icon name="${icon}"></studio-icon></button>`;
@@ -62,6 +64,20 @@ const agentOf = async (t, { piece, from }) => {
   return { turns: () => readFile(turns, 'utf8').catch(() => '') };
 };
 
+/** The id the component `piece` of `files` gets when Studio opens the product. */
+const openedIdOf = async (t, files, piece) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-component-opened-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await writeFile(join(dir, path), text);
+  }
+  const split = await standingSplitOf(dir, { written: [], open: new Map() });
+  const { renamed } = split ? finishedSplitOf(split, { names: {} }) : { renamed: {} };
+
+  return renamed[`components/${piece}`] ?? piece;
+};
+
 const productOf = async (t, one) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-component-round-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -96,20 +112,20 @@ const productOf = async (t, one) => {
     'pages/team/content.component.ts': 'export class Team {}',
   });
 
-  return { files, from: join(dir, round) };
+  return { files, from: join(dir, round), openedId: await openedIdOf(t, files, piece) };
 };
 
 for (const one of PICKS.slice(1)) {
-  const { name, piece } = one;
+  const { name } = one;
   test(
     `${name}: a wish and pins on a component each bring a round in place, and a pick holds on every page`,
     { timeout: 420_000 },
     async (t) => {
-      const { files, from } = await productOf(t, one);
+      const { files, from, openedId: piece } = await productOf(t, one);
       const agent = await agentOf(t, { piece, from });
       const app = await openProduct(t, files);
       const { page, product, canvas } = app;
-      const label = JSON.parse(files[`components/${piece}/${piece}.json`]).name;
+      const label = JSON.parse(files[`components/${one.piece}/${one.piece}.json`]).name;
       const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
       const usesIn = (frame) =>
         canvas()

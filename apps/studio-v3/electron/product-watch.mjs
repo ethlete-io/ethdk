@@ -1,4 +1,4 @@
-import { statSync, watch } from 'node:fs';
+import { existsSync, statSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { chatLogPathOf, readChatLog, settledQuestionsPathOf } from './chat-log.mjs';
@@ -186,6 +186,14 @@ export const productWatchOf = ({
     const isTakenBack = !Object.keys(ids).length;
     if (isTakenBack && !before.length) return;
     renames.set(folder, [...(isTakenBack ? before.slice(0, -1) : before), ids]);
+  };
+  /** The id the part `id` of `dir` (`components` or `elements`) has now, for a caller that knows the first `seen` namings of the product. */
+  const idNow = (productId, { dir, id, seen = 0 }) => {
+    const folder = productFolderOf(productId);
+    const all = renames.get(folder) ?? [];
+    const after = (from) => all.slice(from).reduce((current, ids) => ids[`${dir}/${current}`] ?? current, id);
+
+    return [after(seen), id, after(0)].find((one) => existsSync(join(folder, dir, one))) ?? id;
   };
   const sizeFindings = new Map();
   const alternativeFilesOf = ({ sectionRounds }) =>
@@ -394,6 +402,7 @@ export const productWatchOf = ({
     releaseRoundFindings,
     workEnded,
     renamed,
+    idNow,
     watchProduct,
     shownPage,
     showPage,

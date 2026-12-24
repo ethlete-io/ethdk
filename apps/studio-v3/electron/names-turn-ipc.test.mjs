@@ -52,7 +52,7 @@ process.stdin.setEncoding('utf8').on('data', async (chunk) => {
   for (const line of chunk.split('\\n').filter(Boolean)) {
     const text = JSON.parse(line).message.content;
     kind = JSON.stringify(text).includes('Give names to the building blocks') ? 'names' : 'chat';
-    log({ kind });
+    log({ kind, text: JSON.stringify(text) });
     await gate(kind);
     reply(kind === 'chat' ? 'Gut.' : fs.readFileSync(path.join(dir, 'answer.txt'), 'utf8'));
   }
@@ -189,6 +189,68 @@ for (const one of CASES) {
     assert.ok(before.components.includes(one.component));
     await studio.open('chat');
     await until(studio.isNamed, 'names after the turn');
+  });
+
+  test(`${one.id}: a wish with the ids from before the names reaches the parts as they are called now`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    await studio.open('names');
+    await studio.pick(1);
+    await until(() => studio.logged.some((line) => line.endsWith(': named')), 'the names');
+    assert.ok(await studio.isNamed());
+
+    await studio.call('chat:send', {
+      text: 'Bitte ruhiger.',
+      step: 'startseite',
+      context: 'Startseite',
+      contextSection: one.section,
+      contextComponent: one.component,
+    });
+    await until(async () => (await studio.chats()).some(({ text }) => text.includes('Bitte ruhiger.')), 'the wish');
+    const { text } = (await studio.chats()).find((chat) => chat.text.includes('Bitte ruhiger.'));
+    assert.match(text, /Komponente neuer-name/u);
+    assert.doesNotMatch(text, new RegExp(`Komponente ${one.component}(?![\\w-])`, 'u'));
+  });
+
+  test(`${one.id}: a pin with the ids from before the names stands on the parts as they are called now`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    await studio.open('names');
+    await studio.pick(1);
+    await until(() => studio.logged.some((line) => line.endsWith(': named')), 'the names');
+
+    const comment = { step: 'startseite', round: null, option: 'aktuell', optionName: 'Aktuell', x: 1, y: 1 };
+    await studio.call('comment:add', {
+      comment: { ...comment, text: 'Hier.', componentId: one.component, sectionId: one.section },
+    });
+    const [file] = await readdir(join(studio.folder, 'comments'));
+    const pin = JSON.parse(await readFile(join(studio.folder, 'comments', file), 'utf8'));
+    assert.deepEqual([pin.componentId, pin.sectionId], ['neuer-name', 'neuer-bereich']);
+  });
+
+  test(`${one.id}: a wish that knows the names stays on the component that took over an old id`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    await studio.pick(1);
+    await until(async () => (await studio.asked()).length, 'the names turn');
+    const other = (await studio.ids()).components.find((id) => id !== one.component);
+    await studio.answer({ [`components/${one.component}`]: 'Neuer Name', [`components/${other}`]: one.component });
+    await studio.open('names');
+    const renamesNow = () => studio.events.findLast(({ type }) => type === 'start')?.renames ?? [];
+    await until(() => renamesNow().length, 'the names in a start event');
+    assert.equal(renamesNow()[0][`components/${other}`], one.component);
+    await until(() => studio.logged.some((line) => line.endsWith(': named')), 'the names');
+
+    await studio.call('chat:send', {
+      text: 'Bitte ruhiger.',
+      step: 'startseite',
+      context: 'Startseite',
+      contextComponent: one.component,
+      renamesSeen: renamesNow().length,
+    });
+    await until(async () => (await studio.chats()).some(({ text }) => text.includes('Bitte ruhiger.')), 'the wish');
+    const { text } = (await studio.chats()).find((chat) => chat.text.includes('Bitte ruhiger.'));
+    assert.match(text, new RegExp(`Komponente ${one.component}(?![\\w-])`, 'u'));
   });
 
   test(`${one.id}: a new pick stops the names turn of the old one`, async (t) => {

@@ -607,6 +607,7 @@ type StudioApi = {
     openRound: string | null;
     contextSection: string | null;
     contextComponent: string | null;
+    renamesSeen: number;
     frameErrors: FrameError[];
     commentIds: string[];
     picked: PickedPicture[];
@@ -630,7 +631,12 @@ type StudioApi = {
   moveSection: (request: SectionRequest & { delta: -1 | 1; text: string }) => Promise<void>;
   dropSection: (request: SectionRequest & { text: string }) => Promise<void>;
   undoChange: (request: { key: string; productId: string; id: string }) => Promise<void>;
-  addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
+  addComment: (request: {
+    key: string;
+    productId: string;
+    comment: CommentDraft;
+    renamesSeen: number;
+  }) => Promise<void>;
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
   swapImage: (request: {
@@ -1094,7 +1100,8 @@ class StudioBridge {
 
   public addComment(chat: Chat, comment: CommentDraft) {
     const productId = chat.productId;
-    if (productId) this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment }));
+    const renamesSeen = chat.renames.length;
+    if (productId) this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment, renamesSeen }));
   }
 
   /** Replaces the placeholder image `id` with the real `file`; every use of the image shows it. */
@@ -1255,6 +1262,7 @@ class StudioBridge {
           openRound: message.openRound ?? null,
           contextSection,
           contextComponent,
+          renamesSeen: chat.renames.length,
           frameErrors,
           commentIds,
           picked,

@@ -136,6 +136,7 @@ export function registerStudioIpc({
     productFolderOf,
     agentSettingsPath,
     shownPageOf: watch.shownPage,
+    idNow: watch.idNow,
     // Tracked as a whole: its state reads write files into the product folder, a stop has to wait for them.
     afterTurn: (key, session, bound, isEnded) =>
       watch.tracked(async () => {
@@ -251,7 +252,7 @@ export function registerStudioIpc({
     spawnOf: () => namesAgentOf(readAgentSettingsSync(agentSettingsPath)),
     running: lifts,
     tracked: watch.tracked,
-    onRenamed: (productId, renamed) => watch.renamed?.(productId, renamed),
+    onRenamed: (productId, renamed) => watch.renamed(productId, renamed),
   });
   const sessionsOn = (productId) =>
     chat.sessionList().filter((session) => (session.productId ?? session.written) === productId);
@@ -618,8 +619,13 @@ export function registerStudioIpc({
 
       return () => emitStart(key, productId);
     },
-    'comment:add': async (_event, { key, productId, comment }) => {
-      await addComment(productFolderOf(productId), comment);
+    'comment:add': async (_event, { key, productId, comment, renamesSeen: seen = 0 }) => {
+      const { componentId, sectionId } = comment;
+      await addComment(productFolderOf(productId), {
+        ...comment,
+        ...(componentId ? { componentId: watch.idNow(productId, { dir: 'components', id: componentId, seen }) } : {}),
+        ...(sectionId ? { sectionId: watch.idNow(productId, { dir: 'elements', id: sectionId, seen }) } : {}),
+      });
 
       return () => emitStart(key, productId);
     },
@@ -684,6 +690,7 @@ export function registerStudioIpc({
         openRound = null,
         contextSection = null,
         contextComponent = null,
+        renamesSeen = 0,
         frameErrors = [],
         commentIds = [],
         picked = [],
@@ -695,11 +702,13 @@ export function registerStudioIpc({
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       const { pictures, pasted, shown } = await picturesOf({ key, productId, messageId, folder, at }, picked);
-      if (folder && contextComponent) await markComponentAsked(folder, contextComponent);
+      const partNow = (dir, id) => (folder && id ? watch.idNow(productId, { dir, id, seen: renamesSeen }) : id);
+      const [section, component] = [partNow('elements', contextSection), partNow('components', contextComponent)];
+      if (folder && component) await markComponentAsked(folder, component);
       const isEmpty = (picked.length || !lead) && !pictures.length && !text.trim() && !commentIds.length;
       let kept = null;
       const keep = async (comments) => {
-        const forAgent = { lead, context, openRound, section: contextSection, component: contextComponent };
+        const forAgent = { lead, context, openRound, section, component };
         kept = await chat.keepMessage(key, productId, text, { folder, at, comments, about, pictures, forAgent });
       };
       if (folder && commentIds.length) {
@@ -732,6 +741,7 @@ export function registerStudioIpc({
               openRound,
               contextSection,
               contextComponent,
+              renamesSeen,
               frameErrors,
               kept,
               pictures,
@@ -755,6 +765,7 @@ export function registerStudioIpc({
           openRound,
           contextSection,
           contextComponent,
+          renamesSeen,
           frameErrors,
           kept,
           pictures,

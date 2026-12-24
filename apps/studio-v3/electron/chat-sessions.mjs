@@ -55,6 +55,7 @@ export const chatSessionsOf = ({
   shownPageOf,
   afterTurn,
   busyHeldFor = () => false,
+  idNow = (_productId, { id }) => id,
   recorder = null,
   onAgentEvent = () => undefined,
   onTurnEnd = () => undefined,
@@ -516,6 +517,7 @@ export const chatSessionsOf = ({
       openRound = null,
       contextSection = null,
       contextComponent = null,
+      renamesSeen = 0,
       frameErrors = [],
       kept = null,
       pictures = [],
@@ -566,6 +568,7 @@ export const chatSessionsOf = ({
             ? leftMessagesOf(session.items, { known: keptIds, folder, cwd: session.cwd })
             : [];
         for (const { id } of left) keptIds.add(id);
+        const partNow = (dir, id) => (productId && id ? idNow(productId, { dir, id, seen: renamesSeen }) : id);
         const own = agentTextOf({
           text,
           lead,
@@ -575,8 +578,8 @@ export const chatSessionsOf = ({
           root: folder && relative(session.cwd, folder),
           context,
           openRound,
-          section: contextSection,
-          component: contextComponent,
+          section: partNow('elements', contextSection),
+          component: partNow('components', contextComponent),
           errors: frameErrors,
         });
         const shown = [...left.map((message) => message.text), own].join('\n\n');
