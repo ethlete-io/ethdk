@@ -7,8 +7,8 @@ export const FONTS = [
   { family: 'Nunito', slug: 'nunito', fallback: 'sans-serif', weights: [200, 1000] },
   { family: 'Space Grotesk', slug: 'space-grotesk', fallback: 'sans-serif', weights: [300, 700] },
   { family: 'Source Sans 3', slug: 'source-sans-3', fallback: 'sans-serif', weights: [200, 900] },
-  { family: 'Fraunces', slug: 'fraunces', fallback: 'serif', weights: [100, 900], headlinesOnly: true },
+  { family: 'Fraunces', slug: 'fraunces', fallback: 'serif', weights: [100, 900] },
   { family: 'Source Serif 4', slug: 'source-serif-4', fallback: 'serif', weights: [200, 900] },
   { family: 'Lora', slug: 'lora', fallback: 'serif', weights: [400, 700] },
-  { family: 'Playfair Display', slug: 'playfair-display', fallback: 'serif', weights: [400, 900], headlinesOnly: true },
+  { family: 'Playfair Display', slug: 'playfair-display', fallback: 'serif', weights: [400, 900] },
 ] as const;

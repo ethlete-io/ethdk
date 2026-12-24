@@ -496,8 +496,8 @@ only when the product's owner would publish it for a visitor; where there is not
 
 Rules for every page and section file:
 
-- A section stands alone in any place: its outer tag holds its own space, above and below too, without margin. Only an
-  edge meant to touch has none.
+- A section stands alone in any place and needs nothing from its neighbours: what space it has lies inside its own outer
+  tag, never as its margin.
 - Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in Teile under
   „Bilder“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id;
   another gets its own (a-z, 0-9, -). Look at the pictures the person sends in the chat before

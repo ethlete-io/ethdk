@@ -10,8 +10,7 @@ export const fontLicenseOf = (font) => `${font.slug}-OFL.txt`;
 
 export const fontNamed = (family) => FONTS.find((font) => font.family === family) ?? null;
 
-const promptLineOf = ({ family, weights: [from, to], headlinesOnly }) =>
-  `\`${family}\` (${from}-${to}${headlinesOnly ? ', only for headlines' : ''})`;
+const promptLineOf = ({ family, weights: [from, to] }) => `\`${family}\` (${from}-${to})`;
 
 const promptNamesOf = (fallback) =>
   FONTS.filter((font) => font.fallback === fallback)
