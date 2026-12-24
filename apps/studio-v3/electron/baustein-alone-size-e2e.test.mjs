@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { componentRowsIn } from './fixtures/explorer-rows.mjs';
-import { splitComponentFilesOf } from './split-components.mjs';
+import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_V3_ALONE_SIZE_SHOTS'];
@@ -29,7 +29,8 @@ const projectOf = async (dir, { id, marks = {}, extraCss = '' }) => {
   const [html, css, source] = await Promise.all(
     ['html', 'css', 'component.ts'].map((extension) => readFile(`${file}.${extension}`, 'utf8')),
   );
-  const { files } = splitComponentFilesOf({ html: markedIn(html, marks), css: `${css}\n${extraCss}`, source });
+  const split = splitOf({ html: markedIn(html, marks), css: `${css}\n${extraCss}`, source });
+  const { files, renamed } = finishedSplitOf(split, null);
   await cp(join(PAGES, id), product, { recursive: true });
   await rm(join(product, 'pages'), { recursive: true });
   for (const shared of ['start', 'assets/fonts']) {
@@ -45,7 +46,7 @@ const projectOf = async (dir, { id, marks = {}, extraCss = '' }) => {
     JSON.stringify({ products: { [id]: { base: '@ethlete/components' } } }),
   );
 
-  return join(dir, 'project');
+  return { project: join(dir, 'project'), idOf: (component) => renamed[`components/${component}`] ?? component };
 };
 
 /** The size of the first shown place of each component in the frame `frameId`, null for one the frame does not show; `left`, `above`, `right` and `below` are the room between it and the edges of its frame. */
@@ -168,18 +169,19 @@ for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
     },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-alone-size-'));
-      const project = await projectOf(dir, { id, marks, extraCss });
+      const { project, idOf } = await projectOf(dir, { id, marks, extraCss });
       const { page, canvas, pick } = await openStart(t, { dir, project, id });
       const onPage = {};
       for (const device of DEVICES) {
         onPage[device] = await sizesIn(
           canvas,
           `page:${device}`,
-          shown.map(({ id }) => id),
+          shown.map(({ id }) => idOf(id)),
         );
       }
       const differing = [];
-      for (const { id: component, devices = DEVICES, outside = {} } of shown) {
+      for (const { id: called, devices = DEVICES, outside = {} } of shown) {
+        const component = idOf(called);
         await pick(component, devices);
         for (const device of devices) {
           const expected = onPage[device][component];
@@ -202,10 +204,10 @@ for (const { id, name = id, marks, extraCss, shown } of PRODUCTS) {
             3_000,
           ).catch(measure);
           if (process.env['STUDIO_V3_ALONE_SIZE_LOG'])
-            console.log(JSON.stringify({ name, component, device, expected, alone }));
-          if (!alone || !fits(alone)) differing.push({ component, device, expected, alone });
+            console.log(JSON.stringify({ name, component: called, device, expected, alone }));
+          if (!alone || !fits(alone)) differing.push({ component: called, device, expected, alone });
         }
-        if (shotDir) await page.screenshot({ path: join(shotDir, `${name.replaceAll(' ', '-')}-${component}.png`) });
+        if (shotDir) await page.screenshot({ path: join(shotDir, `${name.replaceAll(' ', '-')}-${called}.png`) });
       }
       assert.deepEqual(differing, []);
     },
@@ -217,16 +219,18 @@ test(
   { timeout: 600_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-alone-size-'));
-    const project = await projectOf(dir, { id: 'kaffee-shop' });
+    const { project, idOf } = await projectOf(dir, { id: 'kaffee-shop' });
     const { canvas, pick } = await openStart(t, { dir, project, id: 'kaffee-shop' });
-    await pick('karte', DEVICES);
-    const heightOf = async () => (await sizesIn(canvas, 'component-karte:desktop', ['karte'])).karte.height;
+    const card = idOf('karte');
+    const frameId = `component-${card}:desktop`;
+    await pick(card, DEVICES);
+    const heightOf = async () => (await sizesIn(canvas, frameId, [card]))[card].height;
     await waitFor(async () => Math.abs((await heightOf()) - 404) <= 1, 'the height of the page', 5_000);
-    await canvas.locator('[data-frame-id="component-karte:desktop"]').evaluate((frame) => {
-      const image = frame.querySelectorAll('[studio-component-karte] img')[1];
+    await canvas.locator(`[data-frame-id="${frameId}"]`).evaluate((frame, card) => {
+      const image = frame.querySelectorAll(`[studio-component-${card}] img`)[1];
       image.style.aspectRatio = 'auto';
       image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="300"/>')}`;
-    });
+    }, card);
     await waitFor(async () => (await heightOf()) > 900, 'the height of the row with the tall image', 5_000);
   },
 );
