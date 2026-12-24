@@ -19,8 +19,6 @@ import {
   writeChatLog,
 } from './chat-log.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { messageWithPastedOf, messageWithPicturesOf } from './chat-pictures.mjs';
-import { messageWithCommentsOf } from './comments.mjs';
 import { claimedByOthersOf, reservedByOthersOf, reservedWriteOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
@@ -34,12 +32,12 @@ import {
   sessionStepFor,
   storedSessionIdsOf,
   storeSessionIds,
-  withShownContextOf,
   withSummaryOf,
 } from './agent-session.mjs';
 import { serialized } from './queue.mjs';
 import { designRootOf, readText, productsOf, stepOf } from './product-state.mjs';
 import { agentOf, lentInstructionsOf } from './agent-process.mjs';
+import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
 
 const PLANNING_STATUS = 'Plant die Startseite';
 
@@ -65,6 +63,7 @@ export const chatSessionsOf = ({
   const sessions = new Map();
   const chosenBase = new Map();
   const draftSessionIds = new Map();
+  const keptIds = new Set();
 
   const writeSessionIds = (folder, changes) => storeSessionIds(folder, changes).catch(() => undefined);
   const storeSessionId = async (session, id) => {
@@ -175,15 +174,21 @@ export const chatSessionsOf = ({
     recordIn(key, productId, (items) => withEventText(items, text, changeId));
   const answerNextPages = (key, productId, answers) => recordIn(key, productId, (items) => withAnswers(items, answers));
   /** Puts a message into the chat before the agent has it, and returns it for `send`; call it under `serialized(folder)`. */
-  const keepMessage = async (key, productId, text, { comments = [], about = null, pictures = [] } = {}) => {
+  const keepMessage = async (
+    key,
+    productId,
+    text,
+    { comments = [], about = null, pictures = [], forAgent = null } = {},
+  ) => {
     const id = randomUUID();
+    keptIds.add(id);
     const kept = {
       id,
       comments,
       withMessage: (items) =>
         items.some((item) => item.id === id)
           ? withoutNextPages(items)
-          : withUserText(withoutNextPages(items), text, { id, waits: true, comments, about, pictures }),
+          : withUserText(withoutNextPages(items), text, { id, waits: true, comments, about, pictures, forAgent }),
     };
     if (productId || liveSession(key)) await recordIn(key, productId, kept.withMessage);
 
@@ -266,7 +271,11 @@ export const chatSessionsOf = ({
     const summary =
       resumedId || !replaces
         ? null
-        : chatSummaryOf(items.slice(0, retry?.before ?? items.length).filter(({ waits }) => !waits));
+        : chatSummaryOf(
+            items
+              .slice(0, retry?.before ?? items.length)
+              .filter(({ id, waits }) => !waits && !retry?.delivers.includes(id)),
+          );
     const session = {
       key,
       generation: at,
@@ -373,7 +382,7 @@ export const chatSessionsOf = ({
           const roundsShown = onTurnEnd(session, roundsOf(session));
           recordInBackground(session, (items) => items);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
-          const isLost = session.waiting.some(({ messageId }) => messageId);
+          const isLost = session.waiting.some(({ messageIds }) => messageIds.length);
           emit({ key, type: 'error', text: `${event.error}${isLost ? ' Wartende Nachrichten kamen nicht an.' : ''}` });
           const ending = startCheck(session);
           void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session, ending));
@@ -530,43 +539,46 @@ export const chatSessionsOf = ({
             : (kept?.withMessage ?? ((items) => items));
         const count = session.items.length;
         if (!silent) record(session, recorded);
-        const own = kept
+        const ownAt = kept
           ? session.items.findIndex(({ id }) => id === kept.id)
           : changeId
             ? session.items.findIndex((item) => item.changeId === changeId)
             : -1;
-        const before = own < 0 ? count : own;
+        const before = ownAt < 0 ? count : ownAt;
         if (!silent && !answers && !event) session.pendingQuestions.delete(true);
         if (asks) queueQuestions(session, asks, true);
         session.busy = true;
         emit({ key, type: 'busy', busy: true });
-        const shown = withShownContextOf(
-          messageWithPastedOf(
-            messageWithPicturesOf(
-              messageWithCommentsOf(lead ? `${lead} ${text}` : text, kept?.comments ?? []),
-              pictures.filter((picture) => !picture.pasted),
-              productId && relative(session.cwd, productFolderOf(productId)),
-            ),
-            pasted,
-          ),
+        const folder = productId && productFolderOf(productId);
+        const left =
+          folder && (kept || answers)
+            ? leftMessagesOf(session.items, { known: keptIds, folder, cwd: session.cwd })
+            : [];
+        for (const { id } of left) keptIds.add(id);
+        const own = agentTextOf({
+          text,
+          lead,
+          comments: kept?.comments,
+          pictures,
+          pasted,
+          root: folder && relative(session.cwd, folder),
           context,
-          {
-            section: contextSection,
-            component: contextComponent,
-            errors: frameErrors,
-          },
-        );
+          section: contextSection,
+          component: contextComponent,
+          errors: frameErrors,
+        });
+        const shown = [...left.map((message) => message.text), own].join('\n\n');
         const lent = step && session.busyHeld && !event ? lentInstructionsOf(session.sdkBase, session.step, step) : '';
         const message = [lent, shown, instruction].filter(Boolean).join('\n\n');
         const turn = {
           message,
-          messageId: kept?.id ?? null,
+          messageIds: [...left.map(({ id }) => id), ...(kept ? [kept.id] : [])],
           silent,
           quiet,
           event,
           before,
           round,
-          images: [...images, ...pasted],
+          images: [...images, ...left.flatMap((message) => message.pasted), ...pasted],
           fanOut: fanOut && { ...fanOut, request: shown },
         };
         // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.
@@ -580,16 +592,18 @@ export const chatSessionsOf = ({
     });
   };
 
-  const dispatch = (session, { message, messageId, silent, quiet, event, before, round, images, fanOut }) => {
+  const dispatch = (session, { message, messageIds, silent, quiet, event, before, round, images, fanOut }) => {
     if (!session.busyHeld) {
       session.clock.begin();
       session.status = null;
     }
     onTurnStart(session);
     session.openTurns.sent(quiet);
-    session.unanswered.push({ message, quiet, before, round, images, fanOut });
+    session.unanswered.push({ message, messageIds, quiet, before, round, images, fanOut });
     deliver(session, message, { silent, quiet, event }, images);
-    if (messageId) recordInBackground(session, (items) => withDelivered(items, messageId));
+    if (!messageIds.length) return;
+    recordInBackground(session, (items) => withDelivered(items, messageIds));
+    emit({ key: session.key, type: 'delivered', ids: messageIds });
   };
 
   const deliver = (session, message, flags, images = []) => {
@@ -627,14 +641,15 @@ export const chatSessionsOf = ({
         project: failed.project,
         items: failed.items,
         before: failed.unanswered[0]?.before,
+        delivers: failed.unanswered.flatMap(({ messageIds }) => messageIds),
         session: failed,
       };
       await withSession(key, failed.productId, failed.step, { retry, at: failed.generation }, (session) => {
         session.userTurns = failed.userTurns;
         onTurnStart(session);
-        for (const { message, quiet, before, round, images, fanOut } of failed.unanswered) {
+        for (const { message, messageIds, quiet, before, round, images, fanOut } of failed.unanswered) {
           session.openTurns.sent(quiet);
-          session.unanswered.push({ message, quiet, before, round, images, fanOut });
+          session.unanswered.push({ message, messageIds, quiet, before, round, images, fanOut });
           deliver(session, message, { quiet, retried: true }, images);
         }
         session.waiting.push(...failed.waiting);
@@ -658,6 +673,7 @@ export const chatSessionsOf = ({
   };
   const clear = () => {
     sessions.clear();
+    keptIds.clear();
     draftSessionIds.clear();
     chosenBase.clear();
   };

@@ -646,7 +646,8 @@ export function registerStudioIpc({
       const isEmpty = picked.length && !pictures.length && !text.trim() && !commentIds.length;
       let kept = null;
       const keep = async (comments) => {
-        kept = await chat.keepMessage(key, productId, text, { comments, about, pictures });
+        const forAgent = { lead, context, section: contextSection, component: contextComponent };
+        kept = await chat.keepMessage(key, productId, text, { comments, about, pictures, forAgent });
       };
       if (folder && commentIds.length) {
         const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });

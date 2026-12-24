@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withHistory, withNoted } from '../src/app/chat-items.ts';
+import { withDeliveredLines, withHistory, withNoted } from '../src/app/chat-items.ts';
 
 const set = { step: 'startseite', questions: [{ id: 'weiter', text: 'Was kommt jetzt?' }] };
 const history = [
@@ -23,6 +23,16 @@ test('a line that waited is not marked in the window that sent it', () => {
 
   assert.deepEqual(withHistory([], [waiting]), [waiting]);
   assert.deepEqual(withHistory([sent], [waiting]), [{ ...waiting, waits: false }]);
+});
+
+test('a line that waited is not marked any more once the agent has it', () => {
+  const waiting = ['u2', 'u3'].map((id) => ({ kind: 'user', id, text: 'Wärmer.', waits: true }));
+
+  assert.deepEqual(withDeliveredLines([...history, ...waiting], ['u1', 'u2']), [
+    ...history,
+    { ...waiting[0], waits: false },
+    waiting[1],
+  ]);
 });
 
 test('a line the history already holds comes once', () => {

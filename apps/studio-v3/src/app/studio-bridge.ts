@@ -23,7 +23,7 @@ import {
 } from 'rxjs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameError } from './canvas-messages';
-import { withHistory, withNoted, withoutActivityLines, withoutOpenQuestions } from './chat-items';
+import { withDeliveredLines, withHistory, withNoted, withoutActivityLines, withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 import { zoomKeyOf } from './view-key';
 
@@ -550,6 +550,7 @@ type StudioEvent =
   | { key: string; type: 'history'; items: ChatItem[] }
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'settled' }
+  | { key: string; type: 'delivered'; ids: string[] }
   | { key: string; type: 'pictures-stored'; messageId: string; pictures: ChatPicture[] }
   | { key: string; type: 'status'; text: string; round?: RoundStatus }
   | { key: string; type: 'thinking-finished'; id: string; text: string }
@@ -719,6 +720,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         round: null,
         items: action.busy ? chat.items : withoutActivityLines(chat.items),
       };
+    case 'delivered':
+      return { ...chat, items: withDeliveredLines(chat.items, action.ids) };
     case 'settled':
       return { ...chat, items: withoutOpenQuestions(chat.items) };
     case 'status':

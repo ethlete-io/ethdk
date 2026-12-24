@@ -46,11 +46,11 @@ export function writeChatLog(path, items) {
 
 export const withAgentText = (items, id, text) => upsert(items, { kind: 'agent', id, text });
 
-/** Adds the person's message; comments sent with it stay on the same item, `about` names the section or component it is about, and `pictures` are the stored pictures sent with it. `waits` stands on it until the agent has it. */
+/** Adds the person's message; comments sent with it stay on the same item, `about` names the section or component it is about, and `pictures` are the stored pictures sent with it. `waits` stands on it until the agent has it, and until then `forAgent` holds what only the agent reads with it. */
 export const withUserText = (
   items,
   text,
-  { id = randomUUID(), waits = false, comments = [], about = null, pictures = [] } = {},
+  { id = randomUUID(), waits = false, comments = [], about = null, pictures = [], forAgent = null } = {},
 ) => [
   ...items,
   {
@@ -61,11 +61,12 @@ export const withUserText = (
     ...(about ? { about } : {}),
     ...(comments.length ? { comments } : {}),
     ...(pictures.length ? { pictures } : {}),
+    ...(waits && forAgent ? { forAgent } : {}),
   },
 ];
 
-export const withDelivered = (items, id) =>
-  items.map((item) => (item.id === id ? { ...item, waits: undefined } : item));
+export const withDelivered = (items, ids) =>
+  items.map((item) => (ids.includes(item.id) ? { ...item, waits: undefined, forAgent: undefined } : item));
 
 /** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. `changeId` names the change of the page it reports; a second line of the same change is dropped. */
 export const withEventText = (items, text, changeId = null) =>

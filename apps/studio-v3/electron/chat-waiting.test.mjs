@@ -33,7 +33,12 @@ const openStudio = (dir) => {
     },
   });
 
-  return { call: (name, request) => handlers.get(name)({}, { key, productId: key, ...request }), events, stop };
+  return {
+    call: (name, request) =>
+      handlers.get(name)({}, Array.isArray(request) ? request : { key, productId: key, ...request }),
+    events,
+    stop,
+  };
 };
 
 /** A product whose agent holds its first turn open until `end()` or `die()`; `heard()` is all that the agents were sent. */
@@ -51,6 +56,10 @@ const setUp = async (t) => {
     join(bin, 'claude'),
     `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+if (process.env.FAKE_CLAUDE_UNKNOWN && process.argv.includes('--resume')) {
+  process.stderr.write('No conversation found with session ID: x\\n');
+  process.exit(1);
+}
 let open = 0;
 process.stdin.on('data', (chunk) => {
   appendFileSync(${JSON.stringify(log)}, chunk);
@@ -163,4 +172,126 @@ test('a message that waited for an agent that died says that the agent did not g
     ['Fang an', false, []],
     ['Bitte so', true, []],
   ]);
+});
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+for (const [name, step] of Object.entries(steps)) {
+  test(`what waited on ${name} when Studio closed reaches the agent once, before the next message`, async (t) => {
+    const setup = await setUp(t);
+    const { dir, folder, studio, heard, lines } = setup;
+    const id = await addPin(setup);
+    await writeFile(join(dir, 'laden.png'), PNG);
+    const { pictures: pasted } = await studio.call('pictures:hold', [
+      { name: 'image.png', bytes: new Uint8Array(PNG) },
+    ]);
+    const sending = [
+      studio.call('chat:send', {
+        text: 'Ein Video',
+        lead: 'Stattdessen:',
+        context: 'Startseite › Anfang',
+        contextSection: 'anfang',
+        step,
+        commentIds: [id],
+        picked: [{ path: join(dir, 'laden.png'), name: 'laden.png' }, ...pasted],
+      }),
+      studio.call('chat:send', { text: 'Und ruhiger', step }),
+    ];
+    await until(async () => (await lines()).length === 3);
+    await studio.stop();
+    await Promise.all(sending);
+    await setup.end();
+    const before = await heard();
+
+    const second = openStudio(dir);
+    try {
+      await second.call('product:watch', {});
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.equal(await heard(), before, 'opening starts no turn');
+
+      const waited = (await lines()).filter(({ waits }) => waits).map((line) => line.id);
+      await second.call('chat:send', { text: 'Weiter bitte', step });
+      await until(async () => (await heard()).includes('Weiter bitte'));
+      const text = (await heard()).slice(before.length);
+      const parts = [
+        'Gezeigt in Studio: Startseite › Anfang (Abschnitt anfang).',
+        'Stattdessen: Ein Video',
+        'Hier mehr Luft',
+        'assets/images/laden.png',
+        join(folder, 'start', 'pictures', pasted[0].name),
+        'Und ruhiger',
+        'Weiter bitte',
+      ];
+      const places = parts.map((part) => text.indexOf(part));
+      assert.ok(!places.includes(-1), `${parts[places.indexOf(-1)]} is missing`);
+      assert.deepEqual(
+        places,
+        places.toSorted((a, b) => a - b),
+      );
+      for (const part of parts) assert.equal(text.split(part).length, 2, part);
+      await until(async () => !(await lines()).some(({ waits }) => waits));
+      const delivered = second.events.filter(({ type }) => type === 'delivered').flatMap(({ ids }) => ids);
+      assert.deepEqual(delivered.slice(0, 2), waited);
+    } finally {
+      await second.stop();
+    }
+
+    const third = openStudio(dir);
+    try {
+      await third.call('product:watch', {});
+      await third.call('chat:send', { text: 'Danke', step });
+      await until(async () => (await heard()).includes('Danke'));
+      assert.equal((await heard()).split('Und ruhiger').length, 2);
+      assert.equal((await heard()).split('Ein Video').length, 2);
+    } finally {
+      await third.stop();
+    }
+  });
+}
+
+test('a message that never arrived is not sent after a later one that did', async (t) => {
+  const setup = await setUp(t);
+  const { dir, studio, heard } = setup;
+  await studio.call('chat:send', { text: 'Bitte so', step: 'farben' });
+  await setup.die();
+  await until(() => studio.events.some(({ type }) => type === 'error'));
+  await setup.end();
+  await studio.call('chat:send', { text: 'Doch anders', step: 'farben' });
+  await until(async () => (await heard()).includes('Doch anders'));
+  await studio.stop();
+
+  const reopened = openStudio(dir);
+  try {
+    await reopened.call('product:watch', {});
+    await reopened.call('chat:send', { text: 'Weiter bitte', step: 'farben' });
+    await until(async () => (await heard()).includes('Weiter bitte'));
+    assert.equal((await heard()).includes('Bitte so'), false);
+  } finally {
+    await reopened.stop();
+  }
+});
+
+test('an agent that lost its session hears what waited once, not again in the summary of the chat', async (t) => {
+  const setup = await setUp(t);
+  const { dir, studio, heard, lines } = setup;
+  const sending = studio.call('chat:send', { text: 'Bitte so', step: 'farben' });
+  await until(async () => (await lines()).length === 2);
+  await studio.stop();
+  await sending;
+  await setup.end();
+  const before = await heard();
+
+  process.env.FAKE_CLAUDE_UNKNOWN = '1';
+  const reopened = openStudio(dir);
+  try {
+    await reopened.call('product:watch', {});
+    await reopened.call('chat:send', { text: 'Weiter bitte', step: 'farben' });
+    await until(async () => (await heard()).includes('Weiter bitte'));
+    const text = (await heard()).slice(before.length);
+    assert.match(text, /Person: Fang an/);
+    assert.equal(text.split('Bitte so').length, 2);
+  } finally {
+    delete process.env.FAKE_CLAUDE_UNKNOWN;
+    await reopened.stop();
+  }
 });

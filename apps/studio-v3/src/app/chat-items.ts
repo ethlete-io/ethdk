@@ -4,6 +4,12 @@ export const withoutOpenQuestions = <T extends { kind: string }>(items: readonly
 export const withoutActivityLines = <T extends { kind: string }>(items: readonly T[]) =>
   items.filter((item) => item.kind !== 'thinking');
 
+/** `items` once the agent has the messages `ids`: they wait no more. */
+export const withDeliveredLines = <T extends { id: string; waits?: boolean }>(
+  items: readonly T[],
+  ids: readonly string[],
+) => items.map((item) => (item.waits && ids.includes(item.id) ? { ...item, waits: false } : item));
+
 type Line = {
   kind: string;
   id: string;

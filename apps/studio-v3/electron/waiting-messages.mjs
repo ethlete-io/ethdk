@@ -1,0 +1,51 @@
+import { join, relative } from 'node:path';
+import { withShownContextOf } from './agent-session.mjs';
+import { messageWithPastedOf, messageWithPicturesOf } from './chat-pictures.mjs';
+import { messageWithCommentsOf } from './comments.mjs';
+
+/** What the agent reads of one message; `pasted` are the paths of its pasted pictures, `root` is the product folder as seen from where the agent runs. */
+export const agentTextOf = ({
+  text,
+  lead = null,
+  comments = [],
+  pictures = [],
+  pasted = [],
+  root = '',
+  context = null,
+  section = null,
+  component = null,
+  errors = [],
+}) =>
+  withShownContextOf(
+    messageWithPastedOf(
+      messageWithPicturesOf(
+        messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments),
+        pictures.filter((picture) => !picture.pasted),
+        root,
+      ),
+      pasted,
+    ),
+    context,
+    { section, component, errors },
+  );
+
+/**
+ * The messages in `items` a Studio that closed left undelivered, for the agent that runs in `cwd`: every waiting one but
+ * those of this run (`known`) and those the person wrote before a message that did arrive.
+ */
+export const leftMessagesOf = (items, { known, folder, cwd }) => {
+  const arrived = items.findLastIndex(({ kind, waits }) => kind === 'user' && !waits);
+
+  return items
+    .slice(arrived + 1)
+    .filter(({ id, waits }) => waits && !known.has(id))
+    .map(({ id, text, comments, pictures = [], forAgent }) => {
+      const pasted = pictures.filter((picture) => picture.pasted).map(({ file }) => join(folder, file));
+
+      return {
+        id,
+        pasted,
+        text: agentTextOf({ ...forAgent, text, comments, pictures, pasted, root: relative(cwd, folder) }),
+      };
+    });
+};
