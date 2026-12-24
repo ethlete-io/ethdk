@@ -534,6 +534,7 @@ the render, the shot round within the worker's own turn).
 - Q1 ok (Tom 21.12.): a design Baustein is a drawing in real Angular, not the product's component. The app takes
   its structure, inputs and CSS as the template through the `implements` link; app lint, tests and rules do not apply
   in the design.
+  The step that hands a picked design to an app does not exist yet; it is planned after Tom's next test (Tom 24.12., Q2 ok).
   Rebuild slices (Q2 ok, Tom 21.12.: start with slice 1 = B2003):
   1. Spike (1 day): one fixture page as scaffolded component, 2 variants x 2 devices; cold/edit time, throw in one
      frame, `while(true)` in same-origin vs sandboxed vs cross-site iframe in Electron.
@@ -669,6 +670,9 @@ and one session that draws all variants and sees every round as a picture. The d
   changes only names, texts and tag kinds of a page and expects the same split.
 - F19, F20: a clear small wish is done directly with undo; a round only for a real choice or on request; a wish for one
   screen size leaves the other as it is.
+
+- Foundations stay before the first page (Tom 24.12., Q1 ok): variants of the first page do not bring their own colours,
+  type or spacing for now. Judged again after the next real agent run, by whether the variants hold different ideas.
 
 ## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
 
