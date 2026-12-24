@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   FILE_DEADLINE,
   electronConcurrency,
-  parseShard,
-  shardSuite,
+  parsePart,
+  partOfSuite,
   splitSuite,
   suiteCommands,
 } from './studio-v3-electron-suite.mjs';
@@ -42,25 +42,51 @@ test('electron concurrency follows the core count, is capped, and can be overrid
   assert.equal(electronConcurrency(4, '3'), 3);
 });
 
-test('every file runs in exactly one shard, none is lost', () => {
-  const split = {
-    unit: ['u1.test.mjs', 'u2.test.mjs'],
-    electron: ['g.test.mjs', 'a.test.mjs', 'c.test.mjs', 'b.test.mjs', 'e.test.mjs', 'd.test.mjs', 'f.test.mjs'],
-  };
-  for (const total of [1, 2, 3, 9]) {
-    const shards = Array.from({ length: total }, (_, i) => shardSuite(split, { index: i + 1, total }));
-    for (const kind of ['unit', 'electron']) {
-      assert.deepEqual(shards.flatMap((shard) => shard[kind]).sort(), [...split[kind]].sort(), `${kind} of ${total}`);
-    }
-  }
-  assert.deepEqual(shardSuite(split, { index: 1, total: 3 }).electron, ['a.test.mjs', 'd.test.mjs', 'g.test.mjs']);
+const suite = {
+  unit: ['u1.test.mjs', 'u2.test.mjs'],
+  electron: ['g.test.mjs', 'a.test.mjs', 'c.test.mjs', 'b.test.mjs', 'e.test.mjs', 'd.test.mjs', 'f.test.mjs'],
+};
+const filesOf = (split, args) => Object.values(partOfSuite(split, parsePart(args))).flat();
+
+test('the plain files run apart from the window files, which are dealt out one by one', () => {
+  assert.deepEqual(filesOf(suite, ['--unit']), suite.unit);
+  assert.deepEqual(filesOf(suite, ['--shard=1/3']), ['a.test.mjs', 'd.test.mjs', 'g.test.mjs']);
+  assert.deepEqual(filesOf(suite, ['--shard=3/3']), ['c.test.mjs', 'f.test.mjs']);
+  assert.deepEqual(filesOf(suite, []).sort(), Object.values(suite).flat().sort());
 });
 
-test('the shard argument is read, and a wrong one stops the run', () => {
-  assert.deepEqual(parseShard([]), { index: 1, total: 1 });
-  assert.deepEqual(parseShard(['--shard=2/3']), { index: 2, total: 3 });
-  for (const args of [['--shard=0/3'], ['--shard=4/3'], ['--shard=1'], ['--shard', '1/3']]) {
-    assert.throws(() => parseShard(args), /usage/u, args.join(' '));
+test('the jobs of the workflow run every file of the suite exactly once', () => {
+  const root = join(import.meta.dirname, '../..');
+  const workflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+  const [job] = /^ {2}studio-v3-electron:\n(?:(?: {3,}.*)?\n)+/mu.exec(workflow);
+  const listed = /^ +part: \[([^\]]+)\]$/mu
+    .exec(job)[1]
+    .split(',')
+    .map((part) => part.trim());
+  const [, unitValue, unitArgument, shardArgument] =
+    /studio-v3-electron-suite\.mjs \$\{\{ matrix\.part == '(\w+)' && '([^']+)' \|\| format\('([^']+)', matrix\.part\) \}\}/u.exec(
+      job,
+    );
+  const dir = join(root, 'apps/studio-v3/electron');
+  const files = readdirSync(dir)
+    .filter((name) => name.endsWith('.test.mjs'))
+    .map((name) => join(dir, name));
+  const split = splitSuite(files);
+  const parts = listed.map((part) =>
+    filesOf(split, [part === unitValue ? unitArgument : shardArgument.replace('{0}', part)]),
+  );
+
+  assert.ok(files.length > 0);
+  assert.deepEqual(parts.flat().sort(), files.sort());
+  assert.ok(parts.every((part) => part.length > 0));
+});
+
+test('the argument is read, and a wrong one stops the run', () => {
+  assert.deepEqual(parsePart([]), { unit: true, index: 1, total: 1 });
+  assert.deepEqual(parsePart(['--unit']), { unit: true, index: 0, total: 0 });
+  assert.deepEqual(parsePart(['--shard=2/3']), { unit: false, index: 2, total: 3 });
+  for (const args of [['--shard=0/3'], ['--shard=4/3'], ['--shard=1'], ['--shard', '1/3'], ['--unit', '--shard=1/3']]) {
+    assert.throws(() => parsePart(args), /usage/u, args.join(' '));
   }
 });
 

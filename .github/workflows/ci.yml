@@ -192,7 +192,7 @@ jobs:
       - run: yarn test:e2e-helpers
 
   studio-v3-electron:
-    name: Studio v3 electron suite (${{ matrix.shard }}/3)
+    name: Studio v3 electron suite (${{ matrix.part }})
     timeout-minutes: 40
     if: contains(format(',{0},', inputs.projects), ',studio-v3,')
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
@@ -203,7 +203,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        part: [unit, 1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -229,7 +229,7 @@ jobs:
           exec "$GITHUB_WORKSPACE/node_modules/electron/dist/electron" --no-sandbox "$@"
           EOF
           chmod +x "$electron_dir/electron"
-          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node tools/scripts/studio-v3-electron-suite.mjs --shard=${{ matrix.shard }}/3
+          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node tools/scripts/studio-v3-electron-suite.mjs ${{ matrix.part == 'unit' && '--unit' || format('--shard={0}', matrix.part) }}
 
   query-clock-edges:
     name: Query scenarios at clock edge .${{ matrix.fraction }}
