@@ -32,7 +32,16 @@ const markerFor = (row: TreeRow<unknown>): TreeMarker => {
   hostDirectives: [
     {
       directive: TreeDirective,
-      inputs: ['dataSource', 'compareWith', 'selectionMode', 'value', 'expandedValues', 'disabled', 'toErrorMessage'],
+      inputs: [
+        'dataSource',
+        'compareWith',
+        'selectionMode',
+        'value',
+        'expandedValues',
+        'disabled',
+        'markerExpandsOnly',
+        'toErrorMessage',
+      ],
       outputs: ['valueChange', 'expandedValuesChange', 'nodeActivate'],
     },
   ],

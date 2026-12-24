@@ -159,6 +159,18 @@
     }
   }
 
+  /* The marker alone is 12px: this grows its click area to the row's height and its gap on both sides. */
+  .et-tree:where([data-marker-expands-only]) .et-tree-node:where([data-branch]) > .et-tree-node-marker {
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block: -100%;
+      inset-inline: calc(-1 * var(--et-tree-node-padding-inline)) calc(-1 * var(--et-tree-node-gap));
+    }
+  }
+
   .et-tree-node-check {
     position: relative;
     flex: none;

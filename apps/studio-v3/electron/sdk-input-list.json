@@ -11765,6 +11765,11 @@
               "default": false,
               "doc": "Refuse to expand, select or move focus with the arrow keys."
             },
+            "markerExpandsOnly": {
+              "type": "boolean",
+              "default": false,
+              "doc": "A click on the marker of a branch only expands or collapses it, or retries its failed load: nothing is selected and `nodeActivate` stays silent."
+            },
             "toErrorMessage": {
               "type": "(error: unknown) => string",
               "doc": "Turns a `loadChildren` failure into the message shown on the branch that failed."
@@ -11804,6 +11809,11 @@
               "default": false,
               "doc": "Refuse to expand, select or move focus with the arrow keys."
             },
+            "markerExpandsOnly": {
+              "type": "boolean",
+              "default": false,
+              "doc": "A click on the marker of a branch only expands or collapses it, or retries its failed load: nothing is selected and `nodeActivate` stays silent."
+            },
             "toErrorMessage": {
               "type": "(error: unknown) => string",
               "doc": "Turns a `loadChildren` failure into the message shown on the branch that failed."
@@ -11832,6 +11842,11 @@
               "doc": "The row this element renders - one entry of the tree's `visibleRows()`."
             }
           }
+        },
+        "TreeNodeMarkerDirective": {
+          "selector": "[etTreeNodeMarker]",
+          "doc": "Marks the expand/collapse marker of an `etTreeNode` row, the part that `markerExpandsOnly` applies to.",
+          "inputs": {}
         }
       },
       "variables": [

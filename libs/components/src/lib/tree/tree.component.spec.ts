@@ -39,6 +39,7 @@ const syncSource: TreeDataSource<string> = {
       [value]="value()"
       [expandedValues]="expandedValues()"
       [disabled]="disabled()"
+      [markerExpandsOnly]="markerExpandsOnly()"
       (valueChange)="value.set($event)"
       (expandedValuesChange)="expandedValues.set($event)"
       (nodeActivate)="activatedLabels.push($event.label)"
@@ -52,6 +53,7 @@ class TreeHostComponent {
   public value = signal<string | string[] | null>(null);
   public expandedValues = signal<readonly string[]>([]);
   public disabled = signal(false);
+  public markerExpandsOnly = signal(false);
   public activatedLabels: string[] = [];
 }
 
@@ -315,6 +317,94 @@ describe('TreeComponent', () => {
 
     expect(rowByLabel('src')?.getAttribute('aria-expanded')).toBe('false');
     expect(fixture.componentInstance.value()).toBeNull();
+  });
+
+  describe('a click on the marker', () => {
+    const clickMarker = async (label: string) => {
+      const marker = rowByLabel(label)?.querySelector('.et-tree-node-marker');
+
+      (marker?.firstElementChild ?? marker)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await settle();
+    };
+
+    it('expands and selects by default', async () => {
+      await clickMarker('src');
+
+      expect(rowByLabel('src')?.getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.componentInstance.value()).toBe('src');
+      expect(fixture.componentInstance.activatedLabels).toEqual(['src']);
+    });
+
+    it('only expands and collapses a branch with markerExpandsOnly', async () => {
+      fixture.componentInstance.markerExpandsOnly.set(true);
+      await settle();
+
+      await clickMarker('src');
+
+      expect(labels()).toContain('app');
+      expect(rowByLabel('src')?.tabIndex).toBe(0);
+
+      await clickMarker('src');
+
+      expect(labels()).not.toContain('app');
+      expect(fixture.componentInstance.value()).toBeNull();
+      expect(fixture.componentInstance.activatedLabels).toEqual([]);
+    });
+
+    it('leaves the rest of the row and leaves as they are with markerExpandsOnly', async () => {
+      fixture.componentInstance.markerExpandsOnly.set(true);
+      await settle();
+
+      rowByLabel('src')?.click();
+      await settle();
+
+      expect(rowByLabel('src')?.getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.componentInstance.value()).toBe('src');
+
+      await clickMarker('README.md');
+
+      expect(fixture.componentInstance.value()).toBe('readme');
+      expect(fixture.componentInstance.activatedLabels).toEqual(['src', 'README.md']);
+    });
+
+    it('retries a failed branch without selecting it with markerExpandsOnly', async () => {
+      let shouldFail = true;
+
+      fixture.componentInstance.markerExpandsOnly.set(true);
+      fixture.componentInstance.dataSource.set({
+        loadChildren: (parent) => {
+          if (parent?.value === 'src' && shouldFail) throw new Error('Network unreachable');
+
+          return TREE[keyOf(parent)] ?? [];
+        },
+      });
+      await settle();
+      await clickMarker('src');
+
+      expect(rowByLabel('src')?.querySelector('.et-tree-node-error')).not.toBeNull();
+
+      shouldFail = false;
+      await clickMarker('src');
+
+      expect(labels()).toContain('app');
+      expect(fixture.componentInstance.value()).toBeNull();
+    });
+
+    it('does nothing on a disabled node or in a disabled tree with markerExpandsOnly', async () => {
+      fixture.componentInstance.markerExpandsOnly.set(true);
+      fixture.componentInstance.expandedValues.set(['src']);
+      await settle();
+      await clickMarker('locked');
+
+      expect(fixture.componentInstance.expandedValues()).toEqual(['src']);
+
+      fixture.componentInstance.disabled.set(true);
+      await settle();
+      await clickMarker('src');
+      await clickMarker('docs');
+
+      expect(fixture.componentInstance.expandedValues()).toEqual(['src']);
+    });
   });
 
   it('moves focus down, up and to the ends with the arrow keys, Home and End', () => {

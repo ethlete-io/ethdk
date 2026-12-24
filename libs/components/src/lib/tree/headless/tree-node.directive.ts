@@ -1,4 +1,4 @@
-import { Directive, ElementRef, afterNextRender, computed, inject, input } from '@angular/core';
+import { Directive, ElementRef, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { RuntimeError } from '@ethlete/core';
 import { TREE_ERROR_CODES } from '../tree-errors';
 import { TreeDirective } from './tree.directive';
@@ -32,7 +32,7 @@ import { TreeRow } from './tree.types';
     '[attr.data-branch]': 'row().isExpandable || null',
     '[attr.data-disabled]': 'disabled() || null',
     '[attr.data-error]': 'row().childrenError !== null || null',
-    '(click)': 'handleClick()',
+    '(click)': 'handleClick($event)',
     '(keydown)': 'handleKeydown($event)',
     '(focusin)': 'handleFocusIn()',
   },
@@ -45,6 +45,9 @@ export class TreeNodeDirective<T = unknown> {
 
   /** The row this element renders - one entry of the tree's `visibleRows()`. */
   public row = input.required<TreeRow<T>>();
+
+  /** @internal The element an `etTreeNodeMarker` inside this row sits on. */
+  public markerElement = signal<HTMLElement | null>(null);
 
   protected selectionMode = computed(() => this.tree?.selectionMode() ?? 'none');
   protected selected = computed(() => this.tree?.isSelected(this.row().node) ?? false);
@@ -74,8 +77,12 @@ export class TreeNodeDirective<T = unknown> {
     }
   }
 
-  protected handleClick() {
-    this.tree?.activate(this.row().node);
+  protected handleClick(event: MouseEvent) {
+    if (this.markerElement()?.contains(event.target as Node)) {
+      this.tree?.activateMarker(this.row().node);
+    } else {
+      this.tree?.activate(this.row().node);
+    }
   }
 
   protected handleKeydown(event: KeyboardEvent) {

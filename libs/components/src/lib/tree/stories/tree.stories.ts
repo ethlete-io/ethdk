@@ -5,7 +5,7 @@ export default {
   title: 'Components/Data display/Tree',
   component: TreeStorybookComponent,
   decorators: [moduleMetadata({ imports: [TreeStorybookComponent] })],
-  args: { selectionMode: 'single', disabled: false, async: false, customRows: false },
+  args: { selectionMode: 'single', disabled: false, async: false, customRows: false, markerExpandsOnly: false },
   argTypes: { selectionMode: { control: 'inline-radio', options: ['none', 'single', 'multiple'] } },
 } as Meta<TreeStorybookComponent>;
 
@@ -55,6 +55,18 @@ export const CustomRows: Story = {
     docs: {
       description: {
         story: 'An `<ng-template etTreeNodeDef>` replaces the plain label - here with a per-file icon.',
+      },
+    },
+  },
+};
+
+export const MarkerExpandsOnly: Story = {
+  args: { markerExpandsOnly: true },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`markerExpandsOnly` keeps a click on a branch marker from selecting: the marker expands and collapses, the rest of the row still does both.',
       },
     },
   },

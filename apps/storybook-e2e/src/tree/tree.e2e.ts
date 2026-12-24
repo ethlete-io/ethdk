@@ -5,6 +5,7 @@ const DEFAULT_STORY_ID = 'components-data-display-tree--default';
 const DISABLED_STORY_ID = 'components-data-display-tree--disabled';
 const MULTI_SELECT_STORY_ID = 'components-data-display-tree--multi-select';
 const NAVIGATION_ONLY_STORY_ID = 'components-data-display-tree--navigation-only';
+const MARKER_EXPANDS_ONLY_STORY_ID = 'components-data-display-tree--marker-expands-only';
 const LAZY_LOADING_STORY_ID = 'components-data-display-tree--lazy-loading';
 
 const INDENT_PX = 18;
@@ -334,6 +335,29 @@ test.describe('tree / chrome', () => {
     expect((await checkMark(src)).background).not.toBe((await checkMark(app)).background);
     expect((await checkMark(app)).markOpacity).toBe('0');
     expect(await labelEdges(src)).toEqual(before);
+  });
+});
+
+test.describe('tree / marker', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: clicks at an exact offset');
+
+  test('with markerExpandsOnly a click on or just beside the marker folds the branch, a click on its label also selects', async ({
+    page,
+  }) => {
+    const root = await openStory(page, MARKER_EXPANDS_ONLY_STORY_ID);
+    const docs = root.getByRole('treeitem', { name: 'docs' });
+
+    await docs.locator('.et-tree-node-chevron').click();
+    await expect(docs).toHaveAttribute('aria-expanded', 'true');
+    await expect(docs).toHaveAttribute('aria-selected', 'false');
+
+    await docs.click({ position: { x: 2, y: 3 } });
+    await expect(docs).toHaveAttribute('aria-expanded', 'false');
+    await expect(docs).toHaveAttribute('aria-selected', 'false');
+
+    await docs.locator('.et-tree-node-label').click({ position: { x: 4, y: 6 } });
+    await expect(docs).toHaveAttribute('aria-expanded', 'true');
+    await expect(docs).toHaveAttribute('aria-selected', 'true');
   });
 });
 

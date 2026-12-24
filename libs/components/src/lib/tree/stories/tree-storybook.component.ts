@@ -89,6 +89,7 @@ const asyncSource: TreeDataSource<string> = {
           [dataSource]="dataSource()"
           [selectionMode]="selectionMode()"
           [disabled]="disabled()"
+          [markerExpandsOnly]="markerExpandsOnly()"
           aria-label="Project files"
         >
           @if (customRows()) {
@@ -140,6 +141,8 @@ export class TreeStorybookComponent {
   public async = input(false);
 
   public customRows = input(false);
+
+  public markerExpandsOnly = input(false);
 
   protected value = linkedSignal<TreeSelectionMode, string | readonly string[] | null>({
     source: this.selectionMode,

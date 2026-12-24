@@ -81,6 +81,7 @@ type TreeNodeDefLike<T> = {
     '[attr.aria-multiselectable]': 'selectionMode() === "multiple" ? "true" : null',
     '[attr.aria-busy]': 'rootStatus() === "loading" ? "true" : null',
     '[attr.data-disabled]': 'disabled() || null',
+    '[attr.data-marker-expands-only]': 'markerExpandsOnly() || null',
   },
 })
 export class TreeDirective<T = unknown, TValue extends T | readonly T[] | null = T | readonly T[] | null> {
@@ -112,6 +113,12 @@ export class TreeDirective<T = unknown, TValue extends T | readonly T[] | null =
 
   /** Refuse to expand, select or move focus with the arrow keys. Rows are marked `aria-disabled` and keep their Tab stop. */
   public disabled = input(false, { transform: booleanAttribute });
+
+  /**
+   * A click on the marker of a branch only expands or collapses it, or retries its failed load: nothing is
+   * selected and `nodeActivate` stays silent. The rest of the row, leaves and the keyboard are not affected.
+   */
+  public markerExpandsOnly = input(false, { transform: booleanAttribute });
 
   /**
    * Turns a `loadChildren` failure into the message shown on the branch that failed. The default shows an
@@ -452,12 +459,7 @@ export class TreeDirective<T = unknown, TValue extends T | readonly T[] | null =
     if (this.disabled() || node.disabled) return;
 
     this.focusNode(node);
-
-    if (this.isExpanded(node) && this.levelOf(node)?.status === TREE_LEVEL_STATUSES.ERROR) {
-      this.retry(node);
-    } else if (canExpand(node)) {
-      this.toggleExpansion(node);
-    }
+    this.toggleOrRetry(node);
 
     if (this.selectionMode() === TREE_SELECTION_MODES.MULTIPLE) {
       this.toggleSelection(node);
@@ -466,6 +468,20 @@ export class TreeDirective<T = unknown, TValue extends T | readonly T[] | null =
     }
 
     this.nodeActivate.emit(node);
+  }
+
+  /** @internal A click on the marker of a row. */
+  public activateMarker(node: TreeNode<T>) {
+    if (!this.markerExpandsOnly() || !canExpand(node)) {
+      this.activate(node);
+
+      return;
+    }
+
+    if (this.disabled() || node.disabled) return;
+
+    this.focusNode(node);
+    this.toggleOrRetry(node);
   }
 
   /** Move roving focus - and DOM focus, when the row is rendered - to a node. */
@@ -613,6 +629,14 @@ export class TreeDirective<T = unknown, TValue extends T | readonly T[] | null =
     if (match) {
       event.preventDefault();
       this.focusNode(match.node);
+    }
+  }
+
+  private toggleOrRetry(node: TreeNode<T>) {
+    if (this.isExpanded(node) && this.levelOf(node)?.status === TREE_LEVEL_STATUSES.ERROR) {
+      this.retry(node);
+    } else if (canExpand(node)) {
+      this.toggleExpansion(node);
     }
   }
 

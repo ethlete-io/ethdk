@@ -53,16 +53,17 @@ Two nodes sharing a value expand, select and focus as one. For a file tree that 
 
 ## Options
 
-| Input            | Type                               | Default             | Description                                                                                                                                       |
-| ---------------- | ---------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dataSource`     | `TreeDataSource<T> \| null`        | `null`              | The hierarchy to render. Required - a tree without one throws in dev mode.                                                                        |
-| `selectionMode`  | `'none' \| 'single' \| 'multiple'` | `'single'`          | Whether rows select, and how many at a time.                                                                                                      |
-| `value`          | `T \| null` or `T[]`               | `null`              | Two-way bindable selection. `T \| null` in single mode, `T[]` in multiple; the type follows the bound signal or field ([below](#selection)).      |
-| `expandedValues` | `readonly T[]`                     | `[]`                | Two-way bindable set of expanded branch values - the tree's only expansion state.                                                                 |
-| `compareWith`    | `(a: T, b: T) => boolean`          | `(a, b) => a === b` | Value equality. Override when node values are objects.                                                                                            |
-| `disabled`       | `boolean`                          | `false`             | Nothing expands or selects; rows stay readable and reachable.                                                                                     |
-| `toErrorMessage` | `(error: unknown) => string`       | `Error.message`     | Turns a failed load into the text shown on the branch.                                                                                            |
-| `labels`         | `Partial<TreeLabels> \| null`      | `null`              | Per-instance overrides of `TREE_LABELS`: `loading` (root loading), `empty` (root loaded nothing), `retry` (appended to a failed level's message). |
+| Input               | Type                               | Default             | Description                                                                                                                                       |
+| ------------------- | ---------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dataSource`        | `TreeDataSource<T> \| null`        | `null`              | The hierarchy to render. Required - a tree without one throws in dev mode.                                                                        |
+| `selectionMode`     | `'none' \| 'single' \| 'multiple'` | `'single'`          | Whether rows select, and how many at a time.                                                                                                      |
+| `value`             | `T \| null` or `T[]`               | `null`              | Two-way bindable selection. `T \| null` in single mode, `T[]` in multiple; the type follows the bound signal or field ([below](#selection)).      |
+| `expandedValues`    | `readonly T[]`                     | `[]`                | Two-way bindable set of expanded branch values - the tree's only expansion state.                                                                 |
+| `compareWith`       | `(a: T, b: T) => boolean`          | `(a, b) => a === b` | Value equality. Override when node values are objects.                                                                                            |
+| `disabled`          | `boolean`                          | `false`             | Nothing expands or selects; rows stay readable and reachable.                                                                                     |
+| `markerExpandsOnly` | `boolean`                          | `false`             | A click on the marker of a branch only expands or collapses it ([below](#selection)).                                                             |
+| `toErrorMessage`    | `(error: unknown) => string`       | `Error.message`     | Turns a failed load into the text shown on the branch.                                                                                            |
+| `labels`            | `Partial<TreeLabels> \| null`      | `null`              | Per-instance overrides of `TREE_LABELS`: `loading` (root loading), `empty` (root loaded nothing), `retry` (appended to a failed level's message). |
 
 The defaults are `'Loading…'`, `'Nothing to show'` and `'select to retry'`. Localize them app-wide with
 `provideTreeLabels({ loading: 'Lädt…', empty: 'Keine Einträge', retry: 'zum Wiederholen auswählen' })` -
@@ -93,6 +94,12 @@ Bind it to open a branch programmatically, or to restore a set from storage - a 
 Selections are independent per node - a branch is not implied by its children, and checking every child does not fill in the parent. A tree with tri-state checkbox semantics is the [cascader](/components/cascader) in `multiple` mode, which tracks that explicitly.
 
 Activating a branch selects **and** expands it (a folder click is both), so `selectionMode="none"` is the way to get expansion-only rows.
+
+Set `markerExpandsOnly` when selecting a row has an effect of its own, such as opening a page. A click on the chevron of a branch then only expands or collapses it: `value` stays and `nodeActivate` does not fire. The marker also gets a larger click area, up to the edge of the row and to the label. A click on the rest of the row still does both, a failed branch still reloads, and the keyboard does not change (<kbd>→</kbd> and <kbd>←</kbd> already expand without selecting).
+
+```html
+<et-tree [(value)]="openPage" [dataSource]="pages" markerExpandsOnly aria-label="Pages" />
+```
 
 The two modes look different on purpose. `single` fills the one selected row with the accent and tints its label to match. `multiple` never fills a selected row at all - a run of adjacent selections would merge into one accent block - so it states the selection through a leading check box instead, the way [select](/components/select) and [cascader](/components/cascader) do, and keeps the fill for hover and press. The box renders on every row whether or not it is selected, so ticking one never shifts its label.
 
@@ -139,7 +146,7 @@ The template is rendered with the DI of the place it was written, so an `etIcon`
 
 Rows are flat rather than nested on purpose: one `@for` over a computed list, no recursive component, and re-parenting a node moves a row instead of destroying a subtree. Each `TreeRow<T>` carries `node`, `level` (1-based), `path` (root → node), `isExpandable`, `isExpanded`, `isDisabled`, `childrenStatus`, `childrenError`, `posInSet` and `setSize`.
 
-`[etTreeNode]` supplies the row's ARIA, its share of the roving tab stop and its interaction. `et-tree-marker` is the default component's chevron/spinner/warning slot, should you want the same marker in your own template.
+`[etTreeNode]` supplies the row's ARIA, its share of the roving tab stop and its interaction. `et-tree-marker` is the default component's chevron/spinner/warning slot, should you want the same marker in your own template. For a marker of your own, put `etTreeNodeMarker` on its element, so that `markerExpandsOnly` knows which part of the row it applies to.
 
 ## Accessibility
 

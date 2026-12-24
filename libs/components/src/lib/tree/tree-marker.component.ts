@@ -1,6 +1,7 @@
 import { Component, ViewEncapsulation, input } from '@angular/core';
 import { CHEVRON_ICON, IconDirective, TRIANGLE_EXCLAMATION_ICON, provideIcons } from '../icon';
 import { SpinnerComponent } from '../loader';
+import { TreeNodeMarkerDirective } from './headless';
 
 /** What the slot in front of a tree row shows. */
 export const TREE_MARKERS = {
@@ -40,6 +41,7 @@ export type TreeMarker = (typeof TREE_MARKERS)[keyof typeof TREE_MARKERS];
   encapsulation: ViewEncapsulation.None,
   imports: [IconDirective, SpinnerComponent],
   providers: [provideIcons(CHEVRON_ICON, TRIANGLE_EXCLAMATION_ICON)],
+  hostDirectives: [TreeNodeMarkerDirective],
   host: {
     class: 'et-tree-node-marker',
     'aria-hidden': 'true',
