@@ -87,24 +87,46 @@ const resumeIdsIn = (stored) =>
 /** Whether any CLI or account already ran a session of `step` in these resume ids. */
 export const hadSessionInStepOf = (ids, step) => Object.keys(ids).some((key) => stepOfResumeKey(key) === step);
 
-/** The stored resume ids of a product; ids under any other key shape are dropped. */
-export async function storedSessionIdsOf(folder) {
+const storedSessionsOf = async (folder) => {
   try {
-    return resumeIdsIn(JSON.parse(await readFile(sessionsPathOf(folder), 'utf8')));
+    const stored = JSON.parse(await readFile(sessionsPathOf(folder), 'utf8'));
+
+    return { ids: resumeIdsIn(stored), toldThemes: { ...stored.toldThemes } };
   } catch {
-    return {};
+    return { ids: {}, toldThemes: {} };
   }
-}
+};
+
+const writeSessions = async (folder, { ids, toldThemes }) => {
+  const stored = Object.keys(toldThemes).length ? { ...ids, toldThemes } : ids;
+  await mkdir(join(folder, 'start'), { recursive: true });
+  await writeAtomic(sessionsPathOf(folder), `${JSON.stringify(stored, null, 2)}\n`);
+};
+
+/** The stored resume ids of a product; ids under any other key shape are dropped. */
+export const storedSessionIdsOf = async (folder) => (await storedSessionsOf(folder)).ids;
 
 /** Stores resume ids by key; a null id forgets its key. */
 export async function storeSessionIds(folder, changes) {
-  const ids = await storedSessionIdsOf(folder);
+  const { ids, toldThemes } = await storedSessionsOf(folder);
   for (const [key, id] of Object.entries(changes)) {
-    if (id) ids[key] = id;
-    else delete ids[key];
+    if (id) {
+      ids[key] = id;
+      continue;
+    }
+    delete ids[key];
+    delete toldThemes[key];
   }
-  await mkdir(join(folder, 'start'), { recursive: true });
-  await writeAtomic(sessionsPathOf(folder), `${JSON.stringify(ids, null, 2)}\n`);
+  await writeSessions(folder, { ids, toldThemes });
+}
+
+/** The `themesLineOf` the stored session of a resume key was told last; null when Studio does not know it. */
+export const toldThemesOf = async (folder, key) => (await storedSessionsOf(folder)).toldThemes[key] ?? null;
+
+/** Stores the `themesLineOf` the session of a resume key was told. */
+export async function storeToldThemes(folder, key, line) {
+  const { ids, toldThemes } = await storedSessionsOf(folder);
+  await writeSessions(folder, { ids, toldThemes: { ...toldThemes, [key]: line } });
 }
 
 const SUMMARY_ITEMS = 12;
@@ -166,6 +188,19 @@ const compactOf = (file, text) => {
 
 const COLORS_FILE = 'foundations/colors/colors.json';
 
+const themesLineIn = (themes) => `${THEMES_FILE}: ${themesFactOf(themes)}`;
+
+/** The levels and colours a product with the SDK base has now, as its line of `stepFactsOf`; null when it has none Studio can read. */
+export const themesLineOf = (folder) => {
+  const themesText = hasSdkBase(folder) ? textAt(folder, THEMES_FILE) : null;
+  if (themesText === null) return null;
+  try {
+    return themesLineIn(withThemeColors(null, themesText).themes);
+  } catch {
+    return null;
+  }
+};
+
 const colorsFactOf = (folder, text) => {
   if (!hasSdkBase(folder)) return compactOf(COLORS_FILE, text);
   const themesText = textAt(folder, THEMES_FILE);
@@ -176,7 +211,7 @@ const colorsFactOf = (folder, text) => {
     const { material } = picked.colors ?? {};
     const colors = material && { material };
 
-    return `${JSON.stringify({ ...picked, colors })}\n- ${THEMES_FILE}: ${themesFactOf(themes)}`;
+    return `${JSON.stringify({ ...picked, colors })}\n- ${themesLineIn(themes)}`;
   } catch {
     return themesText.trim();
   }

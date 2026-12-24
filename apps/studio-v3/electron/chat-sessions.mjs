@@ -32,6 +32,9 @@ import {
   sessionStepFor,
   storedSessionIdsOf,
   storeSessionIds,
+  storeToldThemes,
+  themesLineOf,
+  toldThemesOf,
   withSummaryOf,
 } from './agent-session.mjs';
 import { serialized } from './queue.mjs';
@@ -294,6 +297,7 @@ export const chatSessionsOf = ({
       resumeKey,
       settingsKey,
       sessionId,
+      toldThemes: resumedId && productId ? await toldThemesOf(cwd, resumeKey) : null,
       idleWaiters: [],
       known,
       written: null,
@@ -607,7 +611,7 @@ export const chatSessionsOf = ({
   };
 
   const deliver = (session, message, flags, images = []) => {
-    const sent = firstTurnOf(session, message);
+    const sent = withThemesNowOf(session, firstTurnOf(session, message));
     recorder?.sent({
       key: session.key,
       folder: session.productId ? join(session.root, session.productId) : null,
@@ -621,6 +625,18 @@ export const chatSessionsOf = ({
       sent,
     });
     session.agent.send(sent, { images });
+  };
+
+  /** Puts the levels and colours of the product before `message` when the session was last told others. */
+  const withThemesNowOf = (session, message) => {
+    if (!session.productId) return message;
+    const folder = join(session.root, session.productId);
+    const line = themesLineOf(folder);
+    if (!line || line === session.toldThemes) return message;
+    session.toldThemes = line;
+    void serialized(folder, () => storeToldThemes(folder, session.resumeKey, line)).catch(() => undefined);
+
+    return message.includes(line) ? message : `Jetzt gilt ${line}\n\n${message}`;
   };
 
   const firstTurnOf = (session, message) => {
