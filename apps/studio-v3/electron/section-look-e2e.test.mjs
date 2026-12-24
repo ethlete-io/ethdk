@@ -191,9 +191,10 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
       const drawn = filesWith(files, { html: (text) => `${text}\n${BUTTON}` });
       const alternatives = Object.fromEntries(
         ['a', 'b'].flatMap((id) =>
-          Object.entries({ ...drawn, [`${round}/a.json`]: JSON.stringify({ name: `Suche ${id}`, why: 'Weil.' }) }).map(
-            ([path, text]) => [path.replace('/a.', `/${id}.`), text],
-          ),
+          Object.entries({
+            ...drawn,
+            [`${round}/a.json`]: JSON.stringify({ name: `Suche ${id}`, why: 'Weil.', recommended: id === 'a' }),
+          }).map(([path, text]) => [path.replace('/a.', `/${id}.`), text]),
         ),
       );
       const agent = await agentOf(t, (gate) => [
