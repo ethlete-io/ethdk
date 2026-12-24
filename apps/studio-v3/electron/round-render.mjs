@@ -34,6 +34,7 @@ const KIND_TEXT = {
     `ragt über den Rand (${numbers.left}–${numbers.right} px bei ${numbers.frameWidth} px Breite)`,
   cut: ({ numbers }) =>
     `Text abgeschnitten (Box ${numbers.boxWidth}×${numbers.boxHeight} px, Text ${numbers.textWidth} px breit)`,
+  tiny: ({ numbers }) => `Text nur ${String(numbers.size).replace('.', ',')} px groß gezeichnet, zu klein zum Lesen`,
   covered: ({ numbers }) => `feste Fläche (${numbers.top}–${numbers.bottom} px) liegt über Inhalt`,
   'end-covered': ({ numbers }) =>
     `feste Leiste unten (${numbers.height} px hoch) verdeckt das Seitenende, der letzte Inhalt rollt nie unter ihr hervor: gib dem Seitenende mindestens ${numbers.space} px Abstand`,

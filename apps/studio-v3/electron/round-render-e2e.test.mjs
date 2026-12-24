@@ -44,6 +44,18 @@ const BRIEF = {
     },
   ],
 };
+const SIZES = `<section data-section="groessen">
+<p class="css" style="font-size: 7px">Klein gesetzt</p>
+<div style="transform: scale(0.5)"><p class="skaliert" style="font-size: 12px">Klein skaliert</p></div>
+<div style="zoom: 0.5"><p class="gezoomt" style="font-size: 12px">Klein gezoomt</p></div>
+<p class="gedreht-klein" style="font-size: 12px; scale: 0.5; transform: rotate(90deg); width: 120px">Klein und gedreht</p>
+<svg viewBox="0 0 800 200" width="200" height="50"><text class="achse" y="40" style="font-size: 20px">Klein im Bild</text>
+<text class="gross" y="180" style="font-size: 60px">Groß im Bild</text></svg>
+<p class="gedreht" style="font-size: 12px; transform: rotate(-90deg); width: 60px; margin: 40px 0">Gedreht</p>
+<p class="vergroessert" style="font-size: 6px; transform: scale(2); margin-left: 100px; width: 100px">Vergrößert</p>
+<p class="zeichen" style="font-size: 6px">•</p>
+<p class="schmuck" style="font-size: 6px" aria-hidden="true">Nur Schmuck</p>
+</section>`;
 const REPAIR = 'Studio hat deine Variante nicht übernommen';
 
 const fakeClaudeOf = (dir) => `#!${process.execPath}
@@ -269,7 +281,34 @@ test(
     assert.ok(rendered.phone.frameHeight > 844, `phone: taller than one screen (${rendered.phone.frameHeight} px)`);
 
     const posterFile = join(folder, 'pages', 'start', 'layouts-round-1', 'zwei-spalten.html');
-    await writeFile(posterFile, (await readFile(posterFile, 'utf8')).replace(/<img class="poster"[^>]*>/u, ''));
+    const posterHtml = (await readFile(posterFile, 'utf8')).replace(/<img class="poster"[^>]*>/u, '');
+    await writeFile(posterFile, `${posterHtml}\n${SIZES}`);
+    const sizeLines = await waitFor(
+      async () => {
+        const sized = await startStateOf(folder, { pageId: 'start' });
+        const { findings } = await renderPage.evaluate(
+          (state) => window.studioRoundRender.render({ state, round: 1, variantId: 'zwei-spalten' }),
+          sized,
+        );
+        return findings.some(({ kind }) => kind === 'tiny') ? renderedFindingLinesOf(findings) : null;
+      },
+      'the texts drawn too small are found',
+      30_000,
+    );
+    assert.deepEqual(
+      sizeLines,
+      [
+        ['p.css', '7', 'Klein gesetzt'],
+        ['p.skaliert', '6', 'Klein skaliert'],
+        ['p.gezoomt', '6', 'Klein gezoomt'],
+        ['p.gedreht-klein', '6', 'Klein und gedreht'],
+        ['text.achse', '5', 'Klein im Bild'],
+      ].map(
+        ([element, size, text]) =>
+          `Mobil, Abschnitt „groessen“, ${element}: Text nur ${size} px groß gezeichnet, zu klein zum Lesen – „${text}“`,
+      ),
+    );
+    await writeFile(posterFile, posterHtml);
     const cleanResult = await waitFor(
       async () => {
         const clean = await startStateOf(folder, { pageId: 'start' });

@@ -6,11 +6,13 @@ import { layoutCanvasOf } from '../app/logo-canvas';
 import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
 import { designRefOf } from './design-frame-urls';
+import { unreadableSizeOf } from './drawn-text-size';
 import { freeSectionIdOf, freeSectionsOf } from './free-page-frame';
 
 type RenderedFindingKind =
   | 'overflow'
   | 'cut'
+  | 'tiny'
   | 'covered'
   | 'end-covered'
   | 'broken-image'
@@ -268,7 +270,7 @@ const hiddenTextsOf = (doc: Document, { fixedAreas, texts }: { fixedAreas: Eleme
   return hidden;
 };
 
-/** Measures one rendered frame: page overflow, cut text, fixed areas over content, broken pictures (a CSS background when it is in `brokenBackgrounds`) and a section error. */
+/** Measures one rendered frame: page overflow, cut text, text drawn too small to read, fixed areas over content, broken pictures (a CSS background when it is in `brokenBackgrounds`) and a section error. */
 const findingsOfFrame = (
   box: HTMLElement,
   { device, brokenBackgrounds }: { device: FrameDevice; brokenBackgrounds: ReadonlySet<string> },
@@ -322,6 +324,20 @@ const findingsOfFrame = (
     if (!rects.length) continue;
     const owner = node.parentElement as Element;
     const ownerStyle = getComputedStyle(owner);
+    const size = unreadableSizeOf(node, site);
+    if (size !== null) {
+      add(
+        {
+          kind: 'tiny',
+          sectionId: sectionOf(owner),
+          element: elementNameOf(owner),
+          selector: '',
+          text: snippetOf(node.textContent),
+          numbers: { size },
+        },
+        owner,
+      );
+    }
     for (let at: Element | null = owner; at && at !== site; at = at.parentElement) {
       const style = getComputedStyle(at);
       const box = at.getBoundingClientRect();
