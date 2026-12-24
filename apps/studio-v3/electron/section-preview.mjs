@@ -17,6 +17,7 @@ import { CONTENT_MARK, contentOnlyCssOf, replacedCssOf, replacedPageCssOf } from
 import { sdkImportStatementsOf } from './sdk-hosts.mjs';
 import {
   nodesOf,
+  passedMembersOf,
   placeCountOf,
   sectionContractOf,
   sectionElementOf,
@@ -237,7 +238,12 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
   // Angular scopes a component's css by a hash of its selector and shape: with the place alone, look-alike alternatives and the page would share their css.
   const selector = `${placeSelector}, ${ownSelector}`;
   const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
-  const scaffold = () => scaffoldDesignComponent(dir, names, { root: folder, files, bausteine, selector });
+  const currentFiles = current && {
+    source: textOf(join(current.dir, `${current.id}.component.ts`)),
+    className: current.className,
+  };
+  const passed = current ? passedMembersOf({ html: pageHtml, sectionId: round.section, current: currentFiles }) : [];
+  const scaffold = () => scaffoldDesignComponent(dir, names, { root: folder, files, bausteine, selector, passed });
   const own = scaffold();
   if (own.error) return refused([`${id}: ${own.error}`]);
 
@@ -258,11 +264,7 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
     sectionId: round.section,
     current: isPlain
       ? { source: '', className: null, htmls: [plainHtml, ...placedIn(plainHtml, context).map(htmlOf)] }
-      : current && {
-          source: textOf(join(current.dir, `${current.id}.component.ts`)),
-          className: current.className,
-          htmls: placedByCurrent.map(htmlOf),
-        },
+      : current && { ...currentFiles, htmls: placedByCurrent.map(htmlOf) },
     alternative: { id, html: free.html, source, className, htmls: [free.html, ...placedByAlternative.map(htmlOf)] },
     others: {
       htmls: [aroundHtml, ...around.map(htmlOf)],
@@ -385,22 +387,26 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
   const names = [product, 'component', ...roundDir.split('/').slice(-1), id];
   const { className, selector: ownSelector } = designClassOf(names);
   const files = { template: `${id}.html`, style: `${id}.css`, source: `${id}.component.ts`, free: false };
-  const scaffold = () =>
-    scaffoldDesignComponent(dir, names, {
-      root: folder,
-      files,
-      bausteine,
-      selector: `${current.selector}, ${ownSelector}`,
-    });
-  const own = scaffold();
-  if (own.error) return refused([`${id}: ${own.error}`]);
-
   const { uses, around } = placesOf(folder, { product, current, bausteine });
   const currentFiles = {
     source: textOf(join(current.dir, `${current.id}.component.ts`)),
     className: current.className,
     htmls: [current, ...placedIn(htmlOf(current), context)].map(htmlOf),
   };
+  const passed = uses.flatMap(({ place, index }) =>
+    passedMembersOf({ html: place.html, attribute: current.attribute, index, current: currentFiles }),
+  );
+  const scaffold = () =>
+    scaffoldDesignComponent(dir, names, {
+      root: folder,
+      files,
+      bausteine,
+      selector: `${current.selector}, ${ownSelector}`,
+      passed,
+    });
+  const own = scaffold();
+  if (own.error) return refused([`${id}: ${own.error}`]);
+
   const errors = new Set();
   const first = readFileSync(join(dir, files.source), 'utf8');
   let source = first;

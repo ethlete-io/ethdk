@@ -100,7 +100,7 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     return { product, textOf, stateOf, filesNow };
   };
 
-  const pickOf = async (t, html, { isDirect = false, ...options } = {}) => {
+  const pickOf = async (t, html, { isDirect = false, hasClass = true, ...options } = {}) => {
     const { frame = plain, isShared, isOnOtherPage } = options;
     const app = await openOf(t, options);
     const { product, textOf, stateOf } = app;
@@ -116,7 +116,9 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
       }),
       [`${round}.html`]: `<p>Neuer Kopf</p>${html}<p>Ende</p>`,
       [`${round}.css`]: css,
-      ...(frame.source ? { [`${round}.component.ts`]: await textOf('elements/oben/oben.component.ts') } : {}),
+      ...(frame.source && hasClass
+        ? { [`${round}.component.ts`]: await textOf('elements/oben/oben.component.ts') }
+        : {}),
     });
     const before = await textOf(`components/${id}/${id}.html`);
     await stateOf();
@@ -176,6 +178,15 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
       const { ids, isSame } = await pickOf(t, frame.around(frame.inner(words, '')), { frame });
       assert.deepEqual([ids, isSame], [[id], true]);
     });
+
+  test(`${name}: a loop over what the page passes in needs no class file of the change`, async (t) => {
+    const frame = FRAMES['in a loop'];
+    const { ids, isSame, textOf } = await pickOf(t, frame.around(frame.inner(words, '')), { frame, hasClass: false });
+    assert.deepEqual([ids, isSame], [[id], true]);
+    const source = await textOf('elements/oben/oben.component.ts');
+    assert.match(source, /reihen = input\.required</u);
+    assert.doesNotMatch(source, /injectStudioRows/u);
+  });
 
   test(`${name}: a component inside an SDK part is still one when the change is on it`, async (t) => {
     const frame = FRAMES['inside an SDK part'];

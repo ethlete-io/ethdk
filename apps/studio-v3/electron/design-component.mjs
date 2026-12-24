@@ -348,7 +348,7 @@ const missingSetErrorOf = ({ member, id, place }) =>
 
 const WRITE_ATTEMPTS = 5;
 
-/** Writes the Studio-owned head of `<dir>/<files.source>` (see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content); a variant it cannot read or keep comes back as `error`. */
+/** Writes the Studio-owned head of `<dir>/<files.source>` (see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content). A loop may read a member of `passed`, which the class gets from its place on the page; a variant it cannot read or keep comes back as `error`. */
 export function scaffoldDesignComponent(
   dir,
   names,
@@ -360,6 +360,7 @@ export function scaffoldDesignComponent(
     selector = null,
     body = null,
     isCheckedWithPage = false,
+    passed = [],
   } = {},
 ) {
   const { template: TEMPLATE, style: STYLE, source: SOURCE } = files;
@@ -386,7 +387,9 @@ export function scaffoldDesignComponent(
       const existing = lstatSync(target, { throwIfNoEntry: false });
       if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
       const source = existing ? readFileSync(target, 'utf8') : null;
-      const missing = root ? missingSetsIn(reads.foreign, body ?? source) : [];
+      const missing = root
+        ? missingSetsIn(reads.foreign, body ?? source).filter(({ member }) => !passed.includes(member))
+        : [];
       // The member is written all the same: template HMR draws the new loop with this class, which would throw without it.
       const stubbed = missing.filter(({ member, id }) => /^[a-z][a-z0-9-]*$/u.test(id) && dataMemberOf(id) === member);
       const stubIds = stubbed.map(({ id }) => id);

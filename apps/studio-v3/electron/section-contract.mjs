@@ -291,6 +291,17 @@ export const withDeclarationsOf = (source, className, declarations) => {
   return `${source.slice(0, at)}${declarations.map((text) => `\n  ${text}`).join('')}${source.slice(at)}`;
 };
 
+/** The names of the members of the class `current` that take what the template `html` passes in at the place `sectionId`, or `index` of `attribute`. */
+export function passedMembersOf({ html, sectionId, attribute, index = 0, current }) {
+  const nodes = nodesOf(html);
+  const element = attribute ? placesIn(nodes, attribute)[index] : sectionElementIn(nodes, sectionId);
+  const inputs = inputsOf(membersOf(classOf(current.source, current.className)));
+
+  return [...(element?.inputs ?? []), ...(element?.attributes ?? [])]
+    .filter(({ name }) => inputs.has(name))
+    .map(({ name }) => inputs.get(name).name);
+}
+
 /** Checks an alternative against one place in the page, the section `sectionId` or the use `index` of the tag attribute `attribute`: what the page passes in, what the page and the other Bausteine read from it, and the names its template uses. `page` is `{ html, source, className }`, with `before`, its html with the markup of a replaced plain section still in it; `current` the replaced Baustein `{ source, className, htmls }` (its template and those it places; without `className` for a plain section, null for a new one), `alternative` `{ id, html, source, className, htmls }`, `others` the `{ htmls, css }` around the section. `errors` holds one line per broken name; `declarations` the inputs the page binds that the alternative's class lacks, copied from the current class. */
 export function sectionContractOf({ page, sectionId, attribute, index = 0, current, alternative, others }) {
   const errors = [];
