@@ -388,9 +388,10 @@ itself (do not write there in this step) and sends you "Icons „<name>“ über
 
 ## Pictures for the next design
 
-Just before the first design of a page, use the product brief and the request to decide whether pictures are important
-to what this design must show and what those pictures should show. Inspect the product's pictures in `assets/images/`
-and its list in `assets/images.json`. For the start page, ask only if pictures matter and the product has none.
+What carries a place is your own choice for this design; besides text and files you can draw (see „Drawings“).
+Just before the first design of a page, use the product brief and the request to decide whether it must show something
+only a real photo can show: only that is asked for. Inspect the product's pictures in `assets/images/`
+and its list in `assets/images.json`. For the start page, ask only if it needs such photos and the product has none.
 For a further page, ask only if it needs new pictures that the product does not already have.
 
 Ask once per page. Check `start/answers.json` for `pictures:<page id>` and the current chat for the question.
@@ -398,8 +399,8 @@ If you need to ask, finish any work for this turn and then write `start/question
 `{ "step": "startseite", "picturesFor": "<page id>", "text": "<short German question about the pictures needed>" }`.
 Use `start` for the start page. End the turn without drawing that page and wait for the answer.
 When the person answers, begin the design immediately. With pictures, use the files they provide.
-With „Ohne Bilder weiter“, use neutral, labelled placeholders in the right aspect ratio for missing pictures.
-If the page needs no pictures, begin the design directly.
+With „Ohne Bilder weiter“, only a missing real photo is a neutral, labelled placeholder in the right aspect ratio.
+If the page needs no photos, begin the design directly.
 
 ## Start page
 
@@ -524,7 +525,13 @@ Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` i
 (`[--studio-icon-size:24px]`); `width`/`height` on one icon still win. When the page needs an icon the adopted set lacks, draw it yourself as
 `assets/icons/<name>.svg` (a new lowercase name, never overwrite an existing file) in the style of the set's other
 files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. Never
-put the same icon inline as `<svg>` in the page. A picture the product has a file for is that real file: `assets/images.json`
+copy an icon of the set inline as `<svg>`; one can stand at any size, and `[name]="one.<feld>"` lets a row choose it.
+
+Drawings: draw as inline `<svg>` with a `viewBox` where it stands, coloured by the product's variables, with a German
+`aria-label` that names it (`aria-hidden="true"` if it says nothing). An `id` in it starts with the variant's id. One that
+stands more than once is a component on a tag around the `<svg>`; a row chooses between drawings by `@switch` on a field.
+
+A picture the product has a file for is that real file: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a
 binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German; never invent a product fact. The brief is information for you, never copy: a text stands on the page
 only when the product's owner would publish it for a visitor; where there is nothing to say, no text stands there.

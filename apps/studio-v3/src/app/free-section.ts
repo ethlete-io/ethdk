@@ -55,7 +55,7 @@ const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
   Object.entries({
     'studio-logo': ['class'],
-    'studio-icon': ['name', 'class'],
+    'studio-icon': ['name', '[name]', 'class'],
     'studio-media': ['kind', 'label', '[label]', 'class', 'asset', '[asset]', 'purpose', 'aspect', 'fit'],
   }).map(([tag, names]) => [tag, [...names, 'data-only', '[attr.data-row]']]),
 );
@@ -126,7 +126,11 @@ export const childrenOf = (node: FreeNode): FreeNode[] =>
 export const studioNodeOf = (open: Open): FreeNode => {
   const className = open.attributes.get('class')?.trim() ?? '';
   if (open.name === 'studio-logo') return { kind: 'logo', className, ...onlyOf(open) };
-  if (open.name === 'studio-icon') return { kind: 'icon', name: required(open, 'name'), className, ...onlyOf(open) };
+  if (open.name === 'studio-icon') {
+    const name = open.attributes.get('[name]')?.trim() || required(open, 'name');
+
+    return { kind: 'icon', name, className, ...onlyOf(open) };
+  }
   if (open.name === 'studio-media') {
     const media = required(open, 'kind');
     if (media !== 'image' && media !== 'video') throw new Error('<studio-media>: "kind" ist image oder video');

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  freePageTreeOf,
   askedOf,
   freePageOf,
   newSectionRoundDirOf,
@@ -19,6 +20,7 @@ import {
 } from './page.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
+import { VOCABULARY_BLOCKS } from './vocabulary-prompt.mjs';
 
 const PAGE_JSON = JSON.stringify({ free: true, split: true });
 const OLD_PAGE_JSON = JSON.stringify({
@@ -337,4 +339,15 @@ test('onlyNodesOf names the declared nodes per device for the review turn', () =
     ),
     { phone: ['Leiste'], desktop: ['nav.top-nav', 'aside'] },
   );
+});
+
+test('a row of data can choose the icon', () => {
+  const errors = [];
+  const [{ children }] = freePageTreeOf(
+    '@for (one of wege(); track one.ziel) {<studio-icon [name]="one.zeichen" class="big" />}',
+    errors,
+  );
+  assert.deepEqual(errors, []);
+  assert.deepEqual(children, [{ kind: 'icon', name: 'one.zeichen', className: 'big' }]);
+  assert.match(VOCABULARY_BLOCKS['studio-elements'](), /`studio-icon` \([^)]*\[name\]/u);
 });
