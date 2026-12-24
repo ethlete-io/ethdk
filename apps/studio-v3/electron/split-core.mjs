@@ -12,6 +12,7 @@ export const commonCoreOf = (places, { columnsOf, withRuns }) => {
   const coreOf = (nodes) => {
     const [first] = nodes;
     if (first.kind === 'text' || first.component) return first;
+    if (first.drawings) return first.drawings[0].node;
     if (first.branches)
       return {
         ...first,

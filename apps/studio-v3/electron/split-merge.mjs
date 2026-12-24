@@ -1,6 +1,7 @@
 import { UNSET } from './sdk-hosts.mjs';
 import { flaggedOf, readsMoreOf } from './named-states.mjs';
 import { isFixedRows } from './split-core.mjs';
+import { drawingGroupsOf, drawingsOf } from './split-drawings.mjs';
 import { emitIn, handlerAroundOf, outerPartsOf, sentNamesOf, sentTextOf } from './split-mixed.mjs';
 import {
   Refused,
@@ -279,6 +280,7 @@ export const knownPlaceOf = ({ key, tag, html, slots, elementClasses }, componen
           children: convert(branch.children, block, isRow),
         }));
         block.children = block.branches?.flatMap(({ children }) => children) ?? convert(node.children, block, isRow);
+        block.drawings = drawingsOf(block);
 
         return [block];
       }
@@ -660,7 +662,27 @@ export const mergerOf = (
         return `@if (${flag.read}) {${text}}`;
       })
       .join('');
+  /** Drawings are never taken apart: places that draw differently choose one of them whole. */
+  const drawingChoiceOf = (given, at, scope, owner) => {
+    const groups = drawingGroupsOf(given, wordOf);
+    const values = given.map((node, index) =>
+      node.drawings ? node.subject.expression : groups.find(({ members }) => members.includes(index)).name,
+    );
+    const { read } = slotOf(spread(at, values), 'zeichnung', scope);
+    const cases = groups.map(({ name, nodes: drawn, members }) => {
+      const places = members.map((index) => at[index]);
+
+      return `@case (${quoted(name)}) {${nodes(drawn, places, scope, owner)}}`;
+    });
+
+    return `@switch (${read}) {${cases.join(' ')}}`;
+  };
   const nodes = (given, at, scope, owner) => {
+    if (given.some(({ isDrawing }) => isDrawing)) {
+      if (given.slice(1).some(({ isDrawing }) => !isDrawing)) throw new Refused('a drawing next to a choice');
+      if (given[0].drawings || drawingGroupsOf(given, wordOf).length > 1)
+        return drawingChoiceOf(given, at, scope, owner);
+    }
     const isOld = Boolean(known) && at[0] === 0;
     const all = isOld ? [writtenLike(given[0], given.slice(1)), ...given.slice(1)] : given;
     const [first] = all;

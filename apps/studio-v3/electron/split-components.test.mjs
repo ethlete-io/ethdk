@@ -1495,3 +1495,75 @@ test('a component without a name takes a number that no id and no shown name of 
     [['baustein-4', 'Baustein 4']],
   );
 });
+
+const house =
+  '<svg viewBox="0 0 8 8" role="img" aria-label="Haus am Weg"><path d="M0 4 4 0 8 4"/><rect y="4" width="8" height="4"/></svg>';
+const tree = '<svg viewBox="0 0 6 9" role="img" aria-label="Baum"><circle cx="3" cy="3" r="3"/></svg>';
+const wave =
+  '<svg viewBox="0 0 9 3" aria-hidden="true"><path d="M0 1q3 3 9 0"/><path d="M0 2q3 3 9 0"/><path d="M0 3h9"/></svg>';
+const drawn = (title, drawing) => `<li class="cell">${drawing}<h3>${title}</h3><p>Text ${title}</p></li>`;
+const geometryIn = (text) => / (?:d|cx|viewBox|\[attr\.[\w]+\])=|\bd: '/u.test(text);
+
+test('blocks built alike choose a whole drawing, none of its shapes becomes an input', () => {
+  const html = pageOf(
+    `<h2>A</h2><ul>${drawn('One', house)}${drawn('Two', tree)}${drawn('Three', wave)}${drawn('Four', tree)}</ul><p>End</p>`,
+  );
+  const split = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(summaryOf(split), [['cell', 4, ['zeichnung', 'titel', 'text']]]);
+  const { html: markup } = split.components[0];
+  assert.match(
+    markup,
+    /^@switch \(zeichnung\(\)\) \{@case \('haus-am-weg'\) \{<svg viewBox="0 0 8 8" role="img" aria-label="Haus am Weg"><path d="M0 4 4 0 8 4">/u,
+  );
+  assert.match(markup, /@case \('baum'\) \{<svg .*@case \('zeichnung-3'\) \{<svg viewBox="0 0 9 3"/u);
+  assert.equal(markup.match(/<svg/gu).length, 3);
+  assert.match(split.elements[0].html, /zeichnung="baum" titel="Four"/u);
+  assert.equal(geometryIn(split.elements[0].html), false);
+  const later = splitComponentsOf({ html, css: '' }, { known: split.components, taken: ['list'] });
+  assert.deepEqual(later.reused, [{ id: 'cell', uses: 4 }]);
+});
+
+test('rows inside a component choose a whole drawing', () => {
+  const box = (title, cells) => `<div class="box"><h2>${title}</h2><ul class="row">${cells.join('')}</ul></div>`;
+  const row = (drawing) => `<li>${drawing}</li>`;
+  const split = splitComponentsOf({
+    html: pageOf(box('A', [row(house), row(tree)]) + box('B', [row(tree), row(wave), row(house)])),
+    css: '',
+  });
+  assert.match(split.elements[0].html, /\[eintraege\]="\[\{ zeichnung: 'haus-am-weg' \}, \{ zeichnung: 'baum' \}\]"/u);
+  assert.equal(geometryIn(split.elements[0].html), false);
+});
+
+test('a known component takes a drawing it does not have as one more choice', () => {
+  const first = splitComponentsOf({
+    html: pageOf(`<ul>${drawn('One', house)}${drawn('Two', tree)}</ul><p>End</p>`),
+    css: '',
+  });
+  const next = splitComponentsOf(
+    { html: pageOf(`<ul>${drawn('Six', wave)}${drawn('Ten', tree)}</ul><p>End</p>`), css: '' },
+    { known: first.components, taken: ['list'] },
+  );
+  assert.deepEqual(
+    next.components.filter(({ id }) => id !== 'cell'),
+    [],
+  );
+  assert.match(
+    next.elements[0].html,
+    /studio-component-cell zeichnung="zeichnung-3" titel="Six".*zeichnung="baum" titel="Ten"/u,
+  );
+  assert.match(JSON.stringify(next), /@case \('haus-am-weg'\).*@case \('baum'\).*@case \('zeichnung-3'\)/u);
+});
+
+test('one drawing with values of the page keeps them as inputs, its label too', () => {
+  const bar = (title, value) =>
+    drawn(
+      title,
+      `<svg viewBox="0 0 9 1" role="img" aria-label="${title}"><rect [attr.width]="${value}" height="1"/></svg>`,
+    );
+  const split = splitComponentsOf({
+    html: pageOf(`<ul>${bar('One', 'first()')}${bar('Two', 'second()')}</ul><p>End</p>`),
+    css: '',
+  });
+  assert.doesNotMatch(split.components[0].html, /@switch/u);
+  assert.match(split.elements[0].html, /="first\(\)".*="second\(\)"/u);
+});

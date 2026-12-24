@@ -13,6 +13,7 @@ import {
   TmplAstText,
 } from '@angular/compiler';
 import { isSdkHost, sdkHostOf, sdkRowsOf } from './sdk-hosts.mjs';
+import { drawingsOf } from './split-drawings.mjs';
 import { namesOf } from './split-mixed.mjs';
 import { elementsOf } from './tailwind-css.mjs';
 import { isTagName } from './tag-name.mjs';
@@ -27,6 +28,8 @@ export const VOID_TAGS = new Set('area base br col embed hr img input link meta 
 export class Refused extends Error {}
 export const classesOf = (value) => (value ?? '').split(/\s+/u).filter(Boolean);
 export const isStatic = (value) => typeof value === 'string';
+
+const isInForeign = (node) => Boolean(node && (node.isForeign || isInForeign(node.parent)));
 
 export const treeOf = (html) => {
   const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
@@ -122,6 +125,7 @@ export const treeOf = (html) => {
         isVoid: !node.endSourceSpan || VOID_TAGS.has(tag),
         at: node.startSourceSpan.start.offset + 1 + tag.length,
       };
+      element.isDrawing = element.isForeign && !isInForeign(parent);
       element.children = childrenOf(node.children, element, repeated || isRows);
 
       return element;
@@ -164,6 +168,7 @@ export const treeOf = (html) => {
       : block.source;
     block.children =
       block.branches?.flatMap(({ children }) => children) ?? childrenOf(node.children ?? [], block, repeated || isRows);
+    block.drawings = drawingsOf(block);
 
     return block.source.startsWith('<!--') ? null : block;
   };
@@ -219,7 +224,10 @@ export const keyOf = (node) => (node.own[0] ? `${node.tag}.${node.own[0]}` : pat
 export const kindOfNode = (node) =>
   node.component ? `component ${node.component.id}` : node.kind === 'element' ? keyOf(node) : node.kind;
 
+const isWholeDrawing = (node) => Boolean(node.isDrawing || node.drawings);
+
 export const leavesOf = (node) => {
+  if (isWholeDrawing(node)) return 1;
   if (node.kind === 'text') return 1;
   if (node.kind === 'run') return 1;
   const inner = node.children.reduce((sum, child) => sum + leavesOf(child), 0);
@@ -228,6 +236,7 @@ export const leavesOf = (node) => {
 };
 
 const scoreOf = (a, b) => {
+  if ((a.drawings && b.isDrawing) || (a.isDrawing && b.drawings)) return 2;
   if (a.kind !== b.kind || a.of !== b.of) return 0;
   if (a.kind !== 'element') return a.kind === 'block' && a.shape !== b.shape ? 0 : 2;
   if (a.component || b.component) return a.component?.id === b.component?.id ? 4 : 0;
@@ -262,6 +271,7 @@ export const columnsOf = (lists) => {
   return columns;
 };
 export const matchedOf = (a, b) => {
+  if (isWholeDrawing(a) && isWholeDrawing(b)) return 1;
   if (a.kind === 'text' || !a.children.length || !b.children?.length)
     return a.children?.length || b.children?.length ? 0 : 1;
 

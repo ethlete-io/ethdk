@@ -263,6 +263,17 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
   };
   const node = (known, place, scope, env, next) => {
     const then = (now) => now && next(now);
+    if (known.drawings && place.isDrawing) {
+      const slot = read(known.subject);
+
+      return (
+        slot &&
+        known.drawings.reduce(
+          (found, one) => found || node(one.node, place, scope, env, (now) => then(bind(now, slot, one.name, scope))),
+          null,
+        )
+      );
+    }
     if (known.kind !== place.kind) return null;
     if (known.kind === 'text') return then(text(known.parts, place.parts, scope, env));
     if (known.kind === 'block') return block(known, place, scope, env, next);
