@@ -70,7 +70,7 @@ const shownIn = (cell) =>
   cell.evaluate((element) => {
     const { left, right } = element.getBoundingClientRect();
 
-    return [...element.querySelectorAll('et-card, p')]
+    return [...element.querySelectorAll('.et-carousel-item')]
       .filter((slide) => {
         const box = slide.getBoundingClientRect();
         const middle = box.left + box.width / 2;
