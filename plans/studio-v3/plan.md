@@ -220,6 +220,8 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Designs can draw (Tom 24.12.): all test designs put their weight on pictures as assets, never on large signs of their own or
   illustrations. Not every design needs one, but the capacity must exist. Doc: a capacity in the prompt and the format, no rule
   or count that asks for drawings; the picture question is only for what must be a real photo. Built in slice il1 (B2027).
+  Tom 24.12.: a test case for it is a League of Legends fan page (copper, oxidised copper, hextech art deco) with a simple champion
+  library. A test product only, run once after il1 (il2); its pictures stay outside the repository.
 - General, not Tomflix (Tom 22.12., "roter Alarm", "das ist illegal"): Tomflix is only one test product. No wording, field, picture
   kind, question, example or assignment rule in a prompt, format or code of Studio may come from it. Which pictures matter, what they
   are called and what they belong to, the agent derives from this product's brief (a shop, a craftsman, a club and
