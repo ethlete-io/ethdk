@@ -66,6 +66,46 @@ for (const one of PICKS) {
     assert.match(now['elements/dazu/dazu.component.ts'], new RegExp(`components/${piece}/${piece}\\.component`, 'u'));
   });
 
+  test(`${name}: a piece marked as a known component stays it with a class of its own, unless a place elsewhere has that class`, async (t) => {
+    const OWN_LOOK = '.eigen { background: rgb(250 240 200); }';
+    const adopted = async ({ standing = '', source = '' } = {}) => {
+      const { product, dir } = await opened(t);
+      const read = (path) => readFile(join(product, path), 'utf8');
+      const { name: mark } = JSON.parse(await read(`components/${piece}/${piece}.json`));
+      const host = `elements/${section}/${section}`;
+      await writeFiles(product, {
+        [`${dir}/like.html`]: (await read(`${dir}/like.html`)).replaceAll(
+          `class="${piece}`,
+          `data-component="${mark}" class="eigen ${piece}`,
+        ),
+        [`${dir}/like.css`]: `${await read(`${dir}/like.css`)}\n${OWN_LOOK}`,
+        [`${host}.html`]: (await read(`${host}.html`)).replace(
+          ` studio-component-${piece}`,
+          ` studio-component-${piece} ${standing}`,
+        ),
+        ...(source ? { [`${host}.component.ts`]: `${await read(`${host}.component.ts`)}\n${source}` } : {}),
+      });
+      const { before, now, html } = await picked(product, 'like');
+      const kinds = Object.keys(now).filter((path) => /^components\/[^/]+\/[^/]+\.split\.json$/u.test(path));
+
+      return { now, html, isOne: kinds.every((path) => path in before) };
+    };
+    const css = `components/${piece}/${piece}.css`;
+    const alone = await adopted();
+    assert.ok(alone.isOne, alone.html);
+    assert.deepEqual([...new Set(placedIn(alone.html))], [piece]);
+
+    for (const other of [
+      { standing: 'class="eigen"' },
+      { standing: '[class.eigen]="true"' },
+      { standing: `[class]="'eigen'"` },
+      { source: "export const GIVEN = 'eigen';" },
+    ]) {
+      const { now } = await adopted(other);
+      assert.doesNotMatch(now[css], /eigen/u, JSON.stringify(other));
+    }
+  });
+
   test(`${name}: a new section with one more thing in a piece widens the component, the other sections stay`, async (t) => {
     const { product } = await opened(t);
     const { changed, html } = await picked(product, 'wide');

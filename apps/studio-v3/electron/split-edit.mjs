@@ -20,6 +20,7 @@ import { cutWithKnownOf } from './split-kept.mjs';
 import { filledOf, knownIn, pickedKnownFilesOf } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
+import { withStandingOf } from './split-standing.mjs';
 import { tailwindSectionOf } from './split-tailwind.mjs';
 
 const elementOf = (folder, { id, tag = 'section' }) => {
@@ -59,7 +60,7 @@ const wholeOf = ({ html, css, names }) => ({
 });
 
 /** The section with its pieces as components of the product; as it is, with the reason in the log, when it cannot be split alone. */
-const componentsCutOf = async (folder, { drawn, replaced, unused, target, element, component, bausteine }) => {
+const componentsCutOf = async (folder, { drawn, replaced, unused, next, target, element, component, bausteine }) => {
   const declared = component && declaredIn(drawn.source);
   const texts = declared ? JSON.stringify(declared.map(({ value }) => value ?? '')) : drawn.source;
   // The name of an input is no class name that the class reads: the element keeps such a name, and no later section matches it.
@@ -75,20 +76,22 @@ const componentsCutOf = async (folder, { drawn, replaced, unused, target, elemen
     const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
     const usesIn = (markup, id) =>
       [...markup.matchAll(new RegExp(`\\sstudio-component-${id}(?=[\\s=/>])`, 'gu'))].length;
-    const known = knownIn(folder)
-      .filter(({ id }) => !component || id !== target.id)
-      .map((one) => {
-        const isUnused = unused.includes(join('components', one.id));
-        const before = usesIn(replaced, one.id);
-        const placed = usesIn(drawn.html, one.id);
+    const known = withStandingOf(
+      folder,
+      knownIn(folder).filter(({ id }) => !component || id !== target.id),
+      { next },
+    ).map((one) => {
+      const isUnused = unused.includes(join('components', one.id));
+      const before = usesIn(replaced, one.id);
+      const placed = usesIn(drawn.html, one.id);
 
-        return {
-          ...one,
-          isUnused,
-          isReplaced: isUnused || (before > 0 && !placed),
-          replacedUses: before - placed,
-        };
-      });
+      return {
+        ...one,
+        isUnused,
+        isReplaced: isUnused || (before > 0 && !placed),
+        replacedUses: before - placed,
+      };
+    });
     const cut = (section) => ({
       ...(splitSectionOf({ ...section, id: target.id }, { known, taken, isFinal: true }) ?? wholeOf(section)),
       cutHtml: section.html,
@@ -159,10 +162,12 @@ export async function pickedSectionOf(
   };
   const ownPath = join(target.dir, `${target.id}.html`);
   const replaced = current && existsSync(ownPath) ? readFileSync(ownPath, 'utf8') : '';
+  const next = { [relative(folder, pagePath)]: nextHtml, [relative(folder, ownPath)]: drawn.html };
   const cut = await componentsCutOf(folder, {
     drawn,
     replaced,
-    unused: await unusedAfter({ [relative(folder, pagePath)]: nextHtml, [relative(folder, ownPath)]: drawn.html }),
+    unused: await unusedAfter(next),
+    next,
     target,
     element,
     component: isComponent,

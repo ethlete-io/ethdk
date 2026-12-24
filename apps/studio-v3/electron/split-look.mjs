@@ -442,8 +442,20 @@ const innerSelectorOf = (selector) => {
 
   return own.replace(/^.*:host(?:-context)?(?:\([^()]*\))?(?:[.#:[][^\s>+~]*)?/u, '');
 };
-/** The first rule that `sheets` bring and that may change a place the known component has already. */
-export const foreignRuleOf = (known, sheets, facts) => {
+/** Whether the tag of a place may have all of `names`: a class bound as a whole can be any. */
+export const tagMayCarry = (node, names) => {
+  const { classes } = factsOf({ ...node, parent: null, children: [] });
+  const isOpen = node.attributes.some(
+    ({ name, value, classState }) =>
+      /^\[?(?:class|classname|ngclass)\]?$/iu.test(name) && !isStatic(value) && !classState,
+  );
+
+  return isOpen || names.every((name) => classes.has(name));
+};
+/** The classes that `selector` surely asks of the host itself. */
+const hostClassesOf = (selector) => classNamesIn(/^[^(]*:host\(([^(),]*)\)/u.exec(selector)?.[1] ?? '');
+/** The first rule that `sheets` bring and that may change a place the known component has already; `mayCarry(names)` tells whether one of those may have all these classes on its tag. */
+export const foreignRuleOf = (known, sheets, facts, mayCarry) => {
   const own = rulesOf(known);
   const old = new Set(own);
   const named = new Set(own.filter(({ selector }) => selector === null).map(({ body }) => /^[^{]*/u.exec(body)[0]));
@@ -452,7 +464,10 @@ export const foreignRuleOf = (known, sheets, facts) => {
     if (old.has(rule)) return false;
     if (rule.selector === null) return named.has(/^[^{]*/u.exec(rule.body)[0]);
 
-    return rule.body.trim() && canApply(innerSelectorOf(rule.selector), facts);
+    if (!rule.body.trim() || !canApply(innerSelectorOf(rule.selector), facts)) return false;
+    const names = hostClassesOf(rule.selector);
+
+    return !names.length || mayCarry(names);
   });
 };
 

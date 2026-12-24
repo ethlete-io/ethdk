@@ -21,6 +21,7 @@ import {
   rulesOf,
   slotTextOf,
   sourceTextOf,
+  tagMayCarry,
   withoutHosts,
 } from './split-look.mjs';
 import { canBeKnown, depth, groupsOf, hasCommonCore, reuseOf, sharedKey, widerOf } from './split-groups.mjs';
@@ -44,6 +45,7 @@ const PLACE_MARK = new RegExp(`^\\[studio-element-${PLACE}(\\d+)\\]$`, 'u');
  * `components` would (its `classes`, those its places give it, tell which rules may touch them, its `elementClasses` are the names each element had on the pages), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  * A known one with `isReplaced` stood in the markup this page replaces: a place built like it is it, also under another class.
  * Of the places it stood at there, `replacedUses` are not placed again: as many changed places stay it, also when they draw less.
+ * One with `mayCarry(names)` tells whether a place it has elsewhere may carry all these classes; without it any may.
  * With `isUnused` nothing else uses it: its changed places build it anew, and `widened` holds it with what they need alone.
  * `same` is an agent's word on which components are one thing, `[["components/<id>", "components/<id>"], ...]`: `joined` holds
  * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
@@ -435,7 +437,14 @@ function cutOf(
     }
     const old = withoutHosts(seed.css);
     const sheetsOf = places.map((node) => withoutHosts(cssOf(node)));
-    const foreign = foreignRuleOf(old, sheetsOf, factsOfKnown(seed, current, before));
+    const { mayCarry = () => true } = current.get(id);
+    const here = reused.find((own) => own.id === id)?.places ?? [];
+    const foreign = foreignRuleOf(
+      old,
+      sheetsOf,
+      factsOfKnown(seed, current, before),
+      (names) => here.some((node) => tagMayCarry(node, names)) || mayCarry(names),
+    );
     const hostsBefore = [...seed.css.matchAll(/\[studio-component-([\w-]+)\]/gu)].map(([, own]) => own);
     const all = [...new Set([...hostsBefore, ...placedGroups.map((group) => group.id)])];
     const joined = joinedCssOf([old, ...sheetsOf]);
