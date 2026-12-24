@@ -4,9 +4,13 @@ import {
   Binary,
   BindingPipe,
   Call,
+  Chain,
   CombinedRecursiveAstVisitor,
   Conditional,
+  Interpolation,
   KeyedRead,
+  LiteralArray,
+  LiteralMap,
   NonNullAssert,
   ParenthesizedExpression,
   PropertyRead,
@@ -15,6 +19,7 @@ import {
   SafePropertyRead,
   TemplateLiteral,
   TmplAstBoundAttribute,
+  TmplAstBoundText,
   TmplAstElement,
   TmplAstLetDeclaration,
   TmplAstReference,
@@ -85,14 +90,17 @@ const withSums = (text, edits, sums) => {
  * Reads a template in which `nulls` of its class may be null and the element `without` is gone. Returns the `edits` that keep it
  * from throwing, the elements that take a value that may be null (`given`: `{ element, input }`), and adds to `nulls` the
  * method parameters that take one. `uses` (`{ at, isEvent }`) are the places that read such a value or a member in `touched`,
- * a `@let` not counted.
+ * a `@let` not counted. With `isTyped` a call or an assignment that takes such a value waits for it instead of getting it, so the types stay strict.
  */
-export function nullSafeTemplateOf(html, nulls, { without = null, touched = new Set() } = {}) {
+export function nullSafeTemplateOf(html, nulls, { without = null, touched = new Set(), isTyped = false } = {}) {
   const nodes = nodesOf(html);
   const bound = boundOf(nodes);
   const span = without && [without.sourceSpan.start.offset, without.sourceSpan.end.offset];
   const isOut = (from) => Boolean(span) && from >= span[0] && from < span[1];
   const lets = new Set();
+  const elements = new Set();
+  const statements = new Set();
+  const wholes = new Set();
   const isGoneRoot = (ast) => {
     const target = isOwnRead(ast) ? bound.getExpressionTarget(ast) : null;
 
@@ -115,9 +123,56 @@ export function nullSafeTemplateOf(html, nulls, { without = null, touched = new 
 
     return [ast.left, ast.right].flatMap((one) => leavesOf(one) ?? [one]);
   };
+  const takesNull = (wrapped) => {
+    const ast = bare(wrapped);
+    if (ast instanceof LiteralArray) return ast.expressions.some(takesNull);
+    if (ast instanceof LiteralMap) return ast.values.some(takesNull);
+
+    return isNull(ast);
+  };
+  /** Whether the chain `ast` has to wait for a value: one of its calls takes one that may be null. */
+  const isWaiting = (ast) => {
+    if (!isTyped) return false;
+    if (isAssignment(ast)) return takesNull(ast.right);
+    for (let link = ast; isChain(link); link = link.receiver)
+      if (
+        (link instanceof Call || link instanceof SafeCall) &&
+        link.receiver.name !== '$any' &&
+        link.args.some(takesNull)
+      )
+        return true;
+
+    return false;
+  };
+  const waitedFor = (ast) => {
+    const names = new Map();
+    ast.visit(
+      new (class extends CombinedRecursiveAstVisitor {
+        visit(node, context) {
+          if (isOwnRead(node) && isNull(node))
+            names.set(textOf(node), nulls.called.has(node.name) || elements.has(bound.getExpressionTarget(node)));
+
+          return super.visit(node, context);
+        }
+      })(),
+    );
+
+    return [...names];
+  };
+  /** An element is there or not; every other value can be empty on its own and only `undefined` says that its element is missing. */
+  const waitingOf = (ast) => {
+    const test = waitedFor(ast)
+      .map(([name, isElement]) => (isElement ? name : `${name} !== undefined`))
+      .join(' && ');
+    if (statements.has(ast)) return `${test} && ${isAssignment(ast) ? `(${textOf(ast)})` : textOf(ast)}`;
+    const text = `${test} ? ${textOf(ast)} : undefined`;
+
+    return wholes.has(ast) ? text : `(${text})`;
+  };
   const isNull = (wrapped) => {
     const ast = bare(wrapped);
     if (isGone(ast)) return true;
+    if (isWaiting(ast)) return true;
     if (isOwnRead(ast)) {
       const target = bound.getExpressionTarget(ast);
 
@@ -193,6 +248,12 @@ export function nullSafeTemplateOf(html, nulls, { without = null, touched = new 
     lookAtSum(ast);
     const isTouched = isOwnRead(ast) && !bound.getExpressionTarget(ast) && touched.has(ast.name);
     if (!isLet && (isTouched || (isOwnRead(ast) && isNull(ast)))) uses.push({ at: start, isEvent });
+    if (isWaiting(ast)) {
+      const { start: from, end: to } = ast.sourceSpan;
+      edits.push({ from, to, text: waitingOf(ast) });
+
+      return;
+    }
     if (isAssignment(ast)) {
       let left = ast.left;
       while (isLink(left) && isLink(left.receiver)) left = left.receiver;
@@ -217,12 +278,23 @@ export function nullSafeTemplateOf(html, nulls, { without = null, touched = new 
       edits.push({ from: at, to: at, text });
     }
   };
+  const addWhole = (value) => {
+    const ast = bare(value);
+    for (const one of ast instanceof Interpolation ? ast.expressions : [ast]) wholes.add(one);
+  };
   const read = () => {
     tmplAstVisitAll(
       new (class extends CombinedRecursiveAstVisitor {
         visit(node, context) {
+          if (node instanceof TmplAstBoundAttribute || node instanceof TmplAstLetDeclaration) addWhole(node.value);
+          if (node instanceof TmplAstBoundText) addWhole(node.value);
           if (node instanceof AST) look(node);
-          if (node instanceof TmplAstLetDeclaration && isNull(node.value)) lets.add(node);
+          if (node instanceof TmplAstLetDeclaration && isNull(node.value)) {
+            lets.add(node);
+            const value = bare(node.value);
+            if (value instanceof Call && nulls.called.has(value.receiver.name) && isOwnRead(value.receiver))
+              elements.add(node);
+          }
           if (node instanceof TmplAstElement && !isOut(node.sourceSpan.start.offset)) {
             for (const input of node.inputs) if (isNull(input.value)) given.push({ element: node, input });
           }
@@ -239,6 +311,8 @@ export function nullSafeTemplateOf(html, nulls, { without = null, touched = new 
         }
         visitBoundEvent(event) {
           isEvent = true;
+          const handler = bare(event.handler);
+          for (const one of handler instanceof Chain ? handler.expressions : [handler]) statements.add(one);
           super.visitBoundEvent(event);
           isEvent = false;
         }

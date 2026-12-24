@@ -70,8 +70,11 @@ const keyOf = (name) => (/^[A-Za-z_$][\w$]*$/u.test(name) ? name : JSON.stringif
 
 /** Writes a type so that it can stand in another file: a type of the page's own file is written out. Throws where that is not possible. */
 const writerOf = (checker, page) => {
+  const inScope = new Set();
   const textOf = (type, depth = 0) => {
     const next = (one) => textOf(one, depth + 1);
+    if (inScope.has(type)) return type.symbol.name;
+    if (type.flags & ts.TypeFlags.Any && type.intrinsicName === 'any') return 'any';
     if (depth > MAX_DEPTH || type.flags & ts.TypeFlags.Any || type.isTypeParameter()) throw new Error('no type');
     if (type.aliasSymbol && NAMED.has(type.aliasSymbol.name) && type.aliasTypeArguments)
       return `${type.aliasSymbol.name}<${type.aliasTypeArguments.map(next).join(', ')}>`;
@@ -114,7 +117,14 @@ const writerOf = (checker, page) => {
     const [call, ...more] = type.getCallSignatures();
     const properties = type.getProperties();
     if (call) {
-      if (more.length || properties.length || call.typeParameters) throw new Error('no type');
+      if (more.length || properties.length) throw new Error('no type');
+      const own = call.typeParameters ?? [];
+      for (const one of own) inScope.add(one);
+      const generics = own.map((one) => {
+        const limit = one.getConstraint();
+
+        return `${one.symbol.name}${limit ? ` extends ${next(limit)}` : ''}`;
+      });
       const parameters = call.parameters.map((parameter) => {
         const node = parameter.valueDeclaration;
         const isOptional = checker.isOptionalParameter(node);
@@ -123,7 +133,7 @@ const writerOf = (checker, page) => {
         return `${parameter.name}${isOptional ? '?' : ''}: ${next(isOptional ? checker.getNonNullableType(own) : own)}`;
       });
 
-      return `(${parameters.join(', ')}) => ${next(call.getReturnType())}`;
+      return `${generics.length ? `<${generics.join(', ')}>` : ''}(${parameters.join(', ')}) => ${next(call.getReturnType())}`;
     }
     const indexed = checker.getIndexInfosOfType(type).map((info) => `[key: ${next(info.keyType)}]: ${next(info.type)}`);
     const members = properties.map((property) => {

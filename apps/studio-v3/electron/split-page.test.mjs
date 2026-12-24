@@ -169,7 +169,7 @@ test('a #ref whose value another section shows, writes or hands on is connected'
   for (const [use, taken] of [
     ['{{ field.value }}', '{{ field?.value }}'],
     [`<button (click)="field.value = ''">x</button>`, `<button (click)="field && (field.value = '')">x</button>`],
-    [`<b (click)="[1].includes(field)"></b>`, `<b (click)="[1].includes(field)"></b>`],
+    [`<b (click)="[1].includes(field)"></b>`, `<b (click)="field && [1].includes(field)"></b>`],
   ]) {
     const { page, a, b } = partsOf(
       `<p data-section="a">${use}</p><p data-section="b"><input #field />{{ field.value }}</p>`,

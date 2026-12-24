@@ -80,8 +80,10 @@ const readNames = (nodes, sections) => {
       section.parent = scope;
       section.view = view;
       scope = section;
-      for (const node of element.references)
+      for (const node of element.references) {
+        node.element = element;
         declarations.set(node, { node, name: node.name, scope, view, isBound: false, isHost: true });
+      }
       this.visitAllTemplateNodes(element.children);
       scope = section.parent;
     }
@@ -232,8 +234,7 @@ const argumentOf = (name, { kind, parameters }) => {
 const elementTypeOf = (node) => {
   if (!(node instanceof TmplAstReference) || node.value) return null;
   const { element } = node;
-  const isPlain =
-    element && !element.name.includes('-') && !element.attributes.some(({ name }) => /^et[A-Z-]/u.test(name));
+  const isPlain = element && !element.name.includes('-') && !element.attributes.some(({ name }) => /^et-/u.test(name));
 
   return isPlain && !element.name.startsWith(':') ? `HTMLElementTagNameMap['${element.name}']` : null;
 };
@@ -398,8 +399,9 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
       const { attributes, members, mayBeUndefined } = wires.get(scope);
       attributes.push(`[${name}In]="${name}"`);
       const type = elementTypeOf(node);
-      members.push(`${name}In = input.required<${type ? `${type} | undefined` : 'unknown'}>();`);
-      if (type) mayBeUndefined.add(`${name}In`);
+      const isThere = declaration.isHost && chain.length === 2;
+      members.push(`${name}In = input.required<${type ? `${type}${isThere ? '' : ' | undefined'}` : 'unknown'}>();`);
+      if (type && !isThere) mayBeUndefined.add(`${name}In`);
       headOf(scope, 0, `@let ${name} = ${name}In();`);
     }
   }

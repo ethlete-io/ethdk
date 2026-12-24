@@ -37,6 +37,39 @@ test('an element another section names may be undefined, and its reads say so', 
   assert.match(elements[1].html, /field\?\.focus\(\)">\{\{ field\?\.value \}\}/u);
 });
 
+test('a call or an assignment that takes a value of an element of another section waits for the element', () => {
+  const { elements } = splitSectionsOf({
+    css: '',
+    source: `export class Page { last = ''; save = (value: string) => value; }`,
+    html: `<section data-section="top"><input #field /></section><section data-section="list">@let typed = field.value;<button (click)="field.focus(); save(field.value)" (blur)="!save(field.value)" [title]="save(field.value)">{{ save(typed).length }}</button></section>`,
+  });
+  const { html } = elements[1];
+
+  assert.match(html, /\(click\)="field\?\.focus\(\); field && save\(field\.value\)"/u);
+  assert.match(html, /\(blur\)="!\(field \? save\(field\.value\) : undefined\)"/u);
+  assert.match(html, /\[title\]="field \? save\(field\.value\) : undefined"/u);
+  assert.match(html, /\{\{ typed !== undefined \? save\(typed\)\.length : undefined \}\}/u);
+});
+
+test('the tag of a section another one names has its type and is always there', () => {
+  const { elements } = splitSectionsOf({
+    css: '',
+    source: 'export class Page { show(at: HTMLElement) {} }',
+    html: `<section data-section="menu"><button (click)="show(goal)"></button></section><section #goal data-section="list" etProvideSurface="light"></section>`,
+  });
+
+  assert.match(elements[0].source, /goalIn = input\.required<HTMLElementTagNameMap\['section'\]>\(\);/u);
+  assert.match(elements[0].html, /\(click\)="show\(goal\)"/u);
+});
+
+test('a generic method and a written any keep their type', () => {
+  const types = memberTypesOf(`export class Page { choice = signal<any>(null);
+    fits<T extends { kind: string }>(rows: readonly T[]): T[] { return rows.filter((row) => row.kind); } }`);
+
+  assert.equal(types.get('choice'), 'WritableSignal<any>');
+  assert.equal(types.get('fits'), '<T extends { kind: string }>(rows: readonly T[]) => T[]');
+});
+
 test('the head of a component names each type once, however often it is written', () => {
   const write = (source) =>
     designSourceOf({

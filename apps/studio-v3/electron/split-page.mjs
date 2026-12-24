@@ -271,7 +271,10 @@ export function splitSectionsOf({ html, css, source }, { taken: given = [], sets
         tag: element.name,
         html: isSafe
           ? markup
-          : editedOf(markup, nullSafeTemplateOf(markup, { ...nullsOf(), called: mayBeUndefined }).edits),
+          : editedOf(
+              markup,
+              nullSafeTemplateOf(markup, { ...nullsOf(), called: mayBeUndefined }, { isTyped: true }).edits,
+            ),
         css: sheetOf(id),
         ...(members.length
           ? { source: `export class Element {\n${members.map((line) => `  ${line}\n`).join('')}}\n` }
