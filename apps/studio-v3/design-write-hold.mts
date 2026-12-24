@@ -4,6 +4,7 @@ import type { FSWatcher } from 'vite';
 const DESIGN_FILE = /^.*\/\.ethlete\/design\/[^/]+(?=\/)/u;
 const JOURNAL = '/start/replacing.json';
 const COMPONENT = '.component.ts';
+const UNDRAWN_FILE = /\/\.ethlete\/design\/[^/]+\/start\/|\.tmp$/u;
 const POLL_MS = 20;
 const QUIET_MS = 120;
 const CHECK_WRITER_MS = 5_000;
@@ -57,7 +58,7 @@ export const holdDesignWrites = (
     const hasJournal = existsSync(`${product}${JOURNAL}`);
     if (held.hasJournal && !hasJournal) held.since = now;
     held.hasJournal = hasJournal;
-    const isOver = !hasJournal && now - held.last >= QUIET_MS;
+    const isOver = !hasJournal && now - Math.max(held.last, held.since) >= QUIET_MS;
     const isLong = now - held.since >= CHECK_WRITER_MS;
     if (isOver || (isLong && !isWriting(product))) return void flush(product, held);
     if (isLong) held.since = now;
@@ -75,7 +76,7 @@ export const holdDesignWrites = (
       products.set(product, held);
       wait(product, held);
     }
-    held.last = Date.now();
+    if (!UNDRAWN_FILE.test(file)) held.last = Date.now();
     held.events.set(file, event === 'change' && held.events.get(file) === 'add' ? 'add' : event);
 
     return true;

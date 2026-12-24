@@ -56,6 +56,37 @@ test('the changes of a replacing write go on together after it, sources first, a
   ]);
 });
 
+test('files no frame draws from do not hold the changes of a finished write longer', async (t) => {
+  const { sent, journal, emit } = await watchOf(t);
+  const clock = clockOf(t);
+  await writeFile(journal, '{}');
+  emit('change', 'elements/neu/neu.html');
+  await clock(20);
+  await rm(journal);
+  await clock(20);
+  for (const file of ['start/chat.json', 'start/undo/1_x.json', 'elements/neu/neu.html.1.2.tmp']) {
+    await clock(60);
+    emit('change', file);
+  }
+  assert.ok(sent.includes('change elements/neu/neu.html'));
+});
+
+test('a change that comes just after a finished write still goes on with it', async (t) => {
+  const { sent, journal, emit } = await watchOf(t);
+  const clock = clockOf(t);
+  await writeFile(journal, '{}');
+  emit('change', 'elements/neu/neu.html');
+  await clock(400);
+  await rm(journal);
+  await clock(20);
+  await clock(60);
+  emit('change', 'elements/neu/neu.component.ts');
+  await clock(100);
+  assert.deepEqual(sent, []);
+  for (let i = 0; i < 4; i++) await clock(20);
+  assert.equal(sent[0], 'change elements/neu/neu.component.ts');
+});
+
 test('a journal that never goes holds the canvas for five seconds only', async (t) => {
   const { sent, journal, emit } = await watchOf(t);
   await writeFile(journal, '{}');
@@ -130,6 +161,7 @@ for (const { name, prepare, write } of [
     assert.deepEqual(watched.sent, []);
     watched.emit('add', 'elements/neu/neu.html');
     await goOn();
+    await pass(200);
     await pass(200);
     assert.deepEqual(watched.sent, ['change pages/start/page.html', 'add elements/neu/neu.html']);
   });
