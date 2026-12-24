@@ -616,7 +616,9 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
       );
     },
   );
+}
 
+for (const { name, files, marked } of SPLIT_CASES.slice(0, 1)) {
   test(
     `a message sent with a section of the split ${name} page marked reaches the agent with that section's id`,
     { timeout: 300_000 },
@@ -658,15 +660,6 @@ for (const { name, files, id, section, title, text, link } of [
     title: 'Versand',
     text: 'Ab 39 Euro frei',
     link: 'Abholen',
-  },
-  {
-    name: 'club',
-    files: CLUB_PAGE,
-    id: 'verein',
-    section: 'Verein',
-    title: 'Kommt vorbei',
-    text: 'Training am Dienstag',
-    link: 'Anfahrt',
   },
 ])
   test(

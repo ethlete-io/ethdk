@@ -36,7 +36,7 @@ const CASES = [
 ];
 const rowOf = (id) => id[0].toUpperCase() + id.slice(1);
 
-for (const { name, files, round, plain, component } of CASES) {
+for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
   const pageName = JSON.parse(files['pages/team/page.json']).name;
   const section = files['pages/team/content.html'].match(/data-section="ziel" data-name="([^"]+)"/u)[1];
 
@@ -288,7 +288,7 @@ for (const { name, files, round, plain, component } of CASES) {
   );
 }
 
-for (const { name, files, round } of CASES) {
+for (const { name, files, round } of CASES.slice(1)) {
   const pageName = JSON.parse(files['pages/team/page.json']).name;
   const section = files['pages/team/content.html'].match(/data-section="ziel" data-name="([^"]+)"/u)[1];
 

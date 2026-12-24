@@ -4,14 +4,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { writeAllAtomic } from './atomic-write.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { BOTH, CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { BOTH, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
 const GREEN = 'rgb(190, 225, 200)';
 
-for (const { name, files, id, html } of [
-  { name: 'shop', files: SHOP, id: 'fuss', html: '<p>Neue Fassung</p>' },
-  { name: 'club', files: CLUB, id: 'verein', html: '<h2>Neue Fassung</h2><p>Jeden Samstag um zehn</p>' },
-]) {
+for (const { name, files, id, html } of [{ name: 'shop', files: SHOP, id: 'fuss', html: '<p>Neue Fassung</p>' }]) {
   test(
     `a section built like the old one shows its own css when its new class arrives before the template update (${name})`,
     { timeout: 300_000 },

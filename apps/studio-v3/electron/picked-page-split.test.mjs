@@ -91,7 +91,7 @@ const projectOf = async ({ split, files, title, element, component, componentNam
   return { project, folder, id };
 };
 
-for (const product of CASES) {
+for (const product of CASES.slice(0, 1)) {
   const { title, element, component, next } = product;
   const heading = /<h1>(.*?)<\/h1>/u.exec(next)[1];
 

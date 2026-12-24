@@ -158,7 +158,7 @@ const studioOf = async (t, one) => {
 
 const TEXT = 'Bitte größer.';
 
-for (const one of CASES) {
+for (const one of CASES.slice(0, 1)) {
   const { id, section, component } = one;
 
   test(

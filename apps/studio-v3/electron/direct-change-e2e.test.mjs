@@ -13,7 +13,7 @@ const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url
 const PRODUCTS = [
   {
     name: 'shop',
-    files: SHOP,
+    files: { ...SHOP, 'elements/fuss/fuss.html': '<p>Versand ab 39 Euro frei</p><p>Abholen im Laden</p>' },
     id: 'fuss',
     label: 'Fuss',
     gone: '<p>Versand ab 39 Euro frei</p>',
@@ -76,6 +76,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       const html = files[`elements/${id}/${id}.html`];
       await agentOf(t, [
         { when: 'Kürze den Text', files: drawn(1, html.replace(gone, to)), say: 'Fertig.' },
+        { when: 'Nimm den Text weg', files: drawn(1, html.replace(gone, '')), say: 'Fertig.' },
         { when: 'Mach es kaputt', files: drawn(1, '<p>{{ fehlt }}</p>'), say: 'Fertig.' },
       ]);
       const app = await openProduct(t, files);
@@ -146,6 +147,18 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       assert.deepEqual(restored, original);
       assert.deepEqual(JSON.parse(asked).settledAt ?? {}, JSON.parse(askedBefore).settledAt ?? {});
       await waitFor(() => page.getByLabel('Nachricht an den Agent').isEnabled(), 'the agent is done');
+
+      await pick(label);
+      await send('Nimm den Text weg');
+      await waitFor(async () => !(await pageText()).includes(goneText), 'the text is gone from the page', 60_000);
+      assert.equal(textOf(await read()), textOf(html.replace(gone, '')));
+      await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the removal can be undone');
+      await undo.click();
+      await waitFor(async () => (await pageText()).includes(goneText), 'the removed text is back');
+      const afterRemoval = await pageFilesIn(product);
+      delete afterRemoval['pages/start/changes.json'];
+      assert.deepEqual(afterRemoval, original);
+      await waitFor(() => page.getByLabel('Nachricht an den Agent').isEnabled(), 'the agent is done again');
 
       await pick(label);
       await send('Mach es kaputt');

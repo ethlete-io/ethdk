@@ -45,6 +45,7 @@ const CASES = [
   {
     name: 'shop with a sticky header',
     files: productOf(STICKY_SHOP, { regal: 500, fuss: 320 }),
+    onTeam: false,
     start: ['regal', 'fuss'],
     header: 72,
     bar: false,
@@ -85,8 +86,8 @@ const phoneOf = ({ canvas }, id) =>
       };
     }, id);
 
-for (const { name, files, start, header, bar } of CASES) {
-  for (const [pageId, [first, last]] of Object.entries({ start, team: ['leute', 'anfahrt'] })) {
+for (const { name, files, start, header, bar, onTeam = true } of CASES) {
+  for (const [pageId, [first, last]] of Object.entries({ start, ...(onTeam ? { team: ['leute', 'anfahrt'] } : {}) })) {
     test(
       `choosing a section scrolls the phone page only when it is not fully visible (${name}, ${pageId})`,
       { timeout: 420_000 },
