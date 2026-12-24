@@ -83,10 +83,10 @@ const measure = (frameId) => {
 
 const openOn = async (t, product, write) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-placeholder-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const made = await productOf(dir, { id: product.id, pages: [] });
   await write(made.product);
   const { page } = await launchCanvasApp(t, { dir, project: made.project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page

@@ -184,7 +184,6 @@ const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url
 /** Picks the start page `{ html, css, source }` from a round with real clicks; `turns` is what the agent was sent. */
 const pickedPage = async (t, { html, css, source }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-direct-pick-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const { project, roundDir } = await canvasProductOf(dir);
   const product = join(project, '.ethlete/design/produkt-a');
   for (const old of [roundDir, join(product, 'elements'), join(product, 'components')])
@@ -209,6 +208,7 @@ const pickedPage = async (t, { html, css, source }) => {
     STUDIO_V3_RECORD: '',
   });
   const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.locator('et-select').first().click({ timeout: 90_000 });
   const option = page.locator('et-select-option').filter({ hasText: /Produkt A/u });

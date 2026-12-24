@@ -25,7 +25,6 @@ const wantedOf = ({ background, color, border }) => [background, border, color].
 
 test('an area on a level of the themes file gives its ground, and the SDK parts on it, the colours of that level', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-surface-levels-e2e-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const { project, roundDir } = await canvasProductOf(dir);
   const folder = join(project, '.ethlete/design/produkt-a');
   const [picked, text] = await Promise.all(
@@ -38,6 +37,7 @@ test('an area on a level of the themes file gives its ground, and the SDK parts 
   await writeFile(html, `${await readFile(html, 'utf8')}\n${PROBE}`);
 
   const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   const root = await openCanvas(page);
   const drawnOf = (area) =>
     root.locator(`${HOST} .${area}`).evaluate((element) => {

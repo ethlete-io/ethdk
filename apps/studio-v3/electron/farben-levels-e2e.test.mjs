@@ -43,7 +43,6 @@ const CASES = [
 
 const studioOf = async (t, { id, edit = (text) => text, hasBase = true }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-farben-levels-e2e-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const project = join(dir, 'project');
   const design = join(project, '.ethlete/design');
   const product = join(design, id);
@@ -63,7 +62,10 @@ const studioOf = async (t, { id, edit = (text) => text, hasBase = true }) => {
   const entry = hasBase ? { base: '@ethlete/components' } : {};
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: { [id]: entry } }));
 
-  return launchCanvasApp(t, { dir, project });
+  const app = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  return app;
 };
 
 for (const example of CASES) {

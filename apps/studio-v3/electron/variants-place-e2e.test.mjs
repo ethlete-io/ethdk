@@ -42,7 +42,6 @@ const CSS = '[data-section] { padding: 32px; } h1 { font-size: 40px; } main { mi
 
 const studioOf = async (t, { id, name, variants }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-variants-place-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const project = join(dir, 'project');
   const design = join(project, '.ethlete/design');
   const product = join(design, id);
@@ -87,6 +86,7 @@ const studioOf = async (t, { id, name, variants }) => {
   });
   t.after(() => (process.env = previous));
   const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page.locator('et-select-option').filter({ hasText: name }).first().click();
 

@@ -15,10 +15,10 @@ const ROUND = 'pages/start/layouts-round-1';
 
 const openStart = async (t, one, prepare) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-phone-frame-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const { project, product } = await productOf(dir, one);
   await prepare(product);
   const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page
     .locator('et-select-option')

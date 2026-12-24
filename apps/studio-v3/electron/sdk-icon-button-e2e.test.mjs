@@ -61,8 +61,8 @@ for (const id of Object.keys(FIXTURES))
     const [button] = sdkTagsPromptOf().match(/<button et-icon-button [^`]*?<\/button>/u) ?? [];
     assert.ok(button, 'the SDK list shows an icon button');
     const dir = await mkdtemp(join(tmpdir(), 'studio-icon-button-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, id, button) });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     const errors = [];
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text());

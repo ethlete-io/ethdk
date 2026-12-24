@@ -55,7 +55,6 @@ const agentOf = async (t, dir) => {
 
 const studioOf = async (t, hasBase) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-product-themes-e2e-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   await agentOf(t, dir);
   const project = join(dir, 'project');
   const design = join(project, '.ethlete/design');
@@ -88,6 +87,7 @@ const studioOf = async (t, hasBase) => {
   const entry = hasBase ? { base: '@ethlete/components' } : {};
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: { [ID]: entry } }));
   const { page } = await launchCanvasApp(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
   const row = (name) =>
     page
       .locator('nav[aria-label="Explorer"] .et-tree-node-label')
