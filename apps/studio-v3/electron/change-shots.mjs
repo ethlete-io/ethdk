@@ -47,6 +47,17 @@ export const placeOf = ({ height, sections }, rows, section, known = null) => {
   return { top, bottom: Math.min(height, Math.ceil(to) + NEIGHBOUR, top + MAX_HEIGHT) };
 };
 
+const NAMED_BY_TEXT = ['cut', 'tiny', 'broken-image', 'not-drawn'];
+const findingKeyOf = ({ kind, sectionId, element, text }) =>
+  JSON.stringify([kind, sectionId, element, NAMED_BY_TEXT.includes(kind) ? text : null]);
+
+/** The findings of `after` the page of before does not have already. */
+const newFindingsOf = (before, after) => {
+  const known = new Set(before.findings.map(findingKeyOf));
+
+  return after.findings.filter((finding) => !known.has(findingKeyOf(finding)));
+};
+
 /** The picture of the page as it is on `device`, drawn once for each `pageNow`. */
 const pageShotOf = ({ state, device, pageNow, renderBitmaps }) => {
   if (!pageNow.has(device)) {
@@ -62,7 +73,7 @@ const pageShotOf = ({ state, device, pageNow, renderBitmaps }) => {
 export const drawPageNow = (input) => Promise.all(DEVICES.map((device) => pageShotOf({ ...input, device })));
 
 /**
- * The pictures of the changed place of each device where a page with `component` in place of its own looks different.
+ * `shots`, the pictures of the changed place of each device where a page with `component` in place of its own looks different, and `findings`, what is broken there and was not before.
  * `pageNow` keeps the pictures of the page as it is between the alternatives of one round. A new section (`isNew`) is shown whole, in several pictures when it is tall.
  */
 export const changeShotsOf = async ({
@@ -77,11 +88,13 @@ export const changeShotsOf = async ({
   savePng,
 }) => {
   const shots = [];
+  const findings = [];
   for (const device of DEVICES) {
     const before = await pageShotOf({ state, device, pageNow, renderBitmaps });
     const after = await shotOf({ state, id, component, device, renderBitmaps });
     const rows = changedRowsOf(before, after);
     if (!rows) continue;
+    findings.push(...newFindingsOf(before, after));
     const place = placeOf(after, rows, section, isNew ? before.sections.map((one) => one.id) : null);
     const { width } = after;
     for (let { top } = place, part = 1; top < place.bottom; top += MAX_HEIGHT, part++) {
@@ -92,5 +105,5 @@ export const changeShotsOf = async ({
     }
   }
 
-  return shots;
+  return { shots, findings };
 };

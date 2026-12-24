@@ -17,6 +17,8 @@ const LOOK = 'So sieht deine Variante gerendert aus';
 const PLACES = { lagerleitstand: 'auftraege', tischlerei: 'leistungen' };
 const BUTTON =
   '<button class="knopf" type="button" aria-label="Suchen"><svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="7" fill="currentColor"/></svg></button>';
+const HINT = '<p class="hinweis">Kleingedrucktes</p>';
+const HINT_CSS = '\n.hinweis { font-size: 12px; transform: scale(0.5); }';
 const knopfOf = (place) =>
   `\n.knopf { display: flex; align-items: ${place}; justify-content: center; width: 48px; height: 48px; padding: 0; border: 1px solid; border-radius: 50%; }`;
 
@@ -105,7 +107,7 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
     { timeout: 270_000 },
     async (t) => {
       const files = await filesOf(t, one);
-      const html = (text) => `${text}\n${BUTTON}`;
+      const html = (text) => `${text}\n${BUTTON}\n${HINT}`;
       const agent = await agentOf(t, (gate) => [
         {
           when: LOOK,
@@ -116,7 +118,7 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
         {
           when: 'Bau eine Suche ein',
           say: 'Fertig.',
-          files: filesWith(files, { html, css: (text) => `${text}${knopfOf('flex-start')}` }),
+          files: filesWith(files, { html, css: (text) => `${text}${HINT_CSS}${knopfOf('flex-start')}` }),
         },
       ]);
       const { page, product, send, isTaken, shot } = await opened(t, files, labelOf(files, id));
@@ -126,6 +128,10 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
       await waitFor(async () => (await agent.looks()).length === 1, 'the agent gets the pictures', 60_000);
       t.diagnostic(`${one.name}: wish to look ${Date.now() - sentAt} ms`);
       const [text] = await agent.looks();
+      assert.deepEqual(
+        [...JSON.stringify(text).matchAll(/- (Mobil, Abschnitt[^\\]+)/gu)].map(([, line]) => line),
+        [`Mobil, Abschnitt „${id}“, p.hinweis: Text nur 6 px groß gezeichnet, zu klein zum Lesen – „Kleingedrucktes“`],
+      );
       const paths = [...JSON.stringify(text).matchAll(/ px\): ([^\\"]+\.png)/gu)].map(([, path]) => path);
       assert.deepEqual(
         paths.map((path) => basename(path)),

@@ -60,10 +60,11 @@ test('a device whose picture stays the same is left out, and the page as it is r
       renderBitmaps,
       savePng: async (path) => saved.push(path),
     });
-  assert.deepEqual(await shotsOf('a', 'neu'), [
-    { device: 'phone', width: WIDTH, height: 200, path: '/shots/a-phone.png' },
-  ]);
-  assert.deepEqual(await shotsOf('b', 'gleich'), []);
+  assert.deepEqual(await shotsOf('a', 'neu'), {
+    shots: [{ device: 'phone', width: WIDTH, height: 200, path: '/shots/a-phone.png' }],
+    findings: [],
+  });
+  assert.deepEqual(await shotsOf('b', 'gleich'), { shots: [], findings: [] });
   assert.deepEqual(saved, ['/shots/a-phone.png']);
   assert.equal(drawn.filter((one) => one.endsWith(':jetzt')).length, 2);
 });
@@ -81,7 +82,7 @@ test('a new section is shown whole with both of its neighbours, a tall one in se
 
       return { shots: [{ device, ...size, bitmap: data, sections: isNew ? next : old }] };
     };
-    const shots = await changeShotsOf({
+    const { shots } = await changeShotsOf({
       state: { page: { component: 'jetzt' } },
       id: 'a',
       section: 'new-sections',
@@ -98,4 +99,31 @@ test('a new section is shown whole with both of its neighbours, a tall one in se
   assert.deepEqual(await shotsOf(900, true), [1060]);
   assert.deepEqual(await shotsOf(900, false), [1060]);
   assert.deepEqual(await shotsOf(3000, true), [2400, 760]);
+});
+
+test('what is broken in a changed place is reported, what the page already had is not', async () => {
+  const finding = { device: 'phone', kind: 'cut', sectionId: 'eins', element: 'p', text: 'Alt', numbers: {} };
+  const bar = { ...finding, kind: 'end-covered', element: 'nav' };
+  const added = [
+    { ...finding, text: 'Neu' },
+    { ...finding, kind: 'tiny', text: 'Klein' },
+  ];
+  const renderBitmaps = async ({ layoutRounds }, _round, _id, { device }) => {
+    const isNew = layoutRounds[0].variants[0].page.component === 'neu';
+    const { data, ...size } = pictureOf([isNew ? 90 : 10, 200]);
+    const found = isNew ? [finding, { ...bar, text: 'Neues Ende' }, ...added] : [finding, { ...bar, text: 'Ende' }];
+
+    return { shots: [{ device, ...size, bitmap: data, sections: [] }], findings: device === 'phone' ? found : [] };
+  };
+  const { findings } = await changeShotsOf({
+    state: { page: { component: 'jetzt' } },
+    id: 'a',
+    section: 'eins',
+    component: 'neu',
+    pageNow: new Map(),
+    dir: '/shots',
+    renderBitmaps,
+    savePng: () => Promise.resolve(),
+  });
+  assert.deepEqual(findings, added);
 });

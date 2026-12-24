@@ -37,6 +37,9 @@ const SECOND_LOOK_JUDGEMENT =
 const PLACE_JUDGEMENT =
   'Die Bilder zeigen nur die geänderte Stelle. Lies sie und behebe, was daran kaputt ist, sonst lass sie, wie sie ist.';
 
+const REFUSED = 'Studio hat deine Variante nicht übernommen:';
+const PLACE_FINDINGS = 'Das fiel beim Zeichnen auf:';
+
 const onlyLineOf = (only) =>
   only
     ? `\nMit data-only erklärt – Nur Mobil: ${only.phone.join(', ') || 'keins'}. Nur Desktop: ${only.desktop.join(', ') || 'keins'}. Prüfe an den Bildern, ob das so gewollt ist.`
@@ -44,7 +47,7 @@ const onlyLineOf = (only) =>
 
 export const repairPromptOf = (lines, { shots = [], files, only = null, again = false, isPlace = false }) => {
   const findings = lines.length
-    ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
+    ? `${isPlace ? PLACE_FINDINGS : REFUSED}\n${lines.map((line) => `- ${line}`).join('\n')}\n`
     : '';
   if (!shots.length) return `${findings}Korrigiere ${files} mit Edit und beende dann den Zug.`;
   const listed = shots
@@ -461,7 +464,7 @@ export function chatLooksOf({
     const steps = [];
     for (const { id, name, component, unreadable } of round.alternatives) {
       if (!isLookedAt(look, id) || unreadable || !component || component.error || component.refusals?.length) continue;
-      const shots = await changeShotsOf({
+      const { shots, findings } = await changeShotsOf({
         state,
         id: `${look.place.section}-${look.number}-${id}`,
         section: look.place.section,
@@ -475,7 +478,7 @@ export function chatLooksOf({
         console.error(`Studio v3: round render of ${look.place.section} ${id}: ${error.message}`);
         recorder?.verdict({ key: look.session.key, type: 'round-render-failed', variant: id, text: error.message });
 
-        return [];
+        return { shots: [], findings: [] };
       });
       if (!isLive(look)) return [];
       if (!shots.length) continue;
@@ -483,7 +486,10 @@ export function chatLooksOf({
         .filter((file) => file.startsWith(`${id}.`) && /\.(?:html|css|component\.ts)$/u.test(file))
         .map((file) => `\`${relative(look.folder, join(look.dir, file))}\``)
         .join(', ');
-      steps.push({ shots, text: `Variante „${name}“:\n${repairPromptOf([], { shots, files, isPlace: true })}` });
+      steps.push({
+        shots,
+        text: `Variante „${name}“:\n${repairPromptOf(renderedFindingLinesOf(findings), { shots, files, isPlace: true })}`,
+      });
     }
 
     return steps;

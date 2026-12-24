@@ -13,10 +13,10 @@ const AGAIN = 'nochmal';
 export const shotOf = async ({ state, id, component, device, renderBitmaps }) => {
   const variant = { id, name: id, recommended: true, page: { ...state.page, component } };
   const layoutRounds = [{ number: ROUND, note: '', replies: [], files: 1, variants: [variant] }];
-  const { shots } = await renderBitmaps({ ...state, layoutRounds }, ROUND, id, { device });
+  const { shots, findings = [] } = await renderBitmaps({ ...state, layoutRounds }, ROUND, id, { device });
   if (!shots?.[0]) throw new Error(`the page is not drawn on ${device}`);
 
-  return { ...shots[0], data: shots[0].bitmap, sections: shots[0].sections ?? [] };
+  return { ...shots[0], data: shots[0].bitmap, sections: shots[0].sections ?? [], findings };
 };
 
 /** A render that fails gets one more try; the second failure reaches the caller. */
