@@ -1473,8 +1473,8 @@ export class CanvasComponent {
     const id = this.heldId();
     if (!shownAt) return;
     if (!id) {
-      if (wasDrawn) this.holdMiddle(shownAt(scale), layoutAt(scale));
-      else this.holdPlacedRow(shownAt(scale), layoutAt(scale));
+      this.holdPlacedRow(shownAt(scale), layoutAt(scale));
+      if (wasDrawn && !this.placedRow) this.holdMiddle(shownAt(scale), layoutAt(scale));
 
       return;
     }

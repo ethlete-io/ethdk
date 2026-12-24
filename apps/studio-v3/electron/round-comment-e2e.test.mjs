@@ -2,7 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
@@ -139,19 +139,24 @@ const studioOf = async (t, one) => {
 };
 
 /** Writes the start page's round folder `dir` with the alternatives A and B, each one short line, so the frame has room below it. */
-const writeRound = async (product, dir, sectionOf = () => ({})) => {
-  const folder = join(product, 'pages/start', dir);
+const writeAlternatives = async (
+  folder,
+  { ids, types = ['html', 'css', 'component.ts', 'json'], sectionOf = () => ({}) },
+) => {
   await mkdir(folder, { recursive: true });
-  for (const id of ['a', 'b']) {
-    await writeFile(join(folder, `${id}.html`), `<h2>Fassung ${id.toUpperCase()} aus ${dir}</h2>`);
-    await writeFile(join(folder, `${id}.css`), ':host { display: block; padding: 24px; }');
-    await writeFile(join(folder, `${id}.component.ts`), 'export class A {}');
-    await writeFile(
-      join(folder, `${id}.json`),
-      JSON.stringify({ name: id.toUpperCase(), why: 'Weil.', recommended: id === 'a', ...sectionOf(id) }),
-    );
+  for (const id of ids) {
+    const files = {
+      html: `<h2>Fassung ${id.toUpperCase()} aus ${basename(folder)}</h2>`,
+      css: ':host { display: block; padding: 24px; }',
+      'component.ts': 'export class A {}',
+      json: JSON.stringify({ name: id.toUpperCase(), why: 'Weil.', recommended: id === 'a', ...sectionOf(id) }),
+    };
+    for (const type of types) await writeFile(join(folder, `${id}.${type}`), files[type]);
   }
 };
+
+const writeRound = (product, dir, sectionOf) =>
+  writeAlternatives(join(product, 'pages/start', dir), { ids: ['a', 'b'], sectionOf });
 
 const newSectionOf = (after) => (id) => ({ section: { id: `dazu-${id}`, name: `Dazu ${id.toUpperCase()}`, after } });
 
@@ -414,6 +419,37 @@ for (const one of CASES.slice(1)) {
       await page.waitForTimeout(1_000);
       const { y } = await heading.boundingBox();
       assert.ok(Math.abs(y - view.y - 72) <= 2, `the new round stands ${y - view.y} below the top of the canvas`);
+    },
+  );
+
+  test(
+    `${id}: a new round Studio moved to stays there when its alternatives are finished one after the other`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, product, sectionRow, painted, pickVariant } = await studioOf(t, one);
+      await pickVariant('r1:seite');
+      await waitFor(
+        () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
+        'the pick splits the page',
+      );
+      await sectionRow(section.name).first().waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(1_000);
+
+      const view = await page.locator('iframe[title="Canvas"]').boundingBox();
+      const heading = page.locator('[data-row="round-new-1"]');
+      const top = async () => (await heading.boundingBox()).y - view.y;
+      const atTheTop = async () => Math.abs((await top()) - 72) <= 2;
+      await page.mouse.move(view.x + 20, view.y + view.height / 2);
+      const folder = join(product, 'pages/start/new-sections-round-1');
+      await writeAlternatives(folder, { ids: ['a', 'b'], types: ['json'], sectionOf: newSectionOf(section.id) });
+      await page.locator('[data-chip^="new:new-sections:r1:"] [data-in-work]').first().waitFor({ timeout: 30_000 });
+      await waitFor(atTheTop, 'Studio moves to the new round');
+      for (const key of ['a', 'b']) {
+        await writeAlternatives(folder, { ids: [key], sectionOf: newSectionOf(section.id) });
+        await painted(`new:new-sections:r1:${key}:desktop`);
+        await page.waitForTimeout(1_000);
+      }
+      assert.ok(await atTheTop(), `the new round stands ${await top()} below the top of the canvas`);
     },
   );
 
