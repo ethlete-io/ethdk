@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
 import { canonicalClassesOf, themeValuesOf } from './class-names.mjs';
+import { withReadMarksOf } from './split-marks.mjs';
 import { asOwnCss, asPageCss, HOST_ATTRIBUTE } from './split-section.mjs';
 import { elementsOf, tailwindCssOf, unescaped } from './tailwind-css.mjs';
 import { classIndexOf, keysOf, withClassIndex } from './tailwind-equals.mjs';
@@ -127,11 +128,17 @@ const orAsItWas = async (folder, page, convert) => {
  * names nothing reads any more. `names` holds the class names each element had, in document order: a split groups and names by them,
  * and names nothing after one that `isUtility`. `utilityCssOf` gives the css of such a name.
  */
-export const tailwindPageOf = (folder, page) => orAsItWas(folder, page, () => convertedOf(folder, page));
+export const tailwindPageOf = (folder, drawn) => {
+  const page = withReadMarksOf(drawn);
+
+  return orAsItWas(folder, page, () => convertedOf(folder, page));
+};
 
 /** `tailwindPageOf` for a section alone (`{ tag, attributes, html, css, source }`, as `splitSectionOf` takes it): the rules for its own tag stay. */
-export const tailwindSectionOf = (folder, section) =>
-  orAsItWas(folder, section, async () => {
+export const tailwindSectionOf = (folder, drawn) => {
+  const section = withReadMarksOf(drawn);
+
+  return orAsItWas(folder, section, async () => {
     const { tag, attributes = '', html, css, source } = section;
     if (/:host-context|::ng-deep/u.test(css)) return section;
     // A bound class keeps utilities off the tag, which stands in the page and not in the files of the section.
@@ -151,3 +158,4 @@ export const tailwindSectionOf = (folder, section) =>
       utilityCssOf,
     };
   });
+};

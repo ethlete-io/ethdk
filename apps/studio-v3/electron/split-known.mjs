@@ -17,7 +17,8 @@ export const knownFilesOf = (components) =>
     ]),
   );
 
-const COMPONENT_MARK = /\sdata-component(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?(?=[\s/>])/gu;
+/** A component mark of the agent in html, with its name in one of three groups. */
+export const COMPONENT_MARK = /\sdata-component(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?(?=[\s/>])/gu;
 
 /** The names the agent marked components with in `html`. */
 export const markedNamesIn = (html) =>

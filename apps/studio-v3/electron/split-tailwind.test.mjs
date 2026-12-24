@@ -98,3 +98,48 @@ test('a utility is written with the names of the theme, once', async (t) => {
 
   assert.equal(html, '<p class="px-2 py-3">a</p>');
 });
+
+const layer = (mark) => `<i data-component="${mark}" class="layer"></i>`;
+const layered = (css) => ({
+  html: `<main>${['oben', 'unten'].map((one) => `<section data-section="${one}" data-name="${one}">${layer('Schicht')}${layer('Rand')}<p>${one}</p></section>`).join('')}</main>`,
+  css,
+  source: null,
+});
+const textOf = (files, ending) =>
+  Object.entries(files)
+    .filter(([path]) => path.endsWith(ending))
+    .map(([, text]) => text)
+    .join('\n');
+
+test('a rule that selects by a component mark still finds its elements after the pick', async (t) => {
+  const css = "[data-component='Schicht'] { mask-image: linear-gradient(red, transparent); }";
+  const { files } = splitOf(await tailwindPageOf(await productOf(t), layered(css)));
+  const html = textOf(files, '.html');
+
+  assert.equal(html.match(/data-look="Schicht"/gu)?.length, 2);
+  assert.doesNotMatch(html, /data-component|data-look="Rand"/u);
+  assert.match(textOf(files, '.css'), /\[data-look='Schicht'\]/u);
+  assert.doesNotMatch(textOf(files, '.css'), /data-component/u);
+});
+
+test('a rule for every mark, or for a part of its name, and a utility that reads one keep their elements too', async (t) => {
+  const folder = await productOf(t);
+  for (const css of ['p + [data-component] { color: red; }', '[data-component^="Sch"] { color: red; }']) {
+    const page = await tailwindPageOf(folder, layered(css));
+    assert.equal(page.html.match(/data-look="(?:Schicht|Rand)"/gu)?.length, 4, css);
+  }
+  const html = '<div class="[&_[data-component=Rand]]:hidden data-[look=x]:flex"><i data-component="Rand"></i></div>';
+  const page = await tailwindPageOf(folder, { html, css: '', source: null });
+  assert.match(page.html, /data-look-2=(?:"|)?Rand/u);
+  assert.match(page.html, /<i data-component="Rand" data-look-2="Rand">/u);
+});
+
+test('a section picked alone keeps the elements a rule finds by their mark', async (t) => {
+  const css = '[data-component="Schicht"]::before { content: "x"; }';
+  const section = { tag: 'section', html: layer('Schicht') + layer('Rand'), css, source: '' };
+  const next = await tailwindSectionOf(await productOf(t), section);
+
+  assert.match(next.html, /data-component="Schicht" data-look="Schicht"/u);
+  assert.doesNotMatch(next.html, /data-look="Rand"/u);
+  assert.match(next.css, /\[data-look="Schicht"\]::before/u);
+});
