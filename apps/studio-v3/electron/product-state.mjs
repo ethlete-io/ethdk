@@ -446,7 +446,8 @@ export async function startStateOf(
       if (text === null) continue;
       const html = await readText(join(folder, roundDir, `${id}.html`));
       const css = await drawnCssOf(join(folder, roundDir), id);
-      if (html === null || html.trim() === '') {
+      const mayBeEmpty = split && isDirectRound([{ text }]);
+      if (html === null || (html.trim() === '' && !mayBeEmpty)) {
         const missing = `${id}.html ist ungültig: Die HTML-Datei fehlt oder ist leer`;
         errors.push(`${roundDir}/${missing}`);
         quietErrors.push(`${roundDir}/${missing}`);

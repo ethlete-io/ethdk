@@ -13,7 +13,7 @@ const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url
 const PRODUCTS = [
   {
     name: 'shop',
-    files: { ...SHOP, 'elements/fuss/fuss.html': '<p>Versand ab 39 Euro frei</p><p>Abholen im Laden</p>' },
+    files: SHOP,
     id: 'fuss',
     label: 'Fuss',
     gone: '<p>Versand ab 39 Euro frei</p>',

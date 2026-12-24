@@ -1025,5 +1025,7 @@ export function designTemplateTransform(content: string, file: string) {
     throw new Error(`Studio lehnt dieses Design-Template ab: ${LINK_REFUSAL}`);
   }
 
-  return withArrowReadLets(designTemplateMarkupOf(canvasMarkupOf(content, product, file), file, product));
+  // Workaround: the compiler answers no hot update for an empty template (@oxc-angular/vite 0.0.46,
+  // `compileComponentHmrUpdate`), so the canvas would keep the old content.
+  return withArrowReadLets(designTemplateMarkupOf(canvasMarkupOf(content, product, file), file, product)) || '\n';
 }
