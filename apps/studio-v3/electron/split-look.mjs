@@ -482,14 +482,14 @@ export const foreignRuleOf = (known, sheets, facts, mayCarry) => {
   });
 };
 
-const inputTextOf = ({ type, default: own }, is) => {
+const inputTextOf = ({ type, default: own }, { type: is, isText }) => {
   if (type === 'event') return `output<${is}>()`;
   const isUnset = own === undefined || own === false || own === '';
   if (type === 'flag') return isUnset ? 'input(false)' : `input<boolean>(${sourceOf(own)})`;
   if (!isUnset) return `input<${is}>(${sourceOf(own)})`;
   if (type === 'rows') return `input<${is}>([])`;
 
-  return is === 'string' && type !== 'attribute' && type !== 'value' ? "input('')" : `input<${is}>()`;
+  return isText ? "input('')" : `input<${is}>()`;
 };
 export const sourceTextOf = (component, componentOf) => {
   const types = componentTypesOf(component, componentOf);
@@ -498,7 +498,7 @@ export const sourceTextOf = (component, componentOf) => {
     if (options) slot.options = options;
   }
 
-  return `export class Baustein {\n${component.slots.map((slot) => `  public readonly ${slot.name} = ${inputTextOf(slot, types.get(slot.name).type)};\n`).join('')}}\n`;
+  return `export class Baustein {\n${component.slots.map((slot) => `  public readonly ${slot.name} = ${inputTextOf(slot, types.get(slot.name))};\n`).join('')}}\n`;
 };
 export const slotTextOf = ({ name, type, default: own, options }) => ({
   name,

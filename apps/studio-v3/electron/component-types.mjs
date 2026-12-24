@@ -121,13 +121,18 @@ const readsIn = (html, names, childTypeOf) => {
         const isPlain = !element.name.includes('-') && !element.attributes.some(({ name }) => /^et[A-Z-]/u.test(name));
         for (const { name, type, value } of element.inputs) {
           const child = id && childTypeOf(id, name);
-          if (child) read(value, 'typed', child);
-          else if (type === BindingType.Class) read(value, 'condition');
+          if (child) {
+            read(value, 'typed', child.type);
+            if (child.isText) read(value, 'name');
+          } else if (type === BindingType.Class) read(value, 'condition');
           else if (type !== BindingType.Property && type !== BindingType.TwoWay)
             read(value, type === BindingType.Attribute ? 'attribute' : 'text');
           else if (isPlain && SWITCHES.has(name)) read(value, 'switch');
           else if (name === 'src' && isPlain) read(value, 'picture');
-          else if (element.name === 'studio-media' || element.name === 'studio-icon')
+          else if (element.name === 'studio-icon' && name === 'name') {
+            read(value, 'attribute');
+            read(value, 'name');
+          } else if (element.name === 'studio-media' || element.name === 'studio-icon')
             read(value, name === 'asset' ? 'picture' : STUDIO_WORDS.has(name) ? 'word' : 'attribute');
           else read(value, isPlain ? 'attribute' : 'word');
         }
@@ -224,8 +229,8 @@ const typeOf = (read, values, options = []) => {
 };
 
 /**
- * What each input and output of a component takes, by its name: `{ type, isPicture, options }`. `type` is the TypeScript type that follows from
- * where `html` reads it; `options` are the words an input of a few words had at the places so far. `slots` are those of
+ * What each input and output of a component takes, by its name: `{ type, isPicture, isText, options }`. `type` is the TypeScript type that follows from
+ * where `html` reads it; `isText` is set where an input without a value is an empty text, as its reader takes no `undefined`; `options` are the words an input of a few words had at the places so far. `slots` are those of
  * `splitComponentsOf`, `componentOf` gives the `{ html, slots }` of a component placed inside.
  */
 export const componentTypesOf = ({ html, slots }, componentOf = () => null) => {
@@ -236,7 +241,7 @@ export const componentTypesOf = ({ html, slots }, componentOf = () => null) => {
       inside.set(id, child ? componentTypesOf(child, componentOf) : new Map());
     }
 
-    return inside.get(id).get(name)?.type;
+    return inside.get(id).get(name);
   };
   const { reads, events } = readsIn(html, new Set(slots.map(({ name }) => name)), childTypeOf);
 
@@ -248,10 +253,13 @@ export const componentTypesOf = ({ html, slots }, componentOf = () => null) => {
       if (type === 'class') return [name, { type: 'string', isPicture: false }];
       const words = read.places.has('word') ? [...new Set([...(options ?? []), ...(values ?? []).filter(isText)])] : [];
 
+      const own = typeOf(read, values ?? null, options);
+
       return [
         name,
         {
-          type: typeOf(read, values ?? null, options),
+          type: own,
+          isText: own === 'string' && ((type !== 'attribute' && type !== 'value') || read.places.has('name')),
           isPicture: read.places.has('picture'),
           ...(words.length ? { options: words } : {}),
         },

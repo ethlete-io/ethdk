@@ -400,7 +400,8 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
       attributes.push(`[${name}In]="${name}"`);
       const type = elementTypeOf(node);
       const isThere = declaration.isHost && chain.length === 2;
-      members.push(`${name}In = input.required<${type ? `${type}${isThere ? '' : ' | undefined'}` : 'unknown'}>();`);
+      // The element can stand in a section that another page leaves out.
+      members.push(`${name}In = ${isThere ? 'input.required' : 'input'}<${type ?? 'unknown'}>();`);
       if (type && !isThere) mayBeUndefined.add(`${name}In`);
       headOf(scope, 0, `@let ${name} = ${name}In();`);
     }

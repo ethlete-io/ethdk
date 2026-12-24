@@ -1,14 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { NgtscProgram } from '@angular/compiler-cli';
-import ts from 'typescript';
 import { adoptOption } from './adopt.mjs';
 import { componentTypesOf } from './component-types.mjs';
+import { strictErrorsOf } from './fixtures/strict-errors.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const pathOf = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -42,6 +41,20 @@ test('the type of an input follows from the place that reads it', () => {
   assert.equal(componentTypesOf({ html, slots }).get('photo').isPicture, true);
 });
 
+test('an input that ends as the name of an icon is an empty text without a value', () => {
+  const inner = { html: '<studio-icon [name]="icon()" />', slots: [{ name: 'icon', type: 'value' }] };
+  const html = '<p studio-component-inner [icon]="sign()"></p><b [title]="hint()"></b>';
+  const slots = ['sign', 'hint'].map((name) => ({ name, type: 'value' }));
+  const types = componentTypesOf({ html, slots }, () => inner);
+  assert.deepEqual(
+    [...types].map(([name, { type, isText }]) => [name, type, isText]),
+    [
+      ['sign', 'string', true],
+      ['hint', 'string', false],
+    ],
+  );
+});
+
 test('an input that goes on to a component inside has the type it has there', () => {
   const inner = { html: '<img [src]="photo()" />', slots: [{ name: 'photo', type: 'value' }] };
   const html = '<div studio-component-inner [photo]="image()"></div>';
@@ -51,44 +64,43 @@ test('an input that goes on to a component inside has the type it has there', ()
   );
 });
 
-const strictErrorsOf = async (product) => {
-  const files = (await readdir(product, { recursive: true }))
-    .filter((path) => /^(?:pages\/start\/page|(elements|components)\/([^/]+)\/\2)\.component\.ts$/u.test(path))
-    .map((path) => join(product, path));
-  const options = {
-    strict: true,
-    strictTemplates: true,
-    skipLibCheck: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ES2022,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    ignoreDeprecations: '6.0',
-    types: [],
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
-    baseUrl: pathOf('../../../node_modules'),
-    paths: {
-      'studio:design': [pathOf('../src/canvas/studio-design.ts')],
-      '@ethlete/*': [`${pathOf('../../../libs')}/*/src/index.ts`],
-      '*': ['./*'],
-    },
-  };
-  const program = new NgtscProgram(files, options, ts.createCompilerHost(options));
-  await program.compiler.analyzeAsync();
+const FURTHER = `<main><section data-section="liste" data-name="Liste"><h1>Liste</h1>
+@for (one of zeilen; track one) { <p class="flex gap-2 p-2"><studio-icon class="size-5" [name]="zeichen(one)" /><strong>{{ one }}</strong></p> }
+</section><section data-section="ende" data-name="Ende"><h2>Ende</h2>
+@for (one of zeilen; track one) { <p class="flex gap-2 p-2"><studio-icon class="size-5" [name]="zeichen(one)" /><strong>{{ one }}</strong></p> }
+</section></main>`;
+const FURTHER_CLASS = `export class Zweite {
+  zeilen = ['eins', 'zwei'];
+  zeichen(one: string): string { return one === 'eins' ? 'check' : 'close'; }
+}
+`;
+const componentsTextOf = async (product) => {
+  const paths = (await readdir(join(product, 'components'), { recursive: true })).filter((path) =>
+    path.endsWith('.html'),
+  );
 
-  return [...program.getTsSemanticDiagnostics(), ...program.getNgSemanticDiagnostics()]
-    .filter(({ file }) => file?.fileName.startsWith(product))
-    .map(({ file, messageText }) => `${file.fileName}: ${ts.flattenDiagnosticMessageText(messageText, ' ')}`);
+  return (await Promise.all(paths.map((path) => readFile(join(product, 'components', path), 'utf8')))).join('\n');
 };
 
 for (const name of ['tischlerei', 'lagerleitstand'])
-  test(`${name}: the files of a picked page compile under strict`, async (t) => {
+  test(`${name}: the files of a picked page and a further page compile under strict`, async (t) => {
     const product = await mkdtemp(join(tmpdir(), 'types-'));
     t.after(() => rm(product, { recursive: true, force: true }));
     await cp(pathOf(`./fixtures/split-pages/${name}`), product, { recursive: true });
-    const round = await readdir(join(product, 'pages/start/layouts-round-1'));
-    const id = round.find((file) => file.endsWith('.html')).slice(0, -'.html'.length);
+    const files = await readdir(join(product, 'pages/start/layouts-round-1'));
+    const id = files.find((file) => file.endsWith('.html')).slice(0, -'.html'.length);
     await adoptOption(product, { step: 'startseite', round: 1, id });
     await startStateOf(product);
+    assert.deepEqual(await strictErrorsOf(product), []);
+
+    const round = join(product, 'pages/zweite/layouts-round-1');
+    await mkdir(round, { recursive: true });
+    await writeFile(join(round, 'a.json'), JSON.stringify({ name: 'A', why: 'Weil.', page: { name: 'Zweite' } }));
+    await writeFile(join(round, 'a.html'), FURTHER);
+    await writeFile(join(round, 'a.css'), '');
+    await writeFile(join(round, 'a.component.ts'), FURTHER_CLASS);
+    await adoptOption(product, { step: 'startseite', round: 1, id: 'a', pageId: 'zweite' });
+    await startStateOf(product);
+    assert.match(await componentsTextOf(product), /<studio-icon[^>]*\[name\]="\w+\(\)"/u);
     assert.deepEqual(await strictErrorsOf(product), []);
   });
