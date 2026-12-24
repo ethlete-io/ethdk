@@ -6,10 +6,9 @@ import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CASES, studioOf } from './fixtures/further-studio.mjs';
 
-/** The component ids are the ones the naming turn after the pick leaves. */
-const PARTS = {
-  lagerleitstand: { section: { id: 'kennzahlen', name: 'Kennzahlen' }, component: 'baustein-4' },
-  tischlerei: { section: { id: 'fragen', name: 'Fragen' }, component: 'baustein-4' },
+const SECTIONS = {
+  lagerleitstand: { id: 'kennzahlen', name: 'Kennzahlen' },
+  tischlerei: { id: 'fragen', name: 'Fragen' },
 };
 const LOOK = { when: 'So sieht deine Variante gerendert aus', say: 'Passt so.' };
 const OPTIONS = ['Nur das Gezeigte', 'Alles zusammen'];
@@ -54,7 +53,7 @@ const alternativesOf = async (product, from, id, to) => {
 };
 
 for (const one of CASES) {
-  const { section, component } = PARTS[one.id];
+  const section = SECTIONS[one.id];
 
   test(
     `${one.id}: a question asked while a page, component or section round is open leaves it open to a pick`,
@@ -90,6 +89,11 @@ for (const one of CASES) {
 
       await asksOver('Entwurf', 'pages/start/layouts-round-1', 'r1:');
       await studio.take('r1:seite');
+      const component = await waitFor(async () => {
+        const html = await readFile(join(product, 'elements', section.id, `${section.id}.html`), 'utf8');
+
+        return /studio-component-(baustein(?:-\d+)?)[\s>]/u.exec(html)?.[1];
+      }, 'the component the naming turn after the pick leaves');
       const place = () => studio.box('page:desktop').locator(`[studio-component-${component}]`).first();
       await place().waitFor({ timeout: 60_000 });
 
