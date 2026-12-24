@@ -266,7 +266,7 @@ test('Tomflix resumes the Startseite conversation with Claude user customization
     assert.equal(launch.resume, sessionId);
     assert.ok(launch.argv.includes('--safe-mode'), 'Claude must disable user customizations');
     assert.equal(flag('--setting-sources'), 'user');
-    assert.equal(flag('--append-system-prompt'), instructionsOf(false));
+    assert.equal(flag('--append-system-prompt'), instructionsOf(false, 'startseite'));
     assert.equal(flag('--system-prompt-snapshot'), 'off', 'a resumed chat must get the prompt of this launch');
     assert.equal(launch.argv.includes('--system-prompt'), false);
     assert.deepEqual(JSON.parse(flag('--settings')), {

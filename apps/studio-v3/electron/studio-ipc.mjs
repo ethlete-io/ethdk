@@ -31,7 +31,8 @@ import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
-import { instructionsOf, pageInstructionsOf } from './agent-process.mjs';
+import { instructionsOf } from './agent-process.mjs';
+import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
@@ -737,12 +738,12 @@ export function registerStudioIpc({
   }
   void recorder?.meta({
     settings: readAgentSettingsSync(agentSettingsPath),
-    prompts: {
-      agent: instructionsOf(false),
-      sdk: instructionsOf(true),
-      page: pageInstructionsOf(false),
-      sdkPage: pageInstructionsOf(true),
-    },
+    prompts: Object.fromEntries(
+      Object.keys(SECTIONS_OF_STEP).flatMap((step) => [
+        [step, instructionsOf(false, step)],
+        [`sdk-${step}`, instructionsOf(true, step)],
+      ]),
+    ),
   });
 
   if (!run.project) {

@@ -6,22 +6,13 @@ import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs
 import { codexAgentOf } from './codex-json.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
 import { PROMPT_BLOCKS } from './prompt-block-registry.mjs';
+import { lentSectionsOf, SECTIONS_OF_STEP, sectionsIn } from './prompt-sections.mjs';
 import { SDK_PAGE_PROMPT, SDK_PROMPT } from './sdk-rules.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
 
 const UNKNOWN_SESSION = /no conversation found/i;
-
-const PAGE_SECTIONS = ['### Page files', '### SDK parts'];
-
-const sectionOf = (text, title) => {
-  const start = text.indexOf(`${title}\n`);
-  if (start < 0) throw new Error(`agent-prompt.md has no section "${title}"`);
-  const next = text.slice(start + title.length).search(/^#{1,3} /mu);
-
-  return next < 0 ? text.slice(start) : text.slice(start, start + title.length + next);
-};
 
 const BY_BASE = /(?:<!-- sdk -->((?:(?!<!-- (?:studio|end) -->)[\s\S])*))?(?:<!-- studio -->([\s\S]*?))?<!-- end -->/gu;
 
@@ -37,19 +28,22 @@ const filledOf = (raw, sdkBase) => {
   return filledPromptOf(text, blocks);
 };
 
-/** The agent's system prompt: `agent-prompt.md` with every block marker filled, plus the SDK rules when `sdkBase`. */
-export const instructionsOf = (sdkBase) =>
-  filledOf(readFileSync(PROMPT_PATH, 'utf8'), sdkBase) + (sdkBase ? SDK_PROMPT : '');
-
-/** The system prompt of a session that only draws a page: the sections of `agent-prompt.md` on page files and SDK parts. */
-export const pageInstructionsOf = (sdkBase) => {
+/** The system prompt of a session on `step`: its sections of `agent-prompt.md` (`SECTIONS_OF_STEP`, all of them without a step) with every block marker filled, plus the SDK rules when `sdkBase`. */
+export const instructionsOf = (sdkBase, step = null) => {
   const text = readFileSync(PROMPT_PATH, 'utf8');
 
   return (
-    filledOf(PAGE_SECTIONS.map((title) => sectionOf(text, title)).join('\n'), sdkBase) +
-    (sdkBase ? SDK_PAGE_PROMPT : '')
+    filledOf(step ? sectionsIn(text, SECTIONS_OF_STEP[step]) : text, sdkBase) +
+    (sdkBase && step !== 'names' ? (step === 'page' ? SDK_PAGE_PROMPT : SDK_PROMPT) : '')
   );
 };
+
+/** The system prompt of a session that only draws a page. */
+export const pageInstructionsOf = (sdkBase) => instructionsOf(sdkBase, 'page');
+
+/** The sections of the step `asked` that a session on `step` lacks, to go along with the message; empty when it lacks none. */
+export const lentInstructionsOf = (sdkBase, step, asked) =>
+  filledOf(sectionsIn(readFileSync(PROMPT_PATH, 'utf8'), lentSectionsOf(step, asked)), sdkBase);
 
 /** Starts the chat agent of the chosen CLI; both runners emit the same chat events. */
 export function agentOf({
@@ -57,7 +51,8 @@ export function agentOf({
   sessionId,
   resume,
   sdkBase = false,
-  instructions = instructionsOf(sdkBase),
+  step = null,
+  instructions = instructionsOf(sdkBase, step),
   onSession = () => undefined,
   ...rest
 }) {

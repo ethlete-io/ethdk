@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { instructionsOf, lentInstructionsOf } from './agent-process.mjs';
+import { sessionStepOf } from './agent-session.mjs';
+import { ROUNDS_KEY_OF_STEP } from './product-state.mjs';
+import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
+
+const text = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+const titles = text.match(/^#{1,3} .+$/gmu);
+const roundFileOf = {
+  richtung: 'start/round-<n>.json',
+  logo: 'start/logo-round-1.json',
+  farben: 'start/colors-round-1.json',
+  schrift: 'start/typography-round-1.json',
+  abstaende: 'start/spacing-round-1.json',
+  icons: 'start/icons-round-1.json',
+  startseite: 'pages/start/layouts-round-1/',
+};
+
+test('every section of the prompt is read by a step, and every step names only sections that exist', () => {
+  assert.deepEqual([...new Set(Object.values(SECTIONS_OF_STEP).flat())].sort(), [...titles].sort());
+});
+
+test('a session reads how to write the round of its step and no other round file but the ones its own sections name', () => {
+  assert.deepEqual(Object.keys(roundFileOf).sort(), Object.keys(ROUNDS_KEY_OF_STEP).sort());
+  for (const step of Object.keys(ROUNDS_KEY_OF_STEP)) {
+    const prompt = instructionsOf(true, sessionStepOf(step));
+    assert.ok(prompt.includes(roundFileOf[step]), step);
+    assert.match(prompt, /start\/questions\.json/u);
+    assert.doesNotMatch(prompt, /<!-- /u);
+    assert.ok(prompt.length < instructionsOf(true).length * 0.8, step);
+  }
+  assert.ok(!instructionsOf(true, 'farben').includes('### Page files'));
+});
+
+test('the interview writes the first directions, and the logo reads the fonts it may use', () => {
+  assert.ok(instructionsOf(false, sessionStepOf('start')).includes(roundFileOf.richtung));
+  assert.match(instructionsOf(false, 'logo'), /`Playfair Display`/u);
+});
+
+test('a message of another step brings the sections the running session lacks, one of its own step none', () => {
+  assert.equal(lentInstructionsOf(true, 'startseite', 'startseite'), '');
+  const lent = lentInstructionsOf(true, 'startseite', 'farben');
+  assert.ok(lent.startsWith('## Colours') && lent.includes(roundFileOf.farben));
+  assert.doesNotMatch(lent, /## Questions/u);
+});
+
+test('every session that draws a page on the SDK reads how an area gets a surface level', () => {
+  for (const step of ['startseite', 'page']) assert.match(instructionsOf(true, step), /`etProvideSurface="<level>"`/u);
+  assert.match(lentInstructionsOf(true, 'icons', 'startseite'), /`etProvideSurface="<level>"`/u);
+});

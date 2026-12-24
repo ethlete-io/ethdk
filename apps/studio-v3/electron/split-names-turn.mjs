@@ -89,7 +89,7 @@ export function namesAnswerIn(text) {
 export const namesAgentOf =
   (settings) =>
   ({ cwd, onEvent }) =>
-    agentOf({ cwd, settings, sessionId: randomUUID(), resume: false, tools: '', onEvent });
+    agentOf({ cwd, settings, sessionId: randomUUID(), resume: false, step: 'names', tools: '', onEvent });
 
 /**
  * Asks an agent for the names of `split` (see `splitOf`), in an empty folder and beside every chat. `spawn({ cwd, onEvent })`

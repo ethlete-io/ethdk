@@ -39,7 +39,7 @@ import {
 import { queueOf } from './queue.mjs';
 import { designRootOf, readText, productsOf, stepOf } from './product-state.mjs';
 import { writesSettled } from './adopt.mjs';
-import { agentOf } from './agent-process.mjs';
+import { agentOf, lentInstructionsOf } from './agent-process.mjs';
 
 const PLANNING_STATUS = 'Plant die Startseite';
 
@@ -300,6 +300,7 @@ export const chatSessionsOf = ({
       },
     });
     const sdkBase = productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk';
+    session.sdkBase = sdkBase;
     if (!isCurrent(at)) return null;
     if (!storedId && sessionId) await rememberSessionId(session, sessionId);
     const addDirs = await addDirsOf(productId);
@@ -322,6 +323,7 @@ export const chatSessionsOf = ({
         });
       },
       sdkBase,
+      step,
       addDirs,
       onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
       onEvent: (event) => {
@@ -534,7 +536,8 @@ export const chatSessionsOf = ({
           errors: frameErrors,
         },
       );
-      const message = instruction ? `${shown}\n\n${instruction}` : shown;
+      const lent = step && session.busyHeld && !event ? lentInstructionsOf(session.sdkBase, session.step, step) : '';
+      const message = [lent, shown, instruction].filter(Boolean).join('\n\n');
       const turn = {
         message,
         messageId,
