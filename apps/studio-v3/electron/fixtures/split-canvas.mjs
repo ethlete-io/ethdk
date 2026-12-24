@@ -215,8 +215,12 @@ const SPOT = { x: 40, y: 80 };
 /** The pixels of the section `id` in `frameId` at scale 1, the page scrolled to its top and the section's top left on the same whole screen pixel for every frame. */
 export const sectionPixels = async ({ page, canvas }, { frameId, id }) => {
   const section = canvas().locator(`[data-frame-box="${frameId}"] [studio-element-${id}]`);
-  const at = await page.evaluate(() => {
+  // Order: Studio fits a view nobody has moved, also late after a resize. zoomBy marks it as moved, which only holds once the page is fitted.
+  const zoomedByHand = () => {
     const canvasView = window.ng.getComponent(document.querySelector('et-canvas'));
+    if (canvasView.fittedKey() !== canvasView.fitKey()) return null;
+
+    canvasView.zoomBy(1 / canvasView.scale());
     canvasView.scale.set(1);
     canvasView.scrollStore.set({});
     canvasView.tx.set(0);
@@ -224,7 +228,8 @@ export const sectionPixels = async ({ page, canvas }, { frameId, id }) => {
     const { x, y } = canvasView.viewport().nativeElement.getBoundingClientRect();
 
     return { x, y };
-  });
+  };
+  const at = await waitFor(() => page.evaluate(zoomedByHand), 'the canvas has fitted the page');
   const target = { x: at.x + SPOT.x, y: at.y + SPOT.y };
   const placed = await waitFor(async () => {
     const box = await section.boundingBox();
