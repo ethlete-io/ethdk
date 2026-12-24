@@ -152,7 +152,33 @@ const clickOrFail = async (locator, what) => {
   }
 };
 
+/** Clicks the first shown answer button of the last question, the chosen answer before the others; false when the question has fields to choose in. */
+const answerByButton = async (page, { questions, answers }) => {
+  const panel = page.locator('et-chat-panel');
+  const [question] = questions.questions;
+  const card = panel
+    .locator('div')
+    .filter({ has: page.getByText(question.text, { exact: true }) })
+    .filter({ has: page.getByRole('button') })
+    .last();
+  await card.waitFor({ timeout: 8000 }).catch(() => {
+    throw new UiError(`question "${question.text}" in et-chat-panel`);
+  });
+  if (await card.locator('[role="radio"], [role="checkbox"], input').count()) return false;
+  const chosen = answers[question.id];
+  const options = question.options.toSorted((a, b) => chosen.includes(b.id) - chosen.includes(a.id));
+  for (const { label } of options) {
+    const button = card.getByRole('button', { name: label, exact: true });
+    if (!(await button.count())) continue;
+    await clickOrFail(button, `button "${label}" under "${question.text}"`);
+
+    return true;
+  }
+  throw new UiError(`no button for an answer of "${question.text}"`);
+};
+
 const answerByClick = async (page, { questions, answers }) => {
+  if (await answerByButton(page, { questions, answers })) return;
   const panel = page.locator('et-chat-panel');
   for (const question of questions.questions) {
     for (const id of answers[question.id]) {
@@ -473,7 +499,7 @@ try {
       if (!started) {
         throw new UiError(
           action.ui.kind === 'answer'
-            ? 'button "Antworten" clicked, no turn started'
+            ? 'question answered, no turn started'
             : 'button "Übernehmen" clicked, no turn started',
         );
       }

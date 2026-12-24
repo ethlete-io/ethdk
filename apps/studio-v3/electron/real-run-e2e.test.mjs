@@ -23,7 +23,7 @@ test(
       const child = spawn(
         'node',
         [script, '--brief', brief, '--out', out, '--agent', 'fake', '--record', join(dir, 'records')],
-        { stdio: 'ignore' },
+        { stdio: 'ignore', env: { ...process.env, FAKE_AGENT_PICTURE_QUESTION: '1' } },
       );
       child.once('exit', done);
     });
@@ -36,6 +36,10 @@ test(
     assert.ok(rows.length >= 2, summary);
     assert.ok(
       rows.some((row) => row.includes('richtung Runde 1')),
+      summary,
+    );
+    assert.ok(
+      rows.some((row) => row.includes('Fragen (startseite)')),
       summary,
     );
     assert.ok(

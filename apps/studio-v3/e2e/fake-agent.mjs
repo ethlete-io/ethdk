@@ -66,6 +66,17 @@ const NEXT = [
     say: 'Drei Icon-Sets gezeigt.',
   },
   {
+    ready: (folder) =>
+      !!process.env.FAKE_AGENT_PICTURE_QUESTION && existsSync(join(folder, 'foundations', 'icons', 'icons.json')),
+    done: (folder) => readFileSync(join(folder, 'start', 'answers.json'), 'utf8').includes('pictures:start'),
+    run: (folder) =>
+      writeFileSync(
+        join(folder, 'start', 'questions.json'),
+        JSON.stringify({ step: 'startseite', picturesFor: 'start', text: 'Hast du passende Bilder?' }),
+      ),
+    say: 'Für den Entwurf fehlen noch Bilder.',
+  },
+  {
     ready: (folder) => existsSync(join(folder, 'foundations', 'icons', 'icons.json')),
     done: (folder) => existsSync(join(folder, 'pages', 'start', 'layouts-round-1')),
     run: (folder) => {
