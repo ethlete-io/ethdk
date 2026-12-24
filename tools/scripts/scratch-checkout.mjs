@@ -14,14 +14,17 @@ const USAGE = 'usage: yarn scratch:checkout [--commit <rev>] [<dir>] | --remove 
 const SOURCE_COMMIT = '.scratch-source-commit';
 
 export const USE_NOTE =
-  'scratch-checkout: the copy is a git repo of its own with one commit of the working tree; run `npx nx build studio` there, then `node dist/libs/studio/src/bin.js design ...`';
+  'scratch-checkout: the copy is a git repo of its own whose last commit is the copied files, on top of the source commit; run `npx nx build studio` there, then `node dist/libs/studio/src/bin.js design ...`';
 
 const OWN_FILES = [MARKER, '.local.env', SOURCE_COMMIT];
 
 const ownGitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
 
-/** Makes `dir` a git repo of its own whose one commit holds every copied file, so git-keyed caches work in it. */
-export const commitCopy = (dir) => {
+/**
+ * Makes `dir` a git repo of its own whose commit holds every copied file, so git-keyed caches work in it.
+ * With `parent`, the commit follows that commit of the repo with the object store `objects`, read from there.
+ */
+export const commitCopy = (dir, { parent, objects } = {}) => {
   const git = (...args) =>
     spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], {
       cwd: dir,
@@ -32,12 +35,17 @@ export const commitCopy = (dir) => {
   const init = git('init', '-q');
   if (init.status !== 0) return { error: `git init in the copy: ${init.stderr.trim()}` };
   appendFileSync(join(dir, '.git/info/exclude'), `${OWN_FILES.map((name) => `/${name}`).join('\n')}\n`);
+  if (parent) writeFileSync(join(dir, '.git/objects/info/alternates'), `${objects}\n`);
+  const identity = ['-c', 'user.name=scratch', '-c', 'user.email=scratch@localhost'];
   for (const [step, args] of [
+    ...(parent
+      ? [
+          ['update-ref', ['update-ref', 'HEAD', parent]],
+          ['read-tree', ['read-tree', 'HEAD']],
+        ]
+      : []),
     ['add', ['add', '--all']],
-    [
-      'commit',
-      ['-c', 'user.name=scratch', '-c', 'user.email=scratch@localhost', 'commit', '-q', '--no-verify', '-m', 'scratch'],
-    ],
+    ['commit', [...identity, 'commit', '-q', '--no-verify', '--allow-empty', '-m', 'scratch']],
   ]) {
     const result = git(...args);
     if (result.status !== 0) return { error: `git ${step} in the copy: ${result.stderr.trim()}` };
@@ -131,6 +139,13 @@ const resolveCommit = (repo, rev) => {
   return parsed.status === 0 ? parsed.stdout.trim() : undefined;
 };
 
+// A scratch copy as source can be removed before its copy, and a shallow one lacks the older commits.
+const historyOf = (repo, commit) => {
+  const git = (...args) => spawnSync('git', args, { cwd: repo, encoding: 'utf8' }).stdout.trim();
+  if (existsSync(join(repo, MARKER)) || git('rev-parse', '--is-shallow-repository') === 'true') return {};
+  return { parent: commit, objects: git('rev-parse', '--path-format=absolute', '--git-path', 'objects') };
+};
+
 /**
  * Copies the working tree (tracked files with uncommitted edits, plus untracked unignored files, without untracked nested
  * git repos such as a stray scratch copy) into `dir` and links the repo's dependencies. Refuses a `dir` inside `repo`.
@@ -162,7 +177,7 @@ export const scratchCheckout = (repo, dir, { expire = {}, commit } = {}) => {
   linkInstalledDependencies(repo, dir);
   writeFileSync(join(dir, '.local.env'), NX_LOCAL_ENV);
   mkdirSync(join(dir, 'node_modules/.design-explore'), { recursive: true });
-  const committed = commitCopy(dir);
+  const committed = commitCopy(dir, historyOf(repo, hash ?? resolveCommit(repo, 'HEAD')));
   if (committed.error) return { error: committed.error };
   const named = nameOrigin(dir, realpathSync(repo));
   if (named.error) return { error: named.error };

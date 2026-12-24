@@ -120,6 +120,30 @@ test('scratchCheckout makes the copy its own git repo with a clean tree, so git-
   assert.equal(git('status', '--porcelain', '--untracked-files=all'), '');
 });
 
+test('scratchCheckout puts the commit of the copy on top of the source commit, so a remote machine needs only new objects', (t) => {
+  const repo = makeRepo(t);
+  const gitIn = (cwd, ...args) => spawnSync('git', args, { cwd, env: gitEnv(), encoding: 'utf8' }).stdout.trim();
+  writeFileSync(join(repo, '.gitignore'), 'node_modules\nignored.txt\n');
+  writeFileSync(join(repo, 'ignored.txt'), 'tracked all the same');
+  gitIn(repo, 'add', '--force', 'ignored.txt', '.gitignore');
+  gitIn(repo, '-c', 'maintenance.auto=false', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'second');
+  const head = gitIn(repo, 'rev-parse', 'HEAD');
+  const root = tempFor(t, 'scratch-out-');
+  const [ofCommit, ofTree, ofCopy] = ['commit', 'tree', 'copy'].map((name) => join(root, name));
+  writeFileSync(join(repo, 'a.txt'), 'edited');
+  scratchCheckout(repo, ofCommit, { commit: 'HEAD' });
+  scratchCheckout(repo, ofTree);
+  assert.equal(gitIn(ofCommit, 'rev-parse', 'HEAD~1'), head);
+  assert.equal(gitIn(ofCommit, 'diff', '--name-only', 'HEAD~1'), '');
+  assert.equal(gitIn(ofTree, 'rev-parse', 'HEAD~1'), head);
+  assert.equal(gitIn(ofTree, 'diff', '--name-only', 'HEAD~1'), 'a.txt');
+
+  scratchCheckout(ofTree, ofCopy);
+  removeScratch(ofTree);
+  assert.equal(gitIn(ofCopy, 'rev-list', '--count', 'HEAD'), '1');
+  assert.equal(gitIn(ofCopy, 'show', 'HEAD:a.txt'), 'edited');
+});
+
 test('scratchCheckout leaves out a stray scratch copy in the working tree, so Nx sees each project once', (t) => {
   const repo = makeRepo(t);
   writeFileSync(join(repo, '.gitignore'), 'node_modules\n');
