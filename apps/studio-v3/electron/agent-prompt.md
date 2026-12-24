@@ -463,6 +463,11 @@ person sees their names while you draw.
 - `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
   member of the start page's class. Studio writes the imports and the decorator.
 
+Before you draw, read how the picked pages are made: the sections that carry their look, the newest picks first. Carry what
+things are made of, how light falls on them and what moves onto this page, down to the smallest part, in a form of its own
+for this page's content. Where the picked pages and the direction's `why` or the brief's `notes` disagree, the picked pages
+win; flat and still stays a full answer.
+
 Where a component of the product (`components/`) does the job, write its markup and css with its name in `data-component`. A wish about the whole further page is answered
 with whole variants, made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's
 sections stand in `content.html`, the frame's in `pages/start/`.
@@ -484,7 +489,7 @@ A page is these files, each named by its id:
   product's words what it is for the person; an existing component keeps the name in its `.json`.
 - `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
-What the direction's `why` says of material, light and motion shows in everything you draw. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
+What the direction's `why` says of material, light and motion shows in everything you draw, down to the smallest part. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
 `p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations. No preflight, browser defaults apply: set `font-sans` on every top-level part,
 `m-0` on headings and text, `no-underline text-inherit` on links, `box-border` on padded sized boxes.
