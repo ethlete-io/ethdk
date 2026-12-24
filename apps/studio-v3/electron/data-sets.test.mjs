@@ -118,7 +118,7 @@ test('the agent prompt makes server lists data sets, never fixed copy', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
   assert.match(prompt, /Lists that come from a server are data sets, never fixed copy/);
   assert.match(prompt, /`data\/<id>\.json`/);
-  assert.match(prompt, /@for \(one of offeneTermine\(\); track one\.<feld>\)/);
+  assert.match(prompt, /@for \(one of <setId>\(\); track one\.<feld>\)/);
   assert.match(prompt, /\{\{ one\.<feld> \}\}/);
   assert.match(prompt, /„Daten“/);
 });

@@ -169,7 +169,7 @@ test('the prompt lets the person ask for a further page after the start page', (
 
 test('the prompt draws a further page of a split start page as free files', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8').replace(/\s+/gu, ' ');
-  const further = prompt.slice(prompt.indexOf('Asked for a further page'), prompt.indexOf('### SDK parts'));
+  const further = prompt.slice(prompt.indexOf('Asked for a further page'));
 
   assert.match(further, /^Asked for a further page, draw it as a round of two or three whole variants/u);
   for (const file of ['json', 'html', 'css', 'component.ts']) assert.ok(further.includes(`- \`<id>.${file}\`:`), file);
