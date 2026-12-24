@@ -60,6 +60,11 @@ const SIZES = `<section data-section="groessen">
 </section>`;
 const REPAIR = 'Studio hat deine Variante nicht übernommen';
 
+const BROKEN = `export class Seitenleiste {
+  protected readonly werte: string[] = JSON.parse('kaputt');
+}
+`;
+
 const fakeClaudeOf = (dir) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
@@ -98,6 +103,8 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
       for (const ext of ['html', 'css']) {
         const file = new RegExp('\`([^\`]+\\\\.' + ext + ')\`').exec(text)[1];
         fs.writeFileSync(path.join(process.cwd(), file), fs.readFileSync(path.join(${JSON.stringify(variants)}, variant + '.' + ext)));
+        if (ext === 'css' && variant === 'seitenleiste' && path.basename(process.cwd()) === 'produkt-b')
+          fs.writeFileSync(path.join(process.cwd(), file.replace(/css$/, 'component.ts')), ${JSON.stringify(BROKEN)});
       }
     }
     const images = worker ? imagesOf(text) : [];
@@ -128,6 +135,12 @@ test(
     const copy = join(dir, 'project');
     const bin = join(dir, 'bin');
     await cp(project, copy, { recursive: true });
+    const products = join(copy, '.ethlete', 'design');
+    await cp(join(products, 'tomflix'), join(products, 'produkt-b'), { recursive: true });
+    await writeFile(join(products, 'produkt-b', 'product.json'), JSON.stringify({ name: 'Produkt B' }));
+    const config = JSON.parse(await readFile(join(products, 'config.json'), 'utf8'));
+    config.products['produkt-b'] = config.products.tomflix;
+    await writeFile(join(products, 'config.json'), JSON.stringify(config));
     await mkdir(bin);
     await writeFile(join(bin, 'claude'), fakeClaudeOf(dir), { mode: 0o755 });
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
@@ -324,6 +337,50 @@ test(
       30_000,
     );
     assert.equal(cleanResult.frames.length, 2);
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator('et-select').first().click();
+    await page
+      .locator('et-select-option')
+      .filter({ hasText: /Produkt B/u })
+      .first()
+      .click();
+    await page.evaluate(() =>
+      window.studioV3.adopt({
+        key: 'produkt-b',
+        productId: 'produkt-b',
+        step: 'icons',
+        round: 1,
+        id: 'a',
+        text: 'Icons „a“ übernommen.',
+      }),
+    );
+    const chat = page.locator('et-chat-panel');
+    await chat
+      .getByText('„Seitenleiste“ ist nicht dabei, weil der Entwurf nicht gelungen ist.')
+      .waitFor({ timeout: 90_000 });
+    await page.getByText('Startseite', { exact: true }).first().click();
+    const canvas = await waitFor(
+      async () => page.frames().find((frame) => frame.url().includes('canvas.html')),
+      'the canvas',
+    );
+    await waitFor(async () => (await canvas.locator('[data-frame-box] [data-ready]').count()) >= 4, 'the drawn round');
+    const boxes = await canvas
+      .locator('[data-frame-box]')
+      .evaluateAll((all) => all.map((box) => [box.dataset.frameBox, !!box.querySelector('[data-ready]')]));
+    await page.getByRole('button', { name: 'Einpassen', exact: true }).click();
+    await page.waitForTimeout(1_000);
+    if (shot) await page.screenshot({ path: join(shot, 'dropped-variant.png') });
+    assert.equal(boxes.length, 4, 'desktop and phone of the two variants that stand, no slot of the dropped one');
+    assert.ok(boxes.every(([, ready]) => ready));
+    assert.equal(await canvas.getByText('Seitenleiste', { exact: true }).count(), 0);
+    const log = await readFile(join(dir, 'app.log'), 'utf8');
+    assert.deepEqual(
+      log
+        .split('\n')
+        .filter((line) => /ENOENT|Failed to load url|Does the file exist|Pre-transform error/iu.test(line)),
+      [],
+    );
 
     if (shot) {
       // The hidden render window paints no frame, so the shot renders the same canvas page in a visible Chromium.
