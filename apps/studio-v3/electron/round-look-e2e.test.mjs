@@ -213,8 +213,10 @@ for (const one of CASES) {
       ]);
       await withThird(studio.product);
       await waitFor(async () => (await pickable()).join() === STANDING.join(), 'the open round of three', 60_000);
+      await shows('r1:seite:phone', '');
       const frames = (await studio.boxes()).sort();
       const old = await studio.box('r1:seite:phone').innerText();
+      assert.ok(old, 'the page is drawn before it is rewritten');
       await studio.fit();
       await page.locator('[data-chip="r1:seite:desktop"] [role="button"]').click();
       await studio.button('Übernehmen').waitFor();
