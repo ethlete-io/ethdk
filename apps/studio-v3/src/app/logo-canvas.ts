@@ -14,6 +14,7 @@ export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
   spacing: chat.spacing,
   icons: chat.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {} } : null,
   logo: chat.logoSvgs['adopted'] ?? null,
+  logoInverse: chat.logoSvgs['adopted:inverse'] ?? null,
 });
 
 /** Stands in for a logo still being drawn, so its hidden view is as tall as with the real one. */
@@ -48,6 +49,7 @@ export const logoCanvasOf = (
         ...site,
         view: viewOf(`${round.number}:${choice.id}`),
         logo: chat.logoSvgs[`${round.number}:${choice.id}`] ?? (choice.inWork ? BLANK_LOGO : null),
+        logoInverse: chat.logoSvgs[`${round.number}:${choice.id}:inverse`] ?? null,
       })),
     })),
     current: logo ? { ...logo, recommended: false, ...site, view: viewOf('adopted') } : null,

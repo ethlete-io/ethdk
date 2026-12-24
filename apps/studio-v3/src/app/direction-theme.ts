@@ -10,7 +10,7 @@ import type {
   TypeFace,
 } from './studio-bridge';
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 const FONT_STACKS: Record<DirectionFont, string> = {
   Inter: "'Inter', sans-serif",
@@ -21,9 +21,9 @@ const FONT_STACKS: Record<DirectionFont, string> = {
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 
-const rgbOf = (hex: string): Rgb => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
+export const rgbOf = (hex: string): Rgb => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
 
-const mix = (from: Rgb, [to, amount]: [Rgb, number]): Rgb =>
+export const mix = (from: Rgb, [to, amount]: [Rgb, number]): Rgb =>
   from.map((value, index) => Math.round(value + ((to[index] ?? value) - value) * amount)) as Rgb;
 
 const css = (rgb: Rgb) => `rgb(${rgb.join(' ')})`;
@@ -38,7 +38,7 @@ const luminance = (rgb: Rgb) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-const contrast = (a: Rgb, b: Rgb) => {
+export const contrast = (a: Rgb, b: Rgb) => {
   const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
 
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);

@@ -1,6 +1,7 @@
 import { Component, computed, input, viewChildren, ViewEncapsulation } from '@angular/core';
 import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
-import { darkerOf, siteStyleOf, toneStyleOf } from './direction-theme';
+import { darkerOf, rgbOf, siteStyleOf, toneStyleOf } from './direction-theme';
+import { logoDrawingFor } from './logo-drawing';
 import { FoundationView } from './canvas-layout';
 import { Direction, Pairing } from './studio-bridge';
 
@@ -14,10 +15,10 @@ const FAVICON_SIZES_PX = [32, 16];
       [style]="style()"
       class="et-color--inherited et-surface--direction flex flex-1 flex-col gap-6 bg-et-surface-background p-6 text-et-surface-text"
     >
-      @if (url(); as url) {
+      @if (url()) {
         <div class="flex gap-6">
           <div class="flex h-[20rem] min-w-0 flex-1 p-6" etSiteSection="Logo">
-            <img [src]="url" class="h-full w-full object-contain" alt="Logo" />
+            <img [src]="pageUrl()" class="h-full w-full object-contain" alt="Logo" />
           </div>
         </div>
         <div class="grid grid-cols-2 gap-4">
@@ -37,7 +38,12 @@ const FAVICON_SIZES_PX = [32, 16];
         </div>
         <div class="flex flex-wrap items-end gap-12">
           <div class="flex flex-col gap-3" etSiteSection="Kopfzeile">
-            <img [src]="url" [style.height.px]="HEADER_HEIGHT_PX" class="w-auto max-w-full self-start" alt="Logo" />
+            <img
+              [src]="pageUrl()"
+              [style.height.px]="HEADER_HEIGHT_PX"
+              class="w-auto max-w-full self-start"
+              alt="Logo"
+            />
             <span class="text-[3rem] font-semibold">Kopfzeile {{ HEADER_HEIGHT_PX }} px</span>
           </div>
           @for (size of FAVICON_SIZES_PX; track size) {
@@ -74,15 +80,17 @@ export class LogoViewComponent {
   );
   protected url = computed(() => dataUrlOf(this.logo()));
   protected smallUrl = computed(() => dataUrlOf(this.view().drawings?.small) ?? this.url());
-  private inverseUrl = computed(() => dataUrlOf(this.view().drawings?.inverse) ?? this.url());
+  private drawingOn = computed(() =>
+    logoDrawingFor({ main: this.logo(), inverse: this.view().drawings?.inverse ?? null }),
+  );
   protected grounds = computed(() => {
     const { background, primary, text } = { ...this.direction().colors, ...this.view().ground };
-    const labelled = ({ name, color, inverse }: { name: string; color: string; inverse?: boolean }) => {
-      const ink = toneStyleOf(color)['--et-tone-on-fill-rest'];
-      const dark = ink === 'rgb(255 255 255)';
-
-      return { name, color, ink, src: inverse || dark ? this.inverseUrl() : this.url() };
-    };
+    const labelled = ({ name, color }: { name: string; color: string }) => ({
+      name,
+      color,
+      ink: toneStyleOf(color)['--et-tone-on-fill-rest'],
+      src: dataUrlOf(this.drawingOn()([rgbOf(color)])),
+    });
 
     return [
       labelled({ name: 'Hintergrund', color: background }),
@@ -91,10 +99,12 @@ export class LogoViewComponent {
         color: this.style()['--et-surface-next-background'],
         ink: text,
       },
-      labelled({ name: 'Primär', color: primary, inverse: true }),
+      labelled({ name: 'Primär', color: primary }),
       labelled({ name: 'Dunkel', color: darkerOf(background, text) }),
     ];
   });
+
+  protected pageUrl = computed(() => this.grounds()[0]?.src ?? this.url());
 
   public sectionAt(point: { x: number; y: number }) {
     return sectionNameAt(this.sections(), point);

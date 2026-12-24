@@ -20,6 +20,7 @@ export type CanvasOption = {
   spacing: SpacingScale | null;
   icons: SiteIcons | null;
   logo?: string | null;
+  logoInverse?: string | null;
   page?: StartPage | null;
   inWork?: boolean;
   drawing?: string | null;
@@ -62,6 +63,7 @@ export type CanvasFrame = {
   icons: SiteIcons | null;
   view: FoundationView | null;
   logo: string | null;
+  logoInverse: string | null;
   page: StartPage | null;
   kind: RoundKind | null;
   targetId: string | null;
@@ -188,6 +190,7 @@ const frameOf = (
     icons: option.icons,
     view: option.view ?? null,
     logo: option.logo ?? null,
+    logoInverse: option.logoInverse ?? null,
     page: option.page ?? null,
     kind,
     targetId,

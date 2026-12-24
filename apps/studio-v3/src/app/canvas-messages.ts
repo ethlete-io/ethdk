@@ -588,6 +588,7 @@ const frameOf = (value: unknown): CanvasFrame | null => {
     icons: nullable('icons', dataOf<NonNullable<CanvasFrame['icons']>>),
     view: nullable('view', dataOf<NonNullable<CanvasFrame['view']>>),
     logo: nullable('logo', stringOf),
+    logoInverse: nullable('logoInverse', stringOf),
     page: nullable('page', dataOf<NonNullable<CanvasFrame['page']>>),
     kind: nullable('kind', (item) => oneOf<NonNullable<CanvasFrame['kind']>>(item, ROUND_KINDS)),
     targetId: nullable('targetId', stringOf),

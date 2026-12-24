@@ -67,6 +67,7 @@ import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
+import { injectGroundChanges } from './logo-ground';
 import { MarkedComponent } from '../app/canvas-messages';
 import { SoughtPlaces } from '../app/used-places';
 import { soughtElementsOf } from './sought-places-dom';
@@ -232,6 +233,7 @@ export class DesignComponentSiteComponent {
   private destroyRef = inject(DestroyRef);
   private renderer = injectRenderer();
   private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private groundChanges = injectGroundChanges();
   public file = input.required<string>();
   public linkedPageId = input<string | null>(null);
   public templateError = input<string | null>(null);
@@ -260,6 +262,7 @@ export class DesignComponentSiteComponent {
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public icons = input<SiteIcons | null>(null);
   public logo = input<string | null>(null);
+  public logoInverse = input<string | null>(null);
   public device = input.required<FrameDevice>();
   public width = input.required<number>();
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
@@ -807,6 +810,8 @@ export class DesignComponentSiteComponent {
             typography: this.typography,
             icons: this.icons,
             logo: this.logo,
+            logoInverse: this.logoInverse,
+            groundChanges: () => [this.frameCss(), this.groundChanges()],
           }),
         },
         { provide: STUDIO_FRAME, useValue: { device: this.device, width: this.width } },

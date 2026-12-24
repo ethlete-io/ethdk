@@ -14,7 +14,12 @@ const HOST = '[data-design-host="r1:variante-a:desktop"]';
 const PROBE = `<div class="probe" style="color: var(--et-tone-fill); background: var(--et-tone-fill-rest)">
   <i class="akzent et-color--accent" style="color: var(--et-tone-fill)">x</i>
 </div>
-<div class="stufe" etProvideSurface="dark-elevated" style="padding: 24px; background: var(--et-surface-background); color: var(--et-surface-text)">Stufe</div>`;
+<div class="stufe" etProvideSurface="dark-elevated" style="padding: 24px; background: var(--et-surface-background); color: var(--et-surface-text)">Stufe <studio-logo></studio-logo></div>
+<div class="dunkel" style="padding: 24px; background: #101010"><studio-logo></studio-logo></div>
+<div class="hell" style="padding: 24px; background: #fafafa"><studio-logo></studio-logo></div>
+<div class="bild" style="padding: 24px; background: #101010 url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"><studio-logo></studio-logo></div>
+<div style="position: relative; height: 90px; background: #fafafa"><div style="position: absolute; inset: 0; background: linear-gradient(#101010, #202020)"></div><div class="darauf" style="position: relative; padding: 24px"><studio-logo></studio-logo></div></div>`;
+const LOGO_INKS = { main: '#1a1a1a', inverse: '#f5f5f5' };
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
 const styleOf = (locator, names) =>
@@ -33,6 +38,7 @@ test(
     const html = join(roundDir, 'variante-a.html');
     await writeFile(html, `${await readFile(html, 'utf8')}\n${PROBE}`);
     await writePalette(project, DARK);
+    await writeLogo(project);
     const { page } = await launchCanvasApp(t, { dir, project });
     t.after(() => rm(dir, { recursive: true, force: true }));
     const root = await openCanvas(page);
@@ -50,6 +56,8 @@ test(
     const levelOf = () => styleOf(root.locator(`${HOST} .stufe`), ['background-color', 'color']);
     const shoot = async (name) => shotDir && (await box.screenshot({ path: join(shotDir, `level-${name}.png`) }));
     assert.deepEqual(await levelOf(), { 'background-color': rgbOf(DARK.surface), color: rgbOf(DARK.text) });
+    const onAnyPalette = { dunkel: 'inverse', hell: 'main', bild: 'main', darauf: 'inverse' };
+    assert.deepEqual(await logosOf(root), { stufe: 'inverse', ...onAnyPalette });
     await shoot('before');
     const folder = join(project, '.ethlete/design/produkt-a');
     const round = JSON.parse(await readFile(new URL('./fixtures/colors-round-glass.json', import.meta.url), 'utf8'));
@@ -63,6 +71,7 @@ test(
     );
     assert.equal((await levelOf()).color, rgbOf(LIGHT.text));
     await page.waitForTimeout(1000);
+    assert.deepEqual(await logosOf(root), { stufe: 'main', ...onAnyPalette });
     await shoot('after');
   },
 );
@@ -78,6 +87,34 @@ const writePalette = async (project, palette) => {
   const themes = productThemesOf(null, { ...colors, themes: undefined, ...palette });
   await writeFile(join(folder, THEMES_FILE), themesTextOf(themes));
 };
+
+const writeLogo = async (project) => {
+  const folder = join(project, '.ethlete/design/produkt-a');
+  const file = join(folder, 'foundations/logo/logo.json');
+  const meta = JSON.parse(await readFile(file, 'utf8'));
+  await writeFile(file, JSON.stringify({ ...meta, inverse: 'logo-inverse.svg' }));
+  for (const [name, ink] of [
+    [meta.file, LOGO_INKS.main],
+    ['logo-inverse.svg', LOGO_INKS.inverse],
+  ])
+    await writeFile(
+      join(folder, 'assets', name),
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40"><path d="M0 0H100V40H0Z" fill="${ink}"/><circle cx="135" cy="20" r="20" fill="#5b8bd0"/></svg>`,
+    );
+};
+
+const logosOf = (root) =>
+  root.locator(HOST).evaluate(
+    (host, inks) =>
+      Object.fromEntries(
+        ['stufe', 'dunkel', 'hell', 'bild', 'darauf'].map((place) => {
+          const source = decodeURIComponent(host.querySelector(`.${place} studio-logo img`)?.src ?? '');
+
+          return [place, Object.keys(inks).find((name) => source.includes(inks[name])) ?? null];
+        }),
+      ),
+    LOGO_INKS,
+  );
 
 const writeShape = async (project, { font, radius }) => {
   const foundations = join(project, '.ethlete/design/produkt-a/foundations');
