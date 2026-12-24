@@ -55,6 +55,21 @@ const TOOL = {
   'pages/start/page.component.ts': `${DIALOG}export class Seite { protected ${DIALOG_OPENER} }`,
 };
 
+/** Playwright scrolls the document to reach a target that still moves in; Studio scrolls it back, and the click misses. */
+const isAtRest = (locator) =>
+  locator.evaluate((element) => {
+    const around = [];
+    for (let at = element; at && !at.dataset.frameBox; at = at.parentElement) around.push(at);
+
+    return around.every(
+      (at) =>
+        getComputedStyle(at).opacity === '1' &&
+        at
+          .getAnimations()
+          .every(({ playState, timeline }) => playState === 'finished' || timeline !== document.timeline),
+    );
+  });
+
 const operate = async ({ page, canvas }, frameId) => {
   const box = canvas().locator(`[data-frame-box="${frameId}"]`);
   await waitFor(async () => {
@@ -86,13 +101,15 @@ const useEveryLink = async (app, frameId) => {
   const overlay = canvas().locator('et-overlay-body');
   const openMenu = async () => {
     await box.locator('.menue button').click();
-    await waitFor(async () => (await menuLinks.count()) === 2 && (await menuLinks.first().isVisible()), 'the menu');
+    await waitFor(async () => (await menuLinks.count()) === 2 && (await isAtRest(menuLinks.first())), 'the menu');
   };
   const openOverlay = async () => {
     if (await overlay.count()) return;
     await box.locator('.oeffnen').click();
-    await waitFor(async () => await overlay.locator('a').isVisible(), 'the overlay');
-    await page.waitForTimeout(600);
+    await waitFor(
+      async () => (await overlay.locator('a').isVisible()) && (await isAtRest(overlay.locator('a'))),
+      'the overlay',
+    );
   };
   const enterOn = async (locator) => {
     await locator.focus();
@@ -123,6 +140,7 @@ const useEveryLink = async (app, frameId) => {
     'a menu link to another site': async () => {
       await openMenu();
       await menuLinks.nth(1).click();
+      await waitFor(async () => (await menuLinks.count()) === 0, 'the link to another site closes its menu', 10_000);
     },
     'an overlay link': async () => {
       await openOverlay();
