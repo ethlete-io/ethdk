@@ -154,7 +154,7 @@ async function* chunkPixelsOf(t, pages, { shotDir, change, act }) {
     .flatMap(({ names }) => Object.values(names).map((name) => [name, { base: '@ethlete/components' }]));
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: Object.fromEntries(products) }));
   if (shotDir) await mkdir(shotDir, { recursive: true });
-  const { page: studio } = await launchCanvasApp(t, { dir, project: join(dir, 'project') });
+  const { page: studio } = await launchCanvasApp(t, { dir, project: join(dir, 'project'), exactPixels: true });
   t.after(() => rm(dir, { recursive: true, force: true }));
   const canvasOf = () => studio.frames().find((frame) => frame.url().includes('canvas.html'));
 

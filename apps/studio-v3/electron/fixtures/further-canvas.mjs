@@ -89,13 +89,13 @@ export const CLUB = {
 export const WIDTHS = { desktop: 1280, phone: 390 };
 export const BOTH = Object.keys(WIDTHS);
 
-export const openProduct = async (t, files) => {
+export const openProduct = async (t, files, { exactPixels } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-further-page-'));
   const { project } = await canvasProductOf(dir);
   const product = join(project, '.ethlete', 'design', 'produkt-a');
   await writeSplitPage(product, files);
   for (const unused of ['elements/liste', 'components/karte']) await rm(join(product, unused), { recursive: true });
-  const { page } = await launchCanvasApp(t, { dir, project });
+  const { page } = await launchCanvasApp(t, { dir, project, exactPixels });
   t.after(() => rm(dir, { recursive: true, force: true }));
   await page.setViewportSize({ width: 2400, height: 1200 });
   await page.locator('et-select').first().click({ timeout: 90_000 });

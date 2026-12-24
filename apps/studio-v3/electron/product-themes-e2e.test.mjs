@@ -86,7 +86,7 @@ const studioOf = async (t, hasBase) => {
   } else await rm(file('themes.ts'));
   const entry = hasBase ? { base: '@ethlete/components' } : {};
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: { [ID]: entry } }));
-  const { page } = await launchCanvasApp(t, { dir, project });
+  const { page } = await launchCanvasApp(t, { dir, project, exactPixels: true });
   t.after(() => rm(dir, { recursive: true, force: true }));
   const row = (name) =>
     page

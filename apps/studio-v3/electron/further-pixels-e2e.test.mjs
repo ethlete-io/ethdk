@@ -78,7 +78,7 @@ for (const { name, files, frame, texts } of CASES) {
     { timeout: 600_000 },
     async (t) => {
       const ownStart = Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith('pages/team/')));
-      const app = await openProduct(t, withFrameTitle(ownStart));
+      const app = await openProduct(t, withFrameTitle(ownStart), { exactPixels: true });
       await app.shows(texts.start);
       const paint = async (view, parts) => {
         const painted = {};

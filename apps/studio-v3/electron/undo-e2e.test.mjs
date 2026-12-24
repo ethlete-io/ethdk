@@ -75,7 +75,7 @@ for (const one of PICKS) {
     async (t) => {
       const files = await productOf(t, one);
       const turns = await agentOf(t);
-      const app = await openProduct(t, files);
+      const app = await openProduct(t, files, { exactPixels: true });
       const { page, product, canvas } = app;
       const read = () => readAll(product, /^(?:elements|components|data|pages)\/|^parts\.json$/u);
       // Studio writes the generated page source again after each change.

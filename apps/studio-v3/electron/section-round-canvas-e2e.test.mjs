@@ -231,7 +231,7 @@ for (const [name, files, sections] of CHECKED) {
     `an unchanged copy of a section looks the same as the section on the page (${name})`,
     { timeout: 300_000 },
     async (t) => {
-      const app = await openProduct(t, files);
+      const app = await openProduct(t, files, { exactPixels: true });
       await app.page.setViewportSize({ width: 2400, height: 1200 });
       const counts = {};
       for (const [id, devices] of Object.entries(sections)) {
@@ -404,7 +404,7 @@ for (const [name, files, id, others, newName] of [
     `a picked alternative and a picked new section stand on the page, every other section stays (${name})`,
     { timeout: 300_000 },
     async (t) => {
-      const app = await openProduct(t, files);
+      const app = await openProduct(t, files, { exactPixels: true });
       await app.page.setViewportSize({ width: 2400, height: 1200 });
       const copy = copyOf(files, id);
       const label = id[0].toUpperCase() + id.slice(1);
@@ -547,7 +547,7 @@ for (const [name, files, { id, there, back, others }] of [
   ['club', CLUB, { id: 'spieltag', there: 'Nach unten', back: 'Nach oben', others: ['verein'] }],
 ]) {
   test(`a moved section trades places with its neighbour and comes back (${name})`, { timeout: 300_000 }, async (t) => {
-    const app = await openProduct(t, files);
+    const app = await openProduct(t, files, { exactPixels: true });
     await app.page.setViewportSize({ width: 2400, height: 1200 });
     const pageHtml = () => readFile(join(app.product, 'pages/start/page.html'), 'utf8');
     const orderOf = () =>
@@ -711,7 +711,7 @@ for (const [name, files, { id, others, wider }] of [
   ['club', CLUB, { id: 'spieltag', others: ['verein'] }],
 ]) {
   test(`a section left out leaves the others as they were (${name})`, { timeout: 300_000 }, async (t) => {
-    const app = await openProduct(t, files);
+    const app = await openProduct(t, files, { exactPixels: true });
     await app.page.setViewportSize({ width: 2400, height: 1200 });
     const frameOf = (device) => app.canvas().locator(`[data-frame-box="page:${device}"]`);
     const widthOf = (one) =>

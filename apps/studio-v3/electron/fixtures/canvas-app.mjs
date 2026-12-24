@@ -58,11 +58,15 @@ const endOf = (app) => {
   return () => failure;
 };
 
-/** Starts a headless Studio with `args` on a free port for `project`, its config folders in `dir`; stops it in `t.after`. */
-export const launchCanvasApp = async (t, { dir, project, args = [], launcher = headless }) => {
+/**
+ * Starts a headless Studio with `args` on a free port for `project`, its config folders in `dir`; stops it in `t.after`.
+ * A test that compares two pictures pixel for pixel sets `exactPixels`.
+ */
+export const launchCanvasApp = async (t, { dir, project, args = [], exactPixels = false, launcher = headless }) => {
   const cdpPort = await freePort();
   // With partial raster Chromium redraws only the changed part of a tile: under load the edges of an equal page differ.
-  const switches = [`--remote-debugging-port=${cdpPort}`, '--disable-partial-raster', ...args];
+  const exact = exactPixels ? ['--disable-partial-raster'] : [];
+  const switches = [`--remote-debugging-port=${cdpPort}`, ...exact, ...args];
   const app = spawn('node', [launcher, ...switches], {
     env: {
       ...process.env,

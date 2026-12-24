@@ -49,7 +49,7 @@ for (const { name, files, frame, texts, rows, phoneRows = rows, own, navs, lateB
     `a further page shows the frame of the start page with its own link marked (${name})`,
     { timeout: 420_000 },
     async (t) => {
-      const app = await openProduct(t, files);
+      const app = await openProduct(t, files, { exactPixels: true });
       await app.shows(texts.start);
       const areMarked = async (pageId) => {
         for (const device of BOTH) {
@@ -233,7 +233,7 @@ for (const { name, files, texts, onStart, frame, own, element: placed } of TWO_S
     `a further page moves and drops its own sections, the frame and the start page stay (${name})`,
     { timeout: 420_000 },
     async (t) => {
-      const app = await openProduct(t, files);
+      const app = await openProduct(t, files, { exactPixels: true });
       const [first, last] = own;
       const button = (label) => app.page.getByRole('button', { name: label, exact: true });
       const paint = async (sections) => {
@@ -336,7 +336,7 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
     `a further page takes a replaced and a new section of its own, the frame and the start page stay (${name})`,
     { timeout: 600_000 },
     async (t) => {
-      const app = await openProduct(t, files);
+      const app = await openProduct(t, files, { exactPixels: true });
       const [first, last] = own;
       const paint = async (sections, view = app) => {
         const painted = {};
