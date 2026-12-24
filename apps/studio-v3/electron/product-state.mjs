@@ -333,22 +333,9 @@ export const pageFolderNamesOf = async (folder) =>
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 
-/** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. `startedPages` (`{ id, name }`) lists further pages being drawn that have no file yet. */
-export async function startStateOf(
-  folder,
-  { pageId: requestedPageId = null, knownPageIds = null, startedPages = [] } = {},
-) {
-  await takeUsedPasted(folder);
-  const start = join(folder, 'start');
-  const files = await readdir(start).catch(() => []);
-  const rounds = [];
-  const colorRounds = [];
-  const typographyRounds = [];
-  const spacingRounds = [];
-  const iconRounds = [];
-  const logoRounds = [];
-  const errors = [];
-  const parsed = async (path, label, known, parse = known) => {
+const parserInto =
+  (errors) =>
+  async (path, label, known, parse = known) => {
     const text = typeof known === 'string' || known === null ? known : await readText(path);
     if (text === null) return null;
     try {
@@ -358,7 +345,10 @@ export async function startStateOf(
       return null;
     }
   };
-  const quietErrors = [];
+
+/** Reads every page and every open or old round of `folder` and writes the class source Studio generates for each. `skipsOldRounds` leaves out the start page's layout rounds up to the picked one. */
+const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = false }) => {
+  const parsed = parserInto(errors);
   /** The data sets a variant or alternative brings along, as written; an unreadable file is reported and counts as none. */
   const ownSetsOf = async (roundDir, id) => {
     const file = `${roundDir}/data/${id}.json`;
@@ -478,54 +468,6 @@ export async function startStateOf(
     errors.push(...lines);
     if (round) quietErrors.push(...lines);
   };
-  for (const file of files) {
-    const number = roundNumberOf(file);
-    const colorNumber = colorRoundNumberOf(file);
-    const typographyNumber = typographyRoundNumberOf(file);
-    const spacingNumber = spacingRoundNumberOf(file);
-    const iconsNumber = iconsRoundNumberOf(file);
-    const logoNumber = logoRoundNumberOf(file);
-    if (number !== null) {
-      const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
-      if (round) rounds.push(round);
-    } else if (colorNumber !== null) {
-      const round = await parsed(join(start, file), `start/${file}`, (text) => paletteRoundOf(text, colorNumber));
-      if (round) colorRounds.push(round);
-    } else if (typographyNumber !== null) {
-      const round = await parsed(join(start, file), `start/${file}`, (text) => pairingRoundOf(text, typographyNumber));
-      if (round) typographyRounds.push(round);
-    } else if (spacingNumber !== null) {
-      const round = await parsed(join(start, file), `start/${file}`, (text) => scaleRoundOf(text, spacingNumber));
-      if (round) spacingRounds.push(round);
-    } else if (iconsNumber !== null) {
-      const round = await parsed(join(start, file), `start/${file}`, (text) => iconRoundOf(text, iconsNumber));
-      if (round) iconRounds.push(round);
-    } else if (logoNumber !== null) {
-      const round = await parsed(join(start, file), `start/${file}`, (text) => logoRoundOf(text, logoNumber));
-      if (round) logoRounds.push(round);
-    }
-  }
-  const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
-  const base = await baseOf(dirname(folder), basename(folder));
-  const themesText = base === 'sdk' ? await readText(join(folder, THEMES_FILE)) : null;
-  const hasColors = base !== 'sdk' || themesText !== null;
-  const colors = hasColors
-    ? await parsed(join(colorsFolderOf(folder), 'colors.json'), 'foundations/colors/colors.json', (text) =>
-        adoptedPaletteOf(text, themesText),
-      )
-    : null;
-  const typography = await parsed(
-    join(typographyFolderOf(folder), 'typography.json'),
-    'foundations/typography/typography.json',
-    adoptedPairingOf,
-  );
-  const spacing = await parsed(
-    join(spacingFolderOf(folder), 'spacing.json'),
-    'foundations/spacing/spacing.json',
-    adoptedScaleOf,
-  );
-  const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
-  const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
   const pages = [];
   const sdkPreviews = new Set();
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
@@ -655,15 +597,15 @@ export async function startStateOf(
       settled,
     });
   }
-  const placed = pages.filter(({ page }) => page.split).flatMap(({ page }) => page.components);
-  for (const component of placed)
-    component.pages = [...new Set(placed.filter(({ id }) => id === component.id).flatMap((same) => same.pages))];
+  const skippedUpTo = skipsOldRounds
+    ? (adoptedUpToOf(await readJson(join(folder, 'start', 'adopted.json'))).startseite ?? 0)
+    : 0;
   const layoutRoundsOf = async (id, start = null) => {
     const files = pageFilesOf(id);
     const rounds = [];
     for (const dir of await readdir(join(folder, files.dir)).catch(() => [])) {
       const number = layoutRoundNumberOf(dir);
-      if (number === null) continue;
+      if (number === null || (id === START_PAGE_ID && number <= skippedUpTo)) continue;
       const roundDir = `${files.dir}/${dir}`;
       if (id !== START_PAGE_ID && !start) {
         errors.push(`${roundDir} ist ungültig: ${NOT_SPLIT_REFUSAL}`);
@@ -678,13 +620,94 @@ export async function startStateOf(
     return rounds.sort((a, b) => a.number - b.number);
   };
   const startRounds = await layoutRoundsOf(START_PAGE_ID);
+  const splitStartPage = pages.find(({ id, page }) => id === START_PAGE_ID && page.split)?.page;
+  const furtherRounds = new Map();
+  for (const id of pageIdsOf(await pageFolderNamesOf(folder)))
+    if (id !== START_PAGE_ID) furtherRounds.set(id, await layoutRoundsOf(id, splitStartPage?.free));
+
+  return { pages, startRounds, furtherRounds };
+};
+
+/** Writes the class sources a `startStateOf` would write, without reading the rest of the state. An old layout round of the start page depends on its own folder and the ids of the data sets only: `setsChange` says that those ids may differ now. */
+export const writeSources = async (folder, { setsChange }) => {
+  await takeUsedPasted(folder);
+  await writtenSourcesOf(folder, { errors: [], quietErrors: [], skipsOldRounds: !setsChange });
+};
+
+/** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. `startedPages` (`{ id, name }`) lists further pages being drawn that have no file yet. */
+export async function startStateOf(
+  folder,
+  { pageId: requestedPageId = null, knownPageIds = null, startedPages = [] } = {},
+) {
+  await takeUsedPasted(folder);
+  const start = join(folder, 'start');
+  const files = await readdir(start).catch(() => []);
+  const rounds = [];
+  const colorRounds = [];
+  const typographyRounds = [];
+  const spacingRounds = [];
+  const iconRounds = [];
+  const logoRounds = [];
+  const errors = [];
+  const quietErrors = [];
+  const parsed = parserInto(errors);
+  for (const file of files) {
+    const number = roundNumberOf(file);
+    const colorNumber = colorRoundNumberOf(file);
+    const typographyNumber = typographyRoundNumberOf(file);
+    const spacingNumber = spacingRoundNumberOf(file);
+    const iconsNumber = iconsRoundNumberOf(file);
+    const logoNumber = logoRoundNumberOf(file);
+    if (number !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
+      if (round) rounds.push(round);
+    } else if (colorNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => paletteRoundOf(text, colorNumber));
+      if (round) colorRounds.push(round);
+    } else if (typographyNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => pairingRoundOf(text, typographyNumber));
+      if (round) typographyRounds.push(round);
+    } else if (spacingNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => scaleRoundOf(text, spacingNumber));
+      if (round) spacingRounds.push(round);
+    } else if (iconsNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => iconRoundOf(text, iconsNumber));
+      if (round) iconRounds.push(round);
+    } else if (logoNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => logoRoundOf(text, logoNumber));
+      if (round) logoRounds.push(round);
+    }
+  }
+  const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
+  const base = await baseOf(dirname(folder), basename(folder));
+  const themesText = base === 'sdk' ? await readText(join(folder, THEMES_FILE)) : null;
+  const hasColors = base !== 'sdk' || themesText !== null;
+  const colors = hasColors
+    ? await parsed(join(colorsFolderOf(folder), 'colors.json'), 'foundations/colors/colors.json', (text) =>
+        adoptedPaletteOf(text, themesText),
+      )
+    : null;
+  const typography = await parsed(
+    join(typographyFolderOf(folder), 'typography.json'),
+    'foundations/typography/typography.json',
+    adoptedPairingOf,
+  );
+  const spacing = await parsed(
+    join(spacingFolderOf(folder), 'spacing.json'),
+    'foundations/spacing/spacing.json',
+    adoptedScaleOf,
+  );
+  const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
+  const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
+  const { pages, startRounds, furtherRounds } = await writtenSourcesOf(folder, { errors, quietErrors });
+  const placed = pages.filter(({ page }) => page.split).flatMap(({ page }) => page.components);
+  for (const component of placed)
+    component.pages = [...new Set(placed.filter(({ id }) => id === component.id).flatMap((same) => same.pages))];
   const pendingPages = [];
   const newRoundsOf = new Map();
   const splitStartPage = pages.find(({ id, page }) => id === START_PAGE_ID && page.split)?.page;
-  for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
-    if (id === START_PAGE_ID) continue;
+  for (const [id, rounds] of furtherRounds) {
     const own = await readJson(join(folder, pageFilesOf(id).page));
-    const rounds = await layoutRoundsOf(id, splitStartPage?.free);
     if (!splitStartPage) continue;
     const open = rounds.filter(({ number }) => number > (own?.round ?? 0));
     newRoundsOf.set(id, open);

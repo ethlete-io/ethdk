@@ -14,8 +14,8 @@ import {
   START_PAGE_ID,
 } from './page.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
-import { readJson, readText, startStateOf } from './product-state.mjs';
-import { withSetTypes } from './set-types.mjs';
+import { readJson, readText, writeSources } from './product-state.mjs';
+import { SET_TYPES_FILE, withSetTypes } from './set-types.mjs';
 import { sealUndo, UNDO_DIR } from './undo.mjs';
 
 export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
@@ -48,7 +48,8 @@ export const setLoadsEnded = (wait) => {
 const writeReplaced = async (folder, journal) => {
   await writeAll(Object.entries(journal.next).map(([path, stored]) => [join(folder, path), contentOf(stored)]));
   const removesDrawn = journal.remove.some((path) => isDrawn(path));
-  const generateSources = () => startStateOf(folder).catch(() => undefined);
+  const setsChange = [...Object.keys(journal.next), ...journal.remove].includes(SET_TYPES_FILE);
+  const generateSources = () => writeSources(folder, { setsChange }).catch(() => undefined);
   if (removesDrawn) {
     // Ordering: a load that begins from here on must read a page source without the old Bausteine; one that began before still asks for them.
     await generateSources();
