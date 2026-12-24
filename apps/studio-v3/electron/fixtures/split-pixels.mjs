@@ -23,7 +23,7 @@ const writeFiles = async (product, files) => {
 const COMPONENT_JSON = /^components\/([^/]+)\/\1\.json$/u;
 
 /** `files` with a name on every component: Studio asks for the missing ones when it opens a product, and then writes and mounts the page again. */
-const withNames = (files) =>
+export const withNames = (files) =>
   Object.fromEntries(
     Object.entries(files).map(([path, text]) => {
       const id = COMPONENT_JSON.exec(path)?.[1];

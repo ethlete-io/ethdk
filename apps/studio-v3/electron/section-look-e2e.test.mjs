@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { chipSettled, copyOf, openProduct } from './fixtures/split-canvas.mjs';
+import { withNames } from './fixtures/split-pixels.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const shotDir = process.env['STUDIO_V3_FLOW_SHOTS'];
@@ -31,8 +32,8 @@ const filesOf = async (t, one) => {
     .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
     .filter((path) => /^(?:elements|components|data|assets)\/|^pages\/start\/page\.|^parts\.json$/u.test(path));
 
-  return Object.fromEntries(
-    await Promise.all(paths.map(async (path) => [path, await readFile(join(dir, path), 'utf8')])),
+  return withNames(
+    Object.fromEntries(await Promise.all(paths.map(async (path) => [path, await readFile(join(dir, path), 'utf8')]))),
   );
 };
 
