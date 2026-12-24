@@ -239,12 +239,14 @@ export class PartBoardComponent {
     afterRenderEffect(() => {
       const id = this.selected();
       this.view();
-      const items = this.items();
-      if (id)
-        items
-          .find(({ nativeElement }) => nativeElement.ariaCurrent === 'true')
-          ?.nativeElement.scrollIntoView({ block: 'start' });
+      if (id) this.revealSelected();
     });
+  }
+
+  public revealSelected() {
+    this.items()
+      .find(({ nativeElement }) => nativeElement.ariaCurrent === 'true')
+      ?.nativeElement.scrollIntoView({ block: 'start' });
   }
 
   protected picked(id: string, input: HTMLInputElement) {

@@ -123,6 +123,21 @@ for (const { name, files, picture, once, grouped } of PRODUCTS) {
     assert.ok(squeezed(await page.locator('[data-canvas-header]').innerText()).endsWith(`/ Bilder / ${picture.name}`));
     await shot('board');
 
+    const entryInView = () =>
+      page.locator(`[data-image-entry="${picture.id}"]`).evaluate((entry) => {
+        const { top, bottom } = entry.getBoundingClientRect();
+        const board = entry.closest('et-part-board').getBoundingClientRect();
+        return top >= board.top && bottom <= board.bottom;
+      });
+    await page.locator(`[data-image-entry="${picture.id}"]`).evaluate((entry) => {
+      entry.style.marginBottom = '4000px';
+      entry.closest('et-part-board').scrollTop = 2000;
+    });
+    assert.equal(await entryInView(), false, 'the entry is scrolled away');
+    await row.click();
+    await waitFor(entryInView, 'a second click on the picture row brings its entry back', 10_000);
+    await page.locator(`[data-image-entry="${picture.id}"]`).evaluate((entry) => (entry.style.marginBottom = ''));
+
     const buffer = PNG.sync.write(new PNG({ width: 8, height: 6 }));
     await page
       .locator(`[data-image-file="${picture.id}"]`)

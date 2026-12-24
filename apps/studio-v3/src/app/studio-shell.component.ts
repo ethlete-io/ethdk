@@ -500,10 +500,10 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                   [value]="group.value"
                   [expandedValues]="group.id === 'aufbau' ? openOutlineRows() : group.expanded"
                   [attr.aria-label]="group.name"
-                  [markerExpandsOnly]="true"
                   (valueChange)="pickRow({ tree, group: group.id, value: $event })"
                   (nodeActivate)="group.value === $event.value && pickMarkedRow({ tree, node: $event })"
                   (expandedValuesChange)="foldRows(group, $event)"
+                  markerExpandsOnly
                 >
                   <ng-template let-node etTreeNodeDef>
                     <span
@@ -675,6 +675,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 export class StudioShellComponent {
   protected bridge = injectStudioBridge();
   private canvas = viewChild(CanvasComponent);
+  private partBoard = viewChild(PartBoardComponent);
 
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
@@ -1761,7 +1762,8 @@ export class StudioShellComponent {
   protected pickMarkedRow({ tree, node }: { tree: TreeDirective<string, string | null>; node: TreeNode<string> }) {
     tree.expand(node);
     this.pickNode(node.value);
-    if (!this.board() && !this.pendingReveal()) this.canvas()?.revealFrames(this.outlineDevice());
+    if (this.board()) this.partBoard()?.revealSelected();
+    else if (!this.pendingReveal()) this.canvas()?.revealFrames(this.outlineDevice());
   }
 
   protected pickElement({ path }: { path: readonly number[] | null }) {
