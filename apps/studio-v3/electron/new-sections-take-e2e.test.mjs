@@ -111,7 +111,10 @@ for (const one of PICKS) {
 
       const showPage = async () => {
         const row = pageRowIn(page, 'Startseite').first();
-        const item = page.locator('[role="treeitem"][aria-level="1"]').filter({ hasText: 'Startseite' }).first();
+        const item = page
+          .locator('et-tree[aria-label="Seiten"] [role="treeitem"]')
+          .filter({ hasText: 'Startseite' })
+          .first();
         if ((await item.getAttribute('aria-selected')) !== 'true') await row.click();
       };
       const fit = () => page.getByRole('button', { name: 'Einpassen' }).click();

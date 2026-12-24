@@ -62,7 +62,7 @@ for (const one of CASES) {
       await group('Daten').waitFor();
       await group('Daten').scrollIntoViewIfNeeded();
       await studio.shot('2-picked');
-      await group('Daten').click();
+      await group('Daten: alle zeigen').click();
       const listedRows = () =>
         page
           .locator('input')
@@ -171,7 +171,7 @@ for (const one of CASES) {
       assert.match(await studio.read('data/reihe-2.json'), /Zeile vom zweiten Weg/u);
       await group('Daten').waitFor();
       await explorerShot('4-picked-section');
-      await group('Daten').click();
+      await group('Daten: alle zeigen').click();
       const listedRows = () =>
         page
           .locator('input')

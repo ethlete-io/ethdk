@@ -1,0 +1,101 @@
+export type StackSection = {
+  id: string;
+  /** The height of what the section holds, without its head. */
+  content: number;
+  /** The height a person gave the section, head included. */
+  height?: number;
+  folded?: boolean;
+};
+
+export type SectionView = { height?: number; folded?: boolean };
+
+export type SectionHeights = Record<string, number>;
+
+export const SECTION_HEAD = 32;
+
+const ROW = 32;
+
+/** The smallest open section: its head and two rows. */
+export const SECTION_MIN = SECTION_HEAD + 2 * ROW;
+
+export const SECTION_STEP = ROW;
+
+export const stackMinHeightOf = (count: number) => count * SECTION_HEAD;
+
+const totalOf = (heights: readonly number[]) => heights.reduce((total, height) => total + height, 0);
+
+const demandOf = ({ content }: StackSection) => Math.max(SECTION_MIN, SECTION_HEAD + content);
+
+/** The largest height every one of `demands` may take so that they fill `available` at most. */
+const levelOf = (demands: readonly number[], available: number) => {
+  let left = available;
+  const sorted = [...demands].sort((a, b) => a - b);
+  for (const [index, demand] of sorted.entries()) {
+    const share = left / (sorted.length - index);
+    if (demand > share) return share;
+    left -= demand;
+  }
+
+  return Infinity;
+};
+
+/** `targets` scaled to fill `available`, none below `min`. */
+const scaledTo = (targets: readonly number[], { available, min }: { available: number; min: number }) => {
+  const held = new Set<number>();
+  for (;;) {
+    const free = targets.flatMap((target, index) => (held.has(index) ? [] : [target]));
+    const factor = (available - held.size * min) / totalOf(free);
+    const short = targets.flatMap((target, index) => (!held.has(index) && target * factor < min ? [index] : []));
+    if (!short.length || short.length === free.length)
+      return targets.map((target, index) => (held.has(index) ? min : Math.max(min, target * factor)));
+    for (const index of short) held.add(index);
+  }
+};
+
+/** The height of each section, head included, so that the stack fills `available`. */
+export const sectionHeightsOf = (sections: readonly StackSection[], available: number): SectionHeights => {
+  const open = sections.filter(({ folded }) => !folded);
+  const free = available - (sections.length - open.length) * SECTION_HEAD;
+  const min = Math.max(SECTION_HEAD, Math.min(SECTION_MIN, free / open.length));
+  const level = Math.max(min, levelOf(open.map(demandOf), free));
+  const isResized = open.some(({ height }) => height !== undefined);
+  const fair = free / open.length;
+  const targets = open.map((section) =>
+    isResized ? (section.height ?? Math.min(demandOf(section), fair)) : Math.min(demandOf(section), level),
+  );
+  const rest = free - totalOf(targets);
+  const heights =
+    isResized || rest < 0
+      ? scaledTo(targets, { available: free, min })
+      : targets.map((target, index) => (index === targets.length - 1 ? target + rest : target));
+
+  return Object.fromEntries(
+    sections.map((section) => [section.id, section.folded ? SECTION_HEAD : (heights[open.indexOf(section)] ?? min)]),
+  );
+};
+
+/** The heights after the border on top of section `below` moved down `by` pixels: what the sections on one side lose, nearest first, the nearest on the other side gains. */
+export const movedBorder = (
+  sections: readonly StackSection[],
+  { heights, below, by }: { heights: SectionHeights; below: string; by: number },
+): SectionHeights => {
+  const at = sections.findIndex(({ id }) => id === below);
+  const openIn = (part: readonly StackSection[]) => part.filter(({ folded }) => !folded).map(({ id }) => id);
+  const above = openIn(sections.slice(0, at)).reverse();
+  const under = openIn(sections.slice(at));
+  const [gaining, losing] = by > 0 ? [above, under] : [under, above];
+  const [gains] = gaining;
+  if (!gains) return heights;
+
+  const next = { ...heights };
+  let left = Math.abs(by);
+  for (const id of losing) {
+    const height = heights[id] ?? 0;
+    const taken = Math.min(left, Math.max(0, height - SECTION_MIN));
+    next[id] = height - taken;
+    left -= taken;
+  }
+  next[gains] = (heights[gains] ?? 0) + Math.abs(by) - left;
+
+  return next;
+};

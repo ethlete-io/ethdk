@@ -4,6 +4,7 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, waitFor } from './canvas-app.mjs';
 import { checkedInCase } from './case-dir.mjs';
+import { pageTreesIn } from './explorer-rows.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../../e2e/fake-agent.mjs', import.meta.url));
 const PAGES = fileURLToPath(new URL('./split-pages', import.meta.url));
@@ -161,7 +162,7 @@ export const studioOf = async (t, one, { args } = {}) => {
   // Read at each use: a reload replaces the frame.
   const canvasFrame = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   await waitFor(async () => canvasFrame(), 'the canvas');
-  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+  const tree = pageTreesIn(page);
   const labels = () => tree.locator('.et-tree-node-label');
   const row = (name) => labels().filter({ has: page.locator(`[title="${name}"]`) });
   const box = (id) => canvasFrame().locator(`[data-frame-box="${id}"]`);

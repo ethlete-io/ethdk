@@ -33,7 +33,7 @@ const splitProductWithPage = async (name) => {
 };
 
 const elementStatesOf = (state) =>
-  explorerOf('startseite', state)[2].nodes[0].elements.map((element) => [element.id, element.state]);
+  explorerOf('startseite', state)[1].nodes[0].elements.map((element) => [element.id, element.state]);
 
 test('a section round folder names its section and number', () => {
   assert.deepEqual(sectionRoundDirOf('vorteile-round-2'), { section: 'vorteile', number: 2 });
@@ -105,7 +105,7 @@ test('every explorer element below Startseite is done and the page is â€žFertigâ
     elementStatesOf(state),
     (await walkSectionIdsOf(folder)).map((id) => [id, 'done']),
   );
-  assert.equal(explorerOf('startseite', state)[2].nodes[0].result, 'Fertig');
+  assert.equal(explorerOf('startseite', state)[1].nodes[0].result, 'Fertig');
 });
 
 const alternativeNamed = (id, name, recommended = false) => ({

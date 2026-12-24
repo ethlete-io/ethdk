@@ -173,7 +173,6 @@ const studioOf = async (t, { dir, project }) => {
     .first()
     .click();
   await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
   const canvas = await waitFor(
     async () => page.frames().find((frame) => frame.url().includes('canvas.html')),
     'the canvas',
@@ -185,13 +184,11 @@ const studioOf = async (t, { dir, project }) => {
         boxes.filter((box) => box.querySelector('[data-ready]')).map((box) => box.dataset.frameBox),
       );
 
-  return { page, tree, canvas, readyIds };
+  return { page, canvas, readyIds };
 };
 
-const choose = async ({ page, tree, readyIds }, { id, name }, { frame, rowsIn }) => {
-  await rowsIn(rowsIn === componentRowsIn ? page : tree, name)
-    .first()
-    .click({ timeout: 30_000 });
+const choose = async ({ page, readyIds }, { id, name }, { frame, rowsIn }) => {
+  await rowsIn(page, name).first().click({ timeout: 30_000 });
   await page.waitForTimeout(2_500);
   await waitFor(async () => (await readyIds()).some((ready) => ready.startsWith(frame)), `${id} paints`);
 };

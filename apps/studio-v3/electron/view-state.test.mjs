@@ -16,6 +16,7 @@ test('a project without a stored view reads back empty', async () => {
     productId: null,
     steps: {},
     zooms: {},
+    sections: {},
   });
 });
 
@@ -33,6 +34,7 @@ test('product, step and zoom read back; zoom is kept per product and step', asyn
     productId: 'a',
     steps: { a: 'farben' },
     zooms: { 'a:richtung': { scale: 0.24, tx: 10, ty: 20 }, 'a:farben': { scale: 0.5, tx: 1, ty: 2 } },
+    sections: {},
   });
 });
 
@@ -48,6 +50,7 @@ test('a product that no longer exists falls back, with its step and zoom', async
     productId: null,
     steps: {},
     zooms: {},
+    sections: {},
   });
 });
 
@@ -57,6 +60,7 @@ test('a damaged file, an unknown step and a broken zoom read as nothing', async 
     productId: null,
     steps: {},
     zooms: {},
+    sections: {},
   });
 
   await writeViewState(path, {
@@ -95,5 +99,24 @@ test('zoom is kept per page; a key without a page is the start page, and both ke
   assert.deepEqual((await readViewState(view, { project: '/p', productIds: ['a'] })).zooms, {
     'a:startseite': zoom(1),
     'a:startseite:bibliothek': zoom(0.5),
+  });
+});
+
+test('the sections of the explorer keep height and folded state per product', async () => {
+  const sections = join(folder, 'sections.json');
+  const change = (productId, views) =>
+    writeViewState(sections, { project: '/p', change: { productId, sections: views } });
+  await change('a', { x: { height: 200 }, y: { height: 90, folded: true } });
+  await change('b', { x: { folded: true } });
+  await writeViewState(sections, { project: '/p', change: { productId: 'a', step: 'logo' } });
+  await change('b', { x: { height: 'hoch', folded: false }, z: { height: 120 }, w: null });
+
+  const view = await readViewState(sections, { project: '/p', productIds: ['a', 'b'] });
+  assert.deepEqual(view.sections, {
+    a: { x: { height: 200 }, y: { height: 90, folded: true } },
+    b: { z: { height: 120 } },
+  });
+  assert.deepEqual((await readViewState(sections, { project: '/p', productIds: ['b'] })).sections, {
+    b: { z: { height: 120 } },
   });
 });

@@ -194,8 +194,8 @@ test('the picked page is split as drawn and shows after a restart', { timeout: 4
     .replace('class="regale"', 'class="grid gap-[32px] pt-[96px]"')
     .replaceAll(/ class="(?:regal|fuss)"/gu, '');
   assert.equal(await wholeStartHtmlOf(join(start, '..', '..')), drawn);
-  const startNode = page.locator('[role="treeitem"]').filter({ hasText: 'Startseite' }).first();
-  await waitFor(async () => /Fertig/u.test(await startNode.innerText()), 'Startseite shows Fertig');
+  const outline = page.locator('et-tree[aria-label="Aufbau"] [role="treeitem"]');
+  await waitFor(async () => (await outline.count()) > 0, '„Aufbau“ lists what Startseite holds');
   if (shots) await page.screenshot({ path: join(shots, 'v3-b1968c-adopted.png') });
 
   await browser.close().catch(() => undefined);

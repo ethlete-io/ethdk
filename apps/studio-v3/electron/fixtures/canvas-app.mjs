@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { checkedInCase } from './case-dir.mjs';
 import { freePort } from './free-port.mjs';
 import { stopApp } from './stop-app.mjs';
+import { pageTreesIn } from './explorer-rows.mjs';
 
 const headless = fileURLToPath(new URL('../headless.mjs', import.meta.url));
 const round = fileURLToPath(new URL('./design-component-round/layouts-round-1', import.meta.url));
@@ -110,11 +111,11 @@ export const paintedCanvasOf = async (page) => {
   return (await frame.locator(PAINTED).count()) === 1 ? frame : null;
 };
 
-/** The Explorer tree of the product just chosen, once its start page is selected and open. Clicks the page row only when another row is selected: a click on the selected row folds it. */
+/** The Explorer tree of the product just chosen, once its start page is selected. */
 export const startPageTreeOf = async (page) => {
-  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+  const tree = pageTreesIn(page);
   const open = tree
-    .locator('[role="treeitem"][aria-expanded="true"]')
+    .locator('[role="treeitem"][aria-level="1"]:not([aria-disabled="true"])')
     .filter({ has: page.getByText('Startseite', { exact: true }) });
   await open.waitFor({ timeout: 60_000 });
   if ((await open.getAttribute('aria-selected')) !== 'true') await open.click();

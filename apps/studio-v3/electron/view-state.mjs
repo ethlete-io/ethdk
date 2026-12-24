@@ -8,6 +8,22 @@ const isZoom = (value) =>
   isRecord(value) &&
   ['scale', 'tx', 'ty'].every((key) => typeof value[key] === 'number' && Number.isFinite(value[key]));
 
+const isHeight = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+/** The height and folded state of each explorer section in `value`; anything else in it is dropped. */
+const sectionViewsOf = (value) =>
+  Object.fromEntries(
+    Object.entries(isRecord(value) ? value : {}).flatMap(([id, view]) => {
+      if (!isRecord(view)) return [];
+      const kept = {
+        ...(isHeight(view.height) ? { height: view.height } : {}),
+        ...(view.folded === true ? { folded: true } : {}),
+      };
+
+      return Object.keys(kept).length ? [[id, kept]] : [];
+    }),
+  );
+
 export const zoomKeyOf = ({ productId, step, pageId }) =>
   typeof pageId === 'string' && pageId && pageId !== 'start'
     ? `${productId}:${step}:${pageId}`
@@ -38,10 +54,15 @@ export async function readViewState(path, { project, productIds }) {
     if (known.has(productId) && STEPS.includes(step) && isZoom(zoom)) zooms[key] = zoom;
   }
 
-  return { productId: known.has(saved.productId) ? saved.productId : null, steps, zooms };
+  const sections = {};
+  for (const [productId, views] of Object.entries(isRecord(saved.sections) ? saved.sections : {})) {
+    if (known.has(productId)) sections[productId] = sectionViewsOf(views);
+  }
+
+  return { productId: known.has(saved.productId) ? saved.productId : null, steps, zooms, sections };
 }
 
-/** Merges one change (`productId`, `step`, `zoom`) into the stored view of `project`. */
+/** Merges one change (`productId`, `step`, `zoom`, `sections`) into the stored view of `project`. */
 export async function writeViewState(path, { project, change }) {
   const file = await readFileState(path);
   const stored = isRecord(file[project]) ? file[project] : {};
@@ -49,6 +70,7 @@ export async function writeViewState(path, { project, change }) {
     productId: typeof stored.productId === 'string' ? stored.productId : null,
     steps: isRecord(stored.steps) ? stored.steps : {},
     zooms: isRecord(stored.zooms) ? stored.zooms : {},
+    sections: isRecord(stored.sections) ? stored.sections : {},
   };
 
   if ('productId' in change) next.productId = typeof change.productId === 'string' ? change.productId : null;
@@ -58,6 +80,10 @@ export async function writeViewState(path, { project, change }) {
   if (typeof change.productId === 'string' && STEPS.includes(change.step) && isZoom(change.zoom)) {
     const { scale, tx, ty } = change.zoom;
     next.zooms = { ...next.zooms, [zoomKeyOf(change)]: { scale, tx, ty } };
+  }
+
+  if (typeof change.productId === 'string' && isRecord(change.sections)) {
+    next.sections = { ...next.sections, [change.productId]: sectionViewsOf(change.sections) };
   }
 
   await mkdir(dirname(path), { recursive: true });

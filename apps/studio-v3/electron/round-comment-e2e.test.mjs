@@ -72,8 +72,7 @@ const studioOf = async (t, one) => {
     async () => page.frames().find((frame) => frame.url().includes('canvas.html')),
     'the canvas',
   );
-  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-  const sectionRow = (name) => sectionRowsIn(tree, name);
+  const sectionRow = (name) => sectionRowsIn(page, name);
   const componentRow = (name) => componentRowsIn(page, name);
   const pinOf = (text) => page.locator(`[data-pin][title="${text}"]`);
   const field = page.getByRole('textbox', { name: 'Kommentar', exact: true });

@@ -1,3 +1,4 @@
+import { SectionView } from './section-stack';
 import { FreePageFiles } from './free-page';
 import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -53,9 +54,16 @@ type ViewState = {
   productId: string | null;
   steps: Record<string, GuideStep>;
   zooms: Record<string, ViewZoom>;
+  sections: Record<string, Record<string, SectionView>>;
 };
 
-type ViewChange = { productId: string | null; step?: GuideStep; pageId?: string | null; zoom?: ViewZoom };
+type ViewChange = {
+  productId: string | null;
+  step?: GuideStep;
+  pageId?: string | null;
+  zoom?: ViewZoom;
+  sections?: Record<string, SectionView>;
+};
 
 type ProjectInfo = { path: string; name: string; products: Product[]; view: ViewState };
 
@@ -938,12 +946,13 @@ class StudioBridge {
   public remember(change: ViewChange) {
     const view = this.view;
     if (view) {
-      const { productId, step, pageId, zoom } = change;
+      const { productId, step, pageId, zoom, sections } = change;
       this.view = {
         productId,
         steps: productId && step ? { ...view.steps, [productId]: step } : view.steps,
         zooms:
           productId && step && zoom ? { ...view.zooms, [zoomKeyOf({ productId, step, pageId })]: zoom } : view.zooms,
+        sections: productId && sections ? { ...view.sections, [productId]: sections } : view.sections,
       };
     }
     void this.api?.rememberView(change).catch(() => undefined);

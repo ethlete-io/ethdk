@@ -62,7 +62,7 @@ test('mid-setup: Richtung, Logo and Farben are done, Schrift runs, the rest wait
 
   assert.deepEqual(
     groups.map((group) => group.name),
-    [null, 'Foundations', 'Seiten'],
+    ['Foundations', 'Seiten'],
   );
   assert.deepEqual(statesOf(groups), {
     richtung: 'done',
@@ -73,7 +73,7 @@ test('mid-setup: Richtung, Logo and Farben are done, Schrift runs, the rest wait
     icons: 'open',
     startseite: 'open',
   });
-  const farben = groups[1].nodes[1];
+  const farben = groups[0].nodes[2];
   assert.equal(farben.result, (await startStateOf(folder)).colors.name);
 });
 
@@ -86,7 +86,7 @@ test('during Start and Fragen the Richtung node runs and nothing is done', async
   const groups = await treeOf(folder);
 
   assert.equal(statesOf(groups).richtung, 'running');
-  assert.ok(groups[1].nodes.every((node) => node.state === 'open'));
+  assert.ok(groups[0].nodes.slice(1).every((node) => node.state === 'open'));
   assert.equal(selectedNodeOf(groups, 'fragen'), 'richtung');
 });
 
@@ -114,14 +114,14 @@ test('after Icons the Startseite node under Seiten runs', async () => {
   assert.equal(await stepOf(folder), 'startseite');
   assert.deepEqual(
     groups.map((group) => group.name),
-    [null, 'Foundations', 'Seiten'],
+    ['Foundations', 'Seiten'],
   );
-  assert.deepEqual(groups[2].nodes, [
+  assert.deepEqual(groups[1].nodes, [
     { step: 'startseite', name: 'Startseite', state: 'running', result: null, sections: [], elements: [] },
   ]);
   assert.ok(
     groups
-      .slice(0, 2)
+      .slice(0, 1)
       .flatMap((group) => group.nodes)
       .every((node) => node.state === 'done'),
   );
@@ -139,7 +139,7 @@ test('the written start page draft fills the Startseite node', async () => {
   assert.deepEqual(state.errors, []);
   assert.equal(state.page.sections[0].id, 'header');
   assert.deepEqual(
-    { ...groups[2].nodes[0], components: [], elements: groups[2].nodes[0].elements.map((element) => element.state) },
+    { ...groups[1].nodes[0], components: [], elements: groups[1].nodes[0].elements.map((element) => element.state) },
     {
       step: 'startseite',
       pageId: 'start',
@@ -237,7 +237,7 @@ test('a section or element that exists on one device only carries that device to
     writeFileSync(join(folder, path), text);
   }
   const state = await startStateOf(folder);
-  const [, , pages] = explorerOf(await stepOf(folder), state);
+  const [, pages] = explorerOf(await stepOf(folder), state);
 
   assert.deepEqual(state.errors, []);
   assert.deepEqual(
@@ -261,7 +261,7 @@ test('a section or element that exists on one device only carries that device to
     split: true,
     components: [],
   };
-  const [, , devices] = explorerOf('startseite', {
+  const [, devices] = explorerOf('startseite', {
     page: split,
     pages: [{ id: 'start', name: 'Startseite', page: split }],
   });

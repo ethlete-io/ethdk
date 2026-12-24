@@ -197,15 +197,15 @@ for (const { name, files, split } of PRODUCTS) {
       await writeSplitPage(join(project, '.ethlete', 'design', 'produkt-a'), { ...files, ...split });
       const { page } = await launchCanvasApp(t, { dir, project });
       t.after(() => rm(dir, { recursive: true, force: true }));
-      const tree = await openStartPage(page);
+      await openStartPage(page);
       const element = { shop: 'Regal', club: 'Kalender' }[name];
-      const rows = async () => (await tree.locator('[role="treeitem"]').allInnerTexts()).map((text) => text.trim());
+      const outline = page.locator('et-tree[aria-label="Aufbau"] [role="treeitem"]');
+      const rows = async () => (await outline.allInnerTexts()).map((text) => text.trim());
       const listed = async () => {
-        const texts = await rows();
         const entries = page.locator('et-tree[aria-label="Komponenten"] [role="treeitem"]');
 
         return (
-          texts.indexOf('Aufbau') < texts.indexOf(element) &&
+          (await rows()).includes(element) &&
           (await entries.allInnerTexts()).map((text) => text.trim()).join() === 'Kachel,Button'
         );
       };

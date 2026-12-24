@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { BOTH, CLUB, copyOf, openProduct, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
+import { pageRowIn, pageTreesIn } from './fixtures/explorer-rows.mjs';
 
 const furtherPage = (name, section, set) => ({
   'pages/team/page.json': JSON.stringify({ free: true, split: true, name }),
@@ -88,7 +89,7 @@ for (const { name, files, round, plain } of CASES) {
       };
       const desktopSection = '[data-frame-box="page:desktop"] [data-section="ziel"]';
       const jump = async () => {
-        await page.getByRole('button', { name: 'Daten' }).first().click();
+        await page.getByRole('button', { name: 'Daten: alle zeigen' }).click();
         await page
           .getByRole('button', { name: `${pageName} · ${section}` })
           .first()
@@ -168,6 +169,9 @@ for (const { name, files, round, plain } of CASES) {
         assert.deepEqual([after.tx, after.ty], [before.tx, before.ty], what);
       };
 
+      await pageRowIn(page, 'Startseite').click();
+      await app.canvas().locator(`[data-frame-box="page:desktop"] [data-section="${round}"]`).waitFor();
+      await page.waitForTimeout(1500);
       await app.pick(rowOf(round));
       await atTop(roundFrame, 'c: the explorer click shows the round');
       await putAway();
@@ -210,9 +214,7 @@ for (const { name, files, round, plain } of CASES) {
       await atTop(roundFrame, 'c: a canvas click brings a round that is off screen into view');
 
       await putAway();
-      const row = await page
-        .locator('et-tree')
-        .filter({ hasText: 'Startseite' })
+      const row = await pageTreesIn(page)
         .locator('.et-tree-node-label')
         .filter({ has: page.locator(`[title="${rowOf(round)}"]`) })
         .first()
@@ -298,7 +300,7 @@ for (const { name, files, round } of CASES) {
     const pinsSeen = () => page.evaluate(() => window.pinsSeen);
 
     const openTeam = async () => {
-      await page.getByRole('button', { name: 'Daten' }).first().click();
+      await page.getByRole('button', { name: 'Daten: alle zeigen' }).click();
       await page
         .getByRole('button', { name: `${pageName} · ${section}` })
         .first()
@@ -339,6 +341,7 @@ for (const { name, files, round } of CASES) {
     const [placed] = await pinsSeen();
     assert.match(placed, /^team \d+$/u);
 
+    await pageRowIn(page, 'Startseite').click();
     await app.pick(rowOf(round));
     await waitFor(pageOf('start'), 'the start page is back');
     await watchPins();

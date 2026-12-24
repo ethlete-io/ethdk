@@ -116,8 +116,7 @@ export const openProduct = async (t, files) => {
       }, `${device} shows ${text}`);
   };
   const open = async (name, text) => {
-    const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
-    await pageRowIn(tree, name).click({ timeout: 60_000 });
+    await pageRowIn(page, name).click({ timeout: 60_000 });
     await shows(text);
   };
   const shot = async (name) => {

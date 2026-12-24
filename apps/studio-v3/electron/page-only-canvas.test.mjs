@@ -105,10 +105,6 @@ test(
       },
     });
     const row = page.getByRole('treeitem', { name: 'Leiste' });
-    if (!(await row.count())) {
-      await page.getByRole('treeitem', { name: 'Startseite' }).focus();
-      await page.keyboard.press('ArrowRight');
-    }
     await page.getByRole('treeitem', { name: 'Bühne' }).waitFor({ timeout: 10_000 });
     assert.equal(await row.count(), 0, 'Desktop lists no section of the phone');
     await page.getByRole('radio', { name: 'Mobil', exact: true }).click();

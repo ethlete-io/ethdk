@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
+import { pageTreesIn } from './fixtures/explorer-rows.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
@@ -84,7 +85,7 @@ for (const { name, files, rows, jump, inner } of PRODUCTS) {
       assert.deepEqual(await shown(), rows);
       assert.deepEqual(await entries.evaluateAll((all) => all.map((row) => row.ariaLevel)), ['1', '2', '1']);
 
-      const outline = page.locator('et-tree').filter({ hasText: 'Startseite' }).filter({ hasText: 'Aufbau' });
+      const outline = page.locator('et-tree[aria-label="Aufbau"]');
       const used = outline
         .locator('.et-tree-node-label')
         .filter({ has: page.getByRole('img', { name: 'Komponente' }) })
@@ -119,9 +120,9 @@ for (const { name, files, only, section } of PRODUCTS) {
     async (t) => {
       const { page, canvas } = await openProduct(t, files);
       const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
-      const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+      const tree = pageTreesIn(page);
       const row = (label) => tree.locator(`.et-tree-node-label [title="${label}"]`);
-      const device = (label) => tree.getByRole('radio', { name: label, exact: true });
+      const device = (label) => page.getByRole('radio', { name: label, exact: true });
       const markedRow = async () =>
         (await tree.locator('[role="treeitem"][aria-selected="true"]').allInnerTexts()).join().trim();
       const lists = async (shown, hidden) => {

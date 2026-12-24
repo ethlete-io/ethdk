@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { pageRowIn } from './fixtures/explorer-rows.mjs';
 import { element, openProduct, squeezed } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -69,10 +70,10 @@ for (const { name, files, picture, once, grouped } of PRODUCTS) {
   test(`${name}: a picture row leads to its picture, a new one is on the page`, { timeout: 300_000 }, async (t) => {
     const { page, product, canvas, errors } = await openProduct(t, files);
     const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
-    const outline = page.locator('et-tree').filter({ hasText: 'Startseite' }).filter({ hasText: 'Aufbau' });
+    const outline = page.locator('et-tree[aria-label="Aufbau"]');
     const rows = outline.locator('.et-tree-node-label');
     const row = rows.filter({ has: page.locator(`[title="${picture.name}"]`) });
-    const section = outline.locator('.et-tree-node[aria-level="3"]').first();
+    const section = outline.locator('.et-tree-node[aria-level="1"]').first();
     await waitFor(async () => (await section.getAttribute('aria-expanded')) !== null, 'what the section holds', 90_000);
     if ((await section.getAttribute('aria-expanded')) === 'false') {
       await section.locator('.et-tree-node-label').click();
@@ -104,7 +105,7 @@ for (const { name, files, picture, once, grouped } of PRODUCTS) {
       );
     }
     await row.first().waitFor({ timeout: 60_000 });
-    const folded = outline.locator('.et-tree-node[aria-level="4"][aria-expanded="false"]');
+    const folded = outline.locator('.et-tree-node[aria-level="2"][aria-expanded="false"]');
     if (await folded.count()) {
       await folded.first().locator('.et-tree-node-label').click();
       await page.keyboard.press('ArrowRight');
@@ -129,10 +130,7 @@ for (const { name, files, picture, once, grouped } of PRODUCTS) {
     await page.locator(`[data-image-entry="${picture.id}"][data-image-state="real"]`).waitFor({ timeout: 30_000 });
     assert.deepEqual(await readFile(join(product, 'assets', 'images', `${picture.id}.png`)), buffer);
 
-    await rows
-      .filter({ has: page.locator('[title="Startseite"]') })
-      .first()
-      .click();
+    await pageRowIn(page, 'Startseite').click();
     const shown = () => canvas().locator(`[data-image="${picture.id}"][data-image-state="real"]`);
     await waitFor(async () => (await shown().count()) > 0, 'the new picture on the page', 60_000);
     assert.equal(await shown().first().isVisible(), picture.drawn);

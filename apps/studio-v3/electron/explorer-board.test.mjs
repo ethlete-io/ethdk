@@ -65,8 +65,8 @@ test(
       assert.deepEqual(
         await explorer
           .locator('[data-board-group]')
-          .evaluateAll((nodes) => nodes.map((node) => node.textContent.trim())),
-        ['Daten'],
+          .evaluateAll((nodes) => nodes.map((node) => node.dataset.boardGroup)),
+        ['daten'],
       );
       assert.equal(await page.locator('[data-part-board]').count(), 0);
       if (shotDir) {

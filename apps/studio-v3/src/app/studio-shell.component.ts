@@ -16,9 +16,12 @@ import {
   SEGMENTED_BUTTON_IMPORTS,
   SELECT_IMPORTS,
   TREE_IMPORTS,
+  TreeDirective,
   TreeNode,
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
+import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } from './section-stack.component';
+import { SectionView } from './section-stack';
 import { foundationCanvasOf } from './foundation-canvas';
 import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
@@ -421,75 +424,81 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
         }
       </div>
       @if (guided()) {
-        <nav class="flex flex-col gap-3 p-2" aria-label="Explorer">
-          @for (group of explorerSources(); track group.id) {
-            <div class="flex flex-col gap-1">
-              @if (group.view; as view) {
-                <button
-                  [attr.data-board-group]="view"
-                  (click)="pickNode(group.headValue)"
-                  class="px-2 text-left text-xs text-et-surface-text-muted"
-                  type="button"
+        <nav class="flex min-h-0 flex-1 flex-col" aria-label="Explorer">
+          <et-section-stack
+            [sections]="explorerSources()"
+            [views]="sectionViews()"
+            (viewsChange)="keepSections($event)"
+          >
+            <ng-template let-section etSectionActions>
+              @if (section.id === 'aufbau') {
+                <et-segmented-button-group
+                  [value]="outlineDevice()"
+                  (valueChange)="showDevice($event)"
+                  class="shrink-0"
+                  aria-label="Gerät"
+                  size="sm"
                 >
-                  {{ group.name }}
+                  <et-segmented-button value="desktop">Desktop</et-segmented-button>
+                  <et-segmented-button value="phone">Mobil</et-segmented-button>
+                </et-segmented-button-group>
+              } @else if (boardGroupOf(section.id); as view) {
+                <button
+                  [attr.aria-label]="section.name + ': alle zeigen'"
+                  [attr.data-board-group]="view"
+                  (click)="pickNode(boardHeadOf(view))"
+                  et-button
+                  type="button"
+                  size="xs"
+                  variant="transparent"
+                  color="surface"
+                >
+                  Alle
                 </button>
-              } @else if (group.name) {
-                <span class="px-2 text-xs text-et-surface-text-muted">{{ group.name }}</span>
               }
-              <et-tree
-                [dataSource]="group.source"
-                [value]="group.value"
-                [expandedValues]="group.expanded"
-                [attr.aria-label]="group.name ?? 'Einrichtung'"
-                (valueChange)="pickNode($event)"
-                (expandedValuesChange)="foldRows(group.expanded, $event)"
-              >
-                <ng-template let-node etTreeNodeDef>
-                  <span
-                    [etRevealRow]="
-                      group.value === node.value && (group.id === 'komponenten' || markedPlace()?.value === node.value)
-                    "
-                    [class.items-baseline]="node.value !== deviceSwitchValue()"
-                    [class.items-center]="node.value === deviceSwitchValue()"
-                    class="flex min-w-0 gap-x-2"
-                  >
-                    @if (componentValues().has(node.value)) {
-                      <et-component-mark />
-                    }
+            </ng-template>
+            <ng-template let-section etSectionBody>
+              @if (explorerGroupOf(section.id); as group) {
+                <et-tree
+                  #tree="etTree"
+                  [dataSource]="group.source"
+                  [value]="group.value"
+                  [expandedValues]="group.expanded"
+                  [attr.aria-label]="group.name"
+                  (valueChange)="pickRow({ tree, group: group.id, value: $event })"
+                  (expandedValuesChange)="foldRows(group.expanded, $event)"
+                >
+                  <ng-template let-node etTreeNodeDef>
                     <span
-                      [class.shrink-0]="!!resultOfValue(node.value) && !isElementRow(node.value)"
-                      [title]="node.label"
-                      class="min-w-0 truncate"
-                      >{{ node.label }}</span
+                      [etRevealRow]="
+                        group.value === node.value &&
+                        (group.id === 'komponenten' || markedPlace()?.value === node.value)
+                      "
+                      class="flex min-w-0 items-baseline gap-x-2"
                     >
-                    @if (resultOfValue(node.value); as result) {
+                      @if (componentValues().has(node.value)) {
+                        <et-component-mark />
+                      }
                       <span
-                        [class.truncate]="!isElementRow(node.value)"
-                        [class.shrink-0]="isElementRow(node.value)"
-                        class="text-xs opacity-70"
-                        >{{ result }}</span
+                        [class.shrink-0]="!!resultOfValue(node.value) && !isElementRow(node.value)"
+                        [title]="node.label"
+                        class="min-w-0 truncate"
+                        >{{ node.label }}</span
                       >
-                    }
-                    @if (node.value === deviceSwitchValue()) {
-                      <et-segmented-button-group
-                        [value]="outlineDevice()"
-                        (valueChange)="showDevice($event)"
-                        (click)="$event.stopPropagation()"
-                        (keydown)="$event.stopPropagation()"
-                        (pointerdown)="$event.stopPropagation()"
-                        class="-my-2 ml-auto shrink-0"
-                        aria-label="Gerät"
-                        size="sm"
-                      >
-                        <et-segmented-button value="desktop">Desktop</et-segmented-button>
-                        <et-segmented-button value="phone">Mobil</et-segmented-button>
-                      </et-segmented-button-group>
-                    }
-                  </span>
-                </ng-template>
-              </et-tree>
-            </div>
-          }
+                      @if (resultOfValue(node.value); as result) {
+                        <span
+                          [class.truncate]="!isElementRow(node.value)"
+                          [class.shrink-0]="isElementRow(node.value)"
+                          class="text-xs opacity-70"
+                          >{{ result }}</span
+                        >
+                      }
+                    </span>
+                  </ng-template>
+                </et-tree>
+              }
+            </ng-template>
+          </et-section-stack>
         </nav>
       }
     </aside>
@@ -613,6 +622,9 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
     CanvasComponent,
     ComponentMarkComponent,
     RevealRowDirective,
+    SectionStackComponent,
+    SectionBodyDirective,
+    SectionActionsDirective,
   ],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
 })
@@ -785,14 +797,6 @@ export class StudioShellComponent {
   });
   /** The device whose drawing the page tree lists. */
   protected outlineDevice = signal<FrameOutline['device']>('desktop');
-  protected deviceSwitchValue = computed(() => {
-    const pageId = this.chat()?.pageId ?? START_PAGE_ID;
-    const page = this.explorer()
-      .flatMap(({ nodes }) => nodes)
-      .find((node) => nodeValueOf(node) === pageNodeValueOf(pageId));
-
-    return page?.sections.length && !page.elements.length ? pageNodeValueOf(pageId) : outlineNodeValueOf(pageId);
-  });
   /** What each drawn section holds, by the tree value of the section, and the pictures in no section, by that of „Aufbau“. */
   private outlineRows = computed(() => {
     const outlines = this.outlines();
@@ -925,8 +929,6 @@ export class StudioShellComponent {
             return {
               id: group.id,
               name: group.name,
-              view: group.id,
-              headValue: boardValueOf({ view: group.id, id: null }),
               source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : nodes) },
               value,
               expanded: [] as string[],
@@ -949,6 +951,7 @@ export class StudioShellComponent {
               ...rows.flatMap((row) => outlineChildrenOf(row.value, row.children)),
             ]
           : [];
+      const marked = node === 'startseite' ? this.markedSection() : null;
       const device = this.outlineDevice();
       const onDevice = (sections: ExplorerNode['sections']) => sections.filter(({ only }) => !only || only === device);
       const drawnRowsOf = (item: ExplorerNode) =>
@@ -961,74 +964,73 @@ export class StudioShellComponent {
         const nodes: TreeNode<string>[] = group.nodes.map((item) => ({
           value: nodeValueOf(item),
           label: item.name,
-          isLeaf: !item.sections.length && !item.elements.length,
+          isLeaf: true,
           disabled: item.state === 'open',
         }));
-        const sectionRowsOf = (item: ExplorerNode, sections: ExplorerNode['sections']): TreeNode<string>[] => [
-          ...onDevice(sections).map((section) => ({
-            value: sectionNodeValueOf(item.pageId, section.id),
-            label: section.name,
-            isLeaf: !outlineRows.get(sectionNodeValueOf(item.pageId, section.id))?.length,
-            disabled: section.state === 'open',
-          })),
-          ...(outlineRows.get(outlineNodeValueOf(item.pageId ?? START_PAGE_ID)) ?? []).map(
-            ({ value, label, children }) => ({ value, label, isLeaf: !children.length }),
-          ),
-        ];
-        const children: Record<string, TreeNode<string>[]> = Object.fromEntries(
-          group.nodes.flatMap((item): [string, TreeNode<string>[]][] => [
-            ...(item.elements.length
-              ? ([
-                  [
-                    nodeValueOf(item),
-                    [{ value: outlineNodeValueOf(item.pageId ?? START_PAGE_ID), label: 'Aufbau', isLeaf: false }],
-                  ],
-                  [outlineNodeValueOf(item.pageId ?? START_PAGE_ID), sectionRowsOf(item, item.elements)],
-                ] satisfies [string, TreeNode<string>[]][])
-              : ([[nodeValueOf(item), sectionRowsOf(item, item.sections)]] satisfies [string, TreeNode<string>[]][])),
-            ...drawnRowsOf(item).flatMap((row) => outlineChildrenOf(row.value, row.children)),
-            ...(outlineRows.get(outlineNodeValueOf(item.pageId ?? START_PAGE_ID)) ?? []).flatMap((row) =>
-              outlineChildrenOf(row.value, row.children),
-            ),
-          ]),
-        );
-        const marked = node === 'startseite' ? this.markedSection() : null;
-        const value = shown
-          ? (outlinePick?.value ?? null)
-          : componentRowValue
-            ? null
-            : group.nodes.some((item) => item.step === node)
-              ? marked
-                ? outlinePick?.section === sectionNodeValueOf(pageId, marked)
-                  ? outlinePick.value
-                  : (this.markedPlace()?.value ?? sectionNodeValueOf(pageId, marked))
-                : node === 'startseite'
-                  ? pageNodeValueOf(pageId)
-                  : node
-              : null;
+        const isShown = !shown && !componentRowValue && group.nodes.some((item) => item.step === node);
+        const value = !isShown ? null : node !== 'startseite' ? node : marked ? null : pageNodeValueOf(pageId);
 
         return {
           id: group.id,
           name: group.name,
-          view: null,
-          headValue: '',
-          source: {
-            loadChildren: (parent: TreeNode<string> | null) => (parent ? (children[parent.value] ?? []) : nodes),
-          },
+          source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : nodes) },
           value,
-          expanded: [
-            ...new Set([
-              ...group.nodes.flatMap((item) => [
-                ...(item.sections.length || item.elements.length ? [nodeValueOf(item)] : []),
-                ...(item.elements.length ? [outlineNodeValueOf(item.pageId ?? START_PAGE_ID)] : []),
-                ...drawnRowsOf(item).flatMap(openedRowsOf),
-              ]),
-              ...[...foldedByHand.keys(), ...pickedAround].filter((row) => children[row]),
-            ]),
-          ].filter((row) => foldedByHand.get(row) !== false),
-          key: JSON.stringify([nodes, children, value]),
+          expanded: [] as string[],
+          key: JSON.stringify([nodes, value]),
         };
       });
+
+      const shownPage = this.explorer()
+        .flatMap((group) => group.nodes)
+        .find((item) => node === 'startseite' && nodeValueOf(item) === pageNodeValueOf(pageId));
+      const besideRows = outlineRows.get(outlineNodeValueOf(pageId ?? START_PAGE_ID)) ?? [];
+      const drawnRows = shownPage ? drawnRowsOf(shownPage) : [];
+      const outlineNodes: TreeNode<string>[] = shownPage
+        ? [
+            ...onDevice([...shownPage.sections, ...shownPage.elements]).map((section) => {
+              const value = sectionNodeValueOf(pageId, section.id);
+
+              return {
+                value,
+                label: section.name,
+                isLeaf: !outlineRows.get(value)?.length,
+                disabled: section.state === 'open',
+              };
+            }),
+            ...besideRows.map(({ value, label, children }) => ({ value, label, isLeaf: !children.length })),
+          ]
+        : [];
+      const outlineChildren: Record<string, TreeNode<string>[]> = Object.fromEntries(
+        [...drawnRows, ...besideRows].flatMap((row) => outlineChildrenOf(row.value, row.children)),
+      );
+      const outlineValue = shown
+        ? (outlinePick?.value ?? null)
+        : !marked || componentRowValue
+          ? null
+          : outlinePick?.section === sectionNodeValueOf(pageId, marked)
+            ? outlinePick.value
+            : (this.markedPlace()?.value ?? sectionNodeValueOf(pageId, marked));
+      const outlineSources =
+        shownPage && (shownPage.sections.length || shownPage.elements.length || besideRows.length)
+          ? [
+              {
+                id: 'aufbau',
+                name: 'Aufbau',
+                source: {
+                  loadChildren: (parent: TreeNode<string> | null) =>
+                    parent ? (outlineChildren[parent.value] ?? []) : outlineNodes,
+                },
+                value: outlineValue,
+                expanded: [
+                  ...new Set([
+                    ...drawnRows.flatMap(openedRowsOf),
+                    ...[...foldedByHand.keys(), ...pickedAround].filter((row) => outlineChildren[row]),
+                  ]),
+                ].filter((row) => foldedByHand.get(row) !== false),
+                key: JSON.stringify([outlineNodes, outlineChildren, outlineValue]),
+              },
+            ]
+          : [];
 
       const componentTree = this.componentTree();
       const nodesOf = (rows: ComponentTreeRow[]) =>
@@ -1041,8 +1043,6 @@ export class StudioShellComponent {
             {
               id: 'komponenten',
               name: 'Komponenten',
-              view: null,
-              headValue: '',
               source: {
                 loadChildren: (parent: TreeNode<string> | null) =>
                   parent ? nodesOf(rowsByValue.get(parent.value)?.children ?? []) : rootNodes,
@@ -1059,9 +1059,20 @@ export class StudioShellComponent {
           ]
         : [];
 
-      return [...guideSources, ...componentSources, ...boardSources];
+      return [...guideSources, ...componentSources, ...boardSources, ...outlineSources];
     },
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
+  );
+  private sectionViewsKept = signal<Record<string, Record<string, SectionView>>>({});
+  private sectionViewsKey = computed(
+    () => `${this.project()?.path ?? ''}:${this.chat()?.productId ?? this.selected()}`,
+  );
+  /** The height and folded state of the explorer sections of the shown product. */
+  protected sectionViews = computed(
+    () =>
+      this.sectionViewsKept()[this.sectionViewsKey()] ??
+      this.project()?.view.sections[this.chat()?.productId ?? ''] ??
+      {},
   );
   private askedAt = signal<AskedPlace | null>(null);
   private canvasState = computed(() =>
@@ -1541,6 +1552,24 @@ export class StudioShellComponent {
     );
   }
 
+  protected explorerGroupOf(id: string) {
+    return this.explorerSources().find((group) => group.id === id);
+  }
+
+  protected boardGroupOf(id: string) {
+    return boardTargetOf(`board:${id}`)?.view;
+  }
+
+  protected boardHeadOf(view: BoardSelection['view']) {
+    return boardValueOf({ view, id: null });
+  }
+
+  protected keepSections(sections: Record<string, SectionView>) {
+    this.sectionViewsKept.update((kept) => ({ ...kept, [this.sectionViewsKey()]: sections }));
+    const productId = this.chat()?.productId;
+    if (productId) this.bridge.remember({ productId, sections });
+  }
+
   protected foldRows(shown: readonly string[], opened: readonly string[]) {
     const sections = this.outlineRows();
     const isDrawnRow = (row: string) => sections.has(row) || isOutlineValue(row) || isComponentTreeValue(row);
@@ -1552,6 +1581,21 @@ export class StudioShellComponent {
 
       return next;
     });
+  }
+
+  protected pickRow({
+    tree,
+    group,
+    value,
+  }: {
+    tree: TreeDirective<string, string | null>;
+    group: string;
+    value: unknown;
+  }) {
+    if (value === null) return;
+
+    this.pickNode(value);
+    if (this.explorerGroupOf(group)?.value === null) tree.value.set(null);
   }
 
   protected pickNode(value: unknown) {
@@ -1624,7 +1668,7 @@ export class StudioShellComponent {
     return (
       this.explorer()
         .flatMap((group) => group.nodes)
-        .find((node) => nodeValueOf(node) === value)?.result ??
+        .find((node) => node.step !== 'startseite' && nodeValueOf(node) === value)?.result ??
       this.elementRowOf(value)?.note ??
       this.useCounts().get(value)
     );
@@ -1755,12 +1799,7 @@ export class StudioShellComponent {
     const [marked] = places.slice(-1);
     if (marked) {
       const above = outlineWayTo(rows, marked).slice(0, -1);
-      const opened = [
-        pageNodeValueOf(pageId),
-        outlineNodeValueOf(pageId),
-        sectionValue,
-        ...above.map((row) => row.value),
-      ];
+      const opened = [sectionValue, ...above.map((row) => row.value)];
       this.foldedByHand.update((folded) => new Map([...folded, ...opened.map((row) => [row, true] as const)]));
     }
 

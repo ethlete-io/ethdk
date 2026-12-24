@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB as CLUB_PAGE, openProduct as openSplit, SHOP as SHOP_PAGE } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
+import { pageTreesIn } from './fixtures/explorer-rows.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -223,7 +224,8 @@ for (const { name, files, sections, phoneSection, alone } of CASES) {
     { timeout: 300_000 },
     async (t) => {
       const { page, pick, expectAlone } = await openProduct(t, files);
-      const filledSections = () => page.locator('.et-tree-node[aria-level="3"][aria-expanded]').count();
+      const filledSections = () =>
+        page.locator('et-tree[aria-label="Aufbau"] .et-tree-node[aria-level="1"][aria-expanded]').count();
       await waitFor(async () => (await filledSections()) === sections.desktop, 'the sections list what the page shows');
       if (phoneSection) {
         const listed = () => page.locator(`nav[aria-label="Explorer"] [title="${phoneSection}"]`).count();
@@ -513,7 +515,7 @@ for (const { name, files, id, section, title, text, link } of [
     { timeout: 300_000 },
     async (t) => {
       const { page, canvas, shot } = await openSplit(t, grouped(files, { id, title, text, link }));
-      const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+      const tree = pageTreesIn(page);
       const markedRow = () => tree.locator('[role="treeitem"][aria-selected="true"]').innerText();
       const marks = (row) => waitFor(async () => (await markedRow()).trim() === row, `"${row}" is marked`, 20_000);
       const rowOf = (row) => tree.locator(`.et-tree-node-label [title="${row}"]`).first();

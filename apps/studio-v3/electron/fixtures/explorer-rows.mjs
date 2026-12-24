@@ -2,17 +2,15 @@ const holds = (title) => `.et-tree-node:has(.et-tree-node-label [title=${JSON.st
 
 const LABEL = '.et-tree-node-label';
 
-/** The row of the page called `name`, not a link in „Aufbau“ with the same words. */
-export const pageRowIn = (tree, name) => tree.locator(`${holds(name)}[aria-level="1"] ${LABEL}`);
+/** The row of the page called `name` in „Seiten“. */
+export const pageRowIn = (page, name) => page.locator(`et-tree[aria-label="Seiten"] ${holds(name)}[aria-level="1"] ${LABEL}`);
 
-/** The rows of the sections called `name` of `page`, else of the first page: directly under „Aufbau“, not what stands in a section. */
-export const sectionRowsIn = (tree, name, page) => {
-  const from = page === undefined ? '' : `${holds(page)}[aria-level="1"] ~ `;
-
-  return tree.locator(
-    `${from}${holds('Aufbau')} ~ ${holds(name)}[aria-level="3"] ${LABEL}`,
-  );
-};
+/** The rows of the sections called `name` of the shown page: the first level of „Aufbau“, not what stands in a section. */
+export const sectionRowsIn = (page, name) =>
+  page.locator(`et-tree[aria-label="Aufbau"] ${holds(name)}[aria-level="1"] ${LABEL}`);
 
 /** The rows of the components called `name` in „Komponenten“. */
 export const componentRowsIn = (page, name) => page.locator(`et-tree[aria-label="Komponenten"] ${holds(name)} ${LABEL}`);
+
+/** The trees „Seiten“ and „Aufbau“: the pages and what the shown one holds. */
+export const pageTreesIn = (page) => page.locator('et-tree[aria-label="Seiten"], et-tree[aria-label="Aufbau"]');

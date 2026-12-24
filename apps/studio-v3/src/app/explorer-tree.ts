@@ -35,7 +35,7 @@ export type ExplorerNode = {
   elements: ExplorerSection[];
 };
 
-type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
+type ExplorerGroup = { id: string; name: string; nodes: ExplorerNode[] };
 
 type ExplorerResults = Pick<StartState, 'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'> &
   Partial<Pick<StartState, 'pageId' | 'pages'>>;
@@ -124,12 +124,12 @@ const ORDER: GuideStep[] = [
   'startseite',
 ];
 
-const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name: string }[] }[] = [
-  { id: 'setup', name: null, nodes: [{ step: 'richtung', name: 'Richtung' }] },
+const GROUPS: { id: string; name: string; nodes: { step: GuideStep; name: string }[] }[] = [
   {
     id: 'foundations',
     name: 'Foundations',
     nodes: [
+      { step: 'richtung', name: 'Richtung' },
       { step: 'logo', name: 'Logo' },
       { step: 'farben', name: 'Farben' },
       { step: 'schrift', name: 'Schrift' },

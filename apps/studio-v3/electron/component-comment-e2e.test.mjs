@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { componentRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { isUnnamed } from './split-components.mjs';
@@ -108,9 +108,9 @@ const studioOf = async (t, one) => {
     async () => page.frames().find((frame) => frame.url().includes('canvas.html')),
     'the canvas',
   );
-  const tree = page.locator('et-tree').filter({ hasText: 'Startseite' });
+  const tree = pageTreesIn(page);
   const row = (name) => tree.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${name}"]`) });
-  const sectionRow = (name) => sectionRowsIn(tree, name);
+  const sectionRow = (name) => sectionRowsIn(page, name);
   const componentRow = (name) => componentRowsIn(page, name);
   const frame = (id) => canvas.locator(`[data-frame-id="${id}"][data-ready]`);
 
