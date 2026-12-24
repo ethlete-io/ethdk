@@ -7,6 +7,7 @@ import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
 import { designRefOf } from './design-frame-urls';
 import { unreadableSizeOf } from './drawn-text-size';
+import { drawsBeyond, isSvgDefinition } from './svg-drawn';
 import { freeSectionIdOf, freeSectionsOf } from './free-page-frame';
 
 type RenderedFindingKind =
@@ -103,6 +104,7 @@ const sectionOf = (element: Element) => {
 
 const isShown = (element: Element, site: Element) => {
   for (let at: Element | null = element; at && at !== site; at = at.parentElement) {
+    if (isSvgDefinition(at)) return false;
     const style = getComputedStyle(at);
     if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
   }
@@ -285,6 +287,7 @@ const findingsOfFrame = (
       findings.set(key, { device, ...finding, selector: finding.selector || selectorOf(element, site) });
   };
   const elements = [...site.querySelectorAll('*')].filter((element) => isShown(element, site));
+  const shown = new Set(elements);
   const texts = textNodesOf(site);
 
   const overflowing = new Set<Element>();
@@ -299,7 +302,7 @@ const findingsOfFrame = (
     for (let at = element.parentElement; at && at !== site; at = at.parentElement) {
       if (getComputedStyle(at).overflowX !== 'visible') clipped = true;
     }
-    if (!clipped && (rect.right > frame.right + SLACK || rect.left < frame.left - SLACK)) {
+    if (!clipped && drawsBeyond(element, { shown, left: frame.left - SLACK, right: frame.right + SLACK })) {
       overflowing.add(element);
       add(
         {

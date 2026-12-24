@@ -49,12 +49,14 @@ const SIZES = `<section data-section="groessen">
 <div style="transform: scale(0.5)"><p class="skaliert" style="font-size: 12px">Klein skaliert</p></div>
 <div style="zoom: 0.5"><p class="gezoomt" style="font-size: 12px">Klein gezoomt</p></div>
 <p class="gedreht-klein" style="font-size: 12px; scale: 0.5; transform: rotate(90deg); width: 120px">Klein und gedreht</p>
-<svg viewBox="0 0 800 200" width="200" height="50"><text class="achse" y="40" style="font-size: 20px">Klein im Bild</text>
+<svg viewBox="0 0 800 200" width="200" height="50"><defs><text class="ablage" x="9000" y="40" style="font-size: 20px">Nur abgelegt</text></defs><text class="achse" y="40" style="font-size: 20px">Klein im Bild</text>
 <text class="gross" y="180" style="font-size: 60px">Groß im Bild</text></svg>
 <p class="gedreht" style="font-size: 12px; transform: rotate(-90deg); width: 60px; margin: 40px 0">Gedreht</p>
 <p class="vergroessert" style="font-size: 6px; transform: scale(2); margin-left: 100px; width: 100px">Vergrößert</p>
 <p class="zeichen" style="font-size: 6px">•</p>
 <p class="schmuck" style="font-size: 6px" aria-hidden="true">Nur Schmuck</p>
+<svg viewBox="0 0 100 20" width="100" height="20" style="overflow: visible"><clipPath id="rand"><rect width="100" height="20"/></clipPath>
+<g class="gruppe"><g clip-path="url(#rand)"><path d="M0 5H4000V8H0z"/></g></g><g class="weit"><path d="M0 12H3000V15H0z"/></g></svg>
 </section>`;
 const REPAIR = 'Studio hat deine Variante nicht übernommen';
 
@@ -295,9 +297,9 @@ test(
       'the texts drawn too small are found',
       30_000,
     );
-    assert.deepEqual(
-      sizeLines,
-      [
+    assert.deepEqual(sizeLines, [
+      'Mobil, Abschnitt „groessen“, g.weit: ragt über den Rand (1–3001 px bei 392 px Breite)',
+      ...[
         ['p.css', '7', 'Klein gesetzt'],
         ['p.skaliert', '6', 'Klein skaliert'],
         ['p.gezoomt', '6', 'Klein gezoomt'],
@@ -307,7 +309,7 @@ test(
         ([element, size, text]) =>
           `Mobil, Abschnitt „groessen“, ${element}: Text nur ${size} px groß gezeichnet, zu klein zum Lesen – „${text}“`,
       ),
-    );
+    ]);
     await writeFile(posterFile, posterHtml);
     const cleanResult = await waitFor(
       async () => {
