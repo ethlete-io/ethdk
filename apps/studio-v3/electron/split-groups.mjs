@@ -45,11 +45,6 @@ const canBeComponent = (node) =>
 
 const isControl = (node) => node.tag === 'button' || isLink(node);
 const isIcon = ({ tag }) => tag === 'svg' || Boolean(tag?.endsWith('-icon'));
-const isInNavigation = (node) =>
-  Boolean(node) &&
-  (node.tag === 'nav' ||
-    Boolean(node.attributes?.some(({ name, value }) => name === 'role' && value === 'navigation')) ||
-    isInNavigation(node.parent));
 
 const renderedPiecesOf = (node, root = true) => {
   if (node.kind === 'text') return ['inline'];
@@ -80,8 +75,8 @@ const renderedPiecesOf = (node, root = true) => {
 };
 
 /**
- * A control with nothing but a label is one only as an item of a navigation, and two bare texts are one only when the element
- * around them paints a box of its own. Both count only where they repeat.
+ * A control with nothing but a label is one only where it repeats, and two bare texts only where they repeat in an element that
+ * paints a box of its own.
  */
 const hasComponentSize = (node, repeats, paintsBox) => {
   const core = coreOf(node);
@@ -90,7 +85,7 @@ const hasComponentSize = (node, repeats, paintsBox) => {
   if (pieces.length > 2 || (pieces.length === 2 && pieces.some((piece) => piece !== 'inline'))) return true;
   if (!repeats) return false;
 
-  return isControl(node) ? isInNavigation(node.parent) : pieces.length === 2 && paintsBox(node.at);
+  return isControl(node) || (pieces.length === 2 && paintsBox(node.at));
 };
 
 /** Whether what every place draws is of component size by itself: else a joined component would be flags and lists only. */

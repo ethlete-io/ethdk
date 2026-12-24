@@ -48,8 +48,8 @@ test('a row of a loop is a component, what it reads from outside an input and it
   assert.match(split.elements[0].html, /\[text\]="price\(one\.cost\)" \(beiclick\)="add\(one\)"/u);
 });
 
-test('single buttons and once used pieces stay; wrong agent data changes nothing, a name is taken', () => {
-  const html = pageOf(`<button class="go">A</button><button class="go">B</button>${cell('One')}${cell('Two')}`);
+test('once used pieces stay; wrong agent data changes nothing, a name is taken', () => {
+  const html = pageOf(`<button class="go">A</button>${cell('One')}${cell('Two')}`);
   const names = (agent) => splitComponentsOf({ html, css: '' }, { agent }).components.map(({ name }) => name);
   assert.deepEqual(names({}), ['Baustein']);
   assert.deepEqual(names({ names: { nothing: 'X', 'li.cell': 4 }, same: [['li.cell', 'li.gone'], 3] }), ['Baustein']);
@@ -87,7 +87,7 @@ test('rows of two kinds are never merged into one', () => {
   });
   const own = split.components.find(({ id }) => id === 'box');
   assert.match(own.html, /<a studio-component-link/u);
-  assert.match(own.html, /<button class="go">/u);
+  assert.match(own.html, /<button studio-component-/u);
 });
 
 test('a self-closing tag inside a component is closed again', () => {
@@ -289,7 +289,7 @@ test('a repeated link can be a component while one rendered element and a list o
       ({ id }) => id,
     );
   assert.deepEqual(drawn(`<nav><ul>${link + link}</ul></nav>`).sort(), ['cell', 'tag']);
-  assert.deepEqual(drawn(link + link), ['cell']);
+  assert.deepEqual(drawn(link + link).sort(), ['cell', 'tag']);
 });
 
 for (const [outer, inner] of [
@@ -316,14 +316,15 @@ test('a mark on a group below the size threshold is refused with its name', () =
 const usesIn = (html, css = '', more = {}) =>
   splitComponentsOf({ html: pageOf(html), css, ...more }).components.map(({ uses }) => uses);
 
-test('a repeated link or button with just a label is a component only as an item of a navigation', () => {
+test('a repeated link or button with just a label is a component wherever it repeats, an SDK control is none', () => {
   const links = '<a class="item" href="#a">A</a><a class="item" href="#b">B</a>';
   const buttons = ['A', 'B'].map((one) => `<button class="item"><studio-icon name="x"></studio-icon>${one}</button>`);
   for (const items of [links, buttons.join('')]) {
-    assert.deepEqual(usesIn(`<div>${items}</div>`), []);
+    assert.deepEqual(usesIn(`<div>${items}</div>`), [2]);
     assert.deepEqual(usesIn(`<nav>${items}</nav>`), [2]);
-    assert.deepEqual(usesIn(`<div role="navigation"><p>${items}</p></div>`), [2]);
   }
+  assert.deepEqual(usesIn(buttons.join('').replaceAll('<button', '<button et-button')), []);
+  assert.deepEqual(usesIn(buttons[0]), []);
 });
 
 test('a repeated link around more than a label is a component wherever it stands', () => {
