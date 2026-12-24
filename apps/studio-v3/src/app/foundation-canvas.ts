@@ -111,7 +111,7 @@ export const foundationCanvasOf = (
           ...palette,
           ...site,
           palette: palette.inWork
-            ? BLANK_PALETTE
+            ? { ...BLANK_PALETTE, ...(chat.base === 'sdk' && { themes: productThemesOf(adopted, null) }) }
             : chat.base === 'sdk'
               ? { ...palette.colors, themes: productThemesOf(adopted, palette.colors) }
               : palette.colors,

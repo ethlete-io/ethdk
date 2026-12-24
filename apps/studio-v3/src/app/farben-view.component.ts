@@ -67,19 +67,19 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
             }
           </section>
         }
-        @if (material(); as panel) {
-          <section class="grid gap-3">
-            <h2 class="m-0 text-3xl font-semibold">Material</h2>
-            <div class="relative grid auto-cols-fr grid-flow-col p-4">
-              @for (color of preview.colors; track color.name) {
-                <span [style.background-color]="color.states[0]?.fill" class="h-24" aria-hidden="true"></span>
-              }
+        <section [class.invisible]="!material()" class="grid gap-3">
+          <h2 class="m-0 text-3xl font-semibold">Material</h2>
+          <div class="relative grid auto-cols-fr grid-flow-col p-4">
+            @for (color of preview.colors; track color.name) {
+              <span [style.background-color]="color.states[0]?.fill" class="h-24" aria-hidden="true"></span>
+            }
+            @if (material(); as panel) {
               <div [style]="panel.style" class="absolute inset-x-12 inset-y-6 border p-3" etSiteSection="Material">
                 {{ panel.values }}
               </div>
-            </div>
-          </section>
-        }
+            }
+          </div>
+        </section>
       </div>
     } @else {
       @let colors = shown();
