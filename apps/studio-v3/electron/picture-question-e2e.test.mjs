@@ -254,7 +254,7 @@ for (const { id, from, way, name } of fixtures)
           .first()
           .waitFor();
       }
-      assert.equal(await chat.getByText('stimmt noch nicht alles').count(), 0);
+      assert.equal(await chat.getByText('Du kannst sie trotzdem wählen').count(), 0);
       await shot(studio, '5-fertig');
       if (way === 'ohne') return;
 

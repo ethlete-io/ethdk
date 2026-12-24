@@ -93,7 +93,7 @@ test(
     await shot('message-while-drawing');
 
     await product.openGate('draw');
-    await page.getByText('In der Variante „Auf dem Platz“ stimmt noch nicht alles.').waitFor({ timeout: 180_000 });
+    await page.getByText('In der Variante „Auf dem Platz“ fehlt ein Icon.').waitFor({ timeout: 180_000 });
     await shot('fault-line');
     assert.equal(await received('answer with only this JSON'), 1, 'the later messages ask for no second round');
   },

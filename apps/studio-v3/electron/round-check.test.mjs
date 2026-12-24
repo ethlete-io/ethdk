@@ -355,3 +355,29 @@ test('a field shown as a picture counts without a listing when each of its rows 
   assert.deepEqual(findingsOf([{ film: 'clip-1' }, { film: '' }]), []);
   assert.equal(findingsOf([{ film: 'Ein Film' }]).length, 2);
 });
+
+test('the chat names what the person sees wrong in a variant, once each, and stays silent on what only Studio needs', () => {
+  const linesOf = (html) => {
+    const variant = (id) => ({ id, name: id.toUpperCase(), recommended: id === 'a', page: { free: { html } } });
+    const state = {
+      missingPages: ['Kontakt'],
+      icons: { svgKey: 'set' },
+      iconSvgs: { set: {} },
+      dataSets: [{ id: 'termine', fields: { tag: 'Tag' }, images: [] }],
+      layoutRounds: [{ number: 1, files: 2, variants: [variant('a'), variant('b')] }],
+    };
+    const findings = roundFindingsOf({ state }).filter(({ variant: name }) => name === 'A');
+    assert.ok(findings.length);
+
+    return roundGaveUpLinesOf(findings);
+  };
+
+  assert.deepEqual(linesOf('<main data-section="liste"><p>Text</p></main>'), []);
+  assert.deepEqual(
+    linesOf(
+      '<main data-section="liste"><studio-icon name="x"></studio-icon><studio-icon name="y"></studio-icon>' +
+        '@for (one of termine(); track $index) {<p>{{ one.ort }}</p>}</main>',
+    ),
+    ['In der Variante „A“ fehlt an einer Stelle der Inhalt und fehlt ein Icon. Du kannst sie trotzdem wählen.'],
+  );
+});

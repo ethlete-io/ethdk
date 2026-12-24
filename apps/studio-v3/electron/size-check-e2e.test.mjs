@@ -167,7 +167,7 @@ test(
     );
     await app.page.waitForTimeout(1000);
     assert.equal((await app.repairs()).length, 1);
-    assert.equal(await app.page.getByText('stimmt noch nicht alles').count(), 0);
+    assert.equal(await app.page.getByText('Du kannst sie trotzdem wählen').count(), 0);
     await app.shot('size-club-4-round');
   },
 );
@@ -177,7 +177,7 @@ test('shop: an alternative that keeps changing the desktop is named in the chat'
   const app = await openWithAgent(t, shop, (drawn) => [twoWays(drawn)]);
   await app.wish('Zeig zwei Wege');
   await app.page
-    .getByText('In der Variante „Weit“ stimmt noch nicht alles. Du kannst sie trotzdem wählen.')
+    .getByText('In der Variante „Weit“ ändert sich auch die Desktop-Ansicht. Du kannst sie trotzdem wählen.')
     .waitFor({ timeout: 60_000 });
   await roundShown(app, { id: shop.id, alternatives: ['a', 'b'], devices: BOTH });
   await app.shot('size-shop-4-round-open');

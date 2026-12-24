@@ -92,15 +92,20 @@ export const missingVariantLineOf = (error) => {
   return `Die Variante „${id}“ (Runde ${round} der ${pageWordOf(pageId)}) geht gerade nicht. Nimm eine andere.`;
 };
 
-/** The German chat lines for round findings that stay open, one per variant. */
+/** The German chat lines for round findings that stay open, one per variant, naming what the person sees wrong; a variant with only `unseen` findings gets none. */
 export const roundGaveUpLinesOf = (findings) =>
-  [...Map.groupBy(findings, ({ variant }) => variant)].map(([variant, open]) => {
+  [...Map.groupBy(findings, ({ variant }) => variant)].flatMap(([variant, open]) => {
     for (const { key, reason } of open) console.warn(`Studio v3: the agent did not fix ${key}: ${reason}`);
     if (!variant) return 'Die Runde ist nicht vollständig. Schreib im Chat, dass der Agent sie neu zeichnen soll.';
 
-    return open.some(({ blocksPick }) => blocksPick)
-      ? `Die Variante „${variant}“ geht gerade nicht. Nimm eine andere.`
-      : `In der Variante „${variant}“ stimmt noch nicht alles. Du kannst sie trotzdem wählen.`;
+    if (open.some(({ blocksPick }) => blocksPick)) {
+      return `Die Variante „${variant}“ geht gerade nicht. Nimm eine andere.`;
+    }
+    const reasons = new Set(open.filter(({ unseen }) => !unseen).map(({ reason }) => reason));
+
+    return reasons.size
+      ? `In der Variante „${variant}“ ${[...reasons].join(' und ')}. Du kannst sie trotzdem wählen.`
+      : [];
   });
 
 const fileOfError = (error) =>

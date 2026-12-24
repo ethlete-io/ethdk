@@ -149,7 +149,7 @@ test('Studio v3 replays r1 through IPC', { timeout: 30_000 }, async (t) => {
     // busy:false precedes the asynchronous after-turn check, which sends repairs after an unbounded delay:
     // settle on the recorded counts, not on elapsed idle time.
     const giveUpPattern =
-      /Studio hat .* nicht übernommen;|geht gerade nicht|stimmt noch nicht alles|nicht vollständig/u;
+      /Studio hat .* nicht übernommen;|geht gerade nicht|Du kannst sie trotzdem wählen|nicht vollständig/u;
     const settled = async () => {
       const lines = events.slice(eventStart);
       const busy = lines.filter(({ type }) => type === 'busy').at(-1)?.busy;
@@ -197,7 +197,7 @@ test('Studio v3 replays r1 through IPC', { timeout: 30_000 }, async (t) => {
 
     const errors = lines.filter(({ type }) => type === 'error').map(({ text }) => text);
     const giveUp = errors.filter((text) =>
-      /Studio hat .* nicht übernommen;|geht gerade nicht|stimmt noch nicht alles|nicht vollständig/u.test(text),
+      /Studio hat .* nicht übernommen;|geht gerade nicht|Du kannst sie trotzdem wählen|nicht vollständig/u.test(text),
     );
     const refusals = [
       ...errors.filter((text) => !giveUp.includes(text)),

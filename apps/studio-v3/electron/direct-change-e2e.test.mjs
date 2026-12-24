@@ -166,7 +166,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       await failed.waitFor({ timeout: 60_000 });
       assert.equal(await failed.count(), 1);
       assert.equal(await read(), html);
-      assert.equal(await page.getByText('stimmt noch nicht alles').count(), 0);
+      assert.equal(await page.getByText('Du kannst sie trotzdem wählen').count(), 0);
       await shot(`direct-${name}-3-failed`);
     },
   );

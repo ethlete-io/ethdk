@@ -33,7 +33,7 @@ const unknownIconFindingsOf = (page, known, file) =>
     .filter((name) => !known.includes(name))
     .map((name) => ({
       rule: 'unknown-icon',
-      reason: `das Icon „${name}“ gibt es nicht`,
+      reason: 'fehlt ein Icon',
       key: `unknown-icon:${name}`,
       agentText:
         `<studio-icon name="${name}"> gibt es im Iconset nicht; nächste Namen: ${nearestNamesOf(name, known).join(', ')}. ` +
@@ -159,7 +159,7 @@ export const roundFindingsOf = ({ state }) => {
     return lackingFieldsOf(page.free.html, [...(state.dataSets ?? []), ...own]).map((line) => ({
       ...(direct ? { direct } : {}),
       rule: 'data-field',
-      reason: 'ein Feld fehlt in den Daten',
+      reason: 'fehlt an einer Stelle der Inhalt',
       key: `round:${file}:${variant.id}:data-field:${line}`,
       round: tag,
       variant: variant.name,
@@ -180,6 +180,7 @@ export const roundFindingsOf = ({ state }) => {
     })),
     ...unshared.map(({ tag, file, variant }) => ({
       rule: 'no-shared',
+      unseen: true,
       reason: 'kein Abschnitt ist als geteilt markiert',
       key: `round:${file}:${variant.id}:no-shared`,
       round: tag,
@@ -191,7 +192,7 @@ export const roundFindingsOf = ({ state }) => {
         ...(direct ? { direct } : {}),
         blocksPick,
         rule: 'design-refusal',
-        reason: 'einen Teil davon kann Studio nicht zeigen',
+        reason: 'fehlt ein Teil',
         key: `round:${file}:${variant.id}:${line}`,
         round: tag,
         variant: variant.name,

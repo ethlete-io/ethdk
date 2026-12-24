@@ -6,6 +6,7 @@ import { sectionRoundTagOf } from './round-check.mjs';
 const OTHER_SIZE = { phone: 'desktop', desktop: 'phone' };
 const SIZE_TEXT = { phone: 'Mobil', desktop: 'Desktop' };
 const ROUND = 1;
+const SIZE_REASON = { phone: 'ändert sich auch die mobile Ansicht', desktop: 'ändert sich auch die Desktop-Ansicht' };
 const PAGE_NOW = 'jetzt';
 const AGAIN = 'nochmal';
 
@@ -87,7 +88,7 @@ export const sizeFindingsOf = async ({ folder, state, renderBitmaps }) => {
           {
             ...(round.direct ? { direct: true } : {}),
             rule: 'other-size',
-            reason: `sie ändert auch ${SIZE_TEXT[device]}`,
+            reason: SIZE_REASON[device],
             key: `round:${file}:other-size`,
             round: sectionRoundTagOf(round),
             variant: name,
