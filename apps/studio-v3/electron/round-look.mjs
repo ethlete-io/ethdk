@@ -465,6 +465,7 @@ export function chatLooksOf({
         state,
         id: `${look.place.section}-${look.number}-${id}`,
         section: look.place.section,
+        isNew: look.place.after,
         component,
         pageNow,
         dir: shotDir,

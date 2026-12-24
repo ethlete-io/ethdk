@@ -29,13 +29,17 @@ export const changedRowsOf = (before, after) => {
   return { top, bottom: after.height - below };
 };
 
-/** The rows to show of a changed page: the box of `section`, else of the first section the change touches, with a little of its neighbours. */
-export const placeOf = ({ height, sections }, rows, section) => {
+/** The rows to show of a changed page: the box of `section`, else of the first section the change touches, with a little of its neighbours. A new section is the one not in `known`, the ids of before. */
+export const placeOf = ({ height, sections }, rows, section, known = null) => {
   const touched = sections.filter(
     (one) => one.y < Math.max(rows.bottom, rows.top + 1) && one.y + one.height > rows.top,
   );
-  const box = touched.find(({ id }) => id === section) ?? touched[0];
+  const box = known
+    ? touched.find(({ id }) => !known.includes(id))
+    : (touched.find(({ id }) => id === section) ?? touched[0]);
   const [from, to] = box ? [box.y, box.y + box.height] : [rows.top, rows.bottom];
+  if (known)
+    return { top: Math.max(0, Math.floor(from) - NEIGHBOUR), bottom: Math.min(height, Math.ceil(to) + NEIGHBOUR) };
   // A place taller than the picture starts where the change does.
   const start = to - from > MAX_HEIGHT - 2 * NEIGHBOUR ? Math.max(from, rows.top) : from;
   const top = Math.max(0, Math.floor(start) - NEIGHBOUR);
@@ -59,24 +63,33 @@ export const drawPageNow = (input) => Promise.all(DEVICES.map((device) => pageSh
 
 /**
  * The pictures of the changed place of each device where a page with `component` in place of its own looks different.
- * `pageNow` keeps the pictures of the page as it is between the alternatives of one round.
+ * `pageNow` keeps the pictures of the page as it is between the alternatives of one round. A new section (`isNew`) is shown whole, in several pictures when it is tall.
  */
-export const changeShotsOf = async ({ state, id, section, component, pageNow, dir, renderBitmaps, savePng }) => {
+export const changeShotsOf = async ({
+  state,
+  id,
+  section,
+  isNew = false,
+  component,
+  pageNow,
+  dir,
+  renderBitmaps,
+  savePng,
+}) => {
   const shots = [];
   for (const device of DEVICES) {
     const before = await pageShotOf({ state, device, pageNow, renderBitmaps });
     const after = await shotOf({ state, id, component, device, renderBitmaps });
     const rows = changedRowsOf(before, after);
     if (!rows) continue;
-    const { top, bottom } = placeOf(after, rows, section);
+    const place = placeOf(after, rows, section, isNew ? before.sections.map((one) => one.id) : null);
     const { width } = after;
-    const path = join(dir, `${id}-${device}.png`);
-    await savePng(path, {
-      width,
-      height: bottom - top,
-      bitmap: after.data.subarray(top * width * 4, bottom * width * 4),
-    });
-    shots.push({ device, width, height: bottom - top, path });
+    for (let { top } = place, part = 1; top < place.bottom; top += MAX_HEIGHT, part++) {
+      const height = Math.min(MAX_HEIGHT, place.bottom - top);
+      const path = join(dir, `${id}-${device}${part > 1 ? `-${part}` : ''}.png`);
+      await savePng(path, { width, height, bitmap: after.data.subarray(top * width * 4, (top + height) * width * 4) });
+      shots.push({ device, width, height, path });
+    }
   }
 
   return shots;

@@ -67,3 +67,35 @@ test('a device whose picture stays the same is left out, and the page as it is r
   assert.deepEqual(saved, ['/shots/a-phone.png']);
   assert.equal(drawn.filter((one) => one.endsWith(':jetzt')).length, 2);
 });
+
+test('a new section is shown whole with both of its neighbours, a tall one in several pictures', async () => {
+  const shotsOf = async (height, isListed) => {
+    const old = [
+      { id: 'eins', y: 0, height: 300 },
+      { id: 'zwei', y: 300, height: 300 },
+    ];
+    const next = [old[0], ...(isListed ? [{ id: 'neu', y: 300, height }] : []), { ...old[1], y: 300 + height }];
+    const renderBitmaps = async ({ layoutRounds }, _round, _id, { device }) => {
+      const isNew = layoutRounds[0].variants[0].page.component === 'neu';
+      const { data, ...size } = pictureOf([10, 300], ...(isNew ? [[90, height]] : []), [20, 300]);
+
+      return { shots: [{ device, ...size, bitmap: data, sections: isNew ? next : old }] };
+    };
+    const shots = await changeShotsOf({
+      state: { page: { component: 'jetzt' } },
+      id: 'a',
+      section: 'new-sections',
+      isNew: true,
+      component: 'neu',
+      pageNow: new Map(),
+      dir: '/shots',
+      renderBitmaps,
+      savePng: () => Promise.resolve(),
+    });
+
+    return shots.filter(({ device }) => device === 'phone').map((shot) => shot.height);
+  };
+  assert.deepEqual(await shotsOf(900, true), [1060]);
+  assert.deepEqual(await shotsOf(900, false), [1060]);
+  assert.deepEqual(await shotsOf(3000, true), [2400, 760]);
+});
