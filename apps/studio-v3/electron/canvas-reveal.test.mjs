@@ -42,15 +42,15 @@ test('the newest open round of a section is what is revealed, and a round only r
 
 const view = { left: 100, top: 50, tx: 10, ty: -20, scale: 0.5 };
 
-test('the box of a round starts at its heading row and leaves the phone alternatives out', () => {
+test('the box of a round starts at its heading row and holds the alternatives of the shown device', () => {
   const phone = variant('new:phone', 2, { y: 2000, x: 1100, w: 390, device: 'phone' });
 
-  assert.deepEqual(roundBoxOf(layoutOf([...PAGES, ROUND[1], phone]), { frames: [ROUND[1], phone], view }), {
-    left: 110,
-    right: 610,
-    top: 980,
-    bottom: 1430,
-  });
+  const layout = layoutOf([...PAGES, ROUND[1], phone]);
+  const boxOn = (device, frames = [ROUND[1], phone]) => roundBoxOf(layout, { frames, view, device });
+
+  assert.deepEqual(boxOn('desktop'), { left: 110, right: 610, top: 980, bottom: 1430 });
+  assert.deepEqual(boxOn('phone'), { left: 660, right: 855, top: 980, bottom: 1430 });
+  assert.deepEqual(boxOn('phone', [ROUND[1]]), boxOn('desktop'));
 });
 
 test('only the boxes on the desktop page count, unless no desktop page shows the section', () => {

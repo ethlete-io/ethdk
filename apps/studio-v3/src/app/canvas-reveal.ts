@@ -106,18 +106,18 @@ const screenSpanOf = (frame: CanvasFrame, { left, tx, scale }: View) => ({
   right: left + tx + (frame.x + frame.w) * scale,
 });
 
-const desktopOrAll = (frames: readonly CanvasFrame[]) => {
-  const desktop = frames.filter((frame) => frame.device === 'desktop');
+const onDeviceOrAll = (frames: readonly CanvasFrame[], device: FrameDevice) => {
+  const shown = frames.filter((frame) => frame.device === device);
 
-  return desktop.length ? desktop : frames;
+  return shown.length ? shown : frames;
 };
 
-/** The box on screen of a round: its desktop alternatives, from the top of their heading row. */
+/** The box on screen of a round: its alternatives on `device`, from the top of their heading row. */
 export const roundBoxOf = (
   layout: CanvasLayout,
-  { frames, view }: { frames: readonly CanvasFrame[]; view: View },
+  { frames, view, device }: { frames: readonly CanvasFrame[]; view: View; device: FrameDevice },
 ): Box => {
-  const shown = desktopOrAll(frames);
+  const shown = onDeviceOrAll(frames, device);
   const first = Math.min(...shown.map((frame) => frame.y));
   const row = Math.max(...layout.rows.filter((entry) => entry.y <= first).map((entry) => entry.y), -Infinity);
   const spans = shown.map((frame) => screenSpanOf(frame, view));

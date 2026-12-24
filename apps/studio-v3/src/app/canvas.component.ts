@@ -1404,7 +1404,7 @@ export class CanvasComponent {
       else {
         this.settledReveal = request;
         if (plan.kind === 'round') {
-          const box = roundBoxOf(layout, { frames: plan.frames, view: this.viewOnScreen() });
+          const box = roundBoxOf(layout, { frames: plan.frames, view: this.viewOnScreen(), device: request.device });
           this.panToBoxes([box], { ...request, onlyIfHidden: request.roundOnly });
         }
       }
