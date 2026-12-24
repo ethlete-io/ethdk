@@ -23,10 +23,11 @@ export const foundPlaceOf = (
 ): FoundPlace => {
   const holder = sections.get(section);
   const elements = soughtElementsOf({ paths }, { root, section: holder });
-  const [element] = elements;
-  if (!holder || !element) return { key, place: null };
+  if (!holder || !elements.length) return { key, place: null };
   const around = holder.getBoundingClientRect();
-  const { top, bottom } = element.getBoundingClientRect();
+  const boxes = elements.map((element) => element.getBoundingClientRect());
+  const top = Math.min(...boxes.map((box) => box.top));
+  const bottom = Math.max(...boxes.map((box) => box.bottom));
   const partOf = (at: number) => (around.height ? Math.min(1, Math.max(0, (at - around.top) / around.height)) : 0);
 
   return {

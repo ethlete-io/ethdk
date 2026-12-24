@@ -55,13 +55,14 @@ export const spanBoxOf = <T extends { top: number; bottom: number }>(box: T, spa
   return { ...box, top: box.top + span.from * height, bottom: box.top + span.to * height };
 };
 
-/** A section the view is to show, or only its `span`. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round. */
+/** A section the view is to show, or only its `span`. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round, `nearest` moves by the shortest way that shows all of it. */
 export type RevealRequest = {
   section: string;
   span?: SectionSpan;
   device: FrameDevice;
   onlyIfHidden?: boolean;
   roundOnly?: boolean;
+  nearest?: boolean;
 };
 
 type Box = { left: number; right: number; top: number; bottom: number };

@@ -168,6 +168,17 @@ test('a box wider or higher than the view is aligned at its left or top edge', (
   assert.deepEqual(pan({ left: 500, right: 700, top: -300, bottom: 900 }), { dx: 0, dy: 422 });
   assert.deepEqual(pan({ left: 900, right: 1300, top: 400, bottom: 500 }), { dx: -252, dy: -278 });
 });
+test('a jump to a place pans by the shortest way that shows it whole', () => {
+  const viewport = { left: 0, right: 800, top: 100, bottom: 900 };
+  const pan = (top, bottom) =>
+    revealShiftOf({ viewport, boxes: [{ left: 50, right: 700, top, bottom }], padding: 72, nearest: true });
+
+  assert.equal(pan(100, 900), null);
+  assert.deepEqual(pan(1600, 1650), { dx: 0, dy: -822 });
+  assert.deepEqual(pan(880, 950), { dx: 0, dy: -122 });
+  assert.deepEqual(pan(20, 60), { dx: 0, dy: 152 });
+  assert.deepEqual(pan(300, 1500), { dx: 0, dy: -128 });
+});
 test('after an adopt the view pans only when the adopted section is out of view above or below', () => {
   const viewport = { left: 0, right: 800, top: 0, bottom: 796 };
   const hidden = { left: 72, right: 530, top: -292, bottom: -207 };

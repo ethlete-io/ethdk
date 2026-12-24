@@ -1553,12 +1553,17 @@ export class CanvasComponent {
     );
   }
 
-  private panToBoxes(boxes: readonly CanvasRect[], { onlyIfHidden = false }: Pick<RevealRequest, 'onlyIfHidden'>) {
+  private panToBoxes(
+    boxes: readonly CanvasRect[],
+    { onlyIfHidden = false, nearest = false }: Pick<RevealRequest, 'onlyIfHidden' | 'nearest'>,
+  ) {
+    const { left, right, top, bottom } = this.viewport().nativeElement.getBoundingClientRect();
     const shift = revealShiftOf({
-      viewport: this.viewport().nativeElement.getBoundingClientRect(),
+      viewport: { left, right, top, bottom: nearest ? bottom - this.bottomToolsHeight() : bottom },
       boxes,
       padding: FIT_PADDING,
       onlyIfHidden,
+      nearest,
     });
     if (!shift) return;
 

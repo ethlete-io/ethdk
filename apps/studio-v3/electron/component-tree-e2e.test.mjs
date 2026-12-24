@@ -259,6 +259,16 @@ for (const {
       await waitFor(() => isInView('desktop', sdkUsed.words), 'the place of the SDK part comes into view', 30_000);
       await contextIs(sdkUsed.context);
       await marksAre('desktop', sdkUsed.marks);
+      const view = await page.locator('iframe').first().boundingBox();
+      const lastMark = await markIn('desktop', '').last().boundingBox();
+      const firstMark = await markIn('desktop', '').first().boundingBox();
+      assert.ok(firstMark.y >= view.y && lastMark.y + lastMark.height <= view.y + view.height, 'all marks are in view');
+      const pageBox = await canvas().locator('[data-frame-box="page:desktop"]').boundingBox();
+      const pageEnd = pageBox.y + pageBox.height;
+      assert.ok(
+        pageEnd > view.y + view.height / 2,
+        `the view moves only as far as needed, the page ends at ${pageEnd}`,
+      );
       await shot('sdk-place');
       for (const one of [jump, inner]) {
         for (const { label, words } of usedOn) {

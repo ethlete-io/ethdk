@@ -1964,7 +1964,7 @@ export class StudioShellComponent {
       this.showDevice(target.device);
       this.pickSection({ section, components: target.components, used });
     }
-    this.requestReveal({ section, span: target?.span, onlyIfHidden: true });
+    this.requestReveal({ section, span: target?.span, onlyIfHidden: true, nearest: !!target });
   }
 
   private pickOutlineRow(value: string) {

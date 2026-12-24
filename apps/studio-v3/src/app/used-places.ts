@@ -12,7 +12,7 @@ export type SoughtPlaces = { key: string; file: string; section: string; paths: 
 
 type DrawnPlace = { components: ComponentPlace[]; span: SectionSpan; count: number };
 
-/** What one device draws of them: the span of the first drawn place, the components around all of them and how many there are; null when it draws none. */
+/** What one device draws of them: the span from the first to the last drawn place, the components around all of them and how many there are; null when it draws none. */
 export type FoundPlace = { key: string; place: DrawnPlace | null };
 
 /** The component whose uses in a section are marked; `key` names the click that asked. */
