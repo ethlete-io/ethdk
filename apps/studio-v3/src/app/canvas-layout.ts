@@ -216,6 +216,10 @@ export const drawingDetailOf = (drawing: string) => drawing.split('\n').slice(1)
 export const shownRoundsOf = <T extends { number: number }>(rounds: T[], adoptedUpTo: number | null) =>
   adoptedUpTo === null ? rounds : rounds.filter((round) => round.number > adoptedUpTo);
 
+/** What the agent reads of the round that waits for a pick: its number and every option, whichever is selected. */
+export const openRoundTextOf = (round: Pick<CanvasRound, 'number' | 'options'> | undefined) =>
+  round?.options.length ? `Runde ${round.number} mit ${round.options.map(({ name }) => `„${name}“`).join(', ')}` : null;
+
 /** Lays out the current result as "Aktuell" and the step's rounds newest first, one frame per option; rounds up to `adoptedUpTo` are left out. */
 export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
   const { current, expanded, heights = {}, zoom = 1 } = input;

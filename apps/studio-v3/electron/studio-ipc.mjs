@@ -644,6 +644,7 @@ export function registerStudioIpc({
         about = null,
         step,
         context,
+        openRound = null,
         contextSection = null,
         contextComponent = null,
         frameErrors = [],
@@ -661,7 +662,7 @@ export function registerStudioIpc({
       const isEmpty = picked.length && !pictures.length && !text.trim() && !commentIds.length;
       let kept = null;
       const keep = async (comments) => {
-        const forAgent = { lead, context, section: contextSection, component: contextComponent };
+        const forAgent = { lead, context, openRound, section: contextSection, component: contextComponent };
         kept = await chat.keepMessage(key, productId, text, { comments, about, pictures, forAgent });
       };
       if (folder && commentIds.length) {
@@ -690,6 +691,7 @@ export function registerStudioIpc({
               step,
               lead,
               context,
+              openRound,
               contextSection,
               contextComponent,
               frameErrors,
@@ -712,6 +714,7 @@ export function registerStudioIpc({
           step,
           lead,
           context,
+          openRound,
           contextSection,
           contextComponent,
           frameErrors,

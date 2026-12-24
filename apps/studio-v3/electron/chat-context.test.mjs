@@ -145,11 +145,15 @@ test('a send carries the state Studio shows to the agent, the chat log keeps onl
       text: 'weiter',
       step: 'richtung',
       context: 'Richtung „Ruhiger Salbei“ aus Runde 1',
+      openRound: 'Runde 1 mit „Ruhiger Salbei“, „Zweite“',
     });
     let log = '';
     await until(async () => (log = await readFile(stdinLog, 'utf8').catch(() => '')).includes('weiter'));
 
-    assert.match(log, /Gezeigt in Studio: Richtung „Ruhiger Salbei“ aus Runde 1\.\\n\\nweiter/);
+    assert.match(
+      log,
+      /Offen in Studio: Runde 1 mit „Ruhiger Salbei“, „Zweite“\.\\n\\nGezeigt in Studio: Richtung „Ruhiger Salbei“ aus Runde 1\.\\n\\nweiter/,
+    );
     assert.deepEqual((await kindsOf(folder)).at(-1), ['user', 'weiter']);
   } finally {
     studio.stop();

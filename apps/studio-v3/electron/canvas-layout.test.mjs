@@ -12,6 +12,7 @@ import {
   pageLayoutOf,
   pageVariantsLayoutOf,
   pinsOnCanvasOf,
+  openRoundTextOf,
   roundsLayoutOf,
   rowPanOf,
   viewShowsFrame,
@@ -469,4 +470,11 @@ test('the label of a phone frame alone in its row has the room of a desktop fram
 
   assert.deepEqual(labelsOf('phone'), [PAGE_DESKTOP_W]);
   assert.deepEqual(labelsOf(), [PAGE_DESKTOP_W, PAGE_PHONE_W]);
+});
+
+test('the round that waits for a pick is told with every option, no round tells nothing', () => {
+  const options = [{ name: 'Ufer' }, { name: 'Steg' }];
+  assert.equal(openRoundTextOf({ number: 2, options }), 'Runde 2 mit „Ufer“, „Steg“');
+  assert.equal(openRoundTextOf({ number: 2, options: [] }), null);
+  assert.equal(openRoundTextOf(undefined), null);
 });

@@ -89,6 +89,7 @@ import {
   pinLabelOf,
   RoundRef,
   selectionHeldBy,
+  openRoundTextOf,
   shownRoundsOf,
 } from './canvas-layout';
 import { heightsOfPage, PageHeights, pageHeightsWith, RevealRequest } from './canvas-reveal';
@@ -2100,6 +2101,7 @@ export class StudioShellComponent {
       text,
       step: this.step(),
       context: this.plainContext(),
+      openRound: openRoundTextOf(this.shownRounds().at(-1)),
       contextSection: this.chatContextSection(),
       contextComponent: this.step() === 'startseite' ? (this.aloneComponent()?.id ?? this.markedComponentId()) : null,
       frameErrors: this.frameErrors(),

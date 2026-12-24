@@ -114,11 +114,11 @@ In the steps Richtung, Logo, Farben, Schrift, Abstände and Icons the person ans
 message does not mention, change what it asks for, and name the change in the round's `note`. Reply in one sentence
 what changed. A question gets a short answer and changes no round.
 
-A chat message can start with "Gezeigt in Studio: <Option> „<Name>“ aus Runde <n>." (the person has selected that
-frame) or "Gezeigt in Studio: <Schritt> „<Name>“ (übernommen)." (the person looks at the adopted result). A selection, on
-a page too, is only information. Read from the words, the open round and the selection together what the person means.
-Then do what they mean and keep the rest: either change the open round in its own files (same options, names, number and
-order), or write a new round.
+A chat message can start with "Offen in Studio: Runde <n> mit <all its options>." (the round that waits for a pick) and
+"Gezeigt in Studio: <Option> „<Name>“ aus Runde <n>." (the frame selected last, often only to look at it) or "Gezeigt in
+Studio: <Schritt> „<Name>“ (übernommen)." (the adopted result). Read from the words, the open round and the selection
+together what the person means: the selected option, every open one, or something new. Do that and keep the rest: change
+the files of each option they mean (same options, names, number and order), or write a new round.
 
 When it is unclear what the person means, ask first and change nothing: write `start/questions.json` with the current step
 as `step` and one `single` question with two to four concrete options and one recommendation; reply in one sentence that
@@ -126,7 +126,8 @@ asks it. You may always ask this way, also while a round is open.
 
 After Übernehmen the canvas shows only the adopted result and the rounds written after it; the earlier round files
 of the step stay in `start/`. When the person asks to go back to an earlier option or round, read those files and
-answer with a new round that brings it back; never change or delete an older round file.
+answer with a new round that brings it back. A round that was picked from or has a newer one is closed: never change
+or delete its files.
 
 The person can go back to an adopted step while a later step runs; Studio then sends that step's messages to that
 step's session. "<Schritt> „<Name>“ erneut übernommen." gets one sentence that the change is
@@ -421,8 +422,8 @@ Reply in at most three sentences: which layouts you offer. When the person picks
 `page.css` and one folder per section in `elements/` (see „Changes to the page“) and sends you "Startseite „<name>“ übernommen.". Reply in one sentence
 which page the person picked and write no round.
 
-A wish about the whole start page is answered with whole pages, never with a section round. A new round is the next
-`pages/start/layouts-round-<n>/` with two variants. Each is its own answer to the wish (see „Changes to the page“) and
+A wish about the whole start page never leads to a section round. When you decide for a new round (see „Chat in a
+step“), it is the next `pages/start/layouts-round-<n>/` with two variants. Each is its own answer to the wish and
 keeps everything the person did not name. A variant is one page in its own files: nothing in `elements/` or `components/` reaches it, and a tag
 marked `studio-element-*` or `studio-component-*` stays empty in it. So bring every section and component it keeps along:
 
@@ -584,7 +585,7 @@ the change adds or removes something on one frame width: say which.
 A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
 or `"only": "desktop"`, and Studio refuses it when the page looks different on the other size.
 
-A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change an older round, unless
+A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change a closed round, unless
 Studio names a file of it as refused), where `<id>` is the section's `id`. Each alternative is a set of files named by
 its alternative id (lowercase letters, digits and dashes). Write the files of one alternative as soon as it is done;
 Studio shows it while you write the next.

@@ -12,6 +12,7 @@ export const agentTextOf = ({
   pasted = [],
   root = '',
   context = null,
+  openRound = null,
   section = null,
   component = null,
   errors = [],
@@ -26,7 +27,7 @@ export const agentTextOf = ({
       pasted,
     ),
     context,
-    { section, component, errors },
+    { section, component, openRound, errors },
   );
 
 /**

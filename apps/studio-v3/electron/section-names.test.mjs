@@ -22,6 +22,10 @@ test('the agent message carries the section id beside the readable label', () =>
     withShownContextOf('weiter', 'Startseite › Vorteile 2', { section: second.id }),
     `Gezeigt in Studio: Startseite › Vorteile 2 (Abschnitt ${second.id}).\n\nweiter`,
   );
+  assert.equal(
+    withShownContextOf('weiter', 'Startseite „B“ aus Runde 1', { openRound: 'Runde 1 mit „A“, „B“' }),
+    'Offen in Studio: Runde 1 mit „A“, „B“.\n\nGezeigt in Studio: Startseite „B“ aus Runde 1.\n\nweiter',
+  );
   assert.equal(withShownContextOf('weiter', 'Startseite'), 'Gezeigt in Studio: Startseite.\n\nweiter');
   assert.equal(
     withShownContextOf('weiter', 'Startseite › Karte', { component: 'karte' }),

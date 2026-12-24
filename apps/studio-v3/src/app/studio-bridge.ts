@@ -595,6 +595,7 @@ type StudioApi = {
     lead: string | null;
     about: string | null;
     context: string | null;
+    openRound: string | null;
     contextSection: string | null;
     contextComponent: string | null;
     frameErrors: FrameError[];
@@ -1151,6 +1152,8 @@ class StudioBridge {
       about?: string;
       step: GuideStep | null;
       context: string | null;
+      /** The round that waits for a pick, with all its options; only the agent gets it. */
+      openRound?: string | null;
       contextSection?: string | null;
       contextComponent?: string | null;
       /** The errors the frames of the open view show; only the agent gets them. */
@@ -1189,6 +1192,7 @@ class StudioBridge {
         about,
         step,
         context,
+        openRound: message.openRound ?? null,
         contextSection,
         contextComponent,
         frameErrors,
