@@ -45,7 +45,13 @@ const NAMES = {
   lagerleitstand: {
     'components/tbody': [
       'Auftragszeile',
-      { beiclick: 'Auftrag öffnen', nr: 'Nummer', classspaet: 'verspätet', classarbeit: 'in Arbeit' },
+      {
+        beiclick: 'Auftrag öffnen',
+        nr: 'Nummer',
+        zustand: 'Lage',
+        'zustand.spaet': 'verspätet',
+        'zustand.arbeit': 'in Arbeit',
+      },
     ],
     'components/nav': ['Menüpunkt', { bedingung: 'hat Hinweis', marker: 'Hinweis' }],
     'components/kennzahl': ['Tageswert', { text: 'Bezeichnung', titel: 'Zahl' }],
