@@ -25,6 +25,8 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   distinctUntilChanged,
   animationFrames,
+  animationFrameScheduler,
+  auditTime,
   catchError,
   EMPTY,
   filter,
@@ -557,6 +559,8 @@ export class DesignComponentSiteComponent {
     });
     merge(fromEvent(document.fonts, 'loadingdone'), fromEvent(this.elementRef.nativeElement, 'load', { capture: true }))
       .pipe(
+        filter(() => !!this.alone()),
+        auditTime(0, animationFrameScheduler),
         tap(() => this.showAlone()),
         takeUntilDestroyed(),
       )
