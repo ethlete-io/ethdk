@@ -1015,6 +1015,24 @@ for (const [what, broken, findingsOf] of [
   });
 }
 
+test(
+  'the one repair names the errors of the template and of the class together, and the variant stays',
+  { timeout: 60_000 },
+  async () => {
+    const classOf = (body) => `export class Page {\n  filme = () => ['Film'];\n  film = () => 'Film';\n${body}}\n`;
+    const clash = draftOf('@for (film of filme(); track $index) {<p>{{ film }}</p>}<b>{{ film() }}</b>');
+    const drawn = draftOf('@for (one of filme(); track $index) {<p>{{ one }}</p>}<b>{{ film() }}</b>');
+    const { turns, final } = await lookedRoundOf([clash, drawn], {
+      classes: [classOf('  breit = () => window.innerWidth;\n  oben = () => document.title;\n'), classOf('')],
+    });
+
+    assert.match(turns[1], /film is also a name of the template/u);
+    assert.match(turns[1], /"window" ist im Design-Code nicht erlaubt/u);
+    assert.match(turns[1], /"document" ist im Design-Code nicht erlaubt/u);
+    assert.equal(final, drawn);
+  },
+);
+
 test('the version before a worse repair comes back with its class', { timeout: 60_000 }, async () => {
   const first = draftOf('<p>{{ before() }}</p>');
   const { final, finalClass } = await lookedRoundOf([first, draftOf('<p>kaputt {{ after() }}</p>')], {

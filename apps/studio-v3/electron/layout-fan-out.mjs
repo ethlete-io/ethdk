@@ -381,24 +381,34 @@ export function layoutFanOutOf({
       place: round.workers.indexOf(worker),
     });
     const { html, css } = await versionFilesOf(round, worker);
+    const { sets, errors } = await plannedSetsOf(round, worker);
     try {
       layoutVariantOf(text, worker.id, { html, css: css ?? '' });
     } catch (error) {
-      return refuse(round, worker, [`${round.dir}/${error.message}`]);
+      errors.unshift(`${round.dir}/${error.message}`);
     }
-    const { sets, errors } = await plannedSetsOf(round, worker);
-    if (errors.length) return refuse(round, worker, errors);
+    if (errors.length) {
+      const { designRefusalsOf } = await import('./design-refusals.mjs');
+      const { sourceRefusalsIn } = await import('./source-refusals.mjs');
+
+      return refuse(round, worker, [
+        ...errors,
+        ...designRefusalsOf(html ?? '', `${worker.id}.html`),
+        ...sourceRefusalsIn(fileOf(round, worker, 'component.ts'), round.folder),
+      ]);
+    }
     if (!active(round, worker)) return;
     await writeAtomic(fileOf(round, worker), text);
     if (!active(round, worker)) return;
     worker.published = true;
     const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
     if (!active(round, worker)) return;
-    const refusals = refusalsOf(round, worker, state);
-    if (refusals.length) return refuse(round, worker, refusals, 'settled');
-    const uncut = await pickRefusalOf(round.folder, { round: round.number, id: worker.id });
+    const { refusals = [], blocksPick = false } = componentOf(round, worker, state);
+    // A template that does not parse cannot be split either: the split would name the same error again.
+    const uncut = blocksPick ? null : await pickRefusalOf(round.folder, { round: round.number, id: worker.id });
     if (!active(round, worker)) return;
-    if (uncut) return refuse(round, worker, [`${round.dir}/${worker.id}.html: ${uncut}`], 'settled');
+    const lines = [...refusals, ...(uncut ? [`${round.dir}/${worker.id}.html: ${uncut}`] : [])];
+    if (lines.length) return refuse(round, worker, lines, 'settled');
     // Read after `startStateOf`, which writes the head of the class: read before it, an unchanged page counts as a new version.
     const files = await versionFilesOf(round, worker);
     if (!active(round, worker)) return;
@@ -417,9 +427,9 @@ export function layoutFanOutOf({
     await sendBack(round, worker, next.lines, next);
   };
 
-  const refusalsOf = (round, worker, state) =>
+  const componentOf = (round, worker, state) =>
     state.layoutRounds?.find(({ number }) => number === round.number)?.variants.find(({ id }) => id === worker.id)?.page
-      .component?.refusals ?? [];
+      .component ?? {};
 
   /** Sends a page Studio cannot draw back once; after that the version rendered before it stays, or the worker ends as `end`. */
   const refuse = async (round, worker, lines, end = 'dropped') => {

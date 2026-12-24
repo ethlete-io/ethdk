@@ -173,13 +173,15 @@ const freeDesignComponentOf = async (
   html,
   names,
   root,
-  { split = false, body = null, parsed = parseTemplate(html, `${id}.html`) } = {},
+  { split = false, body = null, inRound = false, parsed = parseTemplate(html, `${id}.html`) } = {},
 ) => {
   const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
   const { bausteineIn, scaffoldBausteine } = await import('./bausteine.mjs');
+  const { sourceRefusalsIn } = await import('./source-refusals.mjs');
   const bausteine = split ? bausteineIn(root, basename(root)) : [];
   const files = freeDesignFilesOf(id);
+  const sourceRefusals = () => (inRound ? sourceRefusalsIn(join(dir, files.source), root) : []);
   if (parsed.errors?.length) {
     const broken = brokenComponentOf(
       join(dir, files.source),
@@ -187,15 +189,16 @@ const freeDesignComponentOf = async (
       parsed.errors.map(String).join('\n'),
     );
 
-    return { ...broken, blocksPick: true };
+    return { ...broken, refusals: [...broken.refusals, ...sourceRefusals()], blocksPick: true };
   }
-  const refusals = [
+  const templateRefusals = [
     ...designRefusalsOf(html, `${id}.html`, {
       bausteine: split ? bausteine : null,
     }),
     ...scaffoldBausteine(html, bausteine, { root }),
   ];
   const read = scaffoldDesignComponent(dir, names, { root, files, bausteine, body });
+  const refusals = [...templateRefusals, ...sourceRefusals()];
   if (read.error) {
     const missing = (read.missingSets ?? [])
       .map(({ id: set, place }) => ` Der Datensatz "${set}" fehlt (${place}).`)
@@ -206,6 +209,7 @@ const freeDesignComponentOf = async (
       `Studio kann diese Seite nicht aufbauen.${missing}`,
       read.error,
     );
+    broken.refusals.push(...refusals);
 
     // A further page is split by its own data loops, so a pick of it fails where a start page pick still works.
     return missing ? { ...broken, blocksFurtherPick: true } : broken;
@@ -463,7 +467,7 @@ export async function startStateOf(
         roundFiles.push({ id, text, ...(await framedVariantOf(roundDir, { id, html, css, start: framedBy, names })) });
         continue;
       }
-      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder);
+      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder, { inRound: true });
       roundFiles.push({ id, text, html, css, component: withOwnSets(component, await ownSetsOf(roundDir, id)) });
     }
 

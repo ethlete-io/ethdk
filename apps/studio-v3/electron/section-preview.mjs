@@ -11,6 +11,7 @@ import {
   writeIfUnchanged,
 } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
+import { sourceRefusalsIn } from './source-refusals.mjs';
 import { contentOffsetOf, firstPlaceOf, isBottomBarOf, placeInContentOf } from './further-page.mjs';
 import { ownFilesOf, pageFilesOf, pageIdsOf, START_PAGE_ID } from './page.mjs';
 import { CONTENT_MARK, contentOnlyCssOf, replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
@@ -245,7 +246,11 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
   const passed = current ? passedMembersOf({ html: pageHtml, sectionId: round.section, current: currentFiles }) : [];
   const scaffold = () => scaffoldDesignComponent(dir, names, { root: folder, files, bausteine, selector, passed });
   const own = scaffold();
-  if (own.error) return refused([`${id}: ${own.error}`]);
+  const ownRefusals = [
+    ...designRefusalsOf(free.html, files.template, context),
+    ...sourceRefusalsIn(join(dir, files.source), folder),
+  ];
+  if (own.error) return refused([`${id}: ${own.error}`, ...ownRefusals]);
 
   const placedByAlternative = placedIn(free.html, context);
   const placedByCurrent = current ? [current, ...placedIn(htmlOf(current), context)] : [];
@@ -309,13 +314,7 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
     }),
   );
 
-  const refusals = [
-    ...designRefusalsOf(free.html, files.template, {
-      ...context,
-    }),
-    ...scaffoldBausteine(free.html, bausteine, { root: folder }),
-    ...errors,
-  ];
+  const refusals = [...ownRefusals, ...scaffoldBausteine(free.html, bausteine, { root: folder }), ...errors];
 
   const drawnAround = [...around, ...placedByAlternative].map(drawnOf);
 
@@ -405,7 +404,11 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
       passed,
     });
   const own = scaffold();
-  if (own.error) return refused([`${id}: ${own.error}`]);
+  const ownRefusals = [
+    ...designRefusalsOf(free.html, files.template, context),
+    ...sourceRefusalsIn(join(dir, files.source), folder),
+  ];
+  if (own.error) return refused([`${id}: ${own.error}`, ...ownRefusals]);
 
   const errors = new Set();
   const first = readFileSync(join(dir, files.source), 'utf8');
@@ -484,13 +487,7 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
 
   return {
     ...refused(
-      [
-        ...designRefusalsOf(free.html, files.template, {
-          ...context,
-        }),
-        ...scaffoldBausteine(free.html, bausteine, { root: folder }),
-        ...errors,
-      ],
+      [...ownRefusals, ...scaffoldBausteine(free.html, bausteine, { root: folder }), ...errors],
       own.unknownElements,
     ),
     around: [

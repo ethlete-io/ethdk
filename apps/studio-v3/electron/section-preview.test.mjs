@@ -172,6 +172,17 @@ for (const page of PAGES) {
     assert.match(html, /ALT[\s\S]*<\/section>\s*<section[^>]*data-section="neues"[\s\S]*<h3[^>]*>Dazu/u);
   });
 
+  test(`${page.name}: an alternative names the errors of its template and of its class together`, async (t) => {
+    const alternative = {
+      html: '<et-gibt-es-nicht></et-gibt-es-nicht>',
+      source: 'export class A { protected breit = () => window.innerWidth; }',
+    };
+    const { read } = await productOf(t, { ...page, alternative }, { after: true });
+    const { refusals } = (await read()).alternative.component;
+    assert.match(refusals.join('\n'), /et-gibt-es-nicht/u);
+    assert.match(refusals.join('\n'), /"window" ist im Design-Code nicht erlaubt/u);
+  });
+
   test(`${page.name}: the generated files pass the fence and stay byte for byte on a second read`, async (t) => {
     const { round, read } = await productOf(t, page);
     await read();

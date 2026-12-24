@@ -532,12 +532,12 @@ const componentRefusalOf = (call: ts.CallExpression, file: string, product: stri
   return null;
 };
 
-/** Returns a German refusal message for design code that imports or touches something outside the Canvas fence, otherwise null. */
-export function designSourceRefusalOf(
+/** The German refusal messages for design code that imports or touches something outside the Canvas fence, one per rule it breaks. */
+export function designSourceRefusalsOf(
   code: string,
   file: string,
   product: string | null = productFolderOf(file),
-): string | null {
+): string[] {
   const kind = scriptKindOf(file) ?? ts.ScriptKind.TS;
   const fileName = posix.extname(file) ? file : `${file}.js`;
   const source = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true, kind);
@@ -550,12 +550,12 @@ export function designSourceRefusalOf(
       callee.name.text === 'Component' &&
       ts.isIdentifier(callee.expression) &&
       component.namespaces.has(callee.expression.text));
-  let refusal: string | null = null;
+  const lines = new Map<string, Set<number>>();
 
   const refuse = (node: ts.Node, text: string) => {
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 
-    refusal = `Studio lehnt diesen Design-Code ab (Zeile ${line}): ${text}`;
+    lines.set(text, (lines.get(text) ?? new Set()).add(line));
   };
 
   const isGlobalReference = (node: ts.Identifier) => {
@@ -583,10 +583,6 @@ export function designSourceRefusalOf(
         (BANNED_GLOBALS.has(property) && isEventView(receiver))));
 
   const visit = (node: ts.Node) => {
-    if (refusal) {
-      return;
-    }
-
     if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
       return;
     }
@@ -721,8 +717,12 @@ export function designSourceRefusalOf(
 
   visit(source);
 
-  return refusal;
+  return [...lines].map(([text, at]) => `Studio lehnt diesen Design-Code ab (Zeile ${[...at].join(', ')}): ${text}`);
 }
+
+/** The first of `designSourceRefusalsOf`, otherwise null. */
+export const designSourceRefusalOf = (code: string, file: string, product?: string | null) =>
+  designSourceRefusalsOf(code, file, product)[0] ?? null;
 
 const REFUSED_MODULE = '\0studio-design-refused:';
 
