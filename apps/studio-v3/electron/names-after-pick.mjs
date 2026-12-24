@@ -110,8 +110,10 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
       }
       const current = turns.get(folder);
       const still = current === live ? left : new Map([...left, ...(current?.open ?? [])]);
+      const paths = Object.keys(split.plain.files);
+      const standing = [...still].filter(([key]) => paths.some((path) => path.startsWith(`${key}/`)));
       current?.stop();
-      begin(folder, { split, open: still }, request);
+      begin(folder, { split, open: new Map(standing) }, request);
     })
       .catch((error) => console.error(`Studio v3: names of ${request.productId}: ${error.message}`))
       .finally(() => running.delete(waiting));

@@ -179,6 +179,18 @@ test(
   },
 );
 
+test('a component a pick removes while its name is asked for is not asked for again', async (t) => {
+  const { call, giveNames, section, messages, isIdle } = await studioWith(t);
+  const asked = () => messages().filter((message) => message.includes('Give names to the building blocks')).length;
+  await until(() => asked() === 1, 'the question of the opening');
+  await call('option:adopt', pickOf(section));
+  await until(() => asked() === 2 && isIdle(), 'the question after the pick');
+  await giveNames();
+  await delay(2000);
+
+  assert.equal(asked(), 2);
+});
+
 test('a message typed right after the undo of a pick reaches the agent after it', async (t) => {
   const { call, folder, section, messages, isIdle } = await studioWith(t);
   await call('option:adopt', pickOf(section));
