@@ -1,7 +1,9 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; node cannot resolve an extensionless value import
+import type { ChatDesign } from './chat-design';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; node cannot resolve an extensionless value import
 import type { CanvasOption, CanvasRound } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { AdoptedDirection, Chat, GuideStep, PaletteColors, SiteIcons } from './studio-bridge';
+import type { AdoptedDirection, GuideStep, PaletteColors, SiteIcons } from './studio-bridge';
 import { productThemesOf } from './direction-theme.ts';
 import { adoptedSiteOf } from './logo-canvas.ts';
 
@@ -23,7 +25,7 @@ const BLANK_PALETTE: PaletteColors = {
 
 /** The canvas of the Farben, Schrift, Abstände or Icons step; null for any other step or one whose earlier steps are not adopted. */
 export const foundationCanvasOf = (
-  chat: Chat,
+  chat: ChatDesign,
   { step, adopted }: { step: GuideStep; adopted: AdoptedDirection },
 ): Foundation | null => {
   const site = adoptedSiteOf(chat, adopted);
