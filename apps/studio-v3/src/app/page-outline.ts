@@ -10,6 +10,7 @@ export type OutlineEntry = {
   loop?: string;
   /** The id of the product's image it shows. */
   image?: string;
+  path?: number[];
   children?: OutlineEntry[];
 };
 
@@ -19,6 +20,7 @@ export type FrameOutline = {
   device: 'desktop' | 'phone';
   sections: Record<string, OutlineEntry[]>;
   decorativeImages?: Record<string, string[]>;
+  component?: { id: string; entries: OutlineEntry[] };
 };
 
 /** The outlines of the drawn pages, by page file and device. */
@@ -30,22 +32,33 @@ export type OutlineRow = {
   component?: string;
   places?: number[];
   image?: string;
+  path?: number[];
   /** How many uses of `component` the row holds. */
   count?: number;
   children: OutlineRow[];
 };
 
 const OUTLINE_VALUE_PREFIX = 'aufbau:';
+const COMPONENT_OUTLINE_PREFIX = `${OUTLINE_VALUE_PREFIX}komponente/`;
 
 /** A row with more entries than this in it starts folded, and so does everything in it. */
 const MANY = 8;
 
 const PICTURE_NAME = 'Bild';
 
-export const withFrameOutline = (outlines: PageOutlines, frame: FrameOutline): PageOutlines => ({
-  ...outlines,
-  [frame.file]: { ...outlines[frame.file], [frame.device]: frame },
-});
+export const componentOutlineNodeValueOf = (file: string, id: string) =>
+  `${COMPONENT_OUTLINE_PREFIX}${JSON.stringify([file, id])}`;
+
+export const withFrameOutline = (outlines: PageOutlines, frame: FrameOutline): PageOutlines => {
+  const key = frame.component ? componentOutlineNodeValueOf(frame.file, frame.component.id) : frame.file;
+
+  return { ...outlines, [key]: { ...outlines[key], [frame.device]: frame } };
+};
+
+export const componentOutlineOf = (
+  outlines: PageOutlines,
+  { file, id, device }: { file: string; id: string; device: FrameOutline['device'] },
+) => outlines[componentOutlineNodeValueOf(file, id)]?.[device]?.component?.entries ?? [];
 
 const identityOf = ({ name, component, image, group, loop }: OutlineEntry) =>
   group === 'pictures'
@@ -153,9 +166,11 @@ export const outlineRowsOf = (
   { parent, names }: { parent: string; names: ComponentNames },
 ): OutlineRow[] => {
   const root = parent.startsWith(OUTLINE_VALUE_PREFIX) ? parent : `${OUTLINE_VALUE_PREFIX}${parent}`;
+  const rowValue = (above: string, id: string) =>
+    `${above}>${root.startsWith(COMPONENT_OUTLINE_PREFIX) ? id.replaceAll('%', '%25').replaceAll('>', '%3E') : id}`;
 
   return identified(withRepeats(withoutBoxes(entries, names), names)).map(({ id, entry }): OutlineRow => {
-    const value = `${root}>${id}`;
+    const value = rowValue(root, id);
     const named = componentNameOf(entry, names);
     if (named) {
       const uses = entry.group === 'uses' ? (entry.children ?? []) : [];
@@ -165,18 +180,20 @@ export const outlineRowsOf = (
         label: named,
         component: entry.component,
         ...(entry.places && { places: entry.places }),
+        ...(entry.path && { path: entry.path }),
         ...(uses.length && { count: uses.length }),
         children: identified(uses).map(({ id, entry: use }) => ({
-          value: `${value}>${id}`,
+          value: rowValue(value, id),
           label: wordsIn(use) || named,
           component: use.component,
           ...(use.places && { places: use.places }),
+          ...(use.path && { path: use.path }),
           children: [],
         })),
       };
     }
     const label = entryLabelOf(entry);
-    const inner = withoutBoxes(entry.children ?? [], names);
+    const inner = entry.path && entry.component ? [] : withoutBoxes(entry.children ?? [], names);
     const [only, ...others] = inner;
     const isRepeated =
       !entry.group &&
@@ -191,6 +208,7 @@ export const outlineRowsOf = (
       value,
       label,
       ...(entry.image ? { image: entry.image } : {}),
+      ...(entry.path && { path: entry.path }),
       children: isRepeated ? [] : outlineRowsOf(inner, { parent: value, names }),
     };
   });

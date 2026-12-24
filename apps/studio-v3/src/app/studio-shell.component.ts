@@ -44,8 +44,11 @@ import {
   sectionDecorativeImagesOf,
   sectionOutlineOf,
   withFrameOutline,
+  componentOutlineNodeValueOf,
+  componentOutlineOf,
   withUndrawnImages,
 } from './page-outline';
+import { elementRowAt, markedPathOf } from './component-outline';
 import { foldOpenRows, markOpenRows, nextOpenRows, OpenRowsSource, OpenRowsState, openValuesOf } from './open-rows';
 import {
   chooseNewProductBase,
@@ -473,7 +476,9 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                     <span
                       [etRevealRow]="
                         group.value === node.value &&
-                        (group.id === 'komponenten' || markedPlace()?.value === node.value)
+                        (group.id === 'komponenten' ||
+                          markedPlace()?.value === node.value ||
+                          elementRow()?.value === node.value)
                       "
                       class="flex min-w-0 items-baseline gap-x-2"
                     >
@@ -563,10 +568,12 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [changing]="chat()?.changing ?? []"
             [changeMode]="changeMode()"
             [markedComponent]="markedComponent()"
+            [markedElement]="markedElement()"
             [sectionTools]="sectionTools()"
             (viewChange)="rememberZoom($event)"
             (choose)="choose($event)"
             (pickSection)="pickSection($event)"
+            (pickElement)="pickElement($event)"
             (sectionMove)="moveSection(current, $event)"
             (sectionDrop)="dropSection(current)"
             (sectionReplace)="replaceSection(current)"
@@ -869,6 +876,32 @@ export class StudioShellComponent {
       }),
     );
   });
+  /** What the component standing alone holds on the shown device. */
+  private elementOutline = computed(() => {
+    const alone = this.aloneComponent();
+    const page = this.chat()?.page;
+    const file = page?.component?.file;
+    if (!alone || !file) return null;
+    const device = this.outlineDevice();
+    const parent = componentOutlineNodeValueOf(file, alone.id);
+    const names = new Map((page.components ?? []).map(({ id, name }) => [id, name]));
+    const entries =
+      alone.alone[device] === null ? [] : componentOutlineOf(this.outlines(), { file, id: alone.id, device });
+
+    return { id: alone.id, file, device, parent, rows: outlineRowsOf(entries, { parent, names }) };
+  });
+  private elementPick = signal<{ value: string; image?: string } | null>(null);
+  protected elementRow = computed(() => {
+    const picked = this.elementPick();
+
+    return (picked && outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked).at(-1)) ?? null;
+  });
+  protected markedElement = computed(() => {
+    const outline = this.elementOutline();
+    const path = markedPathOf(this.elementRow());
+
+    return outline && path ? { file: outline.file, device: outline.device, component: outline.id, path } : null;
+  });
   private markedPlaces = computed(() => {
     const section = this.markedSection();
     const rows = this.outlineRows().get(sectionNodeValueOf(this.chat()?.pageId, section ?? '')) ?? [];
@@ -922,7 +955,7 @@ export class StudioShellComponent {
   private flatOutlineRows = computed(() => {
     const flat = (rows: OutlineRow[]): OutlineRow[] => rows.flatMap((row) => [row, ...flat(row.children)]);
 
-    return flat([...this.outlineRows().values()].flat());
+    return flat([...[...this.outlineRows().values()].flat(), ...(this.elementOutline()?.rows ?? [])]);
   });
   /** The tree values of the rows that lead to a component. */
   protected componentValues = computed(() => {
@@ -942,8 +975,10 @@ export class StudioShellComponent {
           this.selectedNode() === 'startseite' && nodeValueOf(item) === pageNodeValueOf(this.chat()?.pageId ?? null),
       ),
   );
-  /** The rows of „Aufbau“ on its device: the sections of the shown page and the pictures beside them. */
+  /** The rows of „Aufbau“ on its device: what the open component holds, or the page's sections and the pictures beside them. */
   private outlineTree = computed(() => {
+    const elements = this.elementOutline();
+    if (elements) return elements.rows.map((row) => ({ ...row, disabled: false }));
     const page = this.shownPage();
     if (!page) return [];
     const rows = this.outlineRows();
@@ -961,6 +996,7 @@ export class StudioShellComponent {
   });
   /** The marked row of „Aufbau“; a mark without a row of its own stands on the nearest one above it. */
   private outlineValue = computed(() => {
+    if (this.elementOutline()) return this.elementRow()?.value ?? null;
     const picked = this.outlinePick();
     const rows = picked ? (this.outlineRows().get(picked.section) ?? []) : [];
     const pickedValue = (picked && outlineSelectionWayOf(rows, picked).at(-1)?.value) ?? null;
@@ -974,6 +1010,7 @@ export class StudioShellComponent {
   private openRows = linkedSignal<OpenRowsSource, OpenRowsState>({
     source: () => ({
       scope: JSON.stringify([this.chat()?.key, this.chat()?.pageId]),
+      component: this.elementOutline()?.id ?? null,
       rows: this.outlineTree(),
       value: this.outlineValue(),
     }),
@@ -1534,6 +1571,7 @@ export class StudioShellComponent {
     this.outlineDevice.set(device);
     const only = this.markedPageSection()?.only;
     const places = this.markedPlaces().map(({ place }) => place);
+    if (!this.elementRow()) this.elementPick.set(null);
     const pick = this.sectionPick();
     if (pick) {
       const place = only && only !== device ? null : pick.components ? { ...pick, components: places } : pick;
@@ -1598,7 +1636,28 @@ export class StudioShellComponent {
     if (this.explorerGroupOf(group)?.value === null) tree.value.set(null);
   }
 
+  protected pickElement({ path }: { path: readonly number[] | null }) {
+    const rows = this.outlineTree();
+    const row = path && elementRowAt(rows, path);
+    this.openRows.update((state) => markOpenRows(state, { rows, value: row?.value ?? null }));
+    this.elementPick.set(row);
+  }
+
   protected pickNode(value: unknown) {
+    const elementRow = typeof value === 'string' ? outlineRowIn(this.elementOutline()?.rows ?? [], value) : null;
+    if (elementRow?.component) {
+      this.openComponent(this.chat()?.pageId ?? START_PAGE_ID, elementRow.component);
+
+      return;
+    }
+    if (elementRow) {
+      const image = this.chat()?.images.find(({ id }) => id === elementRow.image);
+      this.board.set(image ? { view: 'bilder', id: image.id } : null);
+      this.elementPick.set(elementRow);
+
+      return;
+    }
+    this.elementPick.set(null);
     this.outlinePick.set(null);
     if (typeof value === 'string' && isOutlineValue(value)) {
       this.pickOutlineRow(value);
@@ -1905,6 +1964,12 @@ export class StudioShellComponent {
     if (event.key === 'Escape') {
       if (this.canvas()?.endOperate()) return;
 
+      if (this.elementRow() && !this.board()) {
+        this.elementPick.set(null);
+
+        return;
+      }
+      const leavesComponent = this.aloneComponent() && !this.board() && !this.selection();
       const above = this.markedPlace() ? this.markedPlaces().slice(0, -1) : null;
       this.clearSelection();
       this.pendingReveal.set(null);
@@ -1912,6 +1977,7 @@ export class StudioShellComponent {
       if (this.changeMode()) {
         const pick = this.sectionPick();
         if (pick) this.markPlace(above ? { ...pick, components: above.map(({ place }) => place) } : null);
+        else if (leavesComponent) this.markPlace(null);
       }
     } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
     else if (event.key === '+' || event.key === '=') this.canvas()?.zoomBy(1.25);
@@ -1928,17 +1994,21 @@ export class StudioShellComponent {
     this.canvasMark.update((mark) => ({ ...mark, selection: null }));
   }
 
+  private openComponent(pageId: string | null, component: string) {
+    const [entry] = placesOfComponent(this.componentRows(), component);
+    this.foldedByHand.update(
+      (folded) => new Map([...folded, ...(entry?.around ?? []).map((at) => [at, true] as const)]),
+    );
+    this.pickNode(componentNodeValueOf(pageId, component));
+  }
+
   private pickOutlineRow(value: string) {
     for (const [section, rows] of this.outlineRows()) {
       const row = outlineRowIn(rows, value);
       if (!row) continue;
       const { pageId } = nodeTargetOf(section);
       if (row.component) {
-        const [entry] = placesOfComponent(this.componentRows(), row.component);
-        this.foldedByHand.update(
-          (folded) => new Map([...folded, ...(entry?.around ?? []).map((at) => [at, true] as const)]),
-        );
-        this.pickNode(componentNodeValueOf(pageId, row.component));
+        this.openComponent(pageId, row.component);
 
         return;
       }

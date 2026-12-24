@@ -52,6 +52,7 @@ import {
   SpacingScale,
   StartPage,
 } from '../app/studio-bridge';
+import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
 import { AloneBox, aloneBoxOf, aloneBoxPartsOf, isSameBox, showBausteinAlone } from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
@@ -210,6 +211,8 @@ export class DesignComponentSiteComponent {
   public marked = input<string | null>(null);
   /** The component place in the marked section that carries the mark instead of it. */
   public markedComponent = input<MarkedComponent | null>(null);
+  /** The path of the element that carries the mark in the Baustein shown alone. */
+  public markedElement = input<readonly number[] | null>(null);
   /** The attribute of the Baustein to show alone, out of the page it is placed on. */
   public alone = input<string | null>(null);
   /** The id of the section to crop the page to: the page stays laid out as a whole, only that section's box shows. */
@@ -298,6 +301,11 @@ export class DesignComponentSiteComponent {
     this.layoutCount();
     this.motionCount();
 
+    if (this.alone() && this.markedElement()) {
+      const element = this.markedAloneElement();
+
+      return element && this.sectionDom.shownLocalRectOf(element);
+    }
     if (!this.freePage()) return null;
     const component = this.markedComponent();
 
@@ -347,10 +355,11 @@ export class DesignComponentSiteComponent {
       read: (onCleanup) => {
         this.layoutCount();
         this.motionCount();
-        if (!this.freePage()) return;
+        const alone = this.markedAloneElement();
+        if (!alone && !this.freePage()) return;
 
         onCleanup(
-          watchMoves(this.sectionDom.markedElementsOf(this.marked(), this.markedComponent()), {
+          watchMoves(alone ? [alone] : this.sectionDom.markedElementsOf(this.marked(), this.markedComponent()), {
             root: this.elementRef.nativeElement,
             rectOf: this.sectionDom.localRectOf,
             moved: () => this.motionCount.update((count) => count + 1),
@@ -499,6 +508,16 @@ export class DesignComponentSiteComponent {
   /** The error this frame shows instead of its page, else the one over its sections. */
   public errorText() {
     return this.error() ?? this.sectionError();
+  }
+
+  public aloneElementPathAt(point: { x: number; y: number }) {
+    return this.alone() ? aloneElementPathAt(this.host().nativeElement, point) : null;
+  }
+
+  private markedAloneElement() {
+    const path = this.alone() ? this.markedElement() : null;
+
+    return path && aloneElementAt(this.host().nativeElement, path);
   }
 
   private remount() {

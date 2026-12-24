@@ -33,7 +33,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
-import { ComponentPlace, MarkedComponent } from './canvas-messages';
+import { ComponentPlace, MarkedComponent, MarkedElement } from './canvas-messages';
 import { FrameOutline } from './page-outline';
 import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
@@ -538,6 +538,7 @@ export class CanvasComponent {
   public dataSets = input<readonly ProductDataSet[]>([]);
   public sdkBase = input(false);
   public markedComponent = input<MarkedComponent | null>(null);
+  public markedElement = input<MarkedElement | null>(null);
   public busy = input(false);
   public changing = input<readonly ChangingTarget[]>([]);
   public changeMode = input(false);
@@ -549,6 +550,8 @@ export class CanvasComponent {
   public commentEdit = output<{ id: string; text: string }>();
   public commentDelete = output<string>();
   public adopt = output();
+  /** A click in a component standing alone, with the path of the listed element there. */
+  public pickElement = output<{ device: 'desktop' | 'phone'; path: readonly number[] | null }>();
   public pickSection = output<{ section: string; components: readonly ComponentPlace[] }>();
   public sectionMove = output<-1 | 1>();
   public sectionDrop = output();
@@ -929,6 +932,7 @@ export class CanvasComponent {
           frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
           selectedId: this.selection()?.id ?? null,
           markedComponent: this.markedComponent(),
+          markedElement: this.markedElement(),
           designImageUrls: this.designImageUrls(),
           dataSets: this.dataSets(),
           sdkBase: this.sdkBase(),
@@ -1096,7 +1100,10 @@ export class CanvasComponent {
     bridge
       .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), retryStale })
       .pipe(
-        tap(({ sectionId, components }) => this.pickFrame(frame, { section: sectionId, components, changeMode })),
+        tap(({ sectionId, components, element }) => {
+          if (frame.page?.alone) this.pickElement.emit({ device: frame.device ?? 'desktop', path: element ?? null });
+          else this.pickFrame(frame, { section: sectionId, components, changeMode });
+        }),
         catchError(() => EMPTY),
         takeUntilDestroyed(this.destroyRef),
       )

@@ -48,7 +48,15 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
       (row) => !row.closest('[aria-hidden="true"]'),
     );
 
+  const shownLocalRectOf = (element: Element) => {
+    if (!isDrawn(element)) return null;
+    const shown = shownRectOf(element as HTMLElement, host);
+
+    return shown.right > shown.left && shown.bottom > shown.top ? localRectOf(element, shown) : null;
+  };
+
   return {
+    shownLocalRectOf,
     localRectOf: (element: Element) => localRectOf(element),
     markedElementsOf: (id: string | null, component: MarkedComponent | null): Element[] => {
       const section = sectionElementOf(id);
@@ -109,10 +117,9 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
       const section = sectionElementOf(id);
       const drawn = section ? componentPlacesIn(section).filter((place) => place.id === component) : [];
       for (const at of places) {
-        const element = drawn.find((place) => place.at === at)?.element as HTMLElement | undefined;
-        const shown = element && isDrawn(element) ? shownRectOf(element, host) : null;
-        if (element && shown && shown.right > shown.left && shown.bottom > shown.top)
-          return localRectOf(element, shown);
+        const element = drawn.find((place) => place.at === at)?.element;
+        const rect = element && shownLocalRectOf(element);
+        if (rect) return rect;
       }
 
       return null;

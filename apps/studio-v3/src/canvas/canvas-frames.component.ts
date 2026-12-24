@@ -30,6 +30,7 @@ import { injectOverlayManager } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { auditTime, filter, fromEvent, merge, Subject, tap } from 'rxjs';
 import {
+  CanvasFrame,
   aloneWidthKeyOf,
   FRAME_MIN_H,
   observeBorderBoxes,
@@ -38,6 +39,7 @@ import {
 } from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
 import { FrameOutline } from '../app/page-outline';
+import { aloneIdOf, aloneOutlineOf } from './alone-outline-dom';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { FarbenViewComponent } from '../app/farben-view.component';
 import { SchriftViewComponent } from '../app/schrift-view.component';
@@ -172,6 +174,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [page]="frame.page"
                 [marked]="frame.marked"
                 [markedComponent]="content().markedComponent"
+                [markedElement]="markedElementIn(frame)"
                 [alone]="frame.page.alone ?? null"
                 [crop]="frame.page.crop ?? null"
                 [dataSets]="content().dataSets"
@@ -349,6 +352,7 @@ export class CanvasFramesComponent {
     },
     pointInfoAt: (frameId, point) => {
       const pageSite = this.pageSiteOf(frameId);
+      const element = pageSite?.aloneElementPathAt(point);
       const sections = pageSite?.sectionDom ?? null;
       const sectionId = sections?.sectionIdAt(point) ?? null;
 
@@ -357,6 +361,7 @@ export class CanvasFramesComponent {
         sectionName: this.siteOf(frameId)?.sectionAt(point) ?? null,
         components: sections?.componentPlacesAt(point) ?? [],
         sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
+        ...(element && { element }),
       };
     },
     sectionRectsOf: (sectionId) =>
@@ -480,6 +485,13 @@ export class CanvasFramesComponent {
     if (frameId !== this.inputMode().operating || !(event.target instanceof HTMLElement)) return;
 
     this.input?.({ type: 'frame-scroll', frameId, top: event.target.scrollTop });
+  }
+
+  protected markedElementIn({ device, page }: CanvasFrame) {
+    const marked = this.content().markedElement;
+    if (!marked || !page?.alone || page.component?.file !== marked.file) return null;
+
+    return (device ?? 'desktop') === marked.device && aloneIdOf(page.alone) === marked.component ? marked.path : null;
   }
 
   private setView({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
@@ -614,7 +626,12 @@ export class CanvasFramesComponent {
       const frameId = element.dataset['frameId'] ?? '';
       const frame = frames.get(frameId);
       const file = site.mountedFile;
-      if (!this.outlined || !file || !frame || frame.page?.crop || frame.page?.alone) continue;
+      if (!this.outlined || !file || !frame || frame.page?.crop) continue;
+      if (frame.page?.alone) {
+        const attribute = frame.page.alone;
+        this.sendOutline(frameId, aloneOutlineOf(element, { file, device: frame.device ?? 'desktop', attribute }));
+        continue;
+      }
       if (site.sectionDom.read()?.error !== null) continue;
       const decorativeImages: Record<string, string[]> = { '': decorativeImagesIn(element) };
       const outline: FrameOutline = {
@@ -631,11 +648,15 @@ export class CanvasFramesComponent {
         ),
         decorativeImages,
       };
-      const key = JSON.stringify(outline);
-      if (this.sentOutlines.get(frameId) === key) continue;
-      this.sentOutlines.set(frameId, key);
-      this.outlined(outline);
+      this.sendOutline(frameId, outline);
     }
+  }
+
+  private sendOutline(frameId: string, outline: FrameOutline | null) {
+    const key = JSON.stringify(outline);
+    if (!outline || this.sentOutlines.get(frameId) === key) return;
+    this.sentOutlines.set(frameId, key);
+    this.outlined?.(outline);
   }
 
   private measureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {

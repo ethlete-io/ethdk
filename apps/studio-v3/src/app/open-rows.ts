@@ -6,6 +6,8 @@ export type OpenRowsState = Readonly<{
   openedByHand: ReadonlySet<string>;
   closedByHand: ReadonlySet<string>;
   markWay: readonly string[];
+  /** The page's own state while a component of it stands alone. */
+  page?: OpenRowsState;
 }>;
 
 export const initialOpenRows = (): OpenRowsState => ({
@@ -56,20 +58,29 @@ export const reconcileOpenRows = (state: OpenRowsState, rows: Rows): OpenRowsSta
   const branches = new Set(branchValuesOf(rows));
 
   return {
+    ...state,
     openedByHand: new Set([...state.openedByHand].filter((value) => branches.has(value))),
     closedByHand: new Set([...state.closedByHand].filter((value) => branches.has(value))),
     markWay: wayOf(rows, state.markWay.at(-1) ?? null),
   };
 };
 
-export type OpenRowsSource = Readonly<{ scope: string; rows: Rows; value: string | null }>;
+export type OpenRowsSource = Readonly<{ scope: string; component?: string | null; rows: Rows; value: string | null }>;
 
-/** The open rows once `source` is what stands on the canvas: another scope starts fresh, a new mark opens its way. */
+/** The open rows once `source` is what stands on the canvas: another scope or component starts fresh, the page comes back as it was left, a new mark opens its way. */
 export const nextOpenRows = (
-  { scope, rows, value }: OpenRowsSource,
+  { scope, component = null, rows, value }: OpenRowsSource,
   previous?: { source: OpenRowsSource; value: OpenRowsState },
 ): OpenRowsState => {
   if (previous?.source.scope !== scope) return markOpenRows(initialOpenRows(), { rows, value });
+  const { component: before = null } = previous.source;
+  if (before !== component) {
+    const page = before === null ? previous.value : (previous.value.page ?? initialOpenRows());
+
+    return component === null
+      ? markOpenRows(reconcileOpenRows(page, rows), { rows, value })
+      : markOpenRows({ ...initialOpenRows(), page }, { rows, value });
+  }
 
   const state = reconcileOpenRows(previous.value, rows);
 

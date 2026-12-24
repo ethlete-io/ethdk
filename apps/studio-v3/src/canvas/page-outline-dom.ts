@@ -1,6 +1,6 @@
 /* eslint-disable ethlete/no-dom-query -- the page is the agent's own markup; no Angular query sees it */
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { OutlineEntry } from '../app/page-outline';
+import type { FrameOutline, OutlineEntry } from '../app/page-outline';
 
 type Prominence = readonly [size: number, weight: number];
 
@@ -381,8 +381,19 @@ export const decorativeImagesIn = (root: Element) => {
   return [...decorativeImages];
 };
 
-/** What one can point at in `section`, nested and in page order; an element that only holds one other is left out. */
-export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] => {
+export const outlineElementAt = (root: Element, path: readonly number[]) =>
+  path.reduce<Element | undefined>((element, index) => element?.children[index], root);
+
+const pathFrom = (root: Element, element: Element): number[] => {
+  const path: number[] = [];
+  for (let child = element; child !== root && child.parentElement; child = child.parentElement) {
+    path.push([...child.parentElement.children].indexOf(child));
+  }
+
+  return path.reverse();
+};
+
+const outlineIn = (section: Element, { name = '', alone = false } = {}): OutlineEntry[] => {
   if (!isDrawn(section) || section.closest(DECORATION)) return [];
   shapes = new WeakMap();
   const groups = new Map<OutlineEntry, Found[]>();
@@ -390,6 +401,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   const worths = new Map<Element, Map<string, number>>();
   const fieldLabels = fieldLabelsIn(section);
   const uses = usesIn(section);
+  const isSdkLeaf = (element: Element) => alone && element !== section && element.hasAttribute('data-sdk');
   let left = MAX_ENTRIES;
 
   /** Those of `found` in `element` whose words tell it from the equal rows beside it; all of them where there are none. */
@@ -429,7 +441,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
     !componentIdOf(element) && !canBeUsed(element) && fieldLabels.some((label) => label.contains(element));
 
   const readField = (field: Field): Found[] => {
-    const component = componentIdOf(field);
+    const component = uses.get(field)?.component;
     const name = cut(labelOf(field) || valueOf(field));
     if (!isSeen(field) || (!name && !component && !canBeUsed(field))) return [];
 
@@ -444,7 +456,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   };
 
   const readWords = (element: Element): Found[] => {
-    const component = componentIdOf(element);
+    const component = uses.get(element)?.component;
     const isThing = !!component || element.hasAttribute('data-sdk') || canBeUsed(element);
     if (!isThing && !isSeen(element)) return [];
     const inner = groupPictures(
@@ -470,7 +482,8 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   };
 
   const readHolder = (element: Element): Found[] => {
-    const component = componentIdOf(element);
+    const component = uses.get(element)?.component;
+    const sdkLeaf = isSdkLeaf(element);
     const isNamedGroup = element.matches(FIELD_GROUPS) && !!(describedBy(element) || legendOf(element));
     const isThing = !!component || isNamedGroup || element.hasAttribute('data-sdk') || canBeUsed(element);
     const holders = readChildren(element);
@@ -496,7 +509,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
         },
       ];
     }
-    if (found.length === 1 && !isNamedGroup) {
+    if (found.length === 1 && !isNamedGroup && !sdkLeaf) {
       if (!isThing) return found;
       if (!component)
         return [{ ...only, kind: 'thing', entry: { ...only.entry, name: only.entry.name || cut(labelOf(element)) } }];
@@ -514,7 +527,7 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
       title ?? loudestOf(single.filter(({ kind }) => kind === 'words')) ?? loudestOf(single) ?? loudestOf(telling);
     const name = label || loudest?.entry.name || '';
     const inner = flattened(found, { groups, name });
-    const isGroup = !label && !title && !component && !(hasEqualRow && loudest?.kind === 'words');
+    const isGroup = !label && !title && !component && !sdkLeaf && !(hasEqualRow && loudest?.kind === 'words');
     const entry: OutlineEntry = {
       name,
       ...uses.get(element),
@@ -537,15 +550,29 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
   const read = (element: Element): Found[] => {
     if (left <= 0 || element.hasAttribute('data-placeholder-label') || element.matches(DECORATION) || !isDrawn(element))
       return [];
-    if (element instanceof SVGElement) return readPicture(element);
-    const found = isField(element)
-      ? readField(element)
-      : hasOwnWords(element)
-        ? readWords(element)
-        : readHolder(element);
-    left -= found.length;
+    const svg = element instanceof SVGElement;
+    const found = svg
+      ? readPicture(element)
+      : isField(element)
+        ? readField(element)
+        : hasOwnWords(element)
+          ? readWords(element)
+          : readHolder(element);
+    if (!svg) left -= found.length;
+    if (!alone) return found;
 
-    return found;
+    return found.map((one) => {
+      const { entry } = one;
+      if (entry.group === 'pictures') return one;
+      if (entry.path && !(element === section && canBeUsed(element))) return one;
+      const path = pathFrom(section, element);
+      const use = uses.get(element);
+      if (use || !isSdkLeaf(element)) return { ...one, entry: { ...entry, ...use, path } };
+
+      const { children, ...leaf } = entry;
+
+      return { ...one, entry: { ...leaf, path } };
+    });
   };
 
   const readChildren = (element: Element) =>
@@ -554,12 +581,33 @@ export const outlineOf = (section: Element, sectionName = ''): OutlineEntry[] =>
       loops,
     );
 
-  const own = hasOwnWords(section) ? [{ name: cut(wordsOf(section)) }] : [];
+  if (
+    alone &&
+    (isField(section) ||
+      canBeUsed(section) ||
+      section instanceof SVGElement ||
+      (!section.children.length && isPicture(section)))
+  )
+    return read(section).map(({ entry }) => entry);
+
+  const own = hasOwnWords(section) ? [{ name: cut(wordsOf(section)), ...(alone && { path: [] }) }] : [];
   let found = readChildren(section).flatMap(({ found }) => found);
   for (let before: Found[] = []; before.length !== found.length;) {
     before = found;
-    found = flattened(found, { groups, name: sectionName });
+    found = flattened(found, { groups, name });
   }
 
   return [...own, ...found.map(({ entry }) => entry)];
 };
+
+export const outlineOf = (section: Element, name = '') => outlineIn(section, { name });
+
+export const componentFrameOutlineOf = (
+  element: Element | null,
+  { file, device, id }: { file: string; device: FrameOutline['device']; id: string },
+): FrameOutline => ({
+  file,
+  device,
+  sections: {},
+  component: { id, entries: element ? outlineIn(element, { alone: true }) : [] },
+});

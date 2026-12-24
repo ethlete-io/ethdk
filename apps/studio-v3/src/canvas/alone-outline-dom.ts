@@ -1,0 +1,49 @@
+/* eslint-disable ethlete/no-dom-query -- the page is the agent's own markup; no Angular query sees it */
+import { innermostPartOf, shownRectOf } from '../app/canvas-layout';
+import { FrameOutline, OutlineEntry } from '../app/page-outline';
+import { componentFrameOutlineOf, outlineElementAt } from './page-outline-dom';
+
+const COMPONENT_PREFIX = 'studio-component-';
+
+export const aloneIdOf = (attribute: string) =>
+  attribute.startsWith(COMPONENT_PREFIX) ? attribute.slice(COMPONENT_PREFIX.length) : attribute;
+
+const aloneRootIn = (host: Element) => host.querySelector<HTMLElement>('[data-studio-alone]');
+
+/** What the component standing alone under `host` holds; null while the frame still shows another one. */
+export const aloneOutlineOf = (
+  host: Element,
+  { file, device, attribute }: { file: string; device: FrameOutline['device']; attribute: string },
+): FrameOutline | null => {
+  const root = aloneRootIn(host);
+  if (root && !root.hasAttribute(attribute)) return null;
+
+  return componentFrameOutlineOf(root, { file, device, id: aloneIdOf(attribute) });
+};
+
+const pathsIn = (entries: readonly OutlineEntry[]): number[][] =>
+  entries.flatMap(({ path, children }) => [...(path ? [path] : []), ...pathsIn(children ?? [])]);
+
+/** The path of the innermost listed element of the component alone under a canvas point. */
+export const aloneElementPathAt = (host: Element, point: { x: number; y: number }) => {
+  const root = aloneRootIn(host);
+  if (!root) return null;
+  const { component } = componentFrameOutlineOf(root, { file: '', device: 'desktop', id: '' });
+  const paths = pathsIn(component?.entries ?? []);
+  const hit = innermostPartOf(
+    paths.flatMap((path, index) => {
+      const element = outlineElementAt(root, path);
+
+      return element ? [{ partId: `${index}`, rect: shownRectOf(element as HTMLElement) }] : [];
+    }),
+    point,
+  );
+
+  return hit === null ? null : (paths[Number(hit)] ?? null);
+};
+
+export const aloneElementAt = (host: Element, path: readonly number[]) => {
+  const root = aloneRootIn(host);
+
+  return root ? (outlineElementAt(root, path) ?? null) : null;
+};

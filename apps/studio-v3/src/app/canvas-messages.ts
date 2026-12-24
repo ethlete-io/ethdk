@@ -48,12 +48,17 @@ export type ComponentPlace = { id: string; at: number };
 /** The component place that is marked in its section, with the places that repeat it: the first one shown carries the mark. */
 export type MarkedComponent = { id: string; places: readonly number[] };
 
+/** An element of a component standing alone; `path` fits only the render of `file` on `device` it was read from. */
+export type MarkedElement = { file: string; device: 'desktop' | 'phone'; component: string; path: readonly number[] };
+
 export type CanvasPointInfo = {
   sectionId: string | null;
   sectionName: string | null;
   /** The component places there, the outermost first. */
   components: ComponentPlace[];
   sectionTop: number | null;
+  /** The path of the listed element there, on a frame that shows a component alone. */
+  element?: readonly number[];
 };
 
 export type CanvasQuery =
@@ -71,6 +76,7 @@ export type CanvasContent = {
   frames: readonly CanvasFrame[];
   selectedId: string | null;
   markedComponent: MarkedComponent | null;
+  markedElement?: MarkedElement | null;
   /** A free page's asset paths with their `data:` URLs. */
   designImageUrls: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
@@ -301,15 +307,17 @@ const outlineEntryAt =
     const component = entry['component'] === undefined ? undefined : textOf(entry['component']);
     const children = entry['children'] === undefined ? undefined : listOf(entry['children'], outlineEntryAt(depth + 1));
     const places = entry['places'] === undefined ? undefined : listOf(entry['places'], finiteOf);
+    const path = entry['path'] === undefined ? undefined : listOf(entry['path'], revisionOf);
     const image = entry['image'] === undefined ? undefined : textOf(entry['image']);
     const group = entry['group'];
     const loop = textOf(entry['loop']);
-    if (component === null || places === null || children === null || image === null) return null;
+    if (component === null || places === null || path === null || children === null || image === null) return null;
 
     return {
       name,
       ...(component !== undefined && { component }),
       ...(places && { places }),
+      ...(path && { path }),
       ...(entry['picture'] === true && { picture: true as const }),
       ...((group === 'pictures' || group === 'entries') && { group }),
       ...(group === 'pictures' && loop !== null && { loop }),
@@ -327,10 +335,20 @@ const frameOutlineOf = (value: unknown): FrameOutline | null => {
     outline?.['decorativeImages'] === undefined
       ? undefined
       : recordOf(outline['decorativeImages'], (item) => listOf(item, textOf));
+  const component = plainOf(outline?.['component']);
+  const id = textOf(component?.['id']);
+  const entries = listOf(component?.['entries'], outlineEntryAt(0));
+  if (outline?.['component'] !== undefined && (!id || !entries)) return null;
   if (file === null || !sections || decorativeImages === null || (device !== 'desktop' && device !== 'phone'))
     return null;
 
-  return { file, device, sections, ...(decorativeImages && { decorativeImages }) };
+  return {
+    file,
+    device,
+    sections,
+    ...(decorativeImages && { decorativeImages }),
+    ...(id && entries && { component: { id, entries } }),
+  };
 };
 
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */
@@ -516,6 +534,18 @@ const frameOf = (value: unknown): CanvasFrame | null => {
   return Object.values(fields).includes(undefined) ? null : (fields as CanvasFrame);
 };
 
+const markedElementOf = (value: unknown): MarkedElement | null => {
+  const marked = plainOf(value);
+  const file = textOf(marked?.['file']);
+  const component = textOf(marked?.['component']);
+  const device = marked?.['device'];
+  const path = listOf(marked?.['path'], revisionOf);
+
+  return file !== null && component !== null && path && (device === 'desktop' || device === 'phone')
+    ? { file, device, component, path }
+    : null;
+};
+
 const contentOf = (value: unknown): CanvasContent | null => {
   const content = plainOf(value);
   const fields = {
@@ -532,9 +562,16 @@ const contentOf = (value: unknown): CanvasContent | null => {
 
     return id !== null && places ? { id, places } : null;
   });
-  if (hasNull(fields) || selectedId === undefined || markedComponent === undefined) return null;
+  const markedElement = nullableOf(content?.['markedElement'] ?? null, markedElementOf);
+  if (hasNull(fields) || selectedId === undefined || markedComponent === undefined || markedElement === undefined)
+    return null;
 
-  return { ...(fields as Omit<CanvasContent, 'selectedId' | 'markedComponent'>), selectedId, markedComponent };
+  return {
+    ...(fields as Omit<CanvasContent, 'selectedId' | 'markedComponent' | 'markedElement'>),
+    selectedId,
+    markedComponent,
+    ...(markedElement && { markedElement }),
+  };
 };
 
 /** A command the shell sent over its port, rebuilt from checked fields; null for any other kind, query kind or shape. */
@@ -582,11 +619,18 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
     return id === null || at === null ? null : { id, at };
   });
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
-  if (sectionId === undefined || sectionName === undefined || components === null || sectionTop === undefined) {
+  const element = info['element'] === undefined ? undefined : listOf(info['element'], revisionOf);
+  if (
+    sectionId === undefined ||
+    sectionName === undefined ||
+    components === null ||
+    sectionTop === undefined ||
+    element === null
+  ) {
     return null;
   }
 
-  return { sectionId, sectionName, components, sectionTop };
+  return { sectionId, sectionName, components, sectionTop, ...(element && { element }) };
 };
 
 /** The canvas's answer to a section rects query, or null when it does not have that shape. */

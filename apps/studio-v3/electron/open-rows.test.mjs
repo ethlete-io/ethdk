@@ -176,3 +176,29 @@ test('a long list opens only the branch and the ancestors needed to reveal the m
     target.value,
   ]);
 });
+
+test('a component standing alone has rows of its own, and the page comes back as a hand left it', () => {
+  const page = [row('section', [row('title')]), row('other', [row('text')])];
+  const kasten = [row('entries', [row('entry')])];
+  const brett = [row('words', [row('word')])];
+  const step = (previous, source) => {
+    const next = { scope: 'a', value: null, ...source };
+
+    return { source: next, value: nextOpenRows(next, previous) };
+  };
+  const byHand = ({ source, value }, opened) => ({
+    source,
+    value: foldOpenRows(value, { rows: source.rows, shown: openValuesOf(value, source.rows), opened }),
+  });
+  const openOf = ({ source, value }) => openValuesOf(value, source.rows);
+
+  const left = byHand(step(undefined, { rows: page }), ['section']);
+  const drawing = step(left, { component: 'kasten', rows: [] });
+  const drawn = step(drawing, { component: 'kasten', rows: kasten });
+  assert.deepEqual(openOf(drawn), []);
+  const opened = byHand(drawn, ['entries']);
+  assert.deepEqual(openOf(step(opened, { component: 'kasten', rows: kasten })), ['entries']);
+  const inner = step(opened, { component: 'brett', rows: brett, value: 'word' });
+  assert.deepEqual(openOf(inner), ['words']);
+  assert.deepEqual(openOf(step(inner, { rows: page })), ['section']);
+});

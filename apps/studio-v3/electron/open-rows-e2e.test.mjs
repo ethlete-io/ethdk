@@ -129,7 +129,8 @@ for (const { name, parts } of PRODUCTS) {
       .first()
       .click();
     await canvas().locator(`[data-frame-id="component-${parts[third]}:phone"]`).waitFor({ timeout: 30_000 });
-    await opens([first], 'a component alone keeps the row a hand opened');
     await shot('alone');
+    await page.keyboard.press('Escape');
+    await opens([first], 'the page keeps the row a hand opened while a component stood alone');
   });
 }
