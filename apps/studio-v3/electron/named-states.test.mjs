@@ -1,0 +1,108 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { adoptOption } from './adopt.mjs';
+import { pickedKnownOf, splitComponentsOf } from './split-components.mjs';
+import { knownOf } from './split-known.mjs';
+import { finishedSplitOf, splitOf } from './split-start-page.mjs';
+import { flaggedOf, packedPlacesOf, packedSlotsOf, packedTemplateOf, statesOf } from './named-states.mjs';
+
+const html = '<b [class.late]="classlate()" [class.busy]="classbusy()">{{ text() }}</b>';
+const slots = [
+  { name: 'classlate', type: 'value' },
+  { name: 'classbusy', type: 'value' },
+  { name: 'text', type: 'text' },
+];
+const one = { id: 'row', html, slots };
+const at = (late, busy) => `<p studio-component-row [classlate]="${late}" [classbusy]="${busy}" text="a"></p>`;
+
+test('looks that exclude each other at every place are one named state, and come back as flags', () => {
+  const page = at("a.is === 'x'", "a.is === 'y'") + at('false', 'true') + at('false', 'false');
+  const states = statesOf(one, [page]);
+  assert.deepEqual(
+    states.map(({ name, flags }) => [name, flags.map(({ word }) => word)]),
+    [['zustand', ['late', 'busy']]],
+  );
+  const template = packedTemplateOf(html, states);
+  assert.equal(template, `<b [class.late]="zustand() === 'late'" [class.busy]="zustand() === 'busy'">{{ text() }}</b>`);
+  assert.equal(
+    packedPlacesOf(page, 'row', states),
+    `<p studio-component-row [zustand]="a.is === 'x' ? 'late' : a.is === 'y' ? 'busy' : undefined" text="a"></p><p studio-component-row zustand="busy" text="a"></p><p studio-component-row text="a"></p>`,
+  );
+  const [back] = flaggedOf([{ ...one, html: template, slots: packedSlotsOf(slots, states) }]);
+  assert.equal(back.html, html);
+  assert.deepEqual(back.slots, slots);
+});
+
+test('two looks that can both be on stay two inputs', () => {
+  assert.deepEqual(statesOf(one, [at('true', 'true')]), []);
+  assert.deepEqual(statesOf(one, [at("a.is === 'x'", "b.is === 'y'")]), []);
+  assert.deepEqual(statesOf(one, [at('late()', 'busy()')]), []);
+});
+
+const pickedFixture = async (t, name) => {
+  const product = await mkdtemp(join(tmpdir(), 'states-'));
+  t.after(() => rm(product, { recursive: true, force: true }));
+  await cp(fileURLToPath(new URL(`./fixtures/split-pages/${name}`, import.meta.url)), product, { recursive: true });
+  const round = await readdir(join(product, 'pages/start/layouts-round-1'));
+  const id = round.find((file) => file.endsWith('.html')).slice(0, -'.html'.length);
+  await adoptOption(product, { step: 'startseite', round: 1, id });
+
+  return product;
+};
+
+test('lagerleitstand: the looks of a row that exclude each other are one input after the pick', async (t) => {
+  const product = await pickedFixture(t, 'lagerleitstand');
+  const [source, html, section] = await Promise.all(
+    ['components/tbody/tbody.component.ts', 'components/tbody/tbody.html', 'elements/auftraege/auftraege.html'].map(
+      (path) => readFile(join(product, path), 'utf8'),
+    ),
+  );
+  assert.match(source, / zustand = input<'spaet' \| 'arbeit'>\(\);/u);
+  assert.doesNotMatch(source + html + section, /classspaet|classarbeit/iu);
+  assert.match(html, /\[class\.spaet\]="zustand\(\) === 'spaet'" \[class\.arbeit\]="zustand\(\) === 'arbeit'"/u);
+  assert.match(
+    section,
+    /\[zustand\]="auftrag\.status === 'spaet' \? 'spaet' : auftrag\.status === 'arbeit' \? 'arbeit' : undefined"/u,
+  );
+});
+
+const pageOf = (name, ...rows) => ({
+  html: `<section data-section="${name}"><ul>${rows.join('')}</ul></section>`,
+  css: '.row { color: red; } .late { color: blue; } .busy { color: green; }',
+});
+const bound = (one) => ` [class.late]="${one}.is === 'x'" [class.busy]="${one}.is === 'y'"`;
+const boundRow = (text, one) => `<li class="row"><h3${bound(one)}>${text}</h3><p>${text} it</p></li>`;
+
+test('a component that stands keeps a renamed state, and a place with two of its looks does not take it', () => {
+  const first = splitOf(pageOf('one', boundRow('A', 'a'), boundRow('B', 'b')));
+  const [{ id, slots }] = first.plain.components;
+  assert.deepEqual(
+    slots.filter(({ type }) => type === 'state').map(({ name, options }) => [name, options]),
+    [['zustand', ['late', 'busy']]],
+  );
+  const { files } = finishedSplitOf(first, { names: { [`components/${id}.zustand`]: 'Lage' } });
+  const known = knownOf(files);
+  assert.equal(known.length, 1);
+
+  const reused = splitComponentsOf(pageOf('two', boundRow('C', 'c')), { known });
+  assert.deepEqual(reused.reused, [{ id: known[0].id, uses: 1 }]);
+  assert.match(reused.elements[0].html, /\[lage\]="c\.is === 'x' \? 'late' : c\.is === 'y' \? 'busy' : undefined"/u);
+
+  const both = boundRow('D', 'd').replace("d.is === 'y'", 'd.busy');
+  const apart = splitComponentsOf(pageOf('three', both), { known });
+  assert.deepEqual([apart.reused, apart.widened], [[], []]);
+  assert.match(apart.elements[0].html + apart.html, /\[class\.busy\]="d\.busy"/u);
+});
+
+test('a component that stands is known again after the pick of another look only with the states it had', () => {
+  const { files } = splitOf(pageOf('one', boundRow('A', 'a'), boundRow('B', 'b')));
+  const [old] = knownOf(files);
+  const pick = (html) => pickedKnownOf(old, { ...old, html, names: old.elementClasses }, []);
+  assert.deepEqual(pick(old.html).slots, old.slots);
+  assert.equal(pick(old.html.replace("'busy'", "'done'")), null);
+});

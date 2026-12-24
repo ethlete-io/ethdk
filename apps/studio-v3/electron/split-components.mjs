@@ -15,6 +15,7 @@ import {
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { isSdkHost, sdkHostOf, sdkRowsOf, UNSET } from './sdk-hosts.mjs';
+import { flaggedOf, packedSplitOf, readsMoreOf } from './named-states.mjs';
 import { commonCoreOf, isFixedRows } from './split-core.mjs';
 import { emitIn, handlerAroundOf, namesOf, outerPartsOf, sentNamesOf, sentTextOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
@@ -1690,8 +1691,14 @@ export const joinedCssOf = (sheets, { isOnce = false } = {}) => {
  */
 export const pickedKnownOf = (old, { html, css, slots, names }, known) => {
   const next = { ...old, html, css, slots, elementClasses: names };
+  if (readsMoreOf(next)) return null;
   try {
-    const { place, types, names: inputs } = knownPlaceOf(next, new Map(known.map((one) => [one.id, one])));
+    const flagged = flaggedOf([...known, next]);
+    const {
+      place,
+      types,
+      names: inputs,
+    } = knownPlaceOf(flagged.at(-1), new Map(flagged.slice(0, -1).map((one) => [one.id, one])));
     const merger = mergerOf(1, place.own[0] ?? '', false, { types, names: inputs });
     if (holdsSymbol(merger.mergeInside([place]))) return null;
 
@@ -2121,6 +2128,8 @@ export const slotsOfClass = (declared, old) =>
                 ? 'attribute'
                 : 'value'));
 
+    if (type === 'state') return before;
+
     return slotTextOf({ name, type, default: isEmpty ? undefined : value });
   });
 
@@ -2137,15 +2146,21 @@ export const slotsOfClass = (declared, old) =>
  * `same` is an agent's word on which components are one thing, `[["components/<id>", "components/<id>"], ...]`: `joined` holds
  * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
  */
-export function splitComponentsOf(page, { same, ...options } = {}) {
+export function splitComponentsOf(page, { same, known: standing = [], ...more } = {}) {
+  const known = flaggedOf(standing);
+  const options = { ...more, known };
   const banned = new Map();
   const unlike = new Map();
   for (;;) {
     const { split, unplaced, others = [], made } = cutOf(page, options, banned, unlike);
-    if (!unplaced.size && !others.length)
-      return Array.isArray(same)
+    if (!unplaced.size && !others.length) {
+      const whole = Array.isArray(same)
         ? joinedOf(split, made, same, (plan) => cutOf(page, { ...options, plan }, banned, unlike))
         : split;
+      const packed = packedSplitOf(whole, known);
+      if (!packed.unfit.length) return packed.split;
+      for (const id of packed.unfit) unlike.set(id, `not one with ${id}: two looks of one state`);
+    }
     for (const [place, reason] of others) unlike.set(place, reason);
     for (const [at, reason] of unplaced) banned.set(at, reason);
   }
@@ -2339,10 +2354,14 @@ function cutOf(
       if (group.isShared) failed.push([sharedKey(places), error.message]);
     }
   };
-  const fitting = reuseOf(tree, known, (node, id) => banned.has(node.at) || unlike.has(`${node.at} ${id}`));
+  const fitting = reuseOf(
+    tree,
+    known,
+    (node, id) => banned.has(node.at) || unlike.has(id) || unlike.has(`${node.at} ${id}`),
+  );
   const wider = widerOf(tree, known, joined, (node, id) => {
     if (banned.has(node.at)) return true;
-    const reason = unlike.get(`${node.at} ${id} +`);
+    const reason = unlike.get(`${node.at} ${id} +`) ?? unlike.get(id);
     if (reason && !refused.some((one) => one.key === keyOf(node) && one.reason === reason))
       refused.push({ key: keyOf(node), reason });
 
