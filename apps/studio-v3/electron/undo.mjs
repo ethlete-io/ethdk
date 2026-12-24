@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
+import { JOURNAL } from './start-page-replace.mjs';
 
 /** Where the kept changes stand; a change that cannot be undone removes it. */
 export const UNDO_DIR = join('start', 'undo');
@@ -22,14 +23,14 @@ const filesUnder = async (folder, path) => {
     .map((entry) => relative(folder, join(entry.parentPath, entry.name)));
 };
 
-const changesIn = async (folder) =>
-  (await readdir(join(folder, UNDO_DIR)).catch(() => []))
-    .flatMap((file) => {
-      const match = /^(\d+)_(.+)\.json$/u.exec(file);
+const keptIn = (file) => {
+  const match = /^(\d+)_(.+)\.json$/u.exec(file);
 
-      return match ? [{ number: Number(match[1]), id: match[2], path: join(UNDO_DIR, file) }] : [];
-    })
-    .sort((a, b) => a.number - b.number);
+  return match ? [{ number: Number(match[1]), id: match[2], path: join(UNDO_DIR, file) }] : [];
+};
+
+const changesIn = async (folder) =>
+  (await readdir(join(folder, UNDO_DIR)).catch(() => [])).flatMap(keptIn).sort((a, b) => a.number - b.number);
 
 const newestIn = async (folder) => {
   const newest = (await changesIn(folder)).at(-1);
@@ -65,11 +66,30 @@ const stands = async (folder, { files, folders }) => {
   return inside.flat().every((path) => path in files);
 };
 
-/** The id of the change `undoneFilesOf` can take back while page `pageId` is shown, or null: the newest one, made on this page, while its files are as it left them. */
+/** The change the open write of the product keeps for the undo, or null. */
+const openChangeIn = async (folder) => {
+  const text = await readText(join(folder, JOURNAL));
+  if (text === null) return null;
+  try {
+    const { next } = JSON.parse(text);
+    const [kept] = Object.keys(next)
+      .filter((path) => dirname(path) === UNDO_DIR)
+      .flatMap((path) => keptIn(basename(path)));
+
+    return kept ? { ...kept, change: JSON.parse(next[kept.path]) } : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The id of the change `undoneFilesOf` can take back while page `pageId` is shown, or null: the newest one, made on this page, while its files are as it left them. A change that is being written counts as written. */
 export const undoIdOf = async (folder, pageId) => {
   const newest = await newestIn(folder);
+  const standing = newest && (await stands(folder, newest.change)) ? newest : null;
+  // Read last: a write that starts while the files are compared leaves them neither old nor new, and only its journal tells.
+  const current = (await openChangeIn(folder)) ?? standing;
 
-  return newest?.change.pageId === pageId && (await stands(folder, newest.change)) ? newest.id : null;
+  return current?.change.pageId === pageId ? current.id : null;
 };
 
 /** What keeps the undo of `change` (`{ id, text, pageId, pick, direct }`, `direct` being the folder of the round it takes over), which writes `next` and deletes `remove`: the `next` and `remove` that belong into the same `replaceFiles`. A change that leaves every file as it is keeps none. */

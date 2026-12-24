@@ -19,7 +19,7 @@ import { withSetTypes } from './set-types.mjs';
 import { sealUndo, UNDO_DIR } from './undo.mjs';
 
 export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
-const JOURNAL = join('start', 'replacing.json');
+export const JOURNAL = join('start', 'replacing.json');
 const UNREADABLE_JOURNAL = join('start', 'replacing.unreadable.json');
 const PREVIOUS = 'previous';
 const DRAWN_DIRS = [PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR];
