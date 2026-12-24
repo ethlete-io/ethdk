@@ -557,7 +557,7 @@ export function registerStudioIpc({
       if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
       if (step === 'startseite' && !section) repairs.picked(key);
       const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;
-      if (pickedStartPage) names.stop(folder);
+      if (pickedStartPage && !(picked && isCurrent(at))) names.stop(folder);
       const handed = Promise.withResolvers();
       if (picked && isCurrent(at)) nameParts(key, productId, picked, { changeId: change.id, handed: handed.promise });
 

@@ -68,6 +68,17 @@ const until = async (check, what) => {
   assert.fail(`timed out: ${what}`);
 };
 
+const writeRound = async (folder, pageId, { html }) => {
+  const dir = join(folder, `pages/${pageId}/layouts-round-1`);
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'seite.html'), html);
+  await writeFile(join(dir, 'seite.css'), 'h1 { margin: 0; }');
+  await writeFile(
+    join(dir, 'seite.json'),
+    JSON.stringify({ name: 'Team', why: 'Weil.', recommended: true, page: { name: 'Team' } }),
+  );
+};
+
 const studioWith = async (t, { id, component, section, answer, prepare = () => undefined }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-names-turn-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-names-turn-project-');
@@ -128,6 +139,7 @@ const studioWith = async (t, { id, component, section, answer, prepare = () => u
     stop,
     open: (name) => writeFile(join(dir, name), ''),
     close: (name) => rm(join(dir, name)),
+    answerWith: (answer) => writeFile(join(dir, 'answer.txt'), JSON.stringify(answer)),
     answer: (names) => writeFile(join(dir, 'answer.txt'), JSON.stringify({ names, same: [] })),
     asked: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && !end),
     ended: async () => (await lines()).filter(({ kind, end }) => kind === 'names' && end),
@@ -430,6 +442,57 @@ for (const one of CASES) {
       names.every((id) => components.includes(id)),
       String(components),
     );
+  });
+
+  test(`${one.id}: a new pick of the start page still names what the pick of a further page brought`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    await studio.pick(1);
+    await until(async () => (await studio.asked()).length === 1, 'the first question');
+    await writeRound(studio.folder, 'team', {
+      html: one.further.replace(
+        '</section>',
+        `${['Eins', 'Zwei'].map((word) => `<div class="tile"><h3>${word}</h3><p>${word} mehr</p></div>`).join('')}</section>`,
+      ),
+    });
+    const before = (await studio.ids()).components;
+    await studio.pick(1, { pageId: 'team' });
+    const [added] = (await studio.ids()).components.filter((id) => !before.includes(id));
+    assert.ok(added, `the further page brings a component: ${studio.logged}`);
+    await until(async () => (await studio.asked()).length === 2, 'the question with the further page');
+    await studio.answer({ [`components/${one.component}`]: 'Neuer Name', [`components/${added}`]: 'Platz' });
+    await cp(join(studio.folder, `${ROUND}1`), join(studio.folder, `${ROUND}2`), { recursive: true });
+    await studio.pick(2, { pageId: 'start' });
+    await studio.open('names');
+
+    await until(async () => (await studio.ids()).components.includes('platz'), 'the name of the further component');
+    assert.ok((await studio.ids()).components.includes('neuer-name'));
+  });
+
+  test(`${one.id}: what an answer calls one thing but cannot become one is asked for again, once`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    const dir = join(studio.folder, `${ROUND}1`);
+    const kinds = ['tile', 'box'];
+    const items = (kind) =>
+      ['Eins', 'Zwei'].map((word) => `<div class="${kind}"><h3>${word}</h3><p>${word} mehr</p></div>`).join('');
+    const sections = kinds.map(
+      (kind) => `<section data-section="${kind}s" data-name="${kind}s">${items(kind)}</section>`,
+    );
+    const html = await readFile(join(dir, 'seite.html'), 'utf8');
+    const at = html.lastIndexOf('</section>') + '</section>'.length;
+    await writeFile(join(dir, 'seite.html'), html.slice(0, at) + sections.join('') + html.slice(at));
+    const css = await readFile(join(dir, 'seite.css'), 'utf8');
+    await writeFile(join(dir, 'seite.css'), `${css}\n[data-section="boxs"] h3 { color: red; }\n`);
+    await studio.pick(1);
+    await until(async () => (await studio.asked()).length === 1, 'the first question');
+    await studio.answerWith({ names: { 'components/tile': 'Angebot' }, same: [['components/tile', 'components/box']] });
+    await studio.open('names');
+
+    await until(async () => (await studio.asked()).length === 2, 'the second question');
+    await until(async () => (await studio.ids()).components.includes('angebot'), 'the first name');
+    await delay(1000);
+    assert.equal((await studio.asked()).length, 2);
   });
 
   test(`${one.id}: a failed names turn after a new section leaves no class and no numbered input`, async (t) => {

@@ -11,6 +11,7 @@ const POLL_MS = 200;
  * The better names after a pick, one turn per product folder beside every chat: `start` asks for them and
  * writes them once `handed` settled and `isTurnOpen()` is false, then calls `onWritten`. `picked` is what `adoptOption` returned.
  * A turn that starts while another one is open takes over what that one still had to name; a pick that brings nothing to name leaves it alone, but its undo takes the names of that turn back too.
+ * What an answer calls one thing but cannot become one is asked for once more.
  * `stop` drops the names, `seen` too when a picked start page got a newer round. After a turn that brings no names, no id is left
  * from a CSS class and no input ends in a number. `running` holds what a stop of the app has to stop, `tracked` runs a write that such a stop waits for.
  */
@@ -76,7 +77,7 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
       console.info(`Studio v3: names of ${productId} after ${turnMs} ms: ${state}`);
       if (isStopped) return;
       await onWritten();
-      if (!isStopped && later.size) {
+      if (!isStopped && (later.size || finished.unjoined.length)) {
         end();
         start(folder, { ...request, picked: { written: [], open: later } });
       }
