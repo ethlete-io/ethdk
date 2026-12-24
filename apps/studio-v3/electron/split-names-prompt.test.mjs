@@ -39,7 +39,7 @@ Name now: Top. Tag: main. Used once.
 test('the prompt asks which components are one thing, in the answer the splitter reads', () => {
   const prompt = namesPromptOf({ files: filesOf('<b></b>') });
   const { names, same } = JSON.parse(/^\{ "names".*\}$/mu.exec(prompt)[0]);
-  assert.deepEqual(Object.keys(names), ['<key>', '<key>.<value>']);
+  assert.deepEqual(Object.keys(names), ['<key>', '<key>.<value>', '<key>.<value>.<word>']);
   assert.deepEqual(same, [['<component key>', '<component key>']]);
   assert.match(
     prompt,

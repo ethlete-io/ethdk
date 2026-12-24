@@ -193,7 +193,7 @@ export function splitOf(page, options = {}) {
  * The `split` of `splitOf` with the `answer` of an agent, `{ names, same }`: first the components it calls one thing become one,
  * then the names count. What is wrong in it is left out alone (`skipped`, `unjoined`), without a good answer `files` are those of `split`.
  * A Baustein whose key is in `kept` keeps its id, its name and its inputs, and joins nothing.
- * `renamed` maps each key of `split` that changed: a Baustein to its id now, `components/<id>.<input>` to the input now, or
+ * `renamed` maps each key of `split` that changed: a Baustein to its id now, `components/<id>.<input>` to the input now, `components/<id>.<input>.<word>` to the word of a state now, or
  * to null when no single input of a joined component stands for it.
  */
 export function finishedSplitOf(split, answer, { kept = new Set() } = {}) {
@@ -204,9 +204,10 @@ export function finishedSplitOf(split, answer, { kept = new Set() } = {}) {
   const targetOf = (key) => {
     if (!inputs) return key;
     if (!key.includes('.')) return headOf(key);
-    const input = inputs.get(key) ?? null;
+    const [block, own, ...word] = key.split('.');
+    const input = inputs.get(`${block}.${own}`) ?? null;
 
-    return input === null ? null : `${headOf(key.split('.')[0])}.${input}`;
+    return input === null ? null : [headOf(block), input, ...word].join('.');
   };
   const given = answer?.names && typeof answer.names === 'object' && !Array.isArray(answer.names) ? answer.names : {};
   const isMarked = ([key]) => split.marked.has(key);
@@ -235,10 +236,22 @@ export function finishedSplitOf(split, answer, { kept = new Set() } = {}) {
   const records = recordsOf(base).map((one) => ({
     ...one,
     id: renamed[`components/${one.id}`] ?? one.id,
-    slots: one.slots.map((slot) => ({ ...slot, name: renamed[`components/${one.id}.${slot.name}`] ?? slot.name })),
+    slots: one.slots.map((slot) => {
+      const key = `components/${one.id}.${slot.name}`;
+      const wordOf = (word) => renamed[`${key}.${word}`] ?? word;
+      const words =
+        slot.type === 'state'
+          ? {
+              options: slot.options.map(wordOf),
+              flags: slot.flags.map((flag) => ({ ...flag, word: wordOf(flag.word) })),
+            }
+          : {};
+
+      return { ...slot, ...words, name: renamed[key] ?? slot.name };
+    }),
   }));
   const files = filledOf({ ...named.files, ...knownFilesOf(records) });
-  const changes = bausteineOf(split.plain.files).flatMap(({ key, id, inputs: own }) => {
+  const changes = bausteineOf(split.plain.files).flatMap(({ key, id, inputs: own, states }) => {
     const head = headOf(key);
     const next = renamed[head] ?? head.split('/')[1];
 
@@ -250,6 +263,13 @@ export function finishedSplitOf(split, answer, { kept = new Set() } = {}) {
 
         return name === input ? [] : [[`${key}.${input}`, name]];
       }),
+      ...states.flatMap(({ input, words }) =>
+        words.flatMap((word) => {
+          const name = renamed[targetOf(`${key}.${input}.${word}`)];
+
+          return name ? [[`${key}.${input}.${word}`, name]] : [];
+        }),
+      ),
     ];
   });
 

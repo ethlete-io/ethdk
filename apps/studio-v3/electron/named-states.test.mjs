@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
 import { pickedKnownOf, splitComponentsOf } from './split-components.mjs';
 import { knownOf } from './split-known.mjs';
+import { renamedSplitOf } from './split-rename.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 import { flaggedOf, packedPlacesOf, packedSlotsOf, packedTemplateOf, statesOf } from './named-states.mjs';
 
@@ -85,13 +86,22 @@ test('a component that stands keeps a renamed state, and a place with two of its
     slots.filter(({ type }) => type === 'state').map(({ name, options }) => [name, options]),
     [['zustand', ['late', 'busy']]],
   );
-  const { files } = finishedSplitOf(first, { names: { [`components/${id}.zustand`]: 'Lage' } });
+  assert.match(first.prompt, /^- zustand: one of "late", "busy"$/mu);
+  const key = `components/${id}.zustand`;
+  const { files, renamed } = finishedSplitOf(first, {
+    names: { [key]: 'Lage', [`${key}.late`]: 'Überfällig', [`${key}.busy`]: "a 'b'" },
+  });
+  assert.equal(renamed[`${key}.late`], 'Überfällig');
+  assert.equal(renamed[`${key}.busy`], undefined, 'a quote is no word');
   const known = knownOf(files);
   assert.equal(known.length, 1);
 
   const reused = splitComponentsOf(pageOf('two', boundRow('C', 'c')), { known });
   assert.deepEqual(reused.reused, [{ id: known[0].id, uses: 1 }]);
-  assert.match(reused.elements[0].html, /\[lage\]="c\.is === 'x' \? 'late' : c\.is === 'y' \? 'busy' : undefined"/u);
+  assert.match(
+    reused.elements[0].html,
+    /\[lage\]="c\.is === 'x' \? 'Überfällig' : c\.is === 'y' \? 'busy' : undefined"/u,
+  );
 
   const both = boundRow('D', 'd').replace("d.is === 'y'", 'd.busy');
   const apart = splitComponentsOf(pageOf('three', both), { known });
@@ -105,4 +115,28 @@ test('a component that stands is known again after the pick of another look only
   const pick = (html) => pickedKnownOf(old, { ...old, html, names: old.elementClasses }, []);
   assert.deepEqual(pick(old.html).slots, old.slots);
   assert.equal(pick(old.html.replace("'busy'", "'done'")), null);
+});
+
+test('the words of a state get names wherever one is written, words that come from the data stay', () => {
+  const looks = `[class.late]="lage() === 'late'" [class.busy]="lage() === 'busy'"`;
+  const filesOf = (place, text = '') => ({
+    'components/row/row.json': JSON.stringify({ name: 'Row', tag: 'p' }),
+    'components/row/row.component.ts': `export class DesignRow {\n  lage = input<'late' | 'busy'>();\n}`,
+    'components/row/row.html': `<b ${looks}>${text}</b>`,
+    'elements/list/list.html': `<p studio-component-row lage="busy"></p><p studio-component-row ${place}></p>`,
+  });
+  const names = { 'components/row.lage.late': 'busy', 'components/row.lage.busy': 'in Arbeit' };
+  const { files, skipped } = renamedSplitOf(filesOf(`[lage]="a.is === 'late' ? 'late' : undefined"`), { names });
+  assert.deepEqual(skipped, []);
+  assert.match(files['components/row/row.component.ts'], /input<'busy' \| 'in Arbeit'>/u);
+  assert.equal(
+    files['components/row/row.html'],
+    `<b [class.late]="lage() === 'busy'" [class.busy]="lage() === 'in Arbeit'"></b>`,
+  );
+  assert.equal(
+    files['elements/list/list.html'],
+    `<p studio-component-row lage="in Arbeit"></p><p studio-component-row [lage]="a.is === 'late' ? 'busy' : undefined"></p>`,
+  );
+  for (const content of [filesOf('[lage]="a.is"'), filesOf('lage="late"', '{{ lage() }}')])
+    assert.deepEqual(renamedSplitOf(content, { names }).files, content);
 });

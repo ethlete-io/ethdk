@@ -19,14 +19,14 @@ A good name:
 - is in the language of the page's texts, one to three words, 40 characters at most, spelled as in a text.
 - fits every use of the block, not only the example.
 - has no number at the end. Two blocks never get the same name or two names that mean the same; the same holds for the values of one block.
-A value's name says what it holds; the name of an action says what it does for that person.
+A value's name says what it holds; the name of an action says what it does for that person. A value that is "one of" some words is a state: name its words too, by what each means for that person.
 
 Name every key and value whose name now breaks a rule, and every block called "${UNNAMED}", with or without a number: it has no name yet. Leave out one whose name is good already. A block whose name "stands" keeps it and is in no group: name only its values, by the same rules.
 
 Two or more components are the same when a person would call each of them the same kind of thing, although their content differs or one holds a piece more. Only a like look, or one standing inside the other, is not enough. All components of one group have the same tag: never join two with different tags. List the keys of each such group in "same" and name only its first key; leave "same" empty when there is none, or when you are not sure.
 
 Answer with this JSON only, nothing before or after it:
-{ "names": { "<key>": "<name>", "<key>.<value>": "<name>" }, "same": [["<component key>", "<component key>"]] }`;
+{ "names": { "<key>": "<name>", "<key>.<value>": "<name>", "<key>.<value>.<word>": "<name>" }, "same": [["<component key>", "<component key>"]] }`;
 
 const flat = (text) => text.replace(/\s+/gu, ' ').trim();
 const cutTo = (text, length) => (text.length <= length ? text : `${text.slice(0, Math.max(0, length - 1)).trimEnd()}…`);
@@ -55,8 +55,10 @@ const markupOf = (html) => {
   return flat(editedOf(html, edits)).replace(/(<[\w-]+|") (?=\/?>)/gu, '$1');
 };
 
-const valueLinesOf = ({ inputs, places }) =>
+const valueLinesOf = ({ inputs, states, places }) =>
   inputs.flatMap((input) => {
+    const state = states.find((one) => one.input === input);
+    if (state) return [`- ${input}: one of ${state.words.map((word) => `"${word}"`).join(', ')}`];
     const given = places.flatMap(({ element }) => givenOn(element)).find((one) => spanTextOf(one) === input);
     if (!given) return [];
     const isAction = given.handler !== undefined;

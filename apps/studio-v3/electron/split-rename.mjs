@@ -13,11 +13,13 @@ import { designClassOf } from './design-component.mjs';
 import { pageIdOf } from './page.mjs';
 import { sdkRowsOf } from './sdk-hosts.mjs';
 import { classOf } from './split-class.mjs';
+import { statesOfComponent, wordEditsIn } from './state-words.mjs';
 
 const BAUSTEIN_FILE = /^(elements|components)\/([^/]+)\/\2(\.[^/]+)$/u;
 const MARK = /studio-(element|component)-([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-])/gu;
 const LABEL_LENGTH = 40;
 const INPUT = /^[a-z][A-Za-z0-9]*$/u;
+const NO_WORD = /['"`\\<>{}&]/u;
 
 const schema = new DomElementSchemaRegistry();
 const HTML_TAGS = new Set(schema.allKnownElementNames().filter((name) => !name.includes(':')));
@@ -163,7 +165,7 @@ export const givenOn = ({ attributes, inputs, outputs }) => [...attributes, ...i
 /** The name of something from `givenOn` as it is written. */
 export const spanTextOf = ({ keySpan }) => keySpan?.toString() ?? '';
 
-/** The Bausteine a split wrote into `files`: each with the `key` an answer names it by, its label, tag, `html`, `inputs` and the `places` (`{ path, element, isInLoop }`) its tag stands at. */
+/** The Bausteine a split wrote into `files`: each with the `key` an answer names it by, its label, tag, `html`, `inputs`, those of them that are `states` (see `statesOfComponent`) and the `places` (`{ path, element, isInLoop }`) its tag stands at. */
 export const bausteineOf = (files) => {
   const templates = new Map(
     Object.entries(files)
@@ -181,6 +183,8 @@ export const bausteineOf = (files) => {
     const source = files[`${base}.component.ts`];
     const members = (source && classOf(sourceOf(`${id}.ts`, source))?.members) ?? [];
     const memberNames = members.flatMap((member) => (member.name ? [member.name.getText()] : []));
+    const own = places.filter((place) => place.kind === kind && place.id === id);
+    const givenAt = (element, input) => givenOn(element).find((one) => spanTextOf(one) === input);
 
     return [
       {
@@ -193,7 +197,8 @@ export const bausteineOf = (files) => {
         html: files[`${base}.html`],
         template: templates.get(`${base}.html`),
         inputs: kind === 'component' ? memberNames : [],
-        places: places.filter((place) => place.kind === kind && place.id === id),
+        states: kind === 'component' ? statesOfComponent({ files, base, members, places: own, givenAt }) : [],
+        places: own,
       },
     ];
   });
@@ -254,9 +259,32 @@ const inputEntriesOf = (baustein, entries, skip) => {
   return new Map(settled.map(({ thing, written }) => [thing, written]));
 };
 
-const renamedSourceOf = (path, text, { idOf, classNames, inputs, nextPathOf }) => {
+/** The new words of a component's states, by input. */
+const wordEntriesOf = ({ states }, entries, skip) =>
+  new Map(
+    states.map(({ input, words }) => {
+      const valid = entries.flatMap(({ key, input: own, word, name }) => {
+        if (own !== input) return [];
+        const next = cleanedOf(name);
+        const isValid = next && next.length <= LABEL_LENGTH && !NO_WORD.test(next);
+        if (!isValid) skip(key, 'no valid name');
+
+        return isValid ? [{ key, thing: word, next: next.toLowerCase(), written: next }] : [];
+      });
+      const settled = settledOf(
+        valid,
+        words.map((word) => ({ thing: word, own: [word.toLowerCase()] })),
+        [],
+        skip,
+      );
+
+      return [input, new Map(settled.map(({ thing, written }) => [thing, written]))];
+    }),
+  );
+
+const renamedSourceOf = (path, text, { idOf, classNames, inputs, nextPathOf, wordEdits }) => {
   const file = sourceOf(path, text);
-  const edits = [];
+  const edits = [...wordEdits];
   const put = (node, next) => edits.push({ from: node.getStart(file), to: node.getEnd(), text: next });
   const visit = (node) => {
     if (ts.isIdentifier(node) && classNames.has(node.text)) put(node, classNames.get(node.text));
@@ -289,9 +317,9 @@ const renamedSourceOf = (path, text, { idOf, classNames, inputs, nextPathOf }) =
 
 /**
  * The `files` of a split (see `splitComponentFilesOf`) with the names of `answer`, `{ names: { <key>: name } }`: a key is
- * `elements/<id>`, `components/<id>` or `components/<id>.<input>`. The name is the label, its ascii form the id. An entry that
+ * `elements/<id>`, `components/<id>`, `components/<id>.<input>` or, for a word of a state, `components/<id>.<input>.<word>`. The name is the label, its ascii form the id. An entry that
  * names nothing known, gives no valid name or takes one in use is left out alone, `skipped` holds it as `{ key, reason }`;
- * `renamed` maps each key that got another id or input name to its new one. `taken` are ids the product uses besides these files.
+ * `renamed` maps each key that got another id, input name or word to its new one. `taken` are ids the product uses besides these files.
  */
 export function renamedSplitOf(files, answer, { taken = [] } = {}) {
   const skipped = [];
@@ -306,11 +334,16 @@ export function renamedSplitOf(files, answer, { taken = [] } = {}) {
   );
   const labels = [];
   const inputNames = new Map(bausteine.map((baustein) => [baustein, []]));
+  const wordNames = new Map(bausteine.map((baustein) => [baustein, []]));
   for (const [key, name] of names) {
-    const [, target, input] = /^([^.]*)(?:\.(.*))?$/su.exec(key);
+    const [, target, input, word] = /^([^.]*)(?:\.([^.]*)(?:\.(.*))?)?$/su.exec(key);
     const baustein = bausteine.find((one) => one.key === target);
     if (!baustein || (input !== undefined && !baustein.inputs.includes(input))) skip(key, 'nothing has this id');
-    else if (input !== undefined) inputNames.get(baustein).push({ key, input, name });
+    else if (word !== undefined) {
+      if (baustein.states.some((state) => state.input === input && state.words.includes(word)))
+        wordNames.get(baustein).push({ key, input, word, name });
+      else skip(key, 'no state has this word');
+    } else if (input !== undefined) inputNames.get(baustein).push({ key, input, name });
     else {
       const label = cleanedOf(name);
       const next = pageIdOf(label);
@@ -335,6 +368,11 @@ export function renamedSplitOf(files, answer, { taken = [] } = {}) {
   );
   const entryOf = new Map(settled.map((entry) => [entry.thing, entry]));
   const inputsOf = new Map(bausteine.map((one) => [one, inputEntriesOf(one, inputNames.get(one), skip)]));
+  const wordsOf = new Map(bausteine.map((one) => [one, wordEntriesOf(one, wordNames.get(one), skip)]));
+  const wordEditsOf = (path) =>
+    bausteine.flatMap((one) =>
+      one.states.flatMap((state) => wordEditsIn(path, state, wordsOf.get(one).get(state.input))),
+    );
 
   const find = (kind, id) => bausteine.find((one) => one.kind === kind && one.id === id);
   const idOf = (kind, id) => entryOf.get(find(kind, id))?.next ?? id;
@@ -386,12 +424,14 @@ export function renamedSplitOf(files, answer, { taken = [] } = {}) {
       return entry ? JSON.stringify({ ...JSON.parse(text), name: entry.label }) : text;
     }
     if (path.endsWith('.css')) return markOf(text);
-    if (path.endsWith('.ts')) return renamedSourceOf(path, text, { idOf, classNames, inputs, nextPathOf });
+    if (path.endsWith('.ts'))
+      return renamedSourceOf(path, text, { idOf, classNames, inputs, nextPathOf, wordEdits: wordEditsOf(path) });
     if (!path.endsWith('.html')) return text;
     const template = owner?.template ?? readTemplate(text, path);
 
     return editedOf(text, [
       ...template.places.flatMap(placeEditsOf),
+      ...wordEditsOf(path),
       ...(inputs.size ? readEditsOf(text, template, inputs) : []),
     ]);
   };
@@ -402,6 +442,13 @@ export function renamedSplitOf(files, answer, { taken = [] } = {}) {
       ...settled.filter(({ thing, next }) => thing.id !== next).map(({ key, next }) => [key, next]),
       ...[...inputsOf].flatMap(([one, all]) =>
         [...all].filter(([input, next]) => input !== next).map(([input, next]) => [`${one.key}.${input}`, next]),
+      ),
+      ...[...wordsOf].flatMap(([one, all]) =>
+        [...all].flatMap(([input, words]) =>
+          [...words]
+            .filter(([word, next]) => word !== next)
+            .map(([word, next]) => [`${one.key}.${input}.${word}`, next]),
+        ),
       ),
     ]),
     skipped,
