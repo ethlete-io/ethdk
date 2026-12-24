@@ -2,6 +2,9 @@ import { isAbsolute, relative, sep } from 'node:path';
 
 const WORKING = 'Arbeitet …';
 const THINKING = 'Überlegt';
+const LOOKING = 'Sieht sich das Vorbild an';
+/** Where the Claude CLI saves a picture it fetched from the web. */
+const FETCHED_FILE = /[\\/]tool-results[\\/]webfetch-[^\\/]+$/;
 const TOKEN_REFRESH_MS = 250;
 const TIMER_SLACK_MS = 20;
 
@@ -240,7 +243,7 @@ export function agentStatusOf(event, folder) {
 
   switch (event.name) {
     case 'Read':
-      return fileStatusOf(event.path, folder, false);
+      return FETCHED_FILE.test(event.path ?? '') ? LOOKING : fileStatusOf(event.path, folder, false);
     case 'Write':
     case 'Edit':
       return fileStatusOf(event.path, folder, true);
@@ -248,6 +251,10 @@ export function agentStatusOf(event, folder) {
       return 'Sieht sich die Dateien an';
     case 'Grep':
       return 'Durchsucht die Dateien';
+    case 'WebSearch':
+    case 'WebFetch':
+    case 'web_search':
+      return LOOKING;
     default:
       return WORKING;
   }

@@ -12,6 +12,8 @@ import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
 
+const WEB_TOOLS = ['WebSearch', 'WebFetch'];
+
 const UNKNOWN_SESSION = /no conversation found/i;
 
 const BY_BASE = /(?:<!-- sdk -->((?:(?!<!-- (?:studio|end) -->)[\s\S])*))?(?:<!-- studio -->([\s\S]*?))?<!-- end -->/gu;
@@ -77,10 +79,11 @@ function claudeAgentOf({
   resume,
   settings,
   instructions,
-  tools = 'Read,Glob,Grep,Write,Edit',
+  tools = ['Read,Glob,Grep,Write,Edit', ...WEB_TOOLS].join(','),
   addDirs = [],
 }) {
   const launch = agentLaunchOf(settings);
+  const allowed = tools.split(',').filter((tool) => WEB_TOOLS.includes(tool));
   const args = [
     '-p',
     '--safe-mode',
@@ -98,6 +101,8 @@ function claudeAgentOf({
     'acceptEdits',
     '--tools',
     tools,
+    // `acceptEdits` covers no web tool: without it a headless run refuses each one.
+    ...(allowed.length ? ['--allowedTools', allowed.join(',')] : []),
     '--strict-mcp-config',
     '--append-system-prompt',
     instructions,

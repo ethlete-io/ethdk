@@ -1,5 +1,5 @@
 const EVERY = ['# Your job in Ethlete Studio', '## Folders', '## Questions', '## Principles'];
-const ROUNDS = ['## Comments', '## Chat in a step'];
+const ROUNDS = ['## Comments', '## Chat in a step', '## A named example'];
 
 /** The sections of `agent-prompt.md` each session reads, by its step (see `sessionStepOf`); `page` is a session that only draws a page, `names` one that only names parts. */
 export const SECTIONS_OF_STEP = {

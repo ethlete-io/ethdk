@@ -182,7 +182,7 @@ test('files outside the folder and unknown tools fall back to a general status',
 
   assert.equal(agentStatusOf({ type: 'tool', name: 'Read', path: '/etc/hosts' }, folder), 'Liest eine Datei');
   assert.equal(agentStatusOf({ type: 'tool', name: 'Write', path: null }, folder), 'Schreibt eine Datei');
-  assert.equal(agentStatusOf({ type: 'tool', name: 'WebFetch', path: null }, folder), 'Arbeitet …');
+  assert.equal(agentStatusOf({ type: 'tool', name: 'Unbekannt', path: null }, folder), 'Arbeitet …');
   assert.equal(agentStatusOf({ type: 'turn-end', error: null }, folder), null);
 });
 

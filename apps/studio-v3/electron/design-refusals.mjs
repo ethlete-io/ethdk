@@ -163,6 +163,26 @@ const pictureRefusalsOf = (nodes) => {
   return [...lines];
 };
 
+const FOREIGN_ADDRESS = /(?:^|[\s,('"])(?:https?:)?\/\/[^\s/]/iu;
+const PICTURE_ATTRIBUTES = new Set(['src', 'srcset', 'poster', 'style']);
+
+/** @param {unknown[]} nodes */
+const foreignPictureRefusalsOf = (nodes) => {
+  const lines = new Set();
+  walk(nodes, (element) => {
+    const isSvgImage = element.name === ':svg:image';
+    for (const { name, value } of element.attributes) {
+      const isPicture = PICTURE_ATTRIBUTES.has(name) || (isSvgImage && /^(?:xlink:|:xlink:)?href$/u.test(name));
+      if (!isPicture || !FOREIGN_ADDRESS.test(value)) continue;
+      lines.add(
+        `<${element.name.replace(':svg:', '')} ${name}>: ein Bild aus dem Netz kommt nicht ins Produkt, nimm einen Pfad aus assets/images.json oder <studio-media>`,
+      );
+    }
+  });
+
+  return [...lines];
+};
+
 /** @param {unknown[]} nodes @param {{ attribute: string; tag: string | null }[]} bausteine */
 const bausteinRefusalsOf = (nodes, bausteine) => {
   const lines = new Set();
@@ -184,7 +204,7 @@ const bausteinRefusalsOf = (nodes, bausteine) => {
 
 /**
  * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
- * selector matches, SDK directives and inputs the generated list does not hold, `studio-*` tags Studio does not handle; a picture without an asset. With
+ * selector matches, SDK directives and inputs the generated list does not hold, `studio-*` tags Studio does not handle; a picture without an asset or with an address on the web. With
  * `bausteine` (see `bausteineIn`), a Baustein attribute without a folder or on another tag. Empty when `html` does
  * not parse: the parse error is its own line.
  */
@@ -209,7 +229,7 @@ export function designRefusalsOf(html, file, { bausteine = null } = {}) {
   }
   refusals.push(...sdkNameRefusalsOf(nodes));
   if (bausteine) refusals.push(...bausteinRefusalsOf(nodes, bausteine));
-  refusals.push(...pictureRefusalsOf(nodes));
+  refusals.push(...pictureRefusalsOf(nodes), ...foreignPictureRefusalsOf(nodes));
 
   return refusals;
 }
