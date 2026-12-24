@@ -1,3 +1,4 @@
+import { lackingFieldsOf } from './data-sets.mjs';
 import { JSDOM } from 'jsdom';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { componentRoundsOf, pageFilesOf, roundKindOf, START_PAGE_ID } from './page.mjs';
@@ -64,7 +65,7 @@ const hasSharedMark = (page) => new JSDOM(page.free.html).window.document.queryS
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. */
 export const roundFindingsOf = ({ state }) => {
   const pageId = state.pageId ?? START_PAGE_ID;
-  const iconChecked = [];
+  const drawnFree = [];
   const refused = [];
   const roundFindings = [];
   const unshared = [];
@@ -88,7 +89,7 @@ export const roundFindingsOf = ({ state }) => {
       }
       for (const variant of round.variants) {
         if (!variant.page.free) continue;
-        iconChecked.push({ tag, file: `${dir}/${variant.id}.html`, variant });
+        drawnFree.push({ tag, file: `${dir}/${variant.id}.html`, variant });
         if (pageId === START_PAGE_ID && plansPages && !hasSharedMark(variant.page)) {
           unshared.push({ tag, file: `${dir}/${variant.id}.html`, variant });
         }
@@ -139,7 +140,7 @@ export const roundFindingsOf = ({ state }) => {
     for (const variant of round.alternatives) {
       if (variant.unreadable || !variant.free) continue;
       const file = `${dir}/${variant.id}.html`;
-      iconChecked.push({ tag, file, variant, direct: round.direct, page: { free: variant.free } });
+      drawnFree.push({ tag, file, variant, direct: round.direct, page: { free: variant.free } });
       if (variant.component?.refusals?.length) {
         refused.push({
           tag,
@@ -152,6 +153,19 @@ export const roundFindingsOf = ({ state }) => {
       }
     }
   }
+  const lacking = drawnFree.flatMap(({ tag, file, variant, direct, page = variant.page }) => {
+    const own = (variant.component ?? variant.page?.component)?.dataSets ?? [];
+
+    return lackingFieldsOf(page.free.html, [...(state.dataSets ?? []), ...own]).map((line) => ({
+      ...(direct ? { direct } : {}),
+      rule: 'data-field',
+      reason: 'ein Feld fehlt in den Daten',
+      key: `round:${file}:${variant.id}:data-field:${line}`,
+      round: tag,
+      variant: variant.name,
+      text: `${file}, Variante „${variant.name}“: ${line}`,
+    }));
+  });
   const knownIcons = state.icons ? Object.keys(state.iconSvgs?.[state.icons.svgKey] ?? {}) : null;
 
   return [
@@ -184,8 +198,9 @@ export const roundFindingsOf = ({ state }) => {
         text: `${file}, Variante „${variant.name}“: ${line}`,
       })),
     ),
+    ...lacking,
     ...(knownIcons
-      ? iconChecked.flatMap(({ tag, file, variant, direct, page = variant.page }) =>
+      ? drawnFree.flatMap(({ tag, file, variant, direct, page = variant.page }) =>
           unknownIconFindingsOf(page, knownIcons, file).map((finding) => ({
             ...(direct ? { direct } : {}),
             rule: finding.rule,

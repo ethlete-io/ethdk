@@ -316,3 +316,28 @@ test('the fault line offers the pick exactly for the faults a variant can be pic
     assert.equal(refused === null, pickable, `${what}: ${refused}`);
   }
 });
+
+test('a field the data lacks is named before the pick, with the file, for a page variant and a section alternative', () => {
+  const html = '<main data-section="list">@for (one of titel(); track $index) {<p>{{ one.woche }}</p>}</main>';
+  const setOf = (fields) => ({ id: 'titel', fields, images: [] });
+  const findingsOf = (own) => {
+    const variant = { id: 'a', name: 'A', recommended: true, page: { free: { html }, component: { dataSets: own } } };
+    const round = { number: 2, files: 2, variants: [variant, { ...variant, id: 'b', recommended: false }] };
+    const alternative = { id: 'c', name: 'C', recommended: true, free: { html }, component: { dataSets: own } };
+    const dataSets = [setOf({ name: 'Name' })];
+    const section = { section: 'list', number: 1, files: 1, alternatives: [alternative] };
+
+    return [
+      ...roundFindingsOf({ state: { dataSets, layoutRounds: [round] } }),
+      ...roundFindingsOf({ state: { dataSets, page: { sections: [{ id: 'list' }] }, sectionRounds: [section] } }),
+    ];
+  };
+  const found = findingsOf([]);
+  assert.deepEqual(
+    found.map(({ rule }) => rule),
+    ['data-field', 'data-field', 'data-field'],
+  );
+  assert.match(found[0].text, /^pages\/start\/layouts-round-2\/a\.html, .*"woche", data\/titel\.json/u);
+  assert.match(found[2].text, /^pages\/start\/list-round-1\/c\.html, /u);
+  assert.deepEqual(findingsOf([setOf({ woche: 'Woche' })]), []);
+});
