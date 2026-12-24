@@ -1,7 +1,5 @@
 import { createServer as createProbe } from 'node:net';
-import { fileURLToPath } from 'node:url';
-
-const configFile = fileURLToPath(new URL('../vite.config.mts', import.meta.url));
+import { createStudioServer } from './vite-server.mjs';
 
 let server;
 let stopping = false;
@@ -22,13 +20,9 @@ async function start() {
   // Vite writes the HMR port into its client before it binds, so port 0 would reach a client on another origin (the
   // canvas) as port 0.
   const port = restartPort ?? (requested !== undefined && Number(requested) === 0 ? await freePort() : undefined);
-  const { createServer } = await import('vite');
   if (stopping) return;
 
-  server = await createServer({
-    configFile,
-    server: { host: '127.0.0.1', ...(port ? { port, ws: { clientPort: port } } : {}) },
-  });
+  server = await createStudioServer(port);
   if (stopping) return;
 
   await server.listen();
