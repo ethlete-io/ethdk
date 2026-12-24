@@ -12,6 +12,7 @@ import {
   designTailwindSources,
   withoutDesignReloads,
 } from './design-components.vite.mts';
+import { sdkDirectImports } from './sdk-direct-imports.mts';
 import { designPackageAlias, designSourceFence, designTemplateTransform } from './design-source-fence.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -41,6 +42,7 @@ export default defineConfig({
     designTailwindSources(),
     designComponentIds(),
     designComponents(),
+    sdkDirectImports(`${workspaceRoot}libs/`),
   ],
   resolve: {
     tsconfigPaths: true,
