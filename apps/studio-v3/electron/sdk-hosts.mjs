@@ -125,6 +125,15 @@ export function sdkPartsOn(node) {
   return { parts, inputs: parts.length ? inputsOf(matched) : new Map() };
 }
 
+/** The parts of all SDK classes on an element or template node, directives too. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+export function sdkPartIdsOn(node) {
+  /** @type {Set<string>} */
+  const ids = new Set();
+  sdkMatcher().match(createCssSelectorFromNode(node), (_, { part }) => ids.add(part));
+
+  return ids;
+}
+
 /** @param {Iterable<SdkClass>} classes */
 const inputsOf = (classes) => {
   /** @type {Map<string, SdkClass['inputs'][string][]>} */

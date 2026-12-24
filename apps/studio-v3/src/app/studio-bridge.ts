@@ -221,6 +221,8 @@ export type ComponentPlace = {
   section: string;
   component: string | null;
   path: { file: string; offset: number }[];
+  /** The paths of the elements that open the templates the place stands in, the nearest first: what the page shows while they are closed. */
+  openers?: { file: string; offset: number }[][];
   only: 'desktop' | 'phone' | null;
   count: number | null;
 };
@@ -258,8 +260,10 @@ export type StartPage = {
   split?: boolean;
   /** On a split page: whether each section, by id, can trade places with the one above and the one below it. */
   moves?: Record<string, { up: boolean; down: boolean }>;
-  /** Set on the page of a frame that shows one component of a split page alone: the attribute that places it. */
-  alone?: string;
+  /** Set on the page of a frame that shows one component alone: the attribute that places it, or the paths of its places, of which the first the page draws shows. */
+  alone?: string | SdkPartPlace['path'][];
+  /** Set beside the paths of `alone`: the key the frame answers with, and the inputs whose rendered values it reads. */
+  aloneUse?: { key: string; inputs: readonly string[] };
   /** The place whose component stands alone, and the values tried out on it by input. */
   trial?: {
     use: Pick<InputUse, 'sectionId' | 'component'> | null;
@@ -427,6 +431,7 @@ type CommentDraft = {
   text: string;
   pageId?: string;
   componentId?: string;
+  sdk?: { part: string; sections: string[] };
   sectionId?: string;
   sectionY?: number;
   newSection?: boolean;

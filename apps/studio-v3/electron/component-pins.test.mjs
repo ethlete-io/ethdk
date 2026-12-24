@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openPinsOf, pageLayoutOf, pinPlaceOf, pinsOnCanvasOf } from '../src/app/canvas-layout.ts';
-import { addComment, commentOf, messageWithCommentsOf, readComments, targetOf } from './comments.mjs';
+import { sdkLayoutOf } from '../src/app/sdk-layout.ts';
+import { addComment, commentOf, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
 
 const pinOf = (fields = {}) => ({
   id: 'pin',
@@ -107,4 +108,100 @@ test('a component on two pages keeps one pin, on the page the comment was made o
 
   assert.deepEqual(shownOf('start'), ['pin']);
   assert.deepEqual(shownOf('kontaktseite'), ['further']);
+});
+
+const sdkFrameOf = ({ pageId = 'start', sections = ['kopf'], at = 0 } = {}) => ({
+  id: `sdk-teil-${at}-0:desktop`,
+  pageId,
+  device: 'desktop',
+  places: sections.map((section) => ({ pageId, section, path: [{ file: 'pages/page.html', offset: at }] })),
+  show: null,
+});
+const sdkLayout = (...frames) =>
+  sdkLayoutOf({
+    part: { id: 'teil', name: 'Teil' },
+    frames,
+    current: option,
+    pageOf: (pageId) => ({ name: pageId, page }),
+    heights: {},
+    zoom: 1,
+  });
+const sdkPinOf = (frame, fields = {}) =>
+  pinOf({
+    componentId: undefined,
+    section: 'Teil',
+    option: frame.optionId,
+    device: frame.device,
+    ...pinPlaceOf({ frame, componentId: 'karte', sectionId: 'liste', sectionY: 12 }),
+    ...fields,
+  });
+
+test('a comment on an SDK component names it with the page and sections of its use, never a component of the product', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'component-pins-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const { frames } = sdkLayout(sdkFrameOf(), sdkFrameOf({ pageId: 'zwei', sections: ['liste', 'fuss'], at: 1 }));
+  const asked = [];
+  for (const frame of frames) await addComment(folder, sdkPinOf(frame));
+  const drafts = (await readComments(folder)).comments;
+  await sendDrafts(
+    folder,
+    drafts.map(({ id }) => id),
+    {
+      newestRoundOf: async (_step, target, pageId) => {
+        asked.push([target.kind, pageId]);
+
+        return 3;
+      },
+    },
+  );
+  const { comments, errors } = await readComments(folder);
+
+  assert.deepEqual(errors, []);
+  assert.ok(comments.every((comment) => !('componentId' in comment) && !('sectionId' in comment)));
+  assert.deepEqual(
+    comments.map(({ afterRound }) => afterRound),
+    [3, 3],
+  );
+  assert.deepEqual(
+    asked.sort(),
+    [
+      ['step', 'zwei'],
+      ['step', undefined],
+    ].sort(),
+  );
+  const text = messageWithCommentsOf('', comments);
+  assert.match(text, /, Seite start, SDK-Komponente teil \(Abschnitt kopf\), Breite 1280, Bereich Teil, Punkt x 40/u);
+  assert.match(text, /, Seite zwei, SDK-Komponente teil \(Abschnitte liste, fuss\), Breite 1280,/u);
+  assert.doesNotMatch(text, /, Komponente|ganze Seite/u);
+});
+
+test('the frame of an SDK component is titled with its page, only when its uses stand on more than one', () => {
+  const titlesOf = (...frames) => sdkLayout(...frames).frames.map(({ label, selectLabel }) => [label, selectLabel]);
+  assert.deepEqual(titlesOf(sdkFrameOf(), sdkFrameOf({ at: 1 })), [
+    ['', 'Teil'],
+    ['', 'Teil'],
+  ]);
+  assert.deepEqual(titlesOf(sdkFrameOf(), sdkFrameOf({ pageId: 'zwei', at: 1 })), [
+    ['start', 'start · Teil'],
+    ['zwei', 'zwei · Teil'],
+  ]);
+});
+
+test('the pin of an SDK component shows on its use only, whatever page is open', () => {
+  const layout = sdkLayout(sdkFrameOf(), sdkFrameOf({ pageId: 'zwei', at: 1 }));
+  const [first, second] = layout.frames;
+  const pins = [sdkPinOf(first, { id: 'first' }), sdkPinOf(second, { id: 'second', adoptedRound: 2 })];
+
+  const open = openPinsOf(pins, { step: 'startseite', pageId: 'start', rounds: [] });
+  assert.deepEqual(
+    pinsOnCanvasOf(layout, { pins: open }).map(({ id, frameId }) => [id, frameId]),
+    [
+      ['first', first.id],
+      ['second', second.id],
+    ],
+  );
+  assert.deepEqual(shownOn(wholePage, pins), []);
+  assert.deepEqual(shownOn(aloneOf({ id: 'teil', name: 'Teil' }), pins), []);
+  assert.deepEqual(shownOn(layout, [pinOf({ option: first.optionId, componentId: 'teil' })]), []);
+  assert.deepEqual(shownOn(sdkLayout(sdkFrameOf({ sections: ['fuss'] })), pins.slice(0, 1)), []);
 });

@@ -9,6 +9,8 @@ import type { ShownInputs } from './component-inputs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline, OutlineEntry } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { SdkDrawn } from './sdk-screen';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FoundPlace, SoughtPlaces } from './used-places';
 
 export type CanvasPoint = { x: number; y: number };
@@ -26,6 +28,8 @@ export type CanvasMeasure = {
   sections: Record<string, FrameSectionsRead>;
   /** Per frame that shows an error, its full text; left out when no frame does. */
   errors?: Record<string, FrameError>;
+  /** Per frame that shows one use of an SDK component, what it found; left out when there is none. */
+  drawn?: Record<string, SdkDrawn>;
 };
 
 export type FrameError = { file: string; text: string };
@@ -292,6 +296,14 @@ const reachOf = (value: unknown): SectionReach | null => {
   return { top, height, coverTop, coverBottom };
 };
 
+const drawnOf = (value: unknown): SdkDrawn | null => {
+  const drawn = plainOf(value);
+  const key = textOf(drawn?.['key']);
+  const settings = nullableOf(drawn?.['settings'], textOf);
+
+  return key === null || settings === undefined ? null : { key, settings };
+};
+
 const measureOf = (value: unknown): CanvasMeasure | null => {
   const measure = plainOf(value);
   if (!measure) return null;
@@ -303,8 +315,10 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
   if (heights === undefined || reach === undefined) return null;
   const errors = measure['errors'] === undefined ? null : recordOf(measure['errors'], frameErrorOf);
   if (!sectionTops || !pinned || !sections || (measure['errors'] !== undefined && !errors)) return null;
+  const drawn = measure['drawn'] === undefined ? null : recordOf(measure['drawn'], drawnOf);
+  if (measure['drawn'] !== undefined && !drawn) return null;
 
-  return { heights, sectionTops, reach, pinned, sections, ...(errors && { errors }) };
+  return { heights, sectionTops, reach, pinned, sections, ...(errors && { errors }), ...(drawn && { drawn }) };
 };
 
 const outlineEntryAt =

@@ -69,6 +69,7 @@ import {
   labelScaleOf,
   pinsOnCanvasOf,
   scrollMaxOf,
+  SdkUsePlace,
   scrollsOfScope,
   ScrollStore,
   scrollStoreWith,
@@ -88,6 +89,7 @@ import {
   layoutChangeNeedsFit,
   resizeNeedsFit,
 } from './canvas-layout';
+import { SdkDrawn } from './sdk-screen';
 import {
   deviceBoxesOf,
   PageHeights,
@@ -108,6 +110,8 @@ export type CommentEvent = {
   y: number;
   section: string | null;
   componentId?: string;
+  sdk?: SdkUsePlace;
+  pageId?: string;
   sectionId?: string;
   sectionY?: number;
   newSection?: true;
@@ -125,6 +129,8 @@ type CommentBoxState = {
     y: number;
     section: string | null;
     componentId?: string;
+    sdk?: SdkUsePlace;
+    pageId?: string;
     sectionId?: string;
     sectionY?: number;
     newSection?: true;
@@ -559,6 +565,8 @@ export class CanvasComponent {
   public commentEdit = output<{ id: string; text: string }>();
   public commentDelete = output<string>();
   public adopt = output();
+  /** What the frames of an SDK component found of its uses, by frame id. */
+  public drawnUses = output<Record<string, SdkDrawn>>();
   /** A click in a component standing alone, with the path of the listed element there. */
   public pickElement = output<{ device: 'desktop' | 'phone'; path: readonly number[] | null }>();
   public pickSection = output<{ section: string; components: readonly ComponentPlace[] }>();
@@ -904,6 +912,7 @@ export class CanvasComponent {
             this.lastErrors.set({ scope, errors: measure.errors ?? {} });
             const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, measure.sections);
             if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
+            if (measure.drawn) this.drawnUses.emit(measure.drawn);
             if (measure.heights) this.heights.emit({ scope, heights: measure.heights });
           },
         },

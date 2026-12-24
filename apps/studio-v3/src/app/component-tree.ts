@@ -26,8 +26,11 @@ const valueOf = (path: readonly string[]) => `${COMPONENT_ROW_PREFIX}${path.join
 
 const byLabel = (a: ComponentTreeRow, b: ComponentTreeRow) => a.label.localeCompare(b.label, 'de');
 
-export const isComponentTreeValue = (value: string) =>
-  value.startsWith(COMPONENT_ROW_PREFIX) || value.startsWith(SDK_ROW_PREFIX);
+export const sdkPartIdOf = (value: string) => value.slice(SDK_ROW_PREFIX.length);
+
+export const isSdkRowValue = (value: string) => value.startsWith(SDK_ROW_PREFIX);
+
+export const isComponentTreeValue = (value: string) => value.startsWith(COMPONENT_ROW_PREFIX) || isSdkRowValue(value);
 
 const keyOfValue = (value: unknown): unknown => {
   if (Array.isArray(value)) return ['array', value.map(keyOfValue)];

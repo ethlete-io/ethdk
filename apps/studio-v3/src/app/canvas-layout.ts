@@ -43,7 +43,10 @@ export type CanvasRound = {
 };
 
 /** The component a frame shows alone, without the page around it. */
-type FrameComponent = { id: string; name: string };
+/** An SDK component in one use on a page: `sections` are the ids of the sections that use it so. */
+export type SdkUsePlace = { part: string; sections: string[] };
+
+type FrameComponent = { id: string; name: string; sdk?: SdkUsePlace & { pageId: string } };
 
 export type CanvasFrame = {
   id: string;
@@ -701,6 +704,7 @@ export type FramePin = {
   adoptedRound?: number | null;
   pageId?: string;
   componentId?: string;
+  sdk?: SdkUsePlace;
   sectionId?: string;
   newSection?: boolean;
   sectionY?: number;
@@ -749,7 +753,7 @@ export const openPinsOf = <T extends FramePin>(
   },
 ): T[] =>
   pins.filter((pin) => {
-    if ((pin.pageId ?? 'start') !== pageId) return false;
+    if ((pin.pageId ?? 'start') !== pageId) return !!pin.sdk && pin.step === step;
     const after = pin.afterRound ?? null;
     const target = pinTargetOf(pin);
     const afterPage = pin.sectionId || pin.componentId ? (pin.afterPageRound ?? null) : after;
@@ -762,6 +766,11 @@ export const openPinsOf = <T extends FramePin>(
 
     return pin.step === step && (pin.sentAt === null || !refs.some(isAnsweredBy));
   });
+
+const frameHoldsSdkPin = ({ component }: CanvasFrame, { sdk, pageId = 'start' }: FramePin) =>
+  component?.sdk?.part === sdk?.part &&
+  component?.sdk?.pageId === pageId &&
+  JSON.stringify(component?.sdk?.sections) === JSON.stringify(sdk?.sections);
 
 const frameHoldsTarget = (
   frame: { round: number | null; kind: RoundKind | null; targetId: string | null },
@@ -825,12 +834,14 @@ export const pinsOnCanvasOf = (
       (candidate) =>
         candidate.round === pin.round &&
         candidate.optionId === pin.option &&
-        (candidate.round !== null ||
-          (candidate.component
-            ? candidate.component.id === pin.componentId && !pin.sectionId
-            : !pin.componentId || !!pin.sectionId)) &&
+        (pin.sdk || candidate.component?.sdk
+          ? !!pin.sdk && frameHoldsSdkPin(candidate, pin)
+          : (candidate.round !== null ||
+              (candidate.component
+                ? candidate.component.id === pin.componentId && !pin.sectionId
+                : !pin.componentId || !!pin.sectionId)) &&
+            (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null))) &&
         frameHoldsTarget(candidate, pin) &&
-        (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null)) &&
         (candidate.device === null || candidate.round === null || candidate.device === (pin.device ?? 'desktop')),
     );
 
@@ -1018,7 +1029,7 @@ export const innermostPartOf = (hits: readonly PartHit[], point: { x: number; y:
   );
 };
 
-/** The fields a pin carries about where it sits: the section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round; on a component shown alone it names that component only, and inside a component place on the page it names the component beside the section. */
+/** The fields a pin carries about where it sits: the section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round; on a component shown alone it names that component only, on an SDK component its use and page, and inside a component place on the page it names the component beside the section. */
 export const pinPlaceOf = ({
   frame,
   componentId = null,
@@ -1039,11 +1050,18 @@ export const pinPlaceOf = ({
   sectionId: string | null;
 }): {
   componentId?: string;
+  sdk?: SdkUsePlace;
+  pageId?: string;
   sectionId?: string;
   sectionY?: number;
   newSection?: true;
   width: number;
 } => {
+  if (frame.component?.sdk) {
+    const { pageId, ...sdk } = frame.component.sdk;
+
+    return { sdk, pageId, width: frame.pageW ?? frame.w };
+  }
   if (frame.component) return { componentId: frame.component.id, width: frame.pageW ?? frame.w };
 
   const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
@@ -1141,13 +1159,16 @@ export const resizeNeedsFit = (
   { moved, ...view }: { moved: boolean; scale: number; tx: number; ty: number; width: number; height: number },
 ) => view.width > 0 && view.height > 0 && (!moved || viewNeedsFit(layout, view));
 
-/** Whether a change of the frames' geometry refits the canvas: once the view shows no frame, or, while the view was never moved by hand, once the frames grew wider than the viewport (a placeholder round replaced by its variants); a collapsed viewport (zero width or height) never refits. */
+/** Whether a change of the frames' geometry refits the canvas: once the view shows no frame, or, while the view was never moved by hand, once the frames grew wider than the viewport (a placeholder round replaced by its variants) or show an SDK component, whose size is known only once it is drawn; a collapsed viewport (zero width or height) never refits. */
 export const layoutChangeNeedsFit = (
   layout: CanvasLayout,
   { moved = true, ...view }: { moved?: boolean; scale: number; tx: number; ty: number; width: number; height: number },
 ) =>
   resizeNeedsFit(layout, { moved: true, ...view }) ||
-  (!moved && view.width > 0 && view.height > 0 && layout.bounds.width * view.scale > view.width);
+  (!moved &&
+    view.width > 0 &&
+    view.height > 0 &&
+    (layout.bounds.width * view.scale > view.width || layout.frames.some(({ component }) => component?.sdk)));
 
 /** Where a comment box sits next to the pin tip at `anchor`, in viewport pixels: right of the pin and below its tip, or left of it and above it where the viewport has no room, and never outside the viewport. */
 export const commentBoxPlacementOf = ({

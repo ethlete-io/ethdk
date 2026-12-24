@@ -651,7 +651,8 @@ export function registerStudioIpc({
       };
       if (folder && commentIds.length) {
         const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
-        const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
+        const newestRoundOf = async (of, target, pageId = START_PAGE_ID) =>
+          newestRoundIn(pageId === shownId ? state : await startStateOf(folder, { pageId }), of, target);
         const comments = await sendDrafts(folder, commentIds, { newestRoundOf, record: keep });
         for (const { componentId } of comments) if (componentId) await markComponentAsked(folder, componentId);
       } else if (!isEmpty) await keep();

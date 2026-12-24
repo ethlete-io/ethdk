@@ -23,6 +23,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
+  distinctUntilChanged,
   animationFrames,
   catchError,
   EMPTY,
@@ -37,6 +38,7 @@ import {
   take,
   tap,
   throwError,
+  timer,
 } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
@@ -52,10 +54,11 @@ import {
   SpacingScale,
   StartPage,
 } from '../app/studio-bridge';
+import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
 import { componentTrial, placeElementOf } from './component-trial';
 import { ShownInputs } from '../app/component-inputs';
-import { AloneBox, aloneBoxOf, aloneBoxPartsOf, isSameBox, showBausteinAlone } from './baustein-alone';
+import { AloneBox, AloneTarget, aloneBoxOf, aloneBoxPartsOf, isSameBox, showBausteinAlone } from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
@@ -69,6 +72,8 @@ import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
 import { watchMoves } from './marked-motion';
 import { runtimeErrorText$ } from './runtime-error-text';
+import { sdkSettingsOf } from './sdk-settings';
+import { sourcePlaceTextOf } from './source-mark';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
 
@@ -88,6 +93,7 @@ const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
 type ComponentDef = {
   selectors: readonly (readonly unknown[])[];
   directiveDefs: readonly ComponentDef[] | (() => readonly ComponentDef[]) | null;
+  consts?: readonly unknown[] | (() => unknown) | null;
 };
 
 const defOf = (type: Type<unknown>) => (type as unknown as { ɵcmp: ComponentDef }).ɵcmp;
@@ -107,6 +113,29 @@ const bausteinFoldersIn = (file: string, type: Type<unknown>) => {
   visit(defOf(type));
 
   return [...folders];
+};
+
+const ALONE_WAIT = 3000;
+const NOT_DRAWN_WAIT = 500;
+
+/** Whether the page of `type` was compiled from the templates `alone` counts its places in. */
+const isInStep = (alone: Exclude<AloneTarget, string>, type: Type<unknown>) => {
+  const places = new Set<unknown>();
+  const visited = new Set<ComponentDef>();
+  const collect = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(collect);
+    else if (typeof value === 'string') places.add(value);
+  };
+  const visit = (def: ComponentDef) => {
+    if (visited.has(def)) return;
+    visited.add(def);
+    collect(typeof def.consts === 'function' ? def.consts() : def.consts);
+    const { directiveDefs } = def;
+    ((typeof directiveDefs === 'function' ? directiveDefs() : directiveDefs) ?? []).forEach(visit);
+  };
+  visit(defOf(type));
+
+  return alone.every((path) => path.every((place) => places.has(sourcePlaceTextOf(place))));
 };
 
 const isPlacedIn = (attribute: string, { file, type }: { file: string; type: Type<unknown> }) => {
@@ -215,8 +244,9 @@ export class DesignComponentSiteComponent {
   public markedComponent = input<MarkedComponent | null>(null);
   /** The path of the element that carries the mark in the Baustein shown alone. */
   public markedElement = input<readonly number[] | null>(null);
-  /** The attribute of the Baustein to show alone, out of the page it is placed on. */
-  public alone = input<string | null>(null);
+  /** What to show alone, out of the page it is placed on. */
+  public alone = input<AloneTarget | null>(null);
+  public aloneUse = input<StartPage['aloneUse'] | null>(null);
   public trial = input<NonNullable<StartPage['trial']> | null>(null);
   /** The id of the section to crop the page to: the page stays laid out as a whole, only that section's box shows. */
   public crop = input<string | null>(null);
@@ -288,7 +318,13 @@ export class DesignComponentSiteComponent {
   private stopCropWatch: (() => void) | null = null;
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
-  private shownAlone: string | null = null;
+  private shownAlone: AloneTarget | null = null;
+  /** What the frame found of the use it shows alone; null until it knows. */
+  public aloneDrawn = signal<SdkDrawn | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  private notDrawn$ = new Subject<string | null>();
+  private aloneWaits$ = new Subject<boolean>();
+  private isAloneWaiting = false;
+  private isAloneWaitOver = false;
   private layoutCount = signal(0);
   private motionCount = signal(0);
   protected readonly DATA_BADGE_HEIGHT = 20;
@@ -475,6 +511,27 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.notDrawn$
+      .pipe(
+        distinctUntilChanged(),
+        switchMap((key) => (key === null ? EMPTY : timer(NOT_DRAWN_WAIT).pipe(map(() => key)))),
+        tap((key) => {
+          this.aloneMissing.set(true);
+          this.aloneDrawn.set({ key, settings: null });
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+    this.aloneWaits$
+      .pipe(
+        switchMap((isWaiting) => (isWaiting ? timer(ALONE_WAIT) : EMPTY)),
+        tap(() => {
+          this.isAloneWaitOver = true;
+          this.showAlone();
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     const unregister = this.frames.register({
       file: () => this.file(),
       folders: () => this.folders(),
@@ -567,7 +624,7 @@ export class DesignComponentSiteComponent {
   /** Emits once `next` may replace the page: at once, or when it lacks the Baustein shown now, with its new attribute; a page that places it no more takes this frame away instead. */
   private renamedAlone$(next: { file: string; type: Type<unknown> }) {
     const shown = this.shownAlone;
-    if (!shown || shown !== this.alone() || isPlacedIn(shown, next)) return of(null);
+    if (typeof shown !== 'string' || shown !== this.alone() || isPlacedIn(shown, next)) return of(null);
 
     return this.alone$.pipe(
       filter((alone) => alone !== shown),
@@ -578,19 +635,41 @@ export class DesignComponentSiteComponent {
   private showAlone() {
     const alone = this.alone();
     if (!alone || !this.ref || !this.type) return;
-    const isRenamed = !!this.shownAlone && this.shownAlone !== alone;
     // The page with the new name is still on its way: until it mounts, the old page keeps the Baustein on the canvas.
-    if (isRenamed && !isPlacedIn(alone, { file: this.file(), type: this.type })) return;
+    if (
+      typeof alone === 'string' &&
+      this.shownAlone &&
+      this.shownAlone !== alone &&
+      !isPlacedIn(alone, { file: this.file(), type: this.type })
+    )
+      return;
+    if (this.waitsForAlone(alone, this.type)) return;
     const host = this.host().nativeElement;
     const place = placeElementOf(host, this.trial()?.use);
-    const target = showBausteinAlone(host, { attribute: alone, renderer: this.renderer, place });
-    this.shownInputs.set(this.componentTrial.show(target, this.trial()?.values ?? {}));
+    const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
+    if (typeof alone === 'string') this.shownInputs.set(this.componentTrial.show(target, this.trial()?.values ?? {}));
     this.shownAlone = target ? alone : null;
-    this.aloneMissing.set(!target);
-    const measure = () => this.measuredAlone.set(target && aloneBoxOf(host, target));
+    const use = typeof alone === 'string' ? null : this.aloneUse();
+    if (target || !use) this.aloneMissing.set(!target);
+    this.notDrawn$.next(target || !use ? null : use.key);
+    if (target && use) this.aloneDrawn.set({ key: use.key, settings: sdkSettingsOf(target, use.inputs) });
+    const measure = () =>
+      this.measuredAlone.set(target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string' }));
     this.stopAloneWatch?.();
     measure();
     this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
+  }
+
+  /** Whether the page and the places of `alone` come from different states of the design: what the frame shows stays until they agree, for a limited time. */
+  private waitsForAlone(alone: AloneTarget, type: Type<unknown>) {
+    const isWaiting = !!this.shownAlone && typeof alone !== 'string' && !isInStep(alone, type);
+    if (isWaiting !== this.isAloneWaiting) {
+      this.isAloneWaiting = isWaiting;
+      this.isAloneWaitOver = false;
+      this.aloneWaits$.next(isWaiting);
+    }
+
+    return isWaiting && !this.isAloneWaitOver;
   }
 
   private showCrop() {
@@ -614,6 +693,8 @@ export class DesignComponentSiteComponent {
   }
 
   private unmount() {
+    this.notDrawn$.next(null);
+    this.aloneDrawn.set(null);
     this.aloneMissing.set(false);
     this.componentTrial = componentTrial();
     this.shownInputs.set(null);

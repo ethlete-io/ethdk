@@ -6,6 +6,11 @@ import { isPageId, roundKindOf, START_PAGE_ID } from './page.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
+const sdkOf = ({ part, sections = [] }) => {
+  if (!isText(part) || !Array.isArray(sections) || !sections.every(isText)) throw new Error('sdk ist ungültig');
+
+  return { part: part.trim(), sections };
+};
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const DEVICES = ['desktop', 'phone'];
 const WIDTHS = [1280, 390];
@@ -16,6 +21,7 @@ const commentsFolderOf = (folder) => join(folder, 'comments');
  * A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option; on "Aktuell"
  * `adoptedRound` names the round the shown result came from; `device` (desktop, phone or null) is the page frame it sits on. `sentAt` null is a draft; `afterRound` is the step's newest
  * round when it was sent, `afterPageRound` the newest whole-page round then, on a pin of a page section. `pageId` names a further page the pin sits on; a start page pin has none.
+ * `sdk` names the SDK component that stood alone on the canvas and the sections of the page that use it so.
  * `componentId` names the component that stood alone on the canvas; `x` and `y` are then points of its own frame.
  * Both fall by one when an answer rewrites that round, so the round itself answers the comment.
  */
@@ -63,6 +69,7 @@ export function commentOf(value) {
     ...(Number.isInteger(value.afterPageRound) ? { afterPageRound: value.afterPageRound } : {}),
     ...(value.pageId !== undefined && value.pageId !== START_PAGE_ID ? { pageId: value.pageId } : {}),
     ...(isText(value.componentId) ? { componentId: value.componentId.trim() } : {}),
+    ...(value.sdk ? { sdk: sdkOf(value.sdk) } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
     ...(isText(value.sectionId) && value.newSection === true ? { newSection: true } : {}),
     ...(isText(value.sectionId) && Number.isFinite(value.sectionY) ? { sectionY: value.sectionY } : {}),
@@ -111,19 +118,24 @@ export const deleteDraft = async (folder, id) => {
   await rm(join(commentsFolderOf(folder), `${id}.json`));
 };
 
-/** Marks the drafts `ids` as sent, with the newest round of their target from `newestRoundOf(step, target)` (`target` from `targetOf`); returns them in pin order. `record` gets them before the first one is marked: when it fails, all stay drafts. */
+/** Marks the drafts `ids` as sent, with the newest round of their target from `newestRoundOf(step, target, pageId)` (`target` from `targetOf`); returns them in pin order. `record` gets them before the first one is marked: when it fails, all stay drafts. */
 export const sendDrafts = async (folder, ids, { newestRoundOf, record = () => undefined, now = new Date() }) => {
   const drafts = await Promise.all(ids.map((id) => draftOf(folder, id)));
-  const sent = drafts
-    .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
-    .map((draft) => ({
+  const sentOf = async (draft) => {
+    const target = targetOf(draft);
+
+    return {
       ...draft,
       sentAt: now.toISOString(),
-      afterRound: newestRoundOf(draft.step, targetOf(draft)),
-      ...(['section', 'new', 'component'].includes(targetOf(draft).kind)
-        ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
+      afterRound: await newestRoundOf(draft.step, target, draft.pageId),
+      ...(['section', 'new', 'component'].includes(target.kind)
+        ? { afterPageRound: await newestRoundOf(draft.step, { kind: 'step', id: draft.step }, draft.pageId) }
         : {}),
-    }));
+    };
+  };
+  const sent = await Promise.all(
+    drafts.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '')).map(sentOf),
+  );
   await record(sent);
   for (const comment of sent) await writeComment(folder, comment);
 
@@ -163,14 +175,23 @@ const placeOf = (comment) =>
     ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`
     : `„${comment.optionName}“${comment.device === 'phone' ? ' (Mobil)' : ''} aus Runde ${comment.round}${comment.newSection ? ' (neuer Abschnitt)' : ''}`;
 
-const isOnWholePage = (comment) => comment.step === 'startseite' && !comment.componentId && !comment.sectionId;
+const isOnWholePage = (comment) =>
+  comment.step === 'startseite' && !comment.componentId && !comment.sdk && !comment.sectionId;
+
+const sdkTextOf = ({ sdk }) => {
+  if (!sdk) return '';
+  const { part, sections } = sdk;
+  if (!sections.length) return `, SDK-Komponente ${part}`;
+
+  return `, SDK-Komponente ${part} (${sections.length > 1 ? 'Abschnitte' : 'Abschnitt'} ${sections.join(', ')})`;
+};
 
 /** The one message a send gives the agent: the typed text, then each comment with its frame and the point in it. */
 export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${comment.pageId || comment.sdk ? `, Seite ${comment.pageId ?? START_PAGE_ID}` : ''}${sdkTextOf(comment)}${comment.componentId ? `, Komponente ${comment.componentId}` : ''}${comment.sectionId && !comment.newSection ? `, Abschnitt ${comment.sectionId}` : ''}${isOnWholePage(comment) ? ', ganze Seite' : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 

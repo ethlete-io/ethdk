@@ -1,5 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
@@ -8,10 +9,11 @@ import { openRowsIn, pageTreesIn } from './fixtures/explorer-rows.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
-const part = (dir, id, { name, tag, html, page, css = '' }) => ({
+const part = (dir, id, { name, tag, html, page, css = '', source }) => ({
   [`${dir}/${id}/${id}.json`]: JSON.stringify({ name, tag, page }),
   [`${dir}/${id}/${id}.html`]: html,
   [`${dir}/${id}/${id}.css`]: `:host { display: block; padding: 24px; }${css}`,
+  ...(source && { [`${dir}/${id}/${id}.component.ts`]: source }),
 });
 
 const ONE_DEVICE_CSS =
@@ -27,21 +29,23 @@ const PRODUCTS = [
         tag: 'main',
         page: 'start',
         css: ONE_DEVICE_CSS,
-        html: '<h1>Annahme</h1><div studio-component-auftrag></div><p class="breit">Bis 18 Uhr</p><p class="schmal">Anruf genügt</p><div class="schmal"><p studio-component-telefon></p></div><button et-button type="button">Termin</button>',
+        html: '<h1>Annahme</h1><div studio-component-auftrag></div><p class="breit">Bis 18 Uhr</p><p class="schmal">Anruf genügt</p><div class="schmal"><p studio-component-telefon></p></div><button et-button type="button">Termin</button><button et-button class="schmal" type="button" size="sm">Anrufen</button><button et-button type="button" [variant]="druckArt">Drucken</button><button et-button type="button" [variant]="teilArt">Teilen</button>',
+        source:
+          "export class Annahme { protected readonly druckArt = 'transparent'; protected readonly teilArt = 'transparent'; }",
       }),
       ...part('components', 'auftrag', {
         name: 'Auftrag',
         tag: 'div',
-        html: '<h2>Kette gerissen</h2><p studio-component-stand></p>',
+        html: '<h2>Kette gerissen</h2><p studio-component-stand></p><button et-button type="button" size="lg">Rückruf</button>',
       }),
       ...part('components', 'telefon', { name: 'Telefon', tag: 'p', html: '<b>Montag bis Samstag</b>' }),
       ...part('components', 'stand', { name: 'Stand', tag: 'p', html: '<b>Bereit zur Abholung</b>' }),
       'pages/preise/page.json': JSON.stringify({ free: true, name: 'Preise', split: true }),
       'pages/preise/content.html':
-        '<section data-section="liste" data-name="Liste"><h1>Preise</h1><div style="height: 2600px"></div><div studio-component-auftrag></div></section>',
+        '<section data-section="liste" data-name="Liste"><h1>Preise</h1><div style="height: 2600px"></div><div studio-component-auftrag></div><button et-button type="button" variant="outline">Liste laden</button></section>',
       'pages/preise/content.css': '',
     },
-    rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Telefon Startseite', 'Button Startseite'],
+    rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Telefon Startseite', 'Button 2 Seiten'],
     used: [
       { label: 'Startseite · Annahme', words: 'Kette gerissen' },
       { label: 'Preise · Liste', words: 'Kette gerissen' },
@@ -49,6 +53,12 @@ const PRODUCTS = [
     phoneOnly: { name: 'Telefon', words: 'Montag bis Samstag' },
     jump: { component: 'auftrag', name: 'Auftrag' },
     inner: { component: 'stand', name: 'Stand' },
+    uses: ['Rückruf', 'Termin', 'Anrufen', 'Drucken', 'Liste laden'],
+    titles: ['Startseite', 'Startseite', 'Startseite', 'Startseite', 'Preise'],
+    sdkUsed: { labels: ['Startseite · Annahme', 'Preise · Liste'], words: 'Liste laden' },
+    edited: 'Termin',
+    phone: 'Anrufen',
+    pinned: { pageId: 'preise', sdk: { part: 'button', sections: ['liste'] } },
     only: { desktop: 'Bis 18 Uhr', phone: 'Anruf genügt' },
     section: { id: 'annahme', name: 'Annahme' },
   },
@@ -61,7 +71,7 @@ const PRODUCTS = [
         tag: 'main',
         page: 'start',
         css: ONE_DEVICE_CSS,
-        html: '<h1>Proben</h1><article studio-component-abend></article><p class="breit">Gäste willkommen</p><p class="schmal">Heute offen</p><div class="schmal"><div style="height: 2400px"></div><p studio-component-heute></p></div><a et-button href="#">Mitsingen</a>',
+        html: '<h1>Proben</h1><article studio-component-abend></article><p class="breit">Gäste willkommen</p><p class="schmal">Heute offen</p><div class="schmal"><div style="height: 2400px"></div><p studio-component-heute></p></div><a et-button href="#">Mitsingen</a><div etMenu><button et-button etMenuTrigger type="button" variant="outline">Mehr</button><ng-template etMenuSurface><et-menu><button et-menu-item type="button">Noten</button></et-menu></ng-template></div><button et-button type="button" size="sm" data-only="phone">Anrufen</button>',
       }),
       ...part('components', 'abend', {
         name: 'Probenabend',
@@ -71,28 +81,54 @@ const PRODUCTS = [
       ...part('components', 'heute', { name: 'Treffpunkt', tag: 'p', html: '<b>Hintereingang</b>' }),
       ...part('components', 'ort', { name: 'Ort', tag: 'p', html: '<b>Gemeindesaal</b>' }),
     },
-    rows: ['Probenabend', 'Ort', 'Treffpunkt', 'Button'],
+    rows: ['Probenabend', 'Ort', 'Treffpunkt', 'Button', 'Menu'],
     used: [{ label: 'Startseite · Proben', words: 'Dienstag' }],
     phoneOnly: { name: 'Treffpunkt', words: 'Hintereingang' },
     jump: { component: 'abend', name: 'Probenabend' },
     inner: { component: 'ort', name: 'Ort' },
+    uses: ['Mitsingen', 'Mehr', 'Anrufen'],
+    titles: [],
+    sdkUsed: { labels: ['Startseite · Proben'], words: 'Mitsingen' },
+    edited: 'Mitsingen',
+    phone: 'Anrufen',
+    opened: 'Mehr',
+    pinned: { sdk: { part: 'button', sections: ['proben'] } },
     only: { desktop: 'Gäste willkommen', phone: 'Heute offen' },
     section: { id: 'proben', name: 'Proben' },
   },
 ];
 
-for (const { name, files, rows, jump, inner, used: usedOn, phoneOnly } of PRODUCTS) {
+for (const {
+  name,
+  files,
+  rows,
+  jump,
+  inner,
+  used: usedOn,
+  phoneOnly,
+  uses,
+  sdkUsed,
+  titles,
+  edited,
+  phone,
+  opened,
+  pinned,
+  section,
+} of PRODUCTS) {
   test(
-    `the ${name}: „Komponenten“ lists each component nested, a component under „Aufbau“ leads to its entry, an SDK part marks its place`,
+    `the ${name}: „Komponenten“ lists each component nested, a component under „Aufbau“ leads to its entry, an SDK part shows each of its uses alone`,
     { timeout: 300_000 },
     async (t) => {
-      const { page } = await openProduct(t, files);
+      const { page, product, canvas, errors } = await openProduct(t, files);
       const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
       const entries = page.locator('et-tree[aria-label="Komponenten"] [role="treeitem"]');
       const shown = async () => (await entries.allInnerTexts()).map((text) => text.replace(/\s+/gu, ' ').trim());
       await waitFor(async () => (await shown()).length === rows.length, 'the entries', 60_000);
       assert.deepEqual(await shown(), rows);
-      assert.deepEqual(await entries.evaluateAll((all) => all.map((row) => row.ariaLevel)), ['1', '2', '1', '1']);
+      assert.deepEqual(
+        await entries.evaluateAll((all) => all.map((row) => row.ariaLevel)),
+        rows.map((_, at) => (at === 1 ? '2' : '1')),
+      );
 
       const outline = page.locator('et-tree[aria-label="Aufbau"]');
       const used = outline
@@ -116,8 +152,20 @@ for (const { name, files, rows, jump, inner, used: usedOn, phoneOnly } of PRODUC
       assert.ok((await marked(tree)).includes(inner.name));
 
       await entries.filter({ hasText: 'Button' }).locator('.et-tree-node-label').click();
-      await page.frameLocator('iframe').locator('[data-frame-box^="page:"]').first().waitFor({ timeout: 30_000 });
+      const boxes = canvas().locator('[data-frame-box^="sdk-button-"]');
+      const drawn = canvas().locator('[data-frame-box^="sdk-button-"] [data-studio-alone]');
+      await waitFor(async () => (await drawn.count()) === uses.length, 'one frame for each use', 60_000);
+      assert.deepEqual(
+        (await drawn.allInnerTexts()).map((text) => text.trim()),
+        uses,
+      );
+      assert.equal(await boxes.count(), uses.length);
+      const onPhone = canvas().locator('[data-frame-box^="sdk-button-"][data-frame-box$=":phone"] [data-studio-alone]');
+      assert.deepEqual(await onPhone.allInnerTexts(), phone ? [phone] : []);
+      assert.equal(await canvas().locator('[data-alone-missing]').count(), 0);
       assert.ok((await marked(tree)).includes('Button'));
+      await page.getByText('/ Button', { exact: true }).waitFor();
+      await page.waitForTimeout(1000);
       await shot('sdk');
 
       const usedTree = page.locator('et-tree[aria-label="Verwendet"]');
@@ -151,7 +199,14 @@ for (const { name, files, rows, jump, inner, used: usedOn, phoneOnly } of PRODUC
           if (text?.startsWith('Nichts anzuzeigen')) seen.push(text);
         }).observe(document.body, { subtree: true, childList: true, characterData: true });
       });
-      assert.equal(await usedTree.count(), 0);
+      const sdkRows = usedTree.locator('[role="treeitem"]');
+      assert.deepEqual(
+        (await sdkRows.allInnerTexts()).map((text) => text.trim()),
+        sdkUsed.labels,
+      );
+      await sdkRows.last().locator('.et-tree-node-label').click();
+      await waitFor(() => isInView('desktop', sdkUsed.words), 'the place of the SDK part comes into view', 30_000);
+      await shot('sdk-place');
       for (const one of [jump, inner]) {
         for (const { label, words } of usedOn) {
           await open(one);
@@ -179,6 +234,73 @@ for (const { name, files, rows, jump, inner, used: usedOn, phoneOnly } of PRODUC
       assert.equal(await page.getByRole('radio', { name: 'Mobil', exact: true }).getAttribute('aria-checked'), 'true');
       await waitFor(() => isInView('phone', phoneOnly.words), 'the phone place comes into view', 10_000);
       await shot('used-phone');
+
+      await entries.filter({ hasText: 'Button' }).locator('.et-tree-node-label').click();
+      await waitFor(async () => (await drawn.count()) === uses.length, 'the uses again', 60_000);
+      assert.equal(await outline.count(), 0);
+      assert.equal(await page.getByLabel('Gerät', { exact: true }).count(), 0);
+      assert.deepEqual((await page.locator('[data-chip^="sdk-"]').allInnerTexts()).filter(Boolean), titles);
+
+      const at = await drawn.last().boundingBox();
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Größer');
+      await shot('sdk-comment');
+      await page.keyboard.press('Enter');
+      const stored = await waitFor(async () => {
+        const [file] = await readdir(join(product, 'comments')).catch(() => []);
+
+        return file && JSON.parse(await readFile(join(product, 'comments', file), 'utf8'));
+      }, 'the comment');
+      const { pageId, sdk, componentId } = stored;
+      assert.deepEqual({ ...(pageId && { pageId }), sdk, componentId }, { ...pinned, componentId: undefined });
+      await page.waitForTimeout(500);
+      await shot('sdk-pin');
+      assert.equal(await drawn.count(), uses.length);
+
+      if (opened) {
+        await entries.filter({ hasText: 'Menu' }).locator('.et-tree-node-label').click();
+        const menu = canvas().locator('[data-frame-box^="sdk-menu-"]');
+        const trigger = menu.locator('[data-studio-alone] button');
+        await trigger.waitFor({ timeout: 60_000 });
+        assert.equal(await menu.count(), 1);
+        const widthOf = async (locator) => (await locator.boundingBox()).width;
+        await waitFor(
+          async () => (await widthOf(menu)) < (await widthOf(trigger)) * 1.2,
+          'the frame is as wide as what it draws',
+          10_000,
+        );
+        await page.waitForTimeout(500);
+        await shot('sdk-menu');
+        await entries.filter({ hasText: 'Button' }).locator('.et-tree-node-label').click();
+        await waitFor(async () => (await drawn.count()) === uses.length, 'the uses again', 30_000);
+      }
+
+      const inCanvas = await (await canvas().locator('body').elementHandle()).ownerFrame();
+      await inCanvas.evaluate(() => {
+        window.wasMissing = false;
+        const look = () => {
+          window.wasMissing ||= !!document.querySelector('[data-alone-missing]');
+          requestAnimationFrame(look);
+        };
+        look();
+      }, uses.length);
+      const template = join(product, 'elements', section.id, `${section.id}.html`);
+      const before = await readFile(template, 'utf8');
+      await writeFile(template, `<p>Neu</p>${before.replace(edited, `${edited} neu`)}`);
+      await waitFor(
+        async () => (await drawn.allInnerTexts()).map((text) => text.trim()).includes(`${edited} neu`),
+        'the frame follows the edit',
+        30_000,
+      );
+      await page.waitForTimeout(4000);
+      assert.deepEqual(
+        (await drawn.allInnerTexts()).map((text) => text.trim()),
+        uses.map((text) => (text === edited ? `${text} neu` : text)),
+      );
+      assert.equal(await inCanvas.evaluate(() => window.wasMissing), false);
+      await shot('sdk-edited');
+      assert.deepEqual(errors, []);
     },
   );
 }

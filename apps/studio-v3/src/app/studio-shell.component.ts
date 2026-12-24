@@ -158,6 +158,8 @@ import {
   componentTreeOf,
   flatComponentRowsOf,
   isComponentTreeValue,
+  isSdkRowValue,
+  sdkPartIdOf,
   placesOfComponent,
   usedRowsOf,
   UsedRow,
@@ -165,6 +167,9 @@ import {
 import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
+import { SdkMarkComponent } from './sdk-mark.component';
+import { sdkLayoutOf } from './sdk-layout';
+import { drawnUsesWith, inputNamesOf, SdkDrawn, sdkFramesOf } from './sdk-screen';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   richtung: { adopted: 'Richtung', option: 'Richtung' },
@@ -517,6 +522,8 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                     >
                       @if (componentValues().has(node.value)) {
                         <et-component-mark />
+                      } @else if (isSdkRow(node.value)) {
+                        <et-sdk-mark />
                       }
                       <span
                         [class.shrink-0]="!!resultOfValue(node.value) && !isElementRow(node.value)"
@@ -563,6 +570,9 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             @if (aloneComponent(); as alone) {
               <span class="truncate text-et-surface-text-muted">/ {{ alone.name }}</span>
             }
+            @if (aloneSdkRow(); as alone) {
+              <span class="truncate text-et-surface-text-muted">/ {{ alone.label }}</span>
+            }
           }
         </div>
         <div class="relative flex min-h-0 flex-1">
@@ -608,6 +618,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             (choose)="choose($event)"
             (pickSection)="pickSection($event)"
             (pickElement)="pickElement($event)"
+            (drawnUses)="usesDrawn($event)"
             (sectionMove)="moveSection(current, $event)"
             (sectionDrop)="dropSection(current)"
             (sectionReplace)="replaceSection(current)"
@@ -665,6 +676,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
     ChatPanelComponent,
     CanvasComponent,
     ComponentMarkComponent,
+    SdkMarkComponent,
     RevealRowDirective,
     SectionStackComponent,
     SectionBodyDirective,
@@ -975,11 +987,6 @@ export class StudioShellComponent {
 
     return (picked && outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked).at(-1)) ?? null;
   });
-  private usedRows = computed(() => {
-    const alone = this.aloneComponent();
-
-    return alone ? usedRowsOf(this.chat()?.pages ?? [], { kind: 'product', id: alone.id }) : [];
-  });
   private usedPick = signal<{ key: string; chat: string; row: UsedRow } | null>(null);
   protected soughtPlaces = computed(() => {
     const picked = this.usedPick();
@@ -1031,7 +1038,35 @@ export class StudioShellComponent {
   });
   private componentTree = computed(() => componentTreeOf(this.chat()?.pages ?? []));
   private componentRows = computed(() => flatComponentRowsOf(this.componentTree()));
+  protected aloneSdkRow = computed(() => {
+    const { place } = this.canvasMark();
+    const chat = this.chat();
+    if (!chat || !place || !('sdkRow' in place) || !this.changeMode()) return null;
+    if (place.key !== chat.key || place.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
+
+    return this.componentRows().find(({ value }) => value === place.sdkRow) ?? null;
+  });
+  private usedRows = computed(() => {
+    const pages = this.chat()?.pages ?? [];
+    const alone = this.aloneComponent();
+    if (alone) return usedRowsOf(pages, { kind: 'product', id: alone.id });
+    const sdkRow = this.aloneSdkRow();
+
+    return sdkRow ? usedRowsOf(pages, { kind: 'sdk', id: sdkPartIdOf(sdkRow.value) }) : [];
+  });
+  private aloneSdkValue = computed(() => this.aloneSdkRow()?.value ?? null);
+  private drawnUses = linkedSignal<string | null, Record<string, SdkDrawn>>({
+    source: this.aloneSdkValue,
+    computation: () => ({}),
+  });
+  private sdkFrames = computed(() => {
+    const row = this.aloneSdkRow();
+
+    return row && sdkFramesOf(row.uses ?? [], { part: sdkPartIdOf(row.value), drawn: this.drawnUses() });
+  });
   private componentRowValue = computed(() => {
+    const sdkRow = this.aloneSdkRow();
+    if (sdkRow) return sdkRow.value;
     const alone = this.aloneComponent();
     const outlinePick = this.outlinePick();
     if (alone) {
@@ -1073,6 +1108,7 @@ export class StudioShellComponent {
   private outlineTree = computed(() => {
     const elements = this.elementOutline();
     if (elements) return elements.rows.map((row) => ({ ...row, disabled: false }));
+    if (this.aloneSdkRow()) return [];
     const page = this.shownPage();
     if (!page) return [];
     const rows = this.outlineRows();
@@ -1190,7 +1226,9 @@ export class StudioShellComponent {
         outlineTree.flatMap((row) => outlineChildrenOf(row.value, row.children)),
       );
       const outlineSources =
-        shownPage && (shownPage.sections.length || shownPage.elements.length || outlineTree.length)
+        shownPage &&
+        !this.aloneSdkRow() &&
+        (shownPage.sections.length || shownPage.elements.length || outlineTree.length)
           ? [
               {
                 id: 'aufbau',
@@ -1299,6 +1337,25 @@ export class StudioShellComponent {
   protected layoutAt = computed(() => {
     const current = this.canvasState().current;
     const page = current?.page;
+    const sdkRow = this.aloneSdkRow();
+    const sdkFrames = this.sdkFrames();
+    if (current && sdkRow && sdkFrames?.length) {
+      const pages = this.chat()?.pages ?? [];
+      const options = {
+        part: { id: sdkPartIdOf(sdkRow.value), name: sdkRow.label },
+        frames: sdkFrames,
+        inputs: inputNamesOf(sdkRow.uses ?? []),
+        current,
+        heights: this.heights(),
+        pageOf: (pageId: string) => {
+          const shown = pages.find(({ id }) => id === pageId);
+
+          return shown?.page ? { name: shown.name, page: shown.page } : null;
+        },
+      };
+      const base = sdkLayoutOf({ ...options, zoom: 1 });
+      if (base) return (zoom: number) => sdkLayoutOf({ ...options, zoom }) ?? base;
+    }
     const alone = this.aloneComponent();
     if (current && page?.split && alone) {
       const trial = this.pageTrial();
@@ -1361,7 +1418,7 @@ export class StudioShellComponent {
   });
   protected fitKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? ''}`,
+      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
   );
   protected savedView = computed(() => {
     const target = this.viewTarget();
@@ -1706,6 +1763,10 @@ export class StudioShellComponent {
     );
   }
 
+  protected isSdkRow(value: unknown) {
+    return typeof value === 'string' && isSdkRowValue(value);
+  }
+
   protected explorerGroupOf(id: string) {
     return id === 'aufbau' && this.outlinePending()
       ? undefined
@@ -2044,6 +2105,10 @@ export class StudioShellComponent {
     if (trial) this.triedValues.set(changedInputValues(setInputValue(trial, change)));
   }
 
+  protected usesDrawn(drawn: Record<string, SdkDrawn>) {
+    this.drawnUses.update((current) => drawnUsesWith(current, drawn));
+  }
+
   protected outlined(outline: FrameOutline) {
     this.outlines.update((outlines) => withFrameOutline(outlines, outline));
     this.markUsedPlace();
@@ -2055,22 +2120,24 @@ export class StudioShellComponent {
 
   protected addComment(
     chat: Chat,
-    { frame, x, y, section, componentId, sectionId, sectionY, newSection, width, text }: CommentEvent,
+    { frame, x, y, section, componentId, sdk, pageId, sectionId, sectionY, newSection, width, text }: CommentEvent,
   ) {
     const alone = frame.component ? this.aloneComponent() : null;
+    const page = pageId ?? chat.pageId;
     this.bridge.addComment(chat, {
       step: this.step(),
       round: frame.round,
-      adoptedRound: frame.round === null ? frame.adoptedRound : null,
+      adoptedRound: frame.round === null && !sdk ? frame.adoptedRound : null,
       device: frame.device,
       option: frame.optionId,
       optionName: frame.selectLabel,
       section:
         pinLabelOf({
           frame: '',
-          section: alone?.name ?? section,
+          section: sdk ? null : (alone?.name ?? section),
         }) || null,
-      ...(chat.pageId && chat.pageId !== START_PAGE_ID ? { pageId: chat.pageId } : {}),
+      ...(page && page !== START_PAGE_ID ? { pageId: page } : {}),
+      ...(sdk ? { sdk } : {}),
       ...(componentId ? { componentId: alone?.id ?? componentId } : {}),
       ...(sectionId ? { sectionId } : {}),
       ...(sectionY !== undefined ? { sectionY } : {}),
@@ -2205,11 +2272,12 @@ export class StudioShellComponent {
 
       return;
     }
-    const place = row.places?.find(({ pageId }) => pageId === shownPageId) ?? row.places?.[0];
-    if (!place) return;
-    const section = sectionNodeValueOf(place.pageId, place.section);
-    this.pickNode(section);
-    this.outlinePick.set({ section, value });
+    const key = this.chat()?.key;
+    if (!key || !row.uses?.length) return;
+    this.pendingReveal.set(null);
+    this.board.set(null);
+    this.markPlace({ key, pageId: shownPageId, sdkRow: value });
+    this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
   }
 
   private elementRowOf(value: unknown) {
@@ -2284,6 +2352,8 @@ export class StudioShellComponent {
 
       return variant ? `${name} „${variant.label}“ aus Runde ${variant.round}` : name;
     }
+    const sdkRow = step === 'startseite' ? this.aloneSdkRow() : null;
+    if (sdkRow) return `SDK-Komponente „${sdkRow.label}“`;
     const replacing = replaceAware ? this.replacingSection() : null;
     const page = this.chat()?.page;
     if (replacing && page) return replaceContextOf(page, replacing);

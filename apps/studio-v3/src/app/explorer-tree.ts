@@ -528,8 +528,9 @@ export const answeredTargetOf = (previous: readonly RoundTarget[], next: readonl
 type PageScope = { key: string; pageId: string };
 export type SectionPick = PageScope & { section: string; components?: readonly ComponentPlace[] };
 type ComponentPick = PageScope & { id: string; renamesBefore: number; from?: SectionPick | null };
+type SdkPick = PageScope & { sdkRow: string };
 export type CanvasMark = {
-  place: SectionPick | ComponentPick | null;
+  place: SectionPick | ComponentPick | SdkPick | null;
   selection: CanvasSelection | null;
   seen: readonly RoundTarget[];
 };
@@ -560,7 +561,7 @@ export const markForRounds = (
 
   if (roundMarksPage(answered.kind)) return { place: null, selection: null, seen };
   if (answered.kind === 'component') {
-    const from = place && 'id' in place ? place.from : place;
+    const from = place && 'id' in place ? place.from : place && 'section' in place ? place : null;
 
     return { place: { ...scope, id: answered.targetId, renamesBefore, from }, selection: null, seen };
   }

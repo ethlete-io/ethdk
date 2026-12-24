@@ -178,6 +178,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [markedElement]="markedElementIn(frame)"
                 [alone]="frame.page.alone ?? null"
                 [trial]="frame.page.trial ?? null"
+                [aloneUse]="frame.page.aloneUse ?? null"
                 [crop]="frame.page.crop ?? null"
                 [dataSets]="content().dataSets"
                 [sdkBase]="content().sdkBase"
@@ -475,6 +476,11 @@ export class CanvasFramesComponent {
       untracked(() => this.measured?.(this.measureOf()));
     });
 
+    effect(() => {
+      if (!this.drawnUses().length) return;
+      untracked(() => this.measured?.(this.measureOf()));
+    });
+
     // The width of a component shown alone changes no box the observer below watches.
     effect(() => {
       if (!this.aloneWidths().length) return;
@@ -506,7 +512,7 @@ export class CanvasFramesComponent {
 
   protected markedElementIn({ device, page }: CanvasFrame) {
     const marked = this.content().markedElement;
-    if (!marked || !page?.alone || page.component?.file !== marked.file) return null;
+    if (!marked || typeof page?.alone !== 'string' || page.component?.file !== marked.file) return null;
 
     return (device ?? 'desktop') === marked.device && aloneIdOf(page.alone) === marked.component ? marked.path : null;
   }
@@ -641,7 +647,7 @@ export class CanvasFramesComponent {
     for (const { site, element } of this.pageSites()) {
       const values = site.shownInputs();
       const alone = site.alone();
-      if (!values || !alone) continue;
+      if (!values || typeof alone !== 'string') continue;
       const inputs: AloneInputs = { alone, device: site.device(), values };
       const frameId = element.dataset['frameId'] ?? '';
       const key = JSON.stringify(inputs);
@@ -658,8 +664,9 @@ export class CanvasFramesComponent {
       const frame = frames.get(frameId);
       const file = site.mountedFile;
       if (!this.outlined || !file || !frame || frame.page?.crop) continue;
-      if (frame.page?.alone) {
-        const attribute = frame.page.alone;
+      const attribute = frame.page?.alone;
+      if (attribute) {
+        if (typeof attribute !== 'string') continue;
         this.sendOutline(frameId, aloneOutlineOf(element, { file, device: frame.device ?? 'desktop', attribute }));
         continue;
       }
@@ -696,8 +703,10 @@ export class CanvasFramesComponent {
 
   private measureOf({ includeHeights = false, includeReach = false } = {}): CanvasMeasure {
     const errors = this.frameErrors();
+    const drawn = this.drawnUses();
 
     return {
+      ...(drawn.length && { drawn: Object.fromEntries(drawn) }),
       ...(errors.length && { errors: Object.fromEntries(errors) }),
       heights: includeHeights
         ? Object.fromEntries([
@@ -721,6 +730,14 @@ export class CanvasFramesComponent {
         this.pageSites().flatMap(({ site, element }) => freeSectionsEntryOf(element.dataset['frameId'] ?? '', site)),
       ),
     };
+  }
+
+  private drawnUses() {
+    return this.pageSites().flatMap(({ site }) => {
+      const drawn = site.aloneDrawn();
+
+      return drawn ? [[site.frameId(), drawn] as const] : [];
+    });
   }
 
   private sectionHeights() {

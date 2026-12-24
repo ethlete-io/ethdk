@@ -1,5 +1,10 @@
 /* eslint-disable ethlete/no-dom-query -- a page's Bausteine are placed by the agent's own markup; no Angular query sees their host tags */
 import { AngularRenderer } from '@ethlete/core';
+import { SourcePlace } from './source-mark';
+import { elementsAtPath } from './source-place';
+
+/** What a frame shows alone: the attribute that places a Baustein, or the paths of the places to try in order. */
+export type AloneTarget = string | readonly (readonly SourcePlace[])[];
 
 const PATH_ATTRIBUTE = 'data-studio-alone-path';
 const TARGET_ATTRIBUTE = 'data-studio-alone';
@@ -28,21 +33,22 @@ const ancestorsIn = (host: HTMLElement, element: HTMLElement) => {
   return ancestors;
 };
 
-/** Shows of the page under `host` only the Baustein that `attribute` places at `place`, or the first shown one; the rest of the page keeps its room, so the Baustein looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
+/** Shows of the page under `host` only the Baustein `alone` places at `place`, or the first shown element of `alone`; the rest of the page keeps its room, so the element looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
 export const showBausteinAlone = (
   host: HTMLElement,
-  { attribute, renderer, place }: { attribute: string; renderer: AngularRenderer; place?: HTMLElement | null },
+  { alone, renderer, place }: { alone: AloneTarget; renderer: AngularRenderer; place?: HTMLElement | null },
 ) => {
   for (const name of [PATH_ATTRIBUTE, TARGET_ATTRIBUTE]) {
     for (const element of [host, ...host.querySelectorAll<HTMLElement>(`[${name}]`)]) {
       renderer.removeAttribute(element, name);
     }
   }
-  const wanted = place?.hasAttribute(attribute) && isShownIn(host, place) ? place : null;
-  const target =
-    wanted ??
-    [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => isShownIn(host, element)) ??
-    null;
+  const wanted = typeof alone === 'string' && place?.hasAttribute(alone) && isShownIn(host, place) ? place : null;
+  const found =
+    typeof alone === 'string'
+      ? [...host.querySelectorAll<HTMLElement>(`[${alone}]`)]
+      : alone.flatMap((path) => elementsAtPath(host, path));
+  const target = wanted ?? found.find((element) => isShownIn(host, element)) ?? null;
   renderer.setAttribute(host, PATH_ATTRIBUTE, '');
   if (!target) return null;
   renderer.setAttribute(target, TARGET_ATTRIBUTE, '');
@@ -93,16 +99,36 @@ const withShadowsOf = (rect: Edges, { shadows, scale }: { shadows: string; scale
           });
         }, rect);
 
-/** The edges of all that `element` draws within `clip`, also what stands out of its own box. */
-const drawnEdgesOf = (element: Element, { clip, scale }: { clip: Edges; scale: number }): Edges => {
+const TRANSPARENT = /^(?:transparent|rgba\(.*, 0\)|.*\/ 0\))$/u;
+
+const DRAWS_ITSELF =
+  'img, svg, canvas, video, iframe, object, embed, input, textarea, select, progress, meter, button, a[href], [tabindex]:not([tabindex^="-"]), [role="button"], [role="link"]';
+
+const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const;
+
+const paintsOrPresses = (element: Element, style: CSSStyleDeclaration) =>
+  element.matches(DRAWS_ITSELF) ||
+  !TRANSPARENT.test(style.backgroundColor) ||
+  style.backgroundImage !== 'none' ||
+  style.boxShadow !== 'none' ||
+  (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) ||
+  SIDES.some((side) => parseFloat(style[`border${side}Width`]) > 0 && !TRANSPARENT.test(style[`border${side}Color`])) ||
+  ['::before', '::after'].some((pseudo) => !['none', 'normal'].includes(getComputedStyle(element, pseudo).content));
+
+/** The edges of all that `element` draws within `clip`, also what stands out of its own box. With `isDrawnOnly` a box counts only when it paints or can be pressed. */
+const drawnEdgesOf = (
+  element: Element,
+  { clip, scale, isDrawnOnly }: { clip: Edges; scale: number; isDrawnOnly: boolean },
+): Edges => {
   const style = getComputedStyle(element);
   const rect = element.getBoundingClientRect();
   const nothing = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   if (style.display === 'none' || style.opacity === '0') return nothing;
   const isVisible = style.visibility === 'visible';
-  let edges = isVisible
-    ? unionOf(nothing, overlapOf(withShadowsOf(rect, { shadows: style.boxShadow, scale }), clip))
-    : nothing;
+  let edges =
+    isVisible && (!isDrawnOnly || paintsOrPresses(element, style))
+      ? unionOf(nothing, overlapOf(withShadowsOf(rect, { shadows: style.boxShadow, scale }), clip))
+      : nothing;
   const inner = overlapOf(clip, {
     left: style.overflowX === 'visible' ? -Infinity : rect.left,
     right: style.overflowX === 'visible' ? Infinity : rect.right,
@@ -110,7 +136,7 @@ const drawnEdgesOf = (element: Element, { clip, scale }: { clip: Edges; scale: n
     bottom: style.overflowY === 'visible' ? Infinity : rect.bottom,
   });
   for (const node of element.childNodes) {
-    if (node instanceof Element) edges = unionOf(edges, drawnEdgesOf(node, { clip: inner, scale }));
+    if (node instanceof Element) edges = unionOf(edges, drawnEdgesOf(node, { clip: inner, scale, isDrawnOnly }));
     if (!isVisible || !(node instanceof Text) || !node.data.trim()) continue;
     const range = element.ownerDocument.createRange();
     range.selectNodeContents(node);
@@ -124,13 +150,20 @@ const drawnEdgesOf = (element: Element, { clip, scale }: { clip: Edges; scale: n
 export const aloneBoxPartsOf = (host: HTMLElement, target: HTMLElement | null) =>
   target ? [host, target, ...target.querySelectorAll('*')] : [host];
 
-/** The box of `target` on the page under `host` in whole px, with all it draws outside its own box; null while it has none. */
-export const aloneBoxOf = (host: HTMLElement, target: HTMLElement): AloneBox | null => {
+/** The box of `target` on the page under `host` in whole px, with all it draws outside its own box; null while it has none. With `isDrawnOnly` the room around what it draws is left out. */
+export const aloneBoxOf = (
+  host: HTMLElement,
+  { target, isDrawnOnly }: { target: HTMLElement; isDrawnOnly: boolean },
+): AloneBox | null => {
   const page = host.getBoundingClientRect();
   const scale = host.offsetWidth ? page.width / host.offsetWidth : 0;
   if (!scale) return null;
   const clip = { left: page.left, right: page.right, top: -Infinity, bottom: Infinity };
-  const edges = unionOf(target.getBoundingClientRect(), drawnEdgesOf(target, { clip, scale }));
+  const drawn = drawnEdgesOf(target, { clip, scale, isDrawnOnly });
+  const edges =
+    isDrawnOnly && drawn.right > drawn.left && drawn.bottom > drawn.top
+      ? drawn
+      : unionOf(target.getBoundingClientRect(), drawn);
   const left = Math.floor((edges.left - page.left) / scale + 0.01);
   const top = Math.floor((edges.top - page.top) / scale + 0.01);
   const width = Math.ceil((edges.right - page.left) / scale - 0.01) - left;

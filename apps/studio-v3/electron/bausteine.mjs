@@ -17,7 +17,7 @@ import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from '.
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { ownFilesOf, pageFilesOf } from './page.mjs';
-import { sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
+import { sdkPartIdsOn, sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
 import { hasPlainState } from './split-state.mjs';
 
 const KINDS = [
@@ -232,7 +232,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
 
     return templates.get(file);
   };
-  const walk = (file, template, section, only, open, path, count, values = new Map()) => {
+  const walk = (file, template, section, only, open, path, count, { values, around, openers }) => {
     const { markup, nodes } = template;
     if (values.size) template.bound ??= new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
     const scope = {
@@ -250,7 +250,11 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
       const { parts, inputs } = sdkPartsOn(element);
       if (!parts.length) return;
       const { start, end } = element.sourceSpan;
-      const place = { ...placeOf(element), inputs: sdkInputsOn(element, inputs, scope) };
+      const place = {
+        ...placeOf(element),
+        ...(openers.length && { openers }),
+        inputs: sdkInputsOn(element, inputs, scope),
+      };
       for (const { id, name, kind } of parts) {
         const part = sdkParts.get(id) ?? { id, name, places: [] };
         const occurrence = { ...place, kind };
@@ -287,6 +291,9 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
           section = attribute('data-section') || outer;
           only = attribute('data-only') || outerOnly;
           addSdkPlaces(element);
+          const outerAround = around;
+          const parts = sdkPartIdsOn(element);
+          if (parts.size) around = [{ parts, path: placeOf(element).path }, ...around];
           for (const { name } of element.attributes) {
             const baustein = byAttribute.get(name);
             if (!baustein || open.includes(baustein)) continue;
@@ -299,20 +306,16 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
               placed.push({ ...place, ordinal: ordinalOf(baustein.id, section), inputValues });
               places.set(baustein, placed);
             }
-            walk(
-              child,
-              template,
-              section,
-              only,
-              [...open, baustein],
-              place.path,
-              count,
-              placedInputScopeOf(element, template.aliases, scope),
-            );
+            walk(child, template, section, only, [...open, baustein], place.path, count, {
+              values: placedInputScopeOf(element, template.aliases, scope),
+              around,
+              openers,
+            });
           }
           super.visitElement(element);
           section = outer;
           only = outerOnly;
+          around = outerAround;
         }
         visitForLoopBlock(block) {
           inBlock(() => repeated(this, block.expression, block.children, block.empty));
@@ -324,7 +327,13 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
           inBlock(() => super.visitSwitchBlock(block));
         }
         visitTemplate(template) {
-          if (template.tagName === 'ng-template') addSdkPlaces(template);
+          const outerOpeners = openers;
+          if (template.tagName === 'ng-template') {
+            const parts = sdkPartIdsOn(template);
+            const opener = around.find((one) => [...parts].some((part) => one.parts.has(part)));
+            if (opener) openers = [opener.path, ...openers];
+            addSdkPlaces(template);
+          }
           const rows =
             template.templateAttrs.find(({ name }) => name === 'ngForOf')?.value ??
             (template.tagName === 'ng-template' ? sdkRowsOf(template)?.rows : null);
@@ -332,13 +341,18 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
             if (rows && typeof rows !== 'string') repeated(this, rows, template.children);
             else super.visitTemplate(template);
           });
+          openers = outerOpeners;
         }
       })(),
       nodes,
     );
   };
   const file = pageFilesOf(pageId).html;
-  walk(file, { markup: html, nodes: nodes ?? parseTemplate(html, file).nodes }, '', null, [], [], 1);
+  walk(file, { markup: html, nodes: nodes ?? parseTemplate(html, file).nodes }, '', null, [], [], 1, {
+    values: new Map(),
+    around: [],
+    openers: [],
+  });
 
   const components = bausteine
     .filter((baustein) => baustein.kind === 'component' && places.has(baustein))
