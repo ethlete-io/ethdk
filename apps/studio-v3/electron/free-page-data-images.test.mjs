@@ -47,7 +47,7 @@ test('a free page lists its images, a row image with the id from the data rows',
 test('a free page is named as a page, not as a section, in a data-set finding', () => {
   const errors = [];
   dataSetsOf(lackingPages, { spiele: SET }, errors);
-  assert.match(errors[0], /^Seite "Start" /u);
+  assert.match(errors[0], /^Seite "Start", pages\/start\/page\.html: /u);
   assert.doesNotMatch(errors[0], /Abschnitt/u);
 });
 

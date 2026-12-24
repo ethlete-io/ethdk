@@ -59,6 +59,6 @@ test('a loop that shows a field as a picture the set does not list under images 
     errors,
   );
   assert.deepEqual(errors, [
-    'Seite "Start" zeigt das Feld "bild" als Bild, data/titel.json führt es nicht unter "images"',
+    'Seite "Start", pages/start/page.html: zeigt das Feld "bild" als Bild, data/titel.json führt es nicht unter "images"',
   ]);
 });
