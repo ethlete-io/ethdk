@@ -33,7 +33,7 @@ test('an element another section names may be undefined, and its reads say so', 
   });
 
   assert.match(elements[0].source, /field = computed\(\(\) => this\.fieldQuery\(\)\?\.nativeElement\);/u);
-  assert.match(elements[1].source, /fieldIn = input\.required<HTMLElementTagNameMap\['input'\] \| undefined>\(\);/u);
+  assert.match(elements[1].source, /fieldIn = input<HTMLElementTagNameMap\['input'\]>\(\);/u);
   assert.match(elements[1].html, /field\?\.focus\(\)">\{\{ field\?\.value \}\}/u);
 });
 
