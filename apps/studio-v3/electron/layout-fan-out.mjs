@@ -24,6 +24,8 @@ const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 const STEP_REFRESH_MS = 400;
+/** The files of one version of a variant, kept and restored together; its data sets stand in `setsFileOf`. */
+const VERSION_FILES = ['html', 'css', 'component.ts'];
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with one idea per variant instead of the variant files. */
 const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. First follow "Pictures for the next design". If you need to ask, write only the question file, reply in one short German sentence and end the turn. Otherwise write no file. Name a different idea for each variant and answer with only this JSON, no other text:
@@ -354,10 +356,11 @@ export function layoutFanOutOf({
     }
   };
 
-  const freeFilesOf = async (round, worker) => ({
-    html: await readText(fileOf(round, worker, 'html')),
-    css: (await readText(fileOf(round, worker, 'css'))) ?? '',
-  });
+  /** The text of each of `VERSION_FILES`, null for a missing one. */
+  const versionFilesOf = async (round, worker) =>
+    Object.fromEntries(
+      await Promise.all(VERSION_FILES.map(async (ext) => [ext, await readText(fileOf(round, worker, ext))])),
+    );
 
   const renderFailedOf = (round, worker) => (error) => {
     console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
@@ -375,9 +378,9 @@ export function layoutFanOutOf({
       recommended: worker.id === round.recommended,
       place: round.workers.indexOf(worker),
     });
-    const files = await freeFilesOf(round, worker);
+    const { html, css } = await versionFilesOf(round, worker);
     try {
-      layoutVariantOf(text, worker.id, files);
+      layoutVariantOf(text, worker.id, { html, css: css ?? '' });
     } catch (error) {
       return refuse(round, worker, [`${round.dir}/${error.message}`]);
     }
@@ -394,6 +397,9 @@ export function layoutFanOutOf({
     const uncut = await pickRefusalOf(round.folder, { round: round.number, id: worker.id });
     if (!active(round, worker)) return;
     if (uncut) return refuse(round, worker, [`${round.dir}/${worker.id}.html: ${uncut}`], 'settled');
+    // Read after `startStateOf`, which writes the head of the class: read before it, an unchanged page counts as a new version.
+    const files = await versionFilesOf(round, worker);
+    if (!active(round, worker)) return;
     const next = await nextLookOf(worker, {
       content: { files, sets },
       state,
@@ -438,8 +444,11 @@ export function layoutFanOutOf({
     const { files, sets } = worker.best;
     const setsFile = join(round.folder, setsFileOf(round.dir, worker.id));
     await Promise.all([
-      writeAtomic(fileOf(round, worker, 'html'), files.html),
-      writeAtomic(fileOf(round, worker, 'css'), files.css),
+      ...Object.entries(files).map(([ext, text]) => {
+        const path = fileOf(round, worker, ext);
+
+        return text === null ? rm(path, { force: true }) : writeAtomic(path, text);
+      }),
       Object.keys(sets).length
         ? writeAtomic(setsFile, `${JSON.stringify({ sets }, null, 2)}\n`)
         : rm(setsFile, { force: true }),
@@ -485,8 +494,8 @@ export function layoutFanOutOf({
   const closeRound = async (round) => {
     const survivors = [];
     for (const worker of round.workers.filter(({ state }) => state === 'settled')) {
-      const { html, css } = await freeFilesOf(round, worker);
-      const page = JSON.stringify([html, css]);
+      const { html, css } = await versionFilesOf(round, worker);
+      const page = JSON.stringify([html, css ?? '']);
       const twin = survivors.find((survivor) => survivor.page === page);
       if (twin) await removeFilesOf(round, worker);
       else survivors.push({ worker, page, name: worker.name });

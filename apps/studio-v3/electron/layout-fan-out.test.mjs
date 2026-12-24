@@ -86,6 +86,8 @@ const variantReply = () => {
   const drafts = fs.existsSync(path.join(dir, 'drafts.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'drafts.json'), 'utf8'))[variant] : null;
   fs.writeFileSync(path.join(process.cwd(), files.html), drafts ? (drafts[n - 1] ?? drafts.at(-1)) : freeHtmlOf(variant, n > bad));
   fs.writeFileSync(path.join(process.cwd(), files.css), freeCssOf(variant));
+  const classes = fs.existsSync(path.join(dir, 'classes.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'classes.json'), 'utf8'))[variant] : null;
+  if (classes) fs.writeFileSync(path.join(process.cwd(), files.html.replace(/\\.html$/u, '.component.ts')), classes[n - 1] ?? classes.at(-1));
   const sets = fs.existsSync(path.join(dir, 'data.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'))[variant] : null;
   if (sets && files.data) {
     fs.mkdirSync(path.dirname(path.join(process.cwd(), files.data)), { recursive: true });
@@ -885,7 +887,7 @@ test(
 const draftOf = (body) => `<main data-section="regal"><h1>Pille</h1>${body}</main>\n`;
 
 /** Runs a round in which `pille` hands over `drafts` turn by turn, and returns its turns, the pages of it that were rendered and the page it ends with. */
-const lookedRoundOf = async (drafts, { findingsOf = () => [], answers = 5, workerTimeoutMs } = {}) => {
+const lookedRoundOf = async (drafts, { findingsOf = () => [], answers = 5, workerTimeoutMs, classes = null } = {}) => {
   const rendered = [];
   const studio = await studioWith({
     workerTimeoutMs,
@@ -904,6 +906,7 @@ const lookedRoundOf = async (drafts, { findingsOf = () => [], answers = 5, worke
   });
   try {
     await writeFile(join(studio.dir, 'drafts.json'), JSON.stringify({ pille: drafts }));
+    if (classes) await writeFile(join(studio.dir, 'classes.json'), JSON.stringify({ pille: classes }));
     await studio.call('product:watch', studio.request);
     await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
     const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) =>
@@ -920,6 +923,7 @@ const lookedRoundOf = async (drafts, { findingsOf = () => [], answers = 5, worke
       turns: (await studio.turns()).filter(({ variant }) => variant === 'pille').map(({ text }) => text),
       rendered,
       final: await readFile(join(studio.roundDir, 'pille.html'), 'utf8'),
+      finalClass: await readFile(join(studio.roundDir, 'pille.component.ts'), 'utf8'),
     };
   } finally {
     await studio.close();
@@ -1010,6 +1014,18 @@ for (const [what, broken, findingsOf] of [
     assert.ok(turns.length <= 3, 'no open loop');
   });
 }
+
+test('the version before a worse repair comes back with its class', { timeout: 60_000 }, async () => {
+  const first = draftOf('<p>{{ before() }}</p>');
+  const { final, finalClass } = await lookedRoundOf([first, draftOf('<p>kaputt {{ after() }}</p>')], {
+    classes: ['before', 'after'].map((name) => `export class Page {\n  ${name} = () => 'Film';\n}\n`),
+    findingsOf: (html) => (html.includes('kaputt') ? [FINDING] : []),
+  });
+
+  assert.equal(final, first);
+  assert.match(finalClass, /before = /u);
+  assert.doesNotMatch(finalClass, /after = /u);
+});
 
 test(
   'a first version that is not drawn goes back with its error and no picture, and its repair gets the look',
