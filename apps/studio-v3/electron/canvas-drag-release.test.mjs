@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { namedSplitOf } from './fixtures/named-split.mjs';
 import { PICKS } from './fixtures/section-pick.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 import { splitOf } from './split-start-page.mjs';
@@ -16,7 +17,7 @@ const filesOf = async ({ name, section }) => {
       'utf8',
     );
   const [html, css, source] = await Promise.all(['html', 'css', 'component.ts'].map(read));
-  const { files } = splitOf({ html, css, source });
+  const { files } = namedSplitOf(splitOf({ html, css, source }));
   const dir = `elements/${section}/${section}`;
 
   return {

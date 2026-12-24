@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { namedSplitOf } from './fixtures/named-split.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
-import { finishedSplitOf, splitOf } from './split-start-page.mjs';
+import { splitOf } from './split-start-page.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
@@ -22,7 +23,7 @@ const splitFixtureOf = async (name) => {
     );
   const [html, css, source] = await Promise.all(['html', 'css', 'component.ts'].map(read));
 
-  return finishedSplitOf(splitOf({ html, css, source }), null);
+  return namedSplitOf(splitOf({ html, css, source }));
 };
 
 for (const { name, parts: called } of PRODUCTS) {
