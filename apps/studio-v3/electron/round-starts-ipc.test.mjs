@@ -495,7 +495,7 @@ const alternativeFiles = (dir, id, json) => [
 
 for (const pick of PICKS) {
   test(
-    `${pick.name}: a round of new sections stays open through its own turns, a direct change, a pick and talk, and ends with the next round`,
+    `${pick.name}: a round of new sections stays open through its own turns, a direct change, a pick, talk and a round for something else, and ends with the next one`,
     { timeout: 120_000 },
     async () => {
       const studio = await studioWith({
@@ -566,7 +566,7 @@ for (const pick of PICKS) {
         await turn();
         assert.deepEqual(await open(), ['c', 'd'], 'talk ends nothing');
         await turn();
-        assert.deepEqual(await open(), [], 'a round about something else ends it');
+        assert.deepEqual(await open(), ['c', 'd'], 'a round about something else ends nothing');
         const { gone } = JSON.parse(await readFile(join(studio.folder, 'pages/start/changes.json'), 'utf8'));
         assert.ok(Object.hasOwn(gone, 'frueher'));
       } finally {

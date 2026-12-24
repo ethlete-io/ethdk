@@ -527,7 +527,7 @@ export const markComponentAsked = async (folder, id) => {
   await writeAtomic(path, `${JSON.stringify({ settledAt: settledAtOf(stored), asked: [id] }, null, 2)}\n`);
 };
 
-/** Ends the open rounds of new sections that the person has moved on from: every one of the product but those among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended, and later ones. */
+/** Ends the open rounds of new sections that a later one of the same page replaces: those before the first round of new sections of the page among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended. */
 export const settleNewSections = async (folder, drawn) => {
   const key = settleKeyOf(NEW_SECTIONS, true);
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
@@ -535,6 +535,7 @@ export const settleNewSections = async (folder, drawn) => {
     const names = await readdir(join(folder, files.dir)).catch(() => []);
     const numbers = names.flatMap((name) => newSectionRoundDirOf(name)?.number ?? []);
     const current = drawn.filter(({ after, pageId }) => after && pageId === id).map(({ number }) => number);
+    if (!current.length) continue;
     const last = Math.max(0, ...numbers.filter((number) => number < Math.min(...current)));
     const stored = await readJson(join(folder, files.changes));
     const settledAt = settledAtOf(stored);

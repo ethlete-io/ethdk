@@ -174,8 +174,14 @@ for (const pick of PICKS) {
     await settleNewSections(product, [round]);
     assert.equal((await open()).length, 2);
 
-    await settleNewSections(product, [{ pageId: 'start', number: 1, after: false }]);
-    assert.deepEqual(await open(), []);
+    await settleNewSections(product, [
+      { pageId: 'start', number: 3, after: false },
+      { pageId: 'mehr', number: 3, after: true },
+    ]);
+    assert.deepEqual(
+      (await open()).map(([id]) => id),
+      ['c', 'd'],
+    );
     assert.deepEqual((await changes()).gone, gone);
   });
 
