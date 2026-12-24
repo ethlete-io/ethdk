@@ -43,7 +43,24 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     };
   };
 
+  const dataRowsOf = (id: string | null) =>
+    [...(sectionElementOf(id)?.querySelectorAll<HTMLElement>('[data-set]') ?? [])].filter(
+      (row) => !row.closest('[aria-hidden="true"]'),
+    );
+
   return {
+    localRectOf: (element: Element) => localRectOf(element),
+    markedElementsOf: (id: string | null, component: MarkedComponent | null): Element[] => {
+      const section = sectionElementOf(id);
+      if (!section) return [];
+      const marked = component
+        ? componentPlacesIn(section)
+            .filter((place) => place.id === component.id && component.places.includes(place.at))
+            .map(({ element }) => element)
+        : [section];
+
+      return [...marked, ...dataRowsOf(id)];
+    },
     sectionElementsOf,
     read: (): FreeSectionsRead | null => (isRead() ? freeSectionsOf(host) : null),
     sectionIdAt: (point: { x: number; y: number }) => {
@@ -103,9 +120,9 @@ export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
     /** One block per data set around its visible rows, in the coordinates of `host`. */
     dataBlocksOf: (id: string | null) => {
       const blocks = new Map<string, { set: string; rect: LocalRect }>();
-      for (const row of sectionElementOf(id)?.querySelectorAll<HTMLElement>('[data-set]') ?? []) {
+      for (const row of dataRowsOf(id)) {
         const set = row.dataset['set'];
-        if (!set || row.closest('[aria-hidden="true"]') || !isDrawn(row)) continue;
+        if (!set || !isDrawn(row)) continue;
         const shown = shownRectOf(row, host);
         const rect = shown.right > shown.left && shown.bottom > shown.top && localRectOf(row, shown);
         if (!rect) continue;

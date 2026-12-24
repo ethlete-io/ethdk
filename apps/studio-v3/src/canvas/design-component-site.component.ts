@@ -64,6 +64,7 @@ import { freeSectionDomOf, renderedSectionAt, sdkNameAtIn } from './free-section
 import { provideFrameOverlays } from './frame-overlays';
 import { FRAME_THEME_DIRECTIVES, frameCssOf, provideFrameThemes } from './frame-themes';
 import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
+import { watchMoves } from './marked-motion';
 import { runtimeErrorText$ } from './runtime-error-text';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
@@ -339,6 +340,21 @@ export class DesignComponentSiteComponent {
           new Map(
             this.setBadges().map(({ nativeElement: badge }) => [badge.dataset['setBadge'] ?? '', badge.offsetWidth]),
           ),
+        );
+      },
+    });
+    afterRenderEffect({
+      read: (onCleanup) => {
+        this.layoutCount();
+        this.motionCount();
+        if (!this.freePage()) return;
+
+        onCleanup(
+          watchMoves(this.sectionDom.markedElementsOf(this.marked(), this.markedComponent()), {
+            root: this.elementRef.nativeElement,
+            rectOf: this.sectionDom.localRectOf,
+            moved: () => this.motionCount.update((count) => count + 1),
+          }),
         );
       },
     });

@@ -55,6 +55,21 @@ const pickSection = async (page, section) =>
 
 const sameBox = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((side) => Math.abs(a[side] - b[side]) < 1);
 
+const bringIntoView = (page, element) =>
+  waitFor(async () => {
+    const { x, y } = await element.boundingBox();
+    if (Math.abs(x - 620) < 1 && Math.abs(y - 390) < 1) return true;
+    await page.evaluate(
+      ({ x, y }) => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        view.tx.update((tx) => tx + 620 - x);
+        view.ty.update((ty) => ty + 390 - y);
+      },
+      { x, y },
+    );
+    return false;
+  }, 'the element in view');
+
 for (const fixture of PICKS) {
   test(`${fixture.name}: one hint per set and the mark follows a transform`, { timeout: 240_000 }, async (t) => {
     const { page, canvas, shot } = await openProduct(t, await filesOf(fixture));
@@ -68,19 +83,7 @@ for (const fixture of PICKS) {
     await page.getByRole('button', { name: 'Einpassen' }).click();
     await pickSection(page, section);
     await waitFor(async () => sameBox(await mark.boundingBox(), await section.boundingBox()), 'section marked');
-    await waitFor(async () => {
-      const { x, y } = await button.boundingBox();
-      if (Math.abs(x - 620) < 1 && Math.abs(y - 390) < 1) return true;
-      await page.evaluate(
-        ({ x, y }) => {
-          const view = window.ng.getComponent(document.querySelector('et-canvas'));
-          view.tx.update((tx) => tx + 620 - x);
-          view.ty.update((ty) => ty + 390 - y);
-        },
-        { x, y },
-      );
-      return false;
-    }, 'section in view');
+    await bringIntoView(page, button);
 
     const { x, y, width, height } = await button.boundingBox();
     await page.mouse.click(x + width / 2, y + height / 2);
@@ -303,5 +306,125 @@ for (const fixture of PICKS) {
     assert.deepEqual(await marks(), before);
     await assertPlacesStand('the same thing is still selected');
     await shot(`g33-${fixture.name}-3-after`);
+  });
+}
+
+const movingProduct = async (t, fixture) => {
+  const files = await filesOf(fixture);
+  const path = `elements/${fixture.section}/${fixture.section}`;
+  files[`${path}.html`] = files[`${path}.html`].replace(
+    '<div studio-component-bewegung></div>',
+    '<div class="bahn"><div studio-component-bewegung></div><p>Ende</p></div>',
+  );
+  files[`${path}.css`] += `
+      .bahn { width: 320px; overflow-x: auto; }
+      .bahn > div { margin-left: 120px; }
+      .bahn p { width: 900px; animation: farbe 700ms infinite alternate; }
+      @keyframes farbe { to { color: rgb(200 90 30); } }`;
+  const product = await openProduct(t, files);
+  const desktop = product.canvas().locator('[data-frame-id="page:desktop"][data-ready]');
+  const section = desktop.locator(`[data-section="${fixture.section}"]`);
+  const component = section.locator('[studio-component-bewegung]');
+  await component.waitFor({ timeout: 60_000 });
+  await product.page.getByRole('button', { name: 'Einpassen' }).click();
+  await pickSection(product.page, section);
+
+  return { ...product, desktop, section, component };
+};
+
+for (const fixture of PICKS) {
+  test(`${fixture.name}: a mark and a hint follow every kind of move`, { timeout: 280_000 }, async (t) => {
+    const { page, canvas, desktop, section, component, shot } = await movingProduct(t, fixture);
+    const rows = section.locator('.zeilen');
+    const ring = desktop.locator('[data-set-outline]').first();
+    const mark = desktop.locator('.outline-4');
+    const misses = [];
+    const follows = async (name, [drawn, thing], move) => {
+      const before = await thing.boundingBox();
+      await move();
+      await waitFor(async () => !sameBox(before, await thing.boundingBox()), `${name}: the thing moved`, 5_000);
+      await page.waitForTimeout(900);
+      const [at, wanted] = [await drawn.boundingBox(), await thing.boundingBox()];
+      if (!sameBox(at, wanted)) misses.push(`${name}: ${JSON.stringify({ at, wanted })}`);
+    };
+
+    const row = section.locator('.zeilen [data-set="eins"]');
+    await waitFor(async () => sameBox(await ring.boundingBox(), await row.boundingBox()), 'the hint on its rows');
+    await follows('rows jump', [ring, row], () =>
+      rows.evaluate((element) => (element.style.transform = 'translateX(150px)')),
+    );
+
+    await bringIntoView(page, component);
+    const { x, y, width, height } = await component.boundingBox();
+    await page.mouse.click(x + width / 2, y + height / 2);
+    await waitFor(async () => sameBox(await mark.boundingBox(), await component.boundingBox()), 'component marked');
+    await shot(`g27-${fixture.name}-moves-1`);
+    const pair = [mark, component];
+    await follows('jump', pair, () =>
+      component.evaluate((element) => {
+        element.style.transition = 'none';
+        element.style.transform = 'translateX(40px)';
+      }),
+    );
+    await follows('scroll', pair, () => section.locator('.bahn').evaluate((element) => (element.scrollLeft = 60)));
+    await follows('script animation', pair, () =>
+      component.evaluate((element) => {
+        element.animate([{ transform: 'translateX(-20px)' }], { duration: 300, fill: 'forwards' });
+      }),
+    );
+    await follows('move above', pair, () =>
+      section.evaluate((element) => (element.style.transform = 'translate(20px, 9px)')),
+    );
+    await shot(`g27-${fixture.name}-moves-2`);
+
+    const late = await component.evaluate(async (element) => {
+      const drawn = element.closest('et-design-component-site').querySelector('.outline-4');
+      const lefts = [];
+      const motion = element.animate([{ transform: 'translateX(-20px)' }, { transform: 'translateX(60px)' }], 1500);
+      motion.addEventListener('finish', () => (motion.done = true));
+      while (!motion.done) {
+        await new Promise((next) => requestAnimationFrame(next));
+        lefts.push([element, drawn].map((box) => box.getBoundingClientRect().left));
+      }
+      const drawnLefts = new Set(lefts.map(([, left]) => Math.round(left)));
+
+      return { most: Math.max(...lefts.map(([a, b]) => Math.abs(a - b))), places: drawnLefts.size };
+    });
+    t.diagnostic(`during a move: ${JSON.stringify(late)}`);
+    if (late.places < 5) misses.push(`the mark stands while its thing moves: ${JSON.stringify(late)}`);
+    await page.waitForTimeout(500);
+
+    const readsAtRest = () =>
+      canvas().evaluate(async () => {
+        const read = Element.prototype.getBoundingClientRect;
+        let count = 0;
+        Element.prototype.getBoundingClientRect = function () {
+          count++;
+
+          return read.call(this);
+        };
+        await new Promise((done) => setTimeout(done, 1000));
+        Element.prototype.getBoundingClientRect = read;
+
+        return count;
+      });
+    const reads = {};
+    for (const scrollLeft of [60, 130, 600]) {
+      await section.locator('.bahn').evaluate((element, left) => (element.scrollLeft = left), scrollLeft);
+      for (const scale of [0.13, 0.37, 0.81, 1, 1.7]) {
+        await page.evaluate(
+          (scale) => window.ng.getComponent(document.querySelector('et-canvas')).scale.set(scale),
+          scale,
+        );
+        await page.waitForTimeout(600);
+        reads[`${scrollLeft} at ${scale}`] = await readsAtRest();
+      }
+    }
+    assert.deepEqual(
+      Object.entries(reads).filter(([, count]) => count),
+      [],
+      'nothing is measured while nothing moves, at any zoom, also for a thing cut or out of sight',
+    );
+    assert.deepEqual(misses, []);
   });
 }
