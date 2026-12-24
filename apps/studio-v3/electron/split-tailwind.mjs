@@ -44,9 +44,26 @@ const cssUnder = (dir, isRead = () => true) =>
 
 const tokensOf = (folder) => cssUnder(join(folder, 'foundations'));
 
+const ARGUMENT = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
+const OUTSIDE = new RegExp(
+  `:host-context${ARGUMENT}|:has${ARGUMENT}|::ng-deep.*|^.*[\\s>+~](?=:host(?![\\w-]))`,
+  'gsu',
+);
+
+/** The rules of the css of Bausteine as far as they read markup outside their own: a name for its own markup says nothing about another one. */
+const outsideCssOf = (css) => {
+  const outside = [];
+  postcss.parse(css).walkRules(({ selectors }) => {
+    for (const selector of selectors) for (const [text] of selector.matchAll(OUTSIDE)) outside.push(text);
+  });
+
+  return outside.map((text) => `:is(${text}) {}`).join('\n');
+};
+
+/** The css of the picked files that can read the class names of a section beside them. */
 const pickedCssOf = (folder) =>
   [
-    ...['elements', 'components'].map((dir) => cssUnder(join(folder, dir))),
+    ...['elements', 'components'].map((dir) => outsideCssOf(cssUnder(join(folder, dir)))),
     cssUnder(join(folder, 'pages'), (path) => /^[^/\\]+[/\\]page\.css$/u.test(path)),
   ].join('\n');
 

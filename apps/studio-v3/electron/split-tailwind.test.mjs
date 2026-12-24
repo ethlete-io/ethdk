@@ -104,6 +104,24 @@ test('a section alone keeps a name that only the css of another Baustein or of t
   assert.equal(html, '<input class="eng"><b class="offen">a</b>');
 });
 
+test('a section alone keeps only the names that a Baustein reads outside its own markup', async (t) => {
+  const folder = await productOf(t);
+  const path = join(folder, 'components/karte/karte.css');
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(
+    path,
+    ':host(.karte) { color: red; } .titel:hover .text { color: red; } .offen ~ :host(.karte) { color: red; } :host(.karte:has(.eng:checked)) { color: red; } :host-context(.weit:not(.zu)) b { color: red; }',
+  );
+  const { html } = await tailwindSectionOf(folder, {
+    tag: 'section',
+    html: '<p class="karte"><b class="titel text">a</b><i class="offen eng weit zu">b</i></p>',
+    css: '',
+    source: 'export class Liste {}',
+  });
+
+  assert.equal(html, '<p><b>a</b><i class="offen eng weit zu">b</i></p>');
+});
+
 test('a section alone keeps the rules for its own tag and what beats them', async (t) => {
   const { html, css } = await tailwindSectionOf(await productOf(t), {
     tag: 'section',
