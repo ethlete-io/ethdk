@@ -104,7 +104,7 @@ export const CLUB = {
 export const BOTH = ['desktop', 'phone'];
 export const squeezed = (text) => text.replace(/\s+/gu, ' ').trim();
 
-export const openProduct = async (t, files) => {
+export const openProduct = async (t, files, { args } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-section-round-'));
   const { project } = await canvasProductOf(dir);
   const product = join(project, '.ethlete', 'design', 'produkt-a');
@@ -113,7 +113,7 @@ export const openProduct = async (t, files) => {
   await Promise.all(
     ['elements/liste', 'components/karte'].map((unused) => rm(join(product, unused), { recursive: true })),
   );
-  const { page, output } = await launchCanvasApp(t, { dir, project });
+  const { page, output } = await launchCanvasApp(t, { dir, project, args });
   const errors = [];
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
