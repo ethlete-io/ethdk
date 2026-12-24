@@ -244,7 +244,6 @@ for (const direct of [true, false]) {
   });
 }
 
-/** A watched product whose state is the text of `start/note.txt` as its read begins; a held read ends with `pending[n].end()` or `.fail()`. */
 const watchedNote = async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
   const note = join(root, 'tomflix', 'start', 'note.txt');

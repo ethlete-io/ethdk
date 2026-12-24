@@ -27,7 +27,6 @@ class DesignFrames {
   private frames = new Set<DesignFrame>();
   private changes = new Map<string, number>();
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
-  /** Each frame that is not settled, and whether it already shows a drawing that it draws again. */
   private unsettledFrames = new Map<string, { redraws: boolean }>();
   private unsettledListeners = new Set<() => void>();
   private changeListeners = new Set<(paths: string[]) => void>();
@@ -107,7 +106,6 @@ class DesignFrames {
     if (this.unsettledFrames.delete(frameId)) this.tellUnsettled();
   }
 
-  /** Emits once no frame draws again what it already shows: a frame with nothing drawn yet starts after those. */
   public redrawn$() {
     return new Observable<void>((subscriber) => this.watchUnsettled(() => subscriber.next())).pipe(
       startWith(undefined),
