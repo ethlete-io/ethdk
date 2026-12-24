@@ -22,6 +22,7 @@ const CASES = [
   {
     name: 'shop',
     files: { ...SHOP, ...furtherPage('Kurse', 'Termine', 'kurse') },
+    set: 'kurse',
     round: 'regal',
     plain: 'fuss',
     component: 'sorte',
@@ -29,14 +30,27 @@ const CASES = [
   {
     name: 'club',
     files: { ...CLUB, ...furtherPage('Werkschau', 'Arbeiten', 'stuecke') },
+    set: 'stuecke',
     round: 'verein',
     plain: 'spieltag',
     component: 'spiel',
   },
 ];
+/** Clicks the data set `set` in „Daten“, then the place `label` in „Verwendet“. */
+const openUse = async (page, set, label) => {
+  for (const [tree, title] of [
+    ['Daten', set],
+    ['Verwendet', label],
+  ])
+    await page
+      .locator(`et-tree[aria-label="${tree}"] .et-tree-node-label`)
+      .filter({ has: page.locator(`[title="${title}"]`) })
+      .first()
+      .click();
+};
 const rowOf = (id) => id[0].toUpperCase() + id.slice(1);
 
-for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
+for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
   const pageName = JSON.parse(files['pages/team/page.json']).name;
   const section = files['pages/team/content.html'].match(/data-section="ziel" data-name="([^"]+)"/u)[1];
 
@@ -62,6 +76,7 @@ for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
             frameLeft: frame.left,
             tx: canvas.tx(),
             ty: canvas.ty(),
+            tools: canvas.bottomToolsHeight(),
           };
         });
       const boxOf = async (selector) => {
@@ -86,6 +101,33 @@ for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
         });
         await page.waitForTimeout(1500);
         assert.ok(await isAtTop(selector), `${what} and stays there`);
+      };
+      const entriesInView = async (section) => {
+        const { top, bottom, left, right, frameTop, frameLeft, tools } = await viewOf();
+        const entries = await app
+          .canvas()
+          .locator(`${section} [data-set="${set}"]`)
+          .evaluateAll((all) => all.map((element) => element.getBoundingClientRect().toJSON()));
+
+        return (
+          entries.length > 0 &&
+          entries.every(
+            (box) =>
+              box.height > 0 &&
+              box.top + frameTop >= top &&
+              box.bottom + frameTop <= bottom - tools &&
+              box.left + frameLeft >= left &&
+              box.right + frameLeft <= right,
+          )
+        );
+      };
+      const showsEntries = async (section, what) => {
+        await waitFor(() => entriesInView(section), what, 20_000).catch(async (error) => {
+          await app.shot(`reveal-${name}-failed`);
+          throw new Error(`${error.message}: ${JSON.stringify([await viewOf(), await boxOf(section)])}`);
+        });
+        await page.waitForTimeout(1500);
+        assert.ok(await entriesInView(section), `${what} and stay there`);
       };
       const outline = page.locator('et-tree[aria-label="Aufbau"]');
       const returnsOnSecondClick = async (label, selector) => {
@@ -123,13 +165,7 @@ for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
       await roundShown(app, { id: round, alternatives: ['a', 'b'], devices: BOTH });
 
       const desktopSection = '[data-frame-box="page:desktop"] [data-section="ziel"]';
-      const jump = async () => {
-        await page.getByRole('button', { name: 'Daten: alle zeigen' }).click();
-        await page
-          .getByRole('button', { name: `${pageName} · ${section}` })
-          .first()
-          .click();
-      };
+      const jump = () => openUse(page, set, `${pageName} · ${section}`);
       const phoneSection = '[data-frame-box="page:phone"] [data-section="ziel"]';
       const device = (label) => page.getByRole('radio', { name: label, exact: true });
       const frameOf = (id) =>
@@ -142,7 +178,7 @@ for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
           }));
 
       await jump();
-      await atTop(desktopSection, 'a: the section of the other page is at the top');
+      await showsEntries(desktopSection, 'a: the entries on the other page are in view');
       assert.deepEqual(await frameOf('phone'), await frameOf('desktop'), 'a: both frames show their whole page');
       const lower = (await boxOf(phoneSection)).top - (await boxOf(desktopSection)).top;
       assert.ok(lower > 100, `a: the section stands lower on the phone (${lower})`);
@@ -151,18 +187,18 @@ for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
       await device('Mobil').click();
       await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).ty.set(0));
       await page.waitForTimeout(300);
-      assert.ok(!(await isAtTop(phoneSection)), 'a: the section of the phone is away before the jump');
+      assert.ok(!(await entriesInView(phoneSection)), 'a: the entries on the phone are away before the jump');
       await jump();
-      await atTop(phoneSection, 'a: the section of the phone is at the top');
+      await showsEntries(phoneSection, 'a: the entries on the phone are in view');
       assert.equal((await frameOf('phone')).scrolled, 0, 'a: the phone page does not scroll');
       await app.shot(`reveal-${name}-a-phone`);
       await device('Desktop').click();
 
       await page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).ty.set(0));
       await page.waitForTimeout(300);
-      assert.ok(!(await isAtTop(desktopSection)), 'b: the section is away before the second jump');
+      assert.ok(!(await entriesInView(desktopSection)), 'b: the entries are away before the second jump');
       await jump();
-      await atTop(desktopSection, 'b: the section of the shown page is at the top');
+      await showsEntries(desktopSection, 'b: the entries on the shown page are in view');
       await app.shot(`reveal-${name}-b`);
 
       const roundFrame = `[data-frame-box="section:${round}:r1:a:desktop"]`;
@@ -280,7 +316,7 @@ for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
       await page.waitForTimeout(1500);
       await jump();
       const furtherRound = '[data-frame-box="section:ziel:r1:a:desktop"]';
-      await atTop(furtherRound, 'd: the jump from the data board shows the round');
+      await showsEntries(furtherRound, 'd: the entries in the round are in view after the jump from the data set');
       await app.shot(`reveal-${name}-d`);
 
       assert.deepEqual(app.errors, []);
@@ -288,7 +324,7 @@ for (const { name, files, round, plain, component } of CASES.slice(0, 1)) {
   );
 }
 
-for (const { name, files, round } of CASES.slice(1)) {
+for (const { name, files, set, round } of CASES.slice(1)) {
   const pageName = JSON.parse(files['pages/team/page.json']).name;
   const section = files['pages/team/content.html'].match(/data-section="ziel" data-name="([^"]+)"/u)[1];
 
@@ -332,13 +368,7 @@ for (const { name, files, round } of CASES.slice(1)) {
       });
     const pinsSeen = () => page.evaluate(() => window.pinsSeen);
 
-    const openTeam = async () => {
-      await page.getByRole('button', { name: 'Daten: alle zeigen' }).click();
-      await page
-        .getByRole('button', { name: `${pageName} · ${section}` })
-        .first()
-        .click();
-    };
+    const openTeam = () => openUse(page, set, `${pageName} · ${section}`);
 
     await app.pick(rowOf(round));
     const start = await waitFor(pageOf('start'), 'the start page is measured');
