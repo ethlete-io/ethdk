@@ -4,7 +4,7 @@ import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
 import { completeColorsOf, drawnMaterialOf, materialVarsOf, siteStyleOf, toneStyleOf } from './direction-theme';
 import { farbenThemesOf } from './farben-themes';
 import { FoundationView } from './canvas-layout';
-import { Direction, Pairing, PaletteColors } from './studio-bridge';
+import { Direction, Pairing, PaletteColors } from './studio-state';
 
 type Role = Exclude<keyof PaletteColors, 'material' | 'themes'>;
 

@@ -1,7 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; node cannot resolve an extensionless value import
 import type { CanvasOption, CanvasRound } from './canvas-layout';
-// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { AdoptedDirection, Chat } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { AdoptedDirection, Chat } from './studio-state';
 
 type SiteChat = Pick<Chat, 'colors' | 'typography' | 'spacing' | 'icons' | 'iconSvgs' | 'logoSvgs'>;
 type LogoChat = SiteChat & Pick<Chat, 'logo' | 'logoRounds'>;

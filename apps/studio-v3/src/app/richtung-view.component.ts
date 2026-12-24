@@ -9,7 +9,7 @@ import {
 import { provideFrameThemes } from '../canvas/frame-themes';
 import { siteStyleOf } from './direction-theme';
 import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
-import { Direction } from './studio-bridge';
+import { Direction } from './studio-state';
 import { facesOfDirection, TypeFaceComponent } from './type-face.component';
 
 const LETTERS = ['ABCDEFGHIJKLM', 'abcdefghijklm', '0123456789'];

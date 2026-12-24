@@ -9,7 +9,7 @@ import { boardGroupsOf, boardValueOf, nodeValueOf, pageNodeValueOf, useLabelOf }
 import type { OutlineRow } from './page-outline';
 import { openedRowsOf } from './page-outline.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { Chat, GuideStep } from './studio-bridge';
+import type { Chat, GuideStep } from './studio-state';
 import { usedValueOf } from './used-places.ts';
 
 type ExplorerGroup = ReturnType<typeof explorerOf>[number];

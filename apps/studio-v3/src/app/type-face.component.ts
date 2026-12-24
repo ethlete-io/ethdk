@@ -1,6 +1,6 @@
 import { Component, input, ViewEncapsulation } from '@angular/core';
 import { directionStyleOf, headingFontOf } from './direction-theme';
-import { Direction } from './studio-bridge';
+import { Direction } from './studio-state';
 
 export type ShownFace = { role: string; name: string; family: string; weight: number };
 

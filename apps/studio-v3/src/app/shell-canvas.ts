@@ -16,7 +16,7 @@ import { sdkLayoutOf } from './sdk-layout.ts';
 import type { SdkFrame } from './sdk-screen';
 import { inputNamesOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { GuideStep, SectionAlternative, StartPage } from './studio-bridge';
+import type { GuideStep, SectionAlternative, StartPage } from './studio-state';
 
 export type AskedPlace = { key: string; component: string; section: string };
 

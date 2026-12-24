@@ -55,7 +55,7 @@ import {
   SiteIcons,
   SpacingScale,
   StartPage,
-} from '../app/studio-bridge';
+} from '../app/studio-state';
 import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
 import { componentTrial, placeElementOf } from './component-trial';

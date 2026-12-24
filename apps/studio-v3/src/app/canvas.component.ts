@@ -51,7 +51,8 @@ import {
   studioRectOf,
   CanvasMeasure,
 } from './canvas-bridge';
-import { ChangingTarget, GuideStep, injectStudioBridge, ProductDataSet, ViewZoom } from './studio-bridge';
+import { injectStudioBridge } from './studio-bridge';
+import { ChangingTarget, GuideStep, ProductDataSet, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   CHIP_H,

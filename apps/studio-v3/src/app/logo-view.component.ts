@@ -3,7 +3,7 @@ import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
 import { darkerOf, rgbOf, siteStyleOf, toneStyleOf } from './direction-theme';
 import { logoDrawingFor } from './logo-drawing';
 import { FoundationView } from './canvas-layout';
-import { Direction, Pairing } from './studio-bridge';
+import { Direction, Pairing } from './studio-state';
 
 const HEADER_HEIGHT_PX = 32;
 const FAVICON_SIZES_PX = [32, 16];

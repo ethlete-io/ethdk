@@ -2,8 +2,8 @@
 import type { ChatDesign } from './chat-design';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; node cannot resolve an extensionless value import
 import type { CanvasOption, CanvasRound } from './canvas-layout';
-// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { AdoptedDirection, GuideStep, PaletteColors, SiteIcons } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { AdoptedDirection, GuideStep, PaletteColors, SiteIcons } from './studio-state';
 import { productThemesOf } from './direction-theme.ts';
 import { adoptedSiteOf } from './logo-canvas.ts';
 

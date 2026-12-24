@@ -1,0 +1,326 @@
+import {
+  withDeliveredLines,
+  withHistory,
+  withNoted,
+  withoutActivityLines,
+  withoutOpenQuestions,
+} from './chat-items.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type {
+  Answers,
+  Chat,
+  ChatItem,
+  ChatPicture,
+  GuideStep,
+  PickedPicture,
+  PickedPictures,
+  ProjectInfo,
+  QuestionSet,
+  StudioComment,
+  StudioEvent,
+} from './studio-state';
+import { laterStepOf, pastedFileOf } from './studio-state.ts';
+
+export type Action =
+  | StudioEvent
+  | { key: string; type: 'open'; productId: string | null; step: GuideStep }
+  | {
+      key: string;
+      type: 'sent';
+      kind: 'user' | 'event';
+      text: string;
+      about?: string | null;
+      comments?: StudioComment[];
+      settles?: boolean;
+      id?: string;
+      held?: boolean;
+    }
+  | { key: string; type: 'pictures-arriving'; id: string }
+  | { key: string; type: 'pictures-arrived'; id: string }
+  | { key: string; type: 'pictures-picked'; id: string; picked: PickedPictures }
+  | { key: string; type: 'pictures-taken'; messageId: string; taken: PickedPicture[]; held: boolean }
+  | { key: string; type: 'pictures-dropped' }
+  | { key: string; type: 'pasted-dropped'; path: string }
+  | { key: string; type: 'pasted-shown'; urls: Record<string, string> }
+  | { key: string; type: 'answered'; itemId: string; answers: Answers; held: boolean }
+  | { key: string; type: 'next-page-answered'; itemId: string; answers: Answers };
+
+type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
+
+export const INITIAL: State = { project: null, loaded: false, chats: {} };
+
+let localId = 0;
+
+export const nextId = () => `local-${++localId}`;
+
+const upsert = (items: ChatItem[], item: ChatItem) => {
+  const index = items.findIndex((candidate) => candidate.id === item.id);
+
+  return index === -1 ? [...items, item] : items.map((candidate, at) => (at === index ? item : candidate));
+};
+
+const sameSet = (a: QuestionSet, b: QuestionSet) => JSON.stringify(a) === JSON.stringify(b);
+
+const withoutNextPages = (items: ChatItem[]) =>
+  items.filter((item) => !(item.kind === 'questions' && item.next && !item.answered));
+
+const NO_PICTURES: PickedPictures = { pictures: [], refused: null };
+
+const withPicked = (current: PickedPictures, { pictures, refused }: PickedPictures): PickedPictures => {
+  const known = new Set(current.pictures.map(({ path }) => path));
+
+  return { pictures: [...current.pictures, ...pictures.filter(({ path }) => !known.has(path))], refused };
+};
+
+const withStoredPictures = (items: ChatItem[], { id, pictures }: { id: string; pictures: ChatPicture[] }) =>
+  items.flatMap((item) => {
+    if (item.id !== id) return [item];
+    if (item.kind === 'questions') return [{ ...item, pictures }];
+    if (item.kind !== 'user') return [item];
+
+    return pictures.length || item.text || item.comments?.length ? [{ ...item, pictures }] : [];
+  });
+
+/** The comments that already belong to a message which waits for its files. */
+export const heldCommentIdsOf = (items: ChatItem[]) =>
+  new Set(
+    items.flatMap((item) => (item.kind === 'user' && item.held ? (item.comments ?? []).map(({ id }) => id) : [])),
+  );
+
+const withTakenPictures = (
+  items: ChatItem[],
+  { messageId, taken, held }: { messageId: string; taken: PickedPicture[]; held: boolean },
+) => {
+  const pictures = taken.map(({ name, pasted, isText }): ChatPicture =>
+    pasted ? { name, pasted, file: pastedFileOf(name) } : isText ? { name, isText } : { name },
+  );
+
+  return items.flatMap((item) => {
+    if (item.id !== messageId || item.kind !== 'user') return [item];
+    if (held && !pictures.length && !item.text && !item.comments?.length) return [];
+
+    return [{ ...item, held: false, ...(pictures.length ? { pictures } : {}) }];
+  });
+};
+
+/** Whether a picked picture goes with the next message: one for the product waits until the chat has a product. */
+export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture) =>
+  !!chat.productId || !!picture.pasted;
+
+const withWork = (chat: Chat): Chat => (chat.busy ? chat : { ...chat, busy: true, status: null, round: null });
+
+const chatReduce = (chat: Chat, action: Action): Chat => {
+  switch (action.type) {
+    case 'text':
+      return { ...chat, items: upsert(chat.items, { kind: 'agent', id: action.id, text: action.text }) };
+    case 'history':
+      return chat.historyRead
+        ? chat
+        : { ...chat, historyRead: true, items: withHistory(chat.items, withoutActivityLines(action.items)) };
+    case 'busy':
+      return {
+        ...chat,
+        busy: action.busy,
+        status: null,
+        round: null,
+        items: action.busy ? chat.items : withoutActivityLines(chat.items),
+      };
+    case 'delivered':
+      return { ...chat, items: withDeliveredLines(chat.items, action.ids) };
+    case 'settled':
+      return { ...chat, items: withoutOpenQuestions(chat.items) };
+    case 'status':
+      return chat.busy ? { ...chat, status: action.text, round: action.round ?? null } : chat;
+    case 'thinking-finished':
+      return { ...chat, items: upsert(chat.items, { kind: 'thinking', id: action.id, text: action.text }) };
+    case 'error':
+      return { ...chat, items: [...chat.items, { kind: 'error', id: nextId(), text: action.text }] };
+    case 'product':
+      return { ...chat, productId: action.productId };
+    case 'questions':
+      if (chat.items.some((item) => item.kind === 'questions' && !item.answered && sameSet(item.set, action.set))) {
+        return chat;
+      }
+
+      return {
+        ...chat,
+        step: laterStepOf(chat.step, action.set.step),
+        items: action.set.questions.length
+          ? [...chat.items, { kind: 'questions', id: nextId(), set: action.set, answered: null, next: action.next }]
+          : chat.items,
+      };
+    case 'start':
+      return {
+        ...chat,
+        stateRead: true,
+        step: laterStepOf(chat.step, action.step),
+        rounds: action.rounds,
+        colorRounds: action.colorRounds,
+        typographyRounds: action.typographyRounds,
+        spacingRounds: action.spacingRounds,
+        iconRounds: action.iconRounds,
+        adopted: action.adopted,
+        colors: action.colors,
+        typography: action.typography,
+        spacing: action.spacing,
+        icons: action.icons,
+        iconSvgs: action.iconSvgs,
+        logoRounds: action.logoRounds,
+        layoutRounds: action.layoutRounds ?? [],
+        renames: action.renames ?? [],
+        logo: action.logo,
+        logoSvgs: action.logoSvgs,
+        page: action.page ?? null,
+        pageId: action.pageId ?? null,
+        pages: action.pages ?? [],
+        missingPages: action.missingPages ?? [],
+        principles: action.principles ?? [],
+        sectionRounds: action.sectionRounds ?? [],
+        changing: action.changing ?? [],
+        base: action.base ?? null,
+        images: action.images ?? [],
+        imageUrls: action.imageUrls ?? {},
+        designImageUrls: action.designImageUrls ?? {},
+        pastedUrls: { ...chat.pastedUrls, ...action.pastedUrls },
+        dataSets: action.dataSets ?? [],
+        dataRows: action.dataRows ?? {},
+        settled: action.settled ?? [],
+        comments: action.comments,
+        adoptedUpTo: action.adoptedUpTo ?? {},
+        undoId: action.undoId ?? null,
+      };
+    case 'pictures-arriving':
+      return { ...chat, arriving: [...chat.arriving, action.id] };
+    case 'pictures-arrived':
+      return { ...chat, arriving: chat.arriving.filter((id) => id !== action.id) };
+    case 'pictures-picked':
+      return chat.arriving.includes(action.id) ? { ...chat, picked: withPicked(chat.picked, action.picked) } : chat;
+    case 'pictures-taken':
+      return {
+        ...(action.held ? withWork(chat) : chat),
+        picked: {
+          pictures: chat.picked.pictures.filter((picture) => !action.taken.includes(picture)),
+          refused: action.taken.length && !action.held ? null : chat.picked.refused,
+        },
+        items: withTakenPictures(chat.items, action),
+      };
+    case 'pictures-dropped':
+      return {
+        ...chat,
+        arriving: [],
+        picked: { pictures: chat.picked.pictures.filter(({ pasted }) => pasted), refused: null },
+      };
+    case 'pasted-dropped':
+      return {
+        ...chat,
+        picked: { ...chat.picked, pictures: chat.picked.pictures.filter(({ path }) => path !== action.path) },
+      };
+    case 'pasted-shown':
+      return { ...chat, pastedUrls: { ...chat.pastedUrls, ...action.urls } };
+    case 'pictures-stored':
+      return { ...chat, items: withStoredPictures(chat.items, { id: action.messageId, pictures: action.pictures }) };
+    case 'sent':
+      return {
+        ...(action.held ? chat : withWork(chat)),
+        items: [
+          ...(action.settles
+            ? withoutOpenQuestions(chat.items)
+            : action.kind === 'user'
+              ? withoutNextPages(chat.items)
+              : chat.items),
+          action.kind === 'user'
+            ? {
+                kind: 'user',
+                id: action.id ?? nextId(),
+                text: action.text,
+                ...(action.about ? { about: action.about } : {}),
+                ...(action.comments?.length ? { comments: action.comments } : {}),
+                ...(action.held ? { held: true } : {}),
+              }
+            : { kind: action.kind, id: nextId(), text: action.text },
+        ],
+      };
+    case 'noted':
+      return withNoted(chat, { kind: 'event', id: nextId(), text: action.text, changeId: action.changeId });
+    case 'next-page-answered':
+      return {
+        ...chat,
+        items: chat.items.map((item) =>
+          item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
+        ),
+      };
+    case 'answered':
+      return {
+        ...(action.held ? chat : withWork(chat)),
+        items: chat.items.map((item) =>
+          item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
+        ),
+      };
+    default:
+      return chat;
+  }
+};
+
+export const reduce = (state: State, action: Action): State => {
+  if (action.type === 'project') {
+    const sameProject = action.project?.path === state.project?.path;
+
+    return { project: action.project, loaded: true, chats: sameProject ? state.chats : {} };
+  }
+
+  const current = state.chats[action.key];
+  if (action.type === 'open') {
+    if (current) return state;
+    const chat: Chat = {
+      key: action.key,
+      productId: action.productId,
+      step: action.step,
+      busy: false,
+      status: null,
+      round: null,
+      historyRead: action.productId === null,
+      stateRead: action.productId === null,
+      items: [],
+      picked: NO_PICTURES,
+      arriving: [],
+      rounds: [],
+      colorRounds: [],
+      typographyRounds: [],
+      spacingRounds: [],
+      iconRounds: [],
+      adopted: null,
+      colors: null,
+      typography: null,
+      spacing: null,
+      icons: null,
+      iconSvgs: {},
+      logoRounds: [],
+      layoutRounds: [],
+      renames: [],
+      logo: null,
+      logoSvgs: {},
+      page: null,
+      pageId: null,
+      pages: [],
+      missingPages: [],
+      principles: [],
+      sectionRounds: [],
+      base: null,
+      images: [],
+      imageUrls: {},
+      designImageUrls: {},
+      pastedUrls: {},
+      dataSets: [],
+      dataRows: {},
+      settled: [],
+      comments: [],
+      adoptedUpTo: {},
+      undoId: null,
+    };
+
+    return { ...state, chats: { ...state.chats, [action.key]: chat } };
+  }
+  if (!current) return state;
+
+  return { ...state, chats: { ...state.chats, [action.key]: chatReduce(current, action) } };
+};

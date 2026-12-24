@@ -1,7 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { UsedRow } from './component-tree';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { ProductDataSet } from './studio-bridge';
+import type { ProductDataSet } from './studio-state';
 
 type SetUses = Pick<ProductDataSet, 'id' | 'name' | 'uses'>;
 

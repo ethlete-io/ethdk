@@ -18,7 +18,8 @@ const panelImports = {
   '@angular/core': angular,
   '@ethlete/components': { provideIcons: () => [] },
   './comment-drafts': commentDrafts,
-  './studio-bridge': { UNSURE_ID: 'unsure', injectStudioBridge: () => ({}) },
+  './studio-bridge': { injectStudioBridge: () => ({}) },
+  './studio-state': { UNSURE_ID: 'unsure' },
 };
 compileFunction(outputText, ['require', 'exports'])((id) => panelImports[id], panelExports);
 const injector = angular.createEnvironmentInjector([]);

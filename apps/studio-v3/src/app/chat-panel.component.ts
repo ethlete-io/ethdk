@@ -15,19 +15,19 @@ import {
 } from '@ethlete/components';
 import { draftPlaceOf, sendLabelOf } from './comment-drafts';
 import { ChangeReplies, NoteChip } from './explorer-tree';
+import { goesAlong } from './chat-reduce';
+import { injectStudioBridge } from './studio-bridge';
 import {
   Answers,
   Chat,
   ChatItem,
   ChatPicture,
-  goesAlong,
   GuideStep,
-  injectStudioBridge,
   pastedFileOf,
   Question,
   StudioComment,
   UNSURE_ID,
-} from './studio-bridge';
+} from './studio-state';
 import { isVideoFile } from './studio-image';
 
 const REJECT_REPLY = 'Nichts davon';

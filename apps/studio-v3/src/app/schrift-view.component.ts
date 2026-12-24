@@ -1,7 +1,7 @@
 import { Component, computed, input, viewChildren, ViewEncapsulation } from '@angular/core';
 import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
 import { fontStackOf, siteStyleOf, TYPE_SCALE } from './direction-theme';
-import { Direction, Pairing, PaletteColors } from './studio-bridge';
+import { Direction, Pairing, PaletteColors } from './studio-state';
 import { facesOfDirection, TypeFaceComponent } from './type-face.component';
 
 const GLYPHS = ['ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', 'abcdefghijklm', 'nopqrstuvwxyz', '0123456789', 'ÄÖÜ äöü ß'];

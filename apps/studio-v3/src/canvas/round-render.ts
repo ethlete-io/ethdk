@@ -4,7 +4,7 @@ import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-la
 import { PAGE_PHONE_H } from '../app/design-devices';
 import { layoutCanvasOf } from '../app/logo-canvas';
 import { tooSmall } from '../app/content-size';
-import { AdoptedDirection, Chat } from '../app/studio-bridge';
+import { AdoptedDirection, Chat } from '../app/studio-state';
 import { designRefOf } from './design-frame-urls';
 import { unreadableSizeOf } from './drawn-text-size';
 import { drawsBeyond, isSvgDefinition } from './svg-drawn';

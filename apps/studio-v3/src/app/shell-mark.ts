@@ -3,8 +3,8 @@ import type { CanvasSelection } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { BoardSelection, CanvasMark } from './explorer-tree';
 import { roundMarksPage } from './explorer-tree.ts';
-// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { GuideStep } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { GuideStep } from './studio-state';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { MarkedUse } from './used-places';
 

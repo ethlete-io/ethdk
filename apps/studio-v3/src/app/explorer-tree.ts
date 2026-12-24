@@ -1,4 +1,4 @@
-// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   GuideStep,
   PageEntry,
@@ -9,7 +9,7 @@ import type {
   SectionRound,
   StartPage,
   StartState,
-} from './studio-bridge';
+} from './studio-state';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping

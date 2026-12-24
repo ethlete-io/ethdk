@@ -13,7 +13,7 @@ import {
 import { fontStackOf, headingFontOf } from '../app/direction-theme';
 import { logoDrawingFor } from '../app/logo-drawing';
 import { maskOf } from '../app/svg-mask';
-import { Direction, Pairing, SiteIcons } from '../app/studio-bridge';
+import { Direction, Pairing, SiteIcons } from '../app/studio-state';
 import { groundsUnder } from './logo-ground';
 import { sizedLogoOf } from './logo-url';
 

@@ -1,6 +1,6 @@
 import { computed, inject, InjectionToken, Signal } from '@angular/core';
 import { FrameDevice } from '../app/canvas-layout';
-import { DataRow } from '../app/studio-bridge';
+import { DataRow } from '../app/studio-state';
 import { StudioRow } from './design-sets';
 
 export type StudioData = Readonly<Partial<Record<string, readonly Readonly<DataRow>[]>>>;

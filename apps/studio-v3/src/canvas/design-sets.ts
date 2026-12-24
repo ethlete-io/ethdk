@@ -1,4 +1,4 @@
-import { DataRow } from '../app/studio-bridge';
+import { DataRow } from '../app/studio-state';
 
 /** The data sets of a product by id, each the type of its json; `data-sets.d.ts` of the product names them. */
 // eslint-disable-next-line @typescript-eslint/no-empty-interface, @typescript-eslint/no-empty-object-type, ethlete/consistent-type-definitions

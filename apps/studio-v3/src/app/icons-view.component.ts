@@ -3,7 +3,7 @@ import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
 import { maskOf } from './svg-mask';
 import { siteStyleOf } from './direction-theme';
 import { FoundationView } from './canvas-layout';
-import { Direction, Pairing, PaletteColors, SiteIcons } from './studio-bridge';
+import { Direction, Pairing, PaletteColors, SiteIcons } from './studio-state';
 
 const SIZES = [16, 24, 40];
 const COMPARED = ['arrow-right', 'mail', 'heart', 'star', 'user', 'search', 'calendar', 'home'];

@@ -1,4 +1,4 @@
-import { Chat } from './studio-bridge';
+import { Chat } from './studio-state';
 
 const TALK = ['items', 'busy', 'status', 'round', 'historyRead', 'stateRead', 'picked', 'pastedUrls'] as const;
 const talk: ReadonlySet<string> = new Set(TALK);

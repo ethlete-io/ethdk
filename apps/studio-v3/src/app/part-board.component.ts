@@ -13,7 +13,7 @@ import { PLACEHOLDER_COLOUR } from './picture-placeholder';
 import { rowCountLabelOf } from './row-count-label';
 import { injectMediaQueryIsMatched } from '@ethlete/core';
 import { aspectRatioOf, isVideoFile } from './studio-image';
-import { DataRow, ProductDataSet, ProductImage } from './studio-bridge';
+import { DataRow, ProductDataSet, ProductImage } from './studio-state';
 import { BoardView, principleIdOf, START_PAGE_ID, usedDataSetsOf, useLabelOf } from './explorer-tree';
 
 export type ImageSwap = { id: string; file: File };

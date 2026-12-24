@@ -5,7 +5,7 @@ import { CHIP_H, labelUnitOf, pageLayoutOf } from './canvas-layout.ts';
 import type { SdkFrame } from './sdk-screen';
 import { alonePathsOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { StartPage } from './studio-bridge';
+import type { StartPage } from './studio-state';
 
 const MIN_GAP = 40;
 const MAX_GAP = 120;

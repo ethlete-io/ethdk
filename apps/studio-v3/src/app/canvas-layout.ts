@@ -1,5 +1,5 @@
-// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale, StartPage } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale, StartPage } from './studio-state';
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts';
 
 /** The view a foundation step draws in place of the sample site, on `ground`, the palette adopted now. */

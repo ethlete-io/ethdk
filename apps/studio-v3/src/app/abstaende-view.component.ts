@@ -1,7 +1,7 @@
 import { Component, computed, input, viewChildren, ViewEncapsulation } from '@angular/core';
 import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
 import { siteStyleOf, toneStyleOf } from './direction-theme';
-import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge';
+import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-state';
 
 const STEP_COUNT = 7;
 const RADII = [

@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { ComponentPlace, ComponentPlaceGroup, SdkPartPlace, StartState } from './studio-bridge';
+import type { ComponentPlace, ComponentPlaceGroup, SdkPartPlace, StartState } from './studio-state';
 
 type PageEntry = Pick<StartState['pages'][number], 'id' | 'name' | 'page'>;
 

@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { INITIAL, reduce } from '../src/app/chat-reduce.ts';
+
+const KEY = 'p';
+const PROJECT = { type: 'project', project: { path: '/a', name: 'a', products: [], view: {} } };
+const OPEN = { type: 'open', productId: KEY, step: 'start' };
+const SET = { step: 'fragen', questions: [{ id: 'q', text: 'Welche?', options: [] }] };
+const ANSWERS = { q: ['a'] };
+const picture = (name, more) => ({ path: `/${name}`, name, ...more });
+const picked = (id, ...pictures) => ({ type: 'pictures-picked', id, picked: { pictures, refused: null } });
+const sent = (more) => ({ type: 'sent', kind: 'user', id: 'm', text: 'los', ...more });
+
+const chatAfter = (...actions) =>
+  [PROJECT, OPEN, ...actions].reduce((state, action) => reduce(state, { key: KEY, ...action }), INITIAL).chats[KEY];
+
+const withoutLocalIds = (items) => items.map(({ id, ...item }) => (id.startsWith('local-') ? item : { id, ...item }));
+
+const TABLE = [
+  [
+    'a text grows in its line',
+    [
+      { type: 'text', id: 't', text: 'Ha' },
+      { type: 'text', id: 't', text: 'Hallo' },
+    ],
+    { items: [{ kind: 'agent', id: 't', text: 'Hallo' }] },
+  ],
+  ['a sent message starts the work', [sent()], { busy: true, items: [{ kind: 'user', id: 'm', text: 'los' }] }],
+  [
+    'a held message waits for its files',
+    [sent({ held: true })],
+    { busy: false, items: [{ kind: 'user', id: 'm', text: 'los', held: true }] },
+  ],
+  [
+    'a status shows while the agent works',
+    [sent(), { type: 'status', text: 'liest' }],
+    { busy: true, status: 'liest' },
+  ],
+  ['a status after the work is dropped', [{ type: 'status', text: 'liest' }], { busy: false, status: null }],
+  [
+    'the end of the work takes the thinking lines away',
+    [sent(), { type: 'thinking-finished', id: 'd', text: 'hm' }, { type: 'busy', busy: false }],
+    { busy: false, items: [{ kind: 'user', id: 'm', text: 'los' }] },
+  ],
+  ['an error is a line', [{ type: 'error', text: 'weg' }], { items: [{ kind: 'error', text: 'weg' }] }],
+  [
+    'the same open questions come once and move the step on',
+    [
+      { type: 'questions', set: SET },
+      { type: 'questions', set: SET },
+    ],
+    { step: 'fragen', items: [{ kind: 'questions', set: SET, answered: null, next: undefined }] },
+  ],
+  ['a settled chat has no open questions', [{ type: 'questions', set: SET }, { type: 'settled' }], { items: [] }],
+  [
+    'a message takes only the open question for the next page away',
+    [{ type: 'questions', set: SET, next: true }, sent()],
+    { items: [{ kind: 'user', id: 'm', text: 'los' }] },
+  ],
+  [
+    'a picked file is there once',
+    [
+      { type: 'pictures-arriving', id: '1' },
+      picked('1', picture('a')),
+      picked('1', picture('a'), picture('b')),
+      { type: 'pictures-arrived', id: '1' },
+    ],
+    { arriving: [], picked: { pictures: [picture('a'), picture('b')], refused: null } },
+  ],
+  [
+    'dropped files that still arrive stay away, a pasted one stays',
+    [
+      { type: 'pictures-arriving', id: '1' },
+      picked('1', picture('a'), picture('p', { pasted: true })),
+      { type: 'pictures-dropped' },
+      picked('1', picture('b')),
+    ],
+    { arriving: [], picked: { pictures: [picture('p', { pasted: true })], refused: null } },
+  ],
+  [
+    'a pasted file goes from the message',
+    [
+      { type: 'pictures-arriving', id: '1' },
+      picked('1', picture('p', { pasted: true })),
+      { type: 'pasted-dropped', path: '/p' },
+    ],
+    { picked: { pictures: [], refused: null } },
+  ],
+  [
+    'a history is read once',
+    [
+      { type: 'history', items: [{ kind: 'agent', id: 'h', text: 'früher' }] },
+      { type: 'history', items: [{ kind: 'agent', id: 'i', text: 'nochmal' }] },
+    ],
+    { historyRead: true, items: [{ kind: 'agent', id: 'h', text: 'früher' }] },
+  ],
+];
+
+for (const [name, actions, expected] of TABLE) {
+  test(name, () => {
+    const chat = chatAfter(...actions);
+    const fields = Object.fromEntries(Object.keys(expected).map((field) => [field, chat[field]]));
+
+    assert.deepEqual(expected.items ? { ...fields, items: withoutLocalIds(fields.items) } : fields, expected);
+  });
+}
+
+test('an answer closes its questions and starts the work', () => {
+  const [question] = chatAfter({ type: 'questions', set: SET }).items;
+  const chat = chatAfter(
+    { type: 'history', items: [question] },
+    { type: 'answered', itemId: question.id, answers: ANSWERS, held: false },
+  );
+
+  assert.equal(chat.busy, true);
+  assert.deepEqual(chat.items, [{ ...question, answered: ANSWERS }]);
+});
+
+test('a held message takes the files that go along, without anything it leaves the chat', () => {
+  const file = picture('a');
+  const taken = { type: 'pictures-taken', messageId: 'm', held: true };
+  const arrived = [{ type: 'pictures-arriving', id: '1' }, picked('1', file)];
+
+  const chat = chatAfter(...arrived, sent({ held: true }), { ...taken, taken: [file] });
+  assert.deepEqual(chat.picked.pictures, []);
+  assert.deepEqual(chat.items, [{ kind: 'user', id: 'm', text: 'los', held: false, pictures: [{ name: 'a' }] }]);
+  assert.deepEqual(chatAfter(sent({ held: true, text: '' }), { ...taken, taken: [] }).items, []);
+});
+
+test('another project drops the chats, the same one keeps them', () => {
+  const open = [PROJECT, { key: KEY, ...OPEN }].reduce(reduce, INITIAL);
+
+  assert.deepEqual(Object.keys(reduce(open, PROJECT).chats), [KEY]);
+  assert.deepEqual(reduce(open, { type: 'project', project: { ...PROJECT.project, path: '/b' } }).chats, {});
+});
+
+test('an action for a chat that is not open changes nothing', () => {
+  assert.equal(reduce(INITIAL, { key: 'x', type: 'text', id: 't', text: 'a' }), INITIAL);
+});

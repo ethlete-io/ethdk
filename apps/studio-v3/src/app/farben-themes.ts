@@ -1,4 +1,4 @@
-type ProductThemes = import('./studio-bridge').ProductThemes;
+type ProductThemes = import('./studio-state').ProductThemes;
 type ColorMap = ProductThemes['colorThemes'][number]['primary']['onColor'];
 
 const STATES = [

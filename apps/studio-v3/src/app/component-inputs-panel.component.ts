@@ -8,7 +8,7 @@ import {
   SWITCH_IMPORTS,
 } from '@ethlete/components';
 import { InputTrial, InputValue, pictureChoicesOf, triedFieldsOf } from './component-inputs';
-import { ProductImage } from './studio-bridge';
+import { ProductImage } from './studio-state';
 
 /** The inputs of the component opened alone as fields; a change is a trial and writes no file. */
 @Component({

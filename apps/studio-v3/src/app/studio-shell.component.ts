@@ -133,18 +133,18 @@ import {
   START_PAGE_ID,
   withRenderedSectionsOf,
 } from './explorer-tree';
+import { heldCommentIdsOf } from './chat-reduce';
+import { injectStudioBridge } from './studio-bridge';
 import {
   AgentSettings,
   AgentSettingsView,
   Chat,
   GUIDE_STEPS,
   GuideStep,
-  heldCommentIdsOf,
-  injectStudioBridge,
   Product,
   ViewZoom,
   Answers,
-} from './studio-bridge';
+} from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   componentTreeOf,

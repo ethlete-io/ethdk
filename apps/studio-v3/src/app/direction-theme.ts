@@ -1,5 +1,5 @@
 import { FONTS } from './fonts.ts';
-// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   Direction,
   DirectionFont,
@@ -9,7 +9,7 @@ import type {
   ProductThemes,
   SpacingScale,
   TypeFace,
-} from './studio-bridge';
+} from './studio-state';
 
 export type Rgb = [number, number, number];
 
