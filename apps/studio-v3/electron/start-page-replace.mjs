@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, rename, rm, stat, utimes } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, normalize, relative } from 'node:path';
+import nodePath, { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import { recordChange } from './chat-log.mjs';
@@ -67,8 +67,15 @@ const finishJournal = async (folder, journal) => {
 };
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isInside = (path) =>
-  typeof path === 'string' && normalize(path) === path && !isAbsolute(path) && !/^\.\.?(?:\/|$)/u.test(path);
+/** Whether a journal `path` stays in the product; on Windows it stands with either separator. */
+export const isInside = (path, { isAbsolute, posix, sep } = nodePath) => {
+  if (typeof path !== 'string' || isAbsolute(path)) return false;
+  const plain = path.split(sep).join('/');
+
+  return (
+    posix.normalize(plain) === plain && !/^\.\.?(?:\/|$)/u.test(plain) && !(sep === '\\' && /^[a-z]:/iu.test(plain))
+  );
+};
 const isContent = (stored) => typeof stored === 'string' || typeof stored?.base64 === 'string';
 
 /** The journal in `text`, or null when it is not whole or names a path outside of the product. */
@@ -82,7 +89,7 @@ const journalOf = (text) => {
   if (!isObject(journal) || !isObject(journal.next) || !Array.isArray(journal.remove)) return null;
   const { next, remove, previous = null, kept = {}, line = null } = journal;
   const isWhole =
-    [...Object.keys(next), ...remove, ...(previous === null ? [] : [previous])].every(isInside) &&
+    [...Object.keys(next), ...remove, ...(previous === null ? [] : [previous])].every((path) => isInside(path)) &&
     Object.values(next).every(isContent) &&
     isObject(kept) &&
     Object.entries(kept).every(([path, base64]) => isInside(path) && typeof base64 === 'string') &&

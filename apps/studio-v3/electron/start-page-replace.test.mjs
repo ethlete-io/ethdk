@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix, win32 } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { PRODUCTS } from './fixtures/split-page.mjs';
 import { settledAtOf } from './page.mjs';
-import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
+import { finishReplaceFiles, isInside, replaceFiles } from './start-page-replace.mjs';
 
 const CASES = [
   { ...PRODUCTS[0], element: 'regal', component: 'angebot' },
@@ -182,3 +182,24 @@ for (const { name, split, element, component } of CASES)
       assert.deepEqual((await replacedWith(`stopped-${failAt}`, failAt)).tree, tree, `stopped at write ${failAt}`);
     await replacedWith('before', 1);
   });
+
+test('on Windows a journal path may stand with either separator, but never outside of the product', () => {
+  for (const path of ['pages/start/page.html', 'pages\\start\\page.html', 'pages\\start/previous'])
+    assert.equal(isInside(path, win32), true, path);
+  for (const path of [
+    '..',
+    '../x',
+    '..\\x',
+    'pages/../../x',
+    'pages\\..\\..\\x',
+    '/x',
+    '\\x',
+    'C:/x',
+    'C:\\x',
+    'C:x',
+    '//host/share/x',
+  ])
+    assert.equal(isInside(path, win32), false, path);
+  assert.equal(isInside('../x', posix), false);
+  assert.equal(isInside('pages/start/page.html', posix), true);
+});
