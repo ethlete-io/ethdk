@@ -194,7 +194,7 @@ for (const one of CASES) {
     await until(studio.isNamed, 'names after the turn');
   });
 
-  test(`${one.id}: a wish with the ids from before the names reaches the parts as they are called now`, async (t) => {
+  test(`${one.id}: a wish on a component from before the names reaches it as it is called now`, async (t) => {
     const studio = await studioWith(t, one);
     await studio.open('chat');
     await studio.open('names');
@@ -206,7 +206,6 @@ for (const one of CASES) {
       text: 'Bitte ruhiger.',
       step: 'startseite',
       context: 'Startseite',
-      contextSection: one.section,
       contextComponent: one.component,
     });
     await until(async () => (await studio.chats()).some(({ text }) => text.includes('Bitte ruhiger.')), 'the wish');
@@ -215,7 +214,7 @@ for (const one of CASES) {
     assert.doesNotMatch(text, new RegExp(`Komponente ${one.component}(?![\\w-])`, 'u'));
   });
 
-  test(`${one.id}: a pin with the ids from before the names stands on the parts as they are called now`, async (t) => {
+  test(`${one.id}: a pin on a component from before the names stands on it as it is called now`, async (t) => {
     const studio = await studioWith(t, one);
     await studio.open('chat');
     await studio.open('names');
@@ -224,12 +223,40 @@ for (const one of CASES) {
 
     const comment = { step: 'startseite', round: null, option: 'aktuell', optionName: 'Aktuell', x: 1, y: 1 };
     await studio.call('comment:add', {
-      comment: { ...comment, text: 'Hier.', componentId: one.component, sectionId: one.section },
+      comment: { ...comment, text: 'Hier.', componentId: one.component },
     });
     const [file] = await readdir(join(studio.folder, 'comments'));
     const pin = JSON.parse(await readFile(join(studio.folder, 'comments', file), 'utf8'));
-    assert.deepEqual([pin.componentId, pin.sectionId], ['neuer-name', 'neuer-bereich']);
+    assert.equal(pin.componentId, 'neuer-name');
   });
+
+  for (const renamesSeen of [0, 1])
+    test(`${one.id}: a wish and a pin on a section keep its id on the page after ${renamesSeen} seen names`, async (t) => {
+      const studio = await studioWith(t, one);
+      await studio.open('chat');
+      await studio.open('names');
+      await studio.pick(1);
+      await until(() => studio.logged.some((line) => line.endsWith(': named')), 'the names');
+      assert.ok(await studio.isNamed());
+      const { page } = studio.events.findLast(({ type }) => type === 'start');
+      assert.ok(page.sections.some(({ id }) => id === one.section));
+
+      await studio.call('chat:send', {
+        text: 'Bitte ruhiger.',
+        step: 'startseite',
+        context: 'Startseite',
+        contextSection: one.section,
+        renamesSeen,
+      });
+      await until(async () => (await studio.chats()).some(({ text }) => text.includes('Bitte ruhiger.')), 'the wish');
+      const { text } = (await studio.chats()).find((chat) => chat.text.includes('Bitte ruhiger.'));
+      const comment = { step: 'startseite', round: null, option: 'aktuell', optionName: 'Aktuell', x: 1, y: 1 };
+      await studio.call('comment:add', { comment: { ...comment, text: 'Hier.', sectionId: one.section }, renamesSeen });
+      const [file] = await readdir(join(studio.folder, 'comments'));
+      const pin = JSON.parse(await readFile(join(studio.folder, 'comments', file), 'utf8'));
+
+      assert.deepEqual([/\(Abschnitt ([\w-]+)\)/u.exec(text)?.[1], pin.sectionId], [one.section, one.section]);
+    });
 
   test(`${one.id}: a wish that knows the names stays on the component that took over an old id`, async (t) => {
     const studio = await studioWith(t, one);

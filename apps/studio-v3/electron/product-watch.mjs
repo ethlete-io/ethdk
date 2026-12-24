@@ -187,13 +187,13 @@ export const productWatchOf = ({
     if (isTakenBack && !before.length) return;
     renames.set(folder, [...(isTakenBack ? before.slice(0, -1) : before), ids]);
   };
-  /** The id the part `id` of `dir` (`components` or `elements`) has now, for a caller that knows the first `seen` namings of the product. */
-  const idNow = (productId, { dir, id, seen = 0 }) => {
+  /** The id the component `id` has now, for a caller that knows the first `seen` namings of the product. A section keeps its `data-section`. */
+  const idNow = (productId, { id, seen = 0 }) => {
     const folder = productFolderOf(productId);
     const all = renames.get(folder) ?? [];
-    const after = (from) => all.slice(from).reduce((current, ids) => ids[`${dir}/${current}`] ?? current, id);
+    const after = (from) => all.slice(from).reduce((current, ids) => ids[`components/${current}`] ?? current, id);
 
-    return [after(seen), id, after(0)].find((one) => existsSync(join(folder, dir, one))) ?? id;
+    return [after(seen), id, after(0)].find((one) => existsSync(join(folder, 'components', one))) ?? id;
   };
   /** How many namings the product has had, and `[key, key now]` of each part the ones after the first `seen` renamed. */
   const renamedSince = (productId, seen) => {

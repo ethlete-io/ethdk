@@ -571,7 +571,10 @@ export const chatSessionsOf = ({
             ? leftMessagesOf(session.items, { known: keptIds, folder, cwd: session.cwd })
             : [];
         for (const { id } of left) keptIds.add(id);
-        const partNow = (dir, id) => (productId && id ? idNow(productId, { dir, id, seen: renamesSeen }) : id);
+        const component =
+          productId && contextComponent
+            ? idNow(productId, { id: contextComponent, seen: renamesSeen })
+            : contextComponent;
         const own = agentTextOf({
           text,
           lead,
@@ -581,8 +584,8 @@ export const chatSessionsOf = ({
           root: folder && relative(session.cwd, folder),
           context,
           openRound,
-          section: partNow('elements', contextSection),
-          component: partNow('components', contextComponent),
+          section: contextSection,
+          component,
           errors: frameErrors,
         });
         const shown = [...left.map((message) => message.text), own].join('\n\n');
