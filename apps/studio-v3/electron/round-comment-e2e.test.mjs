@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { isUnnamed } from './split-components.mjs';
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -17,12 +18,12 @@ const CASES = [
   {
     id: 'lagerleitstand',
     section: { id: 'kennzahlen', name: 'Kennzahlen' },
-    component: { id: 'kennzahl', name: 'Baustein 4' },
+    component: { id: 'kennzahl' },
   },
   {
     id: 'tischlerei',
     section: { id: 'fragen', name: 'Fragen' },
-    component: { id: 'frage', name: 'Baustein 4' },
+    component: { id: 'frage' },
   },
 ];
 
@@ -238,7 +239,11 @@ for (const one of CASES) {
       await pinOf('Neu am Abschnitt').waitFor({ state: 'detached', timeout: 30_000 });
       assert.equal((await stored()).length, 3);
 
-      await componentRow(component.name).first().click();
+      const { name: workingName } = JSON.parse(
+        await readFile(join(product, `components/${component.id}/${component.id}.json`), 'utf8'),
+      );
+      assert.ok(isUnnamed(workingName), `${component.id} has only its working name: ${workingName}`);
+      await componentRow(workingName).first().click();
       const alone = `component-${component.id}:desktop`;
       await painted(alone);
       await page.waitForTimeout(1_000);
