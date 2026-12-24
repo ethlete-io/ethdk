@@ -395,8 +395,9 @@ export const chatSessionsOf = ({
           const roundsShown = onTurnEnd(session, roundsOf(session));
           recordInBackground(session, (items) => items);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
-          const isLost = session.waiting.some(({ messageIds }) => messageIds.length);
-          emit({ key, type: 'error', text: `${event.error}${isLost ? ' Wartende Nachrichten kamen nicht an.' : ''}` });
+          const lost = session.waiting.flatMap(({ messageIds }) => messageIds);
+          for (const id of lost) keptIds.delete(id);
+          emit({ key, type: 'error', text: `${event.error}${lost.length ? ' Wartende Nachrichten kamen nicht an.' : ''}` });
           const ending = startCheck(session);
           void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session, ending));
           return;

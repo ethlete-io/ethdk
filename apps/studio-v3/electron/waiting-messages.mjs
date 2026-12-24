@@ -32,8 +32,8 @@ export const agentTextOf = ({
   );
 
 /**
- * The messages in `items` a Studio that closed left undelivered, for the agent that runs in `cwd`: every waiting one but
- * those of this run (`known`) and those the person wrote before a message that did arrive.
+ * The messages in `items` a Studio that closed or an agent that died left undelivered, for the agent that runs in `cwd`:
+ * every waiting one but those still on their way (`known`) and those the person wrote before a message that did arrive.
  */
 export const leftMessagesOf = (items, { known, folder, cwd }) => {
   const arrived = items.findLastIndex(({ kind, waits }) => kind === 'user' && !waits);

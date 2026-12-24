@@ -249,16 +249,40 @@ for (const [name, step] of Object.entries(steps)) {
   });
 }
 
-test('a message that never arrived is not sent after a later one that did', async (t) => {
+test('what waited for an agent that died reaches the next one once, before the next message', async (t) => {
   const setup = await setUp(t);
-  const { dir, studio, heard } = setup;
-  await studio.call('chat:send', { text: 'Bitte so', step: 'farben' });
+  const { studio, heard, lines } = setup;
+  const id = await addPin(setup);
+  await studio.call('chat:send', { text: 'Bitte so', step: 'farben', commentIds: [id] });
   await setup.die();
   await until(() => studio.events.some(({ type }) => type === 'error'));
   await setup.end();
-  await studio.call('chat:send', { text: 'Doch anders', step: 'farben' });
-  await until(async () => (await heard()).includes('Doch anders'));
+  const before = await heard();
+  await studio.call('chat:send', { text: 'Weiter bitte', step: 'farben' });
+  await until(async () => (await heard()).includes('Weiter bitte'));
+
+  const text = (await heard()).slice(before.length);
+  const places = ['Bitte so', 'Hier mehr Luft', 'Weiter bitte'].map((part) => text.indexOf(part));
+  assert.ok(!places.includes(-1), text);
+  assert.deepEqual(
+    places,
+    places.toSorted((a, b) => a - b),
+  );
+  await until(async () => !(await lines()).some(({ waits }) => waits));
+  await studio.call('chat:send', { text: 'Danke', step: 'farben' });
+  await until(async () => (await heard()).includes('Danke'));
+  assert.equal((await heard()).split('Hier mehr Luft').length, 2);
+});
+
+test('a message that never arrived is not sent after a later one that did', async (t) => {
+  const setup = await setUp(t);
+  const { dir, folder, studio, heard } = setup;
   await studio.stop();
+  await setup.end();
+  const log = join(folder, 'start', 'chat.json');
+  const [first] = JSON.parse(await readFile(log, 'utf8'));
+  const missed = { kind: 'user', id: 'missed', text: 'Bitte so', waits: true };
+  await writeFile(log, JSON.stringify([first, missed, { kind: 'user', id: 'later', text: 'Doch anders' }]));
 
   const reopened = openStudio(dir);
   try {
