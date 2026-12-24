@@ -223,6 +223,13 @@ test('the mark makes a thing of one piece a component, and joins places that are
   );
 });
 
+test('a piece that becomes no component takes no number from the ones that do', () => {
+  const field = (value) => `<label class="field"><b>Name</b><input ${value}><i>Text</i></label>`;
+  const html = pageOf(`${field('')}${field('[value]="name()"')}${cell('One')}${cell('Two')}`);
+  const { components, refused } = splitComponentsOf({ html, css: '' });
+  assert.deepEqual([components.map(({ name }) => name), refused.length], [['Baustein'], 1]);
+});
+
 test('a mark on a tag that cannot be a component is refused with the reason', () => {
   const html = `<section data-section="list" data-name="List" data-component="Liste">${marked(cell('One'), 'Eintrag')}</section>`;
   assert.deepEqual(splitComponentsOf({ html, css: '' }).refused, [

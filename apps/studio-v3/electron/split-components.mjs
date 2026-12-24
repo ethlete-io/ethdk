@@ -224,7 +224,6 @@ function cutOf(
     const written = mark ?? base[0].toUpperCase() + base.slice(1);
     let name = before?.name ?? said ?? written;
     for (let number = 2; !before && said && names.has(name); number++) name = `${said} ${number}`;
-    names.add(name);
     let id = before?.id ?? (wordOf(isFinal && said ? name : written) || 'teil');
     for (let number = 2; !before && ids.has(id); number++)
       id = `${wordOf(isFinal && said ? name : written) || 'teil'}-${number}`;
@@ -232,6 +231,7 @@ function cutOf(
     try {
       const markup = merger.mergeInside(places, { keepShape: group.isShared });
       ids.add(id);
+      names.add(name);
       const component = {
         id,
         key,
