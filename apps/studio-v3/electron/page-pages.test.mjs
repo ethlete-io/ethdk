@@ -147,6 +147,25 @@ test('the give-up line and the read hint name the page, not the start page', () 
   assert.doesNotMatch(hint, /pages\/start\//);
 });
 
+test('the give-up line of refused proposals names them, so it never denies the pick above it', () => {
+  for (const [file, name] of [
+    ['round-2.json', 'die Richtung'],
+    ['colors-round-1.json', 'die Farben'],
+    ['typography-round-1.json', 'die Schriften'],
+    ['spacing-round-1.json', 'die Abstände'],
+    ['icons-round-1/a/home.svg', 'die Icons'],
+    ['logo-round-1.json', 'das Logo'],
+  ])
+    assert.equal(
+      gaveUpLineOf(`start/${file} ist ungültig: Zeile 1`),
+      `Studio hat neue Vorschläge für ${name} nicht übernommen; es bleibt, wie es war.`,
+    );
+  assert.equal(
+    gaveUpLineOf('data/preise.json ist ungültig: Zeile 1'),
+    'Studio hat eine Änderung des Agenten nicht übernommen; es bleibt, wie es war.',
+  );
+});
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('page:show switches the shown page, a new page becomes the shown one, and actions follow the shown page', async () => {

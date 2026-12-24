@@ -6,6 +6,8 @@ import { dataSetOf } from './data-sets.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { freePageOf, ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { principlesLineOf, principlesOf } from './principles.mjs';
+import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
+import { hasSdkBase } from './sdk-base.mjs';
 
 const STEP_NAMES = {
   richtung: 'Richtung',
@@ -160,6 +162,19 @@ const compactOf = (file, text) => {
   }
 };
 
+const COLORS_FILE = 'foundations/colors/colors.json';
+
+const colorsFactOf = (folder, text) => {
+  if (!hasSdkBase(folder)) return compactOf(COLORS_FILE, text);
+  const themesText = textAt(folder, THEMES_FILE);
+  if (themesText === null) return null;
+  try {
+    return JSON.stringify(withThemeColors(JSON.parse(text), themesText).data);
+  } catch {
+    return themesText.trim();
+  }
+};
+
 const BRIEF_FILE = 'start/brief.json';
 const DIRECTION_FILE = 'start/direction.json';
 
@@ -229,6 +244,11 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
     if (text === null) continue;
     if (file === DIRECTION_FILE && drafting) {
       facts.push(`- ${file}: ${directionWithoutSampleOf(text)}`);
+      continue;
+    }
+    if (file === COLORS_FILE) {
+      const colors = colorsFactOf(folder, text);
+      if (colors !== null) facts.push(`- ${file}: ${colors}`);
       continue;
     }
     facts.push(`- ${file}: ${file === BRIEF_FILE ? briefWithoutPrinciplesOf(text) : compactOf(file, text)}`);

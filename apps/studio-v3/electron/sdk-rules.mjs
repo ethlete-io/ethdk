@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { BindingType, parseTemplate } from '@angular/compiler';
 import ts from 'typescript';
 import { paletteRoundOf } from './colors.mjs';
+import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
 
 const SURFACE_LEVEL_MIN_DELTA_E = 5;
@@ -547,8 +548,10 @@ export async function sdkCheckOf({ root, productId, folder }) {
     names.map(async (file) => ({ file, css: await readFile(join(folder, file), 'utf8').catch(() => '') })),
   );
 
+  const picked = await readJson(join(folder, 'foundations', 'colors', 'colors.json'));
+  const themesText = await readFile(join(folder, THEMES_FILE), 'utf8').catch(() => null);
   const found = sdkFindingsOf({
-    colors: await readJson(join(folder, 'foundations', 'colors', 'colors.json')),
+    colors: themesText === null ? null : withThemeColors(picked, themesText).data,
     css,
     minDeltaE,
   });

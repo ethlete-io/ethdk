@@ -11,8 +11,8 @@ const ROUND = /(?:^|\/)[^/]+-round-[1-9]\d*\//u;
 
 const readText = (path) => readFile(path, 'utf8').catch(() => null);
 
-const filesIn = async (folder) => {
-  const paths = [];
+const filesIn = async (folder, also = []) => {
+  const paths = [...also];
   const walk = async (dir) => {
     for (const entry of await readdir(join(folder, dir), { withFileTypes: true }).catch(() => [])) {
       const path = `${dir}/${entry.name}`;
@@ -38,20 +38,21 @@ const changesIn = async (folder) =>
 /** The id of the newest change `undoneFilesOf` can take back, or null. */
 export const undoIdOf = async (folder) => (await changesIn(folder)).at(-1)?.id ?? null;
 
-/** Runs `task` and keeps the files as they were before it under `change` (`{ id, text, pageId, pick }`), unless it changed none; without a `change` it only runs `task`. Call it under `serialized(folder)`. */
-export async function keepingUndo(folder, change, task) {
+/** Runs `task` and keeps the files as they were before it under `change` (`{ id, text, pageId, pick }`), unless it changed none; without a `change` it only runs `task`. `also` names files outside the page folders the change writes. Call it under `serialized(folder)`. */
+export async function keepingUndo(folder, change, task, also = []) {
   if (!change) return task();
-  const before = await filesIn(folder);
+  const before = await filesIn(folder, also);
   const result = await task();
-  const after = await filesIn(folder);
+  const after = await filesIn(folder, also);
   const isSame = before.size === after.size && [...before].every(([path, text]) => after.get(path) === text);
   if (isSame) return result;
   const files = Object.fromEntries([...before].filter(([path, text]) => !ROUND.test(path) || after.get(path) !== text));
   const newSets = [...after.keys()].filter((path) => path.startsWith(`${DATA_DIR}/`) && !before.has(path));
+  const newFiles = also.filter((path) => after.has(path) && !before.has(path));
   const kept = await changesIn(folder);
   const path = join(folder, UNDO_DIR, `${(kept.at(-1)?.number ?? 0) + 1}_${change.id}.json`);
   await mkdir(dirname(path), { recursive: true });
-  await writeAtomic(path, JSON.stringify({ ...change, files, newSets }));
+  await writeAtomic(path, JSON.stringify({ ...change, files, newSets, newFiles }));
   for (const old of kept.slice(0, Math.max(0, kept.length + 1 - KEPT_CHANGES))) await rm(join(folder, old.path));
 
   return result;
@@ -64,7 +65,12 @@ export const forgetUndo = (folder) => rm(join(folder, UNDO_DIR), { recursive: tr
 export async function undoneFilesOf(folder, id) {
   const newest = (await changesIn(folder)).at(-1);
   if (newest?.id !== id) throw new Error('Das ist nicht mehr die letzte Änderung.');
-  const { files, newSets = [], ...change } = JSON.parse(await readFile(join(folder, newest.path), 'utf8'));
+  const {
+    files,
+    newSets = [],
+    newFiles = [],
+    ...change
+  } = JSON.parse(await readFile(join(folder, newest.path), 'utf8'));
   const now = await filesIn(folder);
   const folderOf = (path) => path.split('/').slice(0, 2).join('/');
   const known = new Set(Object.keys(files).map(folderOf));
@@ -79,6 +85,6 @@ export async function undoneFilesOf(folder, id) {
   return {
     change,
     next: Object.fromEntries(Object.entries(files).filter(([path, text]) => now.get(path) !== text)),
-    remove: [...new Set(added), newest.path],
+    remove: [...new Set(added), ...newFiles, newest.path],
   };
 }

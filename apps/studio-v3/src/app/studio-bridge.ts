@@ -2,7 +2,7 @@ import { SectionView } from './section-stack';
 import { FreePageFiles } from './free-page';
 import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { defineRootProvider, toInjectFn } from '@ethlete/core';
+import { ColorTheme, defineRootProvider, SurfaceTheme, toInjectFn } from '@ethlete/core';
 import {
   catchError,
   EMPTY,
@@ -117,6 +117,14 @@ export type PaletteColors = {
   warning: string;
   danger: string;
   material?: PaletteMaterial;
+  /** The SDK themes a product with the SDK base holds as its file. */
+  themes?: ProductThemes;
+};
+
+/** SDK themes under names of the product, which are not the ones Studio registers. */
+export type ProductThemes = {
+  surfaceThemes: (Omit<SurfaceTheme, 'name'> & { name: string })[];
+  colorThemes: ColorTheme[];
 };
 
 /** How surfaces over pictures look: `alpha` of the surface colour (1 = opaque), backdrop `blur` in px, `edge` alpha of the light edge. */

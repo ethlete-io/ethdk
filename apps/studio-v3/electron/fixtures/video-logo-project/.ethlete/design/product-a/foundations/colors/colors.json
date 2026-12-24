@@ -5,16 +5,6 @@
   "why": "Bleibt nah am Grün des Logos und setzt ein Gelb wie Stadionlicht als Akzent.",
   "recommended": true,
   "colors": {
-    "primary": "#3ddc84",
-    "accent": "#ffd23f",
-    "background": "#0a0f0c",
-    "surface": "#151e18",
-    "border": "#27342c",
-    "text": "#eef5f0",
-    "textMuted": "#9fb0a5",
-    "success": "#34d399",
-    "warning": "#f5a524",
-    "danger": "#ff5a5f",
     "material": {
       "alpha": 0.75,
       "blur": 16,

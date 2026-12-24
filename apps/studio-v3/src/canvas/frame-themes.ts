@@ -8,9 +8,7 @@ import {
   SurfaceTheme,
 } from '@ethlete/core';
 import { themeCss } from '@ethlete/core/design/theme-css';
-import { productThemesOf } from '../app/direction-theme';
-
-type ProductThemes = ReturnType<typeof productThemesOf>;
+import { ProductThemes } from '../app/studio-bridge';
 
 /** The CSS of one frame: the product's SDK themes, with the frame's content and its overlays standing for the document root, and the page's own `style` for the overlays, which open beside the page. */
 export const frameCssOf = (

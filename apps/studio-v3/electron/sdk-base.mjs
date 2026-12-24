@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 
 const SDK_BASE = '@ethlete/components';
@@ -19,6 +20,17 @@ export const baseOf = async (root, productId) => {
   const config = await readConfig(root).catch(() => ({}));
 
   return config.products?.[productId]?.base === SDK_BASE ? 'sdk' : null;
+};
+
+/** Whether the product in `folder` has the SDK base, for callers that cannot await `baseOf`. */
+export const hasSdkBase = (folder) => {
+  try {
+    const config = JSON.parse(readFileSync(configOf(dirname(folder)), 'utf8'));
+
+    return config.products?.[basename(folder)]?.base === SDK_BASE;
+  } catch {
+    return false;
+  }
 };
 
 /** Stores the base of a product in `<design root>/config.json`: the SDK base as its package name, standalone by omitting `base`. */

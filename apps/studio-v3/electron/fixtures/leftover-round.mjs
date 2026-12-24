@@ -1,7 +1,8 @@
 import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { storeBase } from '../sdk-base.mjs';
 
 const source = fileURLToPath(new URL('./b1958-test-5/', import.meta.url));
 
@@ -92,6 +93,7 @@ export const leftoverRoundCase = async ({ gated = false } = {}) => {
   const folder = join(project, '.ethlete', 'design', 'verein');
   await cp(source, project, { recursive: true });
   await rename(join(project, '.ethlete', 'design', 'tomflix'), folder);
+  await storeBase(dirname(folder), basename(folder), 'sdk');
   await writeFile(join(folder, 'product.json'), JSON.stringify({ name: 'Verein' }));
   await rm(join(folder, 'data'), { recursive: true, force: true });
   await mkdir(bin);

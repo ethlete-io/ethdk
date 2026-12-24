@@ -5,16 +5,6 @@
   "why": "Die Palette bleibt nah am Logo und an der Richtung, damit die Cover die Farbe tragen.",
   "recommended": true,
   "colors": {
-    "primary": "#8fb4ff",
-    "accent": "#b9a4ff",
-    "background": "#0d0e11",
-    "surface": "#21242b",
-    "border": "#363a44",
-    "text": "#eceef2",
-    "textMuted": "#a3a9b5",
-    "success": "#5fd08a",
-    "warning": "#f0b44c",
-    "danger": "#ff6b6b",
     "material": {
       "alpha": 0.6,
       "blur": 20,

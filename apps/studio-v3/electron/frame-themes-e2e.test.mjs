@@ -3,6 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { productThemesOf } from '../src/app/direction-theme.ts';
+import { startStateOf } from './product-state.mjs';
+import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { canvasProductOf, launchCanvasApp, openCanvas, waitFor } from './fixtures/canvas-app.mjs';
 
 const HOST = '[data-design-host="r1:variante-a:desktop"]';
@@ -47,12 +50,10 @@ const DARK = { background: '#12161d', surface: '#1c222c', text: '#eef1f6', prima
 const rgbOf = (hex) => `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
 
 const writePalette = async (project, palette) => {
-  const file = join(project, '.ethlete/design/produkt-a/foundations/colors/colors');
-  const meta = JSON.parse(await readFile(`${file}.json`, 'utf8'));
-  let css = await readFile(`${file}.css`, 'utf8');
-  for (const [name, value] of Object.entries(palette)) css = css.replaceAll(meta.colors[name], value);
-  await writeFile(`${file}.css`, css);
-  await writeFile(`${file}.json`, JSON.stringify({ ...meta, colors: { ...meta.colors, ...palette } }, null, 2));
+  const folder = join(project, '.ethlete/design/produkt-a');
+  const { colors } = (await startStateOf(folder)).colors;
+  const themes = productThemesOf(null, { ...colors, themes: undefined, ...palette });
+  await writeFile(join(folder, THEMES_FILE), themesTextOf(themes));
 };
 
 const writeShape = async (project, { font, radius }) => {

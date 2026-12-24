@@ -2,10 +2,11 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { chmod, cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { storeBase } from './sdk-base.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/b1958-test-5/', import.meta.url));
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -47,6 +48,7 @@ const studioOf = async (t, { id, name, variants }) => {
   const product = join(design, id);
   await cp(source, project, { recursive: true });
   await rename(join(design, 'tomflix'), product);
+  await storeBase(design, basename(product), 'sdk');
   await writeFile(join(product, 'product.json'), JSON.stringify({ name }));
   await writeFile(join(product, 'start/brief.json'), JSON.stringify({ idea: name, pages: ['Kontakt'] }));
   await rm(join(product, 'data'), { recursive: true, force: true });

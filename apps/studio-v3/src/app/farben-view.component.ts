@@ -4,7 +4,7 @@ import { drawnMaterialOf, materialVarsOf, siteStyleOf, toneStyleOf } from './dir
 import { FoundationView } from './canvas-layout';
 import { Direction, Pairing, PaletteColors } from './studio-bridge';
 
-type Role = Exclude<keyof PaletteColors, 'material'>;
+type Role = Exclude<keyof PaletteColors, 'material' | 'themes'>;
 
 const FILLS: readonly { role: Role; name: string; class: string }[] = [
   { role: 'primary', name: 'Primär', class: 'col-span-3 h-64' },

@@ -12,6 +12,12 @@ const MAX_ASKS = 3;
 const MAX_REPAIRS = 6;
 
 const REFUSED_FILE_NAMES = [
+  [/^start\/round-/u, 'neue Vorschläge für die Richtung'],
+  [/^start\/colors-round-/u, 'neue Vorschläge für die Farben'],
+  [/^start\/typography-round-/u, 'neue Vorschläge für die Schriften'],
+  [/^start\/spacing-round-/u, 'neue Vorschläge für die Abstände'],
+  [/^start\/icons-round-/u, 'neue Vorschläge für die Icons'],
+  [/^start\/logo-round-/u, 'neue Vorschläge für das Logo'],
   [/colors\.json$/u, 'die Farben'],
   [/typography\.json$/u, 'die Schriften'],
   [/spacing\.json$/u, 'die Abstände'],
@@ -34,7 +40,7 @@ export const gaveUpLineOf = (error) => {
     : REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1];
   console.warn(`Studio v3: the agent did not fix ${error}`);
 
-  return `Studio hat ${subject ?? 'die letzte Änderung'} nicht übernommen; es bleibt, wie es war.`;
+  return `Studio hat ${subject ?? 'eine Änderung des Agenten'} nicht übernommen; es bleibt, wie es war.`;
 };
 
 /** Bounds the silent repair turns of one agent session: an item (by `key`) goes back to the agent at most `MAX_ASKS` times and in at most `MAX_REPAIRS` repair turns per user turn, then `giveUp` lists it once until it disappears. */

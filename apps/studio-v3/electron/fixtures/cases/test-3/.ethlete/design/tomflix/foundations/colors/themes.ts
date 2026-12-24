@@ -1,0 +1,15 @@
+import { ColorTheme, SurfaceTheme } from '@ethlete/core';
+
+export const THEMES: ColorTheme[] = [
+  { name: 'primary', isDefault: true, primary: { color: { default: '133 165 248', hover: '148 176 249', focus: '150 178 249', active: '151 179 249', disabled: '66 81 120' }, onColor: { default: '0 0 0', hover: '0 0 0', focus: '0 0 0', active: '0 0 0', disabled: '4 5 6' }, inkColor: { default: '133 165 248', hover: '133 165 248', focus: '133 165 248', active: '133 165 248', disabled: '72 89 132' } } },
+  { name: 'accent', primary: { color: { default: '111 211 232', hover: '128 216 235', focus: '131 217 235', active: '133 218 235', disabled: '56 102 113' }, onColor: { default: '0 0 0', hover: '0 0 0', focus: '0 0 0', active: '0 0 0', disabled: '4 5 6' }, inkColor: { default: '111 211 232', hover: '111 211 232', focus: '111 211 232', active: '111 211 232', disabled: '61 112 124' } } },
+  { name: 'success', type: 'success', primary: { color: { default: '63 191 127', hover: '86 199 142', focus: '90 200 145', active: '92 201 146', disabled: '34 93 65' }, onColor: { default: '0 0 0', hover: '0 0 0', focus: '0 0 0', active: '0 0 0', disabled: '4 5 6' }, inkColor: { default: '63 191 127', hover: '63 191 127', focus: '63 191 127', active: '63 191 127', disabled: '37 102 71' } } },
+  { name: 'warning', type: 'warning', primary: { color: { default: '224 164 58', hover: '228 175 82', focus: '228 177 86', active: '229 178 88', disabled: '107 80 34' }, onColor: { default: '0 0 0', hover: '0 0 0', focus: '0 0 0', active: '0 0 0', disabled: '4 5 6' }, inkColor: { default: '224 164 58', hover: '224 164 58', focus: '224 164 58', active: '224 164 58', disabled: '118 88 37' } } },
+  { name: 'danger', type: 'error', primary: { color: { default: '239 90 90', hover: '241 110 110', focus: '241 113 113', active: '241 115 115', disabled: '114 47 49' }, onColor: { default: '0 0 0', hover: '0 0 0', focus: '0 0 0', active: '0 0 0', disabled: '4 5 6' }, inkColor: { default: '239 90 90', hover: '239 90 90', focus: '239 90 90', active: '239 90 90', disabled: '125 51 53' } } },
+];
+
+export const SURFACE_THEMES: SurfaceTheme[] = [
+  { name: 'page', type: 'dark', elevation: 0, isDefault: true, background: '11 12 15', color: '236 238 242', colorMuted: '154 161 173', colorSubtle: '135 136 140', border: '47 51 61', tint: '169 170 174', controlText: { default: '154 161 173', hover: '236 238 242', focus: '236 238 242', active: '236 238 242', disabled: '101 102 106' } },
+  { name: 'card', type: 'dark', elevation: 1, isDefault: false, background: '30 33 40', color: '236 238 242', colorMuted: '154 161 173', colorSubtle: '135 136 140', border: '47 51 61', tint: '169 170 174', controlText: { default: '154 161 173', hover: '236 238 242', focus: '236 238 242', active: '236 238 242', disabled: '101 102 106' } },
+  { name: 'raised', type: 'dark', elevation: 2, isDefault: false, background: '41 44 51', color: '236 238 242', colorMuted: '154 161 173', colorSubtle: '135 136 140', border: '47 51 61', tint: '169 170 174', controlText: { default: '154 161 173', hover: '236 238 242', focus: '236 238 242', active: '236 238 242', disabled: '101 102 106' } },
+];

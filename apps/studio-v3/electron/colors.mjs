@@ -1,4 +1,5 @@
 import { materialVarsOf } from '../src/app/direction-theme.ts';
+import { withThemeColors } from './product-themes.mjs';
 import { repliesOf } from './replies.mjs';
 
 export const PALETTE_KEYS = [
@@ -112,12 +113,15 @@ export function paletteRoundOf(text, number) {
   return { number, note: isText(data.note) ? data.note.trim() : '', palettes, replies: repliesOf(data.replies) };
 }
 
-/** Parses `foundations/colors/colors.json`, the adopted palette with its round. */
-export function adoptedPaletteOf(text) {
-  const data = JSON.parse(text);
+/** Parses `foundations/colors/colors.json`, the adopted palette with its round; a product with the SDK base gives the text of its themes, which hold its colours. */
+export function adoptedPaletteOf(text, themesText = null) {
+  const picked = JSON.parse(text);
+  const { data, themes } = themesText === null ? { data: picked } : withThemeColors(picked, themesText);
   if (!data || typeof data.round !== 'number') throw new Error('"round" fehlt');
 
-  return { round: data.round, ...paletteOf(data, 0) };
+  const palette = paletteOf(data, 0);
+
+  return { round: data.round, ...palette, ...(themes && { colors: { ...palette.colors, themes } }) };
 }
 
 /** The product's `foundations/colors/colors.css`: the adopted palette and its material as `:root` custom properties. */

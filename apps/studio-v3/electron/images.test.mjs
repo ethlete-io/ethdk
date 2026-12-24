@@ -233,6 +233,10 @@ test('layout rounds and section alternatives of rows bring their real images, an
 test('a free start round of test-5 gets a data URL for each real asset it names, a missing one stays out', () => {
   const folder = join(mkdtempSync(join(tmpdir(), 'studio-v3-free-assets-')), 'tomflix');
   cpSync(new URL('./fixtures/b1955-test-5/.ethlete/design/tomflix/', import.meta.url), folder, { recursive: true });
+  cpSync(
+    new URL('./fixtures/b1955-test-5/.ethlete/design/config.json', import.meta.url),
+    join(folder, '../config.json'),
+  );
   after(() => rmSync(dirname(folder), { recursive: true, force: true }));
   const round = join(folder, 'pages', 'start', 'layouts-round-1');
   rmSync(round, { recursive: true });

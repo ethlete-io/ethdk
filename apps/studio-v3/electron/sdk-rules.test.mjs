@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { productThemesOf } from '../src/app/direction-theme.ts';
+import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { storeBase } from './sdk-base.mjs';
 import { SDK_PROMPT, sdkCheckOf, sdkFindingsOf, shownColorRoundsOf, shownLineOf } from './sdk-rules.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
@@ -146,6 +148,8 @@ test('no base, no check; with the SDK base the check reads the product folder', 
     );
     assert.deepEqual(await sdkCheckOf({ root, productId: 'shop', folder }), []);
     await storeBase(root, 'shop', 'sdk');
+    assert.deepEqual(await sdkCheckOf({ root, productId: 'shop', folder }), [], 'no themes file, no picked colours');
+    await writeFile(join(folder, THEMES_FILE), themesTextOf(productThemesOf(null, { ...GOOD, surface: '#fafafa' })));
     assert.deepEqual(
       (await sdkCheckOf({ root, productId: 'shop', folder })).map((finding) => finding.rule),
       ['SURFACE-LEVELS'],
@@ -499,6 +503,7 @@ const colorRoundsFolder = async (rounds, { adopted = null, upTo = null, config =
       join(folder, 'foundations', 'colors', 'colors.json'),
       JSON.stringify({ round: adopted, ...palette('b', GOOD) }),
     );
+    await writeFile(join(folder, THEMES_FILE), themesTextOf(productThemesOf(null, GOOD)));
   }
   if (upTo) await writeFile(join(folder, 'start', 'adopted.json'), JSON.stringify({ farben: upTo }));
   if (config) await writeFile(join(root, 'config.json'), JSON.stringify({ products: { shop: config } }));

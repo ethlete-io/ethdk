@@ -35,6 +35,7 @@ import {
 } from './page.mjs';
 import { laterStepOf } from './questions.mjs';
 import { principlesOf } from './principles.mjs';
+import { THEMES_FILE } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingRoundNumberOf } from './spacing.mjs';
 import { adoptedPairingOf, pairingRoundOf, typographyRoundNumberOf } from './typography.mjs';
@@ -88,7 +89,11 @@ export async function stepOf(folder) {
         ? 'icons'
         : existsSync(join(typographyFolderOf(folder), 'typography.json'))
           ? 'abstaende'
-          : existsSync(join(colorsFolderOf(folder), 'colors.json'))
+          : existsSync(
+                (await baseOf(dirname(folder), basename(folder))) === 'sdk'
+                  ? join(folder, THEMES_FILE)
+                  : join(colorsFolderOf(folder), 'colors.json'),
+              )
             ? 'schrift'
             : existsSync(join(logoFolderOf(folder), 'logo.json'))
               ? 'farben'
@@ -482,11 +487,14 @@ export async function startStateOf(
     }
   }
   const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
-  const colors = await parsed(
-    join(colorsFolderOf(folder), 'colors.json'),
-    'foundations/colors/colors.json',
-    adoptedPaletteOf,
-  );
+  const base = await baseOf(dirname(folder), basename(folder));
+  const themesText = base === 'sdk' ? await readText(join(folder, THEMES_FILE)) : null;
+  const hasColors = base !== 'sdk' || themesText !== null;
+  const colors = hasColors
+    ? await parsed(join(colorsFolderOf(folder), 'colors.json'), 'foundations/colors/colors.json', (text) =>
+        adoptedPaletteOf(text, themesText),
+      )
+    : null;
   const typography = await parsed(
     join(typographyFolderOf(folder), 'typography.json'),
     'foundations/typography/typography.json',
@@ -782,7 +790,7 @@ export async function startStateOf(
     principles: principlesOf(brief),
     sectionRounds,
     directPages: pages.filter((one) => one.sectionRounds.some(({ direct }) => direct)).map(({ id }) => id),
-    base: await baseOf(dirname(folder), basename(folder)),
+    base,
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
     imageIds: [...images, ...roundImages].map(({ id }) => id),
     imageUrls,

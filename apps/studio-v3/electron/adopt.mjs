@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
+import { productThemesOf } from '../src/app/direction-theme.ts';
 import { colorsCssOf } from './colors.mjs';
+import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { COMPONENTS_DIR, drawnCssOf, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { FONTS_DIR } from './fonts.mjs';
@@ -57,13 +59,35 @@ export async function adoptOption(folder, request) {
     return { replyRepeatsEvent: false, ...(picked ? { picked } : {}) };
   }
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
-  await writeAdopted(folder, state, request);
-  await forgetUndo(folder);
-  const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[request.step]] ?? []).map((round) => round.number));
-  const path = join(folder, 'start', 'adopted.json');
-  await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), [request.step]: newest }, null, 2)}\n`);
+  const isRepick = request.step === 'farben' && state.colors !== null;
+  if (!isRepick) {
+    await writeAdopted(folder, state, request);
+    await forgetUndo(folder);
+    await settleStep(folder, state, request.step);
+
+    return { replyRepeatsEvent: false };
+  }
+  await changing(
+    folder,
+    request.change,
+    async () => {
+      await writeAdopted(folder, state, request);
+      await settleStep(folder, state, request.step);
+    },
+    [COLORS_JSON, COLORS_CSS, THEMES_FILE, ADOPTED_JSON],
+  );
 
   return { replyRepeatsEvent: false };
+}
+
+const COLORS_JSON = join('foundations', 'colors', 'colors.json');
+const COLORS_CSS = join('foundations', 'colors', 'colors.css');
+const ADOPTED_JSON = join('start', 'adopted.json');
+
+async function settleStep(folder, state, step) {
+  const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[step]] ?? []).map((round) => round.number));
+  const path = join(folder, ADOPTED_JSON);
+  await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), [step]: newest }, null, 2)}\n`);
 }
 
 const readPageOf = async (folder, id) => {
@@ -434,11 +458,11 @@ const queueFor = (folder) => {
 /** Runs `task` after every earlier task of the same product folder: page and changes files never see two writers. */
 export const serialized = (folder, task) => queueFor(folder).run(task);
 
-const changing = (folder, change, task) =>
+const changing = (folder, change, task, also) =>
   serialized(folder, async () => {
     await finishReplaceFiles(folder);
 
-    return keepingUndo(folder, change, task);
+    return keepingUndo(folder, change, task, also);
   });
 
 /** Takes back the newest change of the page, which has to be `id`; the files stand as before it, without the round of a direct change, which would be taken over again. Resolves that `change`. */
@@ -576,6 +600,16 @@ async function writeAdopted(folder, state, { step, round, id }) {
     if (!palette) throw new Error(`Palette ${id} aus Runde ${round} nicht gefunden`);
     const colors = colorsFolderOf(folder);
     await mkdir(colors, { recursive: true });
+    if (state.base === 'sdk') {
+      const { material } = palette.colors;
+      const picked = { round, ...palette, colors: material ? { material } : {} };
+      await writeAllAtomic([
+        [join(folder, THEMES_FILE), themesTextOf(productThemesOf(state.adopted, palette.colors))],
+        [join(folder, COLORS_JSON), `${JSON.stringify(picked, null, 2)}\n`],
+      ]);
+      await rm(join(folder, COLORS_CSS), { force: true });
+      return;
+    }
     await writeAllAtomic([
       [join(colors, 'colors.json'), `${JSON.stringify({ round, ...palette }, null, 2)}\n`],
       [join(colors, 'colors.css'), colorsCssOf(palette)],

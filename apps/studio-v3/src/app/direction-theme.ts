@@ -1,5 +1,13 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { Direction, DirectionFont, Pairing, PaletteColors, SpacingScale, TypeFace } from './studio-bridge';
+import type {
+  Direction,
+  DirectionFont,
+  Pairing,
+  PaletteColors,
+  ProductThemes,
+  SpacingScale,
+  TypeFace,
+} from './studio-bridge';
 
 type Rgb = [number, number, number];
 
@@ -122,8 +130,9 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
 
 const FALLBACK_SEMANTICS = { success: '#2e7d32', warning: '#b26a00', danger: '#c62828' };
 
-/** The product's palette as SDK themes: the surfaces `page`, `card` and `raised`, the colours `primary` and `accent` and one per semantic type. */
-export const productThemesOf = (direction: Direction, palette: PaletteColors | null) => {
+/** The SDK themes of a product: its own when the palette carries them, else made of the palette: the surfaces `page`, `card` and `raised`, the colours `primary` and `accent` and one per semantic type. */
+export const productThemesOf = (direction: Direction, palette: PaletteColors | null): ProductThemes => {
+  if (palette?.themes) return palette.themes;
   const colors = palette ?? { ...FALLBACK_SEMANTICS, ...direction.colors, accent: direction.colors.primary };
   const background = rgbOf(colors.background);
   const text = rgbOf(colors.text);

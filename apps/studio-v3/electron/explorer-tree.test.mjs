@@ -20,6 +20,7 @@ import {
 } from '../src/app/explorer-tree.ts';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf, stepOf } from './product-state.mjs';
+import { storeBase } from './sdk-base.mjs';
 import { splitOf } from './split-start-page.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-explorer-'));
@@ -228,6 +229,7 @@ test('a usage jump reaches any section of the page and nothing else', () => {
 test('a section or element that exists on one device only carries that device to its row', async () => {
   const folder = join(project, 'nur-ein-geraet');
   cpSync(fixture('b1979-ref-startseite/.ethlete/design/tomflix'), folder, { recursive: true });
+  await storeBase(project, 'nur-ein-geraet', 'sdk');
   const [html, css] = ['page.html', 'page.css'].map((file) =>
     readFileSync(fixture(`b1989-per-breakpoint/${file}`), 'utf8'),
   );
