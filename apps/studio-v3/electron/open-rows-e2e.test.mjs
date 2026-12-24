@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
-import { splitOf } from './split-start-page.mjs';
+import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
@@ -14,7 +14,7 @@ const PRODUCTS = [
   { name: 'lagerleitstand', parts: { werkzeuge: 'dichte', auftraege: 'tbody', kennzahlen: 'kennzahl' } },
 ];
 
-const filesOf = async (name) => {
+const splitFixtureOf = async (name) => {
   const read = (ext) =>
     readFile(
       new URL(`./fixtures/split-pages/${name}/pages/start/layouts-round-1/seite.${ext}`, import.meta.url),
@@ -22,12 +22,15 @@ const filesOf = async (name) => {
     );
   const [html, css, source] = await Promise.all(['html', 'css', 'component.ts'].map(read));
 
-  return splitOf({ html, css, source }).files;
+  return finishedSplitOf(splitOf({ html, css, source }), null);
 };
 
-for (const { name, parts } of PRODUCTS) {
+for (const { name, parts: called } of PRODUCTS) {
   test(`${name}: „Aufbau“ opens the way to the mark and keeps what a hand did`, { timeout: 300_000 }, async (t) => {
-    const files = await filesOf(name);
+    const { files, renamed } = await splitFixtureOf(name);
+    const parts = Object.fromEntries(
+      Object.entries(called).map(([section, id]) => [section, renamed[`components/${id}`] ?? id]),
+    );
     const { page, canvas } = await openProduct(t, files);
     const nameOf = (path) => JSON.parse(files[path]).name;
     const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `open-rows-${name}-${at}.png`) });

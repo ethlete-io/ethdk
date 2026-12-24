@@ -100,7 +100,7 @@ for (const one of CASES.slice(0, 1)) {
         }
       };
       await drawOwnRows();
-      await group('Bilder').scrollIntoViewIfNeeded();
+      await group('Dateien').scrollIntoViewIfNeeded();
       assert.equal(await group('Daten').count(), 0, 'the open round lists no set');
       assert.deepEqual(await stored(), ['reihe.json']);
       await studio.shot('1-open-round');
