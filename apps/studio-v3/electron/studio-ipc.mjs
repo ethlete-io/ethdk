@@ -842,10 +842,13 @@ export function registerStudioIpc({
     void Promise.resolve(onProject(run.project)).catch((error) => console.error(`Studio v3: ${error.message}`));
   }
 
-  return () => {
+  return async () => {
     run.closed = true;
-    held.clear();
-
-    return Promise.all([stopAll(), productWritesSettled()]).then(() => undefined);
+    try {
+      await Promise.all([stopAll(), productWritesSettled()]);
+    } finally {
+      // An open turn end still copies the held pictures into the product it made.
+      held.clear();
+    }
   };
 }

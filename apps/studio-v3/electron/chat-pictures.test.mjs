@@ -260,7 +260,8 @@ test('a picture without a file is held, kept with the chat and never becomes one
   await assert.rejects(readFile(path));
 });
 
-test('a chat without a product shows the agent a pasted picture and keeps it once the product exists', async (t) => {
+/** A Studio whose agent makes the product `neu` when it hears „Leg es an“; `onEvent` sees each event as the window gets it. */
+const draftStudio = async (t, onEvent = () => undefined) => {
   const dir = await dirOf(t);
   const project = join(dir, 'project');
   const root = join(project, '.ethlete/design');
@@ -297,7 +298,13 @@ setInterval(() => undefined, 1000);
     app: { getPath: () => dir },
     window: {
       isDestroyed: () => false,
-      webContents: { on: () => undefined, send: (_channel, event) => events.push(event) },
+      webContents: {
+        on: () => undefined,
+        send: (_channel, event) => {
+          events.push(event);
+          onEvent(event);
+        },
+      },
     },
   });
   t.after(async () => {
@@ -315,6 +322,12 @@ setInterval(() => undefined, 1000);
     assert.fail(`${what}: ${JSON.stringify(events.filter(({ type }) => type === 'error'))}`);
   };
   const call = (name, request) => handlers.get(name)({}, request);
+
+  return { root, log, events, stop, until, call };
+};
+
+test('a chat without a product shows the agent a pasted picture and keeps it once the product exists', async (t) => {
+  const { root, log, events, until, call } = await draftStudio(t);
   const { pictures } = await call('pictures:hold', [{ name: 'image.png', bytes: new Uint8Array(PNG) }]);
   const [{ path, name }] = pictures;
   const request = { key: 'neu-1', productId: null, step: 'start' };
@@ -336,4 +349,23 @@ setInterval(() => undefined, 1000);
   assert.deepEqual(await readFile(join(root, 'neu', file)), PNG);
   const [first] = JSON.parse(await readFile(join(root, 'neu/start/chat.json'), 'utf8'));
   assert.deepEqual(first.pictures, [{ file, name, pasted: true }]);
+});
+
+test('a picture pasted before there was a product reaches it when Studio closes while the product is made', async (t) => {
+  let stopped = null;
+  const studio = await draftStudio(t, ({ type }) => {
+    if (type === 'product') stopped ??= studio.stop();
+  });
+  const { root, until, call } = studio;
+  const { pictures } = await call('pictures:hold', [{ name: 'image.png', bytes: new Uint8Array(PNG) }]);
+  const [{ path, name }] = pictures;
+  const request = { key: 'neu-1', productId: null, step: 'start' };
+  await call('chat:send', { ...request, text: 'Leg es an', picked: pictures, messageId: 'm1' });
+  await until(() => !!stopped, 'the product');
+  await stopped;
+
+  const [first] = JSON.parse(await readFile(join(root, 'neu/start/chat.json'), 'utf8'));
+  assert.deepEqual(first.pictures, [{ file: `start/pictures/${name}`, name, pasted: true }]);
+  assert.deepEqual(await readFile(join(root, 'neu/start/pictures', name)), PNG);
+  await assert.rejects(readFile(path), 'the held picture is gone after the close');
 });
