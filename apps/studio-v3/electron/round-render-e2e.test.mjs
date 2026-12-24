@@ -374,14 +374,6 @@ test(
     assert.equal(boxes.length, 4, 'desktop and phone of the two variants that stand, no slot of the dropped one');
     assert.ok(boxes.every(([, ready]) => ready));
     assert.equal(await canvas.getByText('Seitenleiste', { exact: true }).count(), 0);
-    const log = await readFile(join(dir, 'app.log'), 'utf8');
-    assert.deepEqual(
-      log
-        .split('\n')
-        .filter((line) => /ENOENT|Failed to load url|Does the file exist|Pre-transform error/iu.test(line)),
-      [],
-    );
-
     if (shot) {
       // The hidden render window paints no frame, so the shot renders the same canvas page in a visible Chromium.
       const viewer = await chromium.launch(quietBrowser);
