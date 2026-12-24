@@ -505,7 +505,13 @@ No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-su
 `text-(--et-tone-fill-rest)`.
   <!-- block:theme-tokens -->
 
-<!-- sdk -->Use an SDK part wherever one fits, written as its own tag (see „SDK parts“); Studio writes its imports. A look that
+<!-- sdk -->`etProvideSurface="<level>"` puts an area on a surface level of the product.
+
+The first message names the levels of its `foundations/colors/themes.ts`. The `--et-surface-*` variables are that level's
+there and below it, and SDK parts on it take its colours. It paints nothing itself: give the area
+`bg-(--et-surface-background) text-(--et-surface-text)`, never a surface colour of your own.
+
+Use an SDK part wherever one fits, written as its own tag (see „SDK parts“); Studio writes its imports. A look that
 
 repeats is a `@for` over a data set or the same tag again.
 

@@ -24,7 +24,6 @@ This product inherits from the SDK. Studio checks these rules after every step o
 
 ${THEMING_LINE}
 - SURFACE-LEVELS: two surface levels that stack (elevation n and n + 1 of one type) differ in background by a CIEDE2000 distance of at least 5, so a raised surface stays visible on the page background.
-- SURFACE-NAMES: a surface theme is named \`<type>\` at elevation 0, \`<type>-elevated\` at +1, \`<type>-elevated-<n>\` above, \`<type>-sunken\` below 0.
 - CONTRAST: text and muted text read at 4.5:1 on every surface background, subtle text at 3:1.
 `;
 

@@ -8,6 +8,7 @@ import { freePageOf, ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { principlesLineOf, principlesOf } from './principles.mjs';
 import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
 import { hasSdkBase } from './sdk-base.mjs';
+import { surfaceLevelsFactOf } from './vocabulary-prompt.mjs';
 
 const STEP_NAMES = {
   richtung: 'Richtung',
@@ -169,7 +170,9 @@ const colorsFactOf = (folder, text) => {
   const themesText = textAt(folder, THEMES_FILE);
   if (themesText === null) return null;
   try {
-    return JSON.stringify(withThemeColors(JSON.parse(text), themesText).data);
+    const { data, themes } = withThemeColors(JSON.parse(text), themesText);
+
+    return `${JSON.stringify(data)}\n- ${THEMES_FILE}: ${surfaceLevelsFactOf(themes.surfaceThemes)}`;
   } catch {
     return themesText.trim();
   }

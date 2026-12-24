@@ -24,9 +24,8 @@ const GOOD = {
 
 const rulesOf = (input) => sdkFindingsOf(input).map((finding) => finding.rule);
 
-test('the prompt lines name all four rules', () => {
-  for (const rule of ['sdk-theming', 'SURFACE-LEVELS', 'SURFACE-NAMES', 'CONTRAST'])
-    assert.ok(SDK_PROMPT.includes(rule), rule);
+test('the prompt lines name the rules the agent can break', () => {
+  for (const rule of ['sdk-theming', 'SURFACE-LEVELS', 'CONTRAST']) assert.ok(SDK_PROMPT.includes(rule), rule);
 });
 
 test('a palette that follows the rules has no finding', () => {

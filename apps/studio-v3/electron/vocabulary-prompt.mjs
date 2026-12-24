@@ -38,6 +38,22 @@ const themeTokensPrompt = () => {
   ].join('\n  ');
 };
 
+const hexOf = (triplet) =>
+  `#${triplet
+    .split(' ')
+    .map((channel) => Number(channel).toString(16).padStart(2, '0'))
+    .join('')}`;
+
+/** The surface levels of a product's own themes file, by the names `etProvideSurface` takes. */
+export const surfaceLevelsFactOf = (surfaceThemes) => {
+  const levels = surfaceThemes.map(
+    ({ name, elevation, background, isDefault }) =>
+      `\`${name}\` (elevation ${elevation}, ${hexOf(background)}${isDefault ? ', the page itself' : ''})`,
+  );
+
+  return `surface levels for \`etProvideSurface\`: ${levels.join(', ')}`;
+};
+
 const studioElementsPrompt = () => {
   const taken = Object.entries(ALLOWED_ATTRIBUTES);
   const studio = taken.map(([tag, attributes]) => `\`${tag}\` (${attributes.join(', ')})`);
