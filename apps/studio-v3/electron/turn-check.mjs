@@ -226,7 +226,10 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
               session.items,
               await readJson(join(folder, 'start', 'answers.json')),
             ));
-          if (!active() || isEnded()) return;
+          if (!active() || isEnded()) {
+            session.questions = before;
+            return;
+          }
           if (available && text === session.questions && text !== session.settledQuestions) {
             queueQuestions(session, set);
           }

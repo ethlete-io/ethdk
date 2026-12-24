@@ -68,3 +68,57 @@ test('a questions file the next open turn is still writing is not sent back to t
     await rm(dir, { recursive: true });
   }
 });
+
+test('questions whose check a new message ended are asked after the next turn', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-ended-check-'));
+  const folder = join(dir, '.ethlete', 'design', 'kino');
+  await mkdir(join(folder, 'start'), { recursive: true });
+  await writeFile(join(folder, 'product.json'), '{ "name": "Kino" }');
+  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
+  let ended = false;
+  let questions = null;
+  const queued = [];
+  const session = {
+    productId: 'kino',
+    root: join(dir, '.ethlete', 'design'),
+    writes: new Set(),
+    check: checkTrackerOf(),
+    userTurns: 1,
+    openTurns: quietTurnsOf(),
+    get questions() {
+      return questions;
+    },
+    set questions(text) {
+      questions = text;
+      ended = true;
+    },
+  };
+  const { afterTurn } = turnAfterOf({
+    run: { project: dir, generation: 0 },
+    emit: () => undefined,
+    projectInfo: async () => ({ path: dir, products: [] }),
+    productFolderOf: () => folder,
+    watch: {
+      emitStart: async () => undefined,
+      shownPageIdFor: () => null,
+      checkSizes: async () => undefined,
+      checkSplits: async () => false,
+      openRoundFindingsOf: () => [],
+    },
+    chat: { liveSession: () => session, queueQuestions: (_session, set) => queued.push(set) },
+  });
+
+  try {
+    await afterTurn(
+      'kino',
+      session,
+      () => undefined,
+      () => ended,
+    );
+    assert.equal(queued.length, 0);
+    await afterTurn('kino', session, () => undefined);
+    assert.equal(queued.length, 1);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
