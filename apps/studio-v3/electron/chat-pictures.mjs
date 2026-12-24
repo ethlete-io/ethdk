@@ -7,6 +7,7 @@ import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { writeAtomic } from './atomic-write.mjs';
 import { IMAGES_DIR, imageFaultOf, imageFileOf, readImageRecord, writeImageRecord } from './images.mjs';
 import { pageIdOf } from './page.mjs';
+import { PASTED_DIR } from './pasted-use.mjs';
 
 const NAMED_REFUSALS = 3;
 const MAX_ID_CHARS = 60;
@@ -105,8 +106,6 @@ export async function readPictures(paths) {
 
   return { pictures: read.pictures, refused: refusedLineOf([...refusals, ...read.refusals]) };
 }
-
-const PASTED_DIR = 'start/pictures';
 
 /** Holds pictures without a file (`{ name, bytes }`, `bytes` null when unreadable) in a temporary folder until their message is sent. */
 export const heldPicturesOf = () => {
@@ -261,7 +260,7 @@ export async function storePictures(folder, files, { taken = [] } = {}) {
 export function messageWithPastedOf(text, paths) {
   if (!paths.length) return text;
   const lines = [
-    'Bilder der Person zu dieser Nachricht, nur zum Ansehen. Sie liegen nicht im Produkt; soll eins auf die Seite, fügt die Person es über „Bilder“ hinzu. Sieh sie dir an:',
+    'Bilder der Person zu dieser Nachricht. Sie liegen noch nicht im Produkt und kommen nur hinein, wenn die Person sie dort haben will. Sieh sie dir an:',
     ...paths.map((path) => `- ${path}`),
   ];
 

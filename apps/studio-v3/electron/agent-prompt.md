@@ -548,8 +548,10 @@ Rules for every page and section file:
 - Keep each section's spacing inside its outer tag, with no margin on that tag.
 - Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in Teile under
   „Bilder“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id;
-  another gets its own (a-z, 0-9, -). Look at the pictures the person sends in the chat (files in `assets/images/`) before
+  another gets its own (a-z, 0-9, -). Look at the pictures the person sends in the chat before
   you use them; a file's name without its ending is the `asset` id that shows it, also in place of a placeholder's id.
+  One in `start/pictures/` is only to look at until the person wants it in the design: then use its id the same way, and
+  Studio puts the file into `assets/images/` under the same name.
 - A picture of a data-set row is `[asset]="one.<Bildfeld>"`, never one fixed
   `asset` for all rows. The data set lists that field in `fields` and in `"images": ["<Bildfeld>"]`; keep a picture id the
   data set already has.

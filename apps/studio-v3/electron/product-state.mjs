@@ -8,6 +8,7 @@ import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './direction
 import { dataRowsOf, dataSetOf, dataSetsOf, readDataSets, roundSetsOf } from './data-sets.mjs';
 import { drawnCssOf, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
+import { takeUsedPasted } from './pasted-use.mjs';
 import { adoptedIconsOf, iconRoundOf, iconsRoundNumberOf, iconSvgsOf } from './icons.mjs';
 import { adoptedLogoOf, LOGO_DRAWINGS, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
@@ -333,6 +334,7 @@ export async function startStateOf(
   folder,
   { pageId: requestedPageId = null, knownPageIds = null, startedPages = [] } = {},
 ) {
+  await takeUsedPasted(folder);
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
   const rounds = [];
