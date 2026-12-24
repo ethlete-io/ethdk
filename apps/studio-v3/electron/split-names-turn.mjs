@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agentOf } from './agent-process.mjs';
+import { bausteineOf } from './split-rename.mjs';
 import { finishedSplitOf } from './split-start-page.mjs';
 
 const NAMES_TURN_TIMEOUT_MS = 60_000;
@@ -85,6 +86,29 @@ export function namesAnswerIn(text) {
   return answer;
 }
 
+/** `answer` with the whole key where the agent wrote a block of `split` without its kind (`<id>` for `components/<id>`); an id of two blocks stays as it is. */
+const keyedAnswerOf = (split, answer) => {
+  const ids = new Map();
+  for (const { key, id } of bausteineOf(split.plain.files)) ids.set(id, ids.has(id) ? null : key);
+  const keyOf = (key) => {
+    if (typeof key !== 'string') return key;
+    const [id] = key.split('.');
+
+    return ids.get(id) ? `${ids.get(id)}${key.slice(id.length)}` : key;
+  };
+  const { names, same } = answer;
+
+  return {
+    ...answer,
+    ...(names && typeof names === 'object' && !Array.isArray(names)
+      ? { names: Object.fromEntries(Object.entries(names).map(([key, name]) => [keyOf(key), name])) }
+      : {}),
+    ...(Array.isArray(same)
+      ? { same: same.map((entry) => (Array.isArray(entry) ? entry.map(keyOf) : keyOf(entry))) }
+      : {}),
+  };
+};
+
 /** Starts the agent of `settings` for one names turn: a fresh session without tools. */
 export const namesAgentOf =
   (settings) =>
@@ -117,8 +141,9 @@ export function namesTurnOf(split, { spawn, timeoutMs = NAMES_TURN_TIMEOUT_MS })
         { timeoutMs },
       );
       await session.send(split.prompt);
-      const answer = namesAnswerIn([...texts.values()].join('\n\n'));
-      if (!answer) throw new Error('no JSON in the answer');
+      const given = namesAnswerIn([...texts.values()].join('\n\n'));
+      if (!given) throw new Error('no JSON in the answer');
+      const answer = keyedAnswerOf(split, given);
 
       return { answer, finished: finishedSplitOf(split, answer), reason: null };
     } finally {

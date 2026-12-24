@@ -154,3 +154,25 @@ test('the lift session resolves a turn at its end and rejects it on a failed tur
   await assert.rejects(lift.send('vier'), /beendet/u);
   assert.deepEqual(sent, ['eins', 'zwei', 'drei']);
 });
+
+test('an answer that leaves out the kind before a key names the same blocks', async () => {
+  const split = splitOf({
+    html: sectionOf('one', listOf('tile')) + sectionOf('tile', listOf('box')),
+    css: PAGE.css,
+  });
+  const turnOf = (answer) => namesTurnOf(split, { spawn: agentWith(saying(JSON.stringify(answer))).spawn }).done;
+  const [input] = split.components.find(({ id }) => id === 'box').inputs;
+  const { answer, finished } = await turnOf({
+    names: { box: 'Angebot', [`box.${input}`]: 'Ware', one: 'Auswahl', tile: 'Mehrdeutig' },
+    same: [],
+  });
+  assert.deepEqual(answer.names, {
+    'components/box': 'Angebot',
+    [`components/box.${input}`]: 'Ware',
+    'elements/one': 'Auswahl',
+    tile: 'Mehrdeutig',
+  });
+  assert.equal(finished.renamed['components/box'], 'angebot');
+  assert.equal(finished.renamed[`components/box.${input}`], 'ware');
+  assert.deepEqual((await turnOf({ names: {}, same: [['tile', 'box']] })).answer.same, [['tile', 'components/box']]);
+});
