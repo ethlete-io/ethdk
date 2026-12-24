@@ -61,10 +61,12 @@ test('the guided start asks for the logo right after Richtung', async () => {
   assert.equal(await stepOf(folder), 'farben');
   assert.equal((await startStateOf(folder)).step, 'farben');
 
-  const foundations = explorerOf(await stepOf(folder), await startStateOf(folder))[1].nodes;
+  const groups = explorerOf(await stepOf(folder), await startStateOf(folder));
+  const foundations = groups.find((group) => group.id === 'foundations').nodes;
   assert.deepEqual(
     foundations.map((node) => [node.step, node.state]),
     [
+      ['richtung', 'done'],
       ['logo', 'done'],
       ['farben', 'running'],
       ['schrift', 'open'],
