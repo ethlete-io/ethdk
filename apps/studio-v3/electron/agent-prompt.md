@@ -540,8 +540,7 @@ files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` 
 copy an icon of the set inline as `<svg>`; one can stand at any size, and `[name]="one.<feld>"` lets a row choose it.
 
 Drawings: draw as inline `<svg>` with a `viewBox` where it stands, coloured by the product's variables, with a German
-`aria-label` that names it (`aria-hidden="true"` if it says nothing). An `id` in it starts with the variant's id. One that
-stands more than once is a component on a tag around the `<svg>`; a row chooses between drawings by `@switch` on a field.
+`aria-label` that names it (`aria-hidden="true"` if it says nothing). One that stands more than once is a component on a tag around the `<svg>`; a row chooses between drawings by `@switch` on a field.
 
 A picture the product has a file for is that real file: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a

@@ -1,9 +1,10 @@
 /* eslint-disable ethlete/no-dom-query -- the ids are the agent's own markup; no Angular query sees them */
-import { Directive, ElementRef, inject } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, inject } from '@angular/core';
+import { watchDrawingIds } from './frame-drawing-ids';
 
 const INTERACTIVE = 'label, a[href], button, input, select, textarea, summary';
 
-/** Makes a canvas frame's radio groups, `label for` and `popovertarget` its own, while every frame shares one document with the ids and names the agent wrote. Goes on a `form`: a radio group ends at its form owner. */
+/** Makes a canvas frame's radio groups, `label for`, `popovertarget` and drawings its own, while every frame shares one document with the ids and names the agent wrote. Goes on a `form`: a radio group ends at its form owner. */
 @Directive({
   selector: 'form[etFrameScope]',
   host: {
@@ -15,6 +16,10 @@ const INTERACTIVE = 'label, a[href], button, input, select, textarea, summary';
 export class FrameScopeDirective {
   private elementRef = inject<ElementRef<HTMLFormElement>>(ElementRef);
   private frame = this.elementRef.nativeElement;
+
+  public constructor() {
+    inject(DestroyRef).onDestroy(watchDrawingIds(this.frame));
+  }
 
   protected holdOwnReset(event: Event) {
     if (event.target === this.frame) event.preventDefault();

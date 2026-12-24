@@ -1,13 +1,66 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'postcss';
+import sharp from 'sharp';
+import { reachDrawingIds } from '../design-drawing-ids.mts';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 
 const round = fileURLToPath(new URL('./fixtures/radio-hero-round', import.meta.url));
+const shotDir = process.env['STUDIO_SHOT_DIR'];
 const FRAMES = ['a', 'b'].flatMap((id) => ['desktop', 'phone'].map((device) => `r1:variante-${id}:${device}`));
+
+/** Eight squares in a row, each painted through another kind of reference to an id both variants use. */
+const DRAWING = `<section data-section="zeichnung"><svg class="zeichnung" viewBox="0 0 8 1" aria-hidden="true">
+  <defs>
+    <linearGradient id="g"><stop class="ton" /></linearGradient>
+    <linearGradient id="h" href="#g" />
+    <mask id="m"><rect class="teil" width="8" height="1" fill="white" /></mask>
+    <clipPath id="c"><rect class="teil" width="8" height="1" /></clipPath>
+    <filter id="f" x="0" y="0" width="1" height="1"><feFlood class="flut" /></filter>
+    <rect id="u" class="flaeche" width="1" height="1" />
+  </defs>
+  <rect width="1" height="1" fill="url(#g)" />
+  <path d="M1 .5h1v.001" stroke="url(#h)" stroke-width="1" fill="none" />
+  <use href="#u" x="2" />
+  <rect class="aus-css" x="3" width="1" height="1" />
+  <rect x="4" width="1" height="1" style="fill: url(#g)" />
+  <rect x="5" width="1" height="1" filter="url(#f)" />
+  <rect class="flaeche" x="6" width="1" height="1" mask="url(#m)" />
+  <rect class="flaeche geschnitten" x="7" width="1" height="1" />
+</svg></section>
+`;
+
+const drawingCssOf = (desktop, phone) => `
+.zeichnung { display: block; width: 100%; height: auto; --ton: ${desktop}; }
+@media (max-width: 600px) { .zeichnung { --ton: ${phone}; } }
+#g .ton { stop-color: var(--ton); }
+.flut { flood-color: var(--ton); }
+.flaeche { fill: var(--ton); }
+.aus-css { fill: url(#g); }
+.geschnitten { clip-path: url("#c"); }
+`;
+
+const DRAWN = {
+  a: { desktop: [200, 0, 0], phone: [0, 140, 0] },
+  b: { desktop: [0, 0, 200], phone: [180, 0, 180] },
+};
+
+test('a stylesheet reaches an element of a drawing by its written id, a link or an escaped sign stays', () => {
+  const root = parse(
+    '#a-g > stop, [href="#a-g"], .fill-\\[\\#abc\\] { color: #abc; fill: url(#a-g); mask: url("x.svg#a-g"); }',
+  );
+  reachDrawingIds(root);
+  assert.equal(
+    root.toString(),
+    ':is(#a-g, [data-written-id="a-g"]) > stop, [href="#a-g"], .fill-\\[\\#abc\\] ' +
+      '{ color: #abc; fill: var(--studio-ref-a-g, url(#a-g)); mask: url("x.svg#a-g"); }',
+  );
+});
 
 test(
   'every canvas frame has its own radio groups, label targets and popovers, with the names and ids the agent wrote',
@@ -17,6 +70,12 @@ test(
     const { project, roundDir } = await canvasProductOf(dir);
     await rm(roundDir, { recursive: true });
     await cp(round, roundDir, { recursive: true });
+    for (const [id, { desktop, phone }] of Object.entries(DRAWN)) {
+      const file = join(roundDir, `variante-${id}`);
+      const css = drawingCssOf(`rgb(${desktop})`, `rgb(${phone})`);
+      await writeFile(`${file}.html`, DRAWING + (await readFile(`${file}.html`, 'utf8')));
+      await writeFile(`${file}.css`, (await readFile(`${file}.css`, 'utf8')) + css);
+    }
     const { page } = await launchCanvasApp(t, { dir, project });
     t.after(() => rm(dir, { recursive: true, force: true }));
     await page.locator('et-select').first().click({ timeout: 90_000 });
@@ -52,6 +111,31 @@ test(
     const [first, second] = ['Erster Titel', 'Zweiter Titel'];
 
     await shows([first, first, first, first], 'the first slide is checked in every frame');
+
+    const drawnIn = async (id) => {
+      const drawing = inFrame(id, '.zeichnung');
+      const shot = sharp(
+        await drawing.screenshot(shotDir ? { path: join(shotDir, `${id.replaceAll(':', '-')}.png`) } : {}),
+      );
+      const { data, info } = await shot.removeAlpha().raw().toBuffer({ resolveWithObject: true });
+
+      return Array.from({ length: 8 }, (_, at) => {
+        const start = (Math.floor(info.height / 2) * info.width + Math.floor(((at + 0.5) * info.width) / 8)) * 3;
+
+        return [...data.subarray(start, start + 3)].join();
+      });
+    };
+    if (shotDir) await page.screenshot({ path: join(shotDir, 'round.png') });
+    const drawn = {};
+    const expected = {};
+    for (const [id, colours] of Object.entries(DRAWN)) {
+      for (const [device, colour] of Object.entries(colours)) {
+        const frame = `r1:variante-${id}:${device}`;
+        drawn[frame] = await drawnIn(frame);
+        expected[frame] = Array(8).fill(colour.join());
+      }
+    }
+    assert.deepEqual(drawn, expected, 'each drawing is painted by the elements of its own frame');
 
     await operate('r1:variante-a:phone');
     await inFrame('r1:variante-a:phone', '.folie-a .weiter').click();

@@ -11,6 +11,7 @@ import { holdDesignWrites } from './design-write-hold.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { runtimeErrorPlaceOf } from './runtime-error-place.mts';
+import { reachDrawingIds } from './design-drawing-ids.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
@@ -117,6 +118,7 @@ export function designStyles() {
       });
       root.removeAll();
       root.append(parse(css, { from: file }).nodes);
+      reachDrawingIds(root);
     },
   };
 }
@@ -146,6 +148,7 @@ export function designTailwindOutput() {
       const css = designTailwindCssOf(root.toString());
       root.removeAll();
       root.append(withoutOwnClasses(parse(css, { from: file })).nodes);
+      reachDrawingIds(root);
     },
   };
 }
