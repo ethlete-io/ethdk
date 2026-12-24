@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { designClassOf, freePageNamesOf } from '../design-component.mjs';
 import { bitmapDiffOf } from './bitmap-diff.mjs';
+import { isUnnamed } from '../split-components.mjs';
 import { splitFilesOf } from '../split-page.mjs';
 import { launchCanvasApp, waitFor } from './canvas-app.mjs';
 
@@ -18,6 +19,19 @@ const writeFiles = async (product, files) => {
     await writeFile(join(product, path), text);
   }
 };
+
+const COMPONENT_JSON = /^components\/([^/]+)\/\1\.json$/u;
+
+/** `files` with a name on every component: Studio asks for the missing ones when it opens a product, and then writes and mounts the page again. */
+const withNames = (files) =>
+  Object.fromEntries(
+    Object.entries(files).map(([path, text]) => {
+      const id = COMPONENT_JSON.exec(path)?.[1];
+      const json = id && JSON.parse(text);
+
+      return [path, json && isUnnamed(json.name) ? JSON.stringify({ ...json, name: `Named ${id}` }) : text];
+    }),
+  );
 
 const readOr = (path) => readFile(path, 'utf8').catch(() => null);
 
@@ -38,7 +52,7 @@ const writeBoth = async (design, page, key, change) => {
     'pages/start/page.html': html,
     'pages/start/page.css': css,
   };
-  for (const [side, own] of Object.entries({ whole, split: change ? change(files, page) : files })) {
+  for (const [side, own] of Object.entries({ whole, split: withNames(change ? change(files, page) : files) })) {
     const product = join(design, `${key}-${side}`);
     await cp(page.product, product, { recursive: true });
     for (const dir of ['pages', 'elements', 'components'])
