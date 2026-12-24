@@ -36,8 +36,8 @@ import {
 import { ComponentInputsPanelComponent } from './component-inputs-panel.component';
 import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } from './section-stack.component';
 import { SectionView } from './section-stack';
-import { foundationCanvasOf } from './foundation-canvas';
-import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas';
+import { explorerSourcesOf } from './explorer-sources';
+import { AskedPlace, canvasOf, layoutAtOf } from './shell-canvas';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
@@ -47,7 +47,6 @@ import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
   FrameOutline,
   isOutlineValue,
-  openedRowsOf,
   outlineNodeValueOf,
   OutlineRow,
   outlineRowIn,
@@ -63,7 +62,7 @@ import {
   isComponentOutlined,
   withUndrawnImages,
 } from './page-outline';
-import { usedIndexOf, usedTargetOf, usedValueOf } from './used-places';
+import { usedIndexOf, usedTargetOf } from './used-places';
 import { elementRowAt, markedPathOf } from './component-outline';
 import { foldOpenRows, markOpenRows, nextOpenRows, OpenRowsSource, OpenRowsState, openValuesOf } from './open-rows';
 import {
@@ -79,16 +78,11 @@ import {
 import {
   adoptTargetOf,
   roundRowIdOf,
-  CanvasOption,
-  CanvasRound,
   CanvasSelection,
   openPinsOf,
   pinsOffCanvasOf,
   pinLabelOf,
-  pageLayoutOf,
-  pageVariantsLayoutOf,
   RoundRef,
-  roundsLayoutOf,
   selectionHeldBy,
   shownRoundsOf,
 } from './canvas-layout';
@@ -98,7 +92,6 @@ import {
   CanvasMark,
   changeRepliesOf,
   BoardSelection,
-  boardGroupsOf,
   boardItemNameOf,
   boardTargetOf,
   boardViewNameOf,
@@ -116,11 +109,7 @@ import {
   replaceWishOf,
   sectionEventOf,
   sectionLabelOf,
-  NEW_SECTIONS,
-  newSectionRoundsOf,
-  sectionRoundsOf,
   changeComponentRepliesOf,
-  componentRoundsOf,
   isRoundsOf,
   roundKindOf,
   roundMarksPage,
@@ -139,7 +128,6 @@ import {
   ELEMENTS_VALUE_PREFIX,
   START_PAGE_ID,
   withRenderedSectionsOf,
-  useLabelOf,
 } from './explorer-tree';
 import {
   AgentSettings,
@@ -149,13 +137,11 @@ import {
   GuideStep,
   injectStudioBridge,
   Product,
-  SectionAlternative,
   ViewZoom,
   Answers,
 } from './studio-bridge';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
-  ComponentTreeRow,
   componentTreeOf,
   flatComponentRowsOf,
   isComponentTreeValue,
@@ -169,8 +155,7 @@ import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
 import { SdkMarkComponent } from './sdk-mark.component';
-import { sdkLayoutOf } from './sdk-layout';
-import { drawnUsesWith, inputNamesOf, SdkDrawn, sdkFramesOf } from './sdk-screen';
+import { drawnUsesWith, SdkDrawn, sdkFramesOf } from './sdk-screen';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   richtung: { adopted: 'Richtung', option: 'Richtung' },
@@ -187,133 +172,6 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
   const section = page?.sections.find((candidate) => candidate.id === id);
 
   return page && section ? sectionLabelOf(page, section) : null;
-};
-
-type AskedPlace = { key: string; component: string; section: string };
-
-const canvasOf = (
-  chat: ChatDesign | null,
-  {
-    step,
-    roundSection,
-    roundComponent,
-    askedAt,
-  }: { step: GuideStep; roundSection: string | null; roundComponent: string | null; askedAt: AskedPlace | null },
-): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
-  const adopted = chat?.adopted ?? null;
-  if (!chat) return { rounds: [], current: null, adoptedRound: null };
-
-  if ((step === 'logo' || step === 'startseite') && adopted) {
-    const site = adoptedSiteOf(chat, adopted);
-    if (step === 'startseite' && chat.page) {
-      const page = chat.page;
-      const section = page.sections.find((candidate) => candidate.id === roundSection);
-      const startPage = {
-        id: 'page',
-        name: pageNameOf(page),
-        recommended: false,
-        ...site,
-        page: chat.page,
-      };
-      const component = page.components?.find((candidate) => candidate.id === roundComponent);
-      if (component) {
-        const at = askedAt?.key === chat.key && askedAt.component === component.id ? askedAt.section : null;
-
-        return {
-          rounds: componentRoundsOf(chat.sectionRounds, { component, page, at }).map(({ alternatives, ...round }) => ({
-            ...round,
-            options: alternatives.map(({ alternative, page: shown }) => ({
-              id: alternative.id,
-              name: alternative.name,
-              recommended: alternative.recommended,
-              inWork: alternative.inWork,
-              drawing: alternative.drawing,
-              ...site,
-              page: shown,
-            })),
-          })),
-          current: startPage,
-          adoptedRound: null,
-        };
-      }
-
-      const optionOf = (alternative: SectionAlternative, crop: string) => ({
-        id: alternative.id,
-        name: alternative.name,
-        recommended: alternative.recommended,
-        inWork: alternative.inWork,
-        drawing: alternative.drawing,
-        ...site,
-        page: { ...page, component: alternative.component, crop },
-      });
-      const added = (page.split ? newSectionRoundsOf(chat.sectionRounds) : []).map(({ alternatives, ...round }) => ({
-        ...round,
-        kind: 'new' as const,
-        targetId: NEW_SECTIONS,
-        options: alternatives.map(({ alternative, sectionId }) => optionOf(alternative, sectionId)),
-      }));
-
-      return {
-        rounds:
-          section && page.split
-            ? [
-                ...added,
-                ...sectionRoundsOf(chat.sectionRounds, { section, page }).map(({ alternatives, ...round }) => ({
-                  ...round,
-                  kind: 'section' as const,
-                  targetId: section.id,
-                  options: alternatives.map(({ alternative, section: shown }) => optionOf(alternative, shown.id)),
-                })),
-              ].sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
-            : [
-                ...layoutCanvasOf(
-                  { ...chat, layoutRounds: shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) },
-                  adopted,
-                ).rounds,
-                ...added,
-              ],
-        current: startPage,
-        adoptedRound: null,
-      };
-    }
-
-    if (step === 'startseite') return layoutCanvasOf(chat, adopted);
-
-    return logoCanvasOf(chat, adopted);
-  }
-
-  const foundation = adopted && foundationCanvasOf(chat, { step, adopted });
-  if (foundation) return foundation;
-
-  return {
-    rounds: chat.rounds.map((round) => ({
-      number: round.number,
-      note: round.note,
-      replies: round.replies,
-      title: 'Richtung',
-      plural: 'Richtungen',
-      options: round.directions.map((direction) => ({
-        ...direction,
-        direction,
-        palette: null,
-        typography: null,
-        spacing: null,
-        icons: null,
-      })),
-    })),
-    current: adopted
-      ? {
-          ...adopted,
-          recommended: false,
-          direction: adopted,
-          palette: null,
-          typography: null,
-          spacing: null,
-          icons: null,
-        }
-      : null,
-    adoptedRound: adopted?.round ?? null,
-  };
 };
 
 const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
@@ -1162,148 +1020,23 @@ export class StudioShellComponent {
   });
   private keepTreeSource = treeSourceKeeper();
   private explorerSources = computed(
-    () => {
-      const node = this.selectedNode();
-      const pageId = this.chat()?.pageId ?? null;
-      const shown = this.board();
-      const chat = this.chat();
-      const boardSources = chat
-        ? boardGroupsOf({
-            dataSets: chat.dataSets,
-            principles: chat.principles,
-          }).map((group) => {
-            const nodes: TreeNode<string>[] = group.items.map((item) => ({
-              value: boardValueOf({ view: group.id, id: item.id }),
-              label: item.name,
-              isLeaf: true,
-            }));
-            const value = shown?.view === group.id && shown.id ? boardValueOf(shown) : null;
-
-            return {
-              id: group.id,
-              name: group.name,
-              source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : nodes) },
-              value,
-              expanded: [] as string[],
-              key: JSON.stringify(nodes),
-            };
-          })
-        : [];
-
-      const componentRowValue = this.componentRowValue();
-      const foldedByHand = untracked(this.foldedByHand);
-      const outlineChildrenOf = (value: string, rows: OutlineRow[]): [string, TreeNode<string>[]][] =>
-        rows.length
-          ? [
-              [value, rows.map((row) => ({ value: row.value, label: row.label, isLeaf: !row.children.length }))],
-              ...rows.flatMap((row) => outlineChildrenOf(row.value, row.children)),
-            ]
-          : [];
-      const marked = node === 'startseite' ? this.markedSection() : null;
-      const guideSources = this.explorer().map((group) => {
-        const nodes: TreeNode<string>[] = group.nodes.map((item) => ({
-          value: nodeValueOf(item),
-          label: item.name,
-          isLeaf: true,
-          disabled: item.state === 'open',
-        }));
-        const isShown = !shown && !componentRowValue && group.nodes.some((item) => item.step === node);
-        const value = !isShown ? null : node !== 'startseite' ? node : marked ? null : pageNodeValueOf(pageId);
-
-        return {
-          id: group.id,
-          name: group.name,
-          source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : nodes) },
-          value,
-          expanded: [] as string[],
-          key: JSON.stringify(nodes),
-        };
-      });
-
-      const shownPage = this.shownPage();
-      const outlineTree = this.outlineTree();
-      const outlineValue = this.outlineValue();
-      const outlineNodes: TreeNode<string>[] = shownPage
-        ? [
-            ...outlineTree.map(({ value, label, children, disabled }) => ({
-              value,
-              label,
-              isLeaf: !children.length,
-              disabled,
-            })),
-          ]
-        : [];
-      const outlineChildren: Record<string, TreeNode<string>[]> = Object.fromEntries(
-        outlineTree.flatMap((row) => outlineChildrenOf(row.value, row.children)),
-      );
-      const outlineSources =
-        shownPage &&
-        !this.aloneSdkRow() &&
-        (shownPage.sections.length || shownPage.elements.length || outlineTree.length)
-          ? [
-              {
-                id: 'aufbau',
-                name: 'Aufbau',
-                source: {
-                  loadChildren: (parent: TreeNode<string> | null) =>
-                    parent ? (outlineChildren[parent.value] ?? []) : outlineNodes,
-                },
-                value: outlineValue,
-                expanded: [] as string[],
-                key: JSON.stringify([outlineNodes, outlineChildren]),
-              },
-            ]
-          : [];
-
-      const componentTree = this.componentTree();
-      const nodesOf = (rows: ComponentTreeRow[]) =>
-        rows.map((row): TreeNode<string> => ({ value: row.value, label: row.label, isLeaf: !row.children.length }));
-      const rowsByValue = new Map(this.componentRows().map((row) => [row.value, row]));
-      const rootNodes = nodesOf(componentTree);
-      const value = shown ? null : componentRowValue;
-      const componentSources = componentTree.length
-        ? [
-            {
-              id: 'komponenten',
-              name: 'Komponenten',
-              source: {
-                loadChildren: (parent: TreeNode<string> | null) =>
-                  parent ? nodesOf(rowsByValue.get(parent.value)?.children ?? []) : rootNodes,
-              },
-              value,
-              expanded: [
-                ...new Set([
-                  ...componentTree.flatMap(openedRowsOf),
-                  ...[...foldedByHand.keys()].filter((row) => rowsByValue.get(row)?.children.length),
-                ]),
-              ].filter((row) => foldedByHand.get(row) !== false),
-              key: JSON.stringify(componentTree),
-            },
-          ]
-        : [];
-
-      const usedNodes = this.usedRows().map(({ pageName, sectionName }, index): TreeNode<string> => ({
-        value: usedValueOf(index),
-        label: useLabelOf({ pageName, section: sectionName }),
-        isLeaf: true,
-      }));
-      const usedSources = usedNodes.length
-        ? [
-            {
-              id: 'verwendet',
-              name: 'Verwendet',
-              source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : usedNodes) },
-              value: null,
-              expanded: [] as string[],
-              key: JSON.stringify(['verwendet', usedNodes]),
-            },
-          ]
-        : [];
-
-      return [...guideSources, ...componentSources, ...boardSources, ...outlineSources, ...usedSources].map((group) =>
-        this.keepTreeSource(group),
-      );
-    },
+    () =>
+      explorerSourcesOf({
+        selectedNode: this.selectedNode,
+        chat: this.chat,
+        board: this.board,
+        componentRowValue: this.componentRowValue,
+        foldedByHand: () => untracked(this.foldedByHand),
+        markedSection: this.markedSection,
+        explorer: this.explorer,
+        shownPage: this.shownPage,
+        outlineTree: this.outlineTree,
+        outlineValue: this.outlineValue,
+        aloneSdkRow: this.aloneSdkRow,
+        componentTree: this.componentTree,
+        componentRows: this.componentRows,
+        usedRows: this.usedRows,
+      }).map((group) => this.keepTreeSource(group)),
     { equal: sameTreeGroups },
   );
   protected explorerSections = computed(() => [
@@ -1345,88 +1078,21 @@ export class StudioShellComponent {
   private heights = computed(() =>
     heightsOfPage(this.measuredHeights(), canvasScopeOf(this.viewTarget(), this.step())),
   );
-  protected layoutAt = computed(() => {
-    const current = this.canvasState().current;
-    const page = current?.page;
-    const sdkRow = this.aloneSdkRow();
-    const sdkFrames = this.sdkFrames();
-    if (current && sdkRow && sdkFrames?.length) {
-      const pages = this.design()?.pages ?? [];
-      const options = {
-        part: { id: sdkPartIdOf(sdkRow.value), name: sdkRow.label },
-        frames: sdkFrames,
-        inputs: inputNamesOf(sdkRow.uses ?? []),
-        current,
-        heights: this.heights(),
-        pageOf: (pageId: string) => {
-          const shown = pages.find(({ id }) => id === pageId);
-
-          return shown?.page ? { name: shown.name, page: shown.page } : null;
-        },
-      };
-      const base = sdkLayoutOf({ ...options, zoom: 1 });
-      if (base) return (zoom: number) => sdkLayoutOf({ ...options, zoom }) ?? base;
-    }
-    const alone = this.aloneComponent();
-    if (current && page?.split && alone) {
-      const trial = this.pageTrial();
-      const devicePages = Object.fromEntries(
-        (['desktop', 'phone'] as const).flatMap((device) => {
-          const shown = alone.alone[device];
-          if (shown === null) return [];
-
-          return [[device, { ...page, alone: shown, trial }]];
-        }),
-      );
-      const options = {
-        option: { ...current, id: `component:${alone.pickedId}`, name: alone.name, page },
-        devicePages,
-        heights: this.heights(),
-        label: alone.name,
-        idBase: `component-${alone.pickedId}`,
-        fit: true,
-        component: { id: alone.id, name: alone.name },
-        rounds: this.canvasState().rounds,
-        expanded: this.expanded(),
-      };
-
-      return (zoom: number) => pageLayoutOf({ ...options, zoom });
-    }
-    if (current && page) {
-      const heights = this.heights();
-
-      const marked = this.markedSection();
-      const options = {
-        option: { ...current, page },
-        heights,
-        label: 'Aktuell',
-        marked,
-        rounds: this.canvasState().rounds,
-        expanded: this.expanded(),
-      };
-
-      return (zoom: number) => pageLayoutOf({ ...options, zoom });
-    }
-    if (this.step() === 'startseite' && !current) {
-      const variants = {
-        rounds: this.canvasState().rounds,
-        heights: this.heights(),
-        expanded: this.expanded(),
-      };
-
-      return (zoom: number) => pageVariantsLayoutOf({ ...variants, zoom });
-    }
-    const input = {
-      rounds: this.canvasState().rounds,
-      current: this.canvasState().current,
-      currentRound: this.canvasState().adoptedRound,
-      adoptedUpTo: this.adoptedUpTo(),
-      expanded: this.expanded(),
-      heights: this.heights(),
-    };
-
-    return (zoom: number) => roundsLayoutOf({ ...input, zoom });
-  });
+  protected layoutAt = computed(() =>
+    layoutAtOf({
+      canvasState: this.canvasState,
+      aloneSdkRow: this.aloneSdkRow,
+      sdkFrames: this.sdkFrames,
+      design: this.design,
+      heights: this.heights,
+      aloneComponent: this.aloneComponent,
+      pageTrial: this.pageTrial,
+      expanded: this.expanded,
+      markedSection: this.markedSection,
+      step: this.step,
+      adoptedUpTo: this.adoptedUpTo,
+    }),
+  );
   protected fitKey = computed(
     () =>
       `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,

@@ -1,0 +1,248 @@
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { CanvasLayout, CanvasOption, CanvasRound } from './canvas-layout';
+import { pageLayoutOf, pageVariantsLayoutOf, roundsLayoutOf, shownRoundsOf } from './canvas-layout.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { PageHeights } from './canvas-reveal';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { ChatDesign } from './chat-design';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { ComponentTreeRow } from './component-tree';
+import { sdkPartIdOf } from './component-tree.ts';
+import { componentRoundsOf, NEW_SECTIONS, newSectionRoundsOf, pageNameOf, sectionRoundsOf } from './explorer-tree.ts';
+import { foundationCanvasOf } from './foundation-canvas.ts';
+import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas.ts';
+import { sdkLayoutOf } from './sdk-layout.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { SdkFrame } from './sdk-screen';
+import { inputNamesOf } from './sdk-screen.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { GuideStep, SectionAlternative, StartPage } from './studio-bridge';
+
+export type AskedPlace = { key: string; component: string; section: string };
+
+export const canvasOf = (
+  chat: ChatDesign | null,
+  {
+    step,
+    roundSection,
+    roundComponent,
+    askedAt,
+  }: { step: GuideStep; roundSection: string | null; roundComponent: string | null; askedAt: AskedPlace | null },
+): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
+  const adopted = chat?.adopted ?? null;
+  if (!chat) return { rounds: [], current: null, adoptedRound: null };
+
+  if ((step === 'logo' || step === 'startseite') && adopted) {
+    const site = adoptedSiteOf(chat, adopted);
+    if (step === 'startseite' && chat.page) {
+      const page = chat.page;
+      const section = page.sections.find((candidate) => candidate.id === roundSection);
+      const startPage = {
+        id: 'page',
+        name: pageNameOf(page),
+        recommended: false,
+        ...site,
+        page: chat.page,
+      };
+      const component = page.components?.find((candidate) => candidate.id === roundComponent);
+      if (component) {
+        const at = askedAt?.key === chat.key && askedAt.component === component.id ? askedAt.section : null;
+
+        return {
+          rounds: componentRoundsOf(chat.sectionRounds, { component, page, at }).map(({ alternatives, ...round }) => ({
+            ...round,
+            options: alternatives.map(({ alternative, page: shown }) => ({
+              id: alternative.id,
+              name: alternative.name,
+              recommended: alternative.recommended,
+              inWork: alternative.inWork,
+              drawing: alternative.drawing,
+              ...site,
+              page: shown,
+            })),
+          })),
+          current: startPage,
+          adoptedRound: null,
+        };
+      }
+
+      const optionOf = (alternative: SectionAlternative, crop: string) => ({
+        id: alternative.id,
+        name: alternative.name,
+        recommended: alternative.recommended,
+        inWork: alternative.inWork,
+        drawing: alternative.drawing,
+        ...site,
+        page: { ...page, component: alternative.component, crop },
+      });
+      const added = (page.split ? newSectionRoundsOf(chat.sectionRounds) : []).map(({ alternatives, ...round }) => ({
+        ...round,
+        kind: 'new' as const,
+        targetId: NEW_SECTIONS,
+        options: alternatives.map(({ alternative, sectionId }) => optionOf(alternative, sectionId)),
+      }));
+
+      return {
+        rounds:
+          section && page.split
+            ? [
+                ...added,
+                ...sectionRoundsOf(chat.sectionRounds, { section, page }).map(({ alternatives, ...round }) => ({
+                  ...round,
+                  kind: 'section' as const,
+                  targetId: section.id,
+                  options: alternatives.map(({ alternative, section: shown }) => optionOf(alternative, shown.id)),
+                })),
+              ].sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
+            : [
+                ...layoutCanvasOf(
+                  { ...chat, layoutRounds: shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null) },
+                  adopted,
+                ).rounds,
+                ...added,
+              ],
+        current: startPage,
+        adoptedRound: null,
+      };
+    }
+
+    if (step === 'startseite') return layoutCanvasOf(chat, adopted);
+
+    return logoCanvasOf(chat, adopted);
+  }
+
+  const foundation = adopted && foundationCanvasOf(chat, { step, adopted });
+  if (foundation) return foundation;
+
+  return {
+    rounds: chat.rounds.map((round) => ({
+      number: round.number,
+      note: round.note,
+      replies: round.replies,
+      title: 'Richtung',
+      plural: 'Richtungen',
+      options: round.directions.map((direction) => ({
+        ...direction,
+        direction,
+        palette: null,
+        typography: null,
+        spacing: null,
+        icons: null,
+      })),
+    })),
+    current: adopted
+      ? {
+          ...adopted,
+          recommended: false,
+          direction: adopted,
+          palette: null,
+          typography: null,
+          spacing: null,
+          icons: null,
+        }
+      : null,
+    adoptedRound: adopted?.round ?? null,
+  };
+};
+
+type LayoutInput = Readonly<{
+  canvasState: () => ReturnType<typeof canvasOf>;
+  aloneSdkRow: () => ComponentTreeRow | null;
+  sdkFrames: () => SdkFrame[] | null;
+  design: () => ChatDesign | null;
+  heights: () => PageHeights['heights'];
+  aloneComponent: () => {
+    id: string;
+    pickedId: string;
+    name: string;
+    alone: { desktop: string | null; phone: string | null };
+  } | null;
+  pageTrial: () => StartPage['trial'];
+  expanded: () => ReadonlySet<number>;
+  markedSection: () => string | null;
+  step: () => GuideStep;
+  adoptedUpTo: () => number | null;
+}>;
+
+export const layoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) => {
+  const current = input.canvasState().current;
+  const page = current?.page;
+  const sdkRow = input.aloneSdkRow();
+  const sdkFrames = input.sdkFrames();
+  if (current && sdkRow && sdkFrames?.length) {
+    const pages = input.design()?.pages ?? [];
+    const options = {
+      part: { id: sdkPartIdOf(sdkRow.value), name: sdkRow.label },
+      frames: sdkFrames,
+      inputs: inputNamesOf(sdkRow.uses ?? []),
+      current,
+      heights: input.heights(),
+      pageOf: (pageId: string) => {
+        const shown = pages.find(({ id }) => id === pageId);
+
+        return shown?.page ? { name: shown.name, page: shown.page } : null;
+      },
+    };
+    const base = sdkLayoutOf({ ...options, zoom: 1 });
+    if (base) return (zoom: number) => sdkLayoutOf({ ...options, zoom }) ?? base;
+  }
+  const alone = input.aloneComponent();
+  if (current && page?.split && alone) {
+    const trial = input.pageTrial();
+    const devicePages = Object.fromEntries(
+      (['desktop', 'phone'] as const).flatMap((device) => {
+        const shown = alone.alone[device];
+        if (shown === null) return [];
+
+        return [[device, { ...page, alone: shown, trial }]];
+      }),
+    );
+    const options = {
+      option: { ...current, id: `component:${alone.pickedId}`, name: alone.name, page },
+      devicePages,
+      heights: input.heights(),
+      label: alone.name,
+      idBase: `component-${alone.pickedId}`,
+      fit: true,
+      component: { id: alone.id, name: alone.name },
+      rounds: input.canvasState().rounds,
+      expanded: input.expanded(),
+    };
+
+    return (zoom: number) => pageLayoutOf({ ...options, zoom });
+  }
+  if (current && page) {
+    const heights = input.heights();
+
+    const marked = input.markedSection();
+    const options = {
+      option: { ...current, page },
+      heights,
+      label: 'Aktuell',
+      marked,
+      rounds: input.canvasState().rounds,
+      expanded: input.expanded(),
+    };
+
+    return (zoom: number) => pageLayoutOf({ ...options, zoom });
+  }
+  if (input.step() === 'startseite' && !current) {
+    const variants = {
+      rounds: input.canvasState().rounds,
+      heights: input.heights(),
+      expanded: input.expanded(),
+    };
+
+    return (zoom: number) => pageVariantsLayoutOf({ ...variants, zoom });
+  }
+  const options = {
+    rounds: input.canvasState().rounds,
+    current: input.canvasState().current,
+    currentRound: input.canvasState().adoptedRound,
+    adoptedUpTo: input.adoptedUpTo(),
+    expanded: input.expanded(),
+    heights: input.heights(),
+  };
+
+  return (zoom: number) => roundsLayoutOf({ ...options, zoom });
+};
