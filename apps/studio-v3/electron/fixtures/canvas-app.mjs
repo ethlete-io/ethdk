@@ -61,7 +61,9 @@ const endOf = (app) => {
 /** Starts a headless Studio with `args` on a free port for `project`, its config folders in `dir`; stops it in `t.after`. */
 export const launchCanvasApp = async (t, { dir, project, args = [], launcher = headless }) => {
   const cdpPort = await freePort();
-  const app = spawn('node', [launcher, `--remote-debugging-port=${cdpPort}`, ...args], {
+  // With partial raster Chromium redraws only the changed part of a tile: under load the edges of an equal page differ.
+  const switches = [`--remote-debugging-port=${cdpPort}`, '--disable-partial-raster', ...args];
+  const app = spawn('node', [launcher, ...switches], {
     env: {
       ...process.env,
       PATH: `${dirname(process.execPath)}:${process.env.PATH}`,

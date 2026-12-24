@@ -75,8 +75,7 @@ for (const one of PICKS) {
     async (t) => {
       const files = await productOf(t, one);
       const turns = await agentOf(t);
-      // With partial raster Chromium redraws only the changed part of a tile: under load the edges of an equal page differ.
-      const app = await openProduct(t, files, { args: ['--disable-partial-raster'] });
+      const app = await openProduct(t, files);
       const { page, product, canvas } = app;
       const read = () => readAll(product, /^(?:elements|components|data|pages)\/|^parts\.json$/u);
       // Studio writes the generated page source again after each change.

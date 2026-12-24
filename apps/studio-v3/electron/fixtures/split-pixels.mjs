@@ -154,12 +154,7 @@ async function* chunkPixelsOf(t, pages, { shotDir, change, act }) {
     .flatMap(({ names }) => Object.values(names).map((name) => [name, { base: '@ethlete/components' }]));
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: Object.fromEntries(products) }));
   if (shotDir) await mkdir(shotDir, { recursive: true });
-  const { page: studio } = await launchCanvasApp(t, {
-    dir,
-    project: join(dir, 'project'),
-    // With partial raster Chromium redraws only the changed part of a tile: the edges of an equal page differ.
-    args: ['--disable-partial-raster'],
-  });
+  const { page: studio } = await launchCanvasApp(t, { dir, project: join(dir, 'project') });
   t.after(() => rm(dir, { recursive: true, force: true }));
   const canvasOf = () => studio.frames().find((frame) => frame.url().includes('canvas.html'));
 
