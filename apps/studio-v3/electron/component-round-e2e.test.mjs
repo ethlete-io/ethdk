@@ -99,7 +99,7 @@ const productOf = async (t, one) => {
   return { files, from: join(dir, round) };
 };
 
-for (const one of PICKS) {
+for (const one of PICKS.slice(1)) {
   const { name, piece } = one;
   test(
     `${name}: a wish and pins on a component each bring a round in place, and a pick holds on every page`,

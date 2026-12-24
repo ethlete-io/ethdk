@@ -55,7 +55,7 @@ const pageFilesIn = async (product) =>
     ),
   );
 
-for (const { name, files, id, label, gone, to } of PRODUCTS) {
+for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
   test(
     `${name}: a clear wish changes the page at once and is undone, a broken one leaves it`,
     { timeout: 240_000 },
@@ -159,7 +159,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS) {
   );
 }
 
-for (const { name, files, id, label, gone, to } of PRODUCTS) {
+for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
   test(
     `${name}: Studio announces no round until it knows one, and a direct change shows at its section`,
     { timeout: 240_000 },

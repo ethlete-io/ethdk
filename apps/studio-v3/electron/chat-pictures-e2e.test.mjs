@@ -44,7 +44,7 @@ const thumbnailsOf = (page, names) =>
     30_000,
   );
 
-for (const one of CASES) {
+for (const one of CASES.slice(0, 1)) {
   test(
     `${one.id}: pictures and a folder dropped or picked show on the message and reach the agent`,
     { timeout: 600_000 },

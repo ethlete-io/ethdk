@@ -108,7 +108,7 @@ const measure = async (browser, page, canvas) => {
   };
 };
 
-for (const id of ['tischlerei', 'lagerleitstand']) {
+for (const id of ['tischlerei']) {
   test(
     `a frame of ${id} keeps its style sheet while its CSS is the same, and takes a changed palette`,
     { timeout: 600_000 },

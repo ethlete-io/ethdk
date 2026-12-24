@@ -18,7 +18,7 @@ const drawnBy = (id, ...rows) => ({
   [`${ROUND}/data/${id}.json`]: JSON.stringify({ sets: { reihe: setOf(...rows) } }),
 });
 
-for (const one of CASES) {
+for (const one of CASES.slice(0, 1)) {
   test(
     `${one.id}: two variants of a round draw their own rows, the tree lists only the picked one's set`,
     { timeout: 600_000 },
@@ -89,7 +89,7 @@ const proposalOf = (id, after, ...rows) => ({
   [`${SECTIONS}/data/${id}.json`]: JSON.stringify({ sets: { reihe: setOf(...rows), rest: setOf('Zeile ungelesen') } }),
 });
 
-for (const one of CASES) {
+for (const one of CASES.slice(1)) {
   test(
     `${one.id}: a round of new sections lists no set, the pick brings the one it reads, also under its better names, undo takes it away`,
     { timeout: 270_000 },

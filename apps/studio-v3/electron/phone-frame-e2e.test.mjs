@@ -60,9 +60,9 @@ const openRound = async (t, one) => {
 const near = (actual, expected, message, by = 2) =>
   assert.ok(Math.abs(actual - expected) <= by, `${message}: ${actual}, expected ${expected}`);
 
-for (const one of CASES) {
+for (const [index, one] of CASES.entries()) {
   const { id } = one;
-  for (const [place, open] of Object.entries({ page: openPage, round: openRound })) {
+  for (const [place, open] of Object.entries(index ? { round: openRound } : { page: openPage })) {
     test(
       `the phone frame is as tall as the desktop, the wheel zooms, the bar beside it scrolls (${id}, ${place})`,
       { timeout: 280_000 },

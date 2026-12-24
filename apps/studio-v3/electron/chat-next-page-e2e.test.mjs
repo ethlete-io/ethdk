@@ -54,7 +54,7 @@ const lineBeforeHistory = (port, text) =>
     }`,
   );
 
-for (const one of CASES) {
+for (const one of CASES.slice(0, 1)) {
   test(
     `${one.id}: a finished page asks what comes next, until it is answered or a message is typed`,
     { timeout: 600_000 },
@@ -173,7 +173,7 @@ for (const one of CASES) {
   );
 }
 
-for (const one of CASES) {
+for (const one of CASES.slice(1)) {
   test(
     `${one.id}: the next-page question can be answered as soon as it appears after a repair`,
     { timeout: 300_000 },

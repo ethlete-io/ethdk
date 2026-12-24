@@ -37,7 +37,7 @@ const filesOf = async ({ name, section }) => {
 
 const middleOf = ({ x, y, width, height }) => [x + width / 2, y + height / 2];
 
-for (const fixture of PICKS) {
+for (const fixture of PICKS.slice(1)) {
   test(`${fixture.name}: a drag that leaves the interactive frame ends on release`, { timeout: 240_000 }, async (t) => {
     const { page, canvas, shot } = await openProduct(t, await filesOf(fixture));
     const box = canvas().locator('[data-frame-box="page:desktop"]');

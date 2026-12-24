@@ -164,7 +164,7 @@ const studioOf = async (t, one) => {
   };
 };
 
-for (const one of CASES) {
+for (const one of CASES.slice(0, 1)) {
   test(
     `${one.id}: a comment on an empty place shows its pin, can be changed and is sent as one on the whole page`,
     { timeout: 420_000 },

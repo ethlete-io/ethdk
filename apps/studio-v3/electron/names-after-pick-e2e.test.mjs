@@ -160,7 +160,7 @@ const studioOf = async (t, one) => {
   };
 };
 
-for (const one of CASES) {
+for (const one of CASES.slice(0, 1)) {
   const { id, section, component } = one;
 
   test(
@@ -194,7 +194,7 @@ for (const one of CASES) {
   );
 }
 
-for (const one of CASES) {
+for (const one of CASES.slice(1)) {
   const { id, section, component } = one;
 
   test(

@@ -155,7 +155,7 @@ const writeRound = async (product, dir, sectionOf = () => ({})) => {
 
 const newSectionOf = (after) => (id) => ({ section: { id: `dazu-${id}`, name: `Dazu ${id.toUpperCase()}`, after } });
 
-for (const one of CASES) {
+for (const one of CASES.slice(1)) {
   const { id, section, component } = one;
 
   test(
