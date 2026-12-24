@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -17,16 +17,22 @@ const LONG = 'Lange Aufgabe.';
 const TYPED = 'Direkt danach getippt.';
 const PICKED = 'Abschnitt gewählt.';
 
-/** Notes every message in `log` and answers each but the long one. */
-const fakeClaude = (log) => `#!${process.execPath}
+/** Notes every message in `log` and answers each but the long one, and the question for names with the text of `answer` once that file stands. */
+const fakeClaude = ({ log, answer }) => `#!${process.execPath}
 const fs = require('node:fs');
+const say = (text) => {
+  const line = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+  line({ type: 'assistant', message: { id: 'msg-' + Date.now(), content: [{ type: 'text', text }] } });
+  line({ type: 'result', is_error: false, duration_ms: 1, result: text });
+};
+const sayNames = () =>
+  fs.existsSync(${JSON.stringify(answer)}) ? say(fs.readFileSync(${JSON.stringify(answer)}, 'utf8')) : setTimeout(sayNames, 20);
 process.stdin.setEncoding('utf8').on('data', (chunk) => {
   for (const line of chunk.split('\\n').filter(Boolean)) {
     fs.appendFileSync(${JSON.stringify(log)}, line + '\\n');
     if (line.includes(${JSON.stringify(LONG)})) continue;
-    const say = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
-    say({ type: 'assistant', message: { id: 'msg-' + Date.now(), content: [{ type: 'text', text: 'Fertig.' }] } });
-    say({ type: 'result', is_error: false, duration_ms: 1, result: 'Fertig.' });
+    if (line.includes('Give names to the building blocks')) sayNames();
+    else say('Fertig.');
   }
 });
 `;
@@ -46,8 +52,9 @@ const studioWith = async (t) => {
   await writeSectionPick(folder, pick, { replaces: true });
   const bin = join(project, 'bin');
   const log = join(project, 'messages.jsonl');
+  const answer = join(project, 'names.json');
   await mkdir(bin);
-  await writeFile(join(bin, 'claude'), fakeClaude(log), { mode: 0o755 });
+  await writeFile(join(bin, 'claude'), fakeClaude({ log, answer }), { mode: 0o755 });
   await writeFile(join(project, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
   const previous = { ...process.env };
   Object.assign(process.env, {
@@ -81,7 +88,13 @@ const studioWith = async (t) => {
 
   const shownUndoId = () => events.findLast(({ type }) => type === 'start')?.undoId;
 
-  return { call, folder, section: pick.section, messages, isIdle, shownUndoId };
+  const giveNames = async () => {
+    const names = { [`elements/${pick.section}`]: 'Neuer Bereich' };
+    await writeFile(`${answer}.tmp`, JSON.stringify({ names, same: [] }));
+    await rename(`${answer}.tmp`, answer);
+  };
+
+  return { call, giveNames, folder, section: pick.section, messages, isIdle, shownUndoId };
 };
 
 const orderIn = (messages, texts) =>
@@ -134,32 +147,37 @@ const holdSealing = (t, folder) => {
   return { reached: reached.promise, release: released.resolve };
 };
 
-test('the undo of a pick stays while its names are written, and a message typed after it comes second', async (t) => {
-  const { call, folder, section, messages, shownUndoId } = await studioWith(t);
-  await call('option:adopt', pickOf(section));
-  const id = shownUndoId();
-  assert.ok(id);
-  const names = holdSealing(t, folder);
-  await names.reached;
-  const seen = messages().length;
+test(
+  'the undo of a pick stays while its names are written, and a message typed after it comes second',
+  { timeout: 60_000 },
+  async (t) => {
+    const { call, giveNames, folder, section, messages, shownUndoId } = await studioWith(t);
+    await call('option:adopt', pickOf(section));
+    const id = shownUndoId();
+    assert.ok(id);
+    const names = holdSealing(t, folder);
+    await giveNames();
+    await names.reached;
+    const seen = messages().length;
 
-  // A failed check must let the write go: the stop of Studio waits for it.
-  try {
-    await call('page:show', { pageId: 'start' });
-    assert.equal(shownUndoId(), id);
-    assert.equal((await startStateOf(folder, { pageId: 'start' })).undoId, id);
-  } catch (error) {
+    // A failed check must let the write go: the stop of Studio waits for it.
+    try {
+      await call('page:show', { pageId: 'start' });
+      assert.equal(shownUndoId(), id);
+      assert.equal((await startStateOf(folder, { pageId: 'start' })).undoId, id);
+    } catch (error) {
+      names.release();
+      throw error;
+    }
+    const sent = Promise.all([call('change:undo', { id }), call('chat:send', { text: TYPED })]);
     names.release();
-    throw error;
-  }
-  const sent = Promise.all([call('change:undo', { id }), call('chat:send', { text: TYPED })]);
-  names.release();
-  await sent;
-  const undone = `Rückgängig gemacht: ${PICKED}`;
-  const order = () => orderIn(messages().slice(seen), [undone, TYPED]);
-  await until(() => order().length === 2, 'the undo and the message');
-  assert.deepEqual(order(), [undone, TYPED]);
-});
+    await sent;
+    const undone = `Rückgängig gemacht: ${PICKED}`;
+    const order = () => orderIn(messages().slice(seen), [undone, TYPED]);
+    await until(() => order().length === 2, 'the undo and the message');
+    assert.deepEqual(order(), [undone, TYPED]);
+  },
+);
 
 test('a message typed right after the undo of a pick reaches the agent after it', async (t) => {
   const { call, folder, section, messages, isIdle } = await studioWith(t);

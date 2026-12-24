@@ -10,7 +10,7 @@ const POLL_MS = 200;
 /**
  * The better names after a pick, one turn per product folder beside every chat: `start` asks for them and
  * writes them once `handed` settled and `isTurnOpen()` is false, then calls `onWritten`. `picked` is what `adoptOption` returned.
- * A turn that starts while another one is open takes over what that one still had to name; a pick that brings nothing to name leaves it alone.
+ * A turn that starts while another one is open takes over what that one still had to name; a pick that brings nothing to name leaves it alone, but its undo takes the names of that turn back too.
  * `stop` drops the names, `seen` too when a picked start page got a newer round. After a turn that brings no names, no id is left
  * from a CSS class and no input ends in a number. `running` holds what a stop of the app has to stop, `tracked` runs a write that such a stop waits for.
  */
@@ -26,6 +26,7 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
     const own = askedIn(split);
     const later = new Map([...open].filter(([key]) => !own.has(key)));
     const turn = {
+      changeId,
       round,
       split,
       open: new Map([...later, ...own]),
@@ -61,7 +62,9 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
       };
       try {
         const result = await tracked(() =>
-          serialized(folder, () => writeNames(folder, { split, round, answer, finished, isDropped, changeId })),
+          serialized(folder, () =>
+            writeNames(folder, { split, round, answer, finished, isDropped, changeId: turn.changeId }),
+          ),
         );
         state = result?.state ?? null;
         renamed = result?.renamed ?? {};
@@ -99,7 +102,12 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
         open: left,
         live: live && !live.written ? live.split : null,
       });
-      if (isStopped || !split) return;
+      if (isStopped) return;
+      if (!split) {
+        if (live && request.changeId) live.changeId = request.changeId;
+
+        return;
+      }
       const current = turns.get(folder);
       const still = current === live ? left : new Map([...left, ...(current?.open ?? [])]);
       current?.stop();
