@@ -7,10 +7,12 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { serialized } from './queue.mjs';
+import { adoptOption } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { PICKS, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
-import { writeNames } from './split-names-write.mjs';
+import { standingSplitOf, writeNames } from './split-names-write.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 
@@ -360,3 +362,24 @@ for (const [id, names] of Object.entries(REAL_NAMES))
     assert.ok(!existsSync(join(folder, key)));
     assert.deepEqual((await startStateOf(folder, { pageId: 'start' })).errors, []);
   });
+
+for (const one of PICKS) {
+  test(`${one.name}: a picked component without css stays when the names turn brings nothing`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'studio-names-empty-css-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const product = join(root, '.ethlete', 'design', 'produkt-a');
+    const { dir } = await writeComponentPick(product, one);
+    await writeFiles(product, { [`${dir}/nested.css`]: '' });
+    const pick = { step: 'startseite', section: one.piece, component: true, round: 1, id: 'nested', pageId: 'start' };
+    const { picked } = await adoptOption(product, pick);
+    const split = await standingSplitOf(product, { written: picked.written, open: new Map() });
+    await writeNames(product, { split, answer: { names: {} } });
+    const { errors, page } = await startStateOf(product);
+    assert.deepEqual([errors, page.component.error], [[], undefined]);
+    const placed = /studio-component-([\w-]+)/u.exec(
+      await readFile(join(product, `elements/${one.section}/${one.section}.html`), 'utf8'),
+    )[1];
+    for (const ending of ['html', 'json', 'component.ts'])
+      assert.ok(existsSync(join(product, `components/${placed}/${placed}.${ending}`)), `${placed}.${ending}`);
+  });
+}

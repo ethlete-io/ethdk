@@ -345,7 +345,8 @@ export const writeNames = async (
   // New folders first, the page last: whoever reads in between finds every Baustein that is placed.
   const orderOf = ([path]) => (path === START_HTML ? 2 : path in split.files ? 1 : 0);
   const writes = Object.entries(next).sort((a, b) => orderOf(a) - orderOf(b));
-  const remove = [...new Set(gone.map(dirname))];
+  const left = new Set(Object.keys(free.files).map(dirname));
+  const remove = [...new Set(gone.map((path) => (left.has(dirname(path)) ? path : dirname(path))))];
   if (writes.length) await write(Object.fromEntries(writes), { remove });
 
   return { state: kept.size ? 'labels' : 'named', renamed: free.renamed };
