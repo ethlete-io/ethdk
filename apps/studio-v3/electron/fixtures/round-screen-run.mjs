@@ -1,7 +1,7 @@
 import { app, BrowserWindow, nativeImage } from 'electron';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve as resolvePath } from 'node:path';
+import { dirname, join, resolve as resolvePath } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
@@ -48,6 +48,28 @@ const differenceOf = (before, after) => {
   };
 };
 
+/** The middle pixel of the first section on `device`, drawn twice with everything that moves stopped. */
+const stoppedMiddlesOf = async (renderer, state, id, device) => {
+  const middles = [];
+  for (let at = 0; at < 2; at++) {
+    const { shots } = await renderer.renderBitmaps(state, 1, id, { device });
+    const [{ bitmap, width, height, sections }] = shots;
+    const [box] = sections;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2].map(Math.floor);
+    middles.push(pixelOf(nativeImage.createFromBitmap(bitmap, { width, height }), x, y));
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+
+  return middles;
+};
+
+const writeStill = async ({ path, color: [red, green, blue] }) => {
+  const [width, height] = [64, 48];
+  const bitmap = Buffer.alloc(width * height * 4, Buffer.from([blue, green, red, 255]));
+  await mkdir(dirname(join(folder, path)), { recursive: true });
+  await writeFile(join(folder, path), nativeImage.createFromBitmap(bitmap, { width, height }).toJPEG(100));
+};
+
 const writeRound = async (variants) => {
   const dir = join(folder, 'pages', 'start', 'layouts-round-1');
   await mkdir(dir, { recursive: true });
@@ -74,6 +96,7 @@ app.whenReady().then(async () => {
     await allowDesignRoot(vite, resolvePath(folder, '../../..'));
     const drawn = spec.variants.filter((variant) => variant.html !== undefined);
     if (drawn.length) await writeRound(drawn);
+    if (spec.still) await writeStill(spec.still);
     const state = await startStateOf(folder, { pageId: 'start' });
     const results = [];
     for (const { id } of spec.variants) {
@@ -83,8 +106,10 @@ app.whenReady().then(async () => {
       if (!component || component.error) {
         throw new Error(`${id}: ${component?.error ?? (state.errors.join('\n') || 'no design component')}`);
       }
+      const stopped = spec.stoppedOn ? await stoppedMiddlesOf(renderer, state, id, spec.stoppedOn) : null;
       results.push({
         id,
+        stopped,
         only,
         frames: frames.map(({ device, width, height, screen }) => ({ device, width, height, screen: !!screen })),
         findings: findings.map(({ device, kind, sectionId, element, text, numbers }) => ({

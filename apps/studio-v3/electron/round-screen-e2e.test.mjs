@@ -10,6 +10,7 @@ import { startHeadlessElectron } from './headless-electron.mjs';
 const script = fileURLToPath(new URL('./fixtures/round-screen-run.mjs', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixtures/b1979-ref-startseite/', import.meta.url));
 const perBreakpoint = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint/', import.meta.url));
+const clip = fileURLToPath(new URL('./fixtures/clip.mp4', import.meta.url));
 const keepShots = process.env['STUDIO_V3_ROUND_SCREEN_SHOTS'];
 
 const BAR = [255, 0, 128];
@@ -50,16 +51,17 @@ const VARIANTS = [
 
 const near = (color, expected) => color.every((channel, index) => Math.abs(channel - expected[index]) <= 8);
 
-const runOf = async (t, variants) => {
+const runOf = async (t, variants, { prepare = async () => undefined, ...options } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-round-screen-'));
   await cp(fixture, dir, { recursive: true });
+  const product = join(dir, '.ethlete', 'design', 'tomflix');
+  await prepare(product);
   const shotDir = keepShots ?? join(dir, 'shots');
   const specFile = join(dir, 'spec.json');
-  await writeFile(specFile, JSON.stringify({ variants }));
-  const { child, server } = await startHeadlessElectron(
-    [script, join(dir, '.ethlete', 'design', 'tomflix'), shotDir, specFile],
-    { env: { STUDIO_V3_PORT: String(await freePort()), XDG_CONFIG_HOME: join(dir, 'config') } },
-  );
+  await writeFile(specFile, JSON.stringify({ variants, ...options }));
+  const { child, server } = await startHeadlessElectron([script, product, shotDir, specFile], {
+    env: { STUDIO_V3_PORT: String(await freePort()), XDG_CONFIG_HOME: join(dir, 'config') },
+  });
   t.after(async () => {
     child.kill('SIGKILL');
     server.kill('SIGTERM');
@@ -172,3 +174,30 @@ test(
     assert.equal(results['nie-fertig'].findings[0].text, null);
   },
 );
+
+const STILL = [255, 0, 128];
+
+test('a video stands on its still in a picture of a stopped frame', { timeout: 240_000 }, async (t) => {
+  const { film } = await runOf(
+    t,
+    [
+      {
+        id: 'film',
+        html: '<main data-section="inhalt"><studio-media kind="video" asset="clip" aspect="4:3" label="Ablauf"></studio-media></main>',
+        css: 'body { margin: 0; } studio-media { display: block; width: 100%; }',
+      },
+    ],
+    {
+      prepare: async (product) => {
+        const assets = join(product, 'assets');
+        await cp(clip, join(assets, 'images', 'clip.mp4'));
+        await writeFile(join(assets, 'images.json'), JSON.stringify({ images: { clip: { file: 'images/clip.mp4' } } }));
+      },
+      still: { path: 'assets/stills/clip-1.jpg', color: STILL },
+      stoppedOn: 'phone',
+    },
+  );
+
+  assert.equal(film.stopped.length, 2);
+  for (const middle of film.stopped) assert.ok(near(middle, STILL), `the still, not a moving picture: ${middle}`);
+});
