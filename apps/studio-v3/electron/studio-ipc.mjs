@@ -137,6 +137,7 @@ export function registerStudioIpc({
     agentSettingsPath,
     shownPageOf: watch.shownPage,
     idNow: watch.idNow,
+    renamedSince: watch.renamedSince,
     // Tracked as a whole: its state reads write files into the product folder, a stop has to wait for them.
     afterTurn: (key, session, bound, isEnded) =>
       watch.tracked(async () => {

@@ -60,6 +60,9 @@ process.stdin.setEncoding('utf8').on('data', async (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
+/** What a message to the agent says about renamed parts: old key to key now. */
+const renamesIn = (text) => new Map([...text.matchAll(/^- (\S+)\/ → (\S+)\/$/gmu)].map(([, from, to]) => [from, to]));
+
 const until = async (check, what) => {
   for (let tries = 0; tries < 800; tries++) {
     if (await check()) return;
@@ -251,6 +254,53 @@ for (const one of CASES) {
     await until(async () => (await studio.chats()).some(({ text }) => text.includes('Bitte ruhiger.')), 'the wish');
     const { text } = (await studio.chats()).find((chat) => chat.text.includes('Bitte ruhiger.'));
     assert.match(text, new RegExp(`Komponente ${one.component}(?![\\w-])`, 'u'));
+  });
+
+  test(`${one.id}: the next message tells the agent once what the parts are called now`, async (t) => {
+    const studio = await studioWith(t, one);
+    await studio.open('chat');
+    await studio.pick(1);
+    await until(async () => (await studio.asked()).length, 'the names turn');
+    const messageOf = async (text) => {
+      await studio.call('chat:send', { text });
+      await until(async () => (await studio.chats()).some((chat) => chat.text.includes(text)), text);
+
+      return JSON.parse((await studio.chats()).find((chat) => chat.text.includes(text)).text);
+    };
+    const { elements } = await studio.ids();
+    const drawnOf = (ending) =>
+      readFile(join(studio.folder, `elements/${one.section}/${one.section}.${ending}`), 'utf8').catch(() => null);
+    const [before, code] = await Promise.all([drawnOf('html'), drawnOf('component.ts')]);
+    await until(studio.chatIdle, 'the chat idle');
+    await studio.open('names');
+    await until(() => studio.logged.some((line) => line.endsWith(': named')), 'the names');
+    assert.ok(elements.includes(one.section) && (await studio.isNamed()));
+    await studio.close('chat');
+
+    const told = renamesIn(await messageOf('Etwas ruhiger.'));
+    const nowOf = (key) => told.get(key)?.split('/')[1] ?? key.split('/')[1];
+    const dir = join(studio.folder, `pages/start/${one.section}-round-1`);
+    const html = before.replace(/(studio-component-)([\w-]+)/gu, (_, tag, id) => `${tag}${nowOf(`components/${id}`)}`);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'a.html'), `${html}\n<p>Dazu.</p>`);
+    if (code) await writeFile(join(dir, 'a.component.ts'), code);
+    await writeFile(join(dir, 'a.css'), 'p { margin: 0; }');
+    await writeFile(join(dir, 'a.json'), JSON.stringify({ name: 'Satz dazu', why: 'Weil.', direct: true }));
+    await studio.open('chat');
+    await until(
+      () =>
+        studio.events.some(
+          ({ type, text }) => (type === 'noted' && /Satz dazu/u.test(text)) || /Satz dazu/u.test(text ?? ''),
+        ),
+      'the end of the change',
+    );
+    assert.deepEqual(
+      studio.events.filter(({ text }) => /hat nicht geklappt/u.test(text ?? '')).map(({ text }) => text),
+      [],
+    );
+    assert.equal(told.get(`components/${one.component}`), 'components/neuer-name');
+    assert.equal(told.get(`elements/${one.section}`), 'elements/neuer-bereich');
+    assert.deepEqual([...renamesIn(await messageOf('Und jetzt größer.'))], []);
   });
 
   test(`${one.id}: a new pick stops the names turn of the old one`, async (t) => {

@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -106,6 +106,35 @@ test('a state read that fails while Studio runs shows as an error', async (t) =>
   await assert.rejects(watch.emitStart('chat', 'tomflix'), /EACCES/);
   await watch.refresh('chat', 'tomflix');
   assert.equal(emitted.filter((event) => event.type === 'error' && event.text === 'EACCES').length, 1);
+});
+
+test('the parts renamed since a naming come once each, with the name they have now', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-v3-renamed-since-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  for (const id of ['c', 'd', 'x', 'y']) await mkdir(join(folder, 'components', id), { recursive: true });
+  const watch = productWatchOf({
+    run: { project: folder, generation: 1 },
+    emit: () => undefined,
+    productFolderOf: () => folder,
+  });
+  assert.deepEqual(watch.renamedSince('p', 0), { count: 0, parts: [] });
+
+  watch.renamed('p', { 'components/a': 'b', 'components/x': 'y', 'components/y': 'x', 'components/a.text2': 'titel' });
+  watch.renamed('p', { 'components/b': 'c', 'components/gone': 'left', 'components/e': 'd' });
+  watch.renamed('p', { 'components/c': 'z' });
+  watch.renamed('p', {});
+  const chained = [
+    ['components/a', 'components/c'],
+    ['components/x', 'components/y'],
+    ['components/y', 'components/x'],
+    ['components/e', 'components/d'],
+  ];
+  assert.deepEqual(watch.renamedSince('p', 0), { count: 3, parts: chained });
+  assert.deepEqual(watch.renamedSince('p', 1).parts, [
+    ['components/b', 'components/c'],
+    ['components/e', 'components/d'],
+  ]);
+  assert.deepEqual(watch.renamedSince('p', 3).parts, []);
 });
 
 test('every later start event carries the namings, one that failed is taken back in its place', async (t) => {

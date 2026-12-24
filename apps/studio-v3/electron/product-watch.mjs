@@ -195,6 +195,24 @@ export const productWatchOf = ({
 
     return [after(seen), id, after(0)].find((one) => existsSync(join(folder, dir, one))) ?? id;
   };
+  /** How many namings the product has had, and `[key, key now]` of each part the ones after the first `seen` renamed. */
+  const renamedSince = (productId, seen) => {
+    const folder = productFolderOf(productId);
+    const all = renames.get(folder) ?? [];
+    const nowOf = new Map();
+    for (const ids of all.slice(seen)) {
+      const moved = Object.entries(ids).filter(([key]) => /^(?:components|elements)\/[^.]+$/u.test(key));
+      const nextOf = new Map(moved.map(([key, id]) => [key, `${key.split('/')[0]}/${id}`]));
+      const known = new Set(nowOf.values());
+      for (const [key, now] of nowOf) nowOf.set(key, nextOf.get(now) ?? now);
+      for (const [key, now] of nextOf) if (!known.has(key) && !nowOf.has(key)) nowOf.set(key, now);
+    }
+
+    return {
+      count: all.length,
+      parts: [...nowOf].filter(([key, now]) => key !== now && existsSync(join(folder, now))),
+    };
+  };
   const sizeFindings = new Map();
   const alternativeFilesOf = ({ sectionRounds }) =>
     (sectionRounds ?? []).flatMap(({ alternatives }) => alternatives.flatMap(({ component }) => component?.file ?? []));
@@ -403,6 +421,7 @@ export const productWatchOf = ({
     workEnded,
     renamed,
     idNow,
+    renamedSince,
     watchProduct,
     shownPage,
     showPage,

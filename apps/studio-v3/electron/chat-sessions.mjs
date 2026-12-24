@@ -56,6 +56,7 @@ export const chatSessionsOf = ({
   afterTurn,
   busyHeldFor = () => false,
   idNow = (_productId, { id }) => id,
+  renamedSince = () => ({ count: 0, parts: [] }),
   recorder = null,
   onAgentEvent = () => undefined,
   onTurnEnd = () => undefined,
@@ -68,6 +69,7 @@ export const chatSessionsOf = ({
   const chosenBase = new Map();
   const draftSessionIds = new Map();
   const keptIds = new Set();
+  const toldNamings = new Map();
 
   const writeSessionIds = (folder, changes) => storeSessionIds(folder, changes).catch(() => undefined);
   const storeSessionId = async (session, id) => {
@@ -473,6 +475,7 @@ export const chatSessionsOf = ({
         }
       },
     });
+    if (!resumedId && productId) toldNamings.set(toldKeyOf(session), renamedSince(productId, 0).count);
     sessions.set(key, session);
 
     return session;
@@ -622,7 +625,7 @@ export const chatSessionsOf = ({
   };
 
   const deliver = (session, message, flags, images = []) => {
-    const sent = withThemesNowOf(session, firstTurnOf(session, message));
+    const sent = withNamesNowOf(session, withThemesNowOf(session, firstTurnOf(session, message)));
     recorder?.sent({
       key: session.key,
       folder: session.productId ? join(session.root, session.productId) : null,
@@ -648,6 +651,18 @@ export const chatSessionsOf = ({
     void serialized(folder, () => storeToldThemes(folder, session.resumeKey, line)).catch(() => undefined);
 
     return message.includes(line) ? message : `Jetzt gilt ${line}\n\n${message}`;
+  };
+
+  const toldKeyOf = ({ root, productId, resumeKey }) => `${join(root, productId)}|${resumeKey}`;
+  /** Puts the parts Studio renamed before `message`, once for each stored agent session: a fresh one reads the names of now. */
+  const withNamesNowOf = (session, message) => {
+    if (!session.productId) return message;
+    const told = toldKeyOf(session);
+    const { count, parts } = renamedSince(session.productId, toldNamings.get(told) ?? 0);
+    toldNamings.set(told, count);
+    if (!parts.length) return message;
+
+    return `Studio hat Ordner umbenannt, data-section bleibt:\n${parts.map(([key, now]) => `- ${key}/ → ${now}/`).join('\n')}\n\n${message}`;
   };
 
   const firstTurnOf = (session, message) => {
