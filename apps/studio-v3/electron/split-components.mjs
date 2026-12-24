@@ -1,3 +1,4 @@
+import { componentTypesOf } from './component-types.mjs';
 import {
   Conditional,
   Interpolation,
@@ -2058,21 +2059,30 @@ const foreignRuleOf = (known, sheets, facts) => {
   });
 };
 
-const TYPES = {
-  flag: 'input(false)',
-  rows: 'input<Record<string, unknown>[]>([])',
-  value: 'input<unknown>()',
-  attribute: 'input<string>()',
-  event: 'output<unknown>()',
+const inputTextOf = ({ type, default: own }, is) => {
+  if (type === 'event') return `output<${is}>()`;
+  const isUnset = own === undefined || own === false || own === '';
+  if (type === 'flag') return isUnset ? 'input(false)' : `input<boolean>(${sourceOf(own)})`;
+  if (!isUnset) return `input<${is}>(${sourceOf(own)})`;
+  if (type === 'rows') return `input<${is}>([])`;
+
+  return is === 'string' && type !== 'attribute' && type !== 'value' ? "input('')" : `input<${is}>()`;
 };
-const DEFAULT_TYPES = { flag: 'boolean', rows: 'Record<string, unknown>[]', attribute: 'string | undefined' };
-const inputTextOf = ({ type, default: own }) =>
-  own === undefined || own === false || own === ''
-    ? (TYPES[type] ?? "input<unknown>('')")
-    : `input<${DEFAULT_TYPES[type] ?? 'unknown'}>(${sourceOf(own)})`;
-const sourceTextOf = (slots) =>
-  `export class Baustein {\n${slots.map((slot) => `  public readonly ${slot.name} = ${inputTextOf(slot)};\n`).join('')}}\n`;
-const slotTextOf = ({ name, type, default: own }) => ({ name, type, ...(own === undefined ? {} : { default: own }) });
+const sourceTextOf = (component, componentOf) => {
+  const types = componentTypesOf(component, componentOf);
+  for (const slot of component.slots) {
+    const { options } = types.get(slot.name);
+    if (options) slot.options = options;
+  }
+
+  return `export class Baustein {\n${component.slots.map((slot) => `  public readonly ${slot.name} = ${inputTextOf(slot, types.get(slot.name).type)};\n`).join('')}}\n`;
+};
+const slotTextOf = ({ name, type, default: own, options }) => ({
+  name,
+  type,
+  ...(own === undefined ? {} : { default: own }),
+  ...(options ? { options } : {}),
+});
 
 /**
  * The slots that the class of a component declares, with `old` ones where the name stays: the reverse of `sourceTextOf`.
@@ -2252,6 +2262,7 @@ function cutOf(
   walk(tree, (node) => namingClassOf(node) && firsts.push(namingClassOf(node)));
   const lead = /^[a-z0-9]+-/u.exec(firsts[0] ?? '')?.[0] ?? '';
   const shared = lead && firsts.filter((name) => name.startsWith(lead)).length > firsts.length * 0.8 ? lead : '';
+  const componentOf = (id) => kept.find((one) => one.id === id) ?? current.get(id);
   const build = (group) => {
     const { key, places, name: mark } = group;
     const barred = places.find(({ at }) => banned.has(at));
@@ -2292,7 +2303,7 @@ function cutOf(
         tag: places[0].tag,
         uses: places.length,
         html: markup,
-        source: sourceTextOf(merger.slots),
+        source: sourceTextOf({ html: markup, slots: merger.slots }, componentOf),
         slots: merger.slots,
         classes: [...merger.states],
         elementClasses: merger.elementClasses,
@@ -2343,7 +2354,8 @@ function cutOf(
     };
     const first = mergedWith();
     const merger = mergedWith(keptNamesOf(old, first));
-    const slots = merger.slots.map(({ name, type }) => ({ name, type }));
+    const source = sourceTextOf(merger, componentOf);
+    const slots = merger.slots.map(({ name, type, options }) => slotTextOf({ name, type, options }));
     const next = {
       ...old,
       key: keyOf(places[0]),
@@ -2351,7 +2363,7 @@ function cutOf(
       slots,
       classes: [...merger.states],
       elementClasses: merger.elementClasses,
-      source: sourceTextOf(merger.slots),
+      source,
     };
     current.set(id, next);
     places.forEach((node, index) => (node.component = { id, slots, inputs: merger.recordOf(index) }));
@@ -2375,7 +2387,10 @@ function cutOf(
       const slots = [...old.slots, ...more.map(slotTextOf)];
       const classes = [...new Set([...(old.classes ?? []), ...merger.states])];
       const { elementClasses } = merger;
-      const wide = { ...old, html: markup, slots, classes, elementClasses, source: sourceTextOf(slots) };
+      const read = slots.map((slot) => ({ ...slot, values: more.find(({ name }) => name === slot.name)?.values }));
+      const source = sourceTextOf({ html: markup, slots: read }, componentOf);
+      slots.forEach((slot, index) => read[index].options && (slot.options = read[index].options));
+      const wide = { ...old, html: markup, slots, classes, elementClasses, source };
       current.set(id, wide);
       places.forEach((node, index) => (node.component = { id, slots, inputs: merger.recordOf(index + 1) }));
       for (const node of reused.find((one) => one.id === id)?.places ?? [])
@@ -2517,7 +2532,7 @@ function cutOf(
     components: kept.map(({ places, slots, ...component }) => ({
       ...component,
       inputs: slots.map(({ name }) => name),
-      slots: slots.map(({ name, type }) => ({ name, type })),
+      slots: slots.map(({ name, type, options }) => slotTextOf({ name, type, options })),
       css: joinedCssOf(places.map(cssOf), { isOnce: joins.includes(places) || sharedPlaces.has(places) }),
     })),
     reused: reused.map(({ id, places }) => ({ id, uses: places.length })),

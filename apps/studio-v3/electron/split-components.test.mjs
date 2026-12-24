@@ -890,7 +890,7 @@ test('a piece a known component has not makes it wider, its old inputs stay and 
   assert.equal(look, first.components[0].css);
   const again = widenedOf({ components: split.widened }, cell('Six', '<b class="mark">Old</b>'), css);
   assert.deepEqual(again.widened[0].slots.at(-1), { name: 'mark', type: 'text', default: 'New' });
-  assert.match(again.widened[0].source, /mark = input<unknown>\('New'\)/u);
+  assert.match(again.widened[0].source, /mark = input<string>\('New'\)/u);
 });
 
 test('what was the same in every place becomes an input with that as its default', () => {
@@ -1347,7 +1347,7 @@ test('an SDK input that differs is an input of the component, a place without it
   const { widened } = splitComponentsOf({ html: cardsOf(' variant="tonal"', ''), css: '' }, { known: plain });
   assert.deepEqual(
     widened.map(({ id, slots }) => [id, slots.at(-1)]),
-    [['cell', { name: 'variant', type: 'value', default: 'filled' }]],
+    [['cell', { name: 'variant', type: 'value', default: 'filled', options: ['filled', 'tonal'] }]],
   );
 });
 
