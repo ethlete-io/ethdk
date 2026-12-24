@@ -73,16 +73,20 @@ const componentsCutOf = async (folder, { drawn, replaced, unused, target, elemen
     if (/:host\(/u.test(drawn.css) && element?.inputs.length)
       throw new Error('a binding on its tag can change its look');
     const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
-    const placesIt = (markup, id) => new RegExp(`\\sstudio-component-${id}(?=[\\s=/>])`, 'u').test(markup);
+    const usesIn = (markup, id) =>
+      [...markup.matchAll(new RegExp(`\\sstudio-component-${id}(?=[\\s=/>])`, 'gu'))].length;
     const known = knownIn(folder)
       .filter(({ id }) => !component || id !== target.id)
       .map((one) => {
         const isUnused = unused.includes(join('components', one.id));
+        const before = usesIn(replaced, one.id);
+        const placed = usesIn(drawn.html, one.id);
 
         return {
           ...one,
           isUnused,
-          isReplaced: isUnused || (placesIt(replaced, one.id) && !placesIt(drawn.html, one.id)),
+          isReplaced: isUnused || (before > 0 && !placed),
+          replacedUses: before - placed,
         };
       });
     const cut = (section) => ({

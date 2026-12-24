@@ -43,6 +43,7 @@ const PLACE_MARK = new RegExp(`^\\[studio-element-${PLACE}(\\d+)\\]$`, 'u');
  * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
  * `components` would (its `classes`, those its places give it, tell which rules may touch them, its `elementClasses` are the names each element had on the pages), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  * A known one with `isReplaced` stood in the markup this page replaces: a place built like it is it, also under another class.
+ * Of the places it stood at there, `replacedUses` are not placed again: as many changed places stay it, also when they draw less.
  * With `isUnused` nothing else uses it: its changed places build it anew, and `widened` holds it with what they need alone.
  * `same` is an agent's word on which components are one thing, `[["components/<id>", "components/<id>"], ...]`: `joined` holds
  * the entries that became one component as `{ id, of }`, `unjoined` the others as `{ entry, reason }`.
@@ -321,15 +322,18 @@ function cutOf(
       }
       const { place, types, names } = knownPlaceOf(old, current);
       const alike = [place, ...(reused.find((one) => one.id === id)?.places ?? [])];
-      const other = places.filter(
-        (node) =>
-          !node.mark &&
-          !(
-            hasCommonCore([...alike, node], paintsBox) &&
-            oneLook([...alike, node], { known: { types, names } }) &&
-            alike.push(node)
-          ),
+      const stands = alike.length - 1;
+      const takes = (node) => oneLook([...alike, node], { known: { types, names } }) && Boolean(alike.push(node));
+      const unlikeOnes = places.filter(
+        (node) => !node.mark && !(hasCommonCore([...alike, node], paintsBox) && takes(node)),
       );
+      let usesLeft = (old.replacedUses ?? 0) - stands - (places.length - unlikeOnes.length);
+      const other = unlikeOnes.filter((node) => {
+        const isUse = usesLeft > 0 && takes(node);
+        if (isUse) usesLeft--;
+
+        return !isUse;
+      });
       if (other.length)
         return void failed.push(...other.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: another look`]));
       const merger = mergerOf(places.length + 1, place.own[0] ?? places[0].own[0] ?? '', false, { types, names });

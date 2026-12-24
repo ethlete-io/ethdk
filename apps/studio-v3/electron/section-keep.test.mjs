@@ -50,11 +50,11 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     `<section data-section="${key}" data-name="${key}"><p>Kopf</p>${around(inner(words, mark))}${extra}<p>Ende</p></section>`;
   const idsIn = (html) => [...html.matchAll(/ studio-component-([\w-]+)/gu)].map(([, one]) => one);
 
-  const openOf = async (t, { isShared = false, frame = plain, isOnOtherPage = false, inputs = {} } = {}) => {
+  const openOf = async (t, { isShared = false, frame = plain, isOnOtherPage = false, inputs = {}, more = '' } = {}) => {
     const root = await mkdtemp(join(tmpdir(), 'studio-section-keep-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const product = join(root, '.ethlete', 'design', 'produkt-a');
-    const page = `<main>${bar('oben', '', frame)}${isShared ? bar('unten', '<b>Mehr</b>') : '<section data-section="unten" data-name="unten"><p>Rest</p></section>'}</main>`;
+    const page = `<main>${bar('oben', more, frame)}${isShared ? bar('unten', '<b>Mehr</b>') : '<section data-section="unten" data-name="unten"><p>Rest</p></section>'}</main>`;
     const { files } = splitOf(await tailwindPageOf(product, { html: page, css, source: frame.source }));
     for (const [from, to] of Object.entries(inputs))
       for (const path of Object.keys(files).filter((one) =>
@@ -158,6 +158,15 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
       const { ids, other } = await pickOf(t, drawn(words.slice(0, 3), own, look), { isShared: true });
       assert.equal(ids.length, 1);
       assert.match(other, new RegExp(` studio-component-${id}[ >]`, 'u'));
+    });
+
+  for (const [how, more, uses] of [
+    ['stays one beside its unchanged place', drawn(words, mark), 2],
+    ['takes no added place that draws less', '', 1],
+  ])
+    test(`${name}: a component used ${uses} times in the section ${how}`, async (t) => {
+      const { ids } = await pickOf(t, `${drawn(words)}${drawn(words.slice(0, 3))}`, { isShared: true, more });
+      assert.equal(ids.filter((one) => one === id).length, uses);
     });
 
   for (const [where, frame] of Object.entries(FRAMES))
