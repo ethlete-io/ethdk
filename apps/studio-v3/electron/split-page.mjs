@@ -7,7 +7,7 @@ import {
 } from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import { declaredClassesOf } from '../design-own-classes.mts';
-import { isSdkHost, sdkMatcher } from './sdk-hosts.mjs';
+import { sdkHoldsContent, sdkMatcher } from './sdk-hosts.mjs';
 import { memberTypesOf } from './member-types.mjs';
 import { readClass } from './split-class.mjs';
 import { splitCssOf } from './split-css.mjs';
@@ -67,7 +67,7 @@ const sectionsIn = (nodes, html) => {
               !element.attributes.some(({ name }) => name === 'data-studio-host') &&
               !element.name.includes('-') &&
               html.slice(nameStart, tagEnd) === element.name &&
-              !isSdkHost(element),
+              !sdkHoldsContent(element),
           });
         super.visitElement(element);
         isClosed = outer;

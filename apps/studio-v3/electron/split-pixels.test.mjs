@@ -28,9 +28,9 @@ test('bitmapDiffOf tolerates a few off pixels and refuses more or a size change'
 });
 
 const HTML = `<header data-section="top" class="top"><h1>Shop</h1></header>
-<main class="main"><section data-section="list" data-name="List" class="list"><p class="cell" [attr.aria-current]="'page'">One</p><p class="cell">Two</p></section></main>`;
-const CSS = `.top { padding: 24px; background: rgb(20, 60, 120); } .main { display: grid; gap: 12px; } .list { padding: 8px 24px; }
-.main .cell { padding: 12px; border: 1px solid currentColor; } .cell[aria-current='page'] { background: rgb(120, 20, 60); }`;
+<main class="main"><section data-section="list" data-name="List" etProvideSurface="card" class="list"><p class="cell" [attr.aria-current]="'page'">One</p><p class="cell">Two</p></section></main>`;
+const CSS = `.top { padding: 24px; background: rgb(20, 60, 120); } .main { display: grid; gap: 12px; } .list { padding: 8px 24px; background: var(--et-surface-background); }
+.main .cell { padding: 12px; border: 1px solid currentColor; } .cell[aria-current='page'] { background: rgb(120, 20, 60); } section { border: 6px solid rgb(20, 120, 60); }`;
 
 test(
   'a split page looks the same as the whole page, and a rule missing in one section shows as a difference',

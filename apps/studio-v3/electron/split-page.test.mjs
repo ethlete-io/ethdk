@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { splitFilesOf, splitSectionsOf } from './split-page.mjs';
 
@@ -256,6 +257,39 @@ test('a section stays as markup when the #ref on its tag names a directive or th
   assert.deepEqual(uncutOf('#f="ngForm"'), ['a']);
   assert.deepEqual(uncutOf('#f', "export class Page { f = viewChild('f'); }"), ['a']);
   assert.deepEqual(uncutOf('#f'), []);
+});
+
+for (const id of ['tischlerei', 'lagerleitstand'])
+  test(`${id}: an attribute directive of the SDK on the tag of a section stays there, and the same files are cut`, async () => {
+    const file = new URL(`./fixtures/split-pages/${id}/pages/start/layouts-round-1/seite`, import.meta.url);
+    const [html, css, source] = await Promise.all(
+      ['html', 'css', 'component.ts'].map((extension) => readFile(`${file.pathname}.${extension}`, 'utf8')),
+    );
+    const plain = splitSectionsOf({ html, css, source });
+    const attribute = ' etProvideSurface="card"';
+    const surfaced = splitSectionsOf({
+      html: html.replace(/ data-section="/gu, `${attribute}$&`),
+      css,
+      source,
+    });
+
+    assert.deepEqual(surfaced.reasons, []);
+    assert.equal(surfaced.html.split(attribute).length - 1, plain.html.split(' data-section="').length - 1);
+    assert.deepEqual(
+      surfaced.elements.map((part) => ({ ...part, html: part.html.replaceAll(attribute, '') })),
+      plain.elements,
+    );
+    assert.equal(surfaced.html.replaceAll(attribute, ''), plain.html);
+    assert.equal(surfaced.css, plain.css);
+  });
+
+test('a section stays as markup when an SDK component draws its tag or a directive on it looks for its content', () => {
+  const uncutOf = (tag) =>
+    splitSectionsOf({ html: `<${tag} data-section="a"><p>x</p></${tag.split(' ')[0]}>`, css: '' }).uncut;
+  assert.deepEqual(uncutOf('button et-button'), ['a']);
+  assert.deepEqual(uncutOf('section etCarousel'), ['a']);
+  assert.deepEqual(uncutOf('section etProvideSurface="card" etCarousel'), ['a']);
+  assert.deepEqual(uncutOf('section etProvideColor="brand"'), []);
 });
 
 test('the class of a section that takes or gives a name is written beside its markup', () => {

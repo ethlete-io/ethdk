@@ -83,7 +83,8 @@ const withLengthsOf = (
 const pxOf = (value: number) => `${Math.round(value * 100) / 100}px`;
 
 const OWN_ELEMENT = ':where([data-free-el])';
-const PAGE_SUBJECT = /^(?::root|html|body)(?![\w-])/iu;
+const PAGE_SUBJECT = /^(?::root|:host|html|body)(?![\w(-])/iu;
+const HOST_WITH = ':host(';
 const PSEUDO_ELEMENT = /^(?:::|:(?:before|after|first-line|first-letter)(?![\w-]))/iu;
 const WIDTH_FEATURE =
   /^\(\s*(?:(?:min-|max-)?(?:width|inline-size)\s*:[^()]*|[^()]*\b(?:width|inline-size)\b[^()]*[<>=][^()]*)\)$/iu;
@@ -156,7 +157,10 @@ const topLevelSplit = (text: string, separator: string) => {
 const ownSubjectOf = (selector: string) => {
   const start = (topLevelIndexes(selector, (char) => /[\s>+~]/u.test(char)).at(-1) ?? -1) + 1;
   const subject = selector.slice(start);
-  if (PAGE_SUBJECT.test(subject) || topLevelIndexes(subject, (char) => '.#['.includes(char)).length) return selector;
+  const written = subject.startsWith(HOST_WITH)
+    ? subject.slice(HOST_WITH.length, compoundEndOf(subject, HOST_WITH.length))
+    : subject;
+  if (PAGE_SUBJECT.test(subject) || topLevelIndexes(written, (char) => '.#['.includes(char)).length) return selector;
   const pseudo = topLevelIndexes(subject, (char, index) => char === ':' && PSEUDO_ELEMENT.test(subject.slice(index)));
   const at = start + (pseudo[0] ?? subject.length);
 

@@ -162,6 +162,27 @@ const inputsOf = (checker, declaration) => {
   return inputs;
 };
 
+const CONTENT_QUERY = /^contentChild(?:ren)?\b/u;
+
+/** Whether a component or directive needs the content of its host in the same template: it has a template of its own, or it or a host directive queries that content. */
+const holdsContent = (checker, declaration) => {
+  const decorated = (ts.getDecorators(declaration) ?? []).map(({ expression }) => expression);
+  if (decorated.some((call) => ts.isCallExpression(call) && call.expression.getText() === 'Component')) return true;
+  const members = checker.getTypeAtLocation(declaration).getProperties();
+  if (members.some(({ valueDeclaration }) => CONTENT_QUERY.test(valueDeclaration?.initializer?.getText() ?? '')))
+    return true;
+  const hostDirectives = propertyOf(decoratorArgOf(declaration), 'hostDirectives');
+
+  return (hostDirectives && ts.isArrayLiteralExpression(hostDirectives) ? [...hostDirectives.elements] : []).some(
+    (entry) => {
+      const directive = ts.isObjectLiteralExpression(entry) ? propertyOf(entry, 'directive') : entry;
+      const target = directive && classOfIdentifier(checker, directive);
+
+      return Boolean(target) && holdsContent(checker, target);
+    },
+  );
+};
+
 const exportedClassesOf = (checker, entry, lib) =>
   checker
     .getExportsOfModule(checker.getSymbolAtLocation(entry))
@@ -225,6 +246,7 @@ export const sdkInputListOf = async () => {
       partOf(group(declaration.getSourceFile().fileName)).classes[declaration.name.text] = {
         ...(from ? { from } : {}),
         ...(selector && ts.isStringLiteralLike(selector) ? { selector: selector.text.replace(/\s+/gu, ' ') } : {}),
+        ...(holdsContent(checker, declaration) ? { holdsContent: true } : {}),
         doc: docOf(checker, checker.getSymbolAtLocation(declaration.name)),
         inputs: inputsOf(checker, declaration),
       };

@@ -51,6 +51,7 @@
       "classes": {
         "AccordionComponent": {
           "selector": "et-accordion",
+          "holdsContent": true,
           "doc": "The default disclosure: a header that expands a panel, themed and animated, driven by the headless {@link AccordionDirective}.",
           "inputs": {
             "label": { "type": "string", "default": "", "doc": "The header text." },
@@ -90,6 +91,7 @@
         },
         "AccordionGroupComponent": {
           "selector": "et-accordion-group",
+          "holdsContent": true,
           "doc": "A stack of `<et-accordion>`s: separated by hairlines, optionally single-open, and navigable between headers with the arrow keys (via the headless {@link AccordionGroupDirective}).",
           "inputs": {
             "lastDivider": {
@@ -185,6 +187,7 @@
       "classes": {
         "AvatarComponent": {
           "selector": "et-avatar, [et-avatar]",
+          "holdsContent": true,
           "doc": "A user/entity representation: an image, falling back to initials (`initials`, else derived from `name`), falling back to projected content (e.g. an icon) when neither is set.",
           "inputs": {
             "src": { "type": "string", "default": null },
@@ -201,6 +204,7 @@
         },
         "AvatarGroupComponent": {
           "selector": "et-avatar-group",
+          "holdsContent": true,
           "doc": "Overlaps a row of `et-avatar`s into a stack, each one ringed so it reads apart from its neighbor.",
           "inputs": { "maxVisible": { "type": "number", "doc": "How many of the projected avatars to show." } }
         }
@@ -220,6 +224,7 @@
       "classes": {
         "BadgeComponent": {
           "selector": "et-badge",
+          "holdsContent": true,
           "doc": "A small, non-interactive pill for a status word or a count - \"Active\", \"Beta\", \"3 new\".",
           "inputs": {
             "variant": { "type": "BadgeVariant", "values": ["filled", "tonal", "outline"], "default": "tonal" },
@@ -246,6 +251,7 @@
       "classes": {
         "BannerComponent": {
           "selector": "et-banner",
+          "holdsContent": true,
           "doc": "A static, dismissible page or section message - icon/description/actions are yours to project, unlike `et-notification`, which is a transient, manager-driven toast.",
           "inputs": {
             "heading": { "type": "string", "unset": true },
@@ -281,6 +287,7 @@
       "classes": {
         "BracketComponent": {
           "selector": "et-bracket",
+          "holdsContent": true,
           "doc": "Draws the rounds, matches and connectors for single-elimination, double-elimination or Swiss brackets from `source`.",
           "inputs": {
             "source": { "type": "BracketDataSource<TRoundData, TMatchData>", "required": true },
@@ -385,11 +392,13 @@
         },
         "BracketDefaultContinueComponent": {
           "selector": "et-bracket-default-continue",
+          "holdsContent": true,
           "doc": "The bracket's default continue cell: the \"and then?\" at the end of a stage that feeds a later one rather than crowning a winner.",
           "inputs": { "bracketMatches": { "type": "BracketMatch<TRoundData, TMatchData>[]", "required": true } }
         },
         "BracketDefaultFinalMatchComponent": {
           "selector": "et-bracket-default-final-match",
+          "holdsContent": true,
           "doc": "The bracket's default **final** cell - deliberately not the same card as every other round.",
           "inputs": {
             "bracketRound": { "type": "BracketRound<TRoundData, TMatchData>", "required": true },
@@ -399,6 +408,7 @@
         },
         "BracketDefaultMatchComponent": {
           "selector": "et-bracket-default-match",
+          "holdsContent": true,
           "doc": "The bracket's default match cell: an [`et-match-card`](/components/match) at `compact`, which is the density a bracket column has room for - two rows, short codes, the winner emphasized.",
           "inputs": {
             "bracketRound": { "type": "BracketRound<TRoundData, TMatchData>", "required": true },
@@ -408,6 +418,7 @@
         },
         "BracketDefaultRoundHeaderComponent": {
           "selector": "et-bracket-default-round-header",
+          "holdsContent": true,
           "doc": "The bracket's default column header: the round's name, its swiss group's name where there is one, and how many matches it holds.",
           "inputs": {
             "bracketRound": { "type": "BracketRound<TRoundData, TMatchData>", "required": true },
@@ -416,11 +427,13 @@
         },
         "BracketDefaultSectionTitleComponent": {
           "selector": "et-bracket-default-section-title",
+          "holdsContent": true,
           "doc": "The bracket's default section title: the localized name of the part of the bracket it heads, one heading level above the round headers.",
           "inputs": { "bracketSection": { "type": "BracketGridSection<TRoundData, TMatchData>", "required": true } }
         },
         "BracketParticipantsComponent": {
           "selector": "et-bracket-participants",
+          "holdsContent": true,
           "doc": "A participants legend with one pin toggle per participant.",
           "inputs": {
             "participants": { "type": "readonly BracketParticipantsEntry[]", "required": true },
@@ -429,6 +442,7 @@
         },
         "BracketPickCardComponent": {
           "selector": "et-bracket-pick-card",
+          "holdsContent": true,
           "doc": "One bracket match as a cell the viewer picks a winner in.",
           "inputs": {
             "bracketMatch": { "type": "BracketMatch<TRoundData, TMatchData>", "required": true },
@@ -479,6 +493,7 @@
         },
         "BracketRoundsListComponent": {
           "selector": "et-bracket-rounds-list",
+          "holdsContent": true,
           "doc": "The same tournament as [`<et-bracket>`](/components/bracket), drawn as a vertical list of rounds instead of a connected grid - the representation that survives a phone, a blog column, or a match-day page.",
           "inputs": {
             "source": { "type": "BracketDataSource<TRoundData, TMatchData>", "required": true },
@@ -520,6 +535,7 @@
         },
         "BracketSkeletonComponent": {
           "selector": "et-bracket-skeleton",
+          "holdsContent": true,
           "doc": "A loading placeholder for `et-bracket`: the real bracket layout drawn with an empty source of the given `shape` and skeleton cards, announced once through `et-skeleton`.",
           "inputs": {
             "shape": {
@@ -559,11 +575,13 @@
         },
         "BracketSkeletonContinueComponent": {
           "selector": "et-bracket-skeleton-continue",
+          "holdsContent": true,
           "doc": "Reserves space in `et-bracket-skeleton` for the indicator that participants advance to the next stage.",
           "inputs": { "bracketMatches": { "type": "BracketMatch<TRoundData, TMatchData>[]", "required": true } }
         },
         "BracketSkeletonFinalMatchComponent": {
           "selector": "et-bracket-skeleton-final-match",
+          "holdsContent": true,
           "doc": "Renders a title and two participant placeholders for the final match in `et-bracket-skeleton`.",
           "inputs": {
             "bracketRound": { "type": "BracketRound<TRoundData, TMatchData>", "required": true },
@@ -573,6 +591,7 @@
         },
         "BracketSkeletonMatchComponent": {
           "selector": "et-bracket-skeleton-match",
+          "holdsContent": true,
           "doc": "Renders the two participant placeholders for a match in `et-bracket-skeleton`.",
           "inputs": {
             "bracketRound": { "type": "BracketRound<TRoundData, TMatchData>", "required": true },
@@ -582,6 +601,7 @@
         },
         "BracketSkeletonRoundHeaderComponent": {
           "selector": "et-bracket-skeleton-round-header",
+          "holdsContent": true,
           "doc": "Reserves space for a round title in `et-bracket-skeleton`.",
           "inputs": {
             "bracketRound": { "type": "BracketRound<TRoundData, TMatchData>", "required": true },
@@ -615,6 +635,7 @@
       "classes": {
         "BracketSwissRoundHeaderComponent": {
           "selector": "et-bracket-swiss-round-header",
+          "holdsContent": true,
           "doc": "The default round header of `swissBracketLayout()`: the round's name, a rule and the group's record, in the record's tone - the app's success, warning or error theme, neutral for the opening record.",
           "inputs": {
             "bracketRound": { "type": "BracketRound<TRoundData, TMatchData>", "required": true },
@@ -640,6 +661,7 @@
         },
         "BreadcrumbComponent": {
           "selector": "et-breadcrumb",
+          "holdsContent": true,
           "doc": "The default breadcrumb: an ordered trail of crumbs separated by chevrons.",
           "inputs": {
             "collapse": {
@@ -661,6 +683,7 @@
         },
         "BreadcrumbDirective": {
           "selector": "[etBreadcrumb]",
+          "holdsContent": true,
           "doc": "Headless breadcrumb: owns the trail, decides how much of it fits, and exposes the slots to render.",
           "inputs": {
             "collapse": {
@@ -708,6 +731,7 @@
         },
         "BreadcrumbOutletComponent": {
           "selector": "et-breadcrumb-outlet",
+          "holdsContent": true,
           "doc": "Renders the trail composed from every `<ng-template etBreadcrumbSegment>` currently on screen, in view order.",
           "inputs": {
             "collapse": {
@@ -724,6 +748,7 @@
         },
         "BreadcrumbOverflowComponent": {
           "selector": "et-breadcrumb-overflow",
+          "holdsContent": true,
           "doc": "The control the collapsed middle crumbs live behind.",
           "inputs": {
             "items": {
@@ -801,6 +826,7 @@
         },
         "ButtonComponent": {
           "selector": "[et-button]",
+          "holdsContent": true,
           "doc": "Styles a button or link with `filled`, `outline`, `tonal` or `transparent` variants, loading and pressed states, and an optional icon.",
           "inputs": {
             "variant": {
@@ -870,6 +896,7 @@
         },
         "FabComponent": {
           "selector": "[et-fab]",
+          "holdsContent": true,
           "doc": "A floating action button that can expand to show its label next to the icon.",
           "inputs": {
             "variant": {
@@ -893,6 +920,7 @@
         },
         "IconButtonComponent": {
           "selector": "[et-icon-button]",
+          "holdsContent": true,
           "doc": "Renders an icon-only button or link with the same variants and sizes as `et-button`.",
           "inputs": {
             "variant": {
@@ -948,6 +976,7 @@
         },
         "SplitButtonComponent": {
           "selector": "et-split-button",
+          "holdsContent": true,
           "doc": "Groups and styles a projected main action and a separately wired menu trigger.",
           "inputs": {}
         },
@@ -963,6 +992,7 @@
         },
         "TextButtonComponent": {
           "selector": "[et-text-button]",
+          "holdsContent": true,
           "doc": "A low-emphasis button that renders as plain text with an optional icon.",
           "inputs": {
             "size": { "type": "ButtonSize", "values": ["xs", "sm", "md", "lg", "xl"], "default": "md" },
@@ -980,6 +1010,7 @@
         },
         "WindowControlButtonComponent": {
           "selector": "[et-window-control-button]",
+          "holdsContent": true,
           "doc": "Styles a button for window chrome with `default` or `close` styling selected by `kind`.",
           "inputs": {
             "size": { "type": "WindowControlButtonSize", "values": ["sm", "md", "lg"], "default": "md" },
@@ -1062,6 +1093,7 @@
         },
         "CalendarComponent": {
           "selector": "et-calendar",
+          "holdsContent": true,
           "doc": "Renders day, month and year grids with optional week numbers.",
           "inputs": {
             "weekNumbers": {
@@ -1212,6 +1244,7 @@
       "classes": {
         "CardComponent": {
           "selector": "et-card",
+          "holdsContent": true,
           "doc": "A generic content container - the padded, bordered or shadowed box every dashboard reaches for.",
           "inputs": {
             "variant": { "type": "CardVariant", "values": ["filled", "elevated", "outlined"], "default": "outlined" },
@@ -1257,6 +1290,7 @@
         },
         "CarouselComponent": {
           "selector": "et-carousel",
+          "holdsContent": true,
           "doc": "The default carousel: a scroll-snapping track of slides with labelled previous/next controls, slide dots, optional autoplay with the pause control that requires, and seamless looping.",
           "inputs": {
             "itemSize": {
@@ -1343,6 +1377,7 @@
         },
         "CarouselDirective": {
           "selector": "[etCarousel]",
+          "holdsContent": true,
           "doc": "Turns a `[etScrollable]` into a carousel: which slide is current, moving between them, seamless looping, and the landmark semantics a carousel needs.",
           "inputs": {
             "loop": {
@@ -1454,6 +1489,7 @@
       "classes": {
         "BarChartComponent": {
           "selector": "et-bar-chart",
+          "holdsContent": true,
           "doc": "A bar chart with a value axis, category labels, a recessive grid and a visually hidden table view.",
           "inputs": {
             "colorToken": {
@@ -1593,6 +1629,7 @@
         },
         "LineChartComponent": {
           "selector": "et-line-chart",
+          "holdsContent": true,
           "doc": "A line chart with a value axis, a category or time axis, a recessive grid, a crosshair tooltip that reads out every series at an x, and a visually hidden table view.",
           "inputs": {
             "colorToken": {
@@ -1783,6 +1820,7 @@
         },
         "PieChartComponent": {
           "selector": "et-pie-chart",
+          "holdsContent": true,
           "doc": "A pie chart, or a donut with `innerRadius`, with a legend listing every value and share and a visually hidden table view.",
           "inputs": {
             "colorToken": {
@@ -1846,6 +1884,7 @@
         },
         "SankeyChartComponent": {
           "selector": "et-sankey-chart",
+          "holdsContent": true,
           "doc": "A sankey chart: nodes in left-to-right columns, sized by what flows through them, joined by ribbons as wide as their value.",
           "inputs": {
             "colorToken": {
@@ -2005,6 +2044,7 @@
       "classes": {
         "ChipComponent": {
           "selector": "et-chip",
+          "holdsContent": true,
           "doc": "A compact pill for a tag, filter or selected value, optionally removable.",
           "inputs": {
             "disabled": { "type": "boolean", "default": false },
@@ -2039,6 +2079,7 @@
       "classes": {
         "CollapseComponent": {
           "selector": "et-collapse",
+          "holdsContent": true,
           "doc": "Animates its content between a height of 0 and its natural height.",
           "inputs": { "open": { "type": "boolean", "default": false } }
         },
@@ -2054,6 +2095,7 @@
       "classes": {
         "CommandPaletteComponent": {
           "selector": "et-command-palette",
+          "holdsContent": true,
           "doc": "The command palette: a search field over every registered command, ranked as the reader types.",
           "inputs": {
             "closeOnRun": {
@@ -2078,6 +2120,7 @@
         },
         "CommandPaletteItemComponent": {
           "selector": "et-command-palette-item",
+          "holdsContent": true,
           "doc": "One row of the command palette.",
           "inputs": { "result": { "type": "CommandPaletteResult", "required": true } }
         },
@@ -2243,6 +2286,7 @@
       "classes": {
         "DescriptionListComponent": {
           "selector": "dl[et-description-list]",
+          "holdsContent": true,
           "doc": "Styles a native `<dl>` for term/detail rows - CSS grid auto-placement pairs each `<dt>`/`<dd>` into its own row, so plain semantic markup is all a consumer writes; there is no term/detail wrapper component to reach for.",
           "inputs": {
             "variant": { "type": "DescriptionListVariant", "values": ["stacked", "inline"], "default": "inline" }
@@ -2262,6 +2306,7 @@
       "classes": {
         "DividerComponent": {
           "selector": "et-divider",
+          "holdsContent": true,
           "doc": "A thin rule between two groups of content or controls, announced as a separator.",
           "inputs": {
             "orientation": {
@@ -2279,6 +2324,7 @@
       "classes": {
         "EmptyStateComponent": {
           "selector": "et-empty-state",
+          "holdsContent": true,
           "doc": "A placeholder for a section or page that currently has nothing to show - no results, an empty list, a not-yet-configured feature.",
           "inputs": {
             "heading": { "type": "string", "unset": true },
@@ -2369,6 +2415,7 @@
         },
         "FocusRingStylesComponent": {
           "selector": "et-focus-ring-styles",
+          "holdsContent": true,
           "doc": "The stylesheet behind `.et-focus-ring`; mount it yourself to ring elements without `etFocusRing`.",
           "inputs": {}
         }
@@ -2401,6 +2448,7 @@
         },
         "CascaderComponent": {
           "selector": "et-cascader",
+          "holdsContent": true,
           "doc": "A select for hierarchical options: pick a value by drilling through levels in a panel, with search and clear.",
           "inputs": {
             "clearable": {
@@ -2588,6 +2636,7 @@
         },
         "CascaderPanelComponent": {
           "selector": "et-cascader-panel",
+          "holdsContent": true,
           "doc": "The overlay-hosted panel surface: re-applies color/surface context (the pane is detached from the trigger's DOM), tracks whether focus is inside (gating the roving-focus moves), and animates its block size as columns load.",
           "inputs": {}
         },
@@ -2637,6 +2686,7 @@
       "classes": {
         "CheckboxComponent": {
           "selector": "et-checkbox",
+          "holdsContent": true,
           "doc": "Renders checked and indeterminate marks for a checkbox form control.",
           "inputs": {
             "checked": { "type": "boolean", "default": false },
@@ -2702,6 +2752,7 @@
       "classes": {
         "ChoiceFieldComponent": {
           "selector": "et-choice-field",
+          "holdsContent": true,
           "doc": "A card-like choice that wraps a checkbox, radio or switch with a label and description.",
           "inputs": {
             "size": { "type": "FormFieldSize", "values": ["sm", "md", "lg"] },
@@ -2758,6 +2809,7 @@
       "classes": {
         "ColorInputComponent": {
           "selector": "et-color-input",
+          "holdsContent": true,
           "doc": "A colour field with a swatch trigger and a picker panel, for hex, RGB and HSL values with optional alpha.",
           "inputs": {
             "value": {
@@ -2869,6 +2921,7 @@
         },
         "ColorPickerPanelComponent": {
           "selector": "et-color-picker-panel",
+          "holdsContent": true,
           "doc": "The colour picker panel: saturation area, hue and alpha sliders, swatches and notation inputs.",
           "inputs": {}
         },
@@ -2902,6 +2955,7 @@
       "classes": {
         "DatePickerPanelComponent": {
           "selector": "et-date-picker-panel",
+          "holdsContent": true,
           "doc": "Provides a labelled dialog surface for projected date or time picker content.",
           "inputs": {
             "dialogLabel": { "type": "string", "default": null, "doc": "Accessible name of the picker dialog." }
@@ -2919,6 +2973,7 @@
       "classes": {
         "DateInputComponent": {
           "selector": "et-date-input",
+          "holdsContent": true,
           "doc": "A date form field with typed input and a calendar popover.",
           "inputs": {
             "pickerTriggerLabel": { "type": "string", "default": null },
@@ -3121,6 +3176,7 @@
       "classes": {
         "DateRangeInputComponent": {
           "selector": "et-date-range-input",
+          "holdsContent": true,
           "doc": "A form field for a date range with typed start and end and a calendar popover.",
           "inputs": {
             "pickerTriggerLabel": { "type": "string", "default": null },
@@ -3374,6 +3430,7 @@
       "classes": {
         "DateTimeInputComponent": {
           "selector": "et-date-time-input",
+          "holdsContent": true,
           "doc": "A form field for a date and time with typed input and a picker with date and time tabs.",
           "inputs": {
             "pickerTriggerLabel": { "type": "string", "default": null },
@@ -3587,6 +3644,7 @@
       "classes": {
         "DateTimeRangeInputComponent": {
           "selector": "et-date-time-range-input",
+          "holdsContent": true,
           "doc": "A form field for a start and end date with time, with a picker for dates and times.",
           "inputs": {
             "pickerTriggerLabel": { "type": "string", "default": null },
@@ -3831,6 +3889,7 @@
       "classes": {
         "DurationInputComponent": {
           "selector": "et-duration-input",
+          "holdsContent": true,
           "doc": "A form field for a duration such as hours and minutes, typed in a compact format.",
           "inputs": {
             "clearable": {
@@ -3950,6 +4009,7 @@
       "classes": {
         "TimeInputComponent": {
           "selector": "et-time-input",
+          "holdsContent": true,
           "doc": "A time-of-day form field with typed input and a picker.",
           "inputs": {
             "pickerTriggerLabel": { "type": "string", "default": null },
@@ -4079,6 +4139,7 @@
       "classes": {
         "TimeRangeInputComponent": {
           "selector": "et-time-range-input",
+          "holdsContent": true,
           "doc": "A form field for a start and end time with typed input and a picker.",
           "inputs": {
             "pickerTriggerLabel": { "type": "string", "default": null },
@@ -4233,6 +4294,7 @@
       "classes": {
         "DescriptionComponent": {
           "selector": "et-description",
+          "holdsContent": true,
           "doc": "Helper text shown under a form control inside `et-form-field`, wired to it for assistive tech.",
           "inputs": {}
         }
@@ -4243,6 +4305,7 @@
       "classes": {
         "DropzoneComponent": {
           "selector": "et-dropzone",
+          "holdsContent": true,
           "doc": "Accepts files by drop or file picker, validates them and handles uploads.",
           "inputs": {
             "upload": {
@@ -4350,6 +4413,7 @@
         },
         "DropzoneCropComponent": {
           "selector": "et-dropzone-crop",
+          "holdsContent": true,
           "doc": "The default crop step of `et-dropzone`: the image with a crop frame, cancel and confirm.",
           "inputs": {
             "file": { "type": "File", "required": true },
@@ -4605,6 +4669,7 @@
         },
         "CounterComponent": {
           "selector": "et-counter",
+          "holdsContent": true,
           "doc": "The `x / N` character counter in a form field's support region.",
           "inputs": {
             "max": { "type": "number", "doc": "The limit to count towards." },
@@ -4613,11 +4678,13 @@
         },
         "FormErrorComponent": {
           "selector": "et-form-error",
+          "holdsContent": true,
           "doc": "Shows the validation error of a control inside `et-form-field` with a translated message.",
           "inputs": { "error": { "type": "ValidationError.WithOptionalFieldTree", "required": true } }
         },
         "FormFieldComponent": {
           "selector": "et-form-field",
+          "holdsContent": true,
           "doc": "The wrapper of a form control: label, hint, description, prefix and suffix, and the error and warning messages.",
           "inputs": {
             "appearance": { "type": "FormFieldAppearance", "values": ["box", "underline"] },
@@ -4650,21 +4717,25 @@
         },
         "FormFieldDirective": {
           "selector": "[etFormField]",
+          "holdsContent": true,
           "doc": "Headless form field: connects a control with its label, hint, description and errors for assistive tech.",
           "inputs": {}
         },
         "FormWarningComponent": {
           "selector": "et-form-warning",
+          "holdsContent": true,
           "doc": "Shows a non-blocking warning of a control inside `et-form-field`.",
           "inputs": { "warning": { "type": "FieldWarning", "required": true } }
         },
         "HintComponent": {
           "selector": "et-hint",
+          "holdsContent": true,
           "doc": "Supplies help text that a form field can reference in its control's accessible description.",
           "inputs": {}
         },
         "LabelDirective": {
           "selector": "et-label",
+          "holdsContent": true,
           "doc": "Labels the associated form control and adds a marker when it is required.",
           "inputs": {}
         },
@@ -4798,6 +4869,7 @@
         },
         "InputComponent": {
           "selector": "et-input",
+          "holdsContent": true,
           "doc": "Wraps a native input with configurable type, autocomplete and text alignment.",
           "inputs": {
             "type": {
@@ -4871,6 +4943,7 @@
         },
         "NumberInputComponent": {
           "selector": "et-number-input",
+          "holdsContent": true,
           "doc": "A number input form control with optional stepper buttons.",
           "inputs": {
             "stepper": {
@@ -4975,6 +5048,7 @@
         },
         "PasswordInputComponent": {
           "selector": "et-password-input",
+          "holdsContent": true,
           "doc": "A password input with a reveal toggle and a caps lock warning.",
           "inputs": {
             "revealable": {
@@ -5103,6 +5177,7 @@
       "classes": {
         "MultiLanguageRichTextEditorComponent": {
           "selector": "et-multi-language-rich-text-editor",
+          "holdsContent": true,
           "doc": "Edits a separate value for each language selected from the toolbar menu.",
           "inputs": {
             "placeholder": { "type": "string", "default": "" },
@@ -5189,6 +5264,7 @@
       "classes": {
         "MultiLanguageRichTextEditorLanguageToolComponent": {
           "selector": "et-multi-language-rich-text-editor-language-tool",
+          "holdsContent": true,
           "doc": "The toolbar control of a multi-language rich text editor that switches the edited language.",
           "inputs": { "editor": { "type": "RichTextEditorDirective", "required": true } }
         }
@@ -5203,6 +5279,7 @@
       "classes": {
         "OtpInputComponent": {
           "selector": "et-otp-input",
+          "holdsContent": true,
           "doc": "Displays one cell per character of a one-time code and supports pasting the whole code.",
           "inputs": {
             "value": { "type": "string", "default": "", "doc": "The control's current value." },
@@ -5286,6 +5363,7 @@
       "classes": {
         "PhoneInputComponent": {
           "selector": "et-phone-input",
+          "holdsContent": true,
           "doc": "A phone number input with a country selector and formatting.",
           "inputs": {
             "countryLabel": {
@@ -5401,6 +5479,7 @@
       "classes": {
         "RatingComponent": {
           "selector": "et-rating",
+          "holdsContent": true,
           "doc": "Displays a rating as stars and can accept half steps through `allowHalf`.",
           "inputs": {
             "value": { "type": "number", "default": null, "doc": "The control's current value." },
@@ -5496,6 +5575,7 @@
       "classes": {
         "RichTextEditorComponent": {
           "selector": "et-rich-text-editor",
+          "holdsContent": true,
           "doc": "A rich text editor with a toolbar for formatting, lists and links.",
           "inputs": {
             "value": { "type": "string", "default": "", "doc": "The control's current value." },
@@ -5564,6 +5644,7 @@
         },
         "RichTextEditorFloatingToolbarComponent": {
           "selector": "et-rich-text-editor-floating-toolbar",
+          "holdsContent": true,
           "doc": "The toolbar that floats over the selection in a rich text editor with its formatting actions.",
           "inputs": {
             "editor": {
@@ -5580,6 +5661,7 @@
         },
         "RichTextEditorImageEditorComponent": {
           "selector": "et-rich-text-editor-image-editor",
+          "holdsContent": true,
           "doc": "The image popover of the opt-in image tool: the alt text of the image at the caret, plus the action that takes the image back out.",
           "inputs": {
             "labels": {
@@ -5597,6 +5679,7 @@
         },
         "RichTextEditorLinkEditorComponent": {
           "selector": "et-rich-text-editor-link-editor",
+          "holdsContent": true,
           "doc": "The popover of a rich text editor to add, change or remove a link, with `href`, text and new-tab fields.",
           "inputs": {
             "labels": {
@@ -5621,6 +5704,7 @@
         },
         "RichTextEditorTokenPaletteComponent": {
           "selector": "et-rich-text-editor-token-palette",
+          "holdsContent": true,
           "doc": "An opt-in row of click-to-insert token chips, driven by the same `RichTextEditorTrigger[]` as the `#`/`@` popup.",
           "inputs": {
             "editor": {
@@ -5643,6 +5727,7 @@
         },
         "RichTextEditorTokenPopupComponent": {
           "selector": "et-rich-text-editor-token-popup",
+          "holdsContent": true,
           "doc": "The caret-anchored autocomplete list opened by `[etRichTextEditorTriggers]`.",
           "inputs": {
             "items": { "type": "RichTextEditorTriggerItem[]", "required": true },
@@ -5672,6 +5757,7 @@
         },
         "RichTextViewerComponent": {
           "selector": "et-rich-text-viewer",
+          "holdsContent": true,
           "doc": "Renders a stored `et-rich-text-editor` value (its Markdown) read-only, styled like the editor's content area, without loading the editor.",
           "inputs": {
             "value": { "type": "string", "default": "", "doc": "The Markdown value an `et-rich-text-editor` produced." }
@@ -5718,21 +5804,25 @@
       "classes": {
         "RichTextEditorAlignToolComponent": {
           "selector": "et-rich-text-editor-align-tool",
+          "holdsContent": true,
           "doc": "The opt-in alignment tool's toolbar control: a menu of block alignments (left/center/right/justify).",
           "inputs": { "editor": { "type": "RichTextEditorDirective", "required": true } }
         },
         "RichTextEditorHeadingToolComponent": {
           "selector": "et-rich-text-editor-heading-tool",
+          "holdsContent": true,
           "doc": "The opt-in `'heading'` tool's toolbar control: a menu of block styles (paragraph, H1, H2, H3).",
           "inputs": { "editor": { "type": "RichTextEditorDirective", "required": true } }
         },
         "RichTextEditorImageToolComponent": {
           "selector": "et-rich-text-editor-image-tool",
+          "holdsContent": true,
           "doc": "The opt-in image tool's toolbar button.",
           "inputs": { "editor": { "type": "RichTextEditorDirective", "required": true } }
         },
         "RichTextEditorTableToolComponent": {
           "selector": "et-rich-text-editor-table-tool",
+          "holdsContent": true,
           "doc": "The opt-in table tool's toolbar control: a menu that shows a grid-size picker to insert a table, or row/column actions when the caret is inside one.",
           "inputs": { "editor": { "type": "RichTextEditorDirective", "required": true } }
         }
@@ -5747,6 +5837,7 @@
       "classes": {
         "SelectAllOptionComponent": {
           "selector": "et-select-all-option",
+          "holdsContent": true,
           "doc": "The styled \"Select all\" row `et-select` renders for `selectAll`.",
           "inputs": {}
         },
@@ -5757,6 +5848,7 @@
         },
         "SelectComponent": {
           "selector": "et-select",
+          "holdsContent": true,
           "doc": "A dropdown form control to pick one or several options, with search, clear, select all and creating new options.",
           "inputs": {
             "loadMoreLabel": { "type": "string", "default": null },
@@ -6045,6 +6137,7 @@
         },
         "SelectOptionComponent": {
           "selector": "et-select-option",
+          "holdsContent": true,
           "doc": "One choice of an `et-select`, with a `value` and projected label.",
           "inputs": {
             "value": { "type": "unknown", "required": true },
@@ -6073,6 +6166,7 @@
         },
         "SelectOptionGroupComponent": {
           "selector": "et-select-option-group",
+          "holdsContent": true,
           "doc": "Groups projected select options under a visible label and uses that label as the group's accessible name.",
           "inputs": {
             "label": {
@@ -6117,6 +6211,7 @@
         },
         "SelectPanelComponent": {
           "selector": "et-select-panel",
+          "holdsContent": true,
           "doc": "Provides a scrollable listbox for projected options and a separate slot for `[etSelectPanelExtras]`.",
           "inputs": {}
         },
@@ -6150,6 +6245,7 @@
         },
         "SelectVirtualOptionComponent": {
           "selector": "et-select-virtual-option",
+          "holdsContent": true,
           "doc": "One windowed row of a data-driven (`options` input) select.",
           "inputs": { "item": { "type": "SelectItem", "required": true } }
         },
@@ -6250,6 +6346,7 @@
         },
         "SelectionOptionDirective": {
           "selector": "[etSelectionOption]",
+          "holdsContent": true,
           "doc": "Headless option of a selection list: a `value` that can be checked or disabled.",
           "inputs": {
             "value": { "type": "unknown", "required": true },
@@ -6264,6 +6361,7 @@
       "classes": {
         "CheckboxGroupComponent": {
           "selector": "et-checkbox-group",
+          "holdsContent": true,
           "doc": "A group of `et-checkbox-option`s that share a multiple-selection value, laid out by `orientation`.",
           "inputs": {
             "size": { "type": "FormFieldSize", "values": ["sm", "md", "lg"] },
@@ -6304,11 +6402,13 @@
         },
         "CheckboxGroupSelectAllComponent": {
           "selector": "et-checkbox-group-select-all",
+          "holdsContent": true,
           "doc": "The \"select all\" row for an `et-checkbox-group`: one control that ticks every option, clears them all, and shows the **mixed** state while only some are picked.",
           "inputs": { "label": { "type": "string", "default": null, "doc": "The row's text." } }
         },
         "CheckboxOptionComponent": {
           "selector": "et-checkbox-option",
+          "holdsContent": true,
           "doc": "One checkbox choice of an `et-checkbox-group`, with a `value`, label and control position.",
           "inputs": {
             "variant": {
@@ -6350,6 +6450,7 @@
       "classes": {
         "RadioComponent": {
           "selector": "et-radio",
+          "holdsContent": true,
           "doc": "One radio choice of an `et-radio-group`, with a `value`, label and control position.",
           "inputs": {
             "variant": {
@@ -6371,6 +6472,7 @@
         },
         "RadioGroupComponent": {
           "selector": "et-radio-group",
+          "holdsContent": true,
           "doc": "Lets the user select one value from projected `et-radio` options and lays them out by `orientation`.",
           "inputs": {
             "size": { "type": "FormFieldSize", "values": ["sm", "md", "lg"] },
@@ -6430,6 +6532,7 @@
       "classes": {
         "SegmentedButtonComponent": {
           "selector": "et-segmented-button",
+          "holdsContent": true,
           "doc": "One option of an `et-segmented-button-group`, with a `value` and projected label.",
           "inputs": {
             "value": { "type": "unknown", "required": true },
@@ -6439,6 +6542,7 @@
         },
         "SegmentedButtonGroupComponent": {
           "selector": "et-segmented-button-group",
+          "holdsContent": true,
           "doc": "A row of connected buttons where one is selected, like a compact radio group.",
           "inputs": {
             "size": { "type": "FormFieldSize", "values": ["sm", "md", "lg"] },
@@ -6532,6 +6636,7 @@
       "classes": {
         "RangeSliderComponent": {
           "selector": "et-range-slider",
+          "holdsContent": true,
           "doc": "Lets the user pick a range with two thumbs and supports custom thumb labels and tick marks.",
           "inputs": {
             "startLabel": { "type": "string", "default": null, "doc": "Accessible name of the start thumb." },
@@ -6647,6 +6752,7 @@
         },
         "SliderComponent": {
           "selector": "et-slider",
+          "holdsContent": true,
           "doc": "Lets the user pick a number with one thumb and supports custom thumb labels and tick marks.",
           "inputs": {
             "value": { "type": "number", "default": 0, "doc": "The control's current value." },
@@ -6789,6 +6895,7 @@
       "classes": {
         "SwitchComponent": {
           "selector": "et-switch",
+          "holdsContent": true,
           "doc": "Renders a track and thumb for a boolean form control.",
           "inputs": {
             "checked": { "type": "boolean", "default": false },
@@ -6863,6 +6970,7 @@
       "classes": {
         "TagInputComponent": {
           "selector": "et-tag-input",
+          "holdsContent": true,
           "doc": "An input that turns typed text into removable tags.",
           "inputs": {
             "value": { "type": "string[]", "default": "[]" },
@@ -6989,6 +7097,7 @@
       "classes": {
         "TextareaComponent": {
           "selector": "et-textarea",
+          "holdsContent": true,
           "doc": "A multi-line text input that can grow with its content.",
           "inputs": {
             "placeholder": { "type": "string", "default": "" },
@@ -7075,6 +7184,7 @@
       "classes": {
         "GridComponent": {
           "selector": "et-grid, [et-grid]",
+          "holdsContent": true,
           "doc": "A dashboard grid whose `et-grid-item` children can be dragged and resized across breakpoints.",
           "inputs": {
             "items": {
@@ -7090,6 +7200,7 @@
         },
         "GridDebugComponent": {
           "selector": "et-grid-debug",
+          "holdsContent": true,
           "doc": "Development-only debug overlay for an `et-grid` instance.",
           "inputs": {
             "grid": { "type": "GridComponent<TData>", "required": true },
@@ -7114,6 +7225,7 @@
         },
         "GridItemComponent": {
           "selector": "et-grid-item, [et-grid-item]",
+          "holdsContent": true,
           "doc": "One tile of an `et-grid`: placed by the grid layout, draggable and resizable, with a toolbar and a `remove` output.",
           "inputs": {
             "ariaLabel": { "type": "string", "unset": true },
@@ -7131,6 +7243,7 @@
         },
         "GridItemDefaultActionsComponent": {
           "selector": "et-grid-item-default-actions",
+          "holdsContent": true,
           "doc": "Renders the default remove action in a grid item toolbar.",
           "inputs": { "itemId": { "type": "string", "required": true }, "data": { "type": "unknown", "unset": true } }
         },
@@ -7152,6 +7265,7 @@
         },
         "GridItemToolbarComponent": {
           "selector": "et-grid-item-toolbar, [et-grid-item-toolbar]",
+          "holdsContent": true,
           "doc": "Projects grid-item actions into a toolbar and stops pointer-down events there from starting a tile drag.",
           "inputs": {}
         },
@@ -7204,6 +7318,7 @@
       "classes": {
         "KbdComponent": {
           "selector": "et-kbd",
+          "holdsContent": true,
           "doc": "A keyboard shortcut rendered as keycaps, one cap per key, with the glyphs the current platform prints on them - `mod+k` reads `⌘ K` on Apple and `Ctrl K` everywhere else.",
           "inputs": {
             "keys": {
@@ -7234,6 +7349,7 @@
       "classes": {
         "BrandLoaderComponent": {
           "selector": "et-brand-loader",
+          "holdsContent": true,
           "doc": "The animated Ethlete \"E\" for full-page or initial loading states.",
           "inputs": {}
         }
@@ -7250,6 +7366,7 @@
       "classes": {
         "ProgressBarComponent": {
           "selector": "et-progress-bar",
+          "holdsContent": true,
           "doc": "A linear loading indicator: determinate while `value` is bound, else indeterminate.",
           "inputs": {
             "value": { "type": "number", "default": null, "doc": "The progress, 0-100 and clamped." },
@@ -7274,6 +7391,7 @@
       "classes": {
         "SpinnerComponent": {
           "selector": "et-spinner",
+          "holdsContent": true,
           "doc": "A circular loading indicator: determinate while `value` is bound, else indeterminate.",
           "inputs": {
             "diameter": { "type": "number", "unset": true, "doc": "The size in px." },
@@ -7325,6 +7443,7 @@
         },
         "MatchCardComponent": {
           "selector": "et-match-card, [et-match-card]",
+          "holdsContent": true,
           "doc": "The default match card: both sides with their emblems, the score or the kick-off, the per-game breakdown of a series, a live badge, and the winner emphasized once there is one.",
           "inputs": {
             "liveColor": {
@@ -7455,6 +7574,7 @@
         },
         "MatchParticipantComponent": {
           "selector": "et-match-participant, [et-match-participant]",
+          "holdsContent": true,
           "doc": "One side of a match, drawn: emblem, name, and an optional seed.",
           "inputs": {
             "participant": { "type": "NormalizedMatchParticipant", "default": null, "doc": "The side to draw." },
@@ -7495,6 +7615,7 @@
         },
         "MatchScoreComponent": {
           "selector": "et-match-score",
+          "holdsContent": true,
           "doc": "One drawn value of a match, which rolls when it changes: the old value leaves upward as the new one arrives from below, with a brief accent flash behind them.",
           "inputs": {
             "value": { "type": "string", "required": true, "doc": "The value to draw." },
@@ -7504,6 +7625,7 @@
         },
         "MatchScorelineComponent": {
           "selector": "et-match-scoreline",
+          "holdsContent": true,
           "doc": "The centre of a match row: `home : away` with the start time under it.",
           "inputs": {
             "homeScore": { "type": "string | number", "default": null, "doc": "The home value." },
@@ -7520,6 +7642,7 @@
         },
         "MatchTimeComponent": {
           "selector": "et-match-time",
+          "holdsContent": true,
           "doc": "A kick-off or clock time, drawn in tabular figures so a column of them lines up.",
           "inputs": {}
         }
@@ -7570,6 +7693,7 @@
       "classes": {
         "MenuCheckboxGroupComponent": {
           "selector": "et-menu-checkbox-group",
+          "holdsContent": true,
           "doc": "A group of checkbox items inside an `et-menu` that share a multiple-selection value.",
           "inputs": {
             "value": { "type": "unknown", "default": null },
@@ -7583,6 +7707,7 @@
         },
         "MenuCheckboxItemComponent": {
           "selector": "et-menu-checkbox-item",
+          "holdsContent": true,
           "doc": "A menu item that toggles a checked state, with an optional icon.",
           "inputs": {
             "icon": { "type": "string", "default": null },
@@ -7605,6 +7730,7 @@
         },
         "MenuComponent": {
           "selector": "et-menu",
+          "holdsContent": true,
           "doc": "The default menu: an overlay list of actions, checkbox and radio items opened from a trigger.",
           "inputs": {}
         },
@@ -7661,11 +7787,13 @@
         },
         "MenuGroupLabelComponent": {
           "selector": "et-menu-group-label",
+          "holdsContent": true,
           "doc": "Renders a menu group heading and registers it as the accessible label of a selection group.",
           "inputs": {}
         },
         "MenuItemComponent": {
           "selector": "button[et-menu-item], a[et-menu-item]",
+          "holdsContent": true,
           "doc": "An action in an `et-menu`, on a `button` or `a` as `et-menu-item`, with an optional variant.",
           "inputs": {
             "variant": { "type": "MenuItemVariant", "values": ["default", "destructive"], "default": "default" },
@@ -7693,6 +7821,7 @@
         },
         "MenuItemShortcutComponent": {
           "selector": "et-menu-item-shortcut",
+          "holdsContent": true,
           "doc": "Displays a projected keyboard shortcut hint at the end of a menu item and hides it from assistive technology.",
           "inputs": {}
         },
@@ -7703,6 +7832,7 @@
         },
         "MenuRadioGroupComponent": {
           "selector": "et-menu-radio-group",
+          "holdsContent": true,
           "doc": "A group of radio items inside an `et-menu` where exactly one can be selected.",
           "inputs": {
             "value": { "type": "unknown", "default": null },
@@ -7716,6 +7846,7 @@
         },
         "MenuRadioItemComponent": {
           "selector": "et-menu-radio-item",
+          "holdsContent": true,
           "doc": "A menu item that selects one value of an `et-menu-radio-group`, with an optional icon.",
           "inputs": {
             "icon": { "type": "string", "default": null },
@@ -7775,6 +7906,7 @@
         },
         "MenuSeparatorComponent": {
           "selector": "et-menu-separator",
+          "holdsContent": true,
           "doc": "Renders a horizontal divider between menu items with `separator` semantics.",
           "inputs": {}
         },
@@ -7826,6 +7958,7 @@
         },
         "NotificationComponent": {
           "selector": "et-notification",
+          "holdsContent": true,
           "doc": "Renders a toast with a status icon, message and optional actions.",
           "inputs": {
             "ref": {
@@ -7906,6 +8039,7 @@
         },
         "OverlayBodyComponent": {
           "selector": "[et-overlay-body], et-overlay-body",
+          "holdsContent": true,
           "doc": "The scrollable body of an overlay, with optional dividers.",
           "inputs": {
             "dividers": {
@@ -7932,6 +8066,7 @@
         },
         "OverlayContainerComponent": {
           "selector": "et-overlay-container",
+          "holdsContent": true,
           "doc": "The container the overlay system renders an overlay component into, with its arrow and drag handle.",
           "inputs": {
             "component": { "type": "Type<object>", "required": true },
@@ -8120,6 +8255,7 @@
         },
         "OverlayRouteHeaderTemplateOutletComponent": {
           "selector": "et-overlay-route-header-template-outlet",
+          "holdsContent": true,
           "doc": "Displays the active overlay route's header template and animates header changes during navigation.",
           "inputs": {}
         },
@@ -8138,6 +8274,7 @@
         },
         "OverlayRouterOutletComponent": {
           "selector": "et-overlay-router-outlet",
+          "holdsContent": true,
           "doc": "Renders the routed pages of an overlay with animated transitions between them.",
           "inputs": { "disabled": { "type": "boolean", "default": false } }
         },
@@ -8153,6 +8290,7 @@
         },
         "OverlaySharedRouteTemplateOutletComponent": {
           "selector": "et-overlay-shared-route-template-outlet",
+          "holdsContent": true,
           "doc": "Displays the shared template supplied by the enclosing overlay router outlet.",
           "inputs": {}
         }
@@ -8163,6 +8301,7 @@
       "classes": {
         "OverlaySidebarComponent": {
           "selector": "et-overlay-sidebar",
+          "holdsContent": true,
           "doc": "Displays projected sidebar content beside the overlay router outlet when the pane is wide enough.",
           "inputs": {
             "pageDividers": {
@@ -8175,6 +8314,7 @@
         },
         "OverlaySidebarPageComponent": {
           "selector": "et-overlay-sidebar-page",
+          "holdsContent": true,
           "doc": "Renders the collapsed sidebar as a routed page with its supplied header and body templates.",
           "inputs": {
             "headerTemplate": { "type": "OverlayHeaderTemplateDirective", "required": true },
@@ -8199,6 +8339,7 @@
       "classes": {
         "OverlayOriginCloneComponent": {
           "selector": "et-overlay-origin-clone",
+          "holdsContent": true,
           "doc": "Hosts the cloned origin element during a fullscreen overlay transition.",
           "inputs": {}
         }
@@ -8241,6 +8382,7 @@
       "classes": {
         "PageSizeSelectComponent": {
           "selector": "et-page-size-select",
+          "holdsContent": true,
           "doc": "The \"Items per page\" control that sits beside a paginator, completing the Material-style controls row (`<et-pagination compact>` + a range readout + this).",
           "inputs": {
             "sizes": { "type": "readonly number[]", "doc": "The choices offered." },
@@ -8260,6 +8402,7 @@
         },
         "PaginationComponent": {
           "selector": "et-pagination",
+          "holdsContent": true,
           "doc": "The default paginator.",
           "inputs": {
             "renderAs": {
@@ -8361,6 +8504,7 @@
       "classes": {
         "PictureComponent": {
           "selector": "et-picture",
+          "holdsContent": true,
           "doc": "A responsive image: `<figure><picture><source…><img></picture><figcaption></figure>` from a list of sources.",
           "inputs": {
             "sources": {
@@ -8434,6 +8578,7 @@
       "classes": {
         "ProgressStepComponent": {
           "selector": "et-progress-step, [et-progress-step]",
+          "holdsContent": true,
           "doc": "One step in an `et-progress-steps` row: a numbered marker that becomes an icon once resolved, plus a label.",
           "inputs": {
             "stepState": {
@@ -8461,6 +8606,7 @@
         },
         "ProgressStepsComponent": {
           "selector": "et-progress-steps",
+          "holdsContent": true,
           "doc": "Lays out a row - or a column - of `et-progress-step`s with automatic step numbering and a connecting line between them.",
           "inputs": {
             "align": {
@@ -8528,6 +8674,7 @@
         },
         "QueryErrorComponent": {
           "selector": "et-query-error",
+          "holdsContent": true,
           "doc": "The default rendering of a failed query: a heading from the status, the message (or the violation list), and a retry button when the failure is one worth repeating.",
           "inputs": {
             "color": {
@@ -8616,6 +8763,7 @@
         },
         "SchedulerAgendaViewComponent": {
           "selector": "et-scheduler-agenda-view",
+          "holdsContent": true,
           "doc": "The default agenda list: one section per visible day, appointments as full-width badges indented by chain depth.",
           "inputs": {}
         },
@@ -8717,6 +8865,7 @@
         },
         "SchedulerComponent": {
           "selector": "et-scheduler",
+          "holdsContent": true,
           "doc": "A calendar scheduler that shows `appointments` on a time grid and lets users create, move and delete them.",
           "inputs": {
             "appointments": {
@@ -8885,11 +9034,13 @@
         },
         "SchedulerEditAddSubAppointmentItemComponent": {
           "selector": "et-scheduler-edit-add-sub-appointment-item",
+          "holdsContent": true,
           "doc": "The \"Add sub-appointment\" item for `<et-scheduler-edit-surface-actions>`: navigates the surface to a blank child of the shown appointment.",
           "inputs": {}
         },
         "SchedulerEditColorComponent": {
           "selector": "et-scheduler-edit-color",
+          "holdsContent": true,
           "doc": "The color field: a swatch picker over the app's `provideColorPalette` palette, or - with no palette in scope - a plain text field for `colorToken`, since theme names are app-registered.",
           "inputs": {
             "draft": {
@@ -8901,11 +9052,13 @@
         },
         "SchedulerEditDeleteItemComponent": {
           "selector": "et-scheduler-edit-delete-item",
+          "holdsContent": true,
           "doc": "The destructive \"Delete (with descendants)\" item for `<et-scheduler-edit-surface-actions>`: closes the surface with the shown appointment's id and every descendant's.",
           "inputs": {}
         },
         "SchedulerEditDescriptionComponent": {
           "selector": "et-scheduler-edit-description",
+          "holdsContent": true,
           "doc": "The description field.",
           "inputs": {
             "draft": {
@@ -8917,6 +9070,7 @@
         },
         "SchedulerEditLocationComponent": {
           "selector": "et-scheduler-edit-location",
+          "holdsContent": true,
           "doc": "The location field.",
           "inputs": {
             "draft": {
@@ -8928,21 +9082,25 @@
         },
         "SchedulerEditSurfaceActionsComponent": {
           "selector": "et-scheduler-edit-surface-actions",
+          "holdsContent": true,
           "doc": "The edit surface's action menu.",
           "inputs": {}
         },
         "SchedulerEditSurfaceBreadcrumbComponent": {
           "selector": "et-scheduler-edit-surface-breadcrumb",
+          "holdsContent": true,
           "doc": "The shown appointment's ancestor chain, root first.",
           "inputs": {}
         },
         "SchedulerEditSurfaceChildrenComponent": {
           "selector": "et-scheduler-edit-surface-children",
+          "holdsContent": true,
           "doc": "The shown appointment's direct children.",
           "inputs": {}
         },
         "SchedulerEditSurfaceComponent": {
           "selector": "et-scheduler-edit-surface",
+          "holdsContent": true,
           "doc": "The default edit surface, what `provideSchedulerEditSurface()` registers: every built-in field, the ancestor breadcrumb, the children list and the action menu.",
           "inputs": {
             "appointment": {
@@ -8975,11 +9133,13 @@
         },
         "SchedulerEditSurfaceFieldsComponent": {
           "selector": "et-scheduler-edit-surface-fields",
+          "holdsContent": true,
           "doc": "Stacks the edit surface's fields - its content - with the spacing the default surface uses.",
           "inputs": {}
         },
         "SchedulerEditSurfaceFooterComponent": {
           "selector": "et-scheduler-edit-surface-footer",
+          "holdsContent": true,
           "doc": "The edit surface's footer: Cancel closes it, Save commits the draft.",
           "inputs": {
             "canSave": {
@@ -8991,11 +9151,13 @@
         },
         "SchedulerEditSurfaceHeaderComponent": {
           "selector": "et-scheduler-edit-surface-header",
+          "holdsContent": true,
           "doc": "The edit surface's header: the title, and an `<et-scheduler-edit-surface-actions>` menu when one is projected.",
           "inputs": {}
         },
         "SchedulerEditTimeRangeComponent": {
           "selector": "et-scheduler-edit-time-range",
+          "holdsContent": true,
           "doc": "The start/end field, one date-time range input.",
           "inputs": {
             "draft": {
@@ -9007,6 +9169,7 @@
         },
         "SchedulerEditTitleComponent": {
           "selector": "et-scheduler-edit-title",
+          "holdsContent": true,
           "doc": "The title field.",
           "inputs": {
             "draft": {
@@ -9029,6 +9192,7 @@
         },
         "SchedulerMonthViewComponent": {
           "selector": "et-scheduler-month-view",
+          "holdsContent": true,
           "doc": "The default month grid: one day cell per day, appointments as one-line badges with a \"+N more\" overflow.",
           "inputs": {}
         },
@@ -9055,6 +9219,7 @@
         },
         "SchedulerTimeGridViewComponent": {
           "selector": "et-scheduler-time-grid-view",
+          "holdsContent": true,
           "doc": "The default time grid: an hour axis, an all-day strip, and appointments packed into overlap-free columns.",
           "inputs": {}
         }
@@ -9078,6 +9243,7 @@
         },
         "ScrollableButtonsComponent": {
           "selector": "et-scrollable-buttons, [et-scrollable-buttons]",
+          "holdsContent": true,
           "doc": "The previous and next buttons of an `et-scrollable` that scroll its content.",
           "inputs": {
             "position": {
@@ -9138,6 +9304,7 @@
         },
         "ScrollableComponent": {
           "selector": "et-scrollable",
+          "holdsContent": true,
           "doc": "A horizontal or vertical scroll area with edge masks, previous and next buttons and a loading placeholder.",
           "inputs": {
             "renderMasks": { "type": "boolean", "default": true },
@@ -9236,11 +9403,13 @@
         },
         "ScrollableMasksComponent": {
           "selector": "et-scrollable-masks, [et-scrollable-masks]",
+          "holdsContent": true,
           "doc": "The fade masks at the scrollable edges that show more content lies beyond them.",
           "inputs": {}
         },
         "ScrollableNavigationComponent": {
           "selector": "et-scrollable-navigation, [et-scrollable-navigation]",
+          "holdsContent": true,
           "doc": "Renders navigation dots that indicate the active scrollable child and scroll to the chosen child on click.",
           "inputs": {}
         },
@@ -9263,6 +9432,7 @@
         },
         "ScrollablePlaceholderComponent": {
           "selector": "et-scrollable-placeholder",
+          "holdsContent": true,
           "doc": "A static track for skeleton tiles.",
           "inputs": {
             "direction": {
@@ -9308,6 +9478,7 @@
       "classes": {
         "ScrollbarComponent": {
           "selector": "et-scrollbar",
+          "holdsContent": true,
           "doc": "A scrollbar for a container whose native one is in the way - a panel with its own chrome, a track that has to look the same on every platform, a surface a light-grey system bar clashes with.",
           "inputs": {
             "for": { "type": "ScrollbarTarget", "default": null, "doc": "The scroll container to mirror." },
@@ -9374,6 +9545,7 @@
       "classes": {
         "SkeletonComponent": {
           "selector": "et-skeleton",
+          "holdsContent": true,
           "doc": "A loading placeholder: a box (or several) standing in for content that hasn't arrived, with an optional shimmer sweeping across.",
           "inputs": {
             "labels": {
@@ -9386,6 +9558,7 @@
         },
         "SkeletonItemComponent": {
           "selector": "et-skeleton-item",
+          "holdsContent": true,
           "doc": "One placeholder shape inside an `<et-skeleton>`.",
           "inputs": {
             "shape": {
@@ -9398,6 +9571,7 @@
         },
         "SkeletonTextComponent": {
           "selector": "et-skeleton-text",
+          "holdsContent": true,
           "doc": "A paragraph of placeholder lines - the shape almost every skeleton needs, so it isn't worth writing out.",
           "inputs": {
             "lines": { "type": "number", "default": 3, "doc": "How many lines to draw." },
@@ -9424,6 +9598,7 @@
       "classes": {
         "StandingsComponent": {
           "selector": "et-standings",
+          "holdsContent": true,
           "doc": "A league or group table: positions, the participants, played/won/drawn/lost, the points they rank by, and recent form where the competition reports it.",
           "inputs": {
             "rows": {
@@ -9525,6 +9700,7 @@
         },
         "StandingsPickComponent": {
           "selector": "et-standings-pick",
+          "holdsContent": true,
           "doc": "A group table a viewer predicts the order of: the participants as a list of cards, reorderable by drag and by keyboard, with the advancing cut drawn where the qualifying places end.",
           "inputs": {
             "participants": {
@@ -9615,6 +9791,7 @@
       "classes": {
         "StatTileComponent": {
           "selector": "et-stat-tile",
+          "holdsContent": true,
           "doc": "A single headline number with its label, an optional signed delta and an optional trend - the form a value takes when the number is the chart.",
           "inputs": {
             "label": { "type": "string", "required": true },
@@ -9669,6 +9846,7 @@
         },
         "StatTileSparklineComponent": {
           "selector": "et-stat-tile-sparkline",
+          "holdsContent": true,
           "doc": "A label-free trend line for a stat tile: the series in the de-emphasis colour, its last value marked in the accent.",
           "inputs": { "values": { "type": "readonly number[]", "required": true, "doc": "The series, oldest first." } }
         }
@@ -9727,6 +9905,7 @@
         },
         "StreamConsentComponent": {
           "selector": "et-stream-consent",
+          "holdsContent": true,
           "doc": "Prompts the user to allow third-party stream playback and offers a settings button when the consent provider supports it.",
           "inputs": {}
         },
@@ -9758,6 +9937,7 @@
       "classes": {
         "StreamPlayerErrorComponent": {
           "selector": "et-stream-player-error",
+          "holdsContent": true,
           "doc": "Shows a configurable error heading and description with a retry button.",
           "inputs": {}
         },
@@ -9789,6 +9969,7 @@
       "classes": {
         "StreamPlayerLoadingComponent": {
           "selector": "et-stream-player-loading",
+          "holdsContent": true,
           "doc": "The default loading view of a stream player: a spinner with a status label.",
           "inputs": {}
         }
@@ -9829,6 +10010,7 @@
         },
         "PipPlayerComponent": {
           "selector": "et-pip-player",
+          "holdsContent": true,
           "doc": "Renders the stream player of a picture-in-picture `entry` with an optional thumbnail.",
           "inputs": {
             "entry": { "type": "StreamPipEntry", "unset": true },
@@ -9837,6 +10019,7 @@
         },
         "PipSlotPlaceholderComponent": {
           "selector": "et-pip-slot-placeholder",
+          "holdsContent": true,
           "doc": "The placeholder shown in a stream slot while its stream plays in picture-in-picture, with a button to bring it back.",
           "inputs": {}
         },
@@ -9857,6 +10040,7 @@
         },
         "PipWindowComponent": {
           "selector": "et-pip-window",
+          "holdsContent": true,
           "doc": "A draggable, resizable and collapsible floating window that holds picture-in-picture content.",
           "inputs": {}
         },
@@ -9866,6 +10050,7 @@
         },
         "StreamPipChromeComponent": {
           "selector": "et-stream-pip-chrome",
+          "holdsContent": true,
           "doc": "The picture-in-picture window around the active streams, with title bar, grid toggle and close controls.",
           "inputs": {}
         }
@@ -9901,6 +10086,7 @@
       "classes": {
         "DailymotionPlayerComponent": {
           "selector": "et-dailymotion-player",
+          "holdsContent": true,
           "doc": "Embeds a Dailymotion video identified by `videoId` with an optional `startTime`.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -9924,6 +10110,7 @@
         },
         "DailymotionPlayerSlotComponent": {
           "selector": "et-dailymotion-player-slot",
+          "holdsContent": true,
           "doc": "Slot that plays a Dailymotion video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -9951,6 +10138,7 @@
       "classes": {
         "FacebookPlayerComponent": {
           "selector": "et-facebook-player",
+          "holdsContent": true,
           "doc": "Embeds a Facebook video identified by `videoId` and accepts `width` and `height`.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -9972,6 +10160,7 @@
         },
         "FacebookPlayerSlotComponent": {
           "selector": "et-facebook-player-slot",
+          "holdsContent": true,
           "doc": "Slot that plays a Facebook video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -9998,6 +10187,7 @@
       "classes": {
         "KickPlayerComponent": {
           "selector": "et-kick-player",
+          "holdsContent": true,
           "doc": "Embeds a Kick stream by `channel` and accepts a `muted` option.",
           "inputs": {
             "channel": { "type": "string", "required": true },
@@ -10021,6 +10211,7 @@
         },
         "KickPlayerSlotComponent": {
           "selector": "et-kick-player-slot",
+          "holdsContent": true,
           "doc": "Slot that plays a Kick channel in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "channel": { "type": "string", "required": true },
@@ -10048,6 +10239,7 @@
       "classes": {
         "SoopPlayerComponent": {
           "selector": "et-soop-player",
+          "holdsContent": true,
           "doc": "Embeds a SOOP live stream by `userId` or a recording by `videoId`.",
           "inputs": {
             "userId": { "type": "string", "default": null },
@@ -10071,6 +10263,7 @@
         },
         "SoopPlayerSlotComponent": {
           "selector": "et-soop-player-slot",
+          "holdsContent": true,
           "doc": "Slot that plays a SOOP stream or video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "userId": { "type": "string", "default": null },
@@ -10098,6 +10291,7 @@
       "classes": {
         "TikTokPlayerComponent": {
           "selector": "et-tiktok-player",
+          "holdsContent": true,
           "doc": "Embeds a TikTok video identified by `videoId` and accepts `width` and `height`.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -10119,6 +10313,7 @@
         },
         "TikTokPlayerSlotComponent": {
           "selector": "et-tiktok-player-slot",
+          "holdsContent": true,
           "doc": "Slot that plays a TikTok video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -10145,6 +10340,7 @@
       "classes": {
         "TwitchPlayerComponent": {
           "selector": "et-twitch-player",
+          "holdsContent": true,
           "doc": "Embeds a Twitch channel or video from `src`, with optional chat and autoplay.",
           "inputs": {
             "src": { "type": "string", "required": true },
@@ -10172,6 +10368,7 @@
         },
         "TwitchPlayerSlotComponent": {
           "selector": "et-twitch-player-slot",
+          "holdsContent": true,
           "doc": "Slot that plays a Twitch channel or video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "src": { "type": "string", "required": true },
@@ -10201,6 +10398,7 @@
       "classes": {
         "VimeoPlayerComponent": {
           "selector": "et-vimeo-player",
+          "holdsContent": true,
           "doc": "Embeds a Vimeo video identified by `videoId` with an optional `startTime`.",
           "inputs": {
             "videoId": { "type": "string | number", "required": true },
@@ -10224,6 +10422,7 @@
         },
         "VimeoPlayerSlotComponent": {
           "selector": "et-vimeo-player-slot",
+          "holdsContent": true,
           "doc": "Slot that plays a Vimeo video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string | number", "required": true },
@@ -10251,6 +10450,7 @@
       "classes": {
         "YoutubePlayerComponent": {
           "selector": "et-youtube-player",
+          "holdsContent": true,
           "doc": "Embeds a YouTube video identified by `videoId` and accepts `startTime`, `autoplay` and `playerVars`.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -10296,6 +10496,7 @@
         },
         "YoutubePlayerSlotComponent": {
           "selector": "et-youtube-player-slot",
+          "holdsContent": true,
           "doc": "Slot that plays a YouTube video in the page layout and can hand it to picture-in-picture.",
           "inputs": {
             "videoId": { "type": "string", "required": true },
@@ -10384,6 +10585,7 @@
         },
         "TableColumnChooserComponent": {
           "selector": "et-table-column-chooser",
+          "holdsContent": true,
           "doc": "A \"columns\" button and menu for toggling column visibility, placed wherever you like - a toolbar above the table, the `[etTableFooter]` slot, a page header.",
           "inputs": {
             "table": {
@@ -10440,6 +10642,7 @@
         },
         "TableComponent": {
           "selector": "et-table",
+          "holdsContent": true,
           "doc": "The default table.",
           "inputs": {
             "data": { "type": "readonly T[]", "default": "[]", "doc": "The rows to render." },
@@ -11079,6 +11282,7 @@
       "classes": {
         "NavTabLinkComponent": {
           "selector": "a[et-nav-tab-link]",
+          "holdsContent": true,
           "doc": "Renders a route link as a tab and marks it active when the route matches.",
           "inputs": {
             "et-nav-tab-link": {
@@ -11136,6 +11340,7 @@
         },
         "NavTabsComponent": {
           "selector": "et-nav-tabs",
+          "holdsContent": true,
           "doc": "Displays projected route links in a scrollable tab bar and tracks the active route.",
           "inputs": {
             "size": { "type": "TabSize", "values": ["sm", "md", "lg"], "default": "md" },
@@ -11212,6 +11417,7 @@
         },
         "NavTabsOutletComponent": {
           "selector": "et-nav-tabs-outlet",
+          "holdsContent": true,
           "doc": "Wraps a projected router outlet in a tab panel labelled by the active nav tab.",
           "inputs": {}
         },
@@ -11222,6 +11428,7 @@
         },
         "OverlayNavTabLinkComponent": {
           "selector": "button[et-overlay-nav-tab-link]",
+          "holdsContent": true,
           "doc": "A nav tab link that drives an overlay router instead of the Angular router, for tabbed navigation inside an overlay.",
           "inputs": {
             "et-overlay-nav-tab-link": { "type": "string | (string | number)[]", "required": true },
@@ -11248,6 +11455,7 @@
       "classes": {
         "TabComponent": {
           "selector": "et-tab",
+          "holdsContent": true,
           "doc": "One tab of an `et-tab-group`: a `label` and optional `icon` with the panel content projected inside.",
           "inputs": {
             "label": { "type": "string", "default": "" },
@@ -11258,6 +11466,7 @@
         },
         "TabGroupComponent": {
           "selector": "et-tab-group",
+          "holdsContent": true,
           "doc": "The default tabs: a tab bar and the panel of the selected `et-tab`.",
           "inputs": {
             "size": { "type": "TabSize", "values": ["sm", "md", "lg"], "default": "md" },
@@ -11387,6 +11596,7 @@
       "classes": {
         "TimePickerComponent": {
           "selector": "et-time-picker",
+          "holdsContent": true,
           "doc": "Lets users select a time of day or a time range by moving handles around a clock ring.",
           "inputs": {
             "mode": {
@@ -11520,6 +11730,7 @@
       "classes": {
         "TimelineComponent": {
           "selector": "et-timeline",
+          "holdsContent": true,
           "doc": "A vertical rail of chronological events - an activity feed, an audit log, a match report.",
           "inputs": {}
         },
@@ -11530,6 +11741,7 @@
         },
         "TimelineItemComponent": {
           "selector": "et-timeline-item",
+          "holdsContent": true,
           "doc": "One event on an `et-timeline`: a marker on the rail plus whatever content describes it.",
           "inputs": {
             "status": {
@@ -11574,6 +11786,7 @@
         },
         "ToggletipComponent": {
           "selector": "et-toggletip",
+          "holdsContent": true,
           "doc": "The default toggletip bubble that renders the `content` of an `[etToggletip]`.",
           "inputs": {
             "toggletipId": { "type": "string", "required": true },
@@ -11638,6 +11851,7 @@
       "classes": {
         "ToolbarComponent": {
           "selector": "et-toolbar, [et-toolbar]",
+          "holdsContent": true,
           "doc": "A bar of related controls that share one tab stop, laid out in a row (or a column with `orientation=\"vertical\"`) and navigated with the arrow keys - see `[etToolbar]` for the keyboard model.",
           "inputs": {
             "orientation": {
@@ -11665,6 +11879,7 @@
       "classes": {
         "TooltipComponent": {
           "selector": "et-tooltip",
+          "holdsContent": true,
           "doc": "The default tooltip bubble that renders the `content` of an `[etTooltip]`.",
           "inputs": {
             "tooltipId": { "type": "string", "required": true },
@@ -11729,6 +11944,7 @@
       "classes": {
         "TreeComponent": {
           "selector": "et-tree",
+          "holdsContent": true,
           "doc": "The default tree: an indented, themed, keyboard-navigable rendering of a hierarchy, driven by the headless {@link TreeDirective}.",
           "inputs": {
             "labels": {
@@ -11822,6 +12038,7 @@
         },
         "TreeMarkerComponent": {
           "selector": "et-tree-marker",
+          "holdsContent": true,
           "doc": "The slot in front of a tree row: its chevron, load spinner or failure mark.",
           "inputs": {
             "marker": { "type": "TreeMarker", "values": ["warning", "none", "chevron", "spinner"], "default": "none" }

@@ -213,6 +213,19 @@ test("designCssOf narrows a free page's * and bare-tag subjects to the page's ow
   assert.doesNotMatch(designCssOf('* { margin: 0 }'), /data-free-el/u);
 });
 
+test('designCssOf leaves the css of a cut section on its own tag, also where an SDK directive stands on that tag', () => {
+  const css = ':host(.x) { padding: 4px }\n:host { color: red }\n:host(.x):hover::before { top: 0 }\n';
+  assert.equal(designCss(css, { devices: DEVICES, freePage: true }).trim(), css.trim());
+});
+
+test('designCssOf narrows the css of a cut section on its own tag exactly where it narrows the rule of the whole page', () => {
+  const narrowed = (selector) =>
+    designCss(`${selector} { top: 0 }`, { devices: DEVICES, freePage: true }).includes('data-free-el');
+  for (const subject of ['*', 'p', '[title]', 'p:not(.x)', 'p:hover', '.x', 'p.x', '#x', 'p.x:not(a)'])
+    assert.equal(narrowed(`:host(${subject})`), narrowed(subject), subject);
+  assert.equal(narrowed(':host(p)::before'), true);
+});
+
 const preludeOf = (query) => designCssOf(`@media ${query} { .a { color: red } }`).split(' {')[0];
 
 test('designCssOf reads a parenthesised or-group like its ungrouped query', () => {
