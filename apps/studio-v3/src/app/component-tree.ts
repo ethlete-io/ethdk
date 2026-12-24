@@ -186,7 +186,8 @@ export type OpenComponent = { kind: 'product' | 'sdk'; id: string };
 export type UsedRow = {
   pageId: string;
   section: string;
-  label: string;
+  pageName: string;
+  sectionName: string;
   count: number | null;
   places: ComponentPlace[];
 };
@@ -206,9 +207,8 @@ export const usedRowsOf = (pages: readonly PageEntry[], { kind, id }: OpenCompon
         row.count = row.count === null || count === null ? null : row.count + count;
         row.places.push(place);
       } else {
-        const sectionName = page?.sections.find((one) => one.id === section)?.name;
-        const label = sectionName && pages.length > 1 ? `${name} › ${sectionName}` : sectionName || name;
-        sections.set(section, { pageId, section, label, count, places: [place] });
+        const sectionName = page?.sections.find((one) => one.id === section)?.name ?? '';
+        sections.set(section, { pageId, section, pageName: name, sectionName, count, places: [place] });
       }
     }
 

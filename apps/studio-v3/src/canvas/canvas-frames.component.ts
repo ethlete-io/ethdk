@@ -54,6 +54,7 @@ import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { decorativeImagesIn, outlineOf } from './page-outline-dom';
 import { publishRoundRender } from './round-render';
 import { cropOf } from './section-crop';
+import { foundPlaceOf } from './sought-places-dom';
 import { sectionReachIn } from './section-reach-dom';
 
 const OUTLINE_PAUSE_MS = 300;
@@ -444,6 +445,9 @@ export class CanvasFramesComponent {
         .subscribe();
     }
 
+    effect(() => {
+      if (this.content().soughtPlaces) untracked(() => this.outlineChanges$.next());
+    });
     this.outlineChanges$
       .pipe(
         auditTime(OUTLINE_PAUSE_MS),
@@ -661,11 +665,14 @@ export class CanvasFramesComponent {
       }
       if (site.sectionDom.read()?.error !== null) continue;
       const decorativeImages: Record<string, string[]> = { '': decorativeImagesIn(element) };
+      const sought = this.content().soughtPlaces;
+      const elements = site.sectionDom.sectionElementsOf();
+      const sections = new Map(elements.map((section) => [freeSectionIdOf(section) ?? '', section]));
       const outline: FrameOutline = {
         file,
         device: frame.device ?? 'desktop',
         sections: Object.fromEntries(
-          site.sectionDom.sectionElementsOf().map((section) => {
+          elements.map((section) => {
             const id = freeSectionIdOf(section) ?? '';
             const images = decorativeImagesIn(section);
             if (images.length) decorativeImages[id] = images;
@@ -674,6 +681,7 @@ export class CanvasFramesComponent {
           }),
         ),
         decorativeImages,
+        ...(sought?.file === file && { found: foundPlaceOf(sought, { root: element, sections }) }),
       };
       this.sendOutline(frameId, outline);
     }

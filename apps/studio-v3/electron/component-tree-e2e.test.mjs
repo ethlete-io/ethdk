@@ -27,20 +27,26 @@ const PRODUCTS = [
         tag: 'main',
         page: 'start',
         css: ONE_DEVICE_CSS,
-        html: '<h1>Annahme</h1><div studio-component-auftrag></div><p class="breit">Bis 18 Uhr</p><p class="schmal">Anruf genügt</p><button et-button type="button">Termin</button>',
+        html: '<h1>Annahme</h1><div studio-component-auftrag></div><p class="breit">Bis 18 Uhr</p><p class="schmal">Anruf genügt</p><div class="schmal"><p studio-component-telefon></p></div><button et-button type="button">Termin</button>',
       }),
       ...part('components', 'auftrag', {
         name: 'Auftrag',
         tag: 'div',
         html: '<h2>Kette gerissen</h2><p studio-component-stand></p>',
       }),
+      ...part('components', 'telefon', { name: 'Telefon', tag: 'p', html: '<b>Montag bis Samstag</b>' }),
       ...part('components', 'stand', { name: 'Stand', tag: 'p', html: '<b>Bereit zur Abholung</b>' }),
       'pages/preise/page.json': JSON.stringify({ free: true, name: 'Preise', split: true }),
       'pages/preise/content.html':
-        '<section data-section="liste" data-name="Liste"><h1>Preise</h1><div studio-component-auftrag></div></section>',
+        '<section data-section="liste" data-name="Liste"><h1>Preise</h1><div style="height: 2600px"></div><div studio-component-auftrag></div></section>',
       'pages/preise/content.css': '',
     },
-    rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Button Startseite'],
+    rows: ['Auftrag 2 Seiten', 'Stand 2 Seiten', 'Telefon Startseite', 'Button Startseite'],
+    used: [
+      { label: 'Startseite · Annahme', words: 'Kette gerissen' },
+      { label: 'Preise · Liste', words: 'Kette gerissen' },
+    ],
+    phoneOnly: { name: 'Telefon', words: 'Montag bis Samstag' },
     jump: { component: 'auftrag', name: 'Auftrag' },
     inner: { component: 'stand', name: 'Stand' },
     only: { desktop: 'Bis 18 Uhr', phone: 'Anruf genügt' },
@@ -55,16 +61,19 @@ const PRODUCTS = [
         tag: 'main',
         page: 'start',
         css: ONE_DEVICE_CSS,
-        html: '<h1>Proben</h1><article studio-component-abend></article><p class="breit">Gäste willkommen</p><p class="schmal">Heute offen</p><a et-button href="#">Mitsingen</a>',
+        html: '<h1>Proben</h1><article studio-component-abend></article><p class="breit">Gäste willkommen</p><p class="schmal">Heute offen</p><div class="schmal"><div style="height: 2400px"></div><p studio-component-heute></p></div><a et-button href="#">Mitsingen</a>',
       }),
       ...part('components', 'abend', {
         name: 'Probenabend',
         tag: 'article',
         html: '<h2>Dienstag</h2><p studio-component-ort></p>',
       }),
+      ...part('components', 'heute', { name: 'Treffpunkt', tag: 'p', html: '<b>Hintereingang</b>' }),
       ...part('components', 'ort', { name: 'Ort', tag: 'p', html: '<b>Gemeindesaal</b>' }),
     },
-    rows: ['Probenabend', 'Ort', 'Button'],
+    rows: ['Probenabend', 'Ort', 'Treffpunkt', 'Button'],
+    used: [{ label: 'Startseite · Proben', words: 'Dienstag' }],
+    phoneOnly: { name: 'Treffpunkt', words: 'Hintereingang' },
     jump: { component: 'abend', name: 'Probenabend' },
     inner: { component: 'ort', name: 'Ort' },
     only: { desktop: 'Gäste willkommen', phone: 'Heute offen' },
@@ -72,7 +81,7 @@ const PRODUCTS = [
   },
 ];
 
-for (const { name, files, rows, jump, inner } of PRODUCTS) {
+for (const { name, files, rows, jump, inner, used: usedOn, phoneOnly } of PRODUCTS) {
   test(
     `the ${name}: „Komponenten“ lists each component nested, a component under „Aufbau“ leads to its entry, an SDK part marks its place`,
     { timeout: 300_000 },
@@ -83,7 +92,7 @@ for (const { name, files, rows, jump, inner } of PRODUCTS) {
       const shown = async () => (await entries.allInnerTexts()).map((text) => text.replace(/\s+/gu, ' ').trim());
       await waitFor(async () => (await shown()).length === rows.length, 'the entries', 60_000);
       assert.deepEqual(await shown(), rows);
-      assert.deepEqual(await entries.evaluateAll((all) => all.map((row) => row.ariaLevel)), ['1', '2', '1']);
+      assert.deepEqual(await entries.evaluateAll((all) => all.map((row) => row.ariaLevel)), ['1', '2', '1', '1']);
 
       const outline = page.locator('et-tree[aria-label="Aufbau"]');
       const used = outline
@@ -110,6 +119,66 @@ for (const { name, files, rows, jump, inner } of PRODUCTS) {
       await page.frameLocator('iframe').locator('[data-frame-box^="page:"]').first().waitFor({ timeout: 30_000 });
       assert.ok((await marked(tree)).includes('Button'));
       await shot('sdk');
+
+      const usedTree = page.locator('et-tree[aria-label="Verwendet"]');
+      const markIn = (device, words) =>
+        page
+          .frameLocator('iframe')
+          .locator(`[data-frame-box="page:${device}"]`)
+          .filter({ hasText: words })
+          .locator('.outline-et-tone-brand-fill');
+      const open = async ({ name }) => {
+        await entries.filter({ hasText: name }).last().locator('.et-tree-node-label').click();
+        await usedTree.waitFor({ timeout: 30_000 });
+        assert.equal(await entries.count(), rows.length, `opening ${name} folds no row`);
+      };
+      const isInView = async (device, words) => {
+        const frame = page.frameLocator('iframe').locator(`[data-frame-box="page:${device}"]`);
+        const [box, around, view] = [
+          await frame.getByText(words, { exact: true }).first().boundingBox(),
+          await frame.boundingBox(),
+          await page.locator('iframe').first().boundingBox(),
+        ];
+
+        return [around, view].every(
+          (outer) => box && box.y >= outer.y - 1 && box.y + box.height <= outer.y + outer.height + 1,
+        );
+      };
+      await page.evaluate(() => {
+        const seen = (window.emptySeen = []);
+        new MutationObserver(() => {
+          const text = document.querySelector('et-tree[aria-label="Aufbau"]')?.textContent.trim();
+          if (text?.startsWith('Nichts anzuzeigen')) seen.push(text);
+        }).observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+      assert.equal(await usedTree.count(), 0);
+      for (const one of [jump, inner]) {
+        for (const { label, words } of usedOn) {
+          await open(one);
+          await outline.locator('[role="treeitem"]').first().waitFor({ timeout: 30_000 });
+          const labels = (await usedTree.locator('[role="treeitem"]').allInnerTexts()).map((text) => text.trim());
+          assert.deepEqual(
+            labels,
+            usedOn.map((use) => use.label),
+          );
+          await shot(`used-${one.component}`);
+          await usedTree.locator('.et-tree-node-label').filter({ hasText: label }).click();
+          await markIn('desktop', words).first().waitFor({ timeout: 30_000 });
+          await waitFor(async () => (await marked(outline)).includes(jump.name), `${label} marks its place`, 20_000);
+          await waitFor(() => isInView('desktop', words), `${label} brings its place into view`, 10_000);
+          await shot(`place-${one.component}-${usedOn.findIndex((use) => use.label === label)}`);
+          assert.equal(await usedTree.count(), 0);
+        }
+      }
+      assert.deepEqual(await page.evaluate(() => window.emptySeen), [], '„Aufbau“ says nothing while it loads');
+      await open(phoneOnly);
+      await outline.getByText('Nichts anzuzeigen', { exact: true }).waitFor({ timeout: 30_000 });
+      await shot('used-phone-list');
+      await usedTree.locator('.et-tree-node-label').first().click();
+      await waitFor(async () => (await marked(outline)).includes(phoneOnly.name), 'the phone place is marked', 30_000);
+      assert.equal(await page.getByRole('radio', { name: 'Mobil', exact: true }).getAttribute('aria-checked'), 'true');
+      await waitFor(() => isInView('phone', phoneOnly.words), 'the phone place comes into view', 10_000);
+      await shot('used-phone');
     },
   );
 }

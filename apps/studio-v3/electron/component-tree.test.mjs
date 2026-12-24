@@ -296,8 +296,8 @@ for (const fixture of ['tischlerei', 'lagerleitstand']) {
     assert.equal(placed.uses, 56);
     const [row, outside] = usedRowsOf(pages, product);
     assert.deepEqual(
-      [row.pageId, row.section, row.label, row.count, row.places.length],
-      ['start', 'probe', 'Versuch', 56, 54],
+      [row.pageId, row.section, row.pageName, row.sectionName, row.count, row.places.length],
+      ['start', 'probe', firstPage.name, 'Versuch', 56, 54],
     );
     assert.deepEqual(
       row.places.slice(-2).map(({ count, only }) => [count, only]),
@@ -306,7 +306,7 @@ for (const fixture of ['tischlerei', 'lagerleitstand']) {
         [1, 'phone'],
       ],
     );
-    assert.deepEqual([outside.section, outside.label, outside.count], ['', firstPage.name, 1]);
+    assert.deepEqual([outside.section, outside.pageName, outside.count], ['', firstPage.name, 1]);
     assert.equal(usedRowsOf(pages, { kind: 'product', id: 'rest' }).length, 0);
     assert.equal(usedRowsOf(pages, { kind: 'sdk', id: 'unknown' }).length, 0);
 
@@ -317,12 +317,12 @@ for (const fixture of ['tischlerei', 'lagerleitstand']) {
     ];
     const rows = usedRowsOf(morePages, product);
     assert.deepEqual(
-      rows.map(({ pageId, section, label, count }) => [pageId, section, label, count]),
+      rows.map(({ pageId, section, pageName, sectionName, count }) => [pageId, section, pageName, sectionName, count]),
       [
-        ['start', 'probe', `${firstPage.name} › Versuch`, 56],
-        ['start', '', firstPage.name, 1],
-        ['zwei', 'probe', 'Zwei › Versuch', 1],
-        ['zwei', '', 'Zwei', null],
+        ['start', 'probe', firstPage.name, 'Versuch', 56],
+        ['start', '', firstPage.name, '', 1],
+        ['zwei', 'probe', 'Zwei', 'Versuch', 1],
+        ['zwei', '', 'Zwei', '', null],
       ],
     );
     assert.deepEqual(rows[2].places[0].path, [

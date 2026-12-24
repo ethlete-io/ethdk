@@ -8,6 +8,8 @@ import type { FreeSectionDevice, FrameSectionsRead, FreeSectionMeta } from '../c
 import type { ShownInputs } from './component-inputs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline, OutlineEntry } from './page-outline';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { FoundPlace, SoughtPlaces } from './used-places';
 
 export type CanvasPoint = { x: number; y: number };
 
@@ -82,6 +84,7 @@ export type CanvasContent = {
   selectedId: string | null;
   markedComponent: MarkedComponent | null;
   markedElement?: MarkedElement | null;
+  soughtPlaces?: SoughtPlaces | null;
   /** A free page's asset paths with their `data:` URLs. */
   designImageUrls: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
@@ -332,6 +335,29 @@ const outlineEntryAt =
     };
   };
 
+const componentPlaceOf = (value: unknown): ComponentPlace | null => {
+  const place = plainOf(value);
+  const id = textOf(place?.['id']);
+  const at = finiteOf(place?.['at']);
+
+  return id === null || at === null ? null : { id, at };
+};
+
+const foundPlaceOf = (value: unknown): FoundPlace | null => {
+  const found = plainOf(value);
+  const key = textOf(found?.['key']);
+  const place = nullableOf(found?.['place'], (value) => {
+    const drawn = plainOf(value);
+    const span = plainOf(drawn?.['span']);
+    const components = listOf(drawn?.['components'], componentPlaceOf);
+    const [from, to] = [finiteOf(span?.['from']), finiteOf(span?.['to'])];
+
+    return components && from !== null && to !== null ? { components, span: { from, to } } : null;
+  });
+
+  return key !== null && place !== undefined ? { key, place } : null;
+};
+
 const frameOutlineOf = (value: unknown): FrameOutline | null => {
   const outline = plainOf(value);
   const file = textOf(outline?.['file']);
@@ -345,6 +371,8 @@ const frameOutlineOf = (value: unknown): FrameOutline | null => {
   const id = textOf(component?.['id']);
   const entries = listOf(component?.['entries'], outlineEntryAt(0));
   if (outline?.['component'] !== undefined && (!id || !entries)) return null;
+  const found = outline?.['found'] === undefined ? undefined : foundPlaceOf(outline['found']);
+  if (found === null) return null;
   if (file === null || !sections || decorativeImages === null || (device !== 'desktop' && device !== 'phone'))
     return null;
 
@@ -354,6 +382,7 @@ const frameOutlineOf = (value: unknown): FrameOutline | null => {
     sections,
     ...(decorativeImages && { decorativeImages }),
     ...(id && entries && { component: { id, entries } }),
+    ...(found && { found }),
   };
 };
 
@@ -565,6 +594,22 @@ const frameOf = (value: unknown): CanvasFrame | null => {
   return Object.values(fields).includes(undefined) ? null : (fields as CanvasFrame);
 };
 
+const soughtPlacesOf = (value: unknown): SoughtPlaces | null => {
+  const sought = plainOf(value);
+  const [key, file, section] = [textOf(sought?.['key']), textOf(sought?.['file']), textOf(sought?.['section'])];
+  const paths = listOf(sought?.['paths'], (path) =>
+    listOf(path, (at) => {
+      const place = plainOf(at);
+      const template = textOf(place?.['file']);
+      const offset = revisionOf(place?.['offset']);
+
+      return template !== null && offset !== null ? { file: template, offset } : null;
+    }),
+  );
+
+  return key !== null && file !== null && section !== null && paths ? { key, file, section, paths } : null;
+};
+
 const markedElementOf = (value: unknown): MarkedElement | null => {
   const marked = plainOf(value);
   const file = textOf(marked?.['file']);
@@ -594,7 +639,14 @@ const contentOf = (value: unknown): CanvasContent | null => {
     return id !== null && places ? { id, places } : null;
   });
   const markedElement = nullableOf(content?.['markedElement'] ?? null, markedElementOf);
-  if (hasNull(fields) || selectedId === undefined || markedComponent === undefined || markedElement === undefined)
+  const soughtPlaces = nullableOf(content?.['soughtPlaces'] ?? null, soughtPlacesOf);
+  if (
+    hasNull(fields) ||
+    selectedId === undefined ||
+    markedComponent === undefined ||
+    markedElement === undefined ||
+    soughtPlaces === undefined
+  )
     return null;
 
   return {
@@ -602,6 +654,7 @@ const contentOf = (value: unknown): CanvasContent | null => {
     selectedId,
     markedComponent,
     ...(markedElement && { markedElement }),
+    ...(soughtPlaces && { soughtPlaces }),
   };
 };
 
@@ -642,13 +695,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   if (!info) return null;
   const sectionId = nullableOf(info['sectionId'], textOf);
   const sectionName = nullableOf(info['sectionName'], textOf);
-  const components = listOf(info['components'], (item): ComponentPlace | null => {
-    const place = plainOf(item);
-    const id = textOf(place?.['id']);
-    const at = finiteOf(place?.['at']);
-
-    return id === null || at === null ? null : { id, at };
-  });
+  const components = listOf(info['components'], componentPlaceOf);
   const sectionTop = nullableOf(info['sectionTop'], extentOf);
   const element = info['element'] === undefined ? undefined : listOf(info['element'], revisionOf);
   if (

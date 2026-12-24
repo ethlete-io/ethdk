@@ -44,9 +44,21 @@ export const pageMeasureWith = (
   };
 };
 
-/** A section the view is to show. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round. */
+/** A part of a section, from its top (0) to its bottom (1). */
+export type SectionSpan = { from: number; to: number };
+
+/** The box of `span` in the box of its section; the whole box without one. */
+export const spanBoxOf = <T extends { top: number; bottom: number }>(box: T, span?: SectionSpan): T => {
+  if (!span) return box;
+  const height = box.bottom - box.top;
+
+  return { ...box, top: box.top + span.from * height, bottom: box.top + span.to * height };
+};
+
+/** A section the view is to show, or only its `span`. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round. */
 export type RevealRequest = {
   section: string;
+  span?: SectionSpan;
   device: FrameDevice;
   onlyIfHidden?: boolean;
   roundOnly?: boolean;

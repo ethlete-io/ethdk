@@ -1,3 +1,4 @@
+import { SoughtPlaces } from './used-places';
 import {
   Component,
   computed,
@@ -93,6 +94,7 @@ import {
   pageMeasureWith,
   RevealRequest,
   revealPlanOf,
+  spanBoxOf,
   roundBoxOf,
   unmeasuredPage,
 } from './canvas-reveal';
@@ -541,6 +543,7 @@ export class CanvasComponent {
   public sdkBase = input(false);
   public markedComponent = input<MarkedComponent | null>(null);
   public markedElement = input<MarkedElement | null>(null);
+  public soughtPlaces = input<SoughtPlaces | null>(null);
   public busy = input(false);
   public changing = input<readonly ChangingTarget[]>([]);
   public changeMode = input(false);
@@ -939,6 +942,7 @@ export class CanvasComponent {
           selectedId: this.selection()?.id ?? null,
           markedComponent: this.markedComponent(),
           markedElement: this.markedElement(),
+          soughtPlaces: this.soughtPlaces(),
           designImageUrls: this.designImageUrls(),
           dataSets: this.dataSets(),
           sdkBase: this.sdkBase(),
@@ -1312,7 +1316,7 @@ export class CanvasComponent {
     return current?.frame.id === made.frame.id && !current.frame.inWork ? current : null;
   }
 
-  private scrollPhonesTo(section: string) {
+  private scrollPhonesTo(section: string, { span, device }: Partial<Pick<RevealRequest, 'span' | 'device'>> = {}) {
     const { reach, pinned } = this.measure();
     this.scrollStore.update((store) =>
       scrollStoreWith(store, {
@@ -1321,8 +1325,12 @@ export class CanvasComponent {
           this.layout().frames.flatMap((frame) => {
             const at = reach[frame.id]?.[section];
             if (!at || !scrollMaxOf(frame) || pinned[frame.id]?.includes(section)) return [];
+            if (span && frame.device !== device) return [];
+            const { top, bottom } = spanBoxOf({ top: at.top, bottom: at.top + at.height }, span);
 
-            return [[frame.id, scrollToSectionOf(frame, { ...at, offset: this.scrollOf(frame) })]];
+            return [
+              [frame.id, scrollToSectionOf(frame, { ...at, top, height: bottom - top, offset: this.scrollOf(frame) })],
+            ];
           }),
         ),
       }),
@@ -1461,7 +1469,7 @@ export class CanvasComponent {
   }
 
   private revealSection(request: RevealRequest) {
-    this.scrollPhonesTo(request.section);
+    this.scrollPhonesTo(request.section, request);
     this.bridge()
       ?.sectionRectsOf$(request.section, {
         retryStale: () => request === this.reveal() && request !== this.settledReveal,
@@ -1481,7 +1489,9 @@ export class CanvasComponent {
     const offset = this.canvasOffset();
     const boxes = rects.map((rect) => studioRectOf(rect, offset));
     this.panToBoxes(
-      deviceBoxesOf(boxes, { layout: this.layout(), view: this.viewOnScreen(), device: request.device }),
+      deviceBoxesOf(boxes, { layout: this.layout(), view: this.viewOnScreen(), device: request.device }).map((box) =>
+        spanBoxOf(box, request.span),
+      ),
       request,
     );
   }

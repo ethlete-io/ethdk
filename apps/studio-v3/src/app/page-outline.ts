@@ -1,3 +1,6 @@
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { FoundPlace } from './used-places';
+
 /** One thing a person can point at on a drawn page: its words, and what it holds in page order. */
 export type OutlineEntry = {
   name: string;
@@ -21,6 +24,7 @@ export type FrameOutline = {
   sections: Record<string, OutlineEntry[]>;
   decorativeImages?: Record<string, string[]>;
   component?: { id: string; entries: OutlineEntry[] };
+  found?: FoundPlace;
 };
 
 /** The outlines of the drawn pages, by page file and device. */
@@ -59,6 +63,12 @@ export const componentOutlineOf = (
   outlines: PageOutlines,
   { file, id, device }: { file: string; id: string; device: FrameOutline['device'] },
 ) => outlines[componentOutlineNodeValueOf(file, id)]?.[device]?.component?.entries ?? [];
+
+/** Whether the canvas has told what the component shows on `device`. */
+export const isComponentOutlined = (
+  outlines: PageOutlines,
+  { file, id, device }: { file: string; id: string; device: FrameOutline['device'] },
+) => !!outlines[componentOutlineNodeValueOf(file, id)]?.[device];
 
 const identityOf = ({ name, component, image, group, loop }: OutlineEntry) =>
   group === 'pictures'

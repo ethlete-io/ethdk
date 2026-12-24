@@ -1,0 +1,40 @@
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { ComponentPlace } from './canvas-messages';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { SectionSpan } from './canvas-reveal';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { SourcePlace } from '../canvas/source-mark';
+
+/** The places of an open component's list the canvas looks up on the page `file`; `key` names the click that asked. */
+export type SoughtPlaces = { key: string; file: string; section: string; paths: SourcePlace[][] };
+
+type DrawnPlace = { components: ComponentPlace[]; span: SectionSpan };
+
+/** What one device draws of them: the first drawn place with the components around it, null when it draws none. */
+export type FoundPlace = { key: string; place: DrawnPlace | null };
+
+const USED_PREFIX = 'verwendet:';
+
+export const usedValueOf = (index: number) => `${USED_PREFIX}${index}`;
+
+export const usedIndexOf = (value: unknown) =>
+  typeof value === 'string' && value.startsWith(USED_PREFIX) ? Number(value.slice(USED_PREFIX.length)) : null;
+
+type Device = 'desktop' | 'phone';
+
+type FoundOn = Partial<Record<Device, { found?: FoundPlace }>>;
+
+/** Where the click `key` leads: the shown device when it draws a place, else the other one; undefined while an answer is missing. */
+export const usedTargetOf = (
+  outlines: FoundOn | undefined,
+  { key, shown }: { key: string; shown: Device },
+): (DrawnPlace & { device: Device }) | null | undefined => {
+  const other = shown === 'desktop' ? 'phone' : 'desktop';
+  for (const device of [shown, other] as const) {
+    const found = outlines?.[device]?.found;
+    if (found?.key !== key) return undefined;
+    if (found.place) return { device, ...found.place };
+  }
+
+  return null;
+};

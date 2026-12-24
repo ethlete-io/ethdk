@@ -59,8 +59,10 @@ import {
   withFrameOutline,
   componentOutlineNodeValueOf,
   componentOutlineOf,
+  isComponentOutlined,
   withUndrawnImages,
 } from './page-outline';
+import { usedIndexOf, usedTargetOf, usedValueOf } from './used-places';
 import { elementRowAt, markedPathOf } from './component-outline';
 import { foldOpenRows, markOpenRows, nextOpenRows, OpenRowsSource, OpenRowsState, openValuesOf } from './open-rows';
 import {
@@ -136,6 +138,7 @@ import {
   ELEMENTS_VALUE_PREFIX,
   START_PAGE_ID,
   withRenderedSectionsOf,
+  useLabelOf,
 } from './explorer-tree';
 import {
   AgentSettings,
@@ -156,6 +159,8 @@ import {
   flatComponentRowsOf,
   isComponentTreeValue,
   placesOfComponent,
+  usedRowsOf,
+  UsedRow,
 } from './component-tree';
 import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
@@ -597,6 +602,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [changeMode]="changeMode()"
             [markedComponent]="markedComponent()"
             [markedElement]="markedElement()"
+            [soughtPlaces]="soughtPlaces()"
             [sectionTools]="sectionTools()"
             (viewChange)="rememberZoom($event)"
             (choose)="choose($event)"
@@ -956,11 +962,32 @@ export class StudioShellComponent {
 
     return { id: alone.id, file, device, parent, rows: outlineRowsOf(entries, { parent, names }) };
   });
+  private outlinePending = computed(() => {
+    const alone = this.aloneComponent();
+    const outline = this.elementOutline();
+
+    return !!alone && !!outline && !!alone.alone[outline.device] && !isComponentOutlined(this.outlines(), outline);
+  });
   private elementPick = signal<{ value: string; image?: string } | null>(null);
   protected elementRow = computed(() => {
     const picked = this.elementPick();
 
     return (picked && outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked).at(-1)) ?? null;
+  });
+  private usedRows = computed(() => {
+    const alone = this.aloneComponent();
+
+    return alone ? usedRowsOf(this.chat()?.pages ?? [], { kind: 'product', id: alone.id }) : [];
+  });
+  private usedPick = signal<{ key: string; chat: string; row: UsedRow } | null>(null);
+  protected soughtPlaces = computed(() => {
+    const picked = this.usedPick();
+    const chat = this.chat();
+    const file = chat?.page?.component?.file;
+    if (!picked || !file || picked.chat !== chat.key || picked.row.pageId !== (chat.pageId ?? START_PAGE_ID))
+      return null;
+
+    return { key: picked.key, file, section: picked.row.section, paths: picked.row.places.map(({ path }) => path) };
   });
   protected markedElement = computed(() => {
     const outline = this.elementOutline();
@@ -1205,7 +1232,25 @@ export class StudioShellComponent {
           ]
         : [];
 
-      return [...guideSources, ...componentSources, ...boardSources, ...outlineSources].map((group) =>
+      const usedNodes = this.usedRows().map(({ pageName, sectionName }, index): TreeNode<string> => ({
+        value: usedValueOf(index),
+        label: useLabelOf({ pageName, section: sectionName }),
+        isLeaf: true,
+      }));
+      const usedSources = usedNodes.length
+        ? [
+            {
+              id: 'verwendet',
+              name: 'Verwendet',
+              source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : usedNodes) },
+              value: null,
+              expanded: [] as string[],
+              key: JSON.stringify(['verwendet', usedNodes]),
+            },
+          ]
+        : [];
+
+      return [...guideSources, ...componentSources, ...boardSources, ...outlineSources, ...usedSources].map((group) =>
         this.keepTreeSource(group),
       );
     },
@@ -1661,7 +1706,9 @@ export class StudioShellComponent {
   }
 
   protected explorerGroupOf(id: string) {
-    return this.explorerSources().find((group) => group.id === id);
+    return id === 'aufbau' && this.outlinePending()
+      ? undefined
+      : this.explorerSources().find((group) => group.id === id);
   }
 
   protected boardGroupOf(id: string) {
@@ -1735,6 +1782,13 @@ export class StudioShellComponent {
       const image = this.chat()?.images.find(({ id }) => id === elementRow.image);
       this.board.set(image ? { view: 'bilder', id: image.id } : null);
       this.elementPick.set(elementRow);
+
+      return;
+    }
+    this.usedPick.set(null);
+    const used = usedIndexOf(value);
+    if (used !== null) {
+      this.pickUsedRow(this.usedRows()[used]);
 
       return;
     }
@@ -1990,6 +2044,7 @@ export class StudioShellComponent {
 
   protected outlined(outline: FrameOutline) {
     this.outlines.update((outlines) => withFrameOutline(outlines, outline));
+    this.markUsedPlace();
   }
 
   protected rendered(sections: Record<string, FreeSectionMeta[]>) {
@@ -2087,10 +2142,35 @@ export class StudioShellComponent {
 
   private openComponent(pageId: string | null, component: string) {
     const [entry] = placesOfComponent(this.componentRows(), component);
-    this.foldedByHand.update(
-      (folded) => new Map([...folded, ...(entry?.around ?? []).map((at) => [at, true] as const)]),
-    );
+    this.openComponentRows(entry?.around ?? []);
     this.pickNode(componentNodeValueOf(pageId, component));
+  }
+
+  private openComponentRows(rows: readonly string[]) {
+    this.foldedByHand.update((folded) => new Map([...folded, ...rows.map((row) => [row, true] as const)]));
+  }
+
+  private pickUsedRow(row: UsedRow | undefined) {
+    const chat = this.chat()?.key;
+    if (!row || !chat) return;
+    this.pickNode(sectionNodeValueOf(row.pageId, row.section));
+    this.pendingReveal.set(null);
+    this.usedPick.set({ key: crypto.randomUUID(), chat, row });
+  }
+
+  private markUsedPlace() {
+    const sought = this.soughtPlaces();
+    if (!sought) return;
+    const target = usedTargetOf(this.outlines()[sought.file], { key: sought.key, shown: this.outlineDevice() });
+    if (target === undefined) return;
+    this.usedPick.set(null);
+    const { section } = sought;
+    if (this.markedSection() !== section) return;
+    if (target) {
+      this.showDevice(target.device);
+      this.pickSection({ section, components: target.components });
+    }
+    this.requestReveal({ section, span: target?.span, onlyIfHidden: true });
   }
 
   private pickOutlineRow(value: string) {
@@ -2118,6 +2198,7 @@ export class StudioShellComponent {
     if (row.component) {
       const pageId = row.pages.includes(shownPageId) ? shownPageId : row.pages[0];
       this.componentRowPick.set(value);
+      this.openComponentRows([...row.around, value]);
       this.pickNode(componentNodeValueOf(pageId, row.component));
 
       return;
