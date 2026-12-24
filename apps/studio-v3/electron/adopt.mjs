@@ -576,10 +576,16 @@ async function adoptedFilesOf(folder, state, { step, round, id }) {
     if (state.base === 'sdk') {
       const { material } = palette.colors;
       const picked = { round, ...palette, colors: material ? { material } : {} };
+      const themes = productThemesOf(state.adopted, palette.colors);
+      const { renamedSurfacesOf } = await import('./surface-names.mjs');
 
       return {
         next: {
-          [THEMES_FILE]: themesTextOf(productThemesOf(state.adopted, palette.colors)),
+          ...(await renamedSurfacesOf(folder, {
+            before: productThemesOf(state.adopted, state.colors?.colors ?? null).surfaceThemes,
+            after: themes.surfaceThemes,
+          })),
+          [THEMES_FILE]: themesTextOf(themes),
           [COLORS_JSON]: jsonOf(picked),
         },
         remove: [COLORS_CSS],

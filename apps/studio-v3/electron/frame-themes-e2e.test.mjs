@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { productThemesOf } from '../src/app/direction-theme.ts';
+import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { canvasProductOf, launchCanvasApp, openCanvas, waitFor } from './fixtures/canvas-app.mjs';
@@ -12,7 +13,9 @@ const HOST = '[data-design-host="r1:variante-a:desktop"]';
 
 const PROBE = `<div class="probe" style="color: var(--et-tone-fill); background: var(--et-tone-fill-rest)">
   <i class="akzent et-color--accent" style="color: var(--et-tone-fill)">x</i>
-</div>`;
+</div>
+<div class="stufe" etProvideSurface="dark-elevated" style="padding: 24px; background: var(--et-surface-background); color: var(--et-surface-text)">Stufe</div>`;
+const shotDir = process.env['STUDIO_SHOT_DIR'];
 
 const styleOf = (locator, names) =>
   locator.evaluate((element, wanted) => {
@@ -29,6 +32,7 @@ test(
     const { project, roundDir } = await canvasProductOf(dir);
     const html = join(roundDir, 'variante-a.html');
     await writeFile(html, `${await readFile(html, 'utf8')}\n${PROBE}`);
+    await writePalette(project, DARK);
     const { page } = await launchCanvasApp(t, { dir, project });
     t.after(() => rm(dir, { recursive: true, force: true }));
     const root = await openCanvas(page);
@@ -41,6 +45,25 @@ test(
     assert.match(pageText['--accent'], /^#[\da-f]{6}$/iu);
     const rgb = [1, 3, 5].map((at) => parseInt(pageText['--accent'].slice(at, at + 2), 16));
     assert.equal(accent.color, `rgb(${rgb.join(', ')})`);
+
+    const box = root.locator('[data-frame-box="r1:variante-a:desktop"]');
+    const levelOf = () => styleOf(root.locator(`${HOST} .stufe`), ['background-color', 'color']);
+    const shoot = async (name) => shotDir && (await box.screenshot({ path: join(shotDir, `level-${name}.png`) }));
+    assert.deepEqual(await levelOf(), { 'background-color': rgbOf(DARK.surface), color: rgbOf(DARK.text) });
+    await shoot('before');
+    const folder = join(project, '.ethlete/design/produkt-a');
+    const round = JSON.parse(await readFile(new URL('./fixtures/colors-round-glass.json', import.meta.url), 'utf8'));
+    const palettes = round.palettes.map((palette) => ({ ...palette, colors: { ...palette.colors, ...LIGHT } }));
+    await writeFile(join(folder, 'start/colors-round-7.json'), JSON.stringify({ ...round, palettes }));
+    await adoptOption(folder, { step: 'farben', round: 7, id: palettes[0].id });
+    await waitFor(
+      async () => (await levelOf())['background-color'] === rgbOf(LIGHT.surface),
+      'the raised level in the light palette',
+      20_000,
+    );
+    assert.equal((await levelOf()).color, rgbOf(LIGHT.text));
+    await page.waitForTimeout(1000);
+    await shoot('after');
   },
 );
 
@@ -156,7 +179,6 @@ for (const [name, palette] of Object.entries({ light: LIGHT, dark: DARK })) {
       await writeShape(project, SHAPE);
       const { page } = await launchCanvasApp(t, { dir, project });
       t.after(() => rm(dir, { recursive: true, force: true }));
-      const shotDir = process.env['STUDIO_SHOT_DIR'];
       if (shotDir) await page.setViewportSize({ width: 3800, height: 2400 });
       const root = await openCanvas(page);
       const box = root.locator('[data-frame-box="r1:variante-a:desktop"]');

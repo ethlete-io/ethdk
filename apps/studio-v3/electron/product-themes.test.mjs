@@ -12,6 +12,7 @@ import { stepFactsOf } from './agent-session.mjs';
 import { startStateOf } from './product-state.mjs';
 import { storeBase } from './sdk-base.mjs';
 import { sdkCheckOf } from './sdk-rules.mjs';
+import { renamedLevelsOf } from './surface-names.mjs';
 
 const SOURCE = fileURLToPath(new URL('./fixtures/split-pages/tischlerei', import.meta.url));
 const COLORS = 'foundations/colors';
@@ -127,6 +128,67 @@ for (const base of ['sdk', null]) {
     assert.equal(has(base ? 'colors.css' : 'themes.ts'), false);
   });
 }
+
+test('a palette of the other type renames the levels every template names, and the undo takes both back', async (t) => {
+  const { folder, pick } = await productOf(t, 'sdk');
+  const light = { background: '#f7f1e8', surface: '#efe6da', border: '#d8cbbb', text: '#2a1d16', textMuted: '#5c4a3f' };
+  const round = { ...glass, palettes: [first, { ...second, colors: { ...second.colors, ...light } }] };
+  await writeFile(join(folder, 'start', 'colors-round-1.json'), JSON.stringify(round));
+  await pick(first.id);
+  const markup = (ground, one, two) =>
+    `<div etProvideSurface="${ground}"><p [etProvideSurface]="'${one}'">dark-elevated</p>
+<ng-container *ngIf="an"><b etProvideSurface='${two}'></b></ng-container>
+@if (an) { <i [etProvideSurface]="an ? '${one}' : null"></i> }
+<u [etProvideSurface]="stufe('dark')" title="dark"></u></div>`;
+  const paths = ['elements/a/a.html', 'components/b/b.html', 'pages/startseite/a-round-1/x.html'];
+  const old = markup('dark', 'dark-elevated', 'dark-elevated-2');
+  for (const path of paths) {
+    await mkdir(join(folder, path, '..'), { recursive: true });
+    await writeFile(join(folder, path), old);
+  }
+  const textsOf = () => Promise.all(paths.map((path) => readFile(join(folder, path), 'utf8')));
+
+  await pick(second.id, { id: 'c1', text: 'Farben', pageId: 'startseite' });
+  assert.deepEqual(
+    await textsOf(),
+    paths.map(() => markup('light', 'light-elevated', 'light-elevated-2')),
+  );
+  await undoChange(folder, 'c1');
+  assert.deepEqual(
+    await textsOf(),
+    paths.map(() => old),
+  );
+  assert.deepEqual(
+    (await startStateOf(folder)).colors.colors.themes.surfaceThemes.map(({ name }) => name),
+    ['dark', 'dark-elevated', 'dark-elevated-2'],
+  );
+});
+
+test('a level goes by its place among the levels of its type, one without a counterpart to the nearest', () => {
+  const level = (name, elevation, type = 'dark') => ({ name, elevation, type, isDefault: name === 'grund' });
+  const before = [
+    level('oben', 30),
+    level('grund', 10),
+    level('mitte', 20),
+    level('ganz-oben', 40),
+    level('tief', 5),
+    level('hell', 0, 'light'),
+  ];
+  const after = [
+    level('light', 0, 'light'),
+    level('light-elevated', 1, 'light'),
+    level('light-elevated-2', 2, 'light'),
+  ];
+
+  assert.deepEqual(Object.fromEntries(renamedLevelsOf(before, after)), {
+    tief: 'light',
+    grund: 'light',
+    mitte: 'light-elevated',
+    oben: 'light-elevated-2',
+    'ganz-oben': 'light-elevated-2',
+    hell: 'light',
+  });
+});
 
 test('without the SDK base the pick writes the same bytes as before', async (t) => {
   const { has, pick, textOf } = await productOf(t, null);
