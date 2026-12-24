@@ -75,6 +75,39 @@ export const wordOf = (text) =>
 const inputNameOf = (text) => wordOf(text).replaceAll('-', '').replace(/^\d+/u, '') || 'wert';
 const escaped = (text) =>
   text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('{', '&#123;');
+// Unicode noncharacters, which no HTML text may hold: a new line one step deeper, one step less deep, or as deep as before.
+const [DEEPER, HIGHER, LINE] = ['\uFDD0', '\uFDD1', '\uFDD2'];
+const LINES = /[\uFDD0-\uFDD2]/gu;
+const KEEPS_BLANKS = new Set(['pre', 'textarea']);
+const isText = (node) => (node.kind === 'run' ? node.items.some(isText) : node.kind === 'text');
+const isLong = (pieces) =>
+  pieces.some((piece) => !piece.isText && (piece.text.startsWith('@') || piece.text.search(LINES) >= 0));
+/** Pieces `{ text, isText }` in a row. A line breaks only between tags and blocks: Angular drops blanks there, but beside a text it draws them. */
+const rowOf = (pieces) => {
+  const joint = isLong(pieces) ? LINE : '';
+
+  return pieces
+    .map(({ text, isText: own }, index) => `${index && !own && !pieces[index - 1].isText ? joint : ''}${text}`)
+    .join('');
+};
+const onOwnLines = (pieces) =>
+  pieces.length && !pieces[0].isText && !pieces.at(-1).isText ? `${DEEPER}${rowOf(pieces)}${HIGHER}` : rowOf(pieces);
+const bodyOf = (pieces) => `{${onOwnLines(pieces)}}`;
+const insideOf = (host, pieces) => {
+  if (KEEPS_BLANKS.has(host.tag) || host.attributes.some(({ name }) => name === 'ngPreserveWhitespaces'))
+    return rowOf(pieces).replaceAll(LINES, '');
+
+  return isLong(pieces) ? onOwnLines(pieces) : rowOf(pieces);
+};
+const indented = (text) => {
+  let depth = 0;
+
+  return text.replaceAll(LINES, (mark) => {
+    depth += { [DEEPER]: 1, [HIGHER]: -1, [LINE]: 0 }[mark];
+
+    return `\n${'  '.repeat(depth)}`;
+  });
+};
 const quoted = (text) => `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n')}'`;
 const classLiteral = (text) =>
   '`' + text.replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${') + '`';
@@ -559,12 +592,14 @@ export const mergerOf = (
       const own = new Set([...scope, ...names]);
 
       return () =>
-        `{${lists(
-          all.map((block) => block.branches[index].children),
-          at,
-          own,
-          owner,
-        )}}`;
+        bodyOf(
+          piecesOf(
+            all.map((block) => block.branches[index].children),
+            at,
+            own,
+            owner,
+          ),
+        );
     });
     if (!same(all.map((block) => block.branches.map(({ names }) => names))))
       throw new Refused('blocks with other names of their own');
@@ -602,7 +637,9 @@ export const mergerOf = (
           })
           .join('');
 
-      return `@switch (${head}) {${branches.map((branch, index) => `${casesOf(branch, index)}${bodies[index]()}`).join(' ')}}`;
+      const cases = branches.map((branch, index) => ({ text: `${casesOf(branch, index)}${bodies[index]()}` }));
+
+      return `@switch (${head}) ${bodyOf(cases)}`;
     }
 
     return branches
@@ -633,35 +670,34 @@ export const mergerOf = (
 
     return slot;
   };
-  const lists = (all, at, scope, owner) =>
-    columnsOf(all.length > 1 && !fixedShape ? withRuns(all) : all)
-      .map((column) => {
-        const present = column.flatMap((node, index) => (node ? [index] : []));
-        const from = slots.length;
-        const text = nodes(
-          present.map((index) => column[index]),
-          present.map((index) => at[index]),
-          scope,
-          owner,
-        );
-        const old = known && at[0] === 0 ? column[0]?.when : undefined;
-        if (old) return `@if (${oldFlagOf(old, column, at, scope).read}) {${text}}`;
-        if (present.length === column.length || column.find(Boolean).kind === 'run') return text;
-        const flag =
-          slots
-            .slice(from)
-            .find(
-              (slot) =>
-                slot.type === 'text' &&
-                present.every(
-                  (index) =>
-                    isStatic(slot.values[at[index]]) && slot.values[at[index]] && !holdsSymbol(slot.values[at[index]]),
-                ),
-            ) ?? slotOf(spread(at, column.map(Boolean)), `mit${hintOf(column.find(Boolean), 'zusatz')}`, scope, 'flag');
+  const piecesOf = (all, at, scope, owner) =>
+    columnsOf(all.length > 1 && !fixedShape ? withRuns(all) : all).map((column) => {
+      const present = column.flatMap((node, index) => (node ? [index] : []));
+      const from = slots.length;
+      const text = nodes(
+        present.map((index) => column[index]),
+        present.map((index) => at[index]),
+        scope,
+        owner,
+      );
+      const old = known && at[0] === 0 ? column[0]?.when : undefined;
+      const piece = { text, isText: isText(column.find(Boolean)) };
+      if (old) return { text: `@if (${oldFlagOf(old, column, at, scope).read}) ${bodyOf([piece])}` };
+      if (present.length === column.length || column.find(Boolean).kind === 'run') return piece;
+      const flag =
+        slots
+          .slice(from)
+          .find(
+            (slot) =>
+              slot.type === 'text' &&
+              present.every(
+                (index) =>
+                  isStatic(slot.values[at[index]]) && slot.values[at[index]] && !holdsSymbol(slot.values[at[index]]),
+              ),
+          ) ?? slotOf(spread(at, column.map(Boolean)), `mit${hintOf(column.find(Boolean), 'zusatz')}`, scope, 'flag');
 
-        return `@if (${flag.read}) {${text}}`;
-      })
-      .join('');
+      return { text: `@if (${flag.read}) ${bodyOf([piece])}` };
+    });
   /** Drawings are never taken apart: places that draw differently choose one of them whole. */
   const drawingChoiceOf = (given, at, scope, owner) => {
     const groups = drawingGroupsOf(given, wordOf);
@@ -672,10 +708,10 @@ export const mergerOf = (
     const cases = groups.map(({ name, nodes: drawn, members }) => {
       const places = members.map((index) => at[index]);
 
-      return `@case (${quoted(name)}) {${nodes(drawn, places, scope, owner)}}`;
+      return { text: `@case (${quoted(name)}) ${bodyOf([{ text: nodes(drawn, places, scope, owner) }])}` };
     });
 
-    return `@switch (${read}) {${cases.join(' ')}}`;
+    return `@switch (${read}) ${bodyOf(cases)}`;
   };
   const nodes = (given, at, scope, owner) => {
     if (given.some(({ isDrawing }) => isDrawing)) {
@@ -705,16 +741,17 @@ export const mergerOf = (
         return run.rows ? { expression: symbolOf(run.rows), names: new Set() } : { rows: records };
       });
       if (!known && isFixedRows(values))
-        return first.items
-          .map((_, index) =>
-            nodes(
+        return rowOf(
+          first.items.map((item, index) => ({
+            text: nodes(
               all.map(({ items: own }) => own[index]),
               at,
               scope,
               owner,
             ),
-          )
-          .join('');
+            isText: isText(item),
+          })),
+        );
       const slot = slotOf(
         spread(at, values).map((value) => value ?? { rows: [] }),
         'eintraege',
@@ -722,7 +759,7 @@ export const mergerOf = (
         'rows',
       );
 
-      return `@for (eintrag of ${slot.read}; track $index) {${text}}`;
+      return `@for (eintrag of ${slot.read}; track $index) ${bodyOf([{ text, isText: isText(items[0]) }])}`;
     }
     if (first.kind === 'block') {
       if (!first.branches) throw new Refused(`a block ${/^@?\w+/u.exec(first.source)?.[0] ?? ''} inside a component`);
@@ -842,11 +879,14 @@ export const mergerOf = (
 
     return first.isVoid && !first.children.length
       ? open
-      : `${open}${lists(
-          all.map(({ children }) => children),
-          at,
-          first.names?.length ? new Set([...scope, ...first.names]) : scope,
+      : `${open}${insideOf(
           first,
+          piecesOf(
+            all.map(({ children }) => children),
+            at,
+            first.names?.length ? new Set([...scope, ...first.names]) : scope,
+            first,
+          ),
         )}</${first.tag}>`;
   };
   const range = (all) => all.map((_, index) => index);
@@ -870,12 +910,16 @@ export const mergerOf = (
         range(all),
       );
 
-      return lists(
-        all.map(({ children }) => children),
-        range(all),
-        new Set(['$event', ...refsIn(all.flatMap(({ children }) => children))]),
-        all[0],
+      const row = rowOf(
+        piecesOf(
+          all.map(({ children }) => children),
+          range(all),
+          new Set(['$event', ...refsIn(all.flatMap(({ children }) => children))]),
+          all[0],
+        ),
       );
+
+      return indented(row);
     },
     recordOf: (index) => Object.fromEntries(slots.map((slot) => [slot.name, slot.values[index]])),
   };

@@ -15,7 +15,7 @@ test('places built alike become one component, their differences inputs, a missi
   const split = splitComponentsOf({ html, css: '.row { gap: 4px; } .cell { color: red; } .cell h3 { margin: 0; }' });
   assert.deepEqual(summaryOf(split), [['cell', 2, ['titel', 'text', 'mitmark']]]);
   const [{ html: markup, css }] = split.components;
-  assert.equal(markup, '<h3>{{ titel() }}</h3><p>{{ text() }}</p>@if (mitmark()) {<b class="mark">New</b>}');
+  assert.equal(markup, '<h3>{{ titel() }}</h3>\n<p>{{ text() }}</p>\n@if (mitmark()) {\n  <b class="mark">New</b>\n}');
   assert.match(css, /:host\(\.cell\) h3 \{ margin: 0 \}/u);
   assert.match(
     split.elements[0].html,
@@ -37,7 +37,7 @@ test('rows of a component inside another one are passed as a list', () => {
   ]);
   assert.match(
     split.components[1].html,
-    /@for \(eintrag of eintraege\(\); track \$index\) \{<li studio-component-cell/u,
+    /@for \(eintrag of eintraege\(\); track \$index\) \{\n\s+<li studio-component-cell/u,
   );
 });
 
@@ -577,7 +577,7 @@ test('an inner group is built before every containing place of its outer group',
     ['innen', 'aussen'],
   );
   const outside = components[1];
-  assert.match(outside.html, /@if \(\w+\(\)\) \{<div studio-component-innen/u);
+  assert.match(outside.html, /@if \(\w+\(\)\) \{\n\s+<div studio-component-innen/u);
   const [flag] = outside.slots.filter(({ type }) => type === 'flag');
   assert.ok(elements[0].html.includes(`[${flag.name}]="true"`));
   assert.ok(elements[0].html.includes(`[${flag.name}]="false"`));
@@ -706,8 +706,8 @@ test('an @if inside a component keeps its branches, its condition is one input f
   assert.deepEqual(summaryOf({ components }), [['cell', 1, ['bezeichnung', 'bedingung', 'year', 'beiclick']]]);
   assert.equal(
     components[0].html,
-    '<b>{{ bezeichnung() }}</b>@if (bedingung()) {<i>New</i>} @else {<i>Since {{ year() }}</i>}<p>Text</p>' +
-      '@if (bedingung()) {<u>!</u>}<button et-button type="button" (click)="beiclick.emit($event)">Go</button>',
+    '<b>{{ bezeichnung() }}</b>\n@if (bedingung()) {\n  <i>New</i>\n} @else {\n  <i>Since {{ year() }}</i>\n}\n<p>Text</p>\n' +
+      '@if (bedingung()) {\n  <u>!</u>\n}\n<button et-button type="button" (click)="beiclick.emit($event)">Go</button>',
   );
   assert.match(elements[0].html, /\[bedingung\]="one\.isNew && one\.kind === &quot;a&quot;"/u);
 });
@@ -719,7 +719,7 @@ test('a loop inside a component keeps its item and track, its list is an input',
   assert.deepEqual(summaryOf(split), [['box', 2, ['one2', 'news', 'mitzusatz']]]);
   assert.equal(
     split.components[0].html,
-    '<h2 class="one">{{ one2() }}</h2>@for (one of news(); track one.id; let at = $index) {<p>{{ at }} {{ one.name }}</p>} @empty {<p>None</p>}@if (mitzusatz()) {<i>x</i>}',
+    '<h2 class="one">{{ one2() }}</h2>\n@for (one of news(); track one.id; let at = $index) {\n  <p>{{ at }} {{ one.name }}</p>\n} @empty {\n  <p>None</p>\n}\n@if (mitzusatz()) {\n  <i>x</i>\n}',
   );
   assert.match(split.elements[0].html, /\[news\]="olds\(\)"/u);
 });
@@ -748,7 +748,7 @@ test('a component in a loop of a component reads the item of that loop', () => {
   const { components } = splitComponentsOf({ html: pageOf(box('A', 'news()') + box('B', 'olds()')), css: '' });
   assert.match(
     components.find(({ id }) => id === 'box').html,
-    /@for \(one of news\(\); track one\.id\) \{<div studio-component-row class="row" \[\w+\]="one\.name"><\/div>\}$/u,
+    /@for \(one of news\(\); track one\.id\) \{\n\s+<div studio-component-row class="row" \[\w+\]="one\.name"><\/div>\n\}$/u,
   );
 });
 
@@ -896,7 +896,7 @@ test('a piece a known component has not makes it wider, its old inputs stay and 
     ['cell titel="Six" text="Text Six" [mitmark]="true"', 'cell titel="Ten" text="Text Ten"'],
   ]);
   const [{ html, source, css: look }] = split.widened;
-  assert.equal(html, `${first.components[0].html}@if (mitmark()) {<b class="mark">New</b>}`);
+  assert.equal(html, '<h3>{{ titel() }}</h3>\n<p>{{ text() }}</p>\n@if (mitmark()) {\n  <b class="mark">New</b>\n}');
   assert.match(source, /mitmark = input\(false\)/u);
   assert.equal(look, first.components[0].css);
   const again = widenedOf({ components: split.widened }, cell('Six', '<b class="mark">Old</b>'), css);
@@ -936,7 +936,7 @@ test('a filled template writes the default of an input that the place does not g
       ],
       source,
     ),
-    '<h3>One</h3><p>One it</p><button class="go" title="Buy">Buy</button><em>Tax</em>',
+    '<h3>One</h3>\n<p>One it</p>\n<button class="go" title="Buy">Buy</button>\n<em>Tax</em>\n',
   );
   assert.equal(
     filledTemplateOf(
@@ -949,7 +949,7 @@ test('a filled template writes the default of an input that the place does not g
       ],
       source,
     ),
-    '<h3>Six</h3><p>Six it</p><button class="go" title="Lend">Lend</button>',
+    '<h3>Six</h3>\n<p>Six it</p>\n<button class="go" title="Lend">Lend</button>\n',
   );
 });
 
@@ -1221,7 +1221,7 @@ test('a @switch inside a component keeps its cases, what it asks is an input, an
   assert.deepEqual(ofReason(split), []);
   assert.match(
     split.components[0].html,
-    /@switch \(state\(\)\) \{@case \('new'\) \{<i>New<\/i>\} @case \('done'\) \{<i>Done<\/i>\} @default \{<i>Open<\/i>\}\}$/u,
+    /@switch \(state\(\)\) \{\n\s+@case \('new'\) \{\n\s+<i>New<\/i>\n\s+\}\n\s+@case \('done'\) \{\n\s+<i>Done<\/i>\n\s+\}\n\s+@default \{\n\s+<i>Open<\/i>\n\s+\}\n\}$/u,
   );
   const later = splitComponentsOf({ html, css: '' }, { known: split.components, taken: ['list'] });
   assert.deepEqual(later.reused, [{ id: 'order', uses: 1 }]);
@@ -1303,7 +1303,7 @@ test('a repeated card with a menu is one component, the menu inside it, its text
     css: '',
   });
   assert.deepEqual([summaryOf(looped), looped.refused], [[['cell', 1, ['titel', 'steps']]], []]);
-  assert.match(looped.components[0].html, /<et-menu>@for \(one of steps\(\); track one\)/u);
+  assert.match(looped.components[0].html, /<et-menu>\n\s+@for \(one of steps\(\); track one\)/u);
 });
 
 test('the names a template gives out stay inside the component, what it reads from outside is an input', () => {
@@ -1513,9 +1513,12 @@ test('blocks built alike choose a whole drawing, none of its shapes becomes an i
   const { html: markup } = split.components[0];
   assert.match(
     markup,
-    /^@switch \(zeichnung\(\)\) \{@case \('haus-am-weg'\) \{<svg viewBox="0 0 8 8" role="img" aria-label="Haus am Weg"><path d="M0 4 4 0 8 4">/u,
+    /^@switch \(zeichnung\(\)\) \{\n {2}@case \('haus-am-weg'\) \{\n {4}<svg viewBox="0 0 8 8" role="img" aria-label="Haus am Weg"><path d="M0 4 4 0 8 4">/u,
   );
-  assert.match(markup, /@case \('baum'\) \{<svg .*@case \('zeichnung-3'\) \{<svg viewBox="0 0 9 3"/u);
+  assert.match(
+    markup,
+    /@case \('baum'\) \{\n {4}<svg .*\n {2}\}\n {2}@case \('zeichnung-3'\) \{\n {4}<svg viewBox="0 0 9 3"/u,
+  );
   assert.equal(markup.match(/<svg/gu).length, 3);
   assert.match(split.elements[0].html, /zeichnung="baum" titel="Four"/u);
   assert.equal(geometryIn(split.elements[0].html), false);
