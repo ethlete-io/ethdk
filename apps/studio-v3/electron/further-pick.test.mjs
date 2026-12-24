@@ -157,7 +157,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     const markups = await Promise.all(startIds.elements.map((one) => read(`elements/${one}/${one}.html`)));
     const [ofStart] = markups
       .join('')
-      .match(/<(\w+) studio-component-(?:(?! [[(])[^>]| \[\w+\]="(?:true|false)")*><\/\1>/u);
+      .match(/<(\w+) studio-component-[\w-]+(?: [\w-]+(?:="[^"]*")?| \[\w+\]="(?:true|false)")*><\/\1>/u);
     const more = `${ROWS}<section data-section="vom-start">${ofStart}</section></main>`;
     await round('team', 1, { ...team, html: TEAM.replace('</main>', more), css: TEAM_CSS + ROWS_CSS });
     await pick('team', 1);
@@ -328,7 +328,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     await write({ ...alternative(own, 'a', '<h2>Eins</h2>'), ...alternative(own, 'b', '<h2>Zwei</h2>') });
     assert.deepEqual(errorsOf(await opened()), [undefined, undefined]);
     await adoptOption(folder, { ...request, section: 'karten' });
-    assert.equal(await read('elements/karten/karten.html'), '<h2 class="left-[9px]">Zwei</h2>');
+    assert.equal(await read('elements/karten/karten.html'), '<h2 class="left-2.25">Zwei</h2>');
 
     const after = 'pages/team/new-sections-round-1';
     const its = { section: { id: 'dazu', name: 'Dazu', after: 'leute' } };

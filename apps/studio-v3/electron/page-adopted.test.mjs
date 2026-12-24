@@ -190,8 +190,8 @@ test('the picked page is split as drawn and shows after a restart', { timeout: 4
   const round = join(fixtures, 'tomflix-free-round');
   assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true, split: true });
   const drawn = (await readFile(join(round, 'pille.html'), 'utf8'))
-    .replace('class="pille"', 'class="fixed top-[16px] left-[50%] flex [translate:-50%] gap-[16px] rounded-[999px]"')
-    .replace('class="regale"', 'class="grid gap-[32px] pt-[96px]"')
+    .replace('class="pille"', 'class="fixed top-4 left-[50%] flex [translate:-50%] gap-4 rounded-[999px]"')
+    .replace('class="regale"', 'class="grid gap-8 pt-24"')
     .replaceAll(/ class="(?:regal|fuss)"/gu, '');
   assert.equal(await wholeStartHtmlOf(join(start, '..', '..')), drawn);
   const outline = page.locator('et-tree[aria-label="Aufbau"] [role="treeitem"]');
