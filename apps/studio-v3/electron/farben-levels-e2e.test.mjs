@@ -27,7 +27,7 @@ const NIGHT = ['34 38 31', '58 64 53'].map(
 );
 
 const CASES = [
-  { name: 'three', id: 'lagerleitstand', levels: ['page', 'card', 'raised'], colors: ['primary', 'accent'] },
+  { name: 'three', id: 'lagerleitstand', levels: ['Grund', 'Stufe 1', 'Stufe 2'], colors: ['Primär', 'Akzent'] },
   {
     name: 'five',
     id: 'tischlerei',
@@ -35,7 +35,7 @@ const CASES = [
       Object.entries(OWN_NAMES)
         .reduce((next, [from, to]) => next.replace(from, to), text)
         .replace('SURFACE_THEMES: SurfaceTheme[] = [\n', (start) => start + NIGHT.join('')),
-    levels: ['werkbank', 'zwischenlage-hell', 'obere-ablage', 'nacht-0', 'nacht-1'],
+    levels: ['Grund, hell', 'Stufe 1, hell', 'Stufe 2, hell', 'Grund, dunkel', 'Stufe 1, dunkel'],
     colors: ['waldgruen-dunkel', 'geoelte-eiche'],
   },
   { name: 'flat', id: 'tischlerei', hasBase: false, levels: [], colors: [] },

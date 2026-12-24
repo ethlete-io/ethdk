@@ -131,14 +131,14 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
 
 const FALLBACK_SEMANTICS = { success: '#2e7d32', warning: '#b26a00', danger: '#c62828' };
 
-/** The SDK themes of a product: its own when the palette carries them, else made of the palette: the surfaces `page`, `card` and `raised`, the colours `primary` and `accent` and one per semantic type. */
+/** The SDK themes of a product: its own when the palette carries them, else made of the palette: the surfaces `level-0` to `level-2`, the colours `primary` and `accent` and one per semantic type. */
 export const productThemesOf = (direction: Direction, palette: PaletteColors | null): ProductThemes => {
   if (palette?.themes) return palette.themes;
   const colors = palette ?? { ...FALLBACK_SEMANTICS, ...direction.colors, accent: direction.colors.primary };
   const background = rgbOf(colors.background);
   const text = rgbOf(colors.text);
   const lift = liftOf(background);
-  const card = palette ? rgbOf(palette.surface) : mix(background, [lift, 0.05]);
+  const first = palette ? rgbOf(palette.surface) : mix(background, [lift, 0.05]);
   const muted = palette ? rgbOf(palette.textMuted) : mix(text, [background, 0.3]);
   const tint = mix(text, [background, 0.3]);
   const surfaceOf = (name: string, { elevation, fill }: { elevation: number; fill: Rgb }) => ({
@@ -164,9 +164,9 @@ export const productThemesOf = (direction: Direction, palette: PaletteColors | n
 
   return {
     surfaceThemes: [
-      surfaceOf('page', { elevation: 0, fill: background }),
-      surfaceOf('card', { elevation: 1, fill: card }),
-      surfaceOf('raised', { elevation: 2, fill: mix(card, [lift, 0.05]) }),
+      surfaceOf('level-0', { elevation: 0, fill: background }),
+      surfaceOf('level-1', { elevation: 1, fill: first }),
+      surfaceOf('level-2', { elevation: 2, fill: mix(first, [lift, 0.05]) }),
     ],
     colorThemes: [
       { name: 'primary', isDefault: true, ...primaryOf(colors.primary) },

@@ -26,8 +26,8 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
             <h2 class="m-0 text-3xl font-semibold">Flächen</h2>
             <div class="grid grid-cols-3 gap-3">
               @for (surface of preview.surfaces; track surface.name) {
-                <et-card [style]="surface.style" [etSiteSection]="surface.name" class="min-w-0 gap-2 p-4 text-2xl">
-                  <h3 class="m-0 text-2xl font-semibold break-words">{{ surface.name }}</h3>
+                <et-card [style]="surface.style" [etSiteSection]="surface.label" class="min-w-0 gap-2 p-4 text-2xl">
+                  <h3 class="m-0 text-2xl font-semibold break-words">{{ surface.label }}</h3>
                   <span>Text</span>
                   <span class="text-(--et-surface-text-muted)">Gedämpft</span>
                   <div class="flex flex-wrap gap-x-4 gap-y-2">
@@ -56,8 +56,8 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
               }
             </div>
             @for (color of preview.colors; track color.name) {
-              <section [etSiteSection]="color.name" class="grid gap-1">
-                <h3 class="m-0 text-2xl font-semibold break-words">{{ color.name }}</h3>
+              <section [etSiteSection]="color.label" class="grid gap-1">
+                <h3 class="m-0 text-2xl font-semibold break-words">{{ color.label }}</h3>
                 <div class="grid grid-cols-5 gap-1">
                   @for (state of color.states; track state.key) {
                     <span [style.background-color]="state.fill" [style.color]="state.text" class="px-3 py-2">Text</span>

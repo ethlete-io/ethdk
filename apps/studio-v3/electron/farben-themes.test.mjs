@@ -51,6 +51,7 @@ for (const count of [3, 5]) {
     );
     assert.deepEqual(preview.surfaces.at(-1), {
       name: last.name,
+      label: `Stufe ${count - 1}`,
       style: {
         '--et-surface-background': `rgb(${last.background})`,
         '--et-surface-text': `rgb(${last.color})`,
@@ -84,6 +85,28 @@ test('keeps the surfaces of one type together, the type of the default surface f
   );
 });
 
+test('the generated levels are named by height, and the person reads German words for all generated names', () => {
+  const preview = farbenThemesOf(themes);
+
+  assert.deepEqual(
+    preview.surfaces.map(({ name, label }) => [name, label]),
+    [
+      ['level-0', 'Grund'],
+      ['level-1', 'Stufe 1'],
+      ['level-2', 'Stufe 2'],
+    ],
+  );
+  assert.deepEqual(
+    preview.colors.map(({ label }) => label),
+    ['Primär', 'Akzent', 'Erfolg', 'Hinweis', 'Fehler'],
+  );
+  const mixed = farbenThemesOf({ ...themes, surfaceThemes: [levelOf('dark', 0), levelOf('light', 1)] });
+  assert.deepEqual(
+    mixed.surfaces.map(({ label }) => label),
+    ['Grund, dunkel', 'Stufe 1, hell'],
+  );
+});
+
 test('the main colour is measured on the surfaces of the default type only', async (t) => {
   const surfaceThemes = [...themes.surfaceThemes, levelOf('light', 0, PAPER)];
 
@@ -96,7 +119,7 @@ test('the level Studio derives itself is no finding, the same level changed by h
   const surfaceThemes = [ground, card, { ...raised, background: card.background }];
 
   assert.ok(
-    (await findingsOf(t, { ...themes, surfaceThemes })).some(({ key }) => key === 'SURFACE-LEVELS:card:raised'),
+    (await findingsOf(t, { ...themes, surfaceThemes })).some(({ key }) => key === 'SURFACE-LEVELS:level-1:level-2'),
   );
 });
 
