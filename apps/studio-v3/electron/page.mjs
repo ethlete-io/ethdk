@@ -49,8 +49,8 @@ const pageNodesOf = (node) => {
 
     return [loopNodeOf(node.expression, node.item.name, children), ...(node.empty ? pageNodesOf(node.empty) : [])];
   }
-  const slides = node instanceof TmplAstTemplate ? sdkRowsOf(node) : null;
-  if (slides) return [loopNodeOf(slides.rows, slides.items[0] ?? '', blockNodesOf(node))];
+  const sdkRows = node instanceof TmplAstTemplate ? sdkRowsOf(node) : null;
+  if (sdkRows) return [loopNodeOf(sdkRows.rows, sdkRows.items[0] ?? '', blockNodesOf(node))];
   const name = node instanceof TmplAstElement ? node.name : node instanceof TmplAstTemplate ? node.tagName : null;
   if (name === null || (node instanceof TmplAstTemplate && name !== 'ng-template')) return blockNodesOf(node);
   const [, namespace = null, tag] = /^(?::(svg|math):)?(.+)$/u.exec(name) ?? [null, null, name];
