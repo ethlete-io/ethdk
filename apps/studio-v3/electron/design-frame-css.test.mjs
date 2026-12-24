@@ -104,6 +104,56 @@ test('a rounded picture with its own border fills the frame into its corners', a
   assert.deepEqual(await colourAt(12), [255, 0, 0], 'the picture is rounded inside the border');
 });
 
+test("the attributes of an element style it, Studio's own css stays out and css of the page wins", async (t) => {
+  const styled = (id, name = '') =>
+    `<svg id="${id}" class="${name}" data-free-el width="80" height="40" viewBox="0 0 80 40"><path data-free-el d="M0 20h80" fill="none" stroke="rgb(255 0 0)" stroke-width="4" stroke-dasharray="8 2" opacity="0.5"/>` +
+    `<text data-free-el text-anchor="middle" font-size="9" x="40" y="9">Wort</text></svg>` +
+    `<img class="${name}" data-free-el alt="" src="${SOURCE}" width="50" height="30">`;
+  const page = await pageOf(
+    t,
+    `<div id="plain" class="et-studio">${styled('drawn', 'et-studio flex')}</div><div id="own">${styled('ruled')}</div>` +
+      `<section id="part-host" class="et-studio" data-free-el data-part-id="reihe"></section>`,
+    `@layer base { img, svg { display: block; } img { max-width: 100%; height: auto; } section, path { opacity: 0.1; } }
+     @layer components.sdk { main .et-studio.et-studio, main .et-studio * { width: 7px; stroke: rgb(0 0 255); } }
+     #own path { stroke: rgb(0 128 0); } #own img { width: 60px; }`,
+  );
+  const looksOf = (id) =>
+    page.locator(`#${id}`).evaluate((root) => {
+      const [svg, path, text, img] = ['svg', 'path', 'text', 'img'].map((tag) => {
+        const element = root.querySelector(tag);
+
+        return { ...element.getBoundingClientRect().toJSON(), style: getComputedStyle(element) };
+      });
+
+      return {
+        svg: [svg.width, svg.height, svg.style.display],
+        line: [path.width, path.style.fill, path.style.stroke, path.style.strokeWidth, path.style.strokeDasharray],
+        opacity: path.style.opacity,
+        text: [text.style.textAnchor, text.style.fontSize],
+        img: [img.width, img.height, img.style.display],
+      };
+    });
+  const drawn = {
+    svg: [80, 40, 'inline'],
+    line: [80, 'none', 'rgb(255, 0, 0)', '4px', '8px, 2px'],
+    opacity: '0.5',
+    text: ['middle', '9px'],
+    img: [50, 30, 'inline'],
+  };
+
+  assert.deepEqual(await looksOf('plain'), drawn);
+  assert.deepEqual(await looksOf('own'), {
+    ...drawn,
+    line: drawn.line.with(2, 'rgb(0, 128, 0)'),
+    img: [60, 30, 'inline'],
+  });
+  assert.equal(
+    await page.locator('#part-host').evaluate((host) => getComputedStyle(host).opacity),
+    '1',
+    'the root of a part the page wrote itself',
+  );
+});
+
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 50"><rect width="250" height="50"/></svg>';
 
 const taggedPageOf = async (t, body) => {

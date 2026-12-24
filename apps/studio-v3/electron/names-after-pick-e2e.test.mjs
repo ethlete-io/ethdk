@@ -37,10 +37,16 @@ const productOf = async (dir, id) => {
   await rm(join(product, 'start/agent-sessions.json'), { force: true });
   await cp(join(base, 'assets/fonts'), join(product, 'assets/fonts'), { recursive: true });
   await writeFile(join(product, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+  const drawnPage = join(product, 'pages/start/layouts-round-1/seite.html');
+  await writeFile(drawnPage, (await readFile(drawnPage, 'utf8')).replace(/<\/(?:section|header)>/u, `${DRAWN}$&`));
   await addRound(product, 1, ['seite', 'zweite']);
 
   return { project, product };
 };
+
+/** A drawing styled by its attributes only, as the last thing of the first section of a page. */
+const DRAWN =
+  '<p><svg data-drawn width="80" height="40" viewBox="0 0 80 40"><path d="M0 20h80" fill="none" stroke="rgb(255 0 0)" stroke-width="4" stroke-dasharray="8 2"/><text x="40" y="9" text-anchor="middle">1</text></svg><img data-drawn alt="" width="50" height="30" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" /></p>';
 
 /** Writes round `number` of the start page: the page of the case once per id. */
 const addRound = async (product, number, ids) => {
@@ -79,6 +85,29 @@ const lookOf = (section) =>
         ),
       LOOK,
     );
+
+const assertDrawn = async (frameOf, step) => {
+  for (const device of ['desktop', 'phone']) {
+    const drawn = await waitFor(
+      () =>
+        frameOf(device).evaluate((site) => {
+          const styleOf = (selector) => getComputedStyle(site.querySelector(selector));
+          const { stroke, fill, strokeDasharray } = styleOf('svg[data-drawn] path');
+
+          return [
+            stroke,
+            fill,
+            strokeDasharray,
+            styleOf('svg[data-drawn] text').textAnchor,
+            styleOf('img[data-drawn]').width,
+            styleOf('img[data-drawn]').height,
+          ];
+        }),
+      `the drawing of ${step} (${device})`,
+    );
+    assert.deepEqual(drawn, ['rgb(255, 0, 0)', 'none', '8px, 2px', 'middle', '50px', '30px'], `${step}, ${device}`);
+  }
+};
 
 const agentOf = async (t, { dir, project, section, component }) => {
   const bin = join(dir, 'bin');
@@ -169,7 +198,9 @@ for (const one of CASES.slice(0, 1)) {
     async (t) => {
       const studio = await studioOf(t, one);
       const { page, canvas, row, sectionRow, componentRow, shot } = studio;
+      await assertDrawn((device) => studio.frame(`r1:seite:${device}`), 'the round');
       await studio.pickVariant('r1:seite');
+      await assertDrawn((device) => studio.frame(`page:${device}`), 'the picked page');
       await studio.open();
       await sectionRow(section.name).first().waitFor({ timeout: 30_000 });
       await componentRow(component.name).first().waitFor({ timeout: 30_000 });
@@ -204,7 +235,9 @@ for (const one of CASES.slice(1)) {
       const studio = await studioOf(t, one);
       const { page, product, canvas, frame, row, sectionRow, componentRow, read, shot } = studio;
       await studio.answerNames();
+      await assertDrawn((device) => studio.frame(`r1:seite:${device}`), 'the round');
       await studio.pickVariant('r1:seite');
+      await assertDrawn((device) => studio.frame(`page:${device}`), 'the picked page');
       await studio.open();
       await componentRow(component.next).first().waitFor({ timeout: 30_000 });
       await waitFor(() => frame('page:desktop').count(), 'the page paints with its better names');

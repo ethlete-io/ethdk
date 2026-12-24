@@ -104,8 +104,8 @@ test('designTailwindCssOf defines the frame width variable where the design host
   assert.match(css, /style\(--studio-device: phone\) \{\s*:host, \[data-design-host\] \{ --studio-vw: 3\.9px/u);
 });
 
-test('the canvas orders the design utilities after the free page revert, which would cancel them', async () => {
+test('the canvas orders the design utilities after its own utilities, whose revert would cancel them', async () => {
   const canvas = await readFile(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
 
-  assert.match(canvas, /@layer theme, base, components, utilities, free-page, design-pictures, design-utilities;/u);
+  assert.match(canvas, /@layer theme, base, components, utilities, design-pictures, design-utilities;/u);
 });
