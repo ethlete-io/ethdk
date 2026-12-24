@@ -17,6 +17,14 @@ test('lines that came before the history follow it', () => {
   assert.deepEqual(withHistory([error, agent], history), [...history, error, agent]);
 });
 
+test('a line that waited is not marked in the window that sent it', () => {
+  const waiting = { kind: 'user', id: 'u2', text: 'Wärmer.', waits: true };
+  const sent = { kind: 'user', id: 'local-1', text: 'Wärmer.' };
+
+  assert.deepEqual(withHistory([], [waiting]), [waiting]);
+  assert.deepEqual(withHistory([sent], [waiting]), [{ ...waiting, waits: false }]);
+});
+
 test('a line the history already holds comes once', () => {
   const live = [
     { kind: 'agent', id: 'a1', text: 'Gut.' },

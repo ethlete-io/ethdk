@@ -431,6 +431,7 @@ export type ChatItem =
       kind: 'user';
       id: string;
       text: string;
+      waits?: boolean;
       about?: string;
       comments?: StudioComment[];
       pictures?: ChatPicture[];

@@ -122,6 +122,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
                     {{ comment.text }}
                   </span>
                 }
+                @if (item.waits) {
+                  <span class="text-xs opacity-70">Nicht beim Agenten angekommen</span>
+                }
               </div>
             }
             @case ('event') {

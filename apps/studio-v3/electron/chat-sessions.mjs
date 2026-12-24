@@ -8,6 +8,7 @@ import {
   settledQuestionsPathOf,
   withAgentText,
   withAnswers,
+  withDelivered,
   withEventText,
   withNextPages,
   withQuestions,
@@ -164,21 +165,17 @@ export const chatSessionsOf = ({
   };
 
   const eventQueue = queueOf();
+  const recordIn = (key, productId, change) =>
+    eventQueue.run(async () => {
+      const session = sessions.get(key);
+      if (session) return record(session, change);
+      const path = chatLogPathOf(productFolderOf(productId));
+      writeChatLog(path, change(await readChatLog(path)));
+    });
   const recordEvent = (key, productId, text, changeId = null) =>
-    eventQueue.run(async () => {
-      const session = sessions.get(key);
-      if (session) return record(session, (items) => withEventText(items, text, changeId));
-      const path = chatLogPathOf(productFolderOf(productId));
-      writeChatLog(path, withEventText(await readChatLog(path), text, changeId));
-    });
+    recordIn(key, productId, (items) => withEventText(items, text, changeId));
 
-  const answerNextPages = (key, productId, answers) =>
-    eventQueue.run(async () => {
-      const session = sessions.get(key);
-      if (session) return record(session, (items) => withAnswers(items, answers));
-      const path = chatLogPathOf(productFolderOf(productId));
-      writeChatLog(path, withAnswers(await readChatLog(path), answers));
-    });
+  const answerNextPages = (key, productId, answers) => recordIn(key, productId, (items) => withAnswers(items, answers));
 
   const settleQuestions = async (key, productId) => {
     const folder = productFolderOf(productId);
@@ -240,7 +237,10 @@ export const chatSessionsOf = ({
     const previous = retry?.session ?? running;
     const items = retry?.items ?? running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []);
     const replaces = !!retry || running?.step === step || hadSessionInStepOf(ids, step);
-    const summary = resumedId || !replaces ? null : chatSummaryOf(items.slice(0, retry?.before ?? items.length));
+    const summary =
+      resumedId || !replaces
+        ? null
+        : chatSummaryOf(items.slice(0, retry?.before ?? items.length).filter(({ waits }) => !waits));
     const session = {
       key,
       generation: at,
@@ -345,7 +345,8 @@ export const chatSessionsOf = ({
           const roundsShown = onTurnEnd(session, roundsOf(session));
           recordInBackground(session, (items) => items);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
-          emit({ key, type: 'error', text: event.error });
+          const isLost = session.waiting.some(({ messageId }) => messageId);
+          emit({ key, type: 'error', text: `${event.error}${isLost ? ' Wartende Nachrichten kamen nicht an.' : ''}` });
           const ending = startCheck(session);
           void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session, ending));
           return;
@@ -459,7 +460,7 @@ export const chatSessionsOf = ({
       contextSection = null,
       contextComponent = null,
       frameErrors = [],
-      comments = [],
+      commentsOf = null,
       pictures = [],
       pasted = [],
       only = null,
@@ -475,14 +476,31 @@ export const chatSessionsOf = ({
   ) => {
     if (productId) await writesSettled(productFolderOf(productId));
     await eventQueue.settled();
+    const messageId = silent || answers || event ? null : randomUUID();
+    let comments = [];
+    let kept = null;
+    const withMessage = (items) =>
+      items.some(({ id }) => id === messageId)
+        ? withoutNextPages(items)
+        : withUserText(withoutNextPages(items), text, { id: messageId, waits: true, comments, about, pictures });
+    const keep = () => {
+      const write = (sent = []) => {
+        comments = sent;
+
+        return recordIn(key, productId, withMessage);
+      };
+
+      return (kept ??= commentsOf ? commentsOf(write) : write());
+    };
+    if (messageId && isCurrent(at) && liveSession(key)) await keep();
     await inSendQueue(key, async () => {
+      if (messageId && isCurrent(at) && (productId || liveSession(key))) await keep();
       const running = sessions.get(key);
       const session = await sessionOf(key, productId, step, only, { waits, at }).catch((error) => {
         if (running?.busy && !sessions.has(key) && isCurrent(at)) publishIdle(running);
         throw error;
       });
       if (!session || !isWanted()) return;
-      const before = session.items.length;
       if (!silent) {
         session.userTurns++;
         endChecks(session);
@@ -492,8 +510,10 @@ export const chatSessionsOf = ({
         ? (items) => withAnswers(items, answers, pictures)
         : event
           ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text, changeId)
-          : (items) => withUserText(withoutNextPages(items), text, { comments, about, pictures });
+          : withMessage;
+      const count = session.items.length;
       if (!silent) record(session, recorded);
+      const before = messageId ? session.items.findIndex(({ id }) => id === messageId) : count;
       if (!silent && !answers && !event) session.pendingQuestions.delete(true);
       if (asks) queueQuestions(session, asks, true);
       session.busy = true;
@@ -517,6 +537,7 @@ export const chatSessionsOf = ({
       const message = instruction ? `${shown}\n\n${instruction}` : shown;
       const turn = {
         message,
+        messageId,
         silent,
         quiet,
         event,
@@ -531,7 +552,7 @@ export const chatSessionsOf = ({
     });
   };
 
-  const dispatch = (session, { message, silent, quiet, event, before, round, images, fanOut }) => {
+  const dispatch = (session, { message, messageId, silent, quiet, event, before, round, images, fanOut }) => {
     if (!session.busyHeld) {
       session.clock.begin();
       session.status = null;
@@ -540,6 +561,7 @@ export const chatSessionsOf = ({
     session.openTurns.sent(quiet);
     session.unanswered.push({ message, quiet, before, round, images, fanOut });
     deliver(session, message, { silent, quiet, event }, images);
+    if (messageId) recordInBackground(session, (items) => withDelivered(items, messageId));
   };
 
   const deliver = (session, message, flags, images = []) => {

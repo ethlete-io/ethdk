@@ -638,9 +638,11 @@ export function registerStudioIpc({
       }
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
-      const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
-      for (const { componentId } of comments) if (componentId) await markComponentAsked(folder, componentId);
-      await emitStart(key, productId);
+      const commentsOf = async (record) => {
+        const comments = await sendDrafts(folder, commentIds, { newestRoundOf, record });
+        for (const { componentId } of comments) if (componentId) await markComponentAsked(folder, componentId);
+        await emitStart(key, productId);
+      };
       await send(key, productId, text, {
         step,
         lead,
@@ -649,7 +651,7 @@ export function registerStudioIpc({
         contextSection,
         contextComponent,
         frameErrors,
-        comments,
+        commentsOf,
         pictures,
         pasted,
         waits: true,

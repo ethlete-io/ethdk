@@ -8,6 +8,7 @@ type Line = {
   kind: string;
   id: string;
   text?: string;
+  waits?: boolean;
   changeId?: string;
   set?: unknown;
   pictures?: readonly { name: string }[];
@@ -29,6 +30,8 @@ const isSameLine = (a: Line, b: Line) => {
 
 /** The chat history, then the lines of `live` it does not hold yet; the window gives a live line an id of its own. */
 export const withHistory = <T extends Line>(live: readonly T[], history: readonly T[]) => [
-  ...history,
+  ...history.map((line) =>
+    line.waits && live.some((sent) => isSameLine(line, sent)) ? { ...line, waits: false } : line,
+  ),
   ...live.filter((line) => !history.some((known) => isSameLine(known, line))),
 ];

@@ -113,23 +113,22 @@ export const deleteDraft = (folder, id) =>
     await rm(join(commentsFolderOf(folder), `${id}.json`));
   });
 
-/** Marks the drafts `ids` as sent, with the newest round of their target from `newestRoundOf(step, target)` (`target` from `targetOf`); returns them in pin order. */
-export const sendDrafts = (folder, ids, { newestRoundOf, now = new Date() }) =>
+/** Marks the drafts `ids` as sent, with the newest round of their target from `newestRoundOf(step, target)` (`target` from `targetOf`); returns them in pin order. `record` gets them before the first one is marked: when it fails, all stay drafts. */
+export const sendDrafts = (folder, ids, { newestRoundOf, record = () => undefined, now = new Date() }) =>
   serialized(folder, async () => {
     const drafts = await Promise.all(ids.map((id) => draftOf(folder, id)));
-    const sent = [];
-    for (const draft of drafts.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
-      sent.push(
-        await writeComment(folder, {
-          ...draft,
-          sentAt: now.toISOString(),
-          afterRound: newestRoundOf(draft.step, targetOf(draft)),
-          ...(['section', 'new', 'component'].includes(targetOf(draft).kind)
-            ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
-            : {}),
-        }),
-      );
-    }
+    const sent = drafts
+      .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
+      .map((draft) => ({
+        ...draft,
+        sentAt: now.toISOString(),
+        afterRound: newestRoundOf(draft.step, targetOf(draft)),
+        ...(['section', 'new', 'component'].includes(targetOf(draft).kind)
+          ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
+          : {}),
+      }));
+    await record(sent);
+    for (const comment of sent) await writeComment(folder, comment);
 
     return sent;
   });
