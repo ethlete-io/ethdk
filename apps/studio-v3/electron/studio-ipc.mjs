@@ -41,7 +41,7 @@ import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
-import { queueOf } from './queue.mjs';
+import { serialized } from './queue.mjs';
 import { randomUUID } from 'node:crypto';
 
 const questionSetIn = async (start) => {
@@ -160,7 +160,8 @@ export function registerStudioIpc({
       if (!drawn.size) return shown;
       const settled = [...drawn].map(([productId, rounds]) =>
         watch.tracked(async () => {
-          await settleNewSections(productFolderOf(productId), rounds);
+          const folder = productFolderOf(productId);
+          await serialized(folder, () => settleNewSections(folder, rounds));
           await watch.refresh(session.key, productId);
         }),
       );
@@ -245,12 +246,12 @@ export function registerStudioIpc({
     const id = randomUUID();
     emit({ key, type: 'text', id, text });
     if (session?.productId === productId) chat.record(session, (items) => withAgentText(items, id, text));
-    else void recordEvent(key, productId, text);
+    else void serialized(productFolderOf(productId), () => recordEvent(key, productId, text));
   };
   const repairs = pickRepairsOf({
     say,
     send,
-    pickAgain: (request) => handlers['option:adopt'](null, request),
+    pickAgain: (request) => queued['option:adopt'](null, request),
     isTurnOpen: (key) => chat.liveSession(key)?.openTurns.open ?? false,
   });
 
@@ -275,15 +276,13 @@ export function registerStudioIpc({
   let turnEnds = 0;
   const hasTurnEndedAfter = (productId, turnEnd) =>
     sessionsOn(productId).some(({ lastTurnEnd = 0 }) => lastTurnEnd > turnEnd);
-  const directQueues = new Map();
   const leftToLaterTurn = new Set();
   /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. A turn that ended after `turnEnd` may have drawn them anew, so they are left to the end of its own checks. */
-  const takeDirect = (key, productId, turnEnd) => {
+  const takeDirect = async (key, productId, turnEnd) => {
     const at = run.generation;
     const folder = productFolderOf(productId);
-    if (!directQueues.has(folder)) directQueues.set(folder, queueOf());
-
-    return directQueues.get(folder).run(() => takeDirectIn(folder, { key, productId, at, turnEnd }));
+    if (await serialized(folder, () => takeDirectIn(folder, { key, productId, at, turnEnd })))
+      await emitStart(key, productId);
   };
   const takeDirectIn = async (folder, { key, productId, at, turnEnd }) => {
     if (!isCurrent(at)) return;
@@ -312,7 +311,8 @@ export function registerStudioIpc({
         } else say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`);
       }
     }
-    if (directPages.length) await emitStart(key, productId);
+
+    return directPages.length > 0;
   };
   const takeLeft = async (key, session, turnEnd) => {
     if (session.lastTurnEnd === turnEnd) session.lastTurnEnd = 0;
@@ -320,47 +320,39 @@ export function registerStudioIpc({
     if (productId && leftToLaterTurn.has(productFolderOf(productId))) await takeDirect(key, productId, turnEnd);
   };
 
-  const imageWrites = queueOf();
-  /** Stores the pictures of one message and shows them on it; a message without any waits for those before it, so the order stays. */
+  /** Stores the pictures of one message; `shown` shows them on it, outside the product queue. */
   const picturesOf = async ({ key, productId, messageId, folder }, picked) => {
-    if (!picked.length) {
-      await imageWrites.settled();
-
-      return { pictures: [], pasted: [] };
-    }
+    if (!picked.length) return { pictures: [], pasted: [], shown: async () => undefined };
     const forProduct = folder ? picked.filter((picture) => !picture.pasted) : [];
-    const { pictures, refused, paths } = await imageWrites.run(async () => {
-      const { imageIds } = forProduct.length
-        ? await startStateOf(folder, { pageId: shownPageIdFor(key, productId) })
-        : {};
-      const stored = forProduct.length
-        ? await storePictures(folder, forProduct, { taken: imageIds })
-        : { pictures: [], refused: null };
-      const kept = await keepPasted(
-        folder,
-        picked.filter((picture) => picture.pasted),
-      );
+    const { imageIds } = forProduct.length
+      ? await startStateOf(folder, { pageId: shownPageIdFor(key, productId) })
+      : {};
+    const stored = forProduct.length
+      ? await storePictures(folder, forProduct, { taken: imageIds })
+      : { pictures: [], refused: null };
+    const kept = await keepPasted(
+      folder,
+      picked.filter((picture) => picture.pasted),
+    );
+    const pictures = [...stored.pictures, ...kept.pictures];
+    const refused = [stored.refused, kept.refused].filter(Boolean).join(' ');
+    const shown = async () => {
       if (folder) await emitStart(key, productId);
+      emit({ key, type: 'pictures-stored', messageId, pictures });
+      if (refused) emit({ key, type: 'error', text: refused });
+    };
 
-      return {
-        pictures: [...stored.pictures, ...kept.pictures],
-        refused: [stored.refused, kept.refused].filter(Boolean).join(' '),
-        paths: kept.paths,
-      };
-    });
-    emit({ key, type: 'pictures-stored', messageId, pictures });
-    if (refused) emit({ key, type: 'error', text: refused });
-
-    return { pictures, pasted: paths };
+    return { pictures, pasted: kept.paths, shown };
   };
   /** Moves what a chat without a product was shown to the product the chat has made. */
   const keepDraftPictures = async (key, session) => {
     const dir = await held.dir();
     const pasted = session.items.flatMap(({ pictures = [] }) => pictures.filter((picture) => picture.pasted));
     if (!pasted.length) return;
-    await imageWrites.run(() =>
+    const folder = join(session.root, session.productId);
+    await serialized(folder, () =>
       keepPasted(
-        join(session.root, session.productId),
+        folder,
         pasted.map(({ name }) => ({ name, path: join(dir, name) })),
       ),
     );
@@ -426,7 +418,8 @@ export function registerStudioIpc({
       const change = changeOf(text, actedPageIdOf(key, productId, pageId));
       await moveSection(productFolderOf(productId), section, delta, change.pageId, change);
       await noteChange(key, productId, change);
-      await emitStart(key, productId);
+
+      return () => emitStart(key, productId);
     },
     'section:drop': async (_event, { key, productId, section, text, pageId = null }) => {
       const change = changeOf(text, actedPageIdOf(key, productId, pageId));
@@ -436,7 +429,8 @@ export function registerStudioIpc({
         await recordEvent(key, productId, broken);
         emit({ key, type: 'noted', text: broken });
       }
-      await emitStart(key, productId);
+
+      return () => emitStart(key, productId);
     },
     'change:undo': async (_event, { key, productId, id }) => {
       const at = run.generation;
@@ -445,20 +439,19 @@ export function registerStudioIpc({
       const text = `Rückgängig gemacht: ${undone}`;
       if (isCurrent(at)) emit({ key, type: 'noted', text });
       watch.showPage(key, productId, pageId);
-      if (pick) {
-        await emitStart(key, productId);
-        await send(key, productId, text, {
-          event: true,
-          quiet: true,
-          instruction: undoneInstructionOf({ direct }),
-          at,
-        });
+      if (!pick) await recordEvent(key, productId, text);
 
-        return;
-      }
-      await recordEvent(key, productId, text);
-      await emitStart(key, productId);
-      if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
+      return async () => {
+        await emitStart(key, productId);
+        if (pick)
+          await send(key, productId, text, {
+            event: true,
+            quiet: true,
+            instruction: undoneInstructionOf({ direct }),
+            at,
+          });
+        else if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
+      };
     },
     'option:adopt': async (
       _event,
@@ -504,7 +497,8 @@ export function registerStudioIpc({
       if (adopted.refusal) {
         console.error(`Studio v3: the pick ${id} of ${productId} is refused: ${adopted.refusal}`);
 
-        return repairs.refused({ key, productId, step, round, id, text, pageId, folder, reason: adopted.refusal, at });
+        return () =>
+          repairs.refused({ key, productId, step, round, id, text, pageId, folder, reason: adopted.refusal, at });
       }
       const { replyRepeatsEvent, picked } = adopted;
       if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
@@ -513,47 +507,57 @@ export function registerStudioIpc({
       if (pickedStartPage) names.stop(folder);
       const handed = Promise.withResolvers();
       if (picked && isCurrent(at)) nameParts(key, productId, picked, handed.promise);
-      try {
-        await settleQuestions(key, productId);
-        await emitStart(key, productId);
-        const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
-        const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
-        const drawn = foundation ? Symbol(foundation) : null;
-        if (foundation) starts.open(key, productId, { kind: foundation, turn: drawn });
-        opened(key, productId, firstRound);
-        const finishedPage = step === 'startseite' && !section && !component;
-        await send(key, productId, text, {
-          asks: finishedPage ? nextPagesSetOf((await startStateOf(folder)).missingPages) : null,
-          event: true,
-          changeId: change.id,
-          settles: true,
-          quiet: replyRepeatsEvent,
-          step: again ? step : null,
-          round: drawn,
-          ...firstRound,
-          at,
-        });
-      } finally {
-        handed.resolve();
-      }
+
+      return async () => {
+        try {
+          await serialized(folder, () => settleQuestions(key, productId));
+          await emitStart(key, productId);
+          const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
+          const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
+          const drawn = foundation ? Symbol(foundation) : null;
+          if (foundation) starts.open(key, productId, { kind: foundation, turn: drawn });
+          opened(key, productId, firstRound);
+          const finishedPage = step === 'startseite' && !section && !component;
+          await send(key, productId, text, {
+            asks: finishedPage ? nextPagesSetOf((await startStateOf(folder)).missingPages) : null,
+            event: true,
+            changeId: change.id,
+            settles: true,
+            quiet: replyRepeatsEvent,
+            step: again ? step : null,
+            round: drawn,
+            ...firstRound,
+            at,
+          });
+        } finally {
+          handed.resolve();
+        }
+      };
     },
     'chat:next-page': (_event, { key, productId, answers }) => answerNextPages(key, productId, answers),
     'principle:remove': async (_event, { key, productId, text }) => {
       await removePrinciple(productFolderOf(productId), text);
       await recordEvent(key, productId, `Grundsatz entfernt: „${text}“`);
-      await emitStart(key, productId);
+
+      return () => emitStart(key, productId);
     },
     'comment:add': async (_event, { key, productId, comment }) => {
       await addComment(productFolderOf(productId), comment);
-      await emitStart(key, productId);
+
+      return () => emitStart(key, productId);
     },
     'image:swap': async (_event, { key, productId, id, name, bytes }) => {
       const folder = productFolderOf(productId);
       const { pages, dataRows } = await startStateOf(folder);
-      await imageWrites.run(() =>
-        swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page), data: dataRows }),
-      );
-      await emitStart(key, productId);
+      await swapImage(folder, {
+        id,
+        name,
+        bytes,
+        pages: pages.filter((candidate) => candidate.page),
+        data: dataRows,
+      });
+
+      return () => emitStart(key, productId);
     },
     'pictures:pick': async () => {
       const picked = await dialog.showOpenDialog(window, {
@@ -567,15 +571,18 @@ export function registerStudioIpc({
     'pictures:hold': (_event, files) => held.hold(files),
     'data:rows': async (_event, { key, productId, id, rows }) => {
       await writeDataRows(productFolderOf(productId), { id, rows });
-      await emitStart(key, productId);
+
+      return () => emitStart(key, productId);
     },
     'comment:update': async (_event, { key, productId, id, text }) => {
       await updateDraft(productFolderOf(productId), { id, text });
-      await emitStart(key, productId);
+
+      return () => emitStart(key, productId);
     },
     'comment:delete': async (_event, { key, productId, id }) => {
       await deleteDraft(productFolderOf(productId), id);
-      await emitStart(key, productId);
+
+      return () => emitStart(key, productId);
     },
     'chat:start': (_event, { key, base = null }) => {
       chat.setBase(key, base === 'sdk' ? 'sdk' : null);
@@ -599,68 +606,79 @@ export function registerStudioIpc({
         picked = [],
         messageId = null,
       },
+      place,
     ) => {
       const at = run.generation;
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
-      const { pictures, pasted } = await picturesOf({ key, productId, messageId, folder }, picked);
-      if (picked.length && !pictures.length && !text.trim() && !commentIds.length) {
-        if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
-
-        return;
-      }
+      const { pictures, pasted, shown } = await picturesOf({ key, productId, messageId, folder }, picked);
       if (folder && contextComponent) await markComponentAsked(folder, contextComponent);
-      const firstRound = folder && !chat.drawsRound(key) ? await fanOut.firstRoundOf(folder, step, shownId) : {};
-      opened(key, productId, firstRound);
-      if (!productId || !commentIds.length) {
-        const page = productId && !firstRound.fanOut ? askedPageOf(text) : null;
-        const round = page ? Symbol(page.id) : null;
-        if (page) starts.open(key, productId, { kind: 'layout', pageId: page.id, pageName: page.name, turn: round });
-        try {
-          return await send(key, productId, text, {
-            step,
-            lead,
-            about,
-            context,
-            contextSection,
-            contextComponent,
-            frameErrors,
-            pictures,
-            pasted,
-            waits: true,
-            round,
-            ...firstRound,
-            at,
-          });
-        } catch (error) {
-          if (round) starts.close(key, productId, round);
-          throw error;
-        }
-      }
-      const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
-      const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
-      const commentsOf = async (record) => {
-        const comments = await sendDrafts(folder, commentIds, { newestRoundOf, record });
-        for (const { componentId } of comments) if (componentId) await markComponentAsked(folder, componentId);
-        await emitStart(key, productId);
+      const isEmpty = picked.length && !pictures.length && !text.trim() && !commentIds.length;
+      let kept = null;
+      const keep = async (comments) => {
+        kept = await chat.keepMessage(key, productId, text, { comments, about, pictures });
       };
-      await send(key, productId, text, {
-        step,
-        lead,
-        about,
-        context,
-        contextSection,
-        contextComponent,
-        frameErrors,
-        commentsOf,
-        pictures,
-        pasted,
-        waits: true,
-        ...firstRound,
-        at,
-      });
+      if (folder && commentIds.length) {
+        const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
+        const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
+        const comments = await sendDrafts(folder, commentIds, { newestRoundOf, record: keep });
+        for (const { componentId } of comments) if (componentId) await markComponentAsked(folder, componentId);
+      } else if (!isEmpty) await keep();
+
+      return async () => {
+        await shown();
+        if (isEmpty) {
+          if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
+
+          return;
+        }
+        const firstRound = folder && !chat.drawsRound(key) ? await fanOut.firstRoundOf(folder, step, shownId) : {};
+        opened(key, productId, firstRound);
+        if (!productId || !commentIds.length) {
+          const page = productId && !firstRound.fanOut ? askedPageOf(text) : null;
+          const round = page ? Symbol(page.id) : null;
+          if (page) starts.open(key, productId, { kind: 'layout', pageId: page.id, pageName: page.name, turn: round });
+          try {
+            return await send(key, productId, text, {
+              step,
+              lead,
+              context,
+              contextSection,
+              contextComponent,
+              frameErrors,
+              kept,
+              pictures,
+              pasted,
+              waits: true,
+              round,
+              ...firstRound,
+              place,
+              at,
+            });
+          } catch (error) {
+            if (round) starts.close(key, productId, round);
+            throw error;
+          }
+        }
+        await emitStart(key, productId);
+        await send(key, productId, text, {
+          step,
+          lead,
+          context,
+          contextSection,
+          contextComponent,
+          frameErrors,
+          kept,
+          pictures,
+          pasted,
+          waits: true,
+          ...firstRound,
+          place,
+          at,
+        });
+      };
     },
-    'chat:answer': async (_event, { key, productId, answers, text, picked = [], messageId = null }) => {
+    'chat:answer': async (_event, { key, productId, answers, text, picked = [], messageId = null }, place) => {
       const at = run.generation;
       const session = chat.liveSession(key);
       const id = session?.productId ?? productId;
@@ -670,8 +688,11 @@ export function registerStudioIpc({
       const page = set?.picturesFor;
       const pictureAnswer = page && answers[set.questions[0].id]?.[0];
       const skip = pictureAnswer === 'skip';
-      const { pictures, pasted } = await picturesOf({ key, productId: id, messageId, folder }, skip ? [] : picked);
-      if (!isCurrent(at)) return;
+      const { pictures, pasted, shown } = await picturesOf(
+        { key, productId: id, messageId, folder },
+        skip ? [] : picked,
+      );
+      if (!isCurrent(at)) return shown;
       if (start) {
         const path = join(start, 'answers.json');
         await mkdir(start, { recursive: true });
@@ -680,14 +701,60 @@ export function registerStudioIpc({
           await adoptPrinciple(folder, principle);
         }
       }
-      const step = set?.step ?? null;
-      const firstRound = pictureAnswer && page === START_PAGE_ID ? await fanOut.firstRoundOf(folder, step) : {};
-      opened(key, id, firstRound);
-      const lead = pictureAnswer
-        ? `Beginne jetzt mit der Seite „${page}“. ${skip ? 'Nutze für fehlende Bilder neutrale Platzhalter mit Beschriftung im passenden Seitenverhältnis. ' : ''}Frag für diesen Entwurf nicht erneut nach Bildern. Antwort:`
-        : null;
-      await send(key, id, text, { answers, step, pictures, pasted, lead, ...firstRound, at });
+
+      return async () => {
+        await shown();
+        if (!isCurrent(at)) return;
+        const step = set?.step ?? null;
+        const firstRound = pictureAnswer && page === START_PAGE_ID ? await fanOut.firstRoundOf(folder, step) : {};
+        opened(key, id, firstRound);
+        const lead = pictureAnswer
+          ? `Beginne jetzt mit der Seite „${page}“. ${skip ? 'Nutze für fehlende Bilder neutrale Platzhalter mit Beschriftung im passenden Seitenverhältnis. ' : ''}Frag für diesen Entwurf nicht erneut nach Bildern. Antwort:`
+          : null;
+        await send(key, id, text, { answers, step, pictures, pasted, lead, ...firstRound, place, at });
+      };
     },
+  };
+  /** Runs the write of a handler in the queue of its product, or of its chat before there is one; what it returns as a function reads or sends to the agent and runs after it. */
+  const inQueue = (handler) => async (event, request) => {
+    const { project } = run;
+    const productId = request.productId ?? chat.liveSession(request.key)?.productId;
+    const after = await serialized(productId ? productFolderOf(productId) : request.key, () =>
+      run.project === project ? handler(event, request) : null,
+    );
+
+    return typeof after === 'function' ? after() : after;
+  };
+  /** Gives the message of a handler its place in the chat while it is in the product queue, so a later message never overtakes it. */
+  const inOrder = (handler) => async (event, request) => {
+    const place = chat.placeOf(request.key);
+    try {
+      const after = await handler(event, request, place);
+
+      return () => after().finally(place.leave);
+    } catch (error) {
+      place.leave();
+      throw error;
+    }
+  };
+  const writesProduct = [
+    'section:move',
+    'section:drop',
+    'change:undo',
+    'option:adopt',
+    'chat:next-page',
+    'principle:remove',
+    'comment:add',
+    'comment:update',
+    'comment:delete',
+    'image:swap',
+    'data:rows',
+  ];
+  const queued = {
+    ...handlers,
+    ...Object.fromEntries(writesProduct.map((channel) => [channel, inQueue(handlers[channel])])),
+    'chat:send': inQueue(inOrder(handlers['chat:send'])),
+    'chat:answer': inQueue(inOrder(handlers['chat:answer'])),
   };
   const unrecorded = new Set([
     'project:get',
@@ -715,7 +782,7 @@ export function registerStudioIpc({
     'agent-settings:set',
     'view:remember',
   ]);
-  for (const [channel, bare] of Object.entries(handlers)) {
+  for (const [channel, bare] of Object.entries(queued)) {
     const handler = duringSwitch.has(channel)
       ? bare
       : async (...args) => {

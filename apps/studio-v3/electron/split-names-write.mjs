@@ -1,7 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
-import { serialized } from './adopt.mjs';
 import { writeAllAtomic } from './atomic-write.mjs';
 import { isGeneratedPage } from './bausteine.mjs';
 import { withoutDataMembers } from './data-loops.mjs';
@@ -280,44 +279,40 @@ const labelWritesOf = (folder, texts, { split, finished, only = null }) => {
  * the start page has a newer round or pick than `round`, its number in `start/adopted.json` when the split was written (`dropped`);
  * without a `round` that does not count. `isDropped` is asked once the write has its turn.
  */
-export const writeNames = (
+export const writeNames = async (
   folder,
   { split, answer, round = null, finished = finishedSplitOf(split, answer), isDropped = () => false },
-) =>
-  serialized(folder, async () => {
-    if (isDropped()) return { state: 'dropped', renamed: {} };
-    await finishReplaceFiles(folder);
-    if (round !== null && (await isPageNew(folder, round))) return { state: 'dropped', renamed: {} };
-    const product = await productFilesOf(folder);
-    if (!isStanding(product.texts, split)) {
-      const labels = finished.joined.length ? finishedSplitOf(split, { names: answer?.names }) : finished;
-      const writes = labelWritesOf(folder, product.texts, { split, finished: labels });
-      if (writes.length) await writeAllAtomic(writes.map(([path, text]) => [join(folder, path), text]));
+) => {
+  if (isDropped()) return { state: 'dropped', renamed: {} };
+  await finishReplaceFiles(folder);
+  if (round !== null && (await isPageNew(folder, round))) return { state: 'dropped', renamed: {} };
+  const product = await productFilesOf(folder);
+  if (!isStanding(product.texts, split)) {
+    const labels = finished.joined.length ? finishedSplitOf(split, { names: answer?.names }) : finished;
+    const writes = labelWritesOf(folder, product.texts, { split, finished: labels });
+    if (writes.length) await writeAllAtomic(writes.map(([path, text]) => [join(folder, path), text]));
 
-      return { state: 'labels', renamed: {} };
-    }
+    return { state: 'labels', renamed: {} };
+  }
 
-    const { free, kept } = freeOf(product, { split, answer, finished });
-    const gone = Object.keys(split.files).filter((path) => !(path in free.files));
-    const changed = Object.fromEntries(Object.entries(free.files).filter(([path, text]) => split.files[path] !== text));
-    const next = { ...commentsAfter(product.texts, { split, finished: free }), ...changed };
-    if (kept.size) {
-      const texts = Object.fromEntries(
-        Object.entries({ ...product.texts, ...next }).filter(([path]) => !gone.includes(path)),
-      );
-      const isFree = (entry) => ![entry].flat().some((key) => kept.has(key));
-      const same = Array.isArray(answer?.same) ? answer.same.filter(isFree) : [];
-      const named = finishedSplitOf(split, { ...answer, same });
-      Object.assign(
-        next,
-        Object.fromEntries(labelWritesOf(folder, texts, { split: free, finished: named, only: kept })),
-      );
-    }
-    // New folders first, the page last: whoever reads in between finds every Baustein that is placed.
-    const orderOf = ([path]) => (path === START_HTML ? 2 : path in split.files ? 1 : 0);
-    const writes = Object.entries(next).sort((a, b) => orderOf(a) - orderOf(b));
-    const remove = [...new Set(gone.map(dirname))];
-    if (writes.length) await replaceFiles(folder, { next: Object.fromEntries(writes), remove });
+  const { free, kept } = freeOf(product, { split, answer, finished });
+  const gone = Object.keys(split.files).filter((path) => !(path in free.files));
+  const changed = Object.fromEntries(Object.entries(free.files).filter(([path, text]) => split.files[path] !== text));
+  const next = { ...commentsAfter(product.texts, { split, finished: free }), ...changed };
+  if (kept.size) {
+    const texts = Object.fromEntries(
+      Object.entries({ ...product.texts, ...next }).filter(([path]) => !gone.includes(path)),
+    );
+    const isFree = (entry) => ![entry].flat().some((key) => kept.has(key));
+    const same = Array.isArray(answer?.same) ? answer.same.filter(isFree) : [];
+    const named = finishedSplitOf(split, { ...answer, same });
+    Object.assign(next, Object.fromEntries(labelWritesOf(folder, texts, { split: free, finished: named, only: kept })));
+  }
+  // New folders first, the page last: whoever reads in between finds every Baustein that is placed.
+  const orderOf = ([path]) => (path === START_HTML ? 2 : path in split.files ? 1 : 0);
+  const writes = Object.entries(next).sort((a, b) => orderOf(a) - orderOf(b));
+  const remove = [...new Set(gone.map(dirname))];
+  if (writes.length) await replaceFiles(folder, { next: Object.fromEntries(writes), remove });
 
-    return { state: kept.size ? 'labels' : 'named', renamed: free.renamed };
-  });
+  return { state: kept.size ? 'labels' : 'named', renamed: free.renamed };
+};

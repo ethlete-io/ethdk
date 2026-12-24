@@ -33,7 +33,7 @@ import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
 import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage, unusedAfterOf } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
-import { queueOf } from './queue.mjs';
+import { serialized } from './queue.mjs';
 import { forgetUndo, keepingUndo, undoneFilesOf } from './undo.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
 import {
@@ -365,7 +365,9 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
 
 const dryPickOf = async (folder, { round, id, pageId = START_PAGE_ID }) => {
   try {
-    await adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true });
+    await serialized(folder, async () =>
+      adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true }),
+    );
 
     return null;
   } catch (error) {
@@ -388,96 +390,82 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
   if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
     throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
   }
-  return serialized(folder, async () => {
-    const files = pageFilesOf(pageId);
-    const adoptedPath = join(folder, 'start', 'adopted.json');
-    await finishReplaceFiles(folder);
-    if (pageId !== START_PAGE_ID) return adoptFurtherVariant(folder, { pageId, round, id }, dry);
-    const stands = existsSync(join(folder, files.page));
-    if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw new Error('Die Startseite steht schon');
-    const roundDir = join(folder, files.dir, `layouts-round-${round}`);
-    const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
-    const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
-    const drawnHtml = await readText(join(roundDir, `${id}.html`));
-    const css = await drawnCssOf(roundDir, id);
-    layoutVariantOf(text, id, { html: drawnHtml ?? undefined, css });
-    const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
-    const {
-      html,
-      source: variantSource,
-      ids: newSets,
-      files: setFiles,
-    } = await refusingPick(async () =>
-      pickedSetsOf(folder, {
-        file: join(roundDir, `${id}.html`),
-        html: drawnHtml,
-        source: await readText(join(roundDir, freeDesignFilesOf(id).source)),
-      }),
-    );
-    const removed = stands ? await ownBausteineOf(folder, pageId) : [];
-    const { split, copies } = await refusingPick(async () => {
-      const { source, copies } =
-        variantSource === null
-          ? { source: null, copies: [] }
-          : await relocatedSourceOf({
-              source: variantSource,
-              fromDir: roundDir,
-              toDir: join(folder, files.dir),
-              roundDir,
-            });
-      const pageSource =
-        source === null
-          ? null
-          : adoptedFreePageSourceOf({ names: freePageNamesOf(basename(folder), pageId), html, source });
+  const files = pageFilesOf(pageId);
+  const adoptedPath = join(folder, 'start', 'adopted.json');
+  await finishReplaceFiles(folder);
+  if (pageId !== START_PAGE_ID) return adoptFurtherVariant(folder, { pageId, round, id }, dry);
+  const stands = existsSync(join(folder, files.page));
+  if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw new Error('Die Startseite steht schon');
+  const roundDir = join(folder, files.dir, `layouts-round-${round}`);
+  const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
+  const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
+  const drawnHtml = await readText(join(roundDir, `${id}.html`));
+  const css = await drawnCssOf(roundDir, id);
+  layoutVariantOf(text, id, { html: drawnHtml ?? undefined, css });
+  const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
+  const {
+    html,
+    source: variantSource,
+    ids: newSets,
+    files: setFiles,
+  } = await refusingPick(async () =>
+    pickedSetsOf(folder, {
+      file: join(roundDir, `${id}.html`),
+      html: drawnHtml,
+      source: await readText(join(roundDir, freeDesignFilesOf(id).source)),
+    }),
+  );
+  const removed = stands ? await ownBausteineOf(folder, pageId) : [];
+  const { split, copies } = await refusingPick(async () => {
+    const { source, copies } =
+      variantSource === null
+        ? { source: null, copies: [] }
+        : await relocatedSourceOf({
+            source: variantSource,
+            fromDir: roundDir,
+            toDir: join(folder, files.dir),
+            roundDir,
+          });
+    const pageSource =
+      source === null
+        ? null
+        : adoptedFreePageSourceOf({ names: freePageNamesOf(basename(folder), pageId), html, source });
 
-      return { split: await splitOfPick(folder, { html, css, source: pageSource }, { removed, newSets }), copies };
-    });
-    if (dry) return null;
-    const entries = [
-      ...setFiles,
-      ...Object.entries(split.files)
-        .map(([path, text]) => [join(folder, path), text])
-        .reverse(),
-      ...copies,
-      [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
-    ];
-    for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
-    await (stands ? replacePage(folder, pageId, entries, removed) : writeAllAtomic(entries));
-
-    return { split, round: newest };
+    return { split: await splitOfPick(folder, { html, css, source: pageSource }, { removed, newSets }), copies };
   });
+  if (dry) return null;
+  const entries = [
+    ...setFiles,
+    ...Object.entries(split.files)
+      .map(([path, text]) => [join(folder, path), text])
+      .reverse(),
+    ...copies,
+    [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
+  ];
+  for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
+  await (stands ? replacePage(folder, pageId, entries, removed) : writeAllAtomic(entries));
+
+  return { split, round: newest };
 }
 
-const writeQueues = new Map();
-const queueFor = (folder) => {
-  if (!writeQueues.has(folder)) writeQueues.set(folder, queueOf());
+const changing = async (folder, change, task, also) => {
+  await finishReplaceFiles(folder);
 
-  return writeQueues.get(folder);
+  return keepingUndo(folder, change, task, also);
 };
 
-/** Runs `task` after every earlier task of the same product folder: page and changes files never see two writers. */
-export const serialized = (folder, task) => queueFor(folder).run(task);
-
-const changing = (folder, change, task, also) =>
-  serialized(folder, async () => {
-    await finishReplaceFiles(folder);
-
-    return keepingUndo(folder, change, task, also);
-  });
-
 /** Takes back the newest change of the page, which has to be `id`; the files stand as before it, without the round of a direct change, which would be taken over again. Resolves that `change`. */
-export const undoChange = (folder, id) =>
-  serialized(folder, async () => {
-    await finishReplaceFiles(folder);
-    const { change, next, remove } = await undoneFilesOf(folder, id);
-    const { direct } = change;
-    await replaceFiles(folder, {
-      next: direct ? Object.fromEntries(Object.entries(next).filter(([path]) => !path.startsWith(`${direct}/`))) : next,
-      remove: direct ? [...remove.filter((path) => !path.startsWith(`${direct}/`)), direct] : remove,
-    });
-
-    return change;
+export const undoChange = async (folder, id) => {
+  await finishReplaceFiles(folder);
+  const { change, next, remove } = await undoneFilesOf(folder, id);
+  const { direct } = change;
+  await replaceFiles(folder, {
+    next: direct ? Object.fromEntries(Object.entries(next).filter(([path]) => !path.startsWith(`${direct}/`))) : next,
+    remove: direct ? [...remove.filter((path) => !path.startsWith(`${direct}/`)), direct] : remove,
   });
+
+  return change;
+};
 
 /** Takes the direct round `round` of page `pageId` over; the page stays as it was and the round goes when Studio cannot. Resolves `{ picked }` as `adoptOption` does, or null when it is not in the page. */
 export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => {
@@ -502,7 +490,7 @@ export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => 
     const dir = owners
       .map((files) => `${files.dir}/${section}-round-${number}`)
       .find((one) => existsSync(join(folder, one)));
-    if (dir) await serialized(folder, () => replaceFiles(folder, { next: {}, remove: [dir] }));
+    if (dir) await replaceFiles(folder, { next: {}, remove: [dir] });
 
     return null;
   }
@@ -518,53 +506,45 @@ const writePrinciples = async (folder, change) => {
 };
 
 /** Writes a principle the person confirmed into `start/brief.json` (`{ text, replaces }`, see `checkedProposalOf`); refuses an ill-formed item and an 8th. */
-export const adoptPrinciple = (folder, proposal) =>
-  serialized(folder, () => writePrinciples(folder, (list) => withPrincipleOf(list, proposal)));
+export const adoptPrinciple = (folder, proposal) => writePrinciples(folder, (list) => withPrincipleOf(list, proposal));
 
 /** Removes the principle `text` from `start/brief.json`. */
 export const removePrinciple = (folder, text) =>
-  serialized(folder, () =>
-    writePrinciples(folder, (list) => {
-      if (!list.includes(text)) throw new Error(`Den Grundsatz „${text}“ gibt es nicht`);
+  writePrinciples(folder, (list) => {
+    if (!list.includes(text)) throw new Error(`Den Grundsatz „${text}“ gibt es nicht`);
 
-      return list.filter((item) => item !== text);
-    }),
-  );
+    return list.filter((item) => item !== text);
+  });
 
 /** Keeps component `id`, which the person named, from being removed as one that draws nothing until a round of it is taken. An id no component has is dropped. */
-export const markComponentAsked = (folder, id) =>
-  serialized(folder, async () => {
-    const { bausteineIn } = await import('./bausteine.mjs');
-    const isKnown = bausteineIn(folder, basename(folder)).some((one) => one.kind === 'component' && one.id === id);
-    if (!isKnown) return;
-    const path = join(folder, componentRoundsOf(id).changes);
-    const stored = await readJson(path);
-    if (askedOf(stored).includes(id)) return;
-    await writeAtomic(path, `${JSON.stringify({ settledAt: settledAtOf(stored), asked: [id] }, null, 2)}\n`);
-  });
+export const markComponentAsked = async (folder, id) => {
+  const { bausteineIn } = await import('./bausteine.mjs');
+  const isKnown = bausteineIn(folder, basename(folder)).some((one) => one.kind === 'component' && one.id === id);
+  if (!isKnown) return;
+  const path = join(folder, componentRoundsOf(id).changes);
+  const stored = await readJson(path);
+  if (askedOf(stored).includes(id)) return;
+  await writeAtomic(path, `${JSON.stringify({ settledAt: settledAtOf(stored), asked: [id] }, null, 2)}\n`);
+};
 
 /** Ends the open rounds of new sections that the person has moved on from: every one of the product but those among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended, and later ones. */
-export const settleNewSections = (folder, drawn) =>
-  serialized(folder, async () => {
-    const key = settleKeyOf(NEW_SECTIONS, true);
-    for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
-      const files = pageFilesOf(id);
-      const names = await readdir(join(folder, files.dir)).catch(() => []);
-      const numbers = names.flatMap((name) => newSectionRoundDirOf(name)?.number ?? []);
-      const current = drawn.filter(({ after, pageId }) => after && pageId === id).map(({ number }) => number);
-      const last = Math.max(0, ...numbers.filter((number) => number < Math.min(...current)));
-      const stored = await readJson(join(folder, files.changes));
-      const settledAt = settledAtOf(stored);
-      if (last <= (settledAt[key] ?? 0)) continue;
-      await writeAtomic(
-        join(folder, files.changes),
-        `${JSON.stringify({ ...stored, settledAt: { ...settledAt, [key]: last } }, null, 2)}\n`,
-      );
-    }
-  });
-
-/** Resolves once every queued page write of `folder` has landed. */
-export const writesSettled = (folder) => queueFor(folder).settled();
+export const settleNewSections = async (folder, drawn) => {
+  const key = settleKeyOf(NEW_SECTIONS, true);
+  for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
+    const files = pageFilesOf(id);
+    const names = await readdir(join(folder, files.dir)).catch(() => []);
+    const numbers = names.flatMap((name) => newSectionRoundDirOf(name)?.number ?? []);
+    const current = drawn.filter(({ after, pageId }) => after && pageId === id).map(({ number }) => number);
+    const last = Math.max(0, ...numbers.filter((number) => number < Math.min(...current)));
+    const stored = await readJson(join(folder, files.changes));
+    const settledAt = settledAtOf(stored);
+    if (last <= (settledAt[key] ?? 0)) continue;
+    await writeAtomic(
+      join(folder, files.changes),
+      `${JSON.stringify({ ...stored, settledAt: { ...settledAt, [key]: last } }, null, 2)}\n`,
+    );
+  }
+};
 
 /** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in the html that holds its own sections; the frame stays. */
 export const moveSection = (folder, section, delta, pageId = START_PAGE_ID, change = null) =>
@@ -681,16 +661,14 @@ async function writeAdopted(folder, state, { step, round, id }) {
     const svgOf = (drawing) => state.logoSvgs[`${round}:${id}:${drawing}`];
     const drawings = LOGO_DRAWINGS.filter(svgOf);
     const json = `${JSON.stringify(adoptedLogoJsonOf(logoRound, choice, drawings), null, 2)}\n`;
-    await serialized(folder, () =>
-      replaceFiles(folder, {
-        next: {
-          [`assets/${logoAssetOf()}`]: `${svg}\n`,
-          ...Object.fromEntries(drawings.map((drawing) => [`assets/${logoAssetOf(drawing)}`, `${svgOf(drawing)}\n`])),
-          [relative(folder, join(logo, 'logo.json'))]: json,
-        },
-        remove: LOGO_DRAWINGS.filter((drawing) => !svgOf(drawing)).map((drawing) => `assets/${logoAssetOf(drawing)}`),
-      }),
-    );
+    await replaceFiles(folder, {
+      next: {
+        [`assets/${logoAssetOf()}`]: `${svg}\n`,
+        ...Object.fromEntries(drawings.map((drawing) => [`assets/${logoAssetOf(drawing)}`, `${svgOf(drawing)}\n`])),
+        [relative(folder, join(logo, 'logo.json'))]: json,
+      },
+      remove: LOGO_DRAWINGS.filter((drawing) => !svgOf(drawing)).map((drawing) => `assets/${logoAssetOf(drawing)}`),
+    });
     return;
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);

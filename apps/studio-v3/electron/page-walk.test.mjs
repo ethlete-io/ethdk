@@ -7,7 +7,7 @@ import { explorerOf } from '../src/app/explorer-tree.ts';
 import { sectionRoundDirOf, sectionRoundOf } from './page.mjs';
 import { chatLogPathOf, readChatLog, withEventText, writeChatLog } from './chat-log.mjs';
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
-import { queueOf } from './queue.mjs';
+import { queueOf, serialized } from './queue.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { roundFindingsOf } from './round-check.mjs';
@@ -208,9 +208,9 @@ test('overlapping moves and drops all land and page.html stays whole', async () 
   const before = await walkSectionIdsOf(folder);
 
   await Promise.all([
-    moveSection(folder, before[1], -1),
-    moveSection(folder, before[3], -1),
-    dropSection(folder, before[5]),
+    serialized(folder, () => moveSection(folder, before[1], -1)),
+    serialized(folder, () => moveSection(folder, before[3], -1)),
+    serialized(folder, () => dropSection(folder, before[5])),
   ]);
   const after = await walkSectionIdsOf(folder);
 

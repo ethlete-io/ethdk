@@ -1,3 +1,4 @@
+import { serialized } from './queue.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { agentStepsOf } from './agent-status.mjs';
@@ -374,9 +375,12 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       const kept = entries.filter((entry) => isKeptBy(entry, session, ended));
       if (kept.length === entries.length) continue;
       keep(productId, kept);
+      const { turnStartedAt } = session;
       const answering = entries.filter((entry) => entry.answersPins && !kept.includes(entry));
       const answered = answering.length
-        ? answerComments(join(session.root, productId), answering, session.turnStartedAt)
+        ? serialized(join(session.root, productId), () =>
+            answerComments(join(session.root, productId), answering, turnStartedAt),
+          )
         : null;
       shown.push(answered ? answered.then(() => refresh(session.key, productId)) : refresh(session.key, productId));
     }

@@ -189,7 +189,8 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       }
       session.productId = created.id;
       session.written = created.id;
-      await chat.adoptDraftIds(key, join(session.root, created.id));
+      // Not awaited: a queued undo waits for `bound`, which would then wait for the queue.
+      session.idSaved = chat.adoptDraftIds(key, join(session.root, created.id));
       if (chat.hasBase(key)) {
         const base = chat.takeBase(key);
         const at = run.generation;

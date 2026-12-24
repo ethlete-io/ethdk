@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { serialized } from './adopt.mjs';
+import { serialized } from './queue.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { namesTurnOf } from './split-names-turn.mjs';
 import { finishedSplitOf } from './split-start-page.mjs';
@@ -59,7 +59,9 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
         return isStopped;
       };
       try {
-        const result = await tracked(() => writeNames(folder, { split, round, answer, finished, isDropped }));
+        const result = await tracked(() =>
+          serialized(folder, () => writeNames(folder, { split, round, answer, finished, isDropped })),
+        );
         state = result?.state ?? null;
         renamed = result?.renamed ?? {};
       } finally {

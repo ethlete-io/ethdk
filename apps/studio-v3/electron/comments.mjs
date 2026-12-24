@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { serialized } from './adopt.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { isPageId, roundKindOf, START_PAGE_ID } from './page.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
@@ -104,34 +103,32 @@ export const addComment = (folder, draft, now = new Date()) =>
     commentOf({ ...draft, id: commentIdOf(now), createdAt: now.toISOString(), sentAt: null, afterRound: null }),
   );
 
-export const updateDraft = (folder, { id, text }) =>
-  serialized(folder, async () => writeComment(folder, commentOf({ ...(await draftOf(folder, id)), text })));
+export const updateDraft = async (folder, { id, text }) =>
+  writeComment(folder, commentOf({ ...(await draftOf(folder, id)), text }));
 
-export const deleteDraft = (folder, id) =>
-  serialized(folder, async () => {
-    await draftOf(folder, id);
-    await rm(join(commentsFolderOf(folder), `${id}.json`));
-  });
+export const deleteDraft = async (folder, id) => {
+  await draftOf(folder, id);
+  await rm(join(commentsFolderOf(folder), `${id}.json`));
+};
 
 /** Marks the drafts `ids` as sent, with the newest round of their target from `newestRoundOf(step, target)` (`target` from `targetOf`); returns them in pin order. `record` gets them before the first one is marked: when it fails, all stay drafts. */
-export const sendDrafts = (folder, ids, { newestRoundOf, record = () => undefined, now = new Date() }) =>
-  serialized(folder, async () => {
-    const drafts = await Promise.all(ids.map((id) => draftOf(folder, id)));
-    const sent = drafts
-      .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
-      .map((draft) => ({
-        ...draft,
-        sentAt: now.toISOString(),
-        afterRound: newestRoundOf(draft.step, targetOf(draft)),
-        ...(['section', 'new', 'component'].includes(targetOf(draft).kind)
-          ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
-          : {}),
-      }));
-    await record(sent);
-    for (const comment of sent) await writeComment(folder, comment);
+export const sendDrafts = async (folder, ids, { newestRoundOf, record = () => undefined, now = new Date() }) => {
+  const drafts = await Promise.all(ids.map((id) => draftOf(folder, id)));
+  const sent = drafts
+    .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
+    .map((draft) => ({
+      ...draft,
+      sentAt: now.toISOString(),
+      afterRound: newestRoundOf(draft.step, targetOf(draft)),
+      ...(['section', 'new', 'component'].includes(targetOf(draft).kind)
+        ? { afterPageRound: newestRoundOf(draft.step, { kind: 'step', id: draft.step }) }
+        : {}),
+    }));
+  await record(sent);
+  for (const comment of sent) await writeComment(folder, comment);
 
-    return sent;
-  });
+  return sent;
+};
 
 const answeredBy = (comment, round) => {
   const target = targetOf(comment);
@@ -153,14 +150,13 @@ const answeredBy = (comment, round) => {
 };
 
 /** Lets each of `rounds` (`roundOfPath` with its `target`), rewritten by a turn that started at `startedAt`, answer the comments sent on it up to then. */
-export const answerComments = (folder, rounds, startedAt) =>
-  serialized(folder, async () => {
-    for (const comment of (await readComments(folder)).comments) {
-      if (comment.sentAt === null || Date.parse(comment.sentAt) > startedAt) continue;
-      const answered = Object.assign({}, ...rounds.map((round) => answeredBy(comment, round)));
-      if (Object.keys(answered).length) await writeComment(folder, { ...comment, ...answered });
-    }
-  });
+export const answerComments = async (folder, rounds, startedAt) => {
+  for (const comment of (await readComments(folder)).comments) {
+    if (comment.sentAt === null || Date.parse(comment.sentAt) > startedAt) continue;
+    const answered = Object.assign({}, ...rounds.map((round) => answeredBy(comment, round)));
+    if (Object.keys(answered).length) await writeComment(folder, { ...comment, ...answered });
+  }
+};
 
 const placeOf = (comment) =>
   comment.round === null

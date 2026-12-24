@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { serialized } from './adopt.mjs';
+import { serialized } from './queue.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { startStateOf } from './product-state.mjs';
@@ -280,7 +280,7 @@ test('an act of the person that is queued first counts', async (t) => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     await product.write('comments/c1.json', JSON.stringify({ ...COMMENT, sectionId: 'one' }));
   });
-  assert.equal((await product.named()).state, 'labels');
+  assert.equal((await serialized(product.folder, product.named)).state, 'labels');
   await act;
 });
 
