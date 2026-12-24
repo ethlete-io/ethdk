@@ -26,11 +26,13 @@ const pageWith = (section) => ({
 
 const fakeClaude = (dir) => `#!${process.execPath}
 const fs = require('node:fs');
-const { css, leak, phoneOnly } = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, 'answers.json'))}, 'utf8'));
+const { css, leak, phoneOnly, diesOnRepair } = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, 'answers.json'))}, 'utf8'));
 process.stdin.setEncoding('utf8').on('data', (chunk) => {
   for (const line of chunk.split('\\n').filter(Boolean)) {
     const isRepair = JSON.stringify(JSON.parse(line).message.content).includes('ändert aber auch');
+    if (isRepair && diesOnRepair) { setTimeout(() => process.exit(1), 700); continue; }
     const isWish = line.includes('Mehr Platz am Handy');
+    if (line.includes('Noch etwas')) continue;
     if (isRepair || isWish) fs.writeFileSync(css, isRepair ? phoneOnly : leak);
     const say = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
     say({ type: 'assistant', message: { id: 'msg-' + Date.now(), content: [{ type: 'text', text: 'Fertig.' }] } });
@@ -48,7 +50,7 @@ const until = async (check, what) => {
   assert.fail(`timed out: ${what}`);
 };
 
-const studioWith = async (t, { section, renderBitmaps }) => {
+const studioWith = async (t, { section, renderBitmaps, diesOnRepair = false, isLeaking = true }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-direct-turns-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-direct-turns-project-');
   const folder = join(project, '.ethlete', 'design', 'tomflix');
@@ -60,7 +62,12 @@ const studioWith = async (t, { section, renderBitmaps }) => {
   const css = await readFile(`${element}.css`, 'utf8');
   await writeFile(
     join(dir, 'answers.json'),
-    JSON.stringify({ css: join(round, 'a.css'), leak: css + LEAK, phoneOnly: css + PHONE_ONLY }),
+    JSON.stringify({
+      css: join(round, 'a.css'),
+      leak: css + (isLeaking ? LEAK : PHONE_ONLY),
+      phoneOnly: css + PHONE_ONLY,
+      diesOnRepair,
+    }),
   );
   const drawRound = async () => {
     await mkdir(round, { recursive: true });
@@ -166,5 +173,47 @@ for (const section of ['angebot', 'stoerungen']) {
 
     held.release();
     await until(async () => (await pageCss()).includes('92px'), 'the change is taken over');
+  });
+
+  for (const order of ['before', 'after'])
+    test(`${section}: a direct change is taken over when the agent dies on the next message, its check through ${order} that`, async (t) => {
+      const { held, renderBitmaps } = heldRecheckOf(section);
+      const studio = await studioWith(t, { section, renderBitmaps, isLeaking: false });
+      const { call, drawRound, events, exitAgent, pageCss } = studio;
+      await drawRound();
+      await call('chat:send', { text: 'Mehr Platz am Handy' });
+      await until(() => held.isRechecked, 'the change is checked');
+      await call('chat:send', { text: 'Noch etwas' });
+      if (order === 'before') {
+        held.release();
+        await delay(500);
+      }
+      await exitAgent();
+      await until(() => events.some(({ type }) => type === 'error'), 'the agent is gone');
+      held.release();
+
+      await until(async () => (await pageCss()).includes('92px'), 'the change is taken over');
+      const noted = () => events.filter(({ type }) => type === 'noted').length;
+      await until(noted, 'the change is noted');
+      await delay(500);
+      assert.equal(noted(), 1);
+    });
+
+  test(`${section}: a direct change whose repair the agent dies on is given up in one line`, async (t) => {
+    const { renderBitmaps } = heldRecheckOf(section);
+    const { call, drawRound, events, round, pageCss } = await studioWith(t, {
+      section,
+      renderBitmaps,
+      diesOnRepair: true,
+    });
+    const failed = () => events.filter(({ type, text }) => type === 'text' && text?.includes('hat nicht geklappt'));
+    const before = await pageCss();
+    await drawRound();
+    await call('chat:send', { text: 'Mehr Platz am Handy' });
+    await until(() => failed().length, 'the change is given up');
+    await delay(500);
+    assert.equal(failed().length, 1);
+    assert.equal(await pageCss(), before);
+    assert.equal(existsSync(round), false);
   });
 }

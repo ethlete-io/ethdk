@@ -142,7 +142,12 @@ export function registerStudioIpc({
           isTaking = true;
           if (session.productId) await takeDirect(key, session.productId, turnEnd);
         } finally {
-          if (!isTaking && !isEnded() && isCurrent(session.generation)) await takeLeft(key, session, turnEnd);
+          if (!isTaking && isCurrent(session.generation)) {
+            if (session.lastTurnEnd === turnEnd) session.lastTurnEnd = 0;
+            const isCutOff = isEnded() || chat.liveSession(key) !== session;
+            if (isCutOff && session.productId) leftToLaterTurn.add(productFolderOf(session.productId));
+            await takeLeft(key, session.productId, turnEnd);
+          }
         }
       }),
     recorder,
@@ -174,7 +179,12 @@ export function registerStudioIpc({
     },
     onWorkEnded: (session) => {
       const productId = session.productId ?? session.written;
-      if (productId && isCurrent(session.generation) && !isWorkedOn(productId)) watch.workEnded(productId);
+      if (productId && isCurrent(session.generation) && !isWorkedOn(productId)) {
+        watch.workEnded(productId);
+        void watch
+          .tracked(() => takeLeft(session.key, session.productId, turnEnds))
+          .catch((error) => emit({ key: session.key, type: 'error', text: error.message }));
+      }
     },
   });
   const starts = roundStartsOf({ refresh: watch.refresh });
@@ -293,8 +303,8 @@ export function registerStudioIpc({
       const open = watch.openRoundFindingsOf(productId, state);
       const targets = [...(state.page.sections ?? []), ...(state.page.components ?? [])];
       for (const round of state.sectionRounds.filter(({ direct }) => direct)) {
-        if (!isCurrent(at) || (await isTurnOpenIn(productId))) return;
-        if (hasTurnEndedAfter(productId, turnEnd)) {
+        if (!isCurrent(at)) return;
+        if ((await isTurnOpenIn(productId)) || hasTurnEndedAfter(productId, turnEnd)) {
           leftToLaterTurn.add(folder);
 
           return;
@@ -314,10 +324,14 @@ export function registerStudioIpc({
 
     return directPages.length > 0;
   };
-  const takeLeft = async (key, session, turnEnd) => {
-    if (session.lastTurnEnd === turnEnd) session.lastTurnEnd = 0;
-    const { productId } = session;
-    if (productId && leftToLaterTurn.has(productFolderOf(productId))) await takeDirect(key, productId, turnEnd);
+  /** Checks and takes over the direct rounds no later turn took: its agent is gone, or its own checks were cut off. */
+  const takeLeft = async (key, productId, turnEnd) => {
+    const folder = productId && productFolderOf(productId);
+    if (!folder || !leftToLaterTurn.has(folder)) return;
+    if ((await isTurnOpenIn(productId)) || hasTurnEndedAfter(productId, turnEnd)) return;
+    const { directPages } = await startStateOf(folder);
+    await watch.checkSizes(productId, await Promise.all(directPages.map((pageId) => startStateOf(folder, { pageId }))));
+    await takeDirect(key, productId, turnEnd);
   };
 
   /** Stores the pictures of one message; `shown` shows them on it, outside the product queue. */
