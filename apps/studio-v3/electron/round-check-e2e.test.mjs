@@ -33,11 +33,12 @@ const fakeAgentOf = ({ start, turnsLog, fixGate }) => `#!/usr/bin/env node
 const { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
+const isNamesAgent = process.argv[process.argv.indexOf('--tools') + 1] === '';
 const reply = () => process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
 process.stdin.on('data', (chunk) => {
   for (const line of chunk.toString().split('\\n').filter(Boolean)) {
     const text = JSON.parse(line).message.content;
-    appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
+    if (!isNamesAgent) appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
     const target = join(${JSON.stringify(start)}, 'layouts-round-1');
     if (text.includes('Zeichne die Startseite')) {
       cpSync(fixture('tomflix-free-round'), target, { recursive: true });
