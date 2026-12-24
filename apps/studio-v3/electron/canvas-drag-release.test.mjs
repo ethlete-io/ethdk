@@ -60,7 +60,7 @@ for (const fixture of PICKS.slice(1)) {
       await waitFor(isOperating, 'the frame is interactive');
     };
     await operate();
-    const marksBefore = await marks();
+    const marksBefore = await waitFor(marks, 'the double click marks the section');
     await canvas().evaluate(() => {
       window.ends = [];
       for (const type of ['pointerup', 'pointercancel', 'mouseup'])
