@@ -8,7 +8,7 @@ import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { PRODUCTS } from './fixtures/split-page.mjs';
 import { settledAtOf } from './page.mjs';
-import { finishReplaceFiles, isInside, replaceFiles } from './start-page-replace.mjs';
+import { finishReplaceFiles, isDrawn, isInside, replaceFiles } from './start-page-replace.mjs';
 
 const CASES = [
   { ...PRODUCTS[0], element: 'regal', component: 'angebot' },
@@ -202,4 +202,12 @@ test('on Windows a journal path may stand with either separator, but never outsi
     assert.equal(isInside(path, win32), false, path);
   assert.equal(isInside('../x', posix), false);
   assert.equal(isInside('pages/start/page.html', posix), true);
+});
+
+test('the canvas draws from a journal path with either separator on Windows', () => {
+  for (const path of [win32.join('pages', 'start', 'page.html'), 'elements/knopf/part.html', 'components\\kopf'])
+    assert.equal(isDrawn(path, win32), true, path);
+  for (const path of [win32.join('start', 'chat.json'), 'assets/pages/a.png'])
+    assert.equal(isDrawn(path, win32), false, path);
+  assert.equal(isDrawn('pages\\start', posix), false);
 });

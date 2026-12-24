@@ -23,6 +23,9 @@ const UNREADABLE_JOURNAL = join('start', 'replacing.unreadable.json');
 const PREVIOUS = 'previous';
 const DRAWN_DIRS = [PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR];
 
+/** Whether the canvas draws from the journal `path`; on Windows it stands with either separator. */
+export const isDrawn = (path, { sep } = nodePath) => DRAWN_DIRS.includes(path.split(sep).join('/').split('/')[0]);
+
 const writeAll = async (entries) => {
   for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
   await writeAllAtomic(entries);
@@ -47,10 +50,7 @@ const writeReplaced = async (folder, journal) => {
     );
   }
   // The canvas holds its updates until the journal is gone; the page source Studio generates must import the new Bausteine by then.
-  if (
-    journal.draws !== false &&
-    [...Object.keys(journal.next), ...journal.remove].some((path) => DRAWN_DIRS.includes(path.split('/')[0]))
-  )
+  if (journal.draws !== false && [...Object.keys(journal.next), ...journal.remove].some((path) => isDrawn(path)))
     await startStateOf(folder).catch(() => undefined);
   const undo = Object.keys(journal.next).find((path) => dirname(path) === UNDO_DIR);
   if (undo) await sealUndo(folder, undo);
