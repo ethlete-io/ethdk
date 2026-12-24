@@ -64,7 +64,7 @@ import { AloneBox, AloneTarget, aloneBoxOf, aloneBoxPartsOf, isSameBox, showBaus
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
-import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
+import { bausteinFileOf, bausteinFolderOf, folderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
 import { injectGroundChanges } from './logo-ground';
@@ -92,8 +92,6 @@ const componentOf = (module: Record<string, unknown>) => {
 const GUARDED = new WeakSet<object>();
 
 type OnDestroy = DestroyRef['onDestroy'];
-
-const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
 
 type ComponentDef = {
   selectors: readonly (readonly unknown[])[];
@@ -307,7 +305,7 @@ export class DesignComponentSiteComponent {
   private mounts$ = new Subject<{ file: string; source: string; refusal: string | null }>();
   protected error = signal<string | null>(null);
   private hasRuntimeError = false;
-  private codeSince = 0;
+  private mountedAt = 0;
   private placings$ = new Subject<{ error: unknown; text: string } | null>();
   /** Whether the error shown still waits for its place in the html. */
   protected isPlacing = signal(false);
@@ -491,7 +489,7 @@ export class DesignComponentSiteComponent {
     this.mounts$
       .pipe(
         tap(() => {
-          this.codeSince = Date.now();
+          this.mountedAt = Date.now();
           if (this.error() !== null) this.ready.set(false);
           this.frames.unsettle(this.frameId(), { redraws: !!this.ref });
         }),
@@ -571,13 +569,6 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
-    fromEvent<CustomEvent<{ id: string; at: number }>>(document, 'studio:component-updated')
-      .pipe(
-        filter(({ detail }) => this.folders().some((folder) => detail.id.startsWith(folder))),
-        tap(({ detail }) => (this.codeSince = Math.max(this.codeSince, detail.at))),
-        takeUntilDestroyed(),
-      )
-      .subscribe();
     const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
       this.layoutCount.update((count) => count + 1),
     );
@@ -643,7 +634,7 @@ export class DesignComponentSiteComponent {
       this.frames.reportRuntimeError({
         file: this.file(),
         folders: this.folders(),
-        since: this.codeSince,
+        mountedAt: this.mountedAt,
       });
     }
     const baustein = bausteinFileOf(compiled ?? errorTextOf(error), {

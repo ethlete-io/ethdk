@@ -1,8 +1,6 @@
 import type { HmrContext, ViteDevServer } from 'vite';
 
 const UPDATE_EVENT = 'angular:component-update';
-/** Sent in the window once its classes of a component have an update; `src/canvas/design-component-site.component.ts` listens. */
-const UPDATED_EVENT = 'studio:component-updated';
 const COMPONENT_ENDPOINT = '@ng/component';
 
 type HotUpdate = (context: HmrContext) => unknown;
@@ -17,6 +15,10 @@ type ComponentUpdate = {
   revision: number;
   answeredRevision: number;
   body: string;
+  /** The version of the component's files that `body` was compiled from. */
+  version: number;
+  /** The version that brought `body`; a later one with the same `body` is drawn already. */
+  bodyVersion: number;
   /** The stamp of the update that brought `body`; a class that asks for a later one has it and must not draw again. */
   bodyStamp: number;
   /** Whether a change came that no window asked for since `body`: the next class draws it itself. */
@@ -46,6 +48,13 @@ const FIRST_LOAD = /(_HmrLoad\()Date\.now\(\)\)/gu;
 export const withCompileTime = (code: string, compiledAt: number) =>
   code.replace(FIRST_LOAD, `$1Date.now() + '-${compiledAt}')`);
 
+/**
+ * Makes `code` of the component source `file` note in the window which `version` of its files it draws, at the moment it
+ * runs there; `src/canvas/design-frames.ts` reads it.
+ */
+export const withDrawnVersion = (code: string, { file, version }: { file: string; version: number }) =>
+  `${code}\n((drawn, file) => { drawn[file] = Math.max(drawn[file] ?? 0, ${version}); })(globalThis.studioDrawnVersions ??= {}, ${JSON.stringify(file)});`;
+
 const INTERPOLATION_OF_MANY = /\bi0\.(ɵɵ(?:textInterpolateV|interpolateV))\(/gu;
 
 /**
@@ -68,7 +77,7 @@ export const withUpdatesForEveryClass = (code: string) =>
   code.replace(
     UPDATE_LISTENER,
     (_listener, load: string) =>
-      `((loads) => { loads.push(${load}); import.meta.hot.on("${UPDATE_EVENT}", (d) => { if (d.id === id) for (const load of loads) load(d.timestamp); if (d.id === id) import(/* @vite-ignore */ i0.ɵɵgetReplaceMetadataURL(id, d.timestamp, import.meta.url)).then(() => document.dispatchEvent(new CustomEvent('${UPDATED_EVENT}', { detail: { id: decodeURIComponent(id), at: d.timestamp } }))); }); })((globalThis.studioComponentLoads ??= {})[id] ??= [])`,
+      `((loads) => { loads.push(${load}); import.meta.hot.on("${UPDATE_EVENT}", (d) => { if (d.id === id) for (const load of loads) load(d.timestamp); }); })((globalThis.studioComponentLoads ??= {})[id] ??= [])`,
   );
 
 /** When the compile of the class that asks started; 0 for a class that asks for an update it was told of. */
@@ -79,11 +88,13 @@ const compiledAtOf = (stamp: string | null) => Number(stamp?.split('-')[1] ?? 0)
  * was compiled before an update and loads after it. `hotUpdate`
  * replaces the plugin's `handleHotUpdate`; `middlewareOf` runs before the plugin's `@ng/component` endpoint.
  * `replacementOf` returns a check whether the class of a template or stylesheet was written anew since that call: the
- * old class then gets no update, its frames are created again with the new one.
+ * old class then gets no update, its frames are created again with the new one. `versionOf` returns the version of the
+ * files that a compile of a component source starting now reads.
  */
 export function componentUpdatesForEveryWindow(
   hook: HotUpdate,
   replacementOf: (file: string, server: ViteDevServer) => () => boolean = () => () => false,
+  versionOf: (source: string) => number = () => 0,
 ) {
   const updates = new Map<string, ComponentUpdate>();
 
@@ -96,6 +107,8 @@ export function componentUpdatesForEveryWindow(
       revision: 0,
       answeredRevision: 0,
       body: '',
+      version: 0,
+      bodyVersion: 0,
       bodyStamp: 0,
       isUnanswered: false,
       isRedrawn: false,
@@ -130,10 +143,6 @@ export function componentUpdatesForEveryWindow(
     const ws = context.server?.ws;
     if (!ws) return hook(context);
     const send = (message: UpdateMessage, ...rest: unknown[]) => {
-      // Vite's stamp of a change can be ahead of the clock the plugin reads; an update never counts as older than its change.
-      if (message.event === UPDATE_EVENT && message.data) {
-        message.data.timestamp = Math.max(message.data.timestamp, context.timestamp);
-      }
       record(context.file, message);
 
       return (ws.send as (...args: unknown[]) => void)(message, ...rest);
@@ -146,8 +155,17 @@ export function componentUpdatesForEveryWindow(
   const readAgain = async (file: string, server: ViteDevServer) =>
     hook(withServer({ file, modules: [], timestamp: Date.now(), server, read: async () => '' }, silent));
 
-  const compile = async (server: ViteDevServer, update: ComponentUpdate, response: Response, next: () => void) => {
+  const compile = async (
+    server: ViteDevServer,
+    {
+      source,
+      update,
+      response,
+      next,
+    }: { source: string; update: ComponentUpdate; response: Response; next: () => void },
+  ) => {
     const { revision, stamp, isRedrawn } = update;
+    const version = versionOf(source);
     update.isRedrawn = false;
     update.isUnanswered = false;
     const { end } = response;
@@ -157,7 +175,11 @@ export function componentUpdatesForEveryWindow(
       next();
     });
     response.end = end;
-    if (update.body !== before || isRedrawn) update.bodyStamp = Number(stamp);
+    if (update.body !== before || isRedrawn) {
+      update.bodyStamp = Number(stamp);
+      update.bodyVersion = version;
+    }
+    update.version = version;
     update.answeredRevision = revision;
     if (update.revision === revision) return;
     // Workaround: the plugin's endpoint deletes the pending entry after its answer, also when a newer edit has set it
@@ -171,19 +193,25 @@ export function componentUpdatesForEveryWindow(
     (request: Request, response: Response, next: () => void): void => {
       if (!request.url?.includes(COMPONENT_ENDPOINT)) return next();
       const params = new URL(request.url, 'http://localhost').searchParams;
-      const update = updates.get(params.get('c') ?? '');
+      const id = params.get('c') ?? '';
+      const update = updates.get(id);
       if (!update) return next();
+      const source = id.slice(0, id.lastIndexOf('@'));
       const asked = params.get('t');
       const compiledAt = compiledAtOf(asked);
       if (compiledAt > Number(update.stamp)) return answer(response, '');
       const isReplaced = compiledAt ? () => false : replacementOf(update.file, server);
       // One compile at a time per component: an older answer must not reach a window after a newer one.
       update.answering = update.answering
-        .then(() => (update.answeredRevision === update.revision ? undefined : compile(server, update, response, next)))
+        .then(() =>
+          update.answeredRevision === update.revision ? undefined : compile(server, { source, update, response, next }),
+        )
         .catch((error: unknown) => server.config.logger.error(String(error)))
         .then(() => {
           const isNews = !!compiledAt || Number(asked) <= update.bodyStamp;
-          answer(response, !isReplaced() && isNews ? update.body : '');
+          const isDrawn = !isNews && update.version === update.bodyVersion;
+          if (isReplaced() || !update.body || isDrawn) return answer(response, '');
+          answer(response, withDrawnVersion(isNews ? update.body : '', { file: source, version: update.version }));
         });
     };
 

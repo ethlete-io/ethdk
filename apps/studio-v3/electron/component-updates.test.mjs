@@ -79,6 +79,9 @@ const studioOf = async (t, morePlugins = []) => {
   return { server, file, html, css, sent, invalidations, saved, ask, compile, loaded, firstLoad };
 };
 
+/** An empty answer, or one that only notes the version of the files that the window draws already. */
+const DRAWS_NOTHING = /^(?:\n\(\(drawn, file\) => [^\n]*)?$/u;
+
 test('two windows that ask one after the other both get every template and style update', async (t) => {
   const { html, css, sent, saved, ask, loaded, firstLoad } = await studioOf(t);
   assert.equal(await firstLoad(), '', 'a first load before any edit stays empty');
@@ -359,7 +362,7 @@ test('a class written after its template was announced draws the new template it
     await loaded();
     await pauseOf(5);
     await saved(html);
-    assert.equal(await ask(sent.at(-1).timestamp), '', 'a second event for the template the new class drew');
+    assert.match(await ask(sent.at(-1).timestamp), DRAWS_NOTHING, 'a second event for the template the new class drew');
     await writeFile(html, '<p>later {{ neu }}</p>');
     await saved(html);
     assert.match(await ask(sent.at(-1).timestamp), /later/u);
@@ -488,7 +491,7 @@ test('a second event for the same content draws no window again after its class 
   await loaded();
   await new Promise((resolve) => setTimeout(resolve, 5));
   await saved(html);
-  assert.equal(await ask(sent.at(-1).timestamp), '');
+  assert.match(await ask(sent.at(-1).timestamp), DRAWS_NOTHING);
 });
 
 test('a class that goes back to its earlier text creates its frames again', async (t) => {

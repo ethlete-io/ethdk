@@ -2,7 +2,7 @@
 import { DOCUMENT, ErrorHandler, inject, Provider } from '@angular/core';
 import { defineRootProvider, injectRenderer, toInjectFn } from '@ethlete/core';
 import { filter, fromEvent, merge, Observable, startWith, take, tap } from 'rxjs';
-import { decodedUrlsOf, isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
+import { decodedUrlsOf, folderOf, isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
 type DesignFrame = {
@@ -20,6 +20,14 @@ const INTERACTION_MS = 3000;
 /** The stack and message of a thrown value, as the canvas reads design files from it. */
 export const errorTextOf = (error: unknown) =>
   decodedUrlsOf(error instanceof Error ? `${error.stack ?? ''}\n${error.message}` : String(error));
+
+/** The version of the files in `folder` that its component draws now; each compiled component notes its own. */
+const drawnVersionOf = (folder: string) => {
+  const { studioDrawnVersions = {} } = globalThis as { studioDrawnVersions?: Record<string, number> };
+  const versions = Object.entries(studioDrawnVersions).filter(([file]) => folderOf(file) === folder);
+
+  return Math.max(0, ...versions.map(([, version]) => version));
+};
 
 class DesignFrames {
   private document = inject(DOCUMENT);
@@ -90,9 +98,10 @@ class DesignFrames {
     return moduleUrlOf(file, at);
   }
 
-  /** Tells the server that a frame of `file`, mounting since `since`, shows a runtime error, so a change in `folders` mounts it again. */
-  public reportRuntimeError(failed: { file: string; folders: string[]; since: number }) {
-    import.meta.hot?.send('studio:design-failed', failed);
+  /** Tells the server that a frame of `file`, mounting since `mountedAt`, shows a runtime error, so a change in `folders` mounts it again. */
+  public reportRuntimeError({ file, folders, mountedAt }: { file: string; folders: string[]; mountedAt: number }) {
+    const drawn = folders.map((folder) => ({ folder, version: drawnVersionOf(folder) }));
+    import.meta.hot?.send('studio:design-failed', { file, drawn, mountedAt });
   }
 
   /** Marks the canvas frame `frameId` as running design code until `settle`, and tells every listener at once. */

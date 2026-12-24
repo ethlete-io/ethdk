@@ -64,3 +64,6 @@ export const bausteinFileOf = (stack: string, folders: { page: string; bausteine
 
   return /^[^?:)\s]+/u.exec(stack.slice(nearest.at + product.length))?.[0] ?? null;
 };
+
+/** The folder of `file`, with its last slash. */
+export const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);

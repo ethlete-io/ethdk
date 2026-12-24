@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
@@ -6,6 +7,7 @@ import { isClassBehind } from './electron/data-loops.mjs';
 import {
   componentUpdatesForEveryWindow,
   withCompileTime,
+  withDrawnVersion,
   withInterpolationLists,
   withUpdatesForEveryClass,
 } from './component-updates.mts';
@@ -277,7 +279,7 @@ const watchDesignRoot = (server: ViteDevServer, root: string) => {
   };
 };
 
-let designWatcher: FSWatcher | null = null;
+let designServer: ViteDevServer | null = null;
 let angularHotUpdate: ((context: HmrContext) => unknown) | null = null;
 let angularReadAgain: ((file: string, server: ViteDevServer) => Promise<unknown>) | null = null;
 
@@ -369,6 +371,73 @@ const sourceTextOf = (file: string) => {
   }
 };
 
+type SeenFile = { stamp: string | null; content: string | null; version: number };
+
+const seenFiles = new Map<string, SeenFile>();
+let newestVersion = 0;
+
+const contentHashOf = (file: string) => {
+  try {
+    return createHash('sha1').update(readFileSync(file)).digest('hex');
+  } catch {
+    return null;
+  }
+};
+
+/** What `file` holds now; the version is a new one only when its content is not the one seen last. */
+const seenNow = (file: string): SeenFile => {
+  const seen = seenFiles.get(file);
+  const stamp = stampOf(file);
+  if (seen?.stamp === stamp) return seen;
+  const content = contentHashOf(file);
+
+  return { stamp, content, version: seen?.content === content ? seen.version : newestVersion + 1 };
+};
+
+const see = (file: string) => {
+  const seen = seenNow(file);
+  newestVersion = Math.max(newestVersion, seen.version);
+  seenFiles.set(file, seen);
+};
+
+const filesIn = (folder: string) => {
+  try {
+    return readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && !isTemporaryFile(`${folder}/${entry.name}`))
+      .map((entry) => `${folder}/${entry.name}`);
+  } catch {
+    return [];
+  }
+};
+
+const versionOfFolder = (folder: string) =>
+  Math.max(0, ...[...seenFiles].filter(([file]) => dirname(file) === folder).map(([, { version }]) => version));
+
+/** The version of the files in the folder of `source`, read now. */
+const readVersionOf = (source: string) => {
+  const folder = dirname(source);
+  filesIn(folder).forEach(see);
+
+  return versionOfFolder(folder);
+};
+
+/**
+ * The version of the files that a compile of the class `source` from `code` starting now reads. A changed template or
+ * stylesheet whose event is still to come is read again first: the plugin would compile its old text.
+ */
+const compiledVersionOf = async (source: string, code: string) => {
+  const folder = dirname(source);
+  for (const file of filesIn(folder)) {
+    if (file === source ? sourceTextOf(file) !== code : isDesignModule(file)) continue;
+    const seen = seenFiles.get(file);
+    const isChanged = !!seen && seenNow(file).version !== seen.version;
+    see(file);
+    if (isChanged && file !== source && designServer) await angularReadAgain?.(file, designServer);
+  }
+
+  return versionOfFolder(folder);
+};
+
 const resourceChanges = new Map<string, { at: number; server: ViteDevServer }>();
 
 /** Workaround: a compile that read a template before its change caches the old text after that change cleared it (@oxc-angular/vite 0.0.46, `resourceCache`). */
@@ -415,7 +484,7 @@ const noteCompile = (file: string, code: string) => {
   if (!told.hasSkipped) return;
   told.hasSkipped = false;
   const text = sourceTextOf(file);
-  if (text !== null && text !== code) designWatcher?.emit('change', file);
+  if (text !== null && text !== code) designServer?.watcher.emit('change', file);
 };
 
 /** The event of a component source that changed while another project was open never comes. */
@@ -438,8 +507,9 @@ const withCompileTimes = (plugin: Plugin, classCompiles: (file: string) => void)
   if (typeof hook !== 'object') return;
   const compile = hook.handler as unknown as Transform;
   const handler: Transform = async function (code, ...rest) {
-    const compiledAt = Date.now();
     const file = String(rest[0]).split('?')[0] ?? '';
+    const version = isDesignModule(file) ? await compiledVersionOf(file, code) : null;
+    const compiledAt = Date.now();
     if (isDesignModule(file)) {
       compiledSources.set(file, code);
       noteCompile(file, code);
@@ -450,7 +520,9 @@ const withCompileTimes = (plugin: Plugin, classCompiles: (file: string) => void)
 
     const compiled = withInterpolationLists(result.code);
 
-    return { ...result, code: withUpdatesForEveryClass(withCompileTime(compiled, compiledAt)) };
+    const updated = withUpdatesForEveryClass(withCompileTime(compiled, compiledAt));
+
+    return { ...result, code: version === null ? updated : withDrawnVersion(updated, { file, version }) };
   };
   hook.handler = handler as unknown as typeof hook.handler;
 };
@@ -471,6 +543,7 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
           return isClassReplaced(file, compiled);
         };
       },
+      readVersionOf,
     );
     // Ordering: the old class cannot draw this template. The change of its class re-creates the frames.
     const update = (context: HmrContext) => {
@@ -499,9 +572,11 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
 
 const FAILURE_QUERY = 'studio-failure';
 const failedSources = new Set<string>();
-/** The folders each page reads whose frame shows a runtime error. */
-const failedFrames = new Map<string, string[]>();
-const folderChanges = new Map<string, number>();
+type FailedFrame = { drawn: { folder: string; version: number }[]; mountedAt: number };
+
+/** The pages whose frame shows a runtime error, with the version of each folder they draw. */
+const failedFrames = new Map<string, FailedFrame>();
+const folderEvents = new Map<string, number>();
 
 /** The first design source in the imports of `file` that does not compile, with its error; null when all of them do. */
 const failureOf = async (environment: DevEnvironment, file: string) => {
@@ -540,7 +615,7 @@ const remountFailed = (environment: DevEnvironment, { file, at }: { file: string
 
 /** Mounts the frames of `source` that show a runtime error again: an update in place leaves the error standing. */
 const remountFailedFrames = (environment: DevEnvironment, source: string) => {
-  const folders = failedFrames.get(source) ?? [];
+  const folders = failedFrames.get(source)?.drawn.map(({ folder }) => folder) ?? [];
   failedFrames.delete(source);
   const at = Date.now();
   for (const [file, modules] of environment.moduleGraph.fileToModulesMap) {
@@ -554,25 +629,29 @@ const remountFailedFrames = (environment: DevEnvironment, source: string) => {
   });
 };
 
-/** `at` is not later than the stamp of the update that the change sends: a frame with that update counts as drawn since. */
-const noteFolderChange = (environment: DevEnvironment, { file, at }: { file: string; at: number }) => {
-  folderChanges.set(dirname(file), at);
-  for (const [source, folders] of failedFrames) {
-    if (folders.includes(dirname(file))) remountFailedFrames(environment, source);
+/** Whether the files changed since `frame` drew them: one write can send its event twice, the second after the draw. */
+const isBehind = ({ drawn, mountedAt }: FailedFrame) =>
+  drawn.some(({ folder, version }) => versionOfFolder(folder) > version && (folderEvents.get(folder) ?? 0) > mountedAt);
+
+const noteFolderChange = (environment: DevEnvironment, file: string) => {
+  see(file);
+  folderEvents.set(dirname(file), Date.now());
+  for (const [source, frame] of failedFrames) {
+    if (isBehind(frame)) remountFailedFrames(environment, source);
   }
 };
 
-/** Takes the frames that show a runtime error; one whose files changed while it was mounting is mounted again at once. */
+/** Takes the frames that show a runtime error; one whose files changed since it drew them is mounted again at once. */
 const listenForFailedFrames = (environment: DevEnvironment) =>
-  environment.hot.on(
-    'studio:design-failed',
-    ({ file, folders, since }: { file: string; folders: string[]; since: number }) => {
-      if (!isDesignModule(file)) return;
-      const dirs = folders.map((folder) => folder.replace(/\/$/u, ''));
-      failedFrames.set(file, dirs);
-      if (dirs.some((dir) => (folderChanges.get(dir) ?? 0) > since)) remountFailedFrames(environment, file);
-    },
-  );
+  environment.hot.on('studio:design-failed', ({ file, drawn, mountedAt }: FailedFrame & { file: string }) => {
+    if (!isDesignModule(file)) return;
+    const frame = {
+      drawn: drawn.map(({ folder, version }) => ({ folder: folder.replace(/\/$/u, ''), version })),
+      mountedAt,
+    };
+    failedFrames.set(file, frame);
+    if (isBehind(frame)) remountFailedFrames(environment, file);
+  });
 
 /** Answers why a design source could not be imported: the browser itself only says that the fetch failed. */
 const serveDesignFailures = (server: ViteDevServer) =>
@@ -649,7 +728,7 @@ export function designComponents(): Plugin {
       let allowed = project ? allowDesignRoot(server, project, null) : null;
       let endRootWait = allowed ? watchDesignRoot(server, allowed) : () => undefined;
       if (server.watcher) {
-        designWatcher = server.watcher;
+        designServer = server;
         fenceDesignFiles(server.watcher);
         settleDesignChanges(server.watcher);
         holdDesignWrites(server.watcher, {
@@ -688,7 +767,7 @@ export function designComponents(): Plugin {
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template) designSourceRevision += 1;
         if (!isDesignModule(file)) remountFailed(this.environment, { file, at: Date.now() });
-        if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, { file, at: timestamp });
+        if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, file);
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
           if (type === 'create') {

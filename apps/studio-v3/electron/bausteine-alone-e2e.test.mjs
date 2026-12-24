@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -496,6 +496,10 @@ test(
     await writeFile(template, html.replace('{{ name() }}', '{{ name() }} alt'));
     await expectAlone({ ...sorte, text: 'Huila alt14 Euro' });
     assert.deepEqual(await errorsAfterClick(), [2], 'a component whose template was drawn in place');
+    const now = new Date();
+    await utimes(template, now, now);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    assert.equal(await canvas().locator('[data-design-error]').count(), 2, 'one more event of the drawn template');
     await writeFile(template, html);
     await expectAlone(sorte);
   },
