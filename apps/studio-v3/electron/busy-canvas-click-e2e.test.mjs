@@ -97,3 +97,32 @@ for (const { name, files, clicked, other } of PRODUCTS) {
     },
   );
 }
+
+for (const { name, files, clicked } of PRODUCTS) {
+  test(
+    `the ${name}: a click selects although the window was captured right before it`,
+    { timeout: 180_000 },
+    async (t) => {
+      const { page, errors } = await openProduct(t, files);
+      const desktop = page.frameLocator('iframe').locator('[data-frame-id="page:desktop"][data-ready]');
+      const words = desktop.getByText(clicked.words, { exact: true });
+      await words.waitFor({ timeout: 60_000 });
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await page.waitForTimeout(1_500);
+      await page.evaluate(() =>
+        document.addEventListener(
+          'pointerdown',
+          ({ isTrusted, target }) => (window.pressReached = `${isTrusted ? 'trusted' : 'forwarded'} ${target.tagName}`),
+          { capture: true, once: true },
+        ),
+      );
+
+      const box = await words.boundingBox();
+      await words.screenshot();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      assert.equal(await page.evaluate(() => window.pressReached), 'trusted IFRAME', 'the shell got the press itself');
+      await page.getByText(`Im Kontext: Startseite › ${clicked.name}`, { exact: true }).waitFor({ timeout: 10_000 });
+      assert.deepEqual(errors, []);
+    },
+  );
+}

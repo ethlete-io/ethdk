@@ -1237,7 +1237,9 @@ export class CanvasComponent {
   }
 
   private pressedOnOf(event: PointerEvent): PressedOn | null {
-    if (event.target === this.viewport().nativeElement) {
+    // Right after a capture of the window Chromium gives a press to the iframe element, not to the document in it.
+    const canvas = [this.viewport().nativeElement, this.canvasFrame()?.nativeElement];
+    if (canvas.some((element) => element === event.target)) {
       const hit = this.canvasHitOf(event);
 
       return { frameId: hit?.frame.id ?? null, at: hit && { x: hit.x, y: hit.y } };
