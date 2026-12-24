@@ -198,19 +198,19 @@ for (const { name, files, split } of PRODUCTS) {
       const { page } = await launchCanvasApp(t, { dir, project });
       t.after(() => rm(dir, { recursive: true, force: true }));
       await openStartPage(page);
-      const element = { shop: 'Regal', club: 'Kalender' }[name];
-      const outline = page.locator('et-tree[aria-label="Aufbau"] [role="treeitem"]');
-      const rows = async () => (await outline.allInnerTexts()).map((text) => text.trim());
-      const listed = async () => {
-        const entries = page.locator('et-tree[aria-label="Komponenten"] [role="treeitem"]');
-
-        return (
-          (await rows()).includes(element) &&
-          (await entries.allInnerTexts()).map((text) => text.trim()).join() === 'Kachel,Button'
+      const element = { shop: 'Regal Waren', club: 'Kalender Termine' }[name];
+      const rowsOf = async (tree) =>
+        (await page.locator(`et-tree[aria-label="${tree}"] [role="treeitem"]`).allInnerTexts()).map((text) =>
+          text.replace(/\s+/gu, ' ').trim(),
         );
+      let last = {};
+      const listed = async () => {
+        last = { outline: await rowsOf('Aufbau'), entries: await rowsOf('Komponenten') };
+
+        return last.outline.includes(element) && last.entries.join() === 'Kachel,Button';
       };
-      await waitFor(listed, 'the Baustein rows', 60_000).catch(async (error) => {
-        throw new Error(`${error.message}; rows: ${JSON.stringify(await rows())}`);
+      await waitFor(listed, 'the Baustein rows with the data set of the element', 60_000).catch((error) => {
+        throw new Error(`${error.message}; shown: ${JSON.stringify(last)}`);
       });
     },
   );
