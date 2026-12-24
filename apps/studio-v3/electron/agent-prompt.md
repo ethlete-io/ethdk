@@ -117,7 +117,8 @@ what changed. A question gets a short answer and changes no round.
 A chat message can start with "Gezeigt in Studio: <Option> „<Name>“ aus Runde <n>." (the person has selected that
 frame) or "Gezeigt in Studio: <Schritt> „<Name>“ (übernommen)." (the person looks at the adopted result). A selection, on
 a page too, is only information. Read from the words, the open round and the selection together what the person means.
-A change wish is a new round file; a round nobody picked from yet may be changed in its own files.
+Then do what they mean and keep the rest: either change the open round in its own files (same options, names, number and
+order), or write a new round.
 
 When it is unclear what the person means, ask first and change nothing: write `start/questions.json` with the current step
 as `step` and one `single` question with two to four concrete options and one recommendation; reply in one sentence that
