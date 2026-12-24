@@ -116,7 +116,7 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
       }),
       [`${round}.html`]: `<p>Neuer Kopf</p>${html}<p>Ende</p>`,
       [`${round}.css`]: css,
-      ...(frame.source ? { [`${round}.component.ts`]: frame.source } : {}),
+      ...(frame.source ? { [`${round}.component.ts`]: await textOf('elements/oben/oben.component.ts') } : {}),
     });
     const before = await textOf(`components/${id}/${id}.html`);
     await stateOf();
