@@ -35,15 +35,20 @@ const valuedDesignOf = async (design, tokens, names) => {
   return own;
 };
 
-const tokensOf = (folder) => {
-  const dir = join(folder, 'foundations');
-
-  return (existsSync(dir) ? readdirSync(dir, { recursive: true }) : [])
-    .filter((path) => path.endsWith('.css'))
+const cssUnder = (dir, isRead = () => true) =>
+  (existsSync(dir) ? readdirSync(dir, { recursive: true }) : [])
+    .filter((path) => path.endsWith('.css') && isRead(path))
     .sort()
     .map((path) => readFileSync(join(dir, path), 'utf8'))
     .join('\n');
-};
+
+const tokensOf = (folder) => cssUnder(join(folder, 'foundations'));
+
+const pickedCssOf = (folder) =>
+  [
+    ...['elements', 'components'].map((dir) => cssUnder(join(folder, dir))),
+    cssUnder(join(folder, 'pages'), (path) => /^[^/\\]+[/\\]page\.css$/u.test(path)),
+  ].join('\n');
 
 const classNamesOf = (css) => {
   const names = new Set();
@@ -56,13 +61,13 @@ const classNamesOf = (css) => {
 };
 
 /** `html` without the class names that no css, script, binding or utility reads. */
-const withoutDeadNames = ({ html, css, source }, { design, tokens }) => {
+const withoutDeadNames = ({ html, css, source }, { design, tokens, around }) => {
   const elements = elementsOf(html);
   const code = [source ?? '', ...elements.flatMap(({ bindings }) => bindings)].join('\n');
   const words = new Set(code.match(/[^\s'"`.,:;(){}[\]<>=]+/gu));
   const starts = [...words].filter((word) => word.length > 1 && word.endsWith('-'));
   const variants = elements.flatMap(({ classes }) => [...classes].filter((name) => /[[:]/u.test(name)));
-  const styled = classNamesOf(`${tokens}\n${css}`);
+  const styled = classNamesOf(`${tokens}\n${css}\n${around}`);
   const isRead = (name) =>
     styled.has(name) ||
     words.has(name) ||
@@ -85,7 +90,8 @@ const withoutDeadNames = ({ html, css, source }, { design, tokens }) => {
   return out;
 };
 
-const convertedOf = async (folder, page) => {
+/** `around` is the css beside that of the page that can read its class names. */
+const convertedOf = async (folder, page, around = '') => {
   const design = await designOf();
   const tokens = tokensOf(folder);
   const plain = Object.create(design, { canonicalizeCandidates: { value: (names) => names } });
@@ -95,13 +101,16 @@ const convertedOf = async (folder, page) => {
   const utilityCssOf = (name) => design.candidatesToCss([name])[0];
 
   const words = new Set((page.source ?? '').match(/[^\s'"`,;{}]+/gu));
-  const canonical = await canonicalClassesOf(withoutDeadNames({ html, css, source: page.source }, { design, tokens }), {
-    design,
-    valuedFor: (names) => valuedDesignOf(design, tokens, names),
-    tokens,
-    css,
-    isKept: (name) => styled.has(name) || words.has(name),
-  });
+  const canonical = await canonicalClassesOf(
+    withoutDeadNames({ html, css, source: page.source }, { design, tokens, around }),
+    {
+      design,
+      valuedFor: (names) => valuedDesignOf(design, tokens, names),
+      tokens,
+      css,
+      isKept: (name) => styled.has(name) || words.has(name),
+    },
+  );
 
   return {
     ...page,
@@ -144,7 +153,11 @@ export const tailwindSectionOf = (folder, drawn) => {
     // A bound class keeps utilities off the tag, which stands in the page and not in the files of the section.
     const start = `<${tag} ${HOST_ATTRIBUTE}${attributes} [class]="studioHost">`;
     const end = `</${tag}>`;
-    const page = await convertedOf(folder, { html: `${start}${html}${end}`, css: asPageCss(css), source });
+    const page = await convertedOf(
+      folder,
+      { html: `${start}${html}${end}`, css: asPageCss(css), source },
+      pickedCssOf(folder),
+    );
     const from = page.html.indexOf('[class]="studioHost">') + '[class]="studioHost">'.length;
 
     const { names, isUtility, utilityCssOf } = page;
@@ -158,4 +171,11 @@ export const tailwindSectionOf = (folder, drawn) => {
       utilityCssOf,
     };
   });
+};
+
+/** Whether a class name is a Tailwind utility on the canvas. */
+export const utilityTestOf = async () => {
+  const design = await designOf();
+
+  return (name) => design.candidatesToCss([name])[0] !== null;
 };

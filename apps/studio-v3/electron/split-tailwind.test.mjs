@@ -71,6 +71,39 @@ test('a name that a script, a binding or a state variant reads stays', async (t)
   assert.equal(html, `<div><b class="offen">a</b><i class="is-rot">b</i><u class="wahl [&.wahl]:flex">c</u></div>`);
 });
 
+test('a class of the page itself is declared beside other markup only where a utility has its name', async (t) => {
+  const { files } = splitOf(
+    await tailwindPageOf(await productOf(t), {
+      html: '<header class="kopf flex" data-section="kopf"><b>Eins</b></header>\n<p>Zwei</p>',
+      css: '.kopf:has(img) { color: red; } .flex:has(img) { background: blue; }',
+      source: null,
+    }),
+  );
+
+  assert.match(files['elements/kopf/kopf.css'], /:host\(\.kopf:has\(img\)\)/u);
+  assert.equal(files['pages/start/page.css'], ':where(.flex) {}');
+});
+
+test('a section alone keeps a name that only the css of another Baustein or of the page reads', async (t) => {
+  const folder = await productOf(t);
+  for (const [path, text] of [
+    ['elements/liste/liste.css', ':host-context(.filter:has(.eng:checked)) td { padding: 2px; }'],
+    ['pages/start/page.css', '.offen ~ main { color: red; }'],
+    ['pages/start/liste-round-1/a.css', '.alt { color: red; }'],
+  ]) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), text);
+  }
+  const { html } = await tailwindSectionOf(folder, {
+    tag: 'header',
+    html: '<input class="eng"><b class="offen alt">a</b>',
+    css: '',
+    source: 'export class Kopf {}',
+  });
+
+  assert.equal(html, '<input class="eng"><b class="offen">a</b>');
+});
+
 test('a section alone keeps the rules for its own tag and what beats them', async (t) => {
   const { html, css } = await tailwindSectionOf(await productOf(t), {
     tag: 'section',

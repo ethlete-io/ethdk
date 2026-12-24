@@ -394,7 +394,7 @@ function cutOf(
     (text, node, index) => `${text.slice(0, node.at)} data-section="${PLACE}${index}"${text.slice(node.at)}`,
     html,
   );
-  const split = splitSectionsOf({ html: marked, css, source }, { ...options, taken });
+  const split = splitSectionsOf({ html: marked, css, source, utilityCssOf }, { ...options, taken });
   const reasonOf = (id) => split.reasons.find((line) => line.startsWith(`${id}: `))?.slice(id.length + 2);
   const unplaced = new Map(
     marks.flatMap(({ at }, index) => {

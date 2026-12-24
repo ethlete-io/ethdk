@@ -21,7 +21,7 @@ import { componentNamesIn, filledOf, knownIn, pickedKnownFilesOf } from './split
 import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
 import { withStandingOf } from './split-standing.mjs';
-import { tailwindSectionOf } from './split-tailwind.mjs';
+import { tailwindSectionOf, utilityTestOf } from './split-tailwind.mjs';
 
 const elementOf = (folder, { id, tag = 'section' }) => {
   const names = [basename(folder), 'element', id];
@@ -140,7 +140,13 @@ export async function pickedSectionOf(
   const pageCss =
     after || current
       ? null
-      : replacedPageCssOf(folder, { pageId, html: pageHtml, section, mark: `studio-element-${target.id}` });
+      : replacedPageCssOf(folder, {
+          pageId,
+          html: pageHtml,
+          section,
+          mark: `studio-element-${target.id}`,
+          isUtility: await utilityTestOf(),
+        });
   const fromDir = join(folder, roundDir);
   const textOf = (ending) => readFileSync(join(fromDir, `${id}.${ending}`), 'utf8');
   const picked = await pickedSetsOf(folder, {

@@ -26,6 +26,7 @@ test('a rule another section uses stays there and leaves the replaced one out', 
 test('a rule only another page uses beside the replaced section stays', () => {
   const css = '.kader { background: gold; }';
   assert.equal(next(css, CLUB), ':where(.kader) {}');
+  assert.equal(next(css, CLUB, { isUtility: (name) => name === 'flex' }), '');
   assert.equal(
     next(css, CLUB, { others: ['<div class="kader"></div>'] }),
     '.kader:not(:where([studio-element-kader])) { background: gold; }',

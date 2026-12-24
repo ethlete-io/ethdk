@@ -144,7 +144,10 @@ const documentOf = (nodes) => {
  * With `movesMembers` a member that one section alone uses goes into the class of that section, and `source` is the page's component without it.
  * `uncut` names the sections that stay as markup of the page or of the section around them, `reasons` says why. Throws on a template that does not parse.
  */
-export function splitSectionsOf({ html, css, source }, { taken: given = [], sets, movesMembers = false } = {}) {
+export function splitSectionsOf(
+  { html, css, source, utilityCssOf = () => '' },
+  { taken: given = [], sets, movesMembers = false } = {},
+) {
   const nodes = nodesOf(html);
   const pageClass =
     source === undefined
@@ -242,7 +245,8 @@ export function splitSectionsOf({ html, css, source }, { taken: given = [], sets
     const missing = new Set();
     for (const node of rendered.document.body.querySelectorAll('[class]'))
       if (ownerOf(node) === owner)
-        for (const name of node.classList) if (declared.has(name) && !own.has(name)) missing.add(name);
+        for (const name of node.classList)
+          if (declared.has(name) && !own.has(name) && utilityCssOf(name) !== null) missing.add(name);
     const names = [...missing].map(
       (name) => `.${rendered.document.defaultView.CSS?.escape(name) ?? name.replace(/[^\w-]/gu, '\\$&')}`,
     );
