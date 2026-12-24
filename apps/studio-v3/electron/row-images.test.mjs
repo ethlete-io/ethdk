@@ -7,7 +7,7 @@ import { freeImagesOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
 import { swapImage } from './images.mjs';
-import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
+import { freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-row-images-'));
@@ -30,8 +30,6 @@ const TITLES = {
 };
 const ROW =
   '<ul class="row">@for (one of neu(); track one.titel) {<li class="card"><studio-media kind="image" [asset]="one.poster" purpose="Poster" aspect="2:3" label="Poster des Titels" class="poster"></studio-media><h3>{{ one.titel }}</h3></li>}</ul>';
-
-const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 
 const splitProduct = (name, data = TITLES) => {
   const folder = join(root, name);
@@ -140,11 +138,11 @@ test('title art keeps its whole picture with fit="contain", other fits are refus
     { asset: 'titelart-kleine-riesen', purpose: 'Titel-Art', aspect: '3:1', label: 'Titel-Art', fit: 'contain' },
   ]);
   assert.equal(freeImagesOf(withDataRowsOf(freePageTreeOf(ROW), { neu: TITLES.rows }))[0].fit, undefined);
-  assert.match(
-    errorsOf('<studio-media kind="image" asset="a" fit="fill" purpose="Logo" aspect="3:1"></studio-media>'),
-    /fit "fill" gibt es nicht/,
+  assert.deepEqual(
+    freePageTreeOf('<studio-media kind="image" asset="a" fit="fill" purpose="Logo" aspect="3:1"></studio-media>'),
+    [],
   );
-  assert.match(errorsOf('<studio-media kind="video" fit="contain"></studio-media>'), /"fit" braucht "asset"/);
+  assert.deepEqual(freePageTreeOf('<studio-media kind="video" fit="contain"></studio-media>'), []);
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
   assert.match(prompt, /`fit="contain"` shows a picture whole, for transparent artwork/u);
 });

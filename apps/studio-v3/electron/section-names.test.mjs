@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   changeRepliesOf,
-  noteMessageOf,
+  noteSendOf,
   replaceWishOf,
   sectionLabelOf,
   sectionRoundsOf,
@@ -55,7 +55,7 @@ test('a note chip and a replace wish name the section they are about', () => {
     notes.map((chip) => chip.contextSection),
     [second.id, second.id],
   );
-  assert.equal(noteMessageOf(notes[0], 'x'), 'Weiter an „Karten“: x');
+  assert.deepEqual(noteSendOf(notes[0], 'x'), { text: 'x', lead: 'Weiter an „Karten“:' });
   assert.equal(replaceWishOf({ page: teetime, section: second, wish: 'x' }).contextSection, second.id);
 });
 

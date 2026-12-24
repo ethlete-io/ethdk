@@ -29,9 +29,9 @@ const attributesOf = (element) =>
     ]),
   ]);
 
-const blockNodesOf = (node, errors) =>
+const blockNodesOf = (node) =>
   [...(node.branches ?? node.groups ?? node.children ?? []), node.empty].flatMap((child) =>
-    child ? pageNodesOf(child, errors) : [],
+    child ? pageNodesOf(child) : [],
   );
 
 /** A loop over `rows` (`expression.ast`), `children` one row of it. */
@@ -41,50 +41,37 @@ const loopNodeOf = ({ ast }, item, children) => {
   return { kind: 'loop', member: read instanceof PropertyRead ? read.name : '', item, children };
 };
 
-const pageNodesOf = (node, errors) => {
+const pageNodesOf = (node) => {
   if (node instanceof TmplAstText) return [{ kind: 'text', text: node.value }];
   if (node instanceof TmplAstBoundText) return [{ kind: 'text', text: node.sourceSpan.toString() }];
   if (node instanceof TmplAstForLoopBlock) {
-    const children = node.children.flatMap((child) => pageNodesOf(child, errors));
+    const children = node.children.flatMap((child) => pageNodesOf(child));
 
-    return [
-      loopNodeOf(node.expression, node.item.name, children),
-      ...(node.empty ? pageNodesOf(node.empty, errors) : []),
-    ];
+    return [loopNodeOf(node.expression, node.item.name, children), ...(node.empty ? pageNodesOf(node.empty) : [])];
   }
   const slides = node instanceof TmplAstTemplate ? sdkRowsOf(node) : null;
-  if (slides) return [loopNodeOf(slides.rows, slides.items[0] ?? '', blockNodesOf(node, errors))];
+  if (slides) return [loopNodeOf(slides.rows, slides.items[0] ?? '', blockNodesOf(node))];
   const name = node instanceof TmplAstElement ? node.name : node instanceof TmplAstTemplate ? node.tagName : null;
-  if (name === null || (node instanceof TmplAstTemplate && name !== 'ng-template')) return blockNodesOf(node, errors);
+  if (name === null || (node instanceof TmplAstTemplate && name !== 'ng-template')) return blockNodesOf(node);
   const [, namespace = null, tag] = /^(?::(svg|math):)?(.+)$/u.exec(name) ?? [null, null, name];
   if (isDroppedTag(tag) || tag === 'head') return [];
-  const children = blockNodesOf(node, errors);
+  const children = blockNodesOf(node);
   if (tag === 'html' || tag === 'body') return children;
   const attributes = attributesOf(node);
   if (!tag.startsWith('studio-')) return [{ kind: 'raw', tag, namespace, attributes, children }];
   try {
     return [studioNodeOf({ name: tag, attributes: new Map(attributes), children })];
-  } catch (error) {
-    errors.push(error.message);
-
+  } catch {
     return children;
   }
 };
 
-/** The nodes of a free page's html, read from its Angular template: control flow is no text, a `@for` or an SDK row template is a node of its own. A `studio-*` element Studio cannot show is skipped (its children stay) and its error joins `errors`. */
-export const freePageTreeOf = (html, errors = []) =>
+/** The nodes of a free page's html, read from its Angular template: control flow is no text, a `@for` or an SDK row template is a node of its own. A `studio-*` element Studio cannot show is skipped, its children stay. */
+export const freePageTreeOf = (html) =>
   parseTemplate(html, 'page.html', {
     preserveWhitespaces: true,
     alwaysAttemptToParseHtmlToR3Ast: true,
-  }).nodes.flatMap((node) => pageNodesOf(node, errors));
-
-/** The errors of every `studio-*` element of a free page's html that Studio cannot show. */
-export const freePageErrorsOf = (html) => {
-  const errors = [];
-  freePageTreeOf(html, errors);
-
-  return errors;
-};
+  }).nodes.flatMap(pageNodesOf);
 
 export const START_PAGE_ID = 'start';
 

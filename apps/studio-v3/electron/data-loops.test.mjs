@@ -7,7 +7,6 @@ import { designTemplateTransform } from '../design-source-fence.mts';
 import { dataSetOf, dataSetsOf } from './data-sets.mjs';
 import { freeDesignFilesOf, scaffoldDesignComponent } from './design-component.mjs';
 import { imagesOf } from './images.mjs';
-import { freePageErrorsOf } from './page.mjs';
 import { sdkRowTemplates } from './sdk-hosts.mjs';
 
 const SET = {
@@ -73,7 +72,6 @@ const PICTURE =
   '<section data-section="liste"><ul>@for (one of offeneAuftraege(); track $index) {<li><et-card>{{ one.titel }}</et-card><studio-media kind="image" [asset]="one.bild" [label]="one.titel" purpose="Foto" aspect="4:3" /></li>} @empty {<li>Keine</li>}</ul></section>';
 
 test('a picture bound to the row is allowed and listed once per row with its label', () => {
-  assert.deepEqual(freePageErrorsOf(PICTURE), []);
   const found = imagesOf([{ id: 'start', name: 'Start', page: { free: { html: PICTURE } } }], {}, TWO_ROWS);
   assert.deepEqual(
     found.map(({ id, label, aspect }) => [id, label, aspect]),

@@ -44,14 +44,11 @@ test('every Studio element keeps the device it declares with data-only', () => {
   assert.deepEqual(nodes.at(-1).children[0].attributes, [['data-only', 'phone']]);
 });
 
-test('one bad studio element is skipped, its children and the rest of the page stay, and the error is reported', () => {
-  const errors = [];
-  const nodes = freePageTreeOf('<p>vor</p><studio-icon><span>innen</span></studio-icon><p>nach</p>', errors);
+test('one bad studio element is skipped, its children and the rest of the page stay', () => {
+  const nodes = freePageTreeOf('<p>vor</p><studio-icon><span>innen</span></studio-icon><p>nach</p>');
 
   assert.deepEqual(
     nodes.map((node) => node.tag),
     ['p', 'span', 'p'],
   );
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /<studio-icon> braucht "name"/u);
 });

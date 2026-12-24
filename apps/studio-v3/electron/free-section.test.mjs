@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
-
-const errorsOf = (html) => freePageErrorsOf(html).join('\n');
+import { freePageTreeOf } from './page.mjs';
 
 test('page markup becomes a tree of elements and Studio references', () => {
   const [nav, button, logo, video] = freePageTreeOf(
@@ -27,5 +25,5 @@ test('a video keeps an optional aspect and refuses a malformed one', () => {
   assert.deepEqual(freePageTreeOf('<studio-media kind="video" label="Stream" aspect="21:9"></studio-media>'), [
     { kind: 'media', media: 'video', label: 'Stream', className: '', aspect: '21:9' },
   ]);
-  assert.match(errorsOf('<studio-media kind="video" label="Stream" aspect="wide"></studio-media>'), /aspect "wide"/);
+  assert.deepEqual(freePageTreeOf('<studio-media kind="video" label="Stream" aspect="wide"></studio-media>'), []);
 });

@@ -695,12 +695,6 @@ export const noteSendOf = (chip: NoteChip, note: string) => {
   return { text, lead: chip.id === 'further' ? `Weiter an „${chip.alternative}“:` : 'Stattdessen:' };
 };
 
-export const noteMessageOf = (chip: NoteChip, note: string) => {
-  const message = noteSendOf(chip, note);
-
-  return message && `${message.lead} ${message.text}`;
-};
-
 /** What a data-set or image use is called on a board: a free page has no sections, so its use (empty `section`) names the page. */
 export const useLabelOf = ({ pageName, section }: { pageName: string; section: string }) =>
   section ? `${pageName} · ${section}` : `Seite ${pageName}`;

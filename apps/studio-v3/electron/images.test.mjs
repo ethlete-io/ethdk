@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { templateImportsOf } from './design-component.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
-import { freePageErrorsOf, freePageTreeOf } from './page.mjs';
+import { freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { splitFilesOf } from './split-page.mjs';
 
@@ -20,8 +20,6 @@ const PNG = Buffer.from(
 const poster = (asset, label) =>
   `<studio-media kind="image" asset="${asset}" purpose="Poster" aspect="2:3" label="${label}" class="poster"></studio-media>`;
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
-
-const errorsOf = (html) => freePageErrorsOf(html).join('\n');
 
 const splitProductWithPosters = (name) => {
   const folder = join(root, name);
@@ -80,24 +78,24 @@ test('a picture without purpose and aspect is on the list with its real file, an
 });
 
 test('a placeholder image with an invented aspect or id is refused', () => {
-  assert.match(
-    errorsOf('<studio-media kind="image" asset="poster-a" purpose="Poster" aspect="hoch"></studio-media>'),
-    /aspect "hoch" ist kein Seitenverhältnis/,
+  assert.deepEqual(
+    freePageTreeOf('<studio-media kind="image" asset="poster-a" purpose="Poster" aspect="hoch"></studio-media>'),
+    [],
   );
-  assert.match(
-    errorsOf('<studio-media kind="image" asset="https://x.y/a.png" purpose="Poster" aspect="2:3">'),
-    /ist keine id/,
+  assert.deepEqual(
+    freePageTreeOf('<studio-media kind="image" asset="https://x.y/a.png" purpose="Poster" aspect="2:3">'),
+    [],
   );
-  assert.match(
-    errorsOf('<studio-media kind="video" asset="https://x.y/a.mp4" purpose="Clip" aspect="16:9">'),
-    /ist keine id/,
+  assert.deepEqual(
+    freePageTreeOf('<studio-media kind="video" asset="https://x.y/a.mp4" purpose="Clip" aspect="16:9">'),
+    [],
   );
 });
 
 test('an image without an asset id is refused, a video needs none', () => {
-  assert.match(
-    errorsOf('<studio-media kind="image" label="Flutlicht" class="cup-media"></studio-media>'),
-    /braucht "asset"/,
+  assert.deepEqual(
+    freePageTreeOf('<studio-media kind="image" label="Flutlicht" class="cup-media"></studio-media>'),
+    [],
   );
   assert.deepEqual(freePageTreeOf('<studio-media kind="video" label="Trailer"></studio-media>'), [
     { kind: 'media', media: 'video', label: 'Trailer', className: '' },

@@ -108,7 +108,7 @@ export type CanvasLayout = {
   /** Set on the board: its view starts at the left edge, with `top` at the top, and is not remembered. */
 };
 
-const ROW_LABEL_H = 32;
+export const ROW_LABEL_H = 32;
 export const CHIP_H = 28;
 /** The height of a comment pin on screen in pixels: `size-7`. */
 export const PIN_H = 28;
@@ -624,31 +624,6 @@ export const pageVariantsLayoutOf = ({
   }
 
   return { rows, frames, bounds: { width: PAGE_PAIR_W, height: y }, zoom };
-};
-
-type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };
-
-export const labelBoxesOf = (layout: CanvasLayout): LabelBox[] => {
-  const unit = labelUnitOf(layout.zoom);
-
-  return [
-    ...layout.rows.map((row) => ({
-      id: row.id,
-      kind: 'row' as const,
-      x: 0,
-      y: row.y,
-      w: layout.bounds.width,
-      h: ROW_LABEL_H * unit,
-    })),
-    ...layout.frames.map((frame) => ({
-      id: frame.id,
-      kind: 'chip' as const,
-      x: frame.x,
-      y: frame.y - CHIP_H * unit,
-      w: frame.labelW ?? frame.w,
-      h: CHIP_H * unit,
-    })),
-  ];
 };
 
 type ZoomAnchor = { frameId: string; offset: number; inFrame: boolean } | null;

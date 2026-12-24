@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  CHIP_H,
   collapsedRoundLabelOf,
   FRAME_MIN_H,
-  labelBoxesOf,
+  labelUnitOf,
   measuredHeightsOf,
   newRoundPanOf,
   PAGE_DESKTOP_W,
@@ -13,6 +14,7 @@ import {
   pageVariantsLayoutOf,
   pinsOnCanvasOf,
   openRoundTextOf,
+  ROW_LABEL_H,
   roundsLayoutOf,
   rowPanOf,
   viewShowsFrame,
@@ -155,6 +157,21 @@ const richtungRounds = (expanded, zoom) =>
     expanded,
     zoom,
   });
+const labelBoxesOf = ({ rows, frames, bounds, zoom }) => {
+  const unit = labelUnitOf(zoom);
+
+  return [
+    ...rows.map(({ id, y }) => ({ id, kind: 'row', x: 0, y, w: bounds.width, h: ROW_LABEL_H * unit })),
+    ...frames.map(({ id, x, y, w, labelW }) => ({
+      id,
+      kind: 'chip',
+      x,
+      y: y - CHIP_H * unit,
+      w: labelW ?? w,
+      h: CHIP_H * unit,
+    })),
+  ];
+};
 const boxesOf = (layout) => [
   ...labelBoxesOf(layout).map((box) => ({ ...box, id: `${box.kind}:${box.id}`, frame: box.id })),
   ...layout.frames.map((frame) => ({ ...frame, id: `frame:${frame.id}`, frame: frame.id })),

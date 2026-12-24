@@ -6,7 +6,6 @@ import { after, test } from 'node:test';
 import { rowCountLabelOf } from '../src/app/row-count-label.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
-import { freePageErrorsOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-data-'));
@@ -138,7 +137,6 @@ test('the data table uses SDK inputs, and a data entry names its dummy status on
 test('a row of a loop carries its field as data-row, so one row can look different', async () => {
   const html =
     '<main data-section="list"><ul>@for (one of titel(); track one.name) {<li [attr.data-row]="one.name">{{ one.name }}</li>}</ul></main>';
-  assert.deepEqual(freePageErrorsOf(html), []);
   const state = await startStateOf(freeStart('free-row', html));
   assert.deepEqual(state.errors, []);
   assert.equal(state.page.component.error, undefined);

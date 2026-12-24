@@ -62,10 +62,8 @@ const TWIN_HTML = `<header data-section="kopf" class="kopf">
 </header>`;
 
 test('the render keeps a phone-only SDK menu as phone-only', () => {
-  const errors = [];
-  const [header] = freePageTreeOf(TWIN_HTML, errors);
+  const [header] = freePageTreeOf(TWIN_HTML);
 
-  assert.deepEqual(errors, []);
   assert.deepEqual(
     header.children
       .filter((node) => node.kind === 'raw')
