@@ -15,16 +15,18 @@ const part = (dir, id, { name, tag, html, page }) => ({
   [`${dir}/${id}/${id}.css`]: ':host { display: block; padding: 24px; }',
 });
 
-const fakeAgentTurns = async (t) => {
+const fakeAgentTurns = async (t, script) => {
   const work = await mkdtemp(join(tmpdir(), 'studio-component-click-'));
   const agent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
   await writeFile(join(work, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${agent}" "$@"\n`);
   await chmod(join(work, 'claude'), 0o755);
+  await writeFile(join(work, 'script.json'), JSON.stringify(script));
   const turns = join(work, 'turns.log');
   const before = { ...process.env };
   Object.assign(process.env, {
     PATH: `${work}${delimiter}${before.PATH}`,
     FAKE_AGENT_PROJECT: work,
+    FAKE_AGENT_SCRIPT: join(work, 'script.json'),
     FAKE_AGENT_TURN_LOG: turns,
   });
   t.after(async () => {
@@ -34,6 +36,9 @@ const fakeAgentTurns = async (t) => {
 
   return turns;
 };
+
+const WISH = 'Bitte ruhiger.';
+const REFRESHING_WISH = 'Und etwas heller.';
 
 const PRODUCTS = [
   {
@@ -86,7 +91,11 @@ for (const { name, files, section, outside, target, component } of PRODUCTS) {
     `the ${name}: a click in the marked section marks the whole component, a further one keeps it, Escape goes back to the section`,
     { timeout: 300_000 },
     async (t) => {
-      const turns = await fakeAgentTurns(t);
+      const css = `elements/${section.id}/${section.id}.css`;
+      const turns = await fakeAgentTurns(t, [
+        { when: REFRESHING_WISH, files: { [css]: `${files[css]} h1 { opacity: 0.9; }` }, say: 'Ist heller.' },
+        { when: WISH, say: 'Verstanden.' },
+      ]);
       const { page, canvas } = await openProduct(t, files);
       const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
       const desktop = page.frameLocator('iframe').locator('[data-frame-id="page:desktop"][data-ready]');
@@ -100,7 +109,7 @@ for (const { name, files, section, outside, target, component } of PRODUCTS) {
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       };
       const clickWhilePageRefreshes = async (text) => {
-        await field.fill('Und etwas heller.');
+        await field.fill(REFRESHING_WISH);
         await canvas().evaluate(() => {
           const { postMessage } = MessagePort.prototype;
           window.answerIsHeld = false;
@@ -164,8 +173,7 @@ for (const { name, files, section, outside, target, component } of PRODUCTS) {
         await shot(at);
       }
 
-      const wish = 'Bitte ruhiger.';
-      await field.fill(wish);
+      await field.fill(WISH);
       await field.press('Enter');
       const told = `Gezeigt in Studio: Startseite › ${section.name} › ${label} (Komponente ${id}, Abschnitt ${section.id}).`;
       await waitFor(
