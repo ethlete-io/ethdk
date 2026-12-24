@@ -1029,6 +1029,7 @@ test(
     assert.match(turns[1], /film is also a name of the template/u);
     assert.match(turns[1], /"window" ist im Design-Code nicht erlaubt/u);
     assert.match(turns[1], /"document" ist im Design-Code nicht erlaubt/u);
+    assert.match(turns[1], /Korrigiere .*`pages\/start\/layouts-round-1\/pille\.component\.ts`/u);
     assert.equal(final, drawn);
   },
 );

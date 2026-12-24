@@ -347,7 +347,7 @@ export function layoutFanOutOf({
   };
 
   const filesNamedOf = (round, worker) =>
-    `\`${round.dir}/${worker.id}.html\`, \`${round.dir}/${worker.id}.css\` und für Datensätze \`${setsFileOf(round.dir, worker.id)}\``;
+    `${VERSION_FILES.map((ext) => `\`${round.dir}/${worker.id}.${ext}\``).join(', ')} und für Datensätze \`${setsFileOf(round.dir, worker.id)}\``;
 
   const plannedSetsOf = async (round, worker) => {
     const file = setsFileOf(round.dir, worker.id);
