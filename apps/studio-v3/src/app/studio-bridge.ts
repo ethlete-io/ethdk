@@ -105,7 +105,7 @@ type DirectionRound = { number: number; note: string; replies: string[]; directi
 
 export type AdoptedDirection = Direction & { round: number };
 
-export type PaletteColors = {
+export type FlatPaletteColors = {
   primary: string;
   accent: string;
   background: string;
@@ -117,9 +117,10 @@ export type PaletteColors = {
   warning: string;
   danger: string;
   material?: PaletteMaterial;
-  /** The SDK themes a product with the SDK base holds as its file. */
-  themes?: ProductThemes;
 };
+
+export type PaletteColors =
+  (FlatPaletteColors & { themes?: never }) | (Partial<FlatPaletteColors> & { themes: ProductThemes });
 
 /** SDK themes under names of the product, which are not the ones Studio registers. */
 export type ProductThemes = {
@@ -130,14 +131,14 @@ export type ProductThemes = {
 /** How surfaces over pictures look: `alpha` of the surface colour (1 = opaque), backdrop `blur` in px, `edge` alpha of the light edge. */
 type PaletteMaterial = { alpha: number; blur: number; edge: number };
 
-export type Palette = { id: string; name: string; why: string; recommended: boolean; colors: PaletteColors };
+export type Palette = { id: string; name: string; why: string; recommended: boolean; colors: FlatPaletteColors };
 
 /** An option of a round that the agent still draws. */
 type Drawn = { inWork?: boolean };
 
 type PaletteRound = { number: number; note: string; replies: string[]; palettes: (Palette & Drawn)[] };
 
-type AdoptedPalette = Palette & { round: number };
+type AdoptedPalette = Omit<Palette, 'colors'> & { round: number; colors: PaletteColors };
 
 export type TypeFace = { font: string; fallback: string; weight: number };
 
@@ -281,8 +282,6 @@ export type SectionAlternative = {
     id?: string;
     /** Set on a new section: the id of the section it follows, null at the start of the page. */
     after?: string | null;
-    /** Set on a new section Studio can draw: the id of the section right above it on the page, null when there is none. */
-    standsAfter?: string | null;
   };
   /** Set on an alternative of a split page: the page drawn with the alternative in the section's place. */
   component?: StartPage['component'];

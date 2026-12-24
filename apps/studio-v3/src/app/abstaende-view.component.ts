@@ -83,7 +83,9 @@ export class AbstaendeViewComponent {
     const style = this.style();
     const readable = style['--et-tone-text-rest'] === style['--et-tone-fill-rest'];
 
-    return toneStyleOf(readable ? this.colors().primary : this.colors().text);
+    const { primary = this.direction().colors.primary, text = this.direction().colors.text } = this.colors();
+
+    return toneStyleOf(readable ? primary : text);
   });
   protected base = computed(() => {
     const spacing = this.spacing();

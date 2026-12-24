@@ -71,27 +71,34 @@ const hexOf = (value, where) => {
 };
 
 const colorsOf = ({ surfaceThemes, colorThemes }) => {
-  const named = (themes, name) => {
-    const theme = themes.find((candidate) => candidate.name === name);
-    if (!theme) throw new Error(`themes.ts braucht das Theme "${name}"`);
+  const named = (themes, name) => themes.find((theme) => theme.name === name);
+  const fillOf = (theme) => {
+    const fill = theme?.primary.color.default;
 
-    return theme;
+    return fill?.includes('%') ? undefined : fill;
   };
-  const fillOf = (name) => hexOf(named(colorThemes, name).primary?.color?.default, name);
-  const page = named(surfaceThemes, 'page');
+  const semantic = (type, name = type) => colorThemes.find((theme) => theme.type === type) ?? named(colorThemes, name);
+  const ground = surfaceThemes.find((theme) => theme.isDefault) ?? named(surfaceThemes, 'page');
+  const next =
+    ground && surfaceThemes.find((theme) => theme.type === ground.type && theme.elevation === ground.elevation + 1);
+  const channels = {
+    primary: fillOf(colorThemes.find((theme) => theme.isDefault) ?? named(colorThemes, 'primary')),
+    accent: fillOf(named(colorThemes, 'accent')),
+    background: ground?.background,
+    surface: next?.background,
+    border: ground?.border,
+    text: ground?.color,
+    textMuted: ground?.colorMuted,
+    success: fillOf(semantic('success')),
+    warning: fillOf(semantic('warning')),
+    danger: fillOf(semantic('error', 'danger')),
+  };
 
-  return {
-    primary: fillOf('primary'),
-    accent: fillOf('accent'),
-    background: hexOf(page.background, 'page.background'),
-    surface: hexOf(named(surfaceThemes, 'card').background, 'card.background'),
-    border: hexOf(page.border, 'page.border'),
-    text: hexOf(page.color, 'page.color'),
-    textMuted: hexOf(page.colorMuted, 'page.colorMuted'),
-    success: fillOf('success'),
-    warning: fillOf('warning'),
-    danger: fillOf('danger'),
-  };
+  return Object.fromEntries(
+    Object.entries(channels)
+      .filter(([, value]) => value !== undefined)
+      .map(([role, value]) => [role, hexOf(value, role)]),
+  );
 };
 
 /** The adopted palette `data` of `colors.json` with the colours of the text of `THEMES_FILE`, never its own. */

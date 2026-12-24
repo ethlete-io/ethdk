@@ -2,6 +2,7 @@
 import type {
   Direction,
   DirectionFont,
+  FlatPaletteColors,
   Pairing,
   PaletteColors,
   ProductThemes,
@@ -186,7 +187,12 @@ export const withoutThemeVars = (style: Record<string, string>): Record<string, 
 export const fontStackOf = (face: TypeFace) => `'${face.font}', ${face.fallback}`;
 
 /** The material tokens of a palette: `--material-surface` (the surface colour at the material's alpha), `--material-blur` and `--material-edge` (the light edge); opaque, unblurred and the border colour without a material. */
-export const materialVarsOf = ({ surface, border, text, material }: PaletteColors): Record<string, string> => {
+export const materialVarsOf = ({
+  surface,
+  border,
+  text,
+  material,
+}: Pick<FlatPaletteColors, 'surface' | 'border' | 'text' | 'material'>): Record<string, string> => {
   if (!material) {
     return { '--material-surface': surface, '--material-blur': '0px', '--material-edge': border };
   }
@@ -205,6 +211,24 @@ export const drawnMaterialOf = (palette: PaletteColors | null) => {
   return material && (material.alpha < 1 || material.blur > 0 || material.edge > 0) ? material : null;
 };
 
+/** The colours of `palette` with the direction's for each one a themes file leaves out. */
+export const completeColorsOf = (direction: Direction, palette: PaletteColors) => {
+  const {
+    primary = direction.colors.primary,
+    background = direction.colors.background,
+    text = direction.colors.text,
+  } = palette;
+
+  return {
+    primary,
+    background,
+    text,
+    surface: palette.surface ?? background,
+    border: palette.border ?? background,
+    material: palette.material,
+  };
+};
+
 const paletteStyleOf = (direction: Direction, palette: PaletteColors | null): Record<string, string> => {
   if (!palette) {
     const style = directionStyleOf(direction);
@@ -217,14 +241,15 @@ const paletteStyleOf = (direction: Direction, palette: PaletteColors | null): Re
     };
   }
 
-  const { primary, background, text } = palette;
+  const colors = completeColorsOf(direction, palette);
+  const { primary, background, text } = colors;
 
   return {
     ...directionStyleOf({ ...direction, colors: { primary, background, text } }),
-    '--et-surface-next-background': css(rgbOf(palette.surface)),
-    '--et-surface-border': css(rgbOf(palette.border)),
-    '--et-surface-text-muted': css(rgbOf(palette.textMuted)),
-    ...materialVarsOf(palette),
+    ...(palette.surface && { '--et-surface-next-background': css(rgbOf(palette.surface)) }),
+    ...(palette.border && { '--et-surface-border': css(rgbOf(palette.border)) }),
+    ...(palette.textMuted && { '--et-surface-text-muted': css(rgbOf(palette.textMuted)) }),
+    ...materialVarsOf(colors),
   };
 };
 

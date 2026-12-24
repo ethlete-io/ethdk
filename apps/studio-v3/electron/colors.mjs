@@ -54,7 +54,7 @@ const materialOf = (material, where) => {
   };
 };
 
-const paletteOf = (palette, index) => {
+const paletteOf = (palette, index, themes = null) => {
   const where = `Palette ${index + 1}`;
   if (!palette || !isText(palette.id)) throw new Error(`${where} braucht "id"`);
 
@@ -64,9 +64,11 @@ const paletteOf = (palette, index) => {
     why: textOf(palette.why, `${where}.why`),
     recommended: palette.recommended === true,
     colors: {
-      ...Object.fromEntries(
-        PALETTE_KEYS.map((key) => [key, colourOf(palette.colors?.[key], `${where}.colors.${key}`)]),
-      ),
+      ...(themes
+        ? { ...palette.colors, themes }
+        : Object.fromEntries(
+            PALETTE_KEYS.map((key) => [key, colourOf(palette.colors?.[key], `${where}.colors.${key}`)]),
+          )),
       ...materialOf(palette.colors?.material, `${where}.colors.material`),
     },
   };
@@ -105,7 +107,7 @@ export function paletteRoundOf(text, number) {
     throw new Error('"palettes" braucht zwei bis vier Paletten');
   }
 
-  const palettes = data.palettes.map(paletteOf);
+  const palettes = data.palettes.map((palette, index) => paletteOf(palette, index));
   if (new Set(palettes.map((palette) => palette.id)).size !== palettes.length) {
     throw new Error('Jede Palette braucht eine eigene "id"');
   }
@@ -119,9 +121,7 @@ export function adoptedPaletteOf(text, themesText = null) {
   const { data, themes } = themesText === null ? { data: picked } : withThemeColors(picked, themesText);
   if (!data || typeof data.round !== 'number') throw new Error('"round" fehlt');
 
-  const palette = paletteOf(data, 0);
-
-  return { round: data.round, ...palette, ...(themes && { colors: { ...palette.colors, themes } }) };
+  return { round: data.round, ...paletteOf(data, 0, themes ?? null) };
 }
 
 /** The product's `foundations/colors/colors.css`: the adopted palette and its material as `:root` custom properties. */

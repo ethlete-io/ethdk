@@ -2,6 +2,7 @@
 import type { CanvasOption, CanvasRound } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type { AdoptedDirection, Chat, GuideStep, PaletteColors, SiteIcons } from './studio-bridge';
+import { productThemesOf } from './direction-theme.ts';
 import { adoptedSiteOf } from './logo-canvas.ts';
 
 type Foundation = { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null };
@@ -109,11 +110,19 @@ export const foundationCanvasOf = (
         options: round.palettes.map((palette) => ({
           ...palette,
           ...site,
-          palette: palette.inWork ? BLANK_PALETTE : palette.colors,
+          palette: palette.inWork
+            ? BLANK_PALETTE
+            : chat.base === 'sdk'
+              ? { ...palette.colors, themes: productThemesOf(adopted, palette.colors) }
+              : palette.colors,
           view,
         })),
       })),
-      current: { ...currentOf(chat.colors ?? adopted), view },
+      current: {
+        ...currentOf(chat.colors ?? adopted),
+        palette: site.palette ?? (chat.base === 'sdk' ? { themes: productThemesOf(adopted, null) } : null),
+        view,
+      },
       adoptedRound: chat.colors?.round ?? null,
     };
   }

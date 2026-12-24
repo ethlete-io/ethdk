@@ -76,7 +76,7 @@ export class LogoViewComponent {
   protected smallUrl = computed(() => dataUrlOf(this.view().drawings?.small) ?? this.url());
   private inverseUrl = computed(() => dataUrlOf(this.view().drawings?.inverse) ?? this.url());
   protected grounds = computed(() => {
-    const { background, primary, text } = this.view().ground ?? this.direction().colors;
+    const { background, primary, text } = { ...this.direction().colors, ...this.view().ground };
     const labelled = ({ name, color, inverse }: { name: string; color: string; inverse?: boolean }) => {
       const ink = toneStyleOf(color)['--et-tone-on-fill-rest'];
       const dark = ink === 'rgb(255 255 255)';

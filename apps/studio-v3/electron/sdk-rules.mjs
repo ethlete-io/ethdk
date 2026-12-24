@@ -253,19 +253,44 @@ const FILL_STATES = [
   { state: 'focus', amount: 0.14, toward: 'lift' },
 ];
 
-const toneFindingsOf = (palette) => {
+const DERIVED_LIFT = 0.05;
+
+/** The levels someone chose. Leaves out one that still is what `productThemesOf` derives from the level below: no pick can repair it. */
+const chosenLevelsOf = (themes) =>
+  themes.filter((theme) => {
+    const lower = themes.find(
+      (other) => theme.elevation > 1 && other.type === theme.type && other.elevation === theme.elevation - 1,
+    );
+    const [below, own] = [lower?.background, theme.background].map(rgbOf);
+    if (!below || !own || theme.color !== lower.color) return true;
+    const derived = mixRgb(below, [theme.type === 'dark' ? WHITE : BLACK, DERIVED_LIFT]);
+
+    return derived.some((channel, index) => channel !== own[index]);
+  });
+
+const groundLevelsOf = ({ surfaceThemes }) => {
+  const ground = surfaceThemes.find((theme) => theme.isDefault) ?? surfaceThemes[0];
+
+  return surfaceThemes.filter((theme) => theme.type === ground.type);
+};
+
+const toneFindingsOf = (palette, productThemes) => {
+  const swatch = productThemes?.colorThemes.find((theme) => theme.isDefault)?.primary;
   const [primary, background, text, surface] = [palette.primary, palette.background, palette.text, palette.surface].map(
     rgbOf,
   );
-  if (!primary || !background || !text) return [];
-  const dark = luminanceOf(background) < 0.2;
-  const lift = dark ? WHITE : BLACK;
-  const onFill = contrastRgb(WHITE, primary) >= contrastRgb(BLACK, primary) ? WHITE : BLACK;
+  const rest = productThemes ? rgbOf(swatch?.color.default) : primary;
+  if (!rest || (!productThemes && (!background || !text))) return [];
+  const lift = background && luminanceOf(background) < 0.2 ? WHITE : BLACK;
+  const onFill = contrastRgb(WHITE, rest) >= contrastRgb(BLACK, rest) ? WHITE : BLACK;
   const found = [];
   for (const { state, amount, toward } of FILL_STATES) {
-    const fill = toward ? mixRgb(primary, [lift, amount]) : primary;
-    const ratio = contrastRgb(onFill, fill);
-    if (ratio < TEXT_RATIO) {
+    const key = state === 'rest' ? 'default' : state;
+    const colorOf = (states) => states[key] ?? (key === 'focus' ? states.hover : undefined) ?? states.default;
+    const fill = swatch ? colorOf(swatch.color) : toward ? mixRgb(rest, [lift, amount]) : rest;
+    const ink = swatch ? colorOf(swatch.onColor) : onFill;
+    const ratio = swatch ? contrastOf(ink, fill) : contrastRgb(ink, fill);
+    if (ratio !== null && ratio < TEXT_RATIO) {
       found.push({
         rule: 'CONTRAST',
         key: `CONTRAST:on-fill:${state}`,
@@ -273,9 +298,15 @@ const toneFindingsOf = (palette) => {
       });
     }
   }
-  const ink = readableOn(background, primary, text);
-  const surfaces = [['background', background], ...(surface ? [['surface', surface]] : [])];
+  const ink = swatch ? (rgbOf(swatch.inkColor?.default) ?? rest) : readableOn(background, rest, text);
+  const surfaces = productThemes
+    ? groundLevelsOf(productThemes).map(({ name, background }) => [name, rgbOf(background)])
+    : [
+        ['background', background],
+        ['surface', surface],
+      ];
   for (const [name, fill] of surfaces) {
+    if (!fill) continue;
     const ratio = contrastRgb(ink, fill);
     if (ratio < TEXT_RATIO) {
       found.push({
@@ -284,7 +315,7 @@ const toneFindingsOf = (palette) => {
         text: `accent text is ${ratio.toFixed(1)}:1 on the ${name} colour, under ${TEXT_RATIO}:1. Darken or lighten primary or text.`,
       });
     }
-    const tint = contrastRgb(ink, mixRgb(fill, [primary, TONE_FILL_AMOUNT]));
+    const tint = contrastRgb(ink, mixRgb(fill, [rest, TONE_FILL_AMOUNT]));
     if (tint < TEXT_RATIO) {
       found.push({
         rule: 'CONTRAST',
@@ -297,9 +328,9 @@ const toneFindingsOf = (palette) => {
   return found;
 };
 
-const contrastFindingsOf = (themes, palette) => [
+const contrastFindingsOf = (themes, palette, productThemes) => [
   ...textFindingsOf(themes),
-  ...(palette ? toneFindingsOf(palette) : []),
+  ...(palette ? toneFindingsOf(palette, productThemes) : []),
 ];
 
 const PLACEHOLDER_ROLES = {
@@ -464,14 +495,20 @@ const themingFindingsOf = (files, hasPalette) => {
 };
 
 /** The findings of the four SDK rules for the finished page data: `colors` is `colors.json`, `css` the product's own stylesheets as `{ file, css }`. */
-export function sdkFindingsOf({ colors = null, css = [], minDeltaE = SURFACE_LEVEL_MIN_DELTA_E }) {
-  const themes = surfaceThemesOf(colors);
+export function sdkFindingsOf({
+  colors = null,
+  productThemes = null,
+  css = [],
+  minDeltaE = SURFACE_LEVEL_MIN_DELTA_E,
+}) {
+  const chosen = productThemes && { ...productThemes, surfaceThemes: chosenLevelsOf(productThemes.surfaceThemes) };
+  const themes = chosen?.surfaceThemes ?? surfaceThemesOf(colors);
 
   return [
     ...themingFindingsOf(css, !!colors?.colors),
     ...levelFindingsOf(themes, minDeltaE),
-    ...nameFindingsOf(themes),
-    ...contrastFindingsOf(themes, colors?.colors),
+    ...(productThemes ? [] : nameFindingsOf(themes)),
+    ...contrastFindingsOf(themes, colors?.colors, chosen),
   ];
 }
 
@@ -549,11 +586,8 @@ export async function sdkCheckOf({ root, productId, folder }) {
 
   const picked = await readJson(join(folder, 'foundations', 'colors', 'colors.json'));
   const themesText = await readFile(join(folder, THEMES_FILE), 'utf8').catch(() => null);
-  const found = sdkFindingsOf({
-    colors: themesText === null ? null : withThemeColors(picked, themesText).data,
-    css,
-    minDeltaE,
-  });
+  const { data = null, themes = null } = themesText === null ? {} : withThemeColors(picked, themesText);
+  const found = sdkFindingsOf({ colors: data, productThemes: themes, css, minDeltaE });
 
   return [...found, ...(await pendingColorRoundsOf(folder)).flatMap((round) => paletteFindingsOf(round, minDeltaE))];
 }
