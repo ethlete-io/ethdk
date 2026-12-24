@@ -1,3 +1,4 @@
+import { parseTemplate } from '@angular/compiler';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -165,18 +166,24 @@ const brokenComponentOf = (file, sentence, reason) => ({
   refusals: [`${sentence} Grund: ${reason.replace(/\s+/gu, ' ').trim()}`],
 });
 
-const freeDesignComponentOf = async (dir, id, html, names, root, { split = false, body = null } = {}) => {
-  const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
+const freeDesignComponentOf = async (
+  dir,
+  id,
+  html,
+  names,
+  root,
+  { split = false, body = null, parsed = parseTemplate(html, `${id}.html`) } = {},
+) => {
+  const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
   const { bausteineIn, scaffoldBausteine } = await import('./bausteine.mjs');
   const bausteine = split ? bausteineIn(root, basename(root)) : [];
-  const parsed = templateImportsOf(html, `${id}.html`);
   const files = freeDesignFilesOf(id);
-  if (parsed.error) {
+  if (parsed.errors?.length) {
     const broken = brokenComponentOf(
       join(dir, files.source),
       'Die Vorlage ist fehlerhaft: ein Tag oder eine Klammer passt nicht.',
-      parsed.error,
+      parsed.errors.map(String).join('\n'),
     );
 
     return { ...broken, blocksPick: true };
@@ -513,6 +520,7 @@ export async function startStateOf(
   const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
   const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
   const pages = [];
+  const sdkPreviews = new Set();
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
     const files = pageFilesOf(id);
     const { html, css, pageText } =
@@ -539,6 +547,7 @@ export async function startStateOf(
     );
     if (!page) continue;
     const drawnHtml = generated?.html ?? html;
+    const parsedTemplate = drawnHtml === null ? undefined : parseTemplate(drawnHtml, files.html);
     if (drawnHtml !== null) {
       const { freePageNamesOf } = await import('./design-component.mjs');
       const component = await freeDesignComponentOf(
@@ -547,7 +556,7 @@ export async function startStateOf(
         drawnHtml,
         freePageNamesOf(basename(folder), id),
         folder,
-        { split: stored?.split === true, body: generated?.source ?? null },
+        { split: stored?.split === true, body: generated?.source ?? null, parsed: parsedTemplate },
       );
       page.component = component;
       for (const reason of component.refusals ?? []) {
@@ -556,9 +565,17 @@ export async function startStateOf(
         quietErrors.push(line);
       }
     }
-    if (page.split) {
+    if (page.free) {
       const { splitPartsIn } = await import('./bausteine.mjs');
-      Object.assign(page, splitPartsIn(folder, id, page.free.html));
+      const { components, sdkParts } = splitPartsIn(folder, id, page.free.html, {
+        split: page.split === true,
+        nodes: drawnHtml === page.free.html ? parsedTemplate?.nodes : undefined,
+        sdkPreviews,
+      });
+      if (page.split) page.components = components;
+      if (sdkParts.length) page.sdkParts = sdkParts;
+    }
+    if (page.split) {
       page.moves = isGenerated && !generated ? {} : (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
     }
     const inFrame = isGenerated ? (await import('./further-page.mjs')).frameIdsOf(startPage?.free?.html ?? '') : [];

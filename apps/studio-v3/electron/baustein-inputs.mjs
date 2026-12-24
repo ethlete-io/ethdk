@@ -1,5 +1,6 @@
 import {
   ASTWithSource,
+  BindingType,
   Call,
   CombinedRecursiveAstVisitor,
   Conditional,
@@ -29,8 +30,45 @@ const nodesOf = (html) => {
   return errors?.length ? null : nodes;
 };
 
+const inputCallOf = (name) => `${name.toLowerCase()}()`;
+
+export const inputAliasesOf = (source) => {
+  const file = ts.createSourceFile('baustein.ts', source, ts.ScriptTarget.Latest, true);
+  const aliases = new Map();
+  for (const { name, initializer } of classOf(file)?.members ?? []) {
+    if (!name || !ts.isIdentifier(name) || !initializer || !ts.isCallExpression(initializer)) continue;
+    const callee = initializer.expression.getText();
+    if (callee !== 'input' && callee !== 'input.required') continue;
+    const options = initializer.arguments[callee === 'input' ? 1 : 0];
+    if (options && !ts.isObjectLiteralExpression(options)) continue;
+    const properties = options?.properties ?? [];
+    if (
+      properties.some((one) => !ts.isPropertyAssignment(one) || !('text' in one.name) || one.name.text === 'transform')
+    )
+      continue;
+    const alias = properties.find((one) => one.name.text === 'alias')?.initializer;
+    if (alias && !ts.isStringLiteralLike(alias)) continue;
+    aliases.set(alias?.text ?? name.text, inputCallOf(name.text));
+  }
+
+  return aliases;
+};
+
+export const placedInputScopeOf = ({ attributes, inputs }, aliases, scope) => {
+  const values = new Map();
+  for (const { name, value } of attributes) if (aliases.has(name)) values.set(aliases.get(name), { value });
+  for (const { name, type, value } of inputs) {
+    if (!aliases.has(name) || (type !== BindingType.Property && type !== BindingType.TwoWay)) continue;
+    const found = valueOf(value, scope);
+    if (found) values.set(aliases.get(name), found);
+    else values.delete(aliases.get(name));
+  }
+
+  return values;
+};
+
 /** What an expression is with the values in `scope`: `{ value }`, or null where it reads anything else. */
-const valueOf = (ast, scope) => {
+export const valueOf = (ast, scope = new Map()) => {
   if (ast instanceof ASTWithSource) return valueOf(ast.ast, scope);
   if (ast instanceof LiteralPrimitive) return { value: ast.value };
   if (ast instanceof Conditional) {
@@ -61,10 +99,10 @@ const valueOf = (ast, scope) => {
   if (ast instanceof Call && !ast.args.length && ast.receiver instanceof PropertyRead) {
     const { name, receiver } = ast.receiver;
 
-    return receiver instanceof ImplicitReceiver ? (scope.get(`${name.toLowerCase()}()`) ?? null) : null;
+    return receiver instanceof ImplicitReceiver ? (scope.get(inputCallOf(name), ast.receiver) ?? null) : null;
   }
   if (!(ast instanceof PropertyRead)) return null;
-  if (ast.receiver instanceof ImplicitReceiver) return scope.get(ast.name) ?? null;
+  if (ast.receiver instanceof ImplicitReceiver) return scope.get(ast.name, ast) ?? null;
   const from = valueOf(ast.receiver, scope);
 
   return from ? { value: from.value?.[ast.name] } : null;
@@ -237,15 +275,15 @@ export const declaredIn = (source) => {
 export function filledTemplateOf(html, attributes, source = '') {
   const nodes = nodesOf(html);
   if (!nodes) return html;
-  const scope = new Map(defaultsOf(source).map(([name, found]) => [`${name.toLowerCase()}()`, found]));
+  const scope = new Map(defaultsOf(source).map(([name, found]) => [inputCallOf(name), found]));
   const reads = new Map();
   for (const [name, value] of attributes) {
     const [, bound] = /^\[([\w-]+)\]$/u.exec(name) ?? [];
     const input = (bound ?? name).toLowerCase();
     const found = bound ? literalOf(value) : { value };
-    if (found) scope.set(`${input}()`, found);
+    if (found) scope.set(inputCallOf(input), found);
     else {
-      scope.delete(`${input}()`);
+      scope.delete(inputCallOf(input));
       const root = rootOf(value);
       if (root) reads.set(input, { root, text: value });
     }

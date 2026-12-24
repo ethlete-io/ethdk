@@ -23,6 +23,7 @@ import { withArrowReadLets } from './arrow-read-lets.mts';
 import { DESIGN_MODULE } from './src/canvas/design-provided.ts';
 import { freeAssetPathOf, withFrameLengthsOf } from './src/app/free-page.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
+import { SOURCE_PLACE_ATTRIBUTE, sourcePlaceTextOf } from './src/canvas/source-mark.ts';
 import type { Alias, Plugin, Rollup } from 'vite';
 
 type PluginContext = Rollup.PluginContext;
@@ -956,7 +957,9 @@ function designTemplateMarkupOf(content: string, file: string, product: string) 
     .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), content);
 }
 
-/** `content` as the canvas needs it: `data-set` and `data-list` (which `@for` of this template) on the outermost elements of each row a `@for` shows of a data set, and on each SDK host `data-sdk` with the name it is written with, plus the empty `data-part-id` the canvas css knows an SDK part by. */
+const PLACES_BAUSTEIN = /^studio-(?:element|component)-/u;
+
+/** `content` as the canvas needs it: `data-set` and `data-list` (which `@for` of this template) on the outermost elements of each row a `@for` shows of a data set, and on each SDK host `data-sdk` with the name it is written with, plus the empty `data-part-id` the canvas css knows an SDK part by. SDK hosts and the elements that place a Baustein also carry their place in `file`. */
 function canvasMarkupOf(content: string, product: string, file: string) {
   const { nodes, errors } = parseTemplate(content, 'canvas.html', { preserveWhitespaces: true });
   if (errors?.length) return content;
@@ -978,6 +981,13 @@ function canvasMarkupOf(content: string, product: string, file: string) {
       override visitElement(element: TmplAstElement) {
         const host = sdkHostOf(element);
         if (host) stamps.push({ element, text: ` data-part-id="" data-sdk="${host.name}"` });
+        if (host || element.attributes.some(({ name }) => PLACES_BAUSTEIN.test(name))) {
+          const at = sourcePlaceTextOf({
+            file: file.slice(product.length),
+            offset: element.sourceSpan.start.offset,
+          });
+          stamps.push({ element, text: ` ${SOURCE_PLACE_ATTRIBUTE}="${at}"` });
+        }
         const loop = this.loop;
         if (element.name !== 'ng-container' && loop !== undefined) {
           stamps.push({ element, text: ` [attr.data-outline-loop]="'${loop}:' + $index"` });

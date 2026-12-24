@@ -1,13 +1,22 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
+import {
+  BindingType,
+  LiteralArray,
+  parseTemplate,
+  R3TargetBinder,
+  SelectorMatcher,
+  TmplAstRecursiveVisitor,
+  tmplAstVisitAll,
+} from '@angular/compiler';
 import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
-import { filledTemplateOf } from './baustein-inputs.mjs';
+import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
+import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { ownFilesOf, pageFilesOf } from './page.mjs';
-import { sdkPartsOn } from './sdk-hosts.mjs';
+import { sdkPartsOn, sdkRowsOf } from './sdk-hosts.mjs';
 import { hasPlainState } from './split-state.mjs';
 
 const KINDS = [
@@ -153,40 +162,141 @@ const nameOf = ({ dir, id }) => {
   }
 };
 
-/** The components the split page `html` of page `pageId` places, each with the number of places (multiplied through the Bausteine around them; a repeated one is one place) the ids of the page sections they sit in, and per device the attribute that places it when a place shows there by its nearest `data-only`; `within` are the components it stands in, `isPlaced` tells whether it stands outside of any too. `sdkParts` are the SDK parts drawn, each with the page sections it is in. */
-export const splitPartsIn = (folder, pageId, html) => {
-  const bausteine = bausteineIn(folder, basename(folder));
+const sdkInputsOn = (element, known, scope) => {
+  const inputs = new Map();
+  const record = (name, value) => {
+    const defaults = known.get(name);
+    if (!defaults) return;
+    const isDefault = defaults.every((one) =>
+      value === undefined ? one.unset : value !== '[]' && value !== '{}' && value === one.default,
+    );
+    inputs.set(name, { name, value, ...(isDefault && { isDefault }) });
+  };
+  for (const { name, value } of element.attributes) record(name, value);
+  for (const { name, value, type } of element.inputs) {
+    if ((type !== BindingType.Property && type !== BindingType.TwoWay) || !known.has(name)) continue;
+    const found = valueOf(value, scope);
+    if (found) record(name, found.value);
+    else inputs.set(name, { name, expression: value.source });
+  }
+
+  return [...inputs.values()];
+};
+
+export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPreviews = new Set() } = {}) => {
+  const bausteine = split ? bausteineIn(folder, basename(folder)) : [];
+  const byAttribute = new Map(bausteine.map((part) => [part.attribute, part]));
+  const templates = new Map();
   const places = new Map();
   const sdkParts = new Map();
-  const walk = (markup, section, only, open) => {
+  const templateOf = (file) => {
+    if (!templates.has(file)) {
+      const markup = readFileSync(join(folder, file), 'utf8');
+      const nodes = parseTemplate(markup, file).nodes;
+      const source = textOf(join(folder, file.replace(/\.html$/u, '.component.ts')));
+      templates.set(file, { markup, nodes, aliases: source ? inputAliasesOf(source) : new Map() });
+    }
+
+    return templates.get(file);
+  };
+  const walk = (file, template, section, only, open, path, count, values = new Map()) => {
+    const { markup, nodes } = template;
+    if (values.size) template.bound ??= new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
+    const scope = {
+      get: (name, read) => (template.bound?.getExpressionTarget(read) ? undefined : values.get(name)),
+    };
+    const placeOf = (element) => ({
+      section,
+      component: open.findLast(({ kind }) => kind === 'component')?.id ?? null,
+      path: [...path, { file, offset: element.sourceSpan.start.offset }],
+      only: DEVICES.includes(only) ? only : null,
+      count,
+    });
+    const addSdkPlaces = (element) => {
+      if (count === 0) return;
+      const { parts, inputs } = sdkPartsOn(element);
+      if (!parts.length) return;
+      const { start, end } = element.sourceSpan;
+      const place = { ...placeOf(element), inputs: sdkInputsOn(element, inputs, scope) };
+      for (const { id, name, kind } of parts) {
+        const part = sdkParts.get(id) ?? { id, name, places: [] };
+        const occurrence = { ...place, kind };
+        const { key } = sdkUseOf(occurrence);
+        const first = !sdkPreviews.has(key);
+        if (first) sdkPreviews.add(key);
+        part.places.push(first ? { ...occurrence, markup: markup.slice(start.offset, end.offset) } : occurrence);
+        sdkParts.set(id, part);
+      }
+    };
+    const repeated = (visitor, expression, children, empty) => {
+      const outer = count;
+      const rows = valueOf(expression, scope)?.value;
+      const size =
+        expression.ast instanceof LiteralArray
+          ? expression.ast.expressions.length
+          : Array.isArray(rows)
+            ? rows.length
+            : null;
+      count = outer === 0 || size === 0 ? 0 : outer === null || size === null ? null : outer * size;
+      tmplAstVisitAll(visitor, children);
+      if (empty) {
+        count = outer === 0 ? 0 : size === null ? null : size === 0 ? outer : 0;
+        empty.visit(visitor);
+      }
+      count = outer;
+    };
     tmplAstVisitAll(
       new (class extends TmplAstRecursiveVisitor {
         visitElement(element) {
           const outer = section;
           const outerOnly = only;
-          const valueOf = (attribute) => element.attributes.find(({ name }) => name === attribute)?.value;
-          section = valueOf('data-section') || outer;
-          only = valueOf('data-only') || outerOnly;
-          for (const { id, name } of sdkPartsOn(element)) {
-            const sections = sdkParts.get(id)?.sections ?? new Set();
-            sdkParts.set(id, { id, name, sections: section ? sections.add(section) : sections });
-          }
-          const within = open.findLast(({ kind }) => kind === 'component')?.id ?? null;
+          const attribute = (name) => element.attributes.find((one) => one.name === name)?.value;
+          section = attribute('data-section') || outer;
+          only = attribute('data-only') || outerOnly;
+          addSdkPlaces(element);
           for (const { name } of element.attributes) {
-            const baustein = bausteine.find((candidate) => candidate.attribute === name);
+            const baustein = byAttribute.get(name);
             if (!baustein || open.includes(baustein)) continue;
-            places.set(baustein, [...(places.get(baustein) ?? []), { section, only, within }]);
-            walk(readFileSync(join(baustein.dir, `${baustein.id}.html`), 'utf8'), section, only, [...open, baustein]);
+            const place = placeOf(element);
+            if (baustein.kind === 'component') {
+              const placed = places.get(baustein) ?? [];
+              placed.push(place);
+              places.set(baustein, placed);
+            }
+            const child = `${baustein.path}.html`;
+            const template = templateOf(child);
+            walk(
+              child,
+              template,
+              section,
+              only,
+              [...open, baustein],
+              place.path,
+              count,
+              placedInputScopeOf(element, template.aliases, scope),
+            );
           }
           super.visitElement(element);
           section = outer;
           only = outerOnly;
         }
+        visitForLoopBlock(block) {
+          repeated(this, block.expression, block.children, block.empty);
+        }
+        visitTemplate(template) {
+          if (template.tagName === 'ng-template') addSdkPlaces(template);
+          const rows =
+            template.templateAttrs.find(({ name }) => name === 'ngForOf')?.value ??
+            (template.tagName === 'ng-template' ? sdkRowsOf(template)?.rows : null);
+          if (rows && typeof rows !== 'string') repeated(this, rows, template.children);
+          else super.visitTemplate(template);
+        }
       })(),
-      parseTemplate(markup, 'baustein.html').nodes,
+      nodes,
     );
   };
-  walk(html, null, null, []);
+  const file = pageFilesOf(pageId).html;
+  walk(file, { markup: html, nodes: nodes ?? parseTemplate(html, file).nodes }, '', null, [], [], 1);
 
   const components = bausteine
     .filter((baustein) => baustein.kind === 'component' && places.has(baustein))
@@ -200,8 +310,9 @@ export const splitPartsIn = (folder, pageId, html) => {
         uses: placed.length,
         pages: [pageId],
         elements: [...new Set(placed.map(({ section }) => section).filter(Boolean))],
-        isPlaced: placed.some((place) => place.within === null),
-        within: [...new Set(placed.map((place) => place.within).filter(Boolean))],
+        places: packComponentPlaces(placed),
+        isPlaced: placed.some(({ component }) => component === null),
+        within: [...new Set(placed.map(({ component }) => component).filter(Boolean))],
         alone: Object.fromEntries(
           DEVICES.map((device) => [device, shown.includes(device) ? baustein.attribute : null]),
         ),
@@ -209,7 +320,7 @@ export const splitPartsIn = (folder, pageId, html) => {
       };
     });
 
-  return { components, sdkParts: [...sdkParts.values()].map((part) => ({ ...part, sections: [...part.sections] })) };
+  return { components, sdkParts: [...sdkParts.values()] };
 };
 
 /** The attributes of a start tag as written, `[name, value]`, the names in lower case. */

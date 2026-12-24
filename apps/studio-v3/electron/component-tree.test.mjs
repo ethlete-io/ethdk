@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { componentTreeOf } from '../src/app/component-tree.ts';
+import { componentPlacesOf, componentTreeOf, usedRowsOf } from '../src/app/component-tree.ts';
 import { startStateOf } from './product-state.mjs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { splitPartsIn } from './bausteine.mjs';
+import { splitOf as splitPageOf } from './split-start-page.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
 const splitOf = async (t, files) => {
@@ -54,22 +56,6 @@ test('a component inside two others stands under both with a value of its own, a
   );
 });
 
-test('an SDK part of two pages is one row after the components and knows its first place on each', () => {
-  const part = (sections) => ({ id: 'button', name: 'Button', sections });
-  const rows = componentTreeOf([
-    pageOf('start', 'Eins', { components: [component('z')], sdkParts: [part(['kopf', 'fuss'])] }),
-    pageOf('zwei', 'Zwei', { components: [], sdkParts: [part(['liste'])] }),
-  ]);
-  assert.deepEqual(drawnOf(rows), [
-    ['Z', 'Eins', []],
-    ['Button', '2 Seiten', []],
-  ]);
-  assert.deepEqual(rows[1].places, [
-    { pageId: 'start', section: 'kopf' },
-    { pageId: 'zwei', section: 'liste' },
-  ]);
-});
-
 test('a product without components has no row', () => {
   assert.deepEqual(componentTreeOf([pageOf('start', 'Eins', { components: [] }), pageOf('zwei', 'Zwei', null)]), []);
 });
@@ -91,7 +77,272 @@ test('the state of a page says what its components stand in and which SDK parts 
     ],
   );
   assert.deepEqual(
-    page.sdkParts.map(({ id, name, sections }) => [id, name, sections.length]),
-    [['button', 'Button', 1]],
+    page.sdkParts.map(({ id, name, places }) => [
+      id,
+      name,
+      places.map(({ section, component }) => [section, component]),
+    ]),
+    [
+      [
+        'button',
+        'Button',
+        [
+          ['liste', 'karte'],
+          ['liste', null],
+        ],
+      ],
+    ],
   );
 });
+
+const partOf = (pages) => componentTreeOf(pages).find(({ value }) => value === 'sdk-teil:button');
+const button = (input, content) => `<button et-button ${input}>${content}</button>`;
+
+const filesOfFixture = async (fixture) => {
+  const base = `./fixtures/split-pages/${fixture}/pages/start/layouts-round-1/seite.`;
+  const read = (suffix) => readFile(new URL(base + suffix, import.meta.url), 'utf8');
+  const { files } = splitPageOf({
+    html: await read('html'),
+    css: await read('css'),
+    source: await read('component.ts'),
+  });
+
+  return files;
+};
+
+const writeFiles = async (dir, files) => {
+  for (const [file, text] of Object.entries(files)) {
+    const target = join(dir, file);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, text);
+  }
+};
+
+for (const fixture of ['tischlerei', 'lagerleitstand']) {
+  test(`${fixture}: SDK settings group by actual inputs and keep each page, component and loop place`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-sdk-orte-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const files = await filesOfFixture(fixture);
+    const nested = button('[variant]="ton()"', 'Drei');
+    const unresolved = button('[variant]="ton()" [pressed]="wahl()"', 'Fünf');
+    const otherSource = button('[variant]="ton()" [pressed]="wahl()"', 'Sechs');
+    await writeFiles(dir, {
+      ...files,
+      'components/probe/probe.html': nested,
+      'components/probe/probe.component.ts': 'export class Probe { ton = input.required<string>(); }',
+      'components/offen/offen.html': unresolved + otherSource,
+      'components/offen/offen.component.ts': 'export class Offen { ton = input.required<string>(); }',
+    });
+    const start = `${files['pages/start/page.html']}
+      <section data-section="probe">
+        ${button('class="a" variant="outline"', 'Eins')}
+        ${button(`[variant]="'outline'" class="b"`, 'Zwei')}
+        <div studio-component-probe ton="outline"></div><div studio-component-probe [ton]="'outline'"></div>
+        <div studio-component-offen ton="outline"></div><div studio-component-offen ton="outline"></div>
+        <div studio-component-offen ton="tonal"></div>
+        @for (one of [1, 2, 3]; track one) {
+          ${button('variant="tonal"', '{{ one }}')}
+        } @empty { ${button('variant="outline"', 'Leer')} }
+        <div data-only="phone">${button('variant="tonal"', 'Mobil')}</div>
+      </section>`;
+    const next = `<section data-section="probe">${button('variant="outline"', 'Vier')}</section>`;
+    const sdkPreviews = new Set();
+    const row = partOf([
+      pageOf('start', 'Eins', splitPartsIn(dir, 'start', start, { sdkPreviews })),
+      pageOf('zwei', 'Zwei', splitPartsIn(dir, 'zwei', next, { sdkPreviews })),
+    ]);
+
+    assert.deepEqual(row.pages, ['start', 'zwei']);
+    assert.equal(row.note, '2 Seiten');
+    const [outline, tonal] = row.uses.filter(({ isResolved }) => isResolved);
+    const unresolvedUses = row.uses.filter(({ isResolved }) => !isResolved);
+    assert.equal(outline.isResolved, true);
+    assert.deepEqual(
+      unresolvedUses.map(({ isResolved, places }) => [isResolved, places.length]),
+      [
+        [false, 2],
+        [false, 2],
+        [false, 1],
+        [false, 1],
+      ],
+    );
+    assert.deepEqual(unresolvedUses[0].preview.inputs, [
+      { name: 'variant', value: 'outline' },
+      { name: 'pressed', expression: 'wahl()' },
+    ]);
+    assert.equal(outline.preview.markup, button('class="a" variant="outline"', 'Eins'));
+    assert.equal(outline.places.length, 5);
+    assert.deepEqual(
+      outline.places.map(({ pageId, section, component }) => [pageId, section, component]),
+      [
+        ['start', 'probe', null],
+        ['start', 'probe', null],
+        ['start', 'probe', 'probe'],
+        ['start', 'probe', 'probe'],
+        ['zwei', 'probe', null],
+      ],
+    );
+    const [, , first, second] = outline.places;
+    assert.deepEqual(first.path.at(-1), second.path.at(-1));
+    assert.notDeepEqual(first.path, second.path);
+    assert.deepEqual(first.inputs, [{ name: 'variant', value: 'outline' }]);
+    assert.equal(outline.places.filter(({ markup }) => markup !== undefined).length, 1);
+    assert.deepEqual(
+      unresolvedUses.map(({ places }) => places.filter(({ markup }) => markup !== undefined).length),
+      [1, 1, 1, 1],
+    );
+    assert.deepEqual(
+      tonal.places.map(({ count, only }) => [count, only]),
+      [
+        [3, null],
+        [1, 'phone'],
+      ],
+    );
+    assert.ok(tonal.places[0].markup.includes('{{ one }}'));
+    assert.equal(row.places.filter(({ section }) => section === 'probe').length, 13);
+    assert.equal(row.uses.flatMap(({ places }) => places).length, row.places.length);
+  });
+}
+
+test('unresolved bindings keep their places and source without claiming matching settings or a repeat count', () => {
+  const part = button('[variant]="wahl()"', 'Eins');
+  const html = `@for (one of reihen(); track one) { ${part}${part} }`;
+  const row = partOf([pageOf('start', 'Eins', splitPartsIn('.', 'start', html))]);
+  assert.deepEqual(
+    row.uses.map(({ isResolved, places }) => [isResolved, places.length]),
+    [
+      [false, 1],
+      [false, 1],
+    ],
+  );
+  assert.deepEqual(
+    row.places.map(({ section, count, inputs }) => [section, count, inputs]),
+    [
+      ['', null, [{ name: 'variant', expression: 'wahl()' }]],
+      ['', null, [{ name: 'variant', expression: 'wahl()' }]],
+    ],
+  );
+});
+
+test('a free page shares settings with the explicit SDK default and keeps the original markup', async (t) => {
+  const { product } = await splitOf(t, {
+    'pages/start/page.json': '{ "free": true }',
+    'pages/start/page.html': `<section data-section="probe">${button('', 'Eins')}${button('variant="filled"', 'Zwei')}</section>`,
+  });
+  const { pages } = await startStateOf(product);
+  const row = partOf(pages);
+  assert.equal(row.uses.length, 1);
+  assert.deepEqual(
+    row.uses[0].places.map(({ count, only }) => [count, only]),
+    [
+      [1, null],
+      [1, null],
+    ],
+  );
+  assert.ok(row.uses[0].preview.markup.includes('Eins'));
+});
+
+for (const fixture of ['tischlerei', 'lagerleitstand']) {
+  test(`${fixture}: product and SDK places retain their page, source path, repeat count and device`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-used-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const files = await filesOfFixture(fixture);
+    const inner = '<i studio-component-button></i>';
+    const outer = '<div studio-component-probe></div>';
+    const sdk = button('', 'Mehr');
+    const start = `<section data-section="probe" data-name="Versuch">
+      ${inner.repeat(50)}${outer}${outer}
+      @for (one of [1, 2, 3]; track one) { ${inner}${sdk} }
+      @for (one of []; track one) { ${inner}${sdk} }
+      <div data-only="phone">${inner}${sdk}</div>
+    </section>
+    ${inner}
+    ${files['pages/start/page.html']}`;
+    await writeFiles(dir, {
+      ...files,
+      'pages/start/page.html': start,
+      'components/button/button.html': '<b></b>',
+      'components/probe/probe.html': '<div studio-element-trager></div>',
+      'elements/trager/trager.html': inner + sdk,
+      'components/rest/rest.html': '<b></b>',
+    });
+
+    const { pages } = await startStateOf(dir);
+    const [firstPage] = pages;
+    const product = { kind: 'product', id: 'button' };
+    const part = { kind: 'sdk', id: 'button' };
+    const sourceFile = 'pages/start/page.html';
+    const probeFile = 'components/probe/probe.html';
+    const elementFile = 'elements/trager/trager.html';
+    const first = start.indexOf(inner);
+    const parent = start.indexOf(outer);
+    const placed = firstPage.page.components.find(({ id }) => id === product.id);
+    const places = componentPlacesOf(firstPage.id, placed.places);
+    assert.deepEqual(places[0], {
+      section: 'probe',
+      component: null,
+      path: [{ file: sourceFile, offset: first }],
+      only: null,
+      count: 1,
+    });
+    const nestedPaths = [
+      { file: sourceFile, offset: parent },
+      { file: sourceFile, offset: parent + outer.length },
+    ].map((at) => [at, { file: probeFile, offset: 0 }, { file: elementFile, offset: 0 }]);
+    assert.deepEqual(
+      places.filter(({ component }) => component === 'probe').map(({ path }) => path),
+      nestedPaths,
+    );
+    assert.equal(placed.uses, 56);
+    const [row, outside] = usedRowsOf(pages, product);
+    assert.deepEqual(
+      [row.pageId, row.section, row.label, row.count, row.places.length],
+      ['start', 'probe', 'Versuch', 56, 54],
+    );
+    assert.deepEqual(
+      row.places.slice(-2).map(({ count, only }) => [count, only]),
+      [
+        [3, null],
+        [1, 'phone'],
+      ],
+    );
+    assert.deepEqual([outside.section, outside.label, outside.count], ['', firstPage.name, 1]);
+    assert.equal(usedRowsOf(pages, { kind: 'product', id: 'rest' }).length, 0);
+    assert.equal(usedRowsOf(pages, { kind: 'sdk', id: 'unknown' }).length, 0);
+
+    const next = `<section data-section="probe">${outer}</section>@for (one of reihen(); track one) { ${inner}${sdk} }`;
+    const morePages = [
+      ...pages,
+      pageOf('zwei', 'Zwei', { ...splitPartsIn(dir, 'zwei', next), sections: [{ id: 'probe', name: 'Versuch' }] }),
+    ];
+    const rows = usedRowsOf(morePages, product);
+    assert.deepEqual(
+      rows.map(({ pageId, section, label, count }) => [pageId, section, label, count]),
+      [
+        ['start', 'probe', `${firstPage.name} › Versuch`, 56],
+        ['start', '', firstPage.name, 1],
+        ['zwei', 'probe', 'Zwei › Versuch', 1],
+        ['zwei', '', 'Zwei', null],
+      ],
+    );
+    assert.deepEqual(rows[2].places[0].path, [
+      { file: 'pages/zwei/page.html', offset: next.indexOf(outer) },
+      { file: probeFile, offset: 0 },
+      { file: elementFile, offset: 0 },
+    ]);
+    const sdkRows = usedRowsOf(morePages, part);
+    assert.deepEqual(
+      sdkRows
+        .filter(({ section }) => section === 'probe')
+        .map(({ pageId, count, places }) => [pageId, count, places.length]),
+      [
+        ['start', 6, 4],
+        ['zwei', 1, 1],
+      ],
+    );
+    assert.deepEqual(
+      sdkRows.find(({ pageId, section }) => pageId === 'zwei' && !section).places.map(({ count }) => count),
+      [null],
+    );
+  });
+}

@@ -214,6 +214,30 @@ export type PageSection = FreeSectionBody & {
   only?: 'phone' | 'desktop';
 };
 
+type SdkInput = { name: string } & ({ value: unknown; isDefault?: boolean } | { expression: string });
+
+export type ComponentPlace = {
+  section: string;
+  component: string | null;
+  path: { file: string; offset: number }[];
+  only: 'desktop' | 'phone' | null;
+  count: number | null;
+};
+
+export type ComponentPlaceGroup = [
+  section: string,
+  hosts: [offset: number, directory: string][],
+  offsets: number[],
+  count?: ComponentPlace['count'],
+  only?: ComponentPlace['only'],
+];
+
+export type SdkPartPlace = ComponentPlace & {
+  kind: string;
+  inputs: SdkInput[];
+  markup?: string;
+};
+
 export type StartPage = {
   name?: string;
   sections: PageSection[];
@@ -244,6 +268,7 @@ export type StartPage = {
     uses: number;
     pages: string[];
     elements: string[];
+    places?: ComponentPlaceGroup[];
     /** Whether it stands on the page outside of any other component. */
     isPlaced: boolean;
     /** The ids of the components it stands in. */
@@ -253,8 +278,7 @@ export type StartPage = {
     /** The one device the component exists on, when it exists on one only. */
     only?: 'phone' | 'desktop';
   }[];
-  /** The SDK parts a split page draws, each with the ids of the sections it is in. */
-  sdkParts?: { id: string; name: string; sections: string[] }[];
+  sdkParts?: { id: string; name: string; places: SdkPartPlace[] }[];
 };
 
 type LayoutVariant = {

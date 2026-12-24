@@ -110,18 +110,35 @@ export const sdkImportStatementsOf = (names, writtenOf = (_, own) => own) => {
   });
 };
 
-/** The SDK parts whose component stands on `node`: the id and the name of each. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+/** @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function sdkPartsOn(node) {
-  /** @type {Map<string, { id: string; name: string }>} */
-  const parts = new Map();
-  sdkMatcher().match(createCssSelectorFromNode(node), (_, { name, from, part }) => {
-    if (from !== '@ethlete/components' || !name.endsWith('Component')) return;
-    const words = part.slice(part.lastIndexOf('/') + 1).replaceAll('-', ' ');
-    parts.set(part, { id: part, name: words.charAt(0).toUpperCase() + words.slice(1) });
-  });
+  const matched = new Set();
+  sdkMatcher().match(createCssSelectorFromNode(node), (_, sdkClass) => matched.add(sdkClass));
+  const parts = [];
+  for (const { name: kind, from, part: id } of matched) {
+    if (from !== '@ethlete/components' || !kind.endsWith('Component')) continue;
+    const words = id.slice(id.lastIndexOf('/') + 1).replaceAll('-', ' ');
+    const name = words.charAt(0).toUpperCase() + words.slice(1);
+    parts.push({ id, name, kind });
+  }
 
-  return [...parts.values()];
+  return { parts, inputs: parts.length ? inputsOf(matched) : new Map() };
 }
+
+/** @param {Iterable<SdkClass>} classes */
+const inputsOf = (classes) => {
+  /** @type {Map<string, SdkClass['inputs'][string][]>} */
+  const inputs = new Map();
+  for (const sdkClass of classes) {
+    for (const [name, input] of Object.entries(sdkClass.inputs)) {
+      const known = inputs.get(name) ?? [];
+      known.push(input);
+      inputs.set(name, known);
+    }
+  }
+
+  return inputs;
+};
 
 /** Whether an element or template node of a parsed template is the host of an SDK component or directive. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function isSdkHost(node) {
@@ -142,13 +159,13 @@ export function sdkHostOf(node) {
   const tags = [];
   /** @type {string[]} */
   const attributes = [];
-  /** @type {Map<string, SdkClass['inputs'][string][]>} */
-  const inputs = new Map();
+  const matched = new Set();
   sdkMatcher().match(createCssSelectorFromNode(node), (selector, sdkClass) => {
     if (selector.element?.includes('-') && selector.element !== 'ng-template') tags.push(selector.element);
     else if (selector.attrs[0]) attributes.push(selector.attrs[0]);
-    for (const [name, input] of Object.entries(sdkClass.inputs)) inputs.set(name, [...(inputs.get(name) ?? []), input]);
+    matched.add(sdkClass);
   });
+  const inputs = inputsOf(matched);
   const name = tags[0] ?? attributes.find((attribute) => attribute.startsWith('et-')) ?? attributes[0];
 
   const values = new Map(

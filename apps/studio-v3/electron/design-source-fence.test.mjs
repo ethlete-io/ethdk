@@ -271,13 +271,19 @@ test('a design template drops static handlers and script urls, resolves product 
 test("a free page template marks only its own elements, never an SDK host, and a page folder's page.html is a free page", () => {
   const html =
     '<header><button et-button>Los</button><et-carousel><p>a</p></et-carousel><div etCarouselItem></div></header>';
-  const marked =
-    '<header data-free-el><button data-part-id="" data-sdk="et-button" et-button>Los</button><et-carousel data-part-id="" data-sdk="et-carousel"><p data-free-el>a</p></et-carousel><div data-part-id="" data-sdk="etCarouselItem" etCarouselItem></div></header>';
+  const markedIn = (file) => {
+    const at = (tag) => `data-studio-at="${file}:${html.indexOf(tag)}"`;
+
+    return `<header data-free-el><button ${at('<button')} data-part-id="" data-sdk="et-button" et-button>Los</button><et-carousel ${at('<et-carousel')} data-part-id="" data-sdk="et-carousel"><p data-free-el>a</p></et-carousel><div ${at('<div')} data-part-id="" data-sdk="etCarouselItem" etCarouselItem></div></header>`;
+  };
   assert.equal(
     designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html'),
-    marked,
+    markedIn('pages/start/layouts-round-1/variante-c.html'),
   );
-  assert.equal(designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/page.html'), marked);
+  assert.equal(
+    designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/page.html'),
+    markedIn('pages/start/page.html'),
+  );
   assert.equal(
     designTemplateTransform('<p>a</p>', '/p/.ethlete/design/app/pages/start/page.component.html'),
     '<p>a</p>',
