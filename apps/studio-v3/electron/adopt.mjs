@@ -188,23 +188,17 @@ async function adoptSectionAlternative(
   await ownHtmlOf(folder, ownerId);
   const kind = roundKindOf({ component, after });
   const isRound = (candidate) => isRoundOf(candidate, { section, number: round, component, after });
-  const shown = sectionRoundsOn(state, pageId).find(isRound);
-  if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
-    throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
-  }
   const roundDir = `${files.dir}/${section}-round-${round}`;
-
-  const fresh = await startStateOf(folder, { pageId });
-  const freshRounds = sectionRoundsOn(fresh, pageId);
-  const shownRound = freshRounds.find(isRound);
-  const alternative = shownRound?.alternatives.find((candidate) => candidate.id === id);
+  const rounds = sectionRoundsOn(state, pageId);
+  const shown = rounds.find(isRound);
+  const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
   if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   if (seen && JSON.stringify(withoutInWorkMark(seen)) !== JSON.stringify(alternative)) {
     throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
   }
   const changesPath = join(folder, files.changes);
   const ownerRounds =
-    ownerId === pageId ? freshRounds : sectionRoundsOn(await startStateOf(folder, { pageId: ownerId }), ownerId);
+    ownerId === pageId ? rounds : sectionRoundsOn(await startStateOf(folder, { pageId: ownerId }), ownerId);
   const newest = Math.max(
     round,
     ...ownerRounds
