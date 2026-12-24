@@ -1,5 +1,5 @@
 import { allowDesignRoot } from './design-root.mjs';
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, webContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants } from 'node:os';
@@ -16,10 +16,12 @@ import {
   SHELL_ENTRY_ARGUMENT,
   startCanvasHmr,
 } from './canvas-protocol.mjs';
+import { canvasLoadsEnded } from './canvas-loads.mjs';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { withinCloseLimit } from './queue.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { roundRenderOf } from './round-render.mjs';
+import { setLoadsEnded } from './start-page-replace.mjs';
 import { videoStillsOf } from './video-stills.mjs';
 import { isPortTaken, localUrlOf, portLineOf, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
 
@@ -38,6 +40,7 @@ for (const [name, value] of gpuSwitchesOf(process.env, process.argv)) app.comman
 // any host. Studio's own pages are all on 127.0.0.1.
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost');
 registerCanvasScheme(protocol);
+setLoadsEnded(() => canvasLoadsEnded(webContents.getAllWebContents()));
 
 const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const viteChildPath = fileURLToPath(new URL('./vite-child.mjs', import.meta.url));

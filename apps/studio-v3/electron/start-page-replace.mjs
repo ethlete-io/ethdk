@@ -38,8 +38,22 @@ const writeJournal = (folder, journal) =>
 const storedOf = (content) => (typeof content === 'string' ? content : { base64: content.toString('base64') });
 const contentOf = (stored) => (typeof stored === 'string' ? stored : Buffer.from(stored.base64, 'base64'));
 
+let loadsEnded = async () => undefined;
+
+/** `wait` resolves once no canvas load is open; `replaceFiles` then deletes what the canvas drew. */
+export const setLoadsEnded = (wait) => {
+  loadsEnded = wait;
+};
+
 const writeReplaced = async (folder, journal) => {
   await writeAll(Object.entries(journal.next).map(([path, stored]) => [join(folder, path), contentOf(stored)]));
+  const removesDrawn = journal.remove.some((path) => isDrawn(path));
+  const generateSources = () => startStateOf(folder).catch(() => undefined);
+  if (removesDrawn) {
+    // Ordering: a load that begins from here on must read a page source without the old Bausteine; one that began before still asks for them.
+    await generateSources();
+    await loadsEnded();
+  }
   for (const path of journal.remove) await rm(join(folder, path), { recursive: true, force: true });
   if (journal.previous) {
     await rm(join(folder, journal.previous), { recursive: true, force: true });
@@ -50,9 +64,9 @@ const writeReplaced = async (folder, journal) => {
       ]),
     );
   }
-  // The canvas holds its updates until the journal is gone; the page source Studio generates must import the new Bausteine by then.
-  if (journal.draws !== false && [...Object.keys(journal.next), ...journal.remove].some((path) => isDrawn(path)))
-    await startStateOf(folder).catch(() => undefined);
+  // The canvas holds its updates until the journal is gone; the page source Studio generates must import the new Bausteine by then, and nothing of a class that went.
+  if (removesDrawn || (journal.draws !== false && Object.keys(journal.next).some((path) => isDrawn(path))))
+    await generateSources();
   const undo = Object.keys(journal.next).find((path) => dirname(path) === UNDO_DIR);
   if (undo) await sealUndo(folder, undo);
   if (journal.line) await recordChange(folder, journal.line);

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { DOCUMENT, ErrorHandler, inject, Provider } from '@angular/core';
-import { defineRootProvider, toInjectFn } from '@ethlete/core';
+import { defineRootProvider, injectRenderer, toInjectFn } from '@ethlete/core';
 import { fromEvent, merge, tap } from 'rxjs';
 import { decodedUrlsOf, isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 
@@ -22,6 +22,8 @@ export const errorTextOf = (error: unknown) =>
   decodedUrlsOf(error instanceof Error ? `${error.stack ?? ''}\n${error.message}` : String(error));
 
 class DesignFrames {
+  private document = inject(DOCUMENT);
+  private renderer = injectRenderer();
   private frames = new Set<DesignFrame>();
   private changes = new Map<string, number>();
   private lastInteraction: { frame: DesignFrame; at: number } | null = null;
@@ -52,8 +54,7 @@ class DesignFrames {
         for (const listener of this.changeListeners) listener(changed);
       },
     );
-    const document = inject(DOCUMENT);
-    const win = document.defaultView;
+    const win = this.document.defaultView;
     if (!win) return;
     merge(...INTERACTION_EVENTS.map((type) => fromEvent(win, type, { capture: true })))
       .pipe(
@@ -99,6 +100,9 @@ class DesignFrames {
     if (settled !== this.unsettledFrames.has(frameId)) return;
     if (settled) this.unsettledFrames.delete(frameId);
     else this.unsettledFrames.add(frameId);
+    const root = this.document.documentElement;
+    if (this.unsettledFrames.size > 0) this.renderer.setAttribute(root, 'data-frames-loading', '');
+    else this.renderer.removeAttribute(root, 'data-frames-loading');
     for (const listener of this.unsettledListeners) listener();
   }
 

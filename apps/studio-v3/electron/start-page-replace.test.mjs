@@ -8,7 +8,7 @@ import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { PRODUCTS } from './fixtures/split-page.mjs';
 import { settledAtOf } from './page.mjs';
-import { finishReplaceFiles, isDrawn, isInside, replaceFiles } from './start-page-replace.mjs';
+import { finishReplaceFiles, isDrawn, isInside, replaceFiles, setLoadsEnded } from './start-page-replace.mjs';
 
 const CASES = [
   { ...PRODUCTS[0], element: 'regal', component: 'angebot' },
@@ -210,4 +210,21 @@ test('the canvas draws from a journal path with either separator on Windows', ()
   for (const path of [win32.join('start', 'chat.json'), 'assets/pages/a.png'])
     assert.equal(isDrawn(path, win32), false, path);
   assert.equal(isDrawn('pages\\start', posix), false);
+});
+
+test('what the canvas drew is deleted only once its loads ended, and a load that begins then reads none of it', async (t) => {
+  const { folder, component, pick, read, ids } = await productOf(t, CASES[0]);
+  const loads = [];
+  setLoadsEnded(async () => {
+    loads.push({ components: await ids('components'), source: await read('pages/start/page.component.ts') });
+  });
+  t.after(() => setLoadsEnded(async () => undefined));
+
+  await replaceFiles(folder, { next: { 'start/note.json': '{}' }, remove: ['start/adopted.json'] });
+  assert.equal(loads.length, 0, 'nothing the canvas draws is deleted');
+  await pick();
+  assert.equal(loads.length, 1);
+  assert.ok(loads[0].components.includes(component));
+  assert.equal(loads[0].source, await read('pages/start/page.component.ts'));
+  assert.ok(!(await ids('components')).includes(component));
 });
