@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB as CLUB_PAGE, openProduct as openSplit, SHOP as SHOP_PAGE } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
-import { pageTreesIn } from './fixtures/explorer-rows.mjs';
+import { openRowsIn, pageTreesIn } from './fixtures/explorer-rows.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -421,6 +421,7 @@ for (const { name, files, component, oneDevice, marked } of SPLIT_CASES) {
       await oneDeviceRow.first().waitFor({ timeout: 10_000 });
       assert.deepEqual(await markOf(oneDevice.row), []);
       assert.deepEqual(await markOf(marked.row), []);
+      await openRowsIn(page);
       const cut = await tree
         .locator('.et-tree-node-label span')
         .evaluateAll((spans) =>
@@ -527,7 +528,7 @@ for (const { name, files, id, section, title, text, link } of [
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await page.waitForTimeout(800);
       };
-      await rowOf(link).waitFor({ timeout: 60_000 });
+      await openRowsIn(page, link);
       await between();
       await marks(section);
       await rowOf(link).click();

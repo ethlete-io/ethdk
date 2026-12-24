@@ -32,7 +32,6 @@ export type OutlineRow = {
   image?: string;
   /** How many uses of `component` the row holds. */
   count?: number;
-  folded?: true;
   children: OutlineRow[];
 };
 
@@ -192,20 +191,18 @@ export const outlineRowsOf = (
       value,
       label,
       ...(entry.image ? { image: entry.image } : {}),
-      ...(entry.group === 'pictures' && { folded: true as const }),
       children: isRepeated ? [] : outlineRowsOf(inner, { parent: value, names }),
     };
   });
 };
 
-type Nested = { value: string; children: readonly Nested[]; folded?: true };
+type Nested = { value: string; children: readonly Nested[] };
 
-const sizeOf = (rows: readonly Nested[]): number =>
-  rows.reduce((sum, { children, folded }) => sum + 1 + (folded ? 0 : sizeOf(children)), 0);
+const sizeOf = (rows: readonly Nested[]): number => rows.reduce((sum, { children }) => sum + 1 + sizeOf(children), 0);
 
 /** The rows that start open under a row that holds `rows`, itself included. */
-export const openedRowsOf = ({ value, children, folded }: Nested): string[] =>
-  !folded && children.length && sizeOf(children) <= MANY ? [value, ...children.flatMap(openedRowsOf)] : [];
+export const openedRowsOf = ({ value, children }: Nested): string[] =>
+  children.length && sizeOf(children) <= MANY ? [value, ...children.flatMap(openedRowsOf)] : [];
 
 /** The tree value of the „Aufbau“ list under page `pageId`. */
 export const outlineNodeValueOf = (pageId: string) => `${OUTLINE_VALUE_PREFIX}${pageId}`;

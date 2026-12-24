@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
-import { pageTreesIn } from './fixtures/explorer-rows.mjs';
+import { openRowsIn, pageTreesIn } from './fixtures/explorer-rows.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
@@ -90,6 +90,7 @@ for (const { name, files, rows, jump, inner } of PRODUCTS) {
         .locator('.et-tree-node-label')
         .filter({ has: page.getByRole('img', { name: 'Komponente' }) })
         .filter({ hasText: jump.name });
+      await openRowsIn(page, jump.name);
       await used.first().waitFor({ timeout: 60_000 });
       await shot('open');
       const marked = async (tree) => (await tree.locator('[aria-selected="true"]').allInnerTexts()).join();
@@ -138,6 +139,7 @@ for (const { name, files, only, section } of PRODUCTS) {
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       };
 
+      await openRowsIn(page, only.desktop);
       await lists(only.desktop, only.phone);
       assert.equal(await device('Desktop').getAttribute('aria-checked'), 'true');
       await shot('desktop');

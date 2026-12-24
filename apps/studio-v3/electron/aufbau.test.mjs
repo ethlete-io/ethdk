@@ -9,7 +9,6 @@ import { JSDOM } from 'jsdom';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { canvasMessageOf } from '../src/app/canvas-messages.ts';
 import {
-  openedRowsOf,
   outlineRowIn,
   outlineRowsOf,
   outlineSelectionWayOf,
@@ -101,7 +100,6 @@ for (const { product, section, holder } of [
       ['2 Bilder', '3 Bilder', 'Sechs'],
     );
     assert.equal(rows.filter(({ label }) => label.endsWith(' Bilder')).length, 2);
-    assert.deepEqual(openedRowsOf({ value: section, children: rows.slice(0, 3) }), [section]);
     const child = rows[1].children[1];
     assert.equal(child.label, 'Vier');
     assert.equal(outlineRowIn(rows, child.value)?.image, 'Vier');
@@ -112,7 +110,7 @@ for (const { product, section, holder } of [
       `${opening}${before}${repeated(entry, ['Eins', 'Zwei'])}<p>Text</p>${repeated(entry, ['Drei', 'Vier'])}</section>`;
     const values = async (before) =>
       tree(readOutline(await render(product, template(before))).entries)
-        .filter(({ folded }) => folded)
+        .filter(({ label }) => label.endsWith(' Bilder'))
         .map(({ value }) => value);
     const drawn = await values('');
     assert.equal(new Set(drawn).size, 2);
@@ -155,7 +153,7 @@ for (const { product, section, holder } of [
   });
 }
 
-test('several undrawn pictures of one parent are one closed row that opens, a single one stays plain', () => {
+test('several undrawn pictures of one parent are one row that holds them, a single one stays plain', () => {
   const images = ['Eins', 'Zwei', 'Drei'].map((id) => ({ id, label: id === 'Zwei' ? '' : id }));
   const rowsOf = (some) => tree(withUndrawnImages([{ name: 'Sichtbar' }], { images: some }));
   const rows = rowsOf(images);
@@ -163,7 +161,6 @@ test('several undrawn pictures of one parent are one closed row that opens, a si
     rows.map(({ label }) => label),
     ['Sichtbar', '3 Bilder'],
   );
-  assert.deepEqual(openedRowsOf({ value: 'a', children: rows }), ['a']);
   assert.deepEqual(
     rows[1].children.map(({ label }) => label),
     ['Eins', 'Bild', 'Drei'],

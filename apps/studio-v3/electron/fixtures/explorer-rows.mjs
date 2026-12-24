@@ -14,3 +14,23 @@ export const componentRowsIn = (page, name) => page.locator(`et-tree[aria-label=
 
 /** The trees „Seiten“ and „Aufbau“: the pages and what the shown one holds. */
 export const pageTreesIn = (page) => page.locator('et-tree[aria-label="Seiten"], et-tree[aria-label="Aufbau"]');
+
+const MOST_ROWS = 60;
+
+/** Opens the closed rows of „Aufbau“ from the top until the row called `title` is there, all of them without a `title`. */
+export const openRowsIn = async (page, title) => {
+  const tree = page.locator('et-tree[aria-label="Aufbau"]');
+  const closed = tree.locator('.et-tree-node[aria-expanded="false"]');
+  const isThere = async () => !!title && (await tree.locator(`${LABEL} [title=${JSON.stringify(title)}]`).count()) > 0;
+  await tree.locator('.et-tree-node[aria-expanded]').first().waitFor({ timeout: 60_000 });
+  for (let turn = 0; !(await isThere()) && (await closed.count()); turn++) {
+    if (turn === MOST_ROWS) throw new Error(`„Aufbau“ still has closed rows after ${MOST_ROWS} clicks`);
+    const left = await closed.count();
+    const value = await closed.first().locator(LABEL).first().innerText();
+    await closed.first().locator('.et-tree-node-chevron').first().click();
+    await page.waitForTimeout(300);
+    if ((await closed.count()) === left && (await closed.first().locator(LABEL).first().innerText()) === value)
+      throw new Error(`"${value}" in „Aufbau“ does not open`);
+  }
+  if (title && !(await isThere())) throw new Error(`„Aufbau“ has no row "${title}"`);
+};

@@ -46,6 +46,7 @@ import {
   withFrameOutline,
   withUndrawnImages,
 } from './page-outline';
+import { foldOpenRows, markOpenRows, nextOpenRows, OpenRowsSource, OpenRowsState, openValuesOf } from './open-rows';
 import {
   chooseNewProductBase,
   closedNewProductForm,
@@ -117,7 +118,6 @@ import {
   componentNodeValueOf,
   componentTargetOf,
   ELEMENTS_VALUE_PREFIX,
-  ExplorerNode,
   START_PAGE_ID,
   withRenderedSectionsOf,
 } from './explorer-tree';
@@ -464,10 +464,10 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                   #tree="etTree"
                   [dataSource]="group.source"
                   [value]="group.value"
-                  [expandedValues]="group.expanded"
+                  [expandedValues]="group.id === 'aufbau' ? openOutlineRows() : group.expanded"
                   [attr.aria-label]="group.name"
                   (valueChange)="pickRow({ tree, group: group.id, value: $event })"
-                  (expandedValuesChange)="foldRows(group.expanded, $event)"
+                  (expandedValuesChange)="foldRows(group, $event)"
                 >
                   <ng-template let-node etTreeNodeDef>
                     <span
@@ -675,7 +675,7 @@ export class StudioShellComponent {
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
   private outlines = signal<PageOutlines>({});
-  /** The rows a person opened or folded, by tree value: a new state of the tree keeps them. */
+  /** The rows of „Komponenten“ a person opened or folded, by tree value: a new state of the tree keeps them. */
   private foldedByHand = signal<ReadonlyMap<string, boolean>>(new Map());
   private outlinePick = signal<{ section: string; value: string; image?: string } | null>(null);
   private componentRowPick = signal<string | null>(null);
@@ -934,6 +934,54 @@ export class StudioShellComponent {
     () =>
       new Map<unknown, number>(this.flatOutlineRows().flatMap(({ value, count }) => (count ? [[value, count]] : []))),
   );
+  private shownPage = computed(() =>
+    this.explorer()
+      .flatMap((group) => group.nodes)
+      .find(
+        (item) =>
+          this.selectedNode() === 'startseite' && nodeValueOf(item) === pageNodeValueOf(this.chat()?.pageId ?? null),
+      ),
+  );
+  /** The rows of „Aufbau“ on its device: the sections of the shown page and the pictures beside them. */
+  private outlineTree = computed(() => {
+    const page = this.shownPage();
+    if (!page) return [];
+    const rows = this.outlineRows();
+    const device = this.outlineDevice();
+    const sections = [...page.sections, ...page.elements].filter(({ only }) => !only || only === device);
+
+    return [
+      ...sections.map(({ id, name, state }) => {
+        const value = sectionNodeValueOf(page.pageId, id);
+
+        return { value, label: name, disabled: state === 'open', children: rows.get(value) ?? [] };
+      }),
+      ...(rows.get(outlineNodeValueOf(page.pageId ?? START_PAGE_ID)) ?? []).map((row) => ({ ...row, disabled: false })),
+    ];
+  });
+  /** The marked row of „Aufbau“; a mark without a row of its own stands on the nearest one above it. */
+  private outlineValue = computed(() => {
+    const picked = this.outlinePick();
+    const rows = picked ? (this.outlineRows().get(picked.section) ?? []) : [];
+    const pickedValue = (picked && outlineSelectionWayOf(rows, picked).at(-1)?.value) ?? null;
+    if (this.board()) return pickedValue;
+    const marked = this.selectedNode() === 'startseite' ? this.markedSection() : null;
+    if (!marked || this.componentRowValue()) return null;
+    const section = sectionNodeValueOf(this.chat()?.pageId ?? null, marked);
+
+    return (picked?.section === section ? pickedValue : null) ?? this.markedPlace()?.value ?? section;
+  });
+  private openRows = linkedSignal<OpenRowsSource, OpenRowsState>({
+    source: () => ({
+      scope: JSON.stringify([this.chat()?.key, this.chat()?.pageId]),
+      rows: this.outlineTree(),
+      value: this.outlineValue(),
+    }),
+    computation: nextOpenRows,
+  });
+  protected openOutlineRows = computed(() => openValuesOf(this.openRows(), this.outlineTree()), {
+    equal: (a, b) => a.join('\n') === b.join('\n'),
+  });
   protected explorerSources = computed(
     () => {
       const node = this.selectedNode();
@@ -963,11 +1011,6 @@ export class StudioShellComponent {
           })
         : [];
 
-      const outlineRows = this.outlineRows();
-      const picked = this.outlinePick();
-      const pickedWay = picked ? outlineSelectionWayOf(outlineRows.get(picked.section) ?? [], picked) : [];
-      const outlinePick = picked && { ...picked, value: pickedWay.at(-1)?.value ?? picked.value };
-      const pickedAround = pickedWay.slice(0, -1).map((row) => row.value);
       const componentRowValue = this.componentRowValue();
       const foldedByHand = untracked(this.foldedByHand);
       const outlineChildrenOf = (value: string, rows: OutlineRow[]): [string, TreeNode<string>[]][] =>
@@ -978,14 +1021,6 @@ export class StudioShellComponent {
             ]
           : [];
       const marked = node === 'startseite' ? this.markedSection() : null;
-      const device = this.outlineDevice();
-      const onDevice = (sections: ExplorerNode['sections']) => sections.filter(({ only }) => !only || only === device);
-      const drawnRowsOf = (item: ExplorerNode) =>
-        onDevice([...item.sections, ...item.elements]).map((section) => {
-          const value = sectionNodeValueOf(item.pageId, section.id);
-
-          return { value, children: outlineRows.get(value) ?? [] };
-        });
       const guideSources = this.explorer().map((group) => {
         const nodes: TreeNode<string>[] = group.nodes.map((item) => ({
           value: nodeValueOf(item),
@@ -1006,38 +1041,24 @@ export class StudioShellComponent {
         };
       });
 
-      const shownPage = this.explorer()
-        .flatMap((group) => group.nodes)
-        .find((item) => node === 'startseite' && nodeValueOf(item) === pageNodeValueOf(pageId));
-      const besideRows = outlineRows.get(outlineNodeValueOf(pageId ?? START_PAGE_ID)) ?? [];
-      const drawnRows = shownPage ? drawnRowsOf(shownPage) : [];
+      const shownPage = this.shownPage();
+      const outlineTree = this.outlineTree();
+      const outlineValue = this.outlineValue();
       const outlineNodes: TreeNode<string>[] = shownPage
         ? [
-            ...onDevice([...shownPage.sections, ...shownPage.elements]).map((section) => {
-              const value = sectionNodeValueOf(pageId, section.id);
-
-              return {
-                value,
-                label: section.name,
-                isLeaf: !outlineRows.get(value)?.length,
-                disabled: section.state === 'open',
-              };
-            }),
-            ...besideRows.map(({ value, label, children }) => ({ value, label, isLeaf: !children.length })),
+            ...outlineTree.map(({ value, label, children, disabled }) => ({
+              value,
+              label,
+              isLeaf: !children.length,
+              disabled,
+            })),
           ]
         : [];
       const outlineChildren: Record<string, TreeNode<string>[]> = Object.fromEntries(
-        [...drawnRows, ...besideRows].flatMap((row) => outlineChildrenOf(row.value, row.children)),
+        outlineTree.flatMap((row) => outlineChildrenOf(row.value, row.children)),
       );
-      const outlineValue = shown
-        ? (outlinePick?.value ?? null)
-        : !marked || componentRowValue
-          ? null
-          : outlinePick?.section === sectionNodeValueOf(pageId, marked)
-            ? outlinePick.value
-            : (this.markedPlace()?.value ?? sectionNodeValueOf(pageId, marked));
       const outlineSources =
-        shownPage && (shownPage.sections.length || shownPage.elements.length || besideRows.length)
+        shownPage && (shownPage.sections.length || shownPage.elements.length || outlineTree.length)
           ? [
               {
                 id: 'aufbau',
@@ -1047,12 +1068,7 @@ export class StudioShellComponent {
                     parent ? (outlineChildren[parent.value] ?? []) : outlineNodes,
                 },
                 value: outlineValue,
-                expanded: [
-                  ...new Set([
-                    ...drawnRows.flatMap(openedRowsOf),
-                    ...[...foldedByHand.keys(), ...pickedAround].filter((row) => outlineChildren[row]),
-                  ]),
-                ].filter((row) => foldedByHand.get(row) !== false),
+                expanded: [] as string[],
                 key: JSON.stringify([outlineNodes, outlineChildren, outlineValue]),
               },
             ]
@@ -1550,14 +1566,18 @@ export class StudioShellComponent {
     if (productId) this.bridge.remember({ productId, sections });
   }
 
-  protected foldRows(shown: readonly string[], opened: readonly string[]) {
-    const sections = this.outlineRows();
-    const isDrawnRow = (row: string) => sections.has(row) || isOutlineValue(row) || isComponentTreeValue(row);
+  protected foldRows(group: { id: string; expanded: readonly string[] }, opened: readonly string[]) {
+    if (group.id === 'aufbau') {
+      const rows = this.outlineTree();
+      const shown = this.openOutlineRows();
+      this.openRows.update((state) => foldOpenRows(state, { rows, shown, opened }));
+
+      return;
+    }
     this.foldedByHand.update((folded) => {
       const next = new Map(folded);
-      for (const row of [...shown, ...folded.keys()])
-        if (isDrawnRow(row) && !opened.includes(row)) next.set(row, false);
-      for (const row of opened) if (isDrawnRow(row) && (!shown.includes(row) || next.has(row))) next.set(row, true);
+      for (const row of [...group.expanded, ...folded.keys()]) if (!opened.includes(row)) next.set(row, false);
+      for (const row of opened) if (!group.expanded.includes(row) || next.has(row)) next.set(row, true);
 
       return next;
     });
@@ -1778,9 +1798,8 @@ export class StudioShellComponent {
     const places = section === this.markedSection() ? listed : [];
     const [marked] = places.slice(-1);
     if (marked) {
-      const above = outlineWayTo(rows, marked).slice(0, -1);
-      const opened = [sectionValue, ...above.map((row) => row.value)];
-      this.foldedByHand.update((folded) => new Map([...folded, ...opened.map((row) => [row, true] as const)]));
+      const value = outlineWayTo(rows, marked).at(-1)?.value ?? null;
+      this.openRows.update((state) => markOpenRows(state, { rows: this.outlineTree(), value }));
     }
 
     this.outlinePick.set(null);
