@@ -9,7 +9,7 @@ import ts from 'typescript';
 import { designSourceRefusalOf } from '../design-source-fence.mts';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
-import { framePlaceOf, withNewSectionOf } from './section-preview.mjs';
+import { framePlaceOf, standsAfterOf, withNewSectionOf } from './section-preview.mjs';
 
 const MODULES = fileURLToPath(new URL('../../../node_modules', import.meta.url));
 
@@ -190,6 +190,7 @@ const BARS = [
   {
     product: 'shop, a tab nav the page css fixes to the bottom and hides on desktop',
     bar: 'tabs',
+    above: 'kopf',
     top: '<header data-section="kopf" data-shared>Laden</header>\n<nav class="tabs" data-section="tabs" data-shared>Start</nav>',
     css: `${phone('.tabs { position: fixed; left: 0; bottom: 0; }')} @media (min-width: 601px) { .tabs { display: none; } }`,
     elements: {},
@@ -198,6 +199,7 @@ const BARS = [
   {
     product: 'club, a phone-only aside its element fixes with inset',
     bar: 'leiste',
+    above: null,
     top: '<aside studio-element-leiste data-section="leiste" data-shared data-only="phone"></aside>',
     css: '',
     elements: { leiste: phone(':host { position: fixed; inset: auto 0 calc(1px + 2px) 0; }') },
@@ -249,6 +251,18 @@ for (const bar of BARS) {
     assert.deepEqual(await orderAfter(folder, 'mehr', bar.bar), ['eins', 'zwei', 'neu']);
   });
 }
+
+for (const bar of BARS)
+  test(`${bar.product}: the first section stands below the frame, and is not said to follow the bar`, async (t) => {
+    const folder = await barFolderOf(t, bar);
+    const start = await orderAfter(folder, 'start', null);
+    const [own] = /(?<=data-section=")[^"]+/u.exec(bar.own);
+
+    assert.equal(start[start.indexOf(own) - 1], 'neu', String(start));
+    assert.deepEqual(await orderAfter(folder, 'mehr', null), ['neu', 'eins', 'zwei']);
+    const html = start.map((id) => `<section data-section="${id}"></section>`).join('');
+    assert.equal(standsAfterOf(folder, html, 'neu'), bar.above);
+  });
 
 const TOP_HEADERS = {
   'static on every width': '',

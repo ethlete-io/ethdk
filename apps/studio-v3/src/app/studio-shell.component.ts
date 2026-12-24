@@ -1710,7 +1710,7 @@ export class StudioShellComponent {
         text: pageEventOf(
           chat.page,
           after
-            ? `„${inserted?.name ?? variant.label}“ ${inserted?.after ? `nach ${sectionNameOf(chat, inserted.after)}` : 'am Anfang der Seite'} eingefügt.`
+            ? `„${inserted?.name ?? variant.label}“ ${inserted?.standsAfter ? `nach ${sectionNameOf(chat, inserted.standsAfter)}` : 'am Anfang der Seite'} eingefügt.`
             : `${sectionNameOf(chat, section)} „${variant.label}“ übernommen.`,
         ),
       });

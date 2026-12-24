@@ -95,7 +95,11 @@ for (const { name, files, whole, split, image } of PRODUCTS) {
       assert.equal(isNew, true);
       assert.deepEqual(
         alternatives.map((one) => [one.id, one.section, one.component.error]),
-        ['a', 'b'].map((id, at) => [id, { id: ids[at], name: 'Dazu', after: section }, undefined]),
+        ['a', 'b'].map((id, at) => [
+          id,
+          { id: ids[at], name: 'Dazu', after: section, standsAfter: section },
+          undefined,
+        ]),
       );
     });
   }

@@ -11,7 +11,7 @@ import {
   writeIfUnchanged,
 } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
-import { contentOffsetOf, isBottomBarOf, placeInContentOf } from './further-page.mjs';
+import { contentOffsetOf, firstPlaceOf, isBottomBarOf, placeInContentOf } from './further-page.mjs';
 import { ownFilesOf, pageFilesOf, pageIdsOf, START_PAGE_ID } from './page.mjs';
 import { CONTENT_MARK, contentOnlyCssOf, replacedCssOf, replacedPageCssOf } from './replaced-css.mjs';
 import { sdkImportStatementsOf } from './sdk-hosts.mjs';
@@ -65,27 +65,41 @@ export const withNewSectionOf = (html, afterId, { id, name }, place = null, attr
   return `${html.slice(0, at)}${place?.isBefore ? `${tag}\n` : `\n${tag}`}${html.slice(at)}`;
 };
 
-/** Where a new section after the frame section `section` stands in the content of page `pageId`; before its first section when `section` is null; null for a section the page itself holds, on the start page for one that is no bottom bar. */
-export const framePlaceOf = (folder, { pageId, section }) => {
-  const [start, content] = [START_PAGE_ID, pageId].map((id) => textOf(join(folder, ownFilesOf(id).html)));
-  if (section === null) {
-    let at = null;
-    visitElements(nodesOf(content), ({ attributes, sourceSpan }) => {
-      if (at === null && attributes.some(({ name }) => name === 'data-section')) at = sourceSpan.start.offset;
-    });
-    const textAt = Math.max(content.search(/\S/u), 0);
-
-    return { at: at ?? textAt, isBefore: true, inTrimmed: (at ?? textAt) - textAt };
-  }
-  if (pageId !== START_PAGE_ID && sectionElementOf(content, section)) return null;
-  const element = sectionElementOf(start, section);
-  if (!element) return null;
+const isBarOf = (folder, section) => {
+  const html = textOf(join(folder, ownFilesOf(START_PAGE_ID).html));
+  const element = sectionElementOf(html, section);
+  if (!element) return false;
   const attributes = element.attributes.map(({ name }) => name);
   const hostCss = bausteineIn(folder, basename(folder))
     .filter(({ attribute }) => attributes.includes(attribute))
     .map(cssOf);
-  const css = textOf(join(folder, ownFilesOf(START_PAGE_ID).css));
-  const isBottomBar = isBottomBarOf({ html: start, section, css, hostCss });
+
+  return isBottomBarOf({ html, section, css: textOf(join(folder, ownFilesOf(START_PAGE_ID).css)), hostCss });
+};
+
+/** The id of the section right above the section `id` in the page's `html`, null at the start of the page; a bar fixed to the bottom is above none. */
+export const standsAfterOf = (folder, html, id) => {
+  const ids = [];
+  visitElements(nodesOf(html), ({ attributes }) => {
+    const section = attributes.find(({ name }) => name === 'data-section')?.value;
+    if (section !== undefined) ids.push(section);
+  });
+
+  return ids.slice(0, ids.indexOf(id)).findLast((above) => !isBarOf(folder, above)) ?? null;
+};
+
+/** Where a new section after the frame section `section` stands in the content of page `pageId`; before its first own section when `section` is null; null for a section the page itself holds, on the start page for one that is no bottom bar. */
+export const framePlaceOf = (folder, { pageId, section }) => {
+  const [start, content] = [START_PAGE_ID, pageId].map((id) => textOf(join(folder, ownFilesOf(id).html)));
+  if (section === null) {
+    const { at } = firstPlaceOf(content);
+    const textAt = Math.max(content.search(/\S/u), 0);
+
+    return { at: Math.max(at, 0), isBefore: true, inTrimmed: Math.max(at, 0) - textAt };
+  }
+  if (pageId !== START_PAGE_ID && sectionElementOf(content, section)) return null;
+  if (!sectionElementOf(start, section)) return null;
+  const isBottomBar = isBarOf(folder, section);
   if (pageId === START_PAGE_ID && !isBottomBar) return null;
   const place = placeInContentOf(start, content, section, isBottomBar);
 
@@ -165,7 +179,7 @@ const aroundSourceOf = ({ names, base, placeSelector = null, template, style, re
   ].join('\n');
 };
 
-/** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) for a new section or one that is plain markup `<id>.page.html`, for the latter also `<id>.page.css`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page, and `around`, the `{ html, source }` of all its frame draws besides the alternative's own files. */
+/** Writes what the canvas needs to show one alternative of a split page's section round in `<folder>/<roundDir>`: the head of `<id>.component.ts`, `<id>.page.component.ts` (the page class with this one Baustein replaced) for a new section or one that is plain markup `<id>.page.html`, for the latter also `<id>.page.css`. Returns the page component as `{ file, unknownElements }`, with `error` and `refusals` when the alternative breaks a rule or its contract with the page, and `around`, the `{ html, source }` of all its frame draws besides the alternative's own files; for a new section also `standsAfter`, as `standsAfterOf`. */
 export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page, contentAt = 0, round, alternative }) {
   const { id, free } = alternative;
   const dir = join(folder, roundDir);
@@ -305,6 +319,7 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
 
   return {
     ...refused(refusals, own.unknownElements),
+    ...(round.after ? { standsAfter: standsAfterOf(folder, shownHtml, alternative.section.id) } : {}),
     around: [{ html: aroundHtml, source: textOf(join(pageDir, 'page.component.ts')) }, ...drawnAround],
   };
 }

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { pageRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { BOTH, chipSettled, openProduct, writeRound } from './fixtures/split-canvas.mjs';
 
@@ -254,14 +254,14 @@ for (const one of PICKS) {
       await standsAs(['a', 'c'], ['b'], '2-second-taken');
       await pageIsMarked();
       await select('b');
-      assert.equal(await takeButton.isEnabled(), true, 'the third can still be taken');
+      await waitFor(() => takeButton.isEnabled(), 'the third can still be taken');
 
       const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
       await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
       await undo.click();
       await standsAs(['a'], ['b', 'c'], '3-undone');
       await select('c');
-      assert.equal(await takeButton.isEnabled(), true, 'the second can be taken again');
+      await waitFor(() => takeButton.isEnabled(), 'the second can be taken again');
       await sectionRowsIn(page, PROPOSALS[0].name).first().click();
       await page.getByText('Im Kontext: Startseite › Neu Eins', { exact: true }).waitFor();
       await tools.waitFor();
@@ -308,3 +308,69 @@ for (const one of PICKS) {
     },
   );
 }
+
+const FURTHER = {
+  'pages/mehr/page.json': '{ "free": true, "split": true, "name": "Mehr" }',
+  'pages/mehr/content.html':
+    '<section data-section="eins" data-name="Eins"><h2>Erster Inhalt</h2></section>\n<section data-section="zwei" data-name="Zwei"><h2>Zweiter Inhalt</h2></section>',
+  'pages/mehr/content.css': '',
+  'pages/mehr/content.component.ts': 'export class Mehr {}',
+};
+const LAST_FRAME = { lagerleitstand: 'stand', tischlerei: 'fuss' };
+
+for (const one of PICKS)
+  test(
+    `${one.name}: a new section taken as the first or after the shared last one stands where the chat says`,
+    { timeout: 270_000 },
+    async (t) => {
+      const files = await splitFilesOf(t, one);
+      await agentOf(t, roundOf([null, LAST_FRAME[one.name]]));
+      const app = await openProduct(t, { ...files, ...FURTHER });
+      const { page, product, canvas, framesOf, errors } = app;
+      await page.setViewportSize({ width: 2400, height: 1500 });
+      const desktopIds = async () => (await pagesOf(canvas())).desktop.map(({ id }) => id);
+      const takeButton = page.getByRole('button', { name: 'Einfügen', exact: true });
+      const [first, last] = PROPOSALS;
+      const proposals = roundOf([null, LAST_FRAME[one.name]]);
+
+      for (const pageId of ['start', 'mehr']) {
+        const row = pageRowIn(page, pageId === 'start' ? 'Startseite' : 'Mehr').first();
+        const marker = pageId === 'start' ? PLACES[one.name][0] : 'eins';
+        await row.click();
+        await waitFor(async () => (await desktopIds()).includes(marker), `the page ${pageId} paints`, 30_000);
+        const before = await desktopIds();
+        const shown = pageId === 'start' ? [first] : [first, last];
+        await writeRound(
+          product,
+          `../${pageId}/new-sections-round-1`,
+          Object.fromEntries(
+            shown.map(({ key }) => [
+              key,
+              { ...proposals[key], section: { ...proposals[key].section, id: `${pageId}-${key}` } },
+            ]),
+          ),
+        );
+        for (const { key, name } of shown) {
+          const frame = `new:new-sections:r1:${key}:desktop`;
+          await waitFor(async () => (await framesOf()).some(({ id, ready }) => id === frame && ready), frame, 30_000);
+          await page.getByRole('button', { name: 'Einpassen' }).click();
+          await chipSettled(app, frame);
+          await page.locator(`[data-chip="${frame}"] [role="button"]`).click();
+          await takeButton.click();
+          const id = `${pageId}-${key}`;
+          await waitFor(async () => (await desktopIds()).includes(id), `${id} is on the page`, 30_000);
+          const ids = await desktopIds();
+          const next = key === 'a' ? marker : LAST_FRAME[one.name];
+          assert.equal(ids[ids.indexOf(id) + 1], next, String(ids));
+          const above = ids[ids.indexOf(id) - 1];
+          const label = await canvas()
+            .locator(`[data-frame-box="page:desktop"] [data-section="${above}"]`)
+            .getAttribute('data-name');
+          await page.getByText(`„${name}“ nach ${label} eingefügt.`).first().waitFor({ timeout: 15_000 });
+          await app.shot(`${one.name}-${pageId}-${key}-first-last`);
+        }
+        assert.equal((await desktopIds()).length, before.length + shown.length);
+      }
+      assert.deepEqual(errors, []);
+    },
+  );

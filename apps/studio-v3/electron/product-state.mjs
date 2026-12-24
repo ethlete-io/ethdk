@@ -226,9 +226,8 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, co
 
   return {
     ...round,
-    alternatives: round.alternatives.map((alternative) => ({
-      ...alternative,
-      component: (round.component ? scaffoldComponentPreview : scaffoldSectionPreview)({
+    alternatives: round.alternatives.map((alternative) => {
+      const { standsAfter, ...component } = (round.component ? scaffoldComponentPreview : scaffoldSectionPreview)({
         folder,
         product,
         pageId,
@@ -237,8 +236,14 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, co
         contentAt,
         round,
         alternative,
-      }),
-    })),
+      });
+
+      return {
+        ...alternative,
+        ...(standsAfter === undefined ? {} : { section: { ...alternative.section, standsAfter } }),
+        component,
+      };
+    }),
   };
 };
 

@@ -617,8 +617,9 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   number), without `recommended`. Each proposal is its own whole section at the place you find right for it on the page;
   never ask for the place. Its `.json` adds
   `"section": { "id": "<id not on the page>", "name": "<Abschnittsname>", "after": "<id of the section it follows>" }`.
-  The person can take several; versions of one section share one id. On a further page a frame <id> means the near end of the
-  page's content. The reply says what they offer, never that they stand in or under the marked section.
+  `"after": null` puts it first in the page's own content. A new section leaves the others where they stand and, when the page
+  needs it, sets its own place in its `:host` css. The person can take several; versions of one section share one id. On a
+  further page a frame <id> means the near end of the page's content. The reply says what they offer, never that they stand in or under the marked section.
 - „Weglassen“ of a section leaves `$any(null)` and `?.` where others read it: remove them when you next edit such a place.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A

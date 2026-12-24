@@ -95,8 +95,12 @@ export const placeInContentOf = (start, content, section, isBottomBar = false) =
   const sections = nodesOf(start, 'page.html').flatMap(sectionsOf);
   const target = sections.findIndex((node) => staticOf(node, 'data-section') === section);
   const isBefore = !isBottomBar && sections[target].name !== 'footer' && !sections.slice(0, target).some(isContent);
-  const isOwn = start === content ? isContent : () => true;
 
+  return contentEdgeOf(content, { isBefore, isOwn: start === content ? isContent : () => true });
+};
+
+/** The edge of the page's own sections (`isOwn`) in `content`: `{ at, isBefore }`, before the first one or after the last one. */
+const contentEdgeOf = (content, { isBefore, isOwn }) => {
   const holdersOf = (node) =>
     node instanceof TmplAstElement && !isSection(node)
       ? childrenOf(node).flatMap(holdersOf)
@@ -108,6 +112,9 @@ export const placeInContentOf = (start, content, section, isBottomBar = false) =
 
   return { at: isBefore ? spanOf(holders[0])[0] : spanOf(holders.at(-1))[1], isBefore };
 };
+
+/** Where a new section stands first in the page's own content `content`, below the frame above it: as `placeInContentOf`. */
+export const firstPlaceOf = (content) => contentEdgeOf(content, { isBefore: true, isOwn: isContent });
 
 const CSS_VALUES = /(?:[^\s(]|\((?:[^()]|\([^()]*\))*\))+/gu;
 const HOST_SELECTOR = /^:host(?:\(([^()]*)\))?([.[#:][^\s>+~]*)?$/u;

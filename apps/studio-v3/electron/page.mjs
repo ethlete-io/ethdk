@@ -322,8 +322,12 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target, g
     if (ids.includes(alternative.section.id.trim())) {
       throw new Error(`Abschnitt "${alternative.section.id}" gibt es auf der Seite schon`);
     }
-    if (!isText(alternative.section.after)) throw new Error('Die Alternative braucht in "section" ein "after"');
-    if (followedOf(alternative.section.after.trim(), { ids, gone }) === undefined) {
+    if (alternative.section.after !== null && !isText(alternative.section.after)) {
+      throw new Error(
+        'Die Alternative braucht in "section" ein "after": eine Abschnitts-"id", oder null für den Anfang',
+      );
+    }
+    if (followedOf(alternative.section.after?.trim() ?? null, { ids, gone }) === undefined) {
       throw new Error(`Abschnitt "${alternative.section.after}" aus "after" gibt es auf der Seite nicht`);
     }
   }
@@ -352,7 +356,7 @@ const alternativeOf = ({ id, text, html, css }, { isNew = false, page, target, g
         ...(isNew
           ? {
               id: alternative.section.id.trim(),
-              after: followedOf(alternative.section.after.trim(), { ids, gone }),
+              after: followedOf(alternative.section.after?.trim() ?? null, { ids, gone }),
             }
           : {}),
         name: ((isNew || isReplace) && ownName) || target?.name,

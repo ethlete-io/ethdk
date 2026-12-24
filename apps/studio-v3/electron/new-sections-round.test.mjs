@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption, dropSection, moveSection, settleNewSections, undoChange } from './adopt.mjs';
 import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { frameIdsOf } from './further-page.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const proposal = (dir, key, section) => ({
@@ -12,6 +13,16 @@ const proposal = (dir, key, section) => ({
   [`${dir}/${key}.html`]: `<h2>${key}</h2>`,
   [`${dir}/${key}.css`]: ':host { display: block; }',
 });
+
+const FURTHER = {
+  'pages/mehr/page.json': '{ "free": true, "split": true, "name": "Mehr" }',
+  'pages/mehr/content.html':
+    '<div>@if (offen) {<section data-section="eins" data-name="Eins"><h1>Eins</h1></section>}\n<section data-section="zwei" data-name="Zwei"><p>Zwei</p></section></div>',
+  'pages/mehr/content.css': '',
+  'pages/mehr/content.component.ts': 'export class Mehr { protected readonly offen = true; }',
+};
+
+const idsIn = (html) => [...html.matchAll(/data-section="([^"]+)"/gu)].map(([, id]) => id);
 
 const changeOf = (id) => ({ id, text: `${id}.` });
 
@@ -166,6 +177,77 @@ for (const pick of PICKS) {
     await settleNewSections(product, [{ pageId: 'start', number: 1, after: false }]);
     assert.deepEqual(await open(), []);
     assert.deepEqual((await changes()).gone, gone);
+  });
+
+  for (const pageId of ['start', 'mehr'])
+    test(`${name}: a proposal can stand first on the page ${pageId}, below the frame, and an undo opens it again`, async (t) => {
+      const { product } = await opened(t, () => ({}));
+      await writeFiles(product, {
+        ...FURTHER,
+        ...proposal(`pages/${pageId}/new-sections-round-1`, 'a', { id: 'neu', after: null }),
+      });
+      const read = async () => {
+        const { errors, page, sectionRounds } = await startStateOf(product, { pageId });
+        assert.deepEqual(errors, []);
+
+        return { ids: page.sections.map(({ id }) => id), open: sectionRounds.flatMap((round) => round.alternatives) };
+      };
+      const html = await readFile(join(product, 'pages/start/page.html'), 'utf8');
+      const { ids, open } = await read();
+      const first = pageId === 'mehr' ? 'eins' : ids.find((id) => !frameIdsOf(html).includes(id));
+      const at = ids.indexOf(first);
+      const expected = ids.toSpliced(at, 0, 'neu');
+      const preview = await readFile(join(product, `pages/${pageId}/new-sections-round-1/a.page.html`), 'utf8');
+      assert.deepEqual(idsIn(preview), expected);
+      assert.equal(open[0].component.error, undefined);
+      assert.equal(open[0].section.standsAfter, ids[at - 1]);
+
+      const change = changeOf('a');
+      const target = { step: 'startseite', section: 'new-sections', after: true, round: 1, id: 'a', pageId, change };
+      await adoptOption(product, target);
+      assert.deepEqual(await read(), { ids: expected, open: [] });
+      if (pageId === 'mehr')
+        assert.match(await readFile(join(product, 'pages/mehr/content.html'), 'utf8'), /^<div><section[^>]*"neu"/u);
+      await undoChange(product, 'a');
+      const undone = await read();
+      assert.deepEqual(undone.ids, ids);
+      assert.deepEqual(
+        undone.open.map(({ id }) => id),
+        ['a'],
+      );
+    });
+
+  test(`${name}: a proposal after any section of the frame says where it stands, in the preview and on the page`, async (t) => {
+    const { product } = await opened(t, () => ({}));
+    await writeFiles(product, FURTHER);
+    const pageOf = async () => (await startStateOf(product, { pageId: 'mehr' })).page.sections.map(({ id }) => id);
+    const frame = (await pageOf()).filter((id) => !['eins', 'zwei'].includes(id));
+    for (const [index, after] of frame.entries()) {
+      const key = `a${index}`;
+      const dir = `pages/mehr/new-sections-round-${index + 1}`;
+      await writeFiles(product, proposal(dir, key, { id: `neu-${index}`, after }));
+      const { sectionRounds } = await startStateOf(product, { pageId: 'mehr' });
+      const { section } = sectionRounds.flatMap(({ alternatives }) => alternatives).find(({ id }) => id === key);
+      await adoptOption(product, {
+        step: 'startseite',
+        section: 'new-sections',
+        after: true,
+        round: index + 1,
+        id: key,
+        pageId: 'mehr',
+        change: changeOf(key),
+      });
+      const ids = await pageOf();
+      assert.equal(section.standsAfter, ids[ids.indexOf(`neu-${index}`) - 1], after);
+      await undoChange(product, key);
+    }
+  });
+
+  test(`${name}: a proposal without a place is refused, an empty one too`, async (t) => {
+    const { product } = await opened(t, () => ({ a: { id: 'neu-a' }, b: { id: 'neu-b', after: '' } }));
+    const { errors } = await startStateOf(product);
+    for (const key of ['a', 'b'])
+      assert.match(errors.join('\n'), new RegExp(`${key}\\.json ist ungültig: .*"after"`, 'u'));
   });
 
   test(`${name}: a proposal that follows an unknown section is refused, the others stay`, async (t) => {
