@@ -12,6 +12,10 @@ import type {
 } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { CanvasSelection } from './canvas-layout';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { ComponentPlace } from './canvas-messages';
 
 type ExplorerNodeState = 'open' | 'running' | 'done';
 
@@ -509,13 +513,59 @@ export const newSectionRoundsOf = (rounds: readonly SectionRound[]) =>
       })),
     }));
 
-type RoundTarget = { kind: 'section' | 'new' | 'component'; targetId: string; number: number };
+type RoundTarget = { kind: 'page' | 'section' | 'new' | 'component'; targetId: string; number: number };
 
-/** The target of the newest round in `next` that `previous` did not have: the one an agent reply just answered. */
+const roundIdentityOf = ({ kind, targetId, number }: RoundTarget) => `${kind}:${targetId}:${number}`;
+export const roundMarksPage = (kind: RoundTarget['kind'] | null) => kind === null || kind === 'page' || kind === 'new';
+
 export const answeredTargetOf = (previous: readonly RoundTarget[], next: readonly RoundTarget[]) => {
-  const had = new Set(previous.map((round) => `${round.kind}:${round.targetId}:${round.number}`));
+  const had = new Set(previous.map(roundIdentityOf));
+  const started = next.filter((round) => !had.has(roundIdentityOf(round)));
 
-  return next.filter((round) => !had.has(`${round.kind}:${round.targetId}:${round.number}`)).at(-1) ?? null;
+  return started.filter(({ kind }) => roundMarksPage(kind)).at(-1) ?? started.at(-1) ?? null;
+};
+
+type PageScope = { key: string; pageId: string };
+export type SectionPick = PageScope & { section: string; components?: readonly ComponentPlace[] };
+type ComponentPick = PageScope & { id: string; renamesBefore: number; from?: SectionPick | null };
+export type CanvasMark = {
+  place: SectionPick | ComponentPick | null;
+  selection: CanvasSelection | null;
+  seen: readonly RoundTarget[];
+};
+export type MarkSource = {
+  scope: PageScope | null;
+  step: GuideStep;
+  rounds: readonly RoundTarget[];
+  renamesBefore: number;
+};
+
+const samePage = (a: PageScope | null, b: PageScope | null) => a?.key === b?.key && a?.pageId === b?.pageId;
+
+export const markForRounds = (
+  { scope, step, rounds, renamesBefore }: MarkSource,
+  previous?: { source: MarkSource; value: CanvasMark },
+): CanvasMark => {
+  const same = previous && samePage(scope, previous.source.scope) ? previous.value : null;
+  const before = previous?.value.place ?? null;
+  const place = same || (before && samePage(scope, before)) ? before : null;
+  const answered = step === 'startseite' && same && answeredTargetOf(same.seen, rounds);
+  const known = new Set(rounds.map(roundIdentityOf));
+  const seen = [
+    ...rounds,
+    ...(same?.seen.filter((round) => round.kind === 'component' && !known.has(roundIdentityOf(round))) ?? []),
+  ];
+  const selection = previous?.source.step === step ? (same?.selection ?? null) : null;
+  if (!scope || !answered) return { place, selection, seen };
+
+  if (roundMarksPage(answered.kind)) return { place: null, selection: null, seen };
+  if (answered.kind === 'component') {
+    const from = place && 'id' in place ? place.from : place;
+
+    return { place: { ...scope, id: answered.targetId, renamesBefore, from }, selection: null, seen };
+  }
+
+  return { place: { ...scope, section: answered.targetId }, selection: null, seen };
 };
 
 type ChangeTarget = {

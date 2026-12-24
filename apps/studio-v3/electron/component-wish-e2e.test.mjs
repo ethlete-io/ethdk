@@ -82,7 +82,7 @@ const PRODUCTS = [
       ...part('components', 'abend', { name: 'Abend', tag: 'li', html: '<h2><ng-content /></h2><p>ab 19 Uhr</p>' }),
     },
     section: { id: 'proben', name: 'Proben' },
-    component: { id: 'abend', name: 'Abend', label: 'Abend · Mittwoch' },
+    component: { id: 'abend', name: 'Abend', label: 'Abend › Mittwoch' },
     uses: 4,
     at: 0,
     target: 'Mittwoch',
@@ -112,6 +112,8 @@ const agentOf = async (t, { section, component, inside }) => {
         ['Vierte', '<h2 class="neu">Noch anders</h2>'],
       ]),
     },
+    { when: 'Weniger davon.', say: 'Gut.', files: {} },
+    { when: 'bernommen', say: 'Gut.', files: {} },
   ];
   await writeFile(join(dir, 'script.json'), JSON.stringify(script));
   const before = { ...process.env };

@@ -131,7 +131,7 @@ for (const product of SPACING_PAGES) {
       const take = async (prefix) => {
         await chipSettled(app, `${prefix}:desktop`);
         await app.page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
-        await button('Übernehmen').click();
+        await button(prefix.startsWith('new:') ? 'Einfügen' : 'Übernehmen').click();
         await waitFor(
           async () => !(await app.framesOf()).some(({ id }) => id.startsWith(`${prefix}:`)),
           'the round closes',
@@ -439,7 +439,7 @@ for (const [name, files, id, others, newName] of [
         await chipSettled(app, `${prefix}:desktop`);
         await app.page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
         await app.shot(`pick-${name}-${row}-before`);
-        await app.page.getByRole('button', { name: 'Übernehmen' }).click();
+        await app.page.getByRole('button', { name: prefix.startsWith('new:') ? 'Einfügen' : 'Übernehmen' }).click();
         await waitFor(
           async () => (await app.framesOf()).every((frame) => frame.id.startsWith('page:') && frame.ready),
           `the round of ${row} is closed`,

@@ -418,7 +418,7 @@ for (const { name, files, texts, onStart, frame, own } of TWO_SECTIONS) {
         await overview(`${state}-shown`);
         await assertDrawn({ frameOf }, id, background);
         await app.page.locator(`[data-chip="${prefix}:desktop"] [role="button"]`).click();
-        await app.page.getByRole('button', { name: 'Übernehmen' }).click();
+        await app.page.getByRole('button', { name: prefix.startsWith('new:') ? 'Einfügen' : 'Übernehmen' }).click();
         await waitFor(async () => !(await roundBoxes()).length, `the round ${state} is closed`, 60_000);
         for (const device of BOTH) await app.frameOf(device).locator(`[studio-element-${id}]`).waitFor();
         await overview(`${state}-picked`);

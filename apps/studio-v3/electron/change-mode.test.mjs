@@ -10,6 +10,7 @@ import {
   newSectionRoundsOf,
   framePickOf,
   markedSectionOf,
+  markForRounds,
   noteSendOf,
   replaceContextOf,
   replaceWishOf,
@@ -23,6 +24,7 @@ import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 import { layoutRoundFixtureData } from './fixtures/layout-round.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
+import { PICKS } from './fixtures/section-pick.mjs';
 
 const SECTIONS = [
   ['header', 'header', 'Kopf'],
@@ -267,3 +269,97 @@ test('a component with the id of a section keeps its rounds apart from the secti
   const before = [target('section', 1)];
   assert.deepEqual(answeredTargetOf(before, [...before, target('component', 1)]), target('component', 1));
 });
+
+for (const { name, section } of PICKS) {
+  test(`${name}: a new-sections round takes page focus when a section round lands in the same update`, () => {
+    const addition = { kind: 'new', targetId: 'new-sections', number: 1 };
+    const versions = { kind: 'section', targetId: section, number: 1 };
+    assert.deepEqual(answeredTargetOf([], [addition, versions]), addition);
+  });
+}
+
+for (const { name, section, piece } of PICKS) {
+  const scope = { key: name, pageId: 'start' };
+  const page = { scope, step: 'startseite', rounds: [], renamesBefore: 0 };
+  const previous = {
+    source: page,
+    value: {
+      ...markForRounds(page),
+      place: { ...scope, section, components: [{ id: piece, at: 0 }] },
+      selection: { id: 'previous-frame', label: 'Vorher' },
+    },
+  };
+  const versions = { kind: 'section', targetId: section, number: 1 };
+  const addition = { kind: 'new', targetId: 'new-sections', number: 1 };
+  const layout = { kind: 'page', targetId: scope.pageId, number: 1 };
+  const component = { kind: 'component', targetId: piece, number: 1 };
+
+  test(`${name}: a page round clears the mark through drawing, insertion and dismissal`, () => {
+    for (const round of [addition, layout]) {
+      const drawing = { ...page, rounds: [round] };
+      const cleared = markForRounds(drawing, previous);
+      assert.equal(cleared.place, null);
+      assert.equal(cleared.selection, null);
+      const drawn = { ...drawing, rounds: [{ ...round }] };
+      assert.deepEqual(markForRounds(drawn, { source: drawing, value: cleared }), cleared);
+      assert.deepEqual(markForRounds(drawn, { source: drawn, value: cleared }), cleared);
+      const closed = markForRounds(page, { source: drawn, value: cleared });
+      assert.equal(closed.place, null);
+
+      const clicked = { ...cleared, place: previous.value.place };
+      assert.deepEqual(markForRounds(drawn, { source: drawn, value: clicked }).place, clicked.place);
+    }
+  });
+
+  test(`${name}: section versions name their section, a component round names its component and a direct edit keeps the mark`, () => {
+    const sectionRound = markForRounds({ ...page, rounds: [versions] }, previous);
+    assert.deepEqual(sectionRound.place, { ...scope, section });
+    const changing = markForRounds(page, { source: { ...page, rounds: [versions] }, value: sectionRound });
+    assert.deepEqual(changing.place, sectionRound.place);
+    const componentRound = markForRounds({ ...page, rounds: [component] }, previous);
+    assert.deepEqual(componentRound.place, { ...scope, id: piece, from: previous.value.place, renamesBefore: 0 });
+
+    const foundation = { ...page, step: 'farben', rounds: [versions] };
+    const away = markForRounds(foundation, previous);
+    assert.deepEqual(away.place, previous.value.place);
+    assert.equal(away.selection, null);
+    assert.deepEqual(
+      markForRounds({ ...foundation, step: 'startseite' }, { source: foundation, value: away }).place,
+      away.place,
+    );
+
+    const direct = markForRounds(page, previous);
+    assert.deepEqual(direct.place, previous.value.place);
+    assert.deepEqual(markForRounds({ ...page, scope: { ...scope, pageId: 'andere-seite' } }, previous).place, null);
+  });
+
+  test(`${name}: a taken proposal and its undo keep the page marked, a mark set in between stays until the round is back`, () => {
+    const open = { ...page, rounds: [addition] };
+    const drawing = markForRounds(open, previous);
+    const partly = markForRounds({ ...page, rounds: [{ ...addition }] }, { source: open, value: drawing });
+    assert.equal(partly.place, null);
+    const taken = markForRounds(page, { source: open, value: { ...partly, place: { ...scope, section } } });
+    assert.deepEqual(taken.place, { ...scope, section });
+    assert.equal(markForRounds(open, { source: page, value: taken }).place, null);
+  });
+
+  test(`${name}: another page and back marks the page, a section picked on the other page keeps its mark`, () => {
+    const elsewhere = { ...page, scope: { ...scope, pageId: 'andere-seite' }, rounds: [versions] };
+    const away = markForRounds(elsewhere, previous);
+    assert.equal(away.place, null);
+    assert.equal(markForRounds({ ...page, rounds: [addition] }, { source: elsewhere, value: away }).place, null);
+    const picked = { ...elsewhere.scope, section };
+    const jump = { source: page, value: { ...previous.value, place: picked, selection: null } };
+    assert.deepEqual(markForRounds(elsewhere, jump).place, picked);
+  });
+
+  test(`${name}: a component round holds the earlier mark through a second round and a rename`, () => {
+    const first = { ...page, rounds: [component] };
+    const opened = markForRounds(first, previous);
+    const again = { ...page, rounds: [component, { ...component, number: 2 }], renamesBefore: 1 };
+    const second = markForRounds(again, { source: first, value: opened });
+    assert.deepEqual(second.place, { ...scope, id: piece, from: previous.value.place, renamesBefore: 1 });
+    const renamed = markForRounds({ ...again, renamesBefore: 2 }, { source: again, value: second });
+    assert.deepEqual(renamed.place, second.place);
+  });
+}

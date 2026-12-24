@@ -471,7 +471,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
           entry,
           (landed?.alternatives ?? []).filter(({ id, unreadable }) => !unreadable || !entry.ids.includes(id)),
         );
-        const missing = missingOf(entry, { landed: alternatives, label: 'Alternative', drawing });
+        const missing = missingOf(entry, {
+          landed: alternatives,
+          label: entry.after ? 'Vorschlag' : 'Alternative',
+          drawing,
+        });
         const isOpen = kind === 'open' && !alternatives.length;
         const started = isOpen
           ? missing.started.slice(0, 1).map((option) => ({ ...option, name: '' }))

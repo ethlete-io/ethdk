@@ -411,10 +411,10 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
         >
           <i etIcon="studio-comment"></i>
         </button>
-        @if (selection()?.variant) {
+        @if (selection()?.variant; as variant) {
           <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
           <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
-            Übernehmen
+            {{ variant.kind === 'new' ? 'Einfügen' : 'Übernehmen' }}
           </button>
         }
       </div>

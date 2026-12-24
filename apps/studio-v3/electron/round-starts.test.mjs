@@ -130,6 +130,10 @@ test('a section round shows a placeholder per alternative as soon as the agent w
       ['plant-3', 'Alternative 3', 'Wird gezeichnet\nZeichnet eine Alternative'],
     ],
   );
+  assert.deepEqual(
+    shown.find(({ after }) => after).alternatives.map(({ name }) => name),
+    ['Vorschlag 1', 'Vorschlag 2', 'Vorschlag 3'],
+  );
   const whole = [{ id: 'x' }, { id: 'y' }];
   const landed = { section: 'hero', number: 3, alternatives: [{ id: 'b', name: 'Breit' }, ...whole] };
   const after = { section: 'new-sections', after: true, number: 1, alternatives: [{ id: 'a', name: 'Neu' }, ...whole] };

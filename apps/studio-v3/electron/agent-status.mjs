@@ -209,6 +209,7 @@ const FILES = [
   [/^foundations\/spacing\//, 'Liest die Abstände', 'Schreibt die Abstände'],
   [/^(foundations|assets)\/icons\//, 'Liest die Icons', 'Schreibt die Icons'],
   [/^pages\/[^/]+\/layouts-round-\d+\//, 'Liest eine Variante', 'Zeichnet eine Variante'],
+  [/^pages\/[^/]+\/new-sections-round-\d+\//, 'Liest einen Vorschlag', 'Zeichnet einen Vorschlag'],
   [/^(pages|components)\/[^/]+\/[^/]+-round-\d+\//, 'Liest eine Alternative', 'Zeichnet eine Alternative'],
   [/^pages\//, 'Liest die Seite', 'Schreibt die Seite'],
   [/^(foundations\/logo\/|assets\/logo\.svg$)/, 'Liest das Logo', 'Schreibt das Logo'],

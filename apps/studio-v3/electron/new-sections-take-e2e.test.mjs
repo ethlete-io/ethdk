@@ -5,11 +5,14 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { waitFor } from './fixtures/canvas-app.mjs';
-import { pageRowIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
+import { sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { BOTH, chipSettled, openProduct, writeRound } from './fixtures/split-canvas.mjs';
 
+const WISH = 'Entwirf neue Abschnitte für die Startseite.';
+const ROUND_DIR = 'pages/start/new-sections-round-1';
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
 const PLACES = {
@@ -39,14 +42,26 @@ const roundOf = (places) =>
     ]),
   );
 
-/** A `claude` that answers every turn with one sentence. */
-const agentOf = async (t) => {
+const agentOf = async (t, proposals) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-take-agent-'));
   const [bin, scriptPath] = ['bin', 'script.json'].map((name) => join(dir, name));
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
   await chmod(join(bin, 'claude'), 0o755);
-  await writeFile(scriptPath, JSON.stringify([{ when: 'bernommen', say: 'Gut.', files: {} }]));
+  const gate = join(dir, 'fertig');
+  const files = Object.fromEntries(
+    Object.entries(proposals).flatMap(([key, { files, section }]) => [
+      ...Object.entries(files).map(([ending, text]) => [`${ROUND_DIR}/${key}.${ending}`, text]),
+      [`${ROUND_DIR}/${key}.json`, JSON.stringify({ name: section.name, why: 'Weil.', section })],
+    ]),
+  );
+  await writeFile(
+    scriptPath,
+    JSON.stringify([
+      { when: WISH, steps: [{ starts: [`${ROUND_DIR}/a.html`] }], gate, files, say: 'Gezeichnet.' },
+      { when: 'eingefügt', say: 'Gut.', files: {} },
+    ]),
+  );
   const previous = { ...process.env };
   Object.assign(process.env, {
     PATH: [bin, process.env.PATH].join(delimiter),
@@ -58,6 +73,8 @@ const agentOf = async (t) => {
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
   });
+
+  return () => writeFile(gate, '');
 };
 
 const splitFilesOf = async (t, one) => {
@@ -95,6 +112,9 @@ const overlapOf = (one, other) =>
   Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 &&
   Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1;
 
+const selectedRowIn = (page, tree) =>
+  page.locator(`et-tree[aria-label="${tree}"] [role="treeitem"][aria-selected="true"]`);
+
 for (const one of PICKS) {
   const { name } = one;
   const places = PLACES[name];
@@ -104,24 +124,24 @@ for (const one of PICKS) {
     { timeout: 270_000 },
     async (t) => {
       const files = await splitFilesOf(t, one);
-      await agentOf(t);
+      const finishDrawing = await agentOf(t, roundOf(places));
       const app = await openProduct(t, files);
-      const { page, product, canvas, framesOf, errors } = app;
+      const { page, canvas, framesOf, errors } = app;
       await page.setViewportSize({ width: 2400, height: 1500 });
 
-      const showPage = async () => {
-        const row = pageRowIn(page, 'Startseite').first();
-        const item = page
-          .locator('et-tree[aria-label="Seiten"] [role="treeitem"]')
-          .filter({ hasText: 'Startseite' })
-          .first();
-        if ((await item.getAttribute('aria-selected')) !== 'true') await row.click();
+      const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen', exact: true });
+      const pageIsMarked = async () => {
+        await selectedRowIn(page, 'Seiten').filter({ hasText: 'Startseite' }).waitFor();
+        assert.equal(await selectedRowIn(page, 'Aufbau').count(), 0);
+        assert.equal(await page.getByText(/^Im Kontext: Startseite(?: \([^)]*\))?$/u).count(), 1);
+        for (const name of ['Nach oben', 'Weglassen', 'Durch etwas anderes ersetzen']) {
+          assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0);
+        }
       };
       const fit = () => page.getByRole('button', { name: 'Einpassen' }).click();
-      const takeButton = page.getByRole('button', { name: 'Übernehmen', exact: true });
+      const takeButton = page.getByRole('button', { name: 'Einfügen', exact: true });
       const chipOf = (key) => `new:new-sections:r1:${key}:desktop`;
       const select = async (key) => {
-        await showPage();
         await fit();
         await chipSettled(app, chipOf(key));
         await page.locator(`[data-chip="${chipOf(key)}"] [role="button"]`).click();
@@ -145,7 +165,6 @@ for (const one of PICKS) {
             return [device, ids];
           }),
         );
-        await showPage();
         const pages = await waitFor(
           async () => {
             const now = await pagesOf(canvas());
@@ -192,23 +211,48 @@ for (const one of PICKS) {
         }
       };
 
-      await showPage();
       const painted = await waitFor(async () => {
         const now = await pagesOf(canvas());
 
         return BOTH.every((device) => places.every((id) => now[device].some((section) => section.id === id))) && now;
       }, 'the page paints');
       Object.assign(before, painted);
-      await writeRound(product, 'new-sections-round-1', roundOf(places));
+      const old = await canvas()
+        .locator(`[data-frame-box="page:desktop"] [data-section="${one.section}"]`)
+        .getAttribute('data-name');
+      await sectionRowsIn(page, old).first().click();
+      await page.getByText(`Im Kontext: Startseite › ${old}`, { exact: true }).waitFor();
+      await tools.waitFor();
+      const input = page.getByLabel('Nachricht an den Agent');
+      await input.fill(WISH);
+      await input.press('Enter');
+      await waitFor(
+        () =>
+          canvas()
+            .locator(`[data-frame-box="${chipOf('a')}"] [data-drawing]`)
+            .count(),
+        'the new section is being drawn',
+      ).catch(async (error) => {
+        await app.shot(`${name}-0-drawing-error`);
+        throw new Error(`${error.message}: ${JSON.stringify((await framesOf()).map(({ id, text }) => [id, text]))}`);
+      });
+      await pageIsMarked();
+      await fit();
+      await page.waitForTimeout(1000);
+      await app.shot(`${name}-0-drawing`);
+      await finishDrawing();
       await standsAs([], ['a', 'b', 'c'], '0-round');
+      await pageIsMarked();
 
       await select('a');
       await takeButton.click();
       await standsAs(['a'], ['b', 'c'], '1-first-taken');
+      await pageIsMarked();
 
       await select('c');
       await takeButton.click();
       await standsAs(['a', 'c'], ['b'], '2-second-taken');
+      await pageIsMarked();
       await select('b');
       assert.equal(await takeButton.isEnabled(), true, 'the third can still be taken');
 
@@ -218,7 +262,49 @@ for (const one of PICKS) {
       await standsAs(['a'], ['b', 'c'], '3-undone');
       await select('c');
       assert.equal(await takeButton.isEnabled(), true, 'the second can be taken again');
+      await sectionRowsIn(page, PROPOSALS[0].name).first().click();
+      await page.getByText('Im Kontext: Startseite › Neu Eins', { exact: true }).waitFor();
+      await tools.waitFor();
       assert.deepEqual(errors, []);
+    },
+  );
+}
+
+for (const one of PICKS) {
+  test(
+    `${one.name}: a round of the page moves the mark from a section to the page`,
+    { timeout: 180_000 },
+    async (t) => {
+      const app = await openProduct(t, await splitFilesOf(t, one));
+      const { page, product, canvas, framesOf } = app;
+      const marked = canvas().locator(`[data-frame-box="page:desktop"] [data-section="${one.section}"]`);
+      const name = await marked.getAttribute('data-name', { timeout: 60_000 });
+      await sectionRowsIn(page, name).first().click();
+      await page.getByText(`Im Kontext: Startseite › ${name}`, { exact: true }).waitFor();
+      const tools = page.getByRole('button', { name: 'Durch etwas anderes ersetzen', exact: true });
+      await tools.waitFor();
+
+      await writeRound(product, 'layouts-round-2', {
+        a: {
+          free: true,
+          files: { html: `<section data-section="ganz" data-name="Ganz"><h2>Ganz neu</h2></section>`, css: '' },
+        },
+      });
+      const markOf = async () => [
+        await selectedRowIn(page, 'Aufbau').count(),
+        (await page.getByText(/^Im Kontext:/u).innerText()).replace(/ \([^)]*\)$/u, ''),
+        await tools.count(),
+      ];
+      const pageMark = [0, 'Im Kontext: Startseite', 0];
+      await waitFor(async () => isDeepStrictEqual(await markOf(), pageMark), 'the page is marked', 30_000).catch(
+        () => null,
+      );
+      await app.shot(`${one.name}-page-round`);
+      assert.deepEqual(await markOf(), pageMark);
+      await waitFor(
+        async () => (await framesOf()).some(({ text }) => text.includes('Ganz neu')),
+        'the page round stands',
+      );
     },
   );
 }

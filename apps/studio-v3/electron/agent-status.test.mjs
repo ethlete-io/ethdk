@@ -173,6 +173,7 @@ test('every step file has its own status', () => {
   assert.equal(statusOf('Read', 'start/answers.json'), 'Liest die Antworten');
   assert.equal(statusOf('Read', 'notes.md'), 'Liest eine Datei');
   assert.equal(statusOf('Write', 'pages/werkstatt/layouts-round-1/an-der-bank.css'), 'Zeichnet eine Variante');
+  assert.equal(statusOf('Write', 'pages/werkstatt/new-sections-round-1/a.html'), 'Zeichnet einen Vorschlag');
   assert.equal(statusOf('Write', 'components/karte/karte-round-1/schmal.html'), 'Zeichnet eine Alternative');
 });
 

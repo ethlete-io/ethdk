@@ -74,8 +74,8 @@ import {
 } from './canvas-layout';
 import { heightsOfPage, PageHeights, pageHeightsWith, RevealRequest } from './canvas-reveal';
 import {
-  answeredTargetOf,
   buildPageMessageOf,
+  CanvasMark,
   changeRepliesOf,
   BoardSelection,
   boardGroupsOf,
@@ -85,6 +85,8 @@ import {
   boardValueOf,
   explorerOf,
   markedSectionOf,
+  markForRounds,
+  MarkSource,
   pickedComponentOf,
   sectionPickableOf,
   nodeStepOf,
@@ -101,6 +103,7 @@ import {
   componentRoundsOf,
   isRoundsOf,
   roundKindOf,
+  roundMarksPage,
   sectionToolsOf,
   selectedNodeOf,
   nodeTargetOf,
@@ -159,8 +162,6 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
 };
 
 type AskedPlace = { key: string; component: string; section: string };
-
-type SectionPick = { key: string; section: string; components?: readonly ComponentPlace[] };
 
 const canvasOf = (
   chat: Chat | null,
@@ -667,7 +668,6 @@ export class StudioShellComponent {
   });
   protected chooseBase = chooseNewProductBase;
   protected openForm = openNewProductForm;
-  protected selection = signal<CanvasSelection | null>(null);
   protected expanded = signal<ReadonlySet<number>>(new Set());
   private measuredHeights = signal(NO_HEIGHTS, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   private renderedSections = signal<Record<string, FreeSectionMeta[]>>(
@@ -749,30 +749,56 @@ export class StudioShellComponent {
     id: string;
     section: string;
   } | null = null;
-  /** `components` are the component places marked in the section, from the outermost to the marked one. */
-  private sectionPick = signal<SectionPick | null>(null);
   protected changeMode = computed(() => this.step() === 'startseite' && !!this.chat()?.page);
+  private markSource = computed<MarkSource>(() => {
+    const chat = this.chat();
+    const scope = chat ? { key: chat.key, pageId: chat.pageId ?? START_PAGE_ID } : null;
+    const rounds: MarkSource['rounds'] =
+      chat?.page && scope
+        ? [
+            ...shownRoundsOf(chat.layoutRounds, chat.adoptedUpTo.startseite ?? null).map(({ number }) => ({
+              kind: 'page' as const,
+              targetId: scope.pageId,
+              number,
+            })),
+            ...(chat.page?.split ? chat.sectionRounds : []).map((round) => ({
+              kind: roundKindOf(round),
+              targetId: round.section,
+              number: round.number,
+            })),
+          ]
+        : [];
+
+    return { scope, step: this.step(), rounds, renamesBefore: chat?.renames.length ?? 0 };
+  });
+  private canvasMark = linkedSignal<MarkSource, CanvasMark>({
+    source: this.markSource,
+    computation: markForRounds,
+  });
+  protected selection = computed(() => this.canvasMark().selection);
+  private sectionPick = computed(() => {
+    const place = this.canvasMark().place;
+
+    return place && 'section' in place ? place : null;
+  });
+  private componentPick = computed(() => {
+    const place = this.canvasMark().place;
+
+    return place && 'id' in place ? place : null;
+  });
   public markedSection = computed(() => {
     const chat = this.chat();
     const picked = this.sectionPick();
 
     return markedSectionOf({
       page: chat?.page,
-      picked: picked && picked.key === chat?.key ? picked.section : null,
+      picked: this.changeMode() && picked?.pageId === (chat?.pageId ?? START_PAGE_ID) ? picked.section : null,
     });
   });
-  private componentPick = signal<{
-    key: string;
-    pageId: string;
-    id: string;
-    renamesBefore: number;
-    /** What was marked on the page when the round came; undefined when the component was opened alone. */
-    from?: SectionPick | null;
-  } | null>(null);
   public aloneComponent = computed(() => {
     const chat = this.chat();
     const picked = this.componentPick();
-    if (!chat || !picked || picked.key !== chat.key || this.markedSection()) return null;
+    if (!chat || !picked || picked.key !== chat.key || !this.changeMode()) return null;
     if (picked.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
     const part = pickedComponentOf(chat.page?.components, {
       id: picked.id,
@@ -1223,7 +1249,7 @@ export class StudioShellComponent {
           page,
           section: marked,
           rounds: this.chat()?.sectionRounds ?? [],
-          selected: this.newSectionVariant() ? null : (this.selection()?.variant ?? null),
+          selected: this.selection()?.variant ?? null,
         }),
         { missingPages: missing, turn },
       );
@@ -1283,11 +1309,6 @@ export class StudioShellComponent {
   protected draftsOffCanvas = computed(() => pinsOffCanvasOf(this.layoutAt()(1), this.drafts()));
   private restoredProject: string | null = null;
 
-  private seenRounds: {
-    key: string;
-    rounds: { kind: 'section' | 'new' | 'component'; targetId: string; number: number }[];
-  } | null = null;
-
   constructor() {
     effect(() => {
       const project = this.project();
@@ -1296,9 +1317,8 @@ export class StudioShellComponent {
       this.restoredProject = project?.path ?? null;
       untracked(() => {
         this.selected.set(null);
-        this.selection.set(null);
+        this.markPlace(null);
         this.nodePick.set(null);
-        this.sectionPick.set(null);
         this.outlineDevice.set('desktop');
         this.expanded.set(new Set());
         this.measuredHeights.set(NO_HEIGHTS);
@@ -1306,48 +1326,6 @@ export class StudioShellComponent {
         const product =
           project.products.find((candidate) => candidate.id === project.view.productId) ?? project.products[0];
         if (product) this.select(product.id);
-      });
-    });
-
-    effect(() => {
-      const chat = this.chat();
-      const rounds = [
-        ...(chat?.sectionRounds ?? []).map((round) => ({
-          kind: roundKindOf(round),
-          targetId: round.section,
-          number: round.number,
-        })),
-      ];
-      untracked(() => {
-        const previous = chat && this.seenRounds?.key === chat.key ? this.seenRounds.rounds : null;
-        const goneComponentRounds = (previous ?? []).filter(
-          (seen) =>
-            seen.kind === 'component' &&
-            !rounds.some(
-              ({ kind, targetId, number }) =>
-                kind === seen.kind && targetId === seen.targetId && number === seen.number,
-            ),
-        );
-        this.seenRounds = chat ? { key: chat.key, rounds: [...rounds, ...goneComponentRounds] } : null;
-        const answered = chat && previous && this.changeMode() ? answeredTargetOf(previous, rounds) : null;
-        if (!chat || !answered) return;
-
-        const before = this.componentPick();
-        const from = this.aloneComponent() ? before?.from : this.sectionPick();
-        this.selection.set(null);
-        this.componentPick.set(null);
-        if (answered.kind === 'component') {
-          this.sectionPick.set(null);
-          this.componentPick.set({
-            key: chat.key,
-            pageId: chat.pageId ?? START_PAGE_ID,
-            id: answered.targetId,
-            renamesBefore: chat.renames.length,
-            from,
-          });
-        } else {
-          this.sectionPick.set(answered.kind === 'new' ? null : { key: chat.key, section: answered.targetId });
-        }
       });
     });
 
@@ -1385,7 +1363,7 @@ export class StudioShellComponent {
     effect(() => {
       const selection = this.selection();
       if (selection && !selectionHeldBy(this.layoutAt()(1), { selection, step: this.step() }))
-        untracked(() => this.selection.set(null));
+        untracked(() => this.clearSelection());
     });
 
     effect(() => {
@@ -1495,7 +1473,7 @@ export class StudioShellComponent {
     this.newProduct.set(closedNewProductForm);
     this.board.set(null);
     this.selected.set(this.bridge.startProduct(base));
-    this.selection.set(null);
+    this.clearSelection();
     this.pendingReveal.set(null);
   }
 
@@ -1507,7 +1485,7 @@ export class StudioShellComponent {
     const product = this.project()?.products.find((candidate) => candidate.id === key);
     if (product) this.bridge.openProduct(product);
     this.selected.set(key);
-    this.selection.set(null);
+    this.clearSelection();
     this.pendingReveal.set(null);
     const chat = this.bridge.chats()[key];
     const current = chat?.step;
@@ -1540,9 +1518,11 @@ export class StudioShellComponent {
     this.outlineDevice.set(device);
     const only = this.markedPageSection()?.only;
     const places = this.markedPlaces().map(({ place }) => place);
-    this.sectionPick.update((pick) =>
-      only && only !== device ? null : pick?.components ? { ...pick, components: places } : pick,
-    );
+    const pick = this.sectionPick();
+    if (pick) {
+      const place = only && only !== device ? null : pick.components ? { ...pick, components: places } : pick;
+      this.canvasMark.update((mark) => ({ ...mark, place }));
+    }
     this.outlinePick.update((pick) =>
       pick &&
       isOutlineValue(pick.value) &&
@@ -1623,15 +1603,12 @@ export class StudioShellComponent {
     const chat = this.chat();
     const key = chat?.key;
     if (!key || typeof value !== 'string') return;
-    this.componentPick.set(null);
     if (component) {
       if (chat.pages.length && component.pageId !== (chat.pageId ?? START_PAGE_ID)) {
         this.bridge.showPage(chat, component.pageId);
       }
-      this.sectionPick.set(null);
-      this.componentPick.set({ key, ...component, renamesBefore: chat.renames.length });
+      this.markPlace({ key, ...component, renamesBefore: chat.renames.length });
       this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
-      this.selection.set(null);
 
       return;
     }
@@ -1643,21 +1620,19 @@ export class StudioShellComponent {
       const page = target.pageId ? chat.pages.find(({ id }) => id === target.pageId)?.page : chat.page;
       const only = page?.sections.find(({ id }) => id === target.section)?.only;
       if (only) this.outlineDevice.set(only);
-      this.sectionPick.set({ key, section: target.section });
+      this.markPlace({ key, pageId: target.pageId ?? chat.pageId ?? START_PAGE_ID, section: target.section });
       this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
-      this.selection.set(null);
       this.requestReveal({ section: target.section, onlyIfHidden: true }, target.pageId);
 
       return;
     }
-    this.sectionPick.set(null);
+    this.markPlace(null);
     const node = this.explorer()
       .flatMap((group) => group.nodes)
       .find((candidate) => nodeValueOf(candidate) === value);
     if (!node || node.state === 'open') return;
 
     this.nodePick.set({ key, current: this.reached(), step: node.step });
-    this.selection.set(null);
   }
 
   protected isElementRow(value: unknown) {
@@ -1695,12 +1670,9 @@ export class StudioShellComponent {
         component: true,
         text: `Komponente „${name}“: „${variant.label}“ übernommen.`,
       });
-      this.selection.set(null);
       const from = this.componentPick()?.from;
-      if (from !== undefined) {
-        this.componentPick.set(null);
-        this.sectionPick.set(from);
-      }
+      if (from !== undefined) this.markPlace(from);
+      else this.clearSelection();
 
       return;
     }
@@ -1730,7 +1702,7 @@ export class StudioShellComponent {
         id: variant.id,
         section: (after && inserted?.id) || section,
       };
-      this.selection.set(null);
+      this.clearSelection();
 
       return;
     }
@@ -1741,7 +1713,7 @@ export class StudioShellComponent {
       id: variant.id,
       text: `${step === 'startseite' ? this.shownPageName() : words.adopted} „${variant.label}“${again} übernommen.`,
     });
-    this.selection.set(null);
+    this.clearSelection();
   }
 
   protected send(chat: Chat, text: string) {
@@ -1784,8 +1756,16 @@ export class StudioShellComponent {
 
   protected choose(selection: CanvasSelection | null) {
     this.pendingReveal.set(null);
-    this.selection.set(selection && { ...selection, step: this.step() });
-    if (!selection && this.changeMode()) this.sectionPick.set(null);
+    const variant = selection?.variant;
+    this.canvasMark.update((mark) => ({
+      ...mark,
+      place:
+        this.changeMode() &&
+        ((!selection && mark.place && 'section' in mark.place) || (variant && roundMarksPage(variant.kind)))
+          ? null
+          : mark.place,
+      selection: selection && { ...selection, step: this.step() },
+    }));
   }
 
   protected pickSection({ section, components }: { section: string; components: readonly ComponentPlace[] }) {
@@ -1804,10 +1784,8 @@ export class StudioShellComponent {
     }
 
     this.outlinePick.set(null);
-    this.componentPick.set(null);
     this.replacing.set(null);
-    this.sectionPick.set({ key, section, components: places });
-    this.selection.set(null);
+    this.markPlace({ key, pageId, section, components: places });
     this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
   }
 
@@ -1826,7 +1804,7 @@ export class StudioShellComponent {
     const section = this.markedPageSection();
     if (!section || !chat.page) return;
 
-    this.sectionPick.set(null);
+    this.markPlace(null);
     this.bridge.dropSection(chat, {
       section: section.id,
       text: pageEventOf(chat.page, sectionEventOf({ page: chat.page, section, action: 'drop' })),
@@ -1909,19 +1887,26 @@ export class StudioShellComponent {
       if (this.canvas()?.endOperate()) return;
 
       const above = this.markedPlace() ? this.markedPlaces().slice(0, -1) : null;
-      this.selection.set(null);
+      this.clearSelection();
       this.pendingReveal.set(null);
       this.replacing.set(null);
       if (this.changeMode()) {
-        this.sectionPick.update((pick) =>
-          pick && above ? { ...pick, components: above.map(({ place }) => place) } : null,
-        );
+        const pick = this.sectionPick();
+        if (pick) this.markPlace(above ? { ...pick, components: above.map(({ place }) => place) } : null);
       }
     } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
     else if (event.key === '+' || event.key === '=') this.canvas()?.zoomBy(1.25);
     else if (event.key === '-') this.canvas()?.zoomBy(1 / 1.25);
     else if (event.key === 'v' || event.key === 'V') this.tool.set('move');
     else if (event.key === 'c' || event.key === 'C') this.tool.set('comment');
+  }
+
+  private markPlace(place: CanvasMark['place']) {
+    this.canvasMark.update((mark) => ({ ...mark, place, selection: null }));
+  }
+
+  private clearSelection() {
+    this.canvasMark.update((mark) => ({ ...mark, selection: null }));
   }
 
   private pickOutlineRow(value: string) {

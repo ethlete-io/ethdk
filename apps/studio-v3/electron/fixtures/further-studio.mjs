@@ -264,7 +264,7 @@ export const studioOf = async (t, one, { args } = {}) => {
       await page
         .locator(`[data-chip="${prefix}:desktop"] [role="button"]:not([aria-disabled])`)
         .click({ timeout: 60_000 });
-      await button('Übernehmen').click();
+      await button(prefix.startsWith('new:') ? 'Einfügen' : 'Übernehmen').click();
     },
   };
 };
