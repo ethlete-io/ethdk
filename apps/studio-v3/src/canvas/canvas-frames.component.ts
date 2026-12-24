@@ -24,7 +24,7 @@ import {
   CanvasView,
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
-import { shellOriginOf } from '../app/canvas-messages';
+import { AloneInputs, shellOriginOf } from '../app/canvas-messages';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
@@ -176,6 +176,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [markedComponent]="content().markedComponent"
                 [markedElement]="markedElementIn(frame)"
                 [alone]="frame.page.alone ?? null"
+                [trial]="frame.page.trial ?? null"
                 [crop]="frame.page.crop ?? null"
                 [dataSets]="content().dataSets"
                 [sdkBase]="content().sdkBase"
@@ -302,6 +303,8 @@ export class CanvasFramesComponent {
   private rootCursor: string | null = null;
   private scale = 1;
   private measured: ((measure: CanvasMeasure) => void) | null = null;
+  private inputsShown: ((inputs: AloneInputs) => void) | null = null;
+  private sentInputs = new Map<string, string>();
   private outlined: ((outline: FrameOutline) => void) | null = null;
   private outlineChanges$ = new Subject<void>();
   private sentOutlines = new Map<string, string>();
@@ -350,6 +353,15 @@ export class CanvasFramesComponent {
         if (this.outlined === callback) this.outlined = null;
       };
     },
+    onInputs: (callback) => {
+      this.sentInputs.clear();
+      this.inputsShown = callback;
+      this.sendInputs();
+
+      return () => {
+        if (this.inputsShown === callback) this.inputsShown = null;
+      };
+    },
     pointInfoAt: (frameId, point) => {
       const pageSite = this.pageSiteOf(frameId);
       const element = pageSite?.aloneElementPathAt(point);
@@ -374,6 +386,7 @@ export class CanvasFramesComponent {
   };
 
   public constructor() {
+    effect(() => this.sendInputs());
     const document = inject(DOCUMENT);
     const win = document.defaultView;
     afterNextRender(() => {
@@ -618,6 +631,20 @@ export class CanvasFramesComponent {
         ? [[element.dataset['frameId'] ?? '', { file: site.file(), text: text.slice(0, MAX_FRAME_ERROR) }] as const]
         : [];
     });
+  }
+
+  private sendInputs() {
+    for (const { site, element } of this.pageSites()) {
+      const values = site.shownInputs();
+      const alone = site.alone();
+      if (!values || !alone) continue;
+      const inputs: AloneInputs = { alone, device: site.device(), values };
+      const frameId = element.dataset['frameId'] ?? '';
+      const key = JSON.stringify(inputs);
+      if (!this.inputsShown || this.sentInputs.get(frameId) === key) continue;
+      this.sentInputs.set(frameId, key);
+      this.inputsShown(inputs);
+    }
   }
 
   private sendOutlines() {

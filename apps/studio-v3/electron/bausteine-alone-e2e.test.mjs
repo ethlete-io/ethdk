@@ -1,10 +1,12 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { PNG } from 'pngjs';
 import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB as CLUB_PAGE, openProduct as openSplit, SHOP as SHOP_PAGE } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
@@ -151,13 +153,16 @@ const openProduct = async (t, files) => {
   );
   const { page } = await launchCanvasApp(t, { dir, project });
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await page.locator('et-select').first().click({ timeout: 90_000 });
-  await page
-    .locator('et-select-option')
-    .filter({ hasText: /Produkt A/u })
-    .first()
-    .click();
-  await startPageTreeOf(page);
+  const open = async () => {
+    await page.locator('et-select').first().click({ timeout: 90_000 });
+    await page
+      .locator('et-select-option')
+      .filter({ hasText: /Produkt A/u })
+      .first()
+      .click();
+    await startPageTreeOf(page);
+  };
+  await open();
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const pick = (row) =>
     page
@@ -217,8 +222,155 @@ const openProduct = async (t, files) => {
     ).catch(() => assert.deepEqual(last, expected));
   };
 
-  return { page, product, canvas, pick, expectAlone };
+  return { page, product, canvas, open, pick, expectAlone };
 };
+
+const TRIALS = {
+  shop: { row: 'Sorte', id: 'sorte', start: 'Huila14 Euro', field: 'name', value: 'Probe', tried: 'Probe14 Euro' },
+  club: { row: 'Spiel', id: 'spiel', start: 'Gegen NordHeimspiel', field: 'heim', tried: 'Gegen Nord' },
+};
+
+const PICTURES = { huila: [214, 140, 60], nyeri: [40, 120, 200] };
+const solidPngOf = ([red, green, blue]) => {
+  const png = new PNG({ width: 40, height: 40 });
+  for (let at = 0; at < png.data.length; at += 4) png.data.set([red, green, blue, 255], at);
+
+  return PNG.sync.write(png);
+};
+const mediaOf = (asset) => `<studio-media kind="image" ${asset} purpose="Sorte" aspect="1:1"></studio-media>`;
+
+const TRIED_SHOP = {
+  'assets/images.json': JSON.stringify({
+    images: Object.fromEntries(Object.keys(PICTURES).map((id) => [id, { file: `images/${id}.png` }])),
+  }),
+  ...Object.fromEntries(Object.entries(PICTURES).map(([id, color]) => [`assets/images/${id}.png`, solidPngOf(color)])),
+  'elements/regal/regal.html': `${SHOP['elements/regal/regal.html'].replace('[name]=', 'bild="huila" [name]=')}<footer>${Object.keys(
+    PICTURES,
+  )
+    .map((id) => mediaOf(`asset="${id}" label="${id}"`))
+    .join('')}</footer>`,
+  'components/sorte/sorte.css': `${SHOP['components/sorte/sorte.css']} studio-media { width: 40px; }`,
+  'components/sorte/sorte.html': `${mediaOf('[asset]="bild()"')}<b class="name">{{ geprueft() }}</b><span class="preis">{{ preis() }} Euro</span>`,
+  'components/sorte/sorte.component.ts': `export class Sorte {
+    public bild = input.required<string>();
+    public name = input.required<string>();
+    public preis = input.required<number>();
+    protected geprueft() { if (this.name() === 'Bruch') throw new Error('Bruch im Namen'); return this.name(); }
+  }`,
+};
+
+const filesIn = async (product) => {
+  const entries = await readdir(product, { recursive: true, withFileTypes: true });
+  const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+
+  return Object.fromEntries(
+    await Promise.all(files.sort().map(async (file) => [file, await readFile(file, 'base64')])),
+  );
+};
+
+for (const { name, files } of CASES) {
+  test(
+    `an input of a component of the ${name} page is tried out on both devices and writes no file`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { row, id, start, field, value, tried } = TRIALS[name];
+      const { turns } = await fakeClaude(t, [{ when: '', files: {}, say: 'Verstanden.' }]);
+      const { page, product, canvas, open, pick, expectAlone } = await openProduct(t, {
+        ...files,
+        ...(name === 'shop' ? TRIED_SHOP : {}),
+      });
+      const inputs = page.locator('[data-section-stack="eingaben"]');
+      assert.equal(await inputs.count(), 0);
+      await pick(row);
+      await expectAlone({ id, text: start });
+      const before = await filesIn(product);
+      const control = inputs.locator(`[data-input-field="${field}"] input`);
+      const toggle = inputs.locator(`[data-input-field="${field}"]`).getByRole('switch');
+      const change = () => (value ? control.fill(value) : toggle.click());
+      await change();
+      await expectAlone({ id, text: tried });
+      if (shotDir) await page.screenshot({ path: join(shotDir, `inputs-${name}.png`) });
+      await inputs.getByRole('button', { name: 'Zurücksetzen' }).click();
+      await expectAlone({ id, text: start });
+      await change();
+      await expectAlone({ id, text: tried });
+      await page.locator('nav[aria-label="Explorer"] [title="Startseite"]').first().click();
+      await waitFor(async () => (await inputs.count()) === 0, 'the inputs go with the component');
+      await pick(row);
+      await expectAlone({ id, text: start });
+      await change();
+      await expectAlone({ id, text: tried });
+      await page.reload();
+      await open();
+      await pick(row);
+      await expectAlone({ id, text: start });
+      assert.deepEqual(await filesIn(product), before);
+      if (name !== 'shop') return;
+      const drawnColors = () =>
+        canvas()
+          .locator('[studio-component-sorte] img')
+          .evaluateAll((images) =>
+            images
+              .filter((image) => image.checkVisibility({ visibilityProperty: true }) && image.naturalWidth)
+              .map((image) => {
+                const context = new OffscreenCanvas(1, 1).getContext('2d');
+                context.drawImage(image, 0, 0, 1, 1);
+
+                return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+              }),
+          );
+      const expectPicture = async (id) => {
+        const expected = BOTH.map(() => PICTURES[id]);
+        await waitFor(
+          async () => JSON.stringify(await drawnColors()) === JSON.stringify(expected),
+          `the picture ${id} on both devices`,
+          30_000,
+        ).catch(async () => assert.deepEqual(await drawnColors(), expected));
+      };
+      await expectPicture('huila');
+      await inputs.locator('[data-input-field="bild"] et-select').click();
+      await page.locator('et-select-option').filter({ hasText: 'nyeri' }).click();
+      await expectPicture('nyeri');
+      if (shotDir) await page.screenshot({ path: join(shotDir, 'inputs-picture.png') });
+      const list = inputs.locator('[data-input-field="bild"]').getByRole('combobox');
+      await list.press('ArrowDown');
+      await waitFor(async () => (await list.getAttribute('aria-expanded')) === 'true', 'the open list of pictures');
+      await list.press('Escape');
+      await waitFor(async () => (await list.getAttribute('aria-expanded')) !== 'true', 'the closed list of pictures');
+      await expectPicture('nyeri');
+      await inputs.getByRole('button', { name: 'Zurücksetzen' }).click();
+      await expectPicture('huila');
+      const errors = canvas().locator('[data-design-error]');
+      await control.fill('Bruch');
+      await waitFor(async () => (await errors.count()) === 2, 'the error a tried value causes');
+      const message = page.getByLabel('Nachricht an den Agent');
+      const sent = async () => (existsSync(turns) ? await readFile(turns, 'utf8') : '');
+      const send = async (text) => {
+        await message.fill(text);
+        await message.press('Enter');
+        await waitFor(async () => (await sent()).includes(text), `the message "${text}" to the agent`);
+      };
+      await send('Was siehst du?');
+      assert.doesNotMatch(await sent(), /Bruch/u);
+      await control.fill('Heil');
+      await expectAlone({ id, text: 'Heil14 Euro' });
+      const template = join(product, 'components/sorte/sorte.html');
+      const whole = await readFile(template, 'utf8');
+      await writeFile(template, whole.replace('preis()', 'preis().riss.tief'));
+      await waitFor(async () => (await errors.count()) === 2, 'the error of the page during a trial');
+      await send('Und jetzt?');
+      assert.doesNotMatch(await sent(), /tief/u);
+      const reset = inputs.getByRole('button', { name: 'Zurücksetzen' });
+      await reset.click();
+      await waitFor(async () => (await reset.count()) === 0, 'the end of the trial');
+      await waitFor(async () => (await errors.count()) === 2, 'the error of the page after the trial');
+      await send('Und danach?');
+      assert.match(await sent(), /reading .{0,2}tief/u);
+      await writeFile(template, whole);
+      await expectAlone({ id, text: start });
+    },
+  );
+}
 
 for (const { name, files, section, sections, phoneSection, alone } of CASES) {
   test(
@@ -333,21 +485,25 @@ const SPLIT_CASES = [
   },
 ];
 
-const fakeClaude = async (t) => {
+const fakeClaude = async (t, script) => {
   const work = await mkdtemp(join(tmpdir(), 'studio-bausteine-agent-'));
   const claude = join(work, 'claude');
   await writeFile(claude, `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
   await chmod(claude, 0o755);
   const turns = join(work, 'turns.log');
+  const answers = join(work, 'answers.json');
+  if (script) await writeFile(answers, JSON.stringify(script));
   const before = { ...process.env };
   t.after(() => {
     process.env.PATH = before.PATH;
+    delete process.env.FAKE_AGENT_SCRIPT;
     delete process.env.FAKE_AGENT_PROJECT;
     delete process.env.FAKE_AGENT_TURN_LOG;
   });
   process.env.PATH = `${work}${delimiter}${before.PATH}`;
   process.env.FAKE_AGENT_PROJECT = work;
   process.env.FAKE_AGENT_TURN_LOG = turns;
+  if (script) process.env.FAKE_AGENT_SCRIPT = answers;
 
   return { work, turns };
 };

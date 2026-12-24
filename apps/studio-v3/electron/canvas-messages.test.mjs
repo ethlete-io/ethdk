@@ -254,7 +254,7 @@ const canvasOf = (t) => {
   const hellos = [];
   const parent = { postMessage: (data, origin) => hellos.push({ data, origin }) };
   win.parent = parent;
-  const registered = { input: new Set(), measure: new Set(), outline: new Set() };
+  const registered = { input: new Set(), measure: new Set(), outline: new Set(), inputs: new Set() };
   const register = (kind) => (callback) => {
     registered[kind].add(callback);
 
@@ -281,6 +281,7 @@ const canvasOf = (t) => {
     onInput: register('input'),
     onMeasure: register('measure'),
     onOutline: register('outline'),
+    onInputs: register('inputs'),
     pointInfoAt: () => INFO,
     sectionRectsOf: () => [],
   };

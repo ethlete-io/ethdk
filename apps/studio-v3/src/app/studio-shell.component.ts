@@ -20,6 +20,19 @@ import {
   TreeNode,
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
+import { AloneInputs } from './canvas-messages';
+import {
+  changedInputValues,
+  componentInputsOf,
+  errorsBesideTrial,
+  InputValue,
+  inputValuesChanged,
+  setInputValue,
+  ShownInputs,
+  triedFieldsOf,
+  triedWith,
+} from './component-inputs';
+import { ComponentInputsPanelComponent } from './component-inputs-panel.component';
 import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } from './section-stack.component';
 import { SectionView } from './section-stack';
 import { foundationCanvasOf } from './foundation-canvas';
@@ -431,12 +444,18 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
       @if (guided() && chat()?.stateRead) {
         <nav class="flex min-h-0 flex-1 flex-col" aria-label="Explorer">
           <et-section-stack
-            [sections]="explorerSources()"
+            [sections]="explorerSections()"
             [views]="sectionViews()"
             (viewsChange)="keepSections($event)"
           >
             <ng-template let-section etSectionActions>
-              @if (section.id === 'aufbau') {
+              @if (section.id === INPUTS_SECTION) {
+                @if (hasTriedInputs()) {
+                  <button (click)="triedValues.set({})" et-button type="button" size="xs" variant="transparent">
+                    Zurücksetzen
+                  </button>
+                }
+              } @else if (section.id === 'aufbau') {
                 <et-segmented-button-group
                   [value]="outlineDevice()"
                   (valueChange)="showDevice($event)"
@@ -463,7 +482,13 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
               }
             </ng-template>
             <ng-template let-section etSectionBody>
-              @if (explorerGroupOf(section.id); as group) {
+              @if (section.id === INPUTS_SECTION && inputTrial(); as trial) {
+                <et-component-inputs-panel
+                  [trial]="trial"
+                  [images]="chat()?.images ?? []"
+                  (valueChange)="tryInput($event)"
+                />
+              } @else if (explorerGroupOf(section.id); as group) {
                 <et-tree
                   #tree="etTree"
                   [dataSource]="group.source"
@@ -587,6 +612,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             (heights)="measured($event)"
             (renderedSections)="rendered($event)"
             (outlineChange)="outlined($event)"
+            (inputsShown)="showInputs($event)"
             (frameDevice)="showDevice($event)"
           >
           </et-canvas>
@@ -621,6 +647,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
   encapsulation: ViewEncapsulation.None,
   imports: [
     BUTTON_IMPORTS,
+    ComponentInputsPanelComponent,
     FORM_FIELD_IMPORTS,
     INPUT_IMPORTS,
     RADIO_GROUP_IMPORTS,
@@ -820,6 +847,42 @@ export class StudioShellComponent {
       ? { id: part.id, pickedId: picked.id, name: part.name, alone: shown }
       : null;
   });
+  protected readonly INPUTS_SECTION = 'eingaben';
+  private shownInputs = signal<Record<string, ShownInputs>>({});
+  private triedKey = computed(() => {
+    const alone = this.aloneComponent();
+
+    return alone && `${this.chat()?.key}:${this.chat()?.pageId}:${alone.pickedId}`;
+  });
+  /** The values tried out on the component opened alone; another component or leaving it drops them. */
+  protected triedValues = linkedSignal<string | null, Record<string, InputValue>>({
+    source: this.triedKey,
+    computation: () => ({}),
+  });
+  protected inputTrial = computed(() => {
+    const tried = this.triedValues();
+    const alone = this.aloneComponent();
+    if (!alone) return null;
+    const part = this.chat()?.page?.components?.find(({ id }) => id === alone.id);
+    const { desktop, phone } = alone.alone;
+    const shown = this.shownInputs();
+    const given = shown[`desktop:${desktop}`] ?? shown[`phone:${phone}`];
+
+    return triedWith(componentInputsOf(part, given), tried);
+  });
+  protected hasTriedInputs = computed(() => {
+    const trial = this.inputTrial();
+
+    return !!trial && inputValuesChanged(trial);
+  });
+  private pageTrial = computed(
+    () => {
+      const trial = this.inputTrial();
+
+      return trial?.fields.length ? { use: trial.startUse, values: changedInputValues(trial) } : undefined;
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
   private replacing = signal<{ key: string; section: string } | null>(null);
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
@@ -1023,7 +1086,7 @@ export class StudioShellComponent {
     equal: (a, b) => a.join('\n') === b.join('\n'),
   });
   private keepTreeSource = treeSourceKeeper();
-  protected explorerSources = computed(
+  private explorerSources = computed(
     () => {
       const node = this.selectedNode();
       const pageId = this.chat()?.pageId ?? null;
@@ -1148,6 +1211,10 @@ export class StudioShellComponent {
     },
     { equal: sameTreeGroups },
   );
+  protected explorerSections = computed(() => [
+    ...this.explorerSources(),
+    ...(triedFieldsOf(this.inputTrial()).length ? [{ id: this.INPUTS_SECTION, name: 'Eingaben' }] : []),
+  ]);
   private sectionViewsKept = signal<Record<string, Record<string, SectionView>>>({});
   private sectionViewsKey = computed(
     () => `${this.project()?.path ?? ''}:${this.chat()?.productId ?? this.selected()}`,
@@ -1188,12 +1255,13 @@ export class StudioShellComponent {
     const page = current?.page;
     const alone = this.aloneComponent();
     if (current && page?.split && alone) {
+      const trial = this.pageTrial();
       const devicePages = Object.fromEntries(
         (['desktop', 'phone'] as const).flatMap((device) => {
           const shown = alone.alone[device];
           if (shown === null) return [];
 
-          return [[device, { ...page, alone: shown }]];
+          return [[device, { ...page, alone: shown, trial }]];
         }),
       );
       const options = {
@@ -1911,6 +1979,15 @@ export class StudioShellComponent {
     this.measuredHeights.update((current) => pageHeightsWith(current, heights));
   }
 
+  protected showInputs({ alone, device, values }: AloneInputs) {
+    this.shownInputs.update((shown) => ({ ...shown, [`${device}:${alone}`]: values }));
+  }
+
+  protected tryInput(change: { key: string; value: InputValue }) {
+    const trial = this.inputTrial();
+    if (trial) this.triedValues.set(changedInputValues(setInputValue(trial, change)));
+  }
+
   protected outlined(outline: FrameOutline) {
     this.outlines.update((outlines) => withFrameOutline(outlines, outline));
   }
@@ -1975,7 +2052,8 @@ export class StudioShellComponent {
     if (event.metaKey || event.ctrlKey || typing) return;
 
     if (event.key === 'Escape') {
-      if (this.canvas()?.endOperate()) return;
+      const closesList = target instanceof HTMLElement && target.matches('[role="combobox"][aria-expanded="true"]');
+      if (closesList || this.canvas()?.endOperate()) return;
 
       if (this.elementRow() && !this.board()) {
         this.elementPick.set(null);
@@ -2108,7 +2186,7 @@ export class StudioShellComponent {
   }
 
   private frameErrors() {
-    return this.board() ? [] : (this.canvas()?.frameErrors() ?? []);
+    return this.board() ? [] : errorsBesideTrial(this.canvas()?.frameErrors() ?? [], this.inputTrial());
   }
 
   private contextOf(replaceAware: boolean) {

@@ -1,4 +1,5 @@
 import { SectionView } from './section-stack';
+import { InputDefinition, InputUse, InputValue } from './component-inputs';
 import { FreePageFiles } from './free-page';
 import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -259,6 +260,11 @@ export type StartPage = {
   moves?: Record<string, { up: boolean; down: boolean }>;
   /** Set on the page of a frame that shows one component of a split page alone: the attribute that places it. */
   alone?: string;
+  /** The place whose component stands alone, and the values tried out on it by input. */
+  trial?: {
+    use: Pick<InputUse, 'sectionId' | 'component'> | null;
+    values: Record<string, InputValue>;
+  };
   /** Set on the page of a section alternative of a split page: the id of the section its frame is cropped to. */
   crop?: string;
   /** The components of a split page's product: how often each is used, on which pages and in which elements. */
@@ -273,6 +279,8 @@ export type StartPage = {
     isPlaced: boolean;
     /** The ids of the components it stands in. */
     within: string[];
+    inputFields?: InputDefinition[];
+    inputUses?: InputUse[];
     /** The attribute that places the component alone on each device; null on a device no use of it shows on. */
     alone: Record<'desktop' | 'phone', string | null>;
     /** The one device the component exists on, when it exists on one only. */

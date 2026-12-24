@@ -28,18 +28,21 @@ const ancestorsIn = (host: HTMLElement, element: HTMLElement) => {
   return ancestors;
 };
 
-/** Shows of the page under `host` only the first shown Baustein that `attribute` places; the rest of the page keeps its room, so the Baustein looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
+/** Shows of the page under `host` only the Baustein that `attribute` places at `place`, or the first shown one; the rest of the page keeps its room, so the Baustein looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
 export const showBausteinAlone = (
   host: HTMLElement,
-  { attribute, renderer }: { attribute: string; renderer: AngularRenderer },
+  { attribute, renderer, place }: { attribute: string; renderer: AngularRenderer; place?: HTMLElement | null },
 ) => {
   for (const name of [PATH_ATTRIBUTE, TARGET_ATTRIBUTE]) {
     for (const element of [host, ...host.querySelectorAll<HTMLElement>(`[${name}]`)]) {
       renderer.removeAttribute(element, name);
     }
   }
+  const wanted = place?.hasAttribute(attribute) && isShownIn(host, place) ? place : null;
   const target =
-    [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => isShownIn(host, element)) ?? null;
+    wanted ??
+    [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => isShownIn(host, element)) ??
+    null;
   renderer.setAttribute(host, PATH_ATTRIBUTE, '');
   if (!target) return null;
   renderer.setAttribute(target, TARGET_ATTRIBUTE, '');

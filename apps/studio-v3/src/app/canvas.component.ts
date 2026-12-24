@@ -36,6 +36,7 @@ import { FreeSectionMeta } from '../canvas/free-page-frame';
 import { CanvasHold, drawsRoundOn, middleHoldOf } from './canvas-hold';
 import { ComponentPlace, MarkedComponent, MarkedElement } from './canvas-messages';
 import { FrameOutline } from './page-outline';
+import { AloneInputs } from './canvas-messages';
 import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
 import {
   CanvasInput,
@@ -560,6 +561,7 @@ export class CanvasComponent {
   public heights = output<PageHeights>();
   public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   public outlineChange = output<FrameOutline>();
+  public inputsShown = output<AloneInputs>();
   private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
 
@@ -888,6 +890,7 @@ export class CanvasComponent {
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
           designChanged: (paths) => this.readmitChangedFrames(paths),
           outline: (outline) => this.outlineChange.emit(outline),
+          inputs: (inputs) => this.inputsShown.emit(inputs),
           measure: (measure, scope) => {
             this.lastMeasure.update((current) => pageMeasureWith(current, { scope, measure }));
             this.lastErrors.set({ scope, errors: measure.errors ?? {} });

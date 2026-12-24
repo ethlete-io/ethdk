@@ -5,6 +5,8 @@ import type { ProductDataSet } from './studio-bridge';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FreeSectionDevice, FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { ShownInputs } from './component-inputs';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline, OutlineEntry } from './page-outline';
 
 export type CanvasPoint = { x: number; y: number };
@@ -41,6 +43,9 @@ export type CanvasPointerInput = {
 
 export type CanvasInput =
   CanvasPointerInput | { type: 'escape' } | { type: 'frame-scroll'; frameId: string; top: number };
+
+/** The values the page gives the component a frame shows alone; `alone` is the attribute that places it. */
+export type AloneInputs = { alone: string; device: 'desktop' | 'phone'; values: ShownInputs };
 
 /** A component place in a section, by its number among those of the same component there. */
 export type ComponentPlace = { id: string; at: number };
@@ -100,6 +105,7 @@ export type CanvasMessage =
   | { kind: 'input'; revision: number; input: CanvasInput }
   | { kind: 'measure'; revision: number; measure: CanvasMeasure }
   | { kind: 'outline'; revision: number; outline: FrameOutline }
+  | { kind: 'inputs'; revision: number; inputs: AloneInputs }
   | { kind: 'answer'; revision: number; id: number; answer: unknown }
   | { kind: 'beat'; revision: number; unsettled: string[] }
   | { kind: 'design-changed'; revision: number; paths: string[] }
@@ -351,6 +357,26 @@ const frameOutlineOf = (value: unknown): FrameOutline | null => {
   };
 };
 
+const shownInputOf = (value: unknown): ShownInputs[string] | null => {
+  const input = plainOf(value);
+  if (!input) return null;
+  const own = input['value'];
+  if (own === undefined) return {};
+
+  return own === null || typeof own === 'string' || typeof own === 'boolean' || Number.isFinite(own)
+    ? { value: own as string | boolean | number | null }
+    : null;
+};
+
+const aloneInputsOf = (value: unknown): AloneInputs | null => {
+  const inputs = plainOf(value);
+  const alone = textOf(inputs?.['alone']);
+  const device = inputs?.['device'];
+  const values = recordOf(inputs?.['values'], shownInputOf);
+
+  return alone !== null && values && (device === 'desktop' || device === 'phone') ? { alone, device, values } : null;
+};
+
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */
 export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
   const message = plainOf(data);
@@ -370,6 +396,11 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
     const outline = frameOutlineOf(message['outline']);
 
     return outline && revision !== null ? { kind: 'outline', revision, outline } : null;
+  }
+  if (message['kind'] === 'inputs') {
+    const inputs = aloneInputsOf(message['inputs']);
+
+    return inputs && revision !== null ? { kind: 'inputs', revision, inputs } : null;
   }
   if (message['kind'] === 'answer') {
     const id = integerOf(message['id']);

@@ -12,6 +12,7 @@ import {
 import { JSDOM } from 'jsdom';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
+import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
 import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
 import { designRefusalsOf } from './design-refusals.mjs';
@@ -73,6 +74,14 @@ export const bausteineIn = (folder, product) =>
 export const isGeneratedPage = (folder, path) =>
   /^pages\/[^/]+\/[^/]+-round-\d+\/[^/]+\.page\.html$/u.test(path) ||
   (/^pages\/[^/]+\/page\.html$/u.test(path) && existsSync(join(folder, dirname(path), 'content.html')));
+
+const slotsIn = (baustein) => {
+  try {
+    return JSON.parse(readFileSync(join(baustein.dir, `${baustein.id}.split.json`), 'utf8'))?.slots;
+  } catch {
+    return undefined;
+  }
+};
 
 const textOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
@@ -189,6 +198,30 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
   const templates = new Map();
   const places = new Map();
   const sdkParts = new Map();
+  const inputFields = new Map();
+  const counts = new Map();
+  let openBlocks = 0;
+  const ordinalOf = (id, section) => {
+    const key = `${section}:${id}`;
+    const { at, isCertain } = counts.get(key) ?? { at: 0, isCertain: true };
+    counts.set(key, { at: at + 1, isCertain: isCertain && !openBlocks });
+
+    return isCertain ? { id, at } : null;
+  };
+  const inBlock = (visit) => {
+    openBlocks += 1;
+    visit();
+    openBlocks -= 1;
+  };
+  const fieldsOf = (baustein, markup) => {
+    if (baustein.kind !== 'component') return [];
+    if (!inputFields.has(baustein)) {
+      const source = textOf(join(baustein.dir, `${baustein.id}.component.ts`));
+      inputFields.set(baustein, inputFieldsOf(markup, source, slotsIn(baustein)));
+    }
+
+    return inputFields.get(baustein);
+  };
   const templateOf = (file) => {
     if (!templates.has(file)) {
       const markup = readFileSync(join(folder, file), 'utf8');
@@ -258,13 +291,14 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
             const baustein = byAttribute.get(name);
             if (!baustein || open.includes(baustein)) continue;
             const place = placeOf(element);
-            if (baustein.kind === 'component') {
-              const placed = places.get(baustein) ?? [];
-              placed.push(place);
-              places.set(baustein, placed);
-            }
             const child = `${baustein.path}.html`;
             const template = templateOf(child);
+            if (baustein.kind === 'component') {
+              const placed = places.get(baustein) ?? [];
+              const inputValues = inputValuesAt(fieldsOf(baustein, template.markup), element);
+              placed.push({ ...place, ordinal: ordinalOf(baustein.id, section), inputValues });
+              places.set(baustein, placed);
+            }
             walk(
               child,
               template,
@@ -281,15 +315,23 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
           only = outerOnly;
         }
         visitForLoopBlock(block) {
-          repeated(this, block.expression, block.children, block.empty);
+          inBlock(() => repeated(this, block.expression, block.children, block.empty));
+        }
+        visitIfBlock(block) {
+          inBlock(() => super.visitIfBlock(block));
+        }
+        visitSwitchBlock(block) {
+          inBlock(() => super.visitSwitchBlock(block));
         }
         visitTemplate(template) {
           if (template.tagName === 'ng-template') addSdkPlaces(template);
           const rows =
             template.templateAttrs.find(({ name }) => name === 'ngForOf')?.value ??
             (template.tagName === 'ng-template' ? sdkRowsOf(template)?.rows : null);
-          if (rows && typeof rows !== 'string') repeated(this, rows, template.children);
-          else super.visitTemplate(template);
+          inBlock(() => {
+            if (rows && typeof rows !== 'string') repeated(this, rows, template.children);
+            else super.visitTemplate(template);
+          });
         }
       })(),
       nodes,
@@ -302,6 +344,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
     .filter((baustein) => baustein.kind === 'component' && places.has(baustein))
     .map((baustein) => {
       const placed = places.get(baustein);
+      const fields = inputFields.get(baustein);
       const shown = DEVICES.filter((device) => placed.some(({ only }) => !DEVICES.includes(only) || only === device));
 
       return {
@@ -313,6 +356,15 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         places: packComponentPlaces(placed),
         isPlaced: placed.some(({ component }) => component === null),
         within: [...new Set(placed.map(({ component }) => component).filter(Boolean))],
+        ...(fields.length && {
+          inputFields: fields.map(({ definition }) => definition),
+          inputUses: placed.map(({ section, only, ordinal, inputValues }) => ({
+            sectionId: section || null,
+            ...(only && { only }),
+            component: ordinal,
+            values: inputValues,
+          })),
+        }),
         alone: Object.fromEntries(
           DEVICES.map((device) => [device, shown.includes(device) ? baustein.attribute : null]),
         ),

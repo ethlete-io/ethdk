@@ -53,6 +53,8 @@ import {
   StartPage,
 } from '../app/studio-bridge';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
+import { componentTrial, placeElementOf } from './component-trial';
+import { ShownInputs } from '../app/component-inputs';
 import { AloneBox, aloneBoxOf, aloneBoxPartsOf, isSameBox, showBausteinAlone } from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
@@ -215,6 +217,7 @@ export class DesignComponentSiteComponent {
   public markedElement = input<readonly number[] | null>(null);
   /** The attribute of the Baustein to show alone, out of the page it is placed on. */
   public alone = input<string | null>(null);
+  public trial = input<NonNullable<StartPage['trial']> | null>(null);
   /** The id of the section to crop the page to: the page stays laid out as a whole, only that section's box shows. */
   public crop = input<string | null>(null);
   public dataSets = input<readonly ProductDataSet[]>([]);
@@ -225,6 +228,9 @@ export class DesignComponentSiteComponent {
   public width = input.required<number>();
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
   private setBadges = viewChildren<ElementRef<HTMLElement>>('setBadge');
+  /** The values the page gives the component shown alone, without those tried out on it. */
+  public shownInputs = signal<ShownInputs | null>(null, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  private componentTrial = componentTrial();
 
   /** The product's data sets, under those the variant of the page brings along. */
   private shownSets = computed(() => {
@@ -379,6 +385,12 @@ export class DesignComponentSiteComponent {
         if (this.hasRuntimeError) this.remount();
       });
     });
+    effect(() => {
+      this.trial();
+      untracked(() => {
+        if (this.hasRuntimeError) this.remount();
+      });
+    });
     const document = inject(DOCUMENT);
     const sheet = new CSSStyleSheet();
     document.adoptedStyleSheets.push(sheet);
@@ -402,6 +414,7 @@ export class DesignComponentSiteComponent {
     effect(() => {
       mutations();
       this.alone();
+      this.trial();
       this.crop();
       untracked(() => {
         this.showCurrentPage();
@@ -569,7 +582,9 @@ export class DesignComponentSiteComponent {
     // The page with the new name is still on its way: until it mounts, the old page keeps the Baustein on the canvas.
     if (isRenamed && !isPlacedIn(alone, { file: this.file(), type: this.type })) return;
     const host = this.host().nativeElement;
-    const target = showBausteinAlone(host, { attribute: alone, renderer: this.renderer });
+    const place = placeElementOf(host, this.trial()?.use);
+    const target = showBausteinAlone(host, { attribute: alone, renderer: this.renderer, place });
+    this.shownInputs.set(this.componentTrial.show(target, this.trial()?.values ?? {}));
     this.shownAlone = target ? alone : null;
     this.aloneMissing.set(!target);
     const measure = () => this.measuredAlone.set(target && aloneBoxOf(host, target));
@@ -600,6 +615,8 @@ export class DesignComponentSiteComponent {
 
   private unmount() {
     this.aloneMissing.set(false);
+    this.componentTrial = componentTrial();
+    this.shownInputs.set(null);
     this.shownAlone = null;
     this.stopAloneWatch?.();
     this.stopAloneWatch = null;

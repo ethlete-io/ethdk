@@ -34,6 +34,8 @@ import {
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameOutline } from './page-outline';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { AloneInputs } from './canvas-messages';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type {
   CanvasContent,
   CanvasInput,
@@ -52,6 +54,7 @@ export type {
   CanvasContent,
   CanvasInputMode,
   CanvasInput,
+  AloneInputs,
   CanvasMeasure,
   CanvasPoint,
   CanvasPointerInput,
@@ -69,6 +72,8 @@ export type CanvasBridge = {
   onMeasure(callback: (measure: CanvasMeasure) => void): () => void;
   /** Calls `callback` with what a page frame shows, each time that changed. */
   onOutline(callback: (outline: FrameOutline) => void): () => void;
+  /** Calls `callback` with the values a component shown alone gets from its page, each time they changed. */
+  onInputs(callback: (inputs: AloneInputs) => void): () => void;
   pointInfoAt(frameId: string, point: CanvasPoint): CanvasPointInfo;
   sectionRectsOf(sectionId: string): CanvasRect[];
   /** The frames whose design code is loading or running and has not painted yet. */
@@ -185,6 +190,7 @@ type CanvasListeners = {
   /** `scope` is the one the content of this measure was sent with. */
   measure: (measure: CanvasMeasure, scope: string) => void;
   outline: (outline: FrameOutline) => void;
+  inputs: (inputs: AloneInputs) => void;
   hung: (unsettled: string[]) => void;
   designChanged: (paths: string[]) => void;
 };
@@ -246,6 +252,7 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
         listeners.measure(message.measure, contentScope());
       }
       if (message?.kind === 'outline') listeners.outline(message.outline);
+      if (message?.kind === 'inputs') listeners.inputs(message.inputs);
       if (message?.kind === 'answer') answers$.next(message);
       if (message?.kind === 'design-changed') listeners.designChanged(message.paths);
       if (message?.kind === 'beat') {
@@ -328,6 +335,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   const stopInput = bridge.onInput((input) => send({ kind: 'input', revision, input }));
   const stopMeasure = bridge.onMeasure((measure) => send({ kind: 'measure', revision, measure }));
   const stopOutline = bridge.onOutline((outline) => send({ kind: 'outline', revision, outline }));
+  const stopInputs = bridge.onInputs((inputs) => send({ kind: 'inputs', revision, inputs }));
   const sendBeat = () => send({ kind: 'beat', revision, unsettled: bridge.unsettled() });
   const stopUnsettled = bridge.onUnsettled(sendBeat);
   const stopDesignChange = bridge.onDesignChange((paths) => send({ kind: 'design-changed', revision, paths }));
@@ -363,6 +371,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     stopInput();
     stopMeasure();
     stopOutline();
+    stopInputs();
     stopUnsettled();
     stopDesignChange();
     port.onmessage = null;
