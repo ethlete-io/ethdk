@@ -1,11 +1,14 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { templateImportsOf } from './design-component.mjs';
 import { writeSplitSections } from './fixtures/split-parts-page.mjs';
+import { imageAssetsOf } from './images.mjs';
 import { freePageTreeOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { splitFilesOf } from './split-page.mjs';
@@ -269,4 +272,44 @@ test('the split css keeps a rule on the video tag beside the video', () => {
   });
 
   assert.match(files['elements/buehne/buehne.css'], /studio-media/u);
+});
+
+const withReadsEndingIn = async (names, read) => {
+  const real = { stat: fsPromises.stat, readFile: fsPromises.readFile };
+  for (const [method, original] of Object.entries(real)) {
+    const held = new Map();
+    fsPromises[method] = async (path, ...rest) => {
+      const result = await original(path, ...rest);
+      await new Promise((release) => {
+        held.set(basename(path), release);
+        if (held.size === names.length) for (const name of names) held.get(name)();
+      });
+
+      return result;
+    };
+  }
+  syncBuiltinESMExports();
+  try {
+    return await read();
+  } finally {
+    Object.assign(fsPromises, real);
+    syncBuiltinESMExports();
+  }
+};
+
+test('equal files give the same JSON in whatever order their reads end', async () => {
+  const folder = join(root, 'read-order');
+  mkdirSync(join(folder, 'assets', 'images'), { recursive: true });
+  const names = ['eins.png', 'zwei.png', 'drei.png'];
+  for (const name of names) writeFileSync(join(folder, 'assets', 'images', name), PNG);
+  const images = names.map((name) => ({ id: name.slice(0, -4), file: `images/${name}` }));
+  const record = Object.fromEntries(images.map(({ id, file }) => [id, { file }]));
+  const read = () => imageAssetsOf(folder, record, images);
+
+  const first = await withReadsEndingIn(names, read);
+  const second = await withReadsEndingIn(names.toReversed(), read);
+
+  assert.equal(Object.keys(first.sources).length, 6);
+  assert.equal(JSON.stringify(second.sources), JSON.stringify(first.sources));
+  assert.equal(JSON.stringify(second.previews), JSON.stringify(first.previews));
 });

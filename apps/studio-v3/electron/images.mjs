@@ -129,6 +129,13 @@ const localAssetOf = async (path, folder) => {
   return file?.startsWith(`${folder}${sep}assets${sep}`) ? file : null;
 };
 
+const inKeyOrder = (byKey) =>
+  Object.fromEntries(
+    Object.keys(byKey)
+      .sort()
+      .map((key) => [key, byKey[key]]),
+  );
+
 export async function imageAssetsOf(folder, record, images, errors = []) {
   const realFolder = await realpath(folder);
   const used = new Set(images.map(({ id }) => id));
@@ -168,7 +175,7 @@ export async function imageAssetsOf(folder, record, images, errors = []) {
     if (file && !Object.hasOwn(previews, id)) errors.push(`assets/${file} fehlt`);
   }
 
-  return { sources, previews: { ...previews } };
+  return { sources: inKeyOrder(sources), previews: inKeyOrder(previews) };
 }
 
 const stillsOfBytes = async (name, bytes, stillsOf) => {
