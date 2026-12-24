@@ -217,6 +217,9 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   (`pictureOf` in studio-media-markup.mjs emits a plain `<img>`); B2023b fixes both, with placeholder-label.test.mjs
   moved to a split page.
   Tom 23.12. (Q1 ok): built before his next test. Slices: neutral labelled placeholders, drop into the chat, the question.
+- Designs can draw (Tom 24.12.): all test designs put their weight on pictures as assets, never on large signs of their own or
+  illustrations. Not every design needs one, but the capacity must exist. Doc: a capacity in the prompt and the format, no rule
+  or count that asks for drawings; the picture question is only for what must be a real photo. Built in slice il1 (B2027).
 - General, not Tomflix (Tom 22.12., "roter Alarm", "das ist illegal"): Tomflix is only one test product. No wording, field, picture
   kind, question, example or assignment rule in a prompt, format or code of Studio may come from it. Which pictures matter, what they
   are called and what they belong to, the agent derives from this product's brief (a shop, a craftsman, a club and
