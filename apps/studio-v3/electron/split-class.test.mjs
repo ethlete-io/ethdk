@@ -23,15 +23,16 @@ test('a section takes a signal, a computed and a field of the page under their o
   );
   assert.match(
     html,
-    /<main studio-element-shop \[countIn\]="count" \[totalIn\]="total" \[unitIn\]="unit" data-section/u,
+    /<main studio-element-shop \[\(count\)\]="count" \[total\]="total\(\)" \[unitIn\]="unit" data-section/u,
   );
-  assert.match(elements[0].html, /<ul studio-element-shelf \[countIn\]="count" \[totalIn\]="total" \[unitIn\]="unit"/u);
+  assert.match(
+    elements[0].html,
+    /<ul studio-element-shelf \[\(count\)\]="count" \[total\]="total\(\)" \[unitIn\]="unit"/u,
+  );
   assert.equal(elements[1].html, '<li (click)="count.set(1)">{{ count() }} {{ total() }} {{ unit }}</li>');
   assert.deepEqual(linesOf(elements[1]), [
-    'countIn = input.required<WritableSignal<number>>();',
-    'get count() { return this.countIn(); }',
-    'totalIn = input.required<Signal<number>>();',
-    'get total() { return this.totalIn(); }',
+    'count = model.required<number>();',
+    'total = input.required<number>();',
     'unitIn = input.required<string>();',
     'get unit() { return this.unitIn(); }',
   ]);
@@ -61,8 +62,8 @@ test('a field a template writes is handed back to the page, through every sectio
   ]);
 });
 
-test('a two-way binding to a signal passes the signal itself', () => {
-  assert.match(shelfOf('<input [(value)]="word" />', "word = signal('')").html, /shelf \[wordIn\]="word"/u);
+test('a two-way binding to a signal goes on as one', () => {
+  assert.match(shelfOf('<input [(value)]="word" />', "word = signal('')").html, /shelf \[\(word\)\]="word"/u);
 });
 
 test('a section stays as markup, with the reason, when the page would work differently', () => {

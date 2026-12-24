@@ -44,7 +44,7 @@ test('what a section inside another one uses goes to the outer one when both use
     '  n = signal(0);\n  own = 3;',
   );
   assert.match(sourceOf(split, 'out'), /^ {2}n = signal\(0\);$/mu);
-  assert.match(split.elements.find(({ id }) => id === 'out').html, /\[nIn\]="n"/u);
+  assert.match(split.elements.find(({ id }) => id === 'out').html, /\[n\]="n\(\)"/u);
   assert.match(sourceOf(split, 'in'), /nIn = input\.required[\s\S]*|own = 3/u);
   assert.match(sourceOf(split, 'in'), /^ {2}own = 3;$/mu);
   assert.doesNotMatch(split.html, /In\]/u);

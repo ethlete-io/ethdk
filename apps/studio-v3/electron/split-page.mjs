@@ -151,6 +151,7 @@ export function splitSectionsOf({ html, css, source }, { taken: given = [], sets
       ? null
       : {
           ...readClass(source),
+          source,
           types: memberTypesOf(source),
           own: movesMembers ? movableMembersOf(source) : null,
         };

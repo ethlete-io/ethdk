@@ -1,5 +1,6 @@
 import {
   Binary,
+  BindingType,
   CombinedRecursiveAstVisitor,
   ImplicitReceiver,
   ParsedEventType,
@@ -15,6 +16,7 @@ import {
 } from '@angular/compiler';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { ownersOf } from './split-members.mjs';
+import { isFreeOnTag, isSetting, isValueEnough, readSignals, valueTypeOf } from './split-signals.mjs';
 
 const NOT_NAMES = new Set(['$event', '$any']);
 const VIEW_VISITS = [
@@ -59,10 +61,19 @@ const readNames = (nodes, sections) => {
   let view = 0;
   let inLet = null;
   let isListener = false;
+  let listener = null;
+  let elements = [];
+  const forms = new Map();
   let parameters = [];
 
   class NameVisitor extends CombinedRecursiveAstVisitor {
     visitElement(element) {
+      const outer = elements;
+      elements = [...outer, element];
+      this.visitOneElement(element);
+      elements = outer;
+    }
+    visitOneElement(element) {
       const section = sections.find((known) => known.element === element);
       if (!section) return super.visitElement(element);
       this.visitAllTemplateNodes([...element.attributes, ...element.inputs, ...element.outputs]);
@@ -96,11 +107,18 @@ const readNames = (nodes, sections) => {
       super.visitLetDeclaration(node);
       inLet = null;
     }
+    visitBoundAttribute(attribute) {
+      const value = attribute.value.ast ?? attribute.value;
+      if (attribute.type === BindingType.TwoWay && isOwnRead(value)) forms.set(value, 'read');
+      super.visitBoundAttribute(attribute);
+    }
     visitBoundEvent(event) {
       isListener = true;
       const target = event.handler.ast ?? event.handler;
       if (event.type === ParsedEventType.TwoWay && isOwnRead(target)) written.set(target, 'two-way');
+      listener = { event, elements };
       super.visitBoundEvent(event);
+      listener = null;
       isListener = false;
     }
     visitBinary(ast, context) {
@@ -116,6 +134,13 @@ const readNames = (nodes, sections) => {
       super.visitArrowFunction(ast, context);
       parameters = outer;
     }
+    visitCall(ast, context) {
+      const { receiver, args } = ast;
+      if (isOwnRead(receiver) && !args.length) forms.set(receiver, 'read');
+      else if (receiver instanceof PropertyRead && isOwnRead(receiver.receiver) && args.length === 1)
+        forms.set(receiver.receiver, receiver.name);
+      super.visitCall(ast, context);
+    }
     visitPropertyRead(ast, context) {
       const isOwn = isOwnRead(ast);
       const isParameter = ast.receiver instanceof ImplicitReceiver && parameters.includes(ast.name);
@@ -127,6 +152,8 @@ const readNames = (nodes, sections) => {
           inLet,
           isListener,
           write: written.get(ast) ?? null,
+          form: written.get(ast) ?? forms.get(ast) ?? null,
+          listener,
         });
 
       return isOwn ? undefined : super.visitPropertyRead(ast, context);
@@ -223,7 +250,7 @@ const chainOf = (from, to) => {
  * sections (`{ id, element, isPlace }`), in order; one that `isPlace` only marks where a component goes. Returns the `edits` of the page's text (`{ scope, from, to, text }`, `scope`
  * null for the page), and per section its `attributes`, the `members` of its class, the inputs that `mayBeUndefined` and the names it still reads
  * without a connection (`crossing`). A section in `uncut` (with the reason) has to stay as markup: the page would show another value.
- * With `page`, what `readClass` says of its class, a section also takes the members it reads, under their own names,
+ * With `page`, what `readClass` says of its class, a section also takes the members it reads, under their own names (a signal as its value, see `isValueEnough`),
  * except the member of a data set of `sets` the page does not declare itself (the one Studio writes does not count).
  * A member of `page.own` (see `movableMembersOf`) that one section alone uses goes into its class: `moved` names those.
  */
@@ -271,6 +298,7 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
       : new Map();
   for (const name of page?.own?.movable.keys() ?? [])
     if (owners.has(name)) wires.get(owners.get(name)).members.push(page.own.movable.get(name).text);
+  const signals = page ? readSignals(page.source) : null;
   for (const [name, all] of own) {
     const member = page.members.get(name);
     const isNameTaken = (known) => isTaken(known) || (known !== name && (page.members.has(known) || own.has(known)));
@@ -284,6 +312,23 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
         taking.set(up, taking.get(up) || (Boolean(read.write) && member?.kind !== 'signal'));
     }
     if (!member) continue;
+    const valueType = valueTypeOf(page.types?.get(name));
+    const isValue =
+      isValueEnough(name, member, signals, own, owner) &&
+      (valueType !== null || !all.some(isSetting)) &&
+      [...taking.keys()].every(({ element }) => isFreeOnTag(name, element));
+    if (isValue) {
+      const setting = new Set(
+        all.filter(isSetting).flatMap(({ scope }) => (scope === owner ? [] : chainOf(scope, owner).slice(0, -1))),
+      );
+      for (const scope of taking.keys()) {
+        const { attributes, members } = wires.get(scope);
+        const isSet = setting.has(scope);
+        attributes.push(isSet ? `[(${name})]="${name}"` : `[${name}]="${name}()"`);
+        members.push(`${name} = ${isSet ? 'model' : 'input'}.required<${valueType ?? 'unknown'}>();`);
+      }
+      continue;
+    }
     for (const [scope, isWriting] of taking) {
       const { attributes, members } = wires.get(scope);
       attributes.push(isWriting ? `[(${name}In)]="${name}"` : `[${name}In]="${argumentOf(name, member)}"`);
