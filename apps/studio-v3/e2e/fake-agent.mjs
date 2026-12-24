@@ -8,6 +8,7 @@ const fixture = (name) => join(fixtures, name);
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 const NAMES_MARKER = 'Give names to the building blocks of one web page';
+const LOOK = 'So sieht deine Variante gerendert aus';
 const PRODUCT_ID = 'fake-produkt';
 let created = null;
 let counter = 0;
@@ -177,6 +178,7 @@ const turn = (text) => {
   const folder = process.cwd() === root ? created : process.cwd();
   const entry = folder && entryOf(text);
   if (entry) return scripted(entry, folder);
+  if (text.includes(LOOK)) return reply('Passt so.');
   const further = /Bau die Seite (.+)\./u.exec(text);
   if (further && folder) {
     const id = further[1].toLowerCase();
