@@ -50,6 +50,25 @@ const barsStandApart = async ({ page, shot }, id) => {
   await page.setViewportSize({ width: 1280, height: 900 });
 };
 
+const contentsSentDuringTalk = (page) =>
+  page.evaluate(async () => {
+    const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+    const remote = window.ng.getComponent(document.querySelector('et-canvas')).bridge();
+    const { setContent } = remote;
+    let sent = 0;
+    remote.setContent = (...content) => {
+      sent++;
+      setContent(...content);
+    };
+    for (let at = 0; at < 10; at++) {
+      shell.bridge.local$.next({ key: shell.selected(), type: 'text', id: 'talk', text: `Zeile ${at}` });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }
+    remote.setContent = setContent;
+
+    return sent;
+  });
+
 for (const one of CASES.slice(0, 1)) {
   test(
     `${one.id}: two variants of a round draw their own rows, the tree lists only the picked one's set`,
@@ -211,6 +230,7 @@ for (const one of CASES.slice(1)) {
 
       await dragSelectsNothing(page, 'new:new-sections:r1:b');
       await barsStandApart(studio, 'new:new-sections:r1:b');
+      assert.equal(await contentsSentDuringTalk(page), 0, 'talk sends the canvas nothing');
 
       await studio.take('new:new-sections:r1:b');
       await studio.shows('page:desktop', 'Zeile vom zweiten Weg');

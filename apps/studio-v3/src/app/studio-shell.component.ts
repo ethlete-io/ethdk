@@ -19,6 +19,7 @@ import {
   TreeDirective,
   TreeNode,
 } from '@ethlete/components';
+import { ChatDesign, isSameDesign } from './chat-design';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { AloneInputs } from './canvas-messages';
 import {
@@ -191,7 +192,7 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
 type AskedPlace = { key: string; component: string; section: string };
 
 const canvasOf = (
-  chat: Chat | null,
+  chat: ChatDesign | null,
   {
     step,
     roundSection,
@@ -739,12 +740,22 @@ export class StudioShellComponent {
     return productEntriesOf(this.project()?.products ?? [], Object.values(this.bridge.chats()));
   });
 
-  protected chat = computed<Chat | null>(() => {
+  private storedChat = computed<Chat | null>(() => {
     const key = this.selected();
 
-    const chat = key ? (this.bridge.chats()[key] ?? null) : null;
+    return key ? (this.bridge.chats()[key] ?? null) : null;
+  });
+  private storedDesign = computed<ChatDesign | null>(() => this.storedChat(), { equal: isSameDesign });
+  private design = computed(() => {
+    const design = this.storedDesign();
 
-    return chat ? withRenderedSectionsOf(chat, this.renderedSections()) : null;
+    return design && withRenderedSectionsOf(design, this.renderedSections());
+  });
+  protected chat = computed<Chat | null>(() => {
+    const chat = this.storedChat();
+    const design = this.design();
+
+    return chat && design && { ...chat, page: design.page, pages: design.pages };
   });
   protected boardViewName = computed(() => {
     const shown = this.board();
@@ -807,7 +818,7 @@ export class StudioShellComponent {
   } | null = null;
   protected changeMode = computed(() => this.step() === 'startseite' && !!this.chat()?.page);
   private markSource = computed<MarkSource>(() => {
-    const chat = this.chat();
+    const chat = this.design();
     const scope = chat ? { key: chat.key, pageId: chat.pageId ?? START_PAGE_ID } : null;
     const rounds: MarkSource['rounds'] =
       chat?.page && scope
@@ -843,7 +854,7 @@ export class StudioShellComponent {
     return place && 'id' in place ? place : null;
   });
   public markedSection = computed(() => {
-    const chat = this.chat();
+    const chat = this.design();
     const picked = this.sectionPick();
 
     return markedSectionOf({
@@ -852,7 +863,7 @@ export class StudioShellComponent {
     });
   });
   public aloneComponent = computed(() => {
-    const chat = this.chat();
+    const chat = this.design();
     const picked = this.componentPick();
     if (!chat || !picked || picked.key !== chat.key || !this.changeMode()) return null;
     if (picked.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
@@ -882,7 +893,7 @@ export class StudioShellComponent {
     const tried = this.triedValues();
     const alone = this.aloneComponent();
     if (!alone) return null;
-    const part = this.chat()?.page?.components?.find(({ id }) => id === alone.id);
+    const part = this.design()?.page?.components?.find(({ id }) => id === alone.id);
     const { desktop, phone } = alone.alone;
     const shown = this.shownInputs();
     const given = shown[`desktop:${desktop}`] ?? shown[`phone:${phone}`];
@@ -919,10 +930,10 @@ export class StudioShellComponent {
   private outlineRows = computed(() => {
     const outlines = this.outlines();
     const device = this.outlineDevice();
-    const images = this.chat()?.images ?? [];
+    const images = this.design()?.images ?? [];
 
     return new Map(
-      (this.chat()?.pages ?? []).flatMap(({ id: pageId, page }) => {
+      (this.design()?.pages ?? []).flatMap(({ id: pageId, page }) => {
         const names = new Map((page?.components ?? []).map((component) => [component.id, component.name]));
 
         const file = page?.component?.file;
@@ -964,7 +975,7 @@ export class StudioShellComponent {
   /** What the component standing alone holds on the shown device. */
   private elementOutline = computed(() => {
     const alone = this.aloneComponent();
-    const page = this.chat()?.page;
+    const page = this.design()?.page;
     const file = page?.component?.file;
     if (!alone || !file) return null;
     const device = this.outlineDevice();
@@ -990,7 +1001,7 @@ export class StudioShellComponent {
   private usedPick = signal<{ key: string; chat: string; row: UsedRow } | null>(null);
   protected soughtPlaces = computed(() => {
     const picked = this.usedPick();
-    const chat = this.chat();
+    const chat = this.design();
     const file = chat?.page?.component?.file;
     if (!picked || !file || picked.chat !== chat.key || picked.row.pageId !== (chat.pageId ?? START_PAGE_ID))
       return null;
@@ -1005,7 +1016,7 @@ export class StudioShellComponent {
   });
   private markedPlaces = computed(() => {
     const section = this.markedSection();
-    const rows = this.outlineRows().get(sectionNodeValueOf(this.chat()?.pageId, section ?? '')) ?? [];
+    const rows = this.outlineRows().get(sectionNodeValueOf(this.design()?.pageId, section ?? '')) ?? [];
     const found = (section ? (this.sectionPick()?.components ?? []) : []).map((place) => ({
       place,
       way: outlineWayTo(rows, place).filter(({ component }) => component),
@@ -1036,11 +1047,11 @@ export class StudioShellComponent {
 
     return marked && { id: marked.id, places: [marked.at, ...marked.places] };
   });
-  private componentTree = computed(() => componentTreeOf(this.chat()?.pages ?? []));
+  private componentTree = computed(() => componentTreeOf(this.design()?.pages ?? []));
   private componentRows = computed(() => flatComponentRowsOf(this.componentTree()));
   protected aloneSdkRow = computed(() => {
     const { place } = this.canvasMark();
-    const chat = this.chat();
+    const chat = this.design();
     if (!chat || !place || !('sdkRow' in place) || !this.changeMode()) return null;
     if (place.key !== chat.key || place.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
 
@@ -1312,7 +1323,7 @@ export class StudioShellComponent {
   );
   private askedAt = signal<AskedPlace | null>(null);
   private canvasState = computed(() =>
-    canvasOf(this.chat(), {
+    canvasOf(this.design(), {
       step: this.step(),
       roundSection: this.markedSection(),
       roundComponent: this.aloneComponent()?.id ?? null,
@@ -1323,13 +1334,13 @@ export class StudioShellComponent {
     const { adoptedRound } = this.canvasState();
     if (adoptedRound === null) return null;
 
-    return this.chat()?.adoptedUpTo[this.step()] ?? adoptedRound;
+    return this.design()?.adoptedUpTo[this.step()] ?? adoptedRound;
   });
   private shownRounds = computed(() => shownRoundsOf(this.canvasState().rounds, this.adoptedUpTo()));
   protected viewTarget = computed<ViewTarget | null>(() => {
-    const productId = this.chat()?.productId;
+    const productId = this.design()?.productId;
 
-    return productId ? { productId, step: this.step(), pageId: this.chat()?.pageId ?? null } : null;
+    return productId ? { productId, step: this.step(), pageId: this.design()?.pageId ?? null } : null;
   });
   private heights = computed(() =>
     heightsOfPage(this.measuredHeights(), canvasScopeOf(this.viewTarget(), this.step())),
@@ -1340,7 +1351,7 @@ export class StudioShellComponent {
     const sdkRow = this.aloneSdkRow();
     const sdkFrames = this.sdkFrames();
     if (current && sdkRow && sdkFrames?.length) {
-      const pages = this.chat()?.pages ?? [];
+      const pages = this.design()?.pages ?? [];
       const options = {
         part: { id: sdkPartIdOf(sdkRow.value), name: sdkRow.label },
         frames: sdkFrames,
