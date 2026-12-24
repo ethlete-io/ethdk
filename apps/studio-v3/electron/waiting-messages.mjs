@@ -39,8 +39,7 @@ export const leftMessagesOf = (items, { known, folder, cwd }) => {
   const arrived = items.findLastIndex(({ kind, waits }) => kind === 'user' && !waits);
 
   return items
-    .slice(arrived + 1)
-    .filter(({ id, waits }) => waits && !known.has(id))
+    .filter(({ kind, id, waits }, index) => waits && !known.has(id) && (kind === 'event' || index > arrived))
     .map(({ id, text, comments, pictures = [], forAgent }) => {
       const pasted = pictures.filter((picture) => picture.pasted).map(({ file }) => join(folder, file));
 

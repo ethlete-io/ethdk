@@ -76,7 +76,7 @@ export const withEventText = (items, text, changeId = null, forAgent = null) =>
         ...items,
         {
           kind: 'event',
-          id: randomUUID(),
+          id: changeId ?? randomUUID(),
           text,
           ...(changeId ? { changeId } : {}),
           ...(forAgent ? { waits: true, forAgent } : {}),

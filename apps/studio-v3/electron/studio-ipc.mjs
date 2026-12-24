@@ -513,21 +513,29 @@ export function registerStudioIpc({
       }));
       const { pageId, pick, direct } = change;
       const text = undoneTextOf(change);
-      if (isCurrent(at)) emit({ key, type: 'noted', text });
+      if (isCurrent(at)) {
+        chat.holdLine(line);
+        emit({ key, type: 'noted', text });
+      }
       watch.showPage(key, productId, pageId);
 
       return async () => {
-        await emitStart(key, productId);
-        if (pick)
-          await send(key, productId, text, {
-            event: true,
-            quiet: true,
-            changeId: line,
-            instruction: undoneInstructionOf({ direct }),
-            place,
-            at,
-          });
-        else if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
+        try {
+          await emitStart(key, productId);
+          if (pick)
+            await send(key, productId, text, {
+              event: true,
+              quiet: true,
+              changeId: line,
+              instruction: undoneInstructionOf({ direct }),
+              place,
+              at,
+            });
+          else if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
+        } catch (error) {
+          chat.letLineGo(line);
+          throw error;
+        }
       };
     },
     'option:adopt': async (
@@ -582,7 +590,10 @@ export function registerStudioIpc({
           );
       }
       const { replyRepeatsEvent, picked } = adopted;
-      if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
+      if (isCurrent(at)) {
+        chat.holdLine(change.id);
+        emit({ key, type: 'noted', text, changeId: change.id });
+      }
       if (step === 'startseite' && !section) repairs.picked(key);
       const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;
       if (pickedStartPage && !(picked && isCurrent(at))) names.stop(folder);
@@ -612,6 +623,9 @@ export function registerStudioIpc({
             at,
           });
           if (!picked && isCurrent(at)) nameLeft('left', key, productId, { changeId: change.id });
+        } catch (error) {
+          chat.letLineGo(change.id);
+          throw error;
         } finally {
           handed.resolve();
         }

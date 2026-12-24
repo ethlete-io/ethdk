@@ -207,6 +207,10 @@ export const chatSessionsOf = ({
     return kept;
   };
 
+  /** Says that the caller sends the line of the change `id` itself, so no other message takes it along; call it under `serialized(folder)`. */
+  const holdLine = (id) => keptIds.add(id);
+  const letLineGo = (id) => keptIds.delete(id);
+
   const settleQuestions = async (key, productId) => {
     const folder = productFolderOf(productId);
     const text = await readText(join(folder, 'start', 'questions.json'));
@@ -789,6 +793,8 @@ export const chatSessionsOf = ({
     send,
     placeOf,
     keepMessage,
+    holdLine,
+    letLineGo,
     record,
     recordEvent,
     answerNextPages,

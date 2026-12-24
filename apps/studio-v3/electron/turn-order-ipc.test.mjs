@@ -136,6 +136,36 @@ test('a message typed right after a pick reaches the agent after it', async (t) 
   assert.deepEqual(orderIn(messages(), [PICKED, TYPED]), [PICKED, TYPED]);
 });
 
+const NOTED = 'Vorher getippt.';
+const inTurns = (messages, texts) =>
+  messages.map((message) => orderIn([message], texts)).filter(({ length }) => length);
+
+test('a pick made while a message waits for its files reaches the agent once, in a turn after it', async (t) => {
+  const { call, section, messages, isIdle } = await studioWith(t);
+  await call('chat:hold-place', { messageId: 'held' });
+  await Promise.all([call('option:adopt', pickOf(section)), call('chat:send', { text: NOTED, messageId: 'held' })]);
+  await until(() => isIdle() && orderIn(messages(), [NOTED, PICKED]).length > 1, 'the message and the pick');
+
+  assert.deepEqual(inTurns(messages(), [NOTED, PICKED]), [[NOTED], [PICKED]]);
+});
+
+test('the undo of a pick made while a message waits for its files reaches the agent once, in a turn after it', async (t) => {
+  const { call, folder, section, messages, isIdle } = await studioWith(t);
+  await call('option:adopt', pickOf(section));
+  await until(() => messages().length && isIdle(), 'the turn of the pick');
+  const seen = messages().length;
+  const undone = `Rückgängig gemacht: ${PICKED}`;
+  await call('chat:hold-place', { messageId: 'held' });
+  await Promise.all([
+    call('change:undo', { id: await undoIdOf(folder, 'start') }),
+    call('chat:send', { text: NOTED, messageId: 'held' }),
+  ]);
+  const since = () => messages().slice(seen);
+  await until(() => isIdle() && orderIn(since(), [NOTED, undone]).length > 1, 'the message and the undo');
+
+  assert.deepEqual(inTurns(since(), [NOTED, undone]), [[NOTED], [undone]]);
+});
+
 /** Holds the next write of names where their files are new and what its undo knows of them is not. */
 const holdSealing = (t, folder) => {
   const reached = Promise.withResolvers();
@@ -240,4 +270,16 @@ test('an undo of a pick that lands while Studio closes reaches the agent before 
   await call('chat:send', { text: TYPED });
   await until(() => orderIn(messages().slice(seen), [TYPED]).length, 'the message');
   assert.deepEqual(orderIn(messages().slice(seen), [undone, TYPED]), [undone, TYPED]);
+});
+
+test('a pick still behind the open turn of an earlier message when Studio closes reaches the agent with the next one', async (t) => {
+  const { call, closeAndOpen, section, messages } = await studioWith(t);
+  await call('chat:hold-place', { messageId: 'held' });
+  await Promise.all([call('option:adopt', pickOf(section)), call('chat:send', { text: LONG, messageId: 'held' })]);
+  await until(() => orderIn(messages(), [LONG]).length, 'the long turn');
+  await closeAndOpen();
+  await call('chat:send', { text: TYPED });
+  await until(() => orderIn(messages(), [TYPED]).length, 'the message');
+
+  assert.deepEqual(inTurns(messages(), [LONG, PICKED, TYPED]), [[LONG], [PICKED, TYPED]]);
 });
