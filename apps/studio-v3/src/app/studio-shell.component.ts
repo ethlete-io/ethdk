@@ -428,7 +428,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
           }
         }
       </div>
-      @if (guided()) {
+      @if (guided() && chat()?.stateRead) {
         <nav class="flex min-h-0 flex-1 flex-col" aria-label="Explorer">
           <et-section-stack
             [sections]="explorerSources()"

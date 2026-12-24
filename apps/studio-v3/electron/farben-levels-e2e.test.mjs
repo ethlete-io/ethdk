@@ -68,6 +68,16 @@ const studioOf = async (t, { id, edit = (text) => text, hasBase = true }) => {
   return app;
 };
 
+const clickFarbenAtOnce = () => {
+  const observer = new MutationObserver(() => {
+    window.pickedRow = document.querySelector('nav[aria-label="Explorer"] [title="Farben"]');
+    if (!window.pickedRow) return;
+    observer.disconnect();
+    window.pickedRow.click();
+  });
+  observer.observe(document, { subtree: true, childList: true });
+};
+
 for (const example of CASES) {
   test(
     `the colour step of a product with ${example.name} levels shows the picked colours and the proposals`,
@@ -81,16 +91,16 @@ for (const example of CASES) {
         .locator('[role="treeitem"][aria-selected="true"]')
         .filter({ has: page.locator('[title="Farben"]') });
       await row.first().waitFor({ timeout: 90_000 });
+      await page.addInitScript(clickFarbenAtOnce);
+      await page.reload({ waitUntil: 'commit' });
+      await selected.waitFor({ timeout: 60_000 });
+      assert.ok(await page.evaluate(() => window.pickedRow.isConnected), 'a pick leaves the rows in place');
       const canvas = await waitFor(
         async () => page.frames().find((frame) => frame.url().includes('canvas.html')),
         'the canvas',
       );
       const views = canvas.locator('et-farben-view');
-      await waitFor(async () => {
-        if (!(await selected.count())) await row.first().click();
-
-        return (await views.count()) >= 3;
-      }, 'the picked colours and two proposals');
+      await waitFor(async () => (await views.count()) >= 3, 'the picked colours and two proposals');
       await page.waitForTimeout(1_500);
       if (shotDir) await page.screenshot({ path: join(shotDir, `farben-${example.name}-window.png`) });
       await canvas.addStyleTag({ content: STUDIO_CHROME_OFF });

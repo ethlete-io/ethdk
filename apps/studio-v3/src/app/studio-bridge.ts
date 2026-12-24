@@ -495,6 +495,7 @@ export type Chat = {
   round: RoundStatus | null;
   /** Whether `items` holds the history of the product; a line of a running agent can come before it. */
   historyRead: boolean;
+  stateRead: boolean;
   items: ChatItem[];
   /** The pictures that go along with the next message, and the line that names what was left out. */
   picked: PickedPictures;
@@ -735,6 +736,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'start':
       return {
         ...chat,
+        stateRead: true,
         step: laterStepOf(chat.step, action.step),
         rounds: action.rounds,
         colorRounds: action.colorRounds,
@@ -862,6 +864,7 @@ const reduce = (state: State, action: Action): State => {
       status: null,
       round: null,
       historyRead: action.productId === null,
+      stateRead: action.productId === null,
       items: [],
       picked: NO_PICTURES,
       rounds: [],
