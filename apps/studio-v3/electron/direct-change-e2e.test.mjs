@@ -82,6 +82,22 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       const app = await openProduct(t, files);
       const { page, product, canvas, pick, shot, framesOf } = app;
       const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
+      const canUndo = async (what, ms) => {
+        let seen;
+        await waitFor(
+          async () => {
+            seen = await undo.evaluateAll((buttons) =>
+              buttons.map(({ disabled }) => (disabled ? 'disabled' : 'enabled')),
+            );
+
+            return seen.length === 1 && seen[0] === 'enabled';
+          },
+          what,
+          ms,
+        ).catch((error) => {
+          throw new Error(`${error.message}; undo buttons seen last: ${seen?.length} [${seen}]`);
+        });
+      };
       const read = async () => (await pageFilesIn(product))[`elements/${id}/${id}.html`];
       const send = async (text) => {
         const input = page.getByLabel('Nachricht an den Agent');
@@ -124,11 +140,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       await shot(`direct-${name}-1-before`);
 
       await send('Kürze den Text');
-      await waitFor(
-        async () => (await undo.count()) === 1 && (await undo.isEnabled()),
-        'the change can be undone',
-        60_000,
-      );
+      await canUndo('the change can be undone', 60_000);
       await shot(`direct-${name}-2a-line`);
       assert.equal(await page.getByText(`${label}: Text gekürzt.`).count(), 1);
       assert.equal(textOf(await read()), textOf(html.replace(gone, to)));
@@ -152,7 +164,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       await send('Nimm den Text weg');
       await waitFor(async () => !(await pageText()).includes(goneText), 'the text is gone from the page', 60_000);
       assert.equal(textOf(await read()), textOf(html.replace(gone, '')));
-      await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the removal can be undone');
+      await canUndo('the removal can be undone');
       await undo.click();
       await waitFor(async () => (await pageText()).includes(goneText), 'the removed text is back');
       const afterRemoval = await pageFilesIn(product);

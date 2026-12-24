@@ -84,6 +84,7 @@ export function registerStudioIpc({
   const recorder = runRecorderFromEnv();
   const recordedKinds = new Set(['text', 'status', 'thinking', 'thinking-end']);
   const emit = (event) => {
+    if (event.type === 'noted') watch.windowOutdated(event.key);
     if (recorder && !recordedKinds.has(event.type)) {
       recorder.verdict(event);
       if (event.type === 'busy' && !event.busy) {

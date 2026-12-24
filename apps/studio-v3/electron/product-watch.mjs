@@ -81,6 +81,7 @@ export const productWatchOf = ({
   const watchedFolders = new Map();
   const shownPages = new Map();
   const latestReads = new Map();
+  const outdatedWindows = new Set();
   const announcedVariants = new Map();
   const announceWanted = new Set();
   const renames = new Map();
@@ -170,11 +171,14 @@ export const productWatchOf = ({
       name: state.page?.name ?? null,
       known: state.pages.map((candidate) => candidate.id),
     });
-    if (watcher.shown.get(key) === shown) return;
+    const isOutdated = outdatedWindows.delete(key);
+    if (watcher.shown.get(key) === shown && !isOutdated) return;
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...checked, errors: undefined });
     announceMissingVariants(key, shownKey, state, announceWanted.delete(shownKey));
   };
+  /** Makes the next state of the chat `key` reach the window even when it equals the last one: a `noted` line took the undo away there. */
+  const windowOutdated = (key) => outdatedWindows.add(key);
   const releasedFindings = new Map();
   /**
    * Tells every later `start` event that a naming gives the parts of `renamed` (old key to new id) their new ids; call it
@@ -398,6 +402,7 @@ export const productWatchOf = ({
     latestReads.clear();
     announcedVariants.clear();
     announceWanted.clear();
+    outdatedWindows.clear();
     releasedFindings.clear();
     sizeFindings.clear();
     splitFindings.clear();
@@ -413,6 +418,7 @@ export const productWatchOf = ({
   return {
     emitStart,
     refresh,
+    windowOutdated,
     tracked,
     checkSizes,
     openRoundFindingsOf,
