@@ -705,7 +705,7 @@ export const mergerOf = (
   const drawingChoiceOf = (given, at, scope, owner) => {
     const groups = drawingGroupsOf(given, wordOf);
     const values = given.map((node, index) =>
-      node.drawings ? node.subject.expression : groups.find(({ members }) => members.includes(index)).name,
+      node.drawings ? plain(node.subject) : groups.find(({ members }) => members.includes(index)).name,
     );
     const { read } = slotOf(spread(at, values), 'zeichnung', scope);
     const cases = groups.map(({ name, nodes: drawn, members }) => {

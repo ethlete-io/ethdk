@@ -1,5 +1,6 @@
 import { Scanner } from '@tailwindcss/oxide';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { filledTemplateOf } from './baustein-inputs.mjs';
@@ -1555,6 +1556,33 @@ test('a known component takes a drawing it does not have as one more choice', ()
     /studio-component-cell zeichnung="zeichnung-3" titel="Six".*zeichnung="baum" titel="Ten"/u,
   );
   assert.match(JSON.stringify(next), /@case \('haus-am-weg'\).*@case \('baum'\).*@case \('zeichnung-3'\)/u);
+});
+
+test('a drawing that data chooses stays a binding, or the place keeps its own markup', async () => {
+  const page = new URL('./fixtures/split-pages/tischlerei/pages/start/layouts-round-1/seite.html', import.meta.url);
+  const whole = await readFile(page, 'utf8');
+  const bySwitch = (value) => `@switch (${value}) { @case ('kueche') { ${house} } @case ('moebel') { ${tree} } }`;
+  const byIf = (value) => `@if (${value} === 'kueche') { ${house} } @else { ${tree} }`;
+  const splitOf = (...places) =>
+    splitComponentsOf({ html: `${whole}${pageOf(`<ul>${places.join('')}</ul><p>End</p>`)}`, css: '' });
+  const listOf = ({ elements }) => elements.find(({ id }) => id === 'list').html;
+  const cellIn = ({ components }) => components.find(({ id }) => id === 'cell');
+
+  const first = splitOf(drawn('One', bySwitch('leistung()')), drawn('Two', tree));
+  assert.match(listOf(first), /\[zeichnung\]="leistung\(\)" titel="One".* zeichnung="moebel" titel="Two"/u);
+  const last = splitOf(drawn('One', tree), drawn('Two', bySwitch('leistung()')));
+  assert.equal(cellIn(last), undefined);
+  assert.match(listOf(last), /@switch \(leistung\(\)\)/u);
+  for (const places of [
+    [drawn('One', byIf('leistung()')), drawn('Two', tree)],
+    [drawn('One', tree), drawn('Two', byIf('leistung()'))],
+  ])
+    assert.match(listOf(splitOf(...places)), /\[bedingung\]="leistung\(\) === 'kueche'"/u);
+
+  const rows = (drawing) => `<li class="cell"><h3>A</h3>@for (one of werke; track one) { <b>${drawing}</b> }</li>`;
+  const inner = splitOf(rows(bySwitch('one.art')), rows(tree));
+  assert.equal(cellIn(inner), undefined);
+  assert.match(listOf(inner), /@switch \(one\.art\)/u);
 });
 
 test('one drawing with values of the page keeps them as inputs, its label too', () => {
