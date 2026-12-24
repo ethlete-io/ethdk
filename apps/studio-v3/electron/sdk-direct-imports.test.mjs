@@ -51,6 +51,30 @@ test('a named import goes to the file that declares it, past every barrel', asyn
   assert.doesNotMatch(code, /index\.ts|other\.ts/u);
 });
 
+test('a namespace import whose members are only read goes to the files that declare them', async (t) => {
+  const { codeOf } = await serve(t, {
+    ...FILES,
+    'app.ts': `import * as i1 from './libs';\nconsole.log([i1.Used], i1.Renamed);`,
+  });
+  const code = await codeOf('/app.ts');
+
+  assert.match(code, /import \{ Used as i1_Used \} from "\/libs\/part\/used\.ts"/u);
+  assert.match(code, /import \{ Inner as i1_Renamed \} from "\/libs\/part\/inner\.ts"/u);
+  assert.match(code, /console\.log\(\[i1_Used\], i1_Renamed\)/u);
+  assert.doesNotMatch(code, /index\.ts|other\.ts/u);
+});
+
+test('a namespace that is passed on or read by a computed name stays as written', async (t) => {
+  for (const use of ['i1', 'i1["Used"]', '((i1) => i1.Used)({})', 'i1.Nowhere']) {
+    const { codeOf } = await serve(t, {
+      ...FILES,
+      'app.ts': `import * as i1 from './libs';\nconsole.log(i1.Used, ${use});`,
+    });
+
+    assert.match(await codeOf('/app.ts'), /import \* as i1 from "\/libs\/index\.ts"/u, use);
+  }
+});
+
 test('an import with a name no SDK file declares stays as written', async (t) => {
   const { codeOf } = await serve(t, { ...FILES, 'app.ts': `import { Nowhere } from './libs';\nconsole.log(Nowhere);` });
 

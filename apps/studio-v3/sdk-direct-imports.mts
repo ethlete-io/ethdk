@@ -12,6 +12,30 @@ const moduleFileOf = (path: string) =>
 
 const nameOf = (node: { name?: string; value?: unknown }) => node.name ?? String(node.value);
 
+type AstNode = { type: string; start: number; end: number; [key: string]: unknown };
+
+const childrenOf = (node: AstNode) =>
+  Object.values(node)
+    .flat()
+    .filter((child): child is AstNode => typeof (child as AstNode | null)?.type === 'string');
+
+const membersReadOf = (program: AstNode, name: string) => {
+  const members: { start: number; end: number; name: string }[] = [];
+  const visit = (node: AstNode): boolean => {
+    if (node.type === 'ImportDeclaration') return true;
+    if (node.type === 'Identifier') return node['name'] !== name;
+    const object = node['object'] as AstNode | undefined;
+    if (node.type !== 'MemberExpression' || node['computed'] || object?.['name'] !== name) {
+      return childrenOf(node).every(visit);
+    }
+    members.push({ start: node.start, end: node.end, name: nameOf(node['property'] as { name: string }) });
+
+    return true;
+  };
+
+  return visit(program) ? members : null;
+};
+
 const readExports = (file: string): Exports => {
   const exports: Exports = { own: new Set(), named: new Map(), all: [] };
   for (const node of parseSync(file, readFileSync(file, 'utf8')).program.body) {
@@ -81,7 +105,8 @@ export function sdkDirectImports(root: string): Plugin {
     async transform(code, id) {
       if (!/\bfrom\s*["'](?:@ethlete\/|\.)/u.test(code) || id.includes('/node_modules/')) return;
       const lines: { start: number; end: number; text: string }[] = [];
-      for (const node of this.parse(code).body) {
+      const program = this.parse(code);
+      for (const node of program.body) {
         const names =
           node.type === 'ImportDeclaration' || (node.type === 'ExportNamedDeclaration' && node.source)
             ? node.specifiers
@@ -89,6 +114,22 @@ export function sdkDirectImports(root: string): Plugin {
         if (!names.length || !('source' in node) || !node.source) continue;
         const file = (await this.resolve(String(node.source.value), id))?.id;
         if (!file || !isSdk(file) || file === withoutQuery(id)) continue;
+        const [first] = names;
+        if (first?.type === 'ImportNamespaceSpecifier' && names.length === 1) {
+          const local = nameOf(first.local);
+          const members = membersReadOf(program as unknown as AstNode, local);
+          const origins = new Map(members?.map(({ name }) => [name, originOf(file, name)]));
+          const found = [...origins].flatMap(([name, origin]) => (origin ? [{ name, origin }] : []));
+          if (!members || found.length !== origins.size) continue;
+          for (const { origin } of found) for (const barrel of origin.path.slice(0, -1)) this.addWatchFile(barrel);
+          const { start, end } = node as unknown as AstNode;
+          const text = found.map(
+            ({ name, origin }) => `import { ${origin.name} as ${local}_${name} } from ${JSON.stringify(origin.file)};`,
+          );
+          lines.push({ start, end, text: text.join(' ') });
+          for (const member of members) lines.push({ ...member, text: `${local}_${member.name}` });
+          continue;
+        }
         const isImport = node.type === 'ImportDeclaration';
         const texts: string[] = [];
         const path = new Set<string>();
@@ -110,7 +151,8 @@ export function sdkDirectImports(root: string): Plugin {
       }
       if (!lines.length) return;
       let direct = code;
-      for (const { start, end, text } of lines.reverse()) direct = direct.slice(0, start) + text + direct.slice(end);
+      for (const { start, end, text } of lines.sort((a, b) => b.start - a.start))
+        direct = direct.slice(0, start) + text + direct.slice(end);
 
       return { code: direct, map: null };
     },
