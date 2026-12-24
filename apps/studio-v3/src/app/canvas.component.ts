@@ -31,7 +31,7 @@ import {
 } from '@ethlete/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
-import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
+import { debounceTime, filter, fromEvent, of, Subject, takeUntil, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import { CanvasHold, drawsRoundOn, middleHoldOf, PlacedRow, placedRowOn } from './canvas-hold';
@@ -177,6 +177,8 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
 type ClientPoint = Pick<MouseEvent, 'clientX' | 'clientY'>;
 
 type PressedOn = { frameId: string | null; at: { x: number; y: number } | null };
+
+type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' };
 
 @Component({
   selector: 'et-canvas',
@@ -541,6 +543,7 @@ type PressedOn = { frameId: string | null; at: { x: number; y: number } | null }
 })
 export class CanvasComponent {
   private document = inject(DOCUMENT);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private destroyRef = inject(DestroyRef);
   public layoutAt = input.required<(zoom: number) => CanvasLayout>();
   public step = input.required<string>();
@@ -641,6 +644,7 @@ export class CanvasComponent {
   private pageKey = '';
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
+  private clickDropped$ = new Subject<void>();
   public layout = computed(() => this.layoutAt()(this.scale()));
 
   protected chromeTransform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
@@ -800,6 +804,13 @@ export class CanvasComponent {
 
   private last = { x: 0, y: 0 };
   constructor() {
+    fromEvent(this.host.nativeElement, 'pointerdown', { capture: true })
+      .pipe(
+        tap(() => this.dropClick()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     this.viewUpdates$
       .pipe(
         debounceTime(VIEW_SAVE_DELAY),
@@ -985,7 +996,7 @@ export class CanvasComponent {
   }
 
   public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.focusRow()) {
-    if (mode === 'all') this.dropReveal();
+    if (mode === 'all') this.viewMovedByHand();
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     const width = layoutAt(1).bounds.width;
@@ -1023,7 +1034,7 @@ export class CanvasComponent {
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
     const element = this.viewport().nativeElement;
-    this.dropReveal();
+    this.viewMovedByHand();
     this.viewMoved = true;
     const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.scale() * factor));
     const ratio = next / this.scale();
@@ -1034,6 +1045,11 @@ export class CanvasComponent {
     this.tx.set(x - (x - this.tx()) * ratio);
     this.ty.set(y - anchorYOf(this.layoutAt()(next), { anchor, fallback: canvasY }) * next);
     this.scale.set(next);
+  }
+
+  /** Call it when the person chose something else: a click that still waits for its answer then selects nothing. */
+  public dropClick() {
+    this.clickDropped$.next();
   }
 
   public endOperate() {
@@ -1141,16 +1157,18 @@ export class CanvasComponent {
       return;
     }
     const fitKey = this.fitKey();
-    const retryStale = () =>
-      this.changeMode() === changeMode && !!this.hitNow(event, { frame, bridge, fitKey, tool: 'move' });
+    const made = { frame, bridge, fitKey, tool: 'move' as const };
+    const isShown = () => this.changeMode() === changeMode && this.isShownAsMade(made);
+    const retryStale = () => isShown() && !!this.hitNow(event, made);
     bridge
       .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), retryStale })
       .pipe(
+        filter(isShown),
         tap(({ sectionId, components, element }) => {
           if (frame.page?.alone) this.pickElement.emit({ device: frame.device ?? 'desktop', path: element ?? null });
           else this.pickFrame(frame, { section: sectionId, components, changeMode });
         }),
-        catchError(() => EMPTY),
+        takeUntil(this.clickDropped$),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -1161,7 +1179,7 @@ export class CanvasComponent {
     this.pointerRests = false;
     const rect = this.viewport().nativeElement.getBoundingClientRect();
     if (event.deltaX) {
-      this.dropReveal();
+      this.viewMovedByHand();
       this.tx.update((value) => value - event.deltaX);
       this.viewMoved = true;
     }
@@ -1188,7 +1206,7 @@ export class CanvasComponent {
       if (Math.hypot(event.clientX - this.start.x, event.clientY - this.start.y) <= CLICK_SLOP) return;
 
       this.dragging.set(true);
-      this.dropReveal();
+      this.viewMovedByHand();
       this.viewMoved = true;
       if (event.isTrusted) this.viewport().nativeElement.setPointerCapture(event.pointerId);
     }
@@ -1365,11 +1383,12 @@ export class CanvasComponent {
     });
   }
 
-  private hitNow(
-    event: ClientPoint,
-    made: { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' },
-  ) {
-    if (this.bridge() !== made.bridge || this.fitKey() !== made.fitKey || this.tool() !== made.tool) return null;
+  private isShownAsMade(made: ClickMade) {
+    return this.bridge() === made.bridge && this.fitKey() === made.fitKey && this.tool() === made.tool;
+  }
+
+  private hitNow(event: ClientPoint, made: ClickMade) {
+    if (!this.isShownAsMade(made)) return null;
     const current = this.canvasHitOf(event);
 
     return current?.frame.id === made.frame.id && !current.frame.inWork ? current : null;
@@ -1503,8 +1522,9 @@ export class CanvasComponent {
     this.placeRow(rowId, ty);
   }
 
-  private dropReveal() {
+  private viewMovedByHand() {
     this.settledReveal = untracked(this.reveal);
+    this.dropClick();
   }
 
   private revealWhenShown() {
@@ -1546,7 +1566,6 @@ export class CanvasComponent {
       })
       .pipe(
         tap((rects) => this.revealRects(rects, request)),
-        catchError(() => EMPTY),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -1600,7 +1619,7 @@ export class CanvasComponent {
           const current = currentHit();
           if (current) this.draftCommentAt(current, { point, scale: this.scale(), info });
         }),
-        catchError(() => EMPTY),
+        takeUntil(this.clickDropped$),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();

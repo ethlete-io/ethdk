@@ -1584,6 +1584,7 @@ export class StudioShellComponent {
   }
 
   protected pickNode(value: unknown) {
+    this.canvas()?.dropClick();
     const elementRow = typeof value === 'string' ? outlineRowIn(this.elementOutline()?.rows ?? [], value) : null;
     if (elementRow?.component) {
       this.openComponent(this.chat()?.pageId ?? START_PAGE_ID, elementRow.component);
@@ -1937,6 +1938,8 @@ export class StudioShellComponent {
     if (event.key === 'Escape') {
       const closesList = target instanceof HTMLElement && target.matches('[role="combobox"][aria-expanded="true"]');
       if (closesList || this.canvas()?.endOperate()) return;
+
+      this.canvas()?.dropClick();
 
       if (this.elementRow() && !this.board()) {
         this.elementPick.set(null);

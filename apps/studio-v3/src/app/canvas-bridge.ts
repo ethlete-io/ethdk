@@ -18,7 +18,6 @@ import {
   takeUntil,
   takeWhile,
   tap,
-  timeout,
   timer,
 } from 'rxjs';
 import {
@@ -85,9 +84,8 @@ export type CanvasBridge = {
 };
 
 /**
- * Studio's side of a connected canvas document. An answer emits once; it completes without a value when the canvas
- * disconnects, a newer request of the same kind supersedes it, or the answer is stale, and errors with rxjs
- * `TimeoutError` when the canvas sends no valid answer in time.
+ * Studio's side of a connected canvas document. An answer emits once, however late a busy canvas sends it; it completes
+ * without a value when the canvas disconnects, a newer request of the same kind supersedes it, or the answer is stale.
  */
 export type CanvasRemote = {
   setView(view: CanvasView): void;
@@ -97,7 +95,6 @@ export type CanvasRemote = {
   sectionRectsOf$(sectionId: string, options?: { retryStale?: () => boolean }): Observable<CanvasRect[]>;
 };
 
-const ANSWER_TIMEOUT_MS = 1000;
 export const NO_POINT_INFO: CanvasPointInfo = {
   sectionId: null,
   sectionName: null,
@@ -143,7 +140,6 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
       previous?.next();
 
       return attempt$.pipe(
-        timeout({ first: ANSWER_TIMEOUT_MS }),
         takeUntil(superseded$),
         finalize(() => {
           if (pending.get(kind) === superseded$) pending.delete(kind);

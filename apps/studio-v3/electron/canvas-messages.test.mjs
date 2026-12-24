@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canvasRemotes$, serveCanvasBridge$ } from '../src/app/canvas-bridge.ts';
-import { TimeoutError } from 'rxjs';
 import {
   canvasHandshakeOf,
   canvasMessageOf,
@@ -638,16 +637,22 @@ test('a malformed reply does not take the request; the valid reply with its id d
   assert.deepEqual(await outcome, { values: [[{ left: 1, right: 2, top: 3, bottom: 4 }]], complete: true });
 });
 
-test('a valid empty answer is a result, and a timeout is an error, not an empty result', async (t) => {
+test('a valid empty answer is a result, and an answer of a canvas busy for more than a second still arrives', async (t) => {
   const { remote, canvasPort, asks } = await connectedShellOf(t);
   const empty = outcomeOf(remote.sectionRectsOf$('s'));
   await settle();
   canvasPort.postMessage({ kind: 'answer', revision: 0, id: asks[0].id, answer: [] });
   assert.deepEqual(await empty, { values: [[]], complete: true });
 
-  const { values, error } = await outcomeOf(remote.pointInfoAt$('f', { x: 1, y: 2 }));
-  assert.deepEqual(values, [], 'a timeout yields no point info');
-  assert.ok(error instanceof TimeoutError, 'a timeout is reported as one');
+  const point = outcomeOf(remote.pointInfoAt$('f', { x: 1, y: 2 }));
+  const rects = outcomeOf(remote.sectionRectsOf$('s'));
+  await new Promise((resolve) => setTimeout(resolve, 1_200));
+  const late = { point: INFO, 'section-rects': [{ left: 1, right: 2, top: 3, bottom: 4 }] };
+  for (const { id, query } of asks.filter(({ kind }) => kind === 'ask').slice(1)) {
+    canvasPort.postMessage({ kind: 'answer', revision: 0, id, answer: late[query.kind] });
+  }
+  assert.deepEqual(await point, { values: [late.point], complete: true });
+  assert.deepEqual(await rects, { values: [late['section-rects']], complete: true });
 });
 
 test('a request pending when the canvas disconnects completes silently', async (t) => {
@@ -747,7 +752,7 @@ test('the shell counts a revision per view and content command, and repeats it o
   remote.setView({ tx: 1, ty: 2, scale: 1 });
   remote.setInputMode({ operating: null, cursor: 'default' });
   remote.setContent(CONTENT);
-  remote.sectionRectsOf$('s').subscribe({ error: () => undefined });
+  remote.sectionRectsOf$('s').subscribe();
   await settle();
   assert.deepEqual(
     asks.map(({ kind, revision }) => [kind, revision]),
