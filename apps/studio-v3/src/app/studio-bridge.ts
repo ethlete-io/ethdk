@@ -282,6 +282,8 @@ export type SectionAlternative = {
     id?: string;
     /** Set on a new section: the id of the section it follows, null at the start of the page. */
     after?: string | null;
+    /** Set on a new section Studio can draw: the id of the section right above it on the page, null when there is none. */
+    standsAfter?: string | null;
   };
   /** Set on an alternative of a split page: the page drawn with the alternative in the section's place. */
   component?: StartPage['component'];
