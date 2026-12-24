@@ -341,3 +341,17 @@ test('a field the data lacks is named before the pick, with the file, for a page
   assert.match(found[2].text, /^pages\/start\/list-round-1\/c\.html, /u);
   assert.deepEqual(findingsOf([setOf({ woche: 'Woche' })]), []);
 });
+
+test('a field shown as a picture counts without a listing when each of its rows holds an asset id', () => {
+  const html =
+    '<main data-section="list">@for (one of titel(); track $index) {<studio-media kind="video" [asset]="one.film" purpose="Film" aspect="16:9"></studio-media>}</main>';
+  const findingsOf = (rows) => {
+    const dataSets = [{ id: 'titel', fields: { film: 'Film' }, images: [], rows }];
+    const variant = { id: 'a', name: 'A', recommended: true, page: { free: { html }, component: {} } };
+    const variants = [variant, { ...variant, id: 'b', recommended: false }];
+
+    return roundFindingsOf({ state: { dataSets, layoutRounds: [{ number: 1, files: 2, variants }] } });
+  };
+  assert.deepEqual(findingsOf([{ film: 'clip-1' }, { film: '' }]), []);
+  assert.equal(findingsOf([{ film: 'Ein Film' }]).length, 2);
+});

@@ -109,13 +109,19 @@ export async function readDataSets(folder, errors = []) {
   return sets;
 }
 
+const holdsAssetIds = (rows, field) => {
+  const values = rows.map((row) => String(row[field] ?? '').trim()).filter(Boolean);
+
+  return values.length > 0 && values.every(isAssetId);
+};
+
 /** What a loop of `dataReadsOf` reads that its set lacks, one text per field. */
-const lackingOf = ({ set: id, fields, imageFields, isRows }, { fields: known, images }) =>
+const lackingOf = ({ set: id, fields, imageFields, isRows }, { fields: known, images, rows = [] }) =>
   fields.flatMap((field) => {
     if (!Object.hasOwn(known, field))
       return isRows ? [`liest das Feld "${field}", ${DATA_DIR}/${id}.json hat es nicht`] : [];
 
-    return imageFields.includes(field) && !images.includes(field)
+    return imageFields.includes(field) && !images.includes(field) && !holdsAssetIds(rows, field)
       ? [`zeigt das Feld "${field}" als Bild, ${DATA_DIR}/${id}.json führt es nicht unter "images"`]
       : [];
   });
