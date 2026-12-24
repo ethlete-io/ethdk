@@ -631,7 +631,8 @@ export class CanvasComponent {
   private pressed = false;
   private pressedOn: PressedOn | null = null;
   private viewMoved = false;
-  private pointerRests = false;
+  /** False once the pointer went into the canvas frame, whose moves arrive untrusted: Chromium keeps `:hover` on the label it left. */
+  private pointerOnShell = false;
   private fitRun = 0;
   private fittedKey = signal('');
   private settledReveal: RevealRequest | null = null;
@@ -1176,7 +1177,7 @@ export class CanvasComponent {
 
   protected zoomWheel(event: WheelEvent) {
     event.preventDefault();
-    this.pointerRests = false;
+    this.pointerOnShell = event.isTrusted;
     const rect = this.viewport().nativeElement.getBoundingClientRect();
     if (event.deltaX) {
       this.viewMovedByHand();
@@ -1189,7 +1190,7 @@ export class CanvasComponent {
   }
 
   protected startPan(event: PointerEvent) {
-    this.pointerRests = false;
+    this.pointerOnShell = event.isTrusted;
     if (event.button > 1) return;
 
     this.pressed = true;
@@ -1199,7 +1200,7 @@ export class CanvasComponent {
   }
 
   protected pan(event: PointerEvent) {
-    this.pointerRests = false;
+    this.pointerOnShell = event.isTrusted;
     if (!this.pressed) return;
 
     if (!this.dragging()) {
@@ -1456,9 +1457,9 @@ export class CanvasComponent {
 
   /** The heading row or frame the person works at: the one whose label is under the pointer, unless a pan of Studio put it there, else the one the comment box is on. */
   private heldId() {
-    const label = this.pointerRests
-      ? undefined
-      : this.canvasLabels().find(({ nativeElement }) => nativeElement.matches(':hover'))?.nativeElement;
+    const label = this.pointerOnShell
+      ? this.canvasLabels().find(({ nativeElement }) => nativeElement.matches(':hover'))?.nativeElement
+      : undefined;
     const draft = this.draft();
 
     return label?.dataset['row'] ?? label?.dataset['chip'] ?? draft?.place?.frame.id ?? draft?.editFrameId ?? null;
@@ -1508,7 +1509,7 @@ export class CanvasComponent {
   }
 
   private panToRow(rowId: string) {
-    this.pointerRests = true;
+    this.pointerOnShell = false;
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     if (layoutAt(1).bounds.width * this.scale() > element.clientWidth) {

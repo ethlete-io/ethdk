@@ -452,6 +452,44 @@ for (const one of CASES.slice(1)) {
     },
   );
 
+  test(
+    `${id}: a label the pointer left for the canvas is no longer held when an alternative above it changes its height`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, product, sectionRow, painted, boxOf, pickVariant } = await studioOf(t, one);
+      await pickVariant('r1:seite');
+      await waitFor(
+        () => readFile(join(product, `elements/${section.id}/${section.id}.html`), 'utf8'),
+        'the pick splits the page',
+      );
+      await sectionRow(section.name).first().waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(1_000);
+
+      const view = await page.locator('iframe[title="Canvas"]').boundingBox();
+      const heading = page.locator('[data-row="round-new-1"]');
+      const top = async () => (await heading.boundingBox()).y - view.y;
+      await page.mouse.move(view.x + 20, view.y + view.height / 2);
+      await writeRound(product, 'new-sections-round-1', newSectionOf(section.id));
+      for (const key of ['a', 'b']) await painted(`new:new-sections:r1:${key}:desktop`);
+      await page.waitForTimeout(1_000);
+      assert.ok(Math.abs((await top()) - 72) <= 2, `Studio moves to the new round, it stands at ${await top()}`);
+
+      await page.locator('[data-chip="new:new-sections:r1:b:desktop"] [role="button"]').hover();
+      await page.mouse.move(view.x + 20, view.y + view.height / 2);
+      const { height } = await boxOf('new:new-sections:r1:a:desktop');
+      await writeFile(
+        join(product, 'pages/start/new-sections-round-1/a.css'),
+        ':host { display: block; padding: 224px 24px; }',
+      );
+      await waitFor(
+        async () => (await boxOf('new:new-sections:r1:a:desktop')).height > height + 100,
+        'the alternative above grows',
+      );
+      await page.waitForTimeout(1_000);
+      assert.ok(Math.abs((await top()) - 72) <= 2, `the new round stands ${await top()} below the top of the canvas`);
+    },
+  );
+
   test(`${id}: the fit keeps the lowest row above the section tools`, { timeout: 300_000 }, async (t) => {
     const { page, product, sectionRow, painted, fit, shot, pickVariant } = await studioOf(t, one);
     await pickVariant('r1:seite');
