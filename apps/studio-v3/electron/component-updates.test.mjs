@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { angular } from '@oxc-angular/vite';
 import { createServer } from 'vite';
-import { withoutDesignReloads } from '../design-components.vite.mts';
+import { designComponents, withoutDesignReloads } from '../design-components.vite.mts';
 
 const tsconfig = fileURLToPath(new URL('../tsconfig.app.json', import.meta.url));
 
 const angularCore = fileURLToPath(new URL('../../../node_modules/@angular/core', import.meta.url));
 
-const studioOf = async (t) => {
+const studioOf = async (t, morePlugins = []) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-two-windows-')));
   const folder = join(root, '.ethlete/design/produkt/pages/start/layouts-round-1');
   await mkdir(folder, { recursive: true });
@@ -42,7 +43,7 @@ const studioOf = async (t) => {
     root,
     configFile: false,
     logLevel: 'silent',
-    plugins,
+    plugins: [...plugins, ...morePlugins],
     resolve: { alias: { '@angular/core': angularCore } },
     optimizeDeps: { noDiscovery: true },
     server: { port: 0, host: '127.0.0.1', watch: null },
@@ -75,7 +76,7 @@ const studioOf = async (t) => {
 
   const firstLoad = await loaded();
 
-  return { file, html, css, sent, invalidations, saved, ask, compile, loaded, firstLoad };
+  return { server, file, html, css, sent, invalidations, saved, ask, compile, loaded, firstLoad };
 };
 
 test('two windows that ask one after the other both get every template and style update', async (t) => {
@@ -104,6 +105,90 @@ test('a class compiled before an update that loads after it gets the update', as
   await saved(html);
   assert.match(await ask(sent.at(-1).timestamp), /second/u, 'the class before it gets the update');
   assert.match(await firstLoad(), /second/u, 'the class still on its way gets it too');
+});
+
+test('a template or stylesheet whose class was written before its event arrives never updates the old class', async (t) => {
+  const { server, file, html, css, sent, saved, loaded } = await studioOf(t);
+  const source = await readFile(file, 'utf8');
+  await writeFile(html, '<p>{{ neu() }}</p>');
+  await writeFile(file, source.replace('class A {}', `class A {\n  protected readonly neu = () => 'neu';\n}`));
+
+  await saved(html);
+  await saved(css);
+  assert.deepEqual(sent, [], 'the class on screen has no member for this template');
+
+  server.moduleGraph.onFileChange(file);
+  await loaded();
+  await writeFile(html, '<p>{{ neu() }}!</p>');
+  await saved(html);
+  assert.equal(sent.length, 1, 'the class compiled since then gets the next update');
+});
+
+test('a template whose class changed without an event gets that event, so no later edit waits for ever', async (t) => {
+  const { server, file, html, sent, saved, loaded } = await studioOf(t);
+  await writeFile(file, `${await readFile(file, 'utf8')}// changed while another project was open\n`);
+  await writeFile(html, '<p>second</p>');
+  const event = once(server.watcher, 'change', { signal: AbortSignal.timeout(5_000) });
+  await saved(html);
+  assert.deepEqual(await event, [file]);
+
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await loaded();
+  await writeFile(html, '<p>third</p>');
+  await saved(html);
+  assert.equal(sent.length, 1, 'the class compiled since then gets the next update');
+});
+
+test('a template replaced together with its class while the file compiled is drawn by the next compile', async (t) => {
+  const { server, file, html, saved, compile, loaded } = await studioOf(t, [designComponents()]);
+  const source = await readFile(file, 'utf8');
+  const start = join(file, '../../../../start');
+  mkdirSync(start);
+  await saved(html);
+  server.moduleGraph.onFileChange(file);
+  let isReplaced = false;
+  compile.during = () => {
+    if (isReplaced) return;
+    isReplaced = true;
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+    writeFileSync(join(start, 'replacing.json'), JSON.stringify({ writer: process.pid }));
+    server.watcher.emit('change', html);
+    server.watcher.emit('change', file);
+    writeFileSync(html, '<p>second</p>');
+    writeFileSync(file, `${source}// replaced\n`);
+    rmSync(join(start, 'replacing.json'));
+    for (let waited = 0; waited < 400; waited += 20) t.mock.timers.tick(20);
+    t.mock.timers.reset();
+  };
+  await loaded();
+  assert.ok(isReplaced, 'the files were replaced during the compile');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  server.moduleGraph.onFileChange(file);
+  const load = await loaded();
+  const { code } = await server.transformRequest(`/@fs${file}`);
+  assert.match(`${code}${await load()}`, /second/u);
+});
+
+test('a class that loads after an edit saved while its file compiled draws that edit', async (t) => {
+  const { server, file, html, saved, compile, loaded } = await studioOf(t);
+  await saved(html);
+  server.moduleGraph.onFileChange(file);
+  let edited;
+  compile.during = () => {
+    compile.during = () => undefined;
+    writeFileSync(html, '<p>second</p>');
+    edited = saved(html);
+  };
+  await loaded();
+  assert.ok(edited, 'the edit was saved during the compile');
+  await edited;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  server.moduleGraph.onFileChange(file);
+  const load = await loaded();
+  const { code } = await server.transformRequest(`/@fs${file}`);
+  assert.match(`${code}${await load()}`, /second/u);
 });
 
 test('a second event for the same content draws no window again', async (t) => {

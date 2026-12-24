@@ -12,7 +12,7 @@ const CHECK_WRITER_MS = 5_000;
 type Held = { events: Map<string, string>; hasJournal: boolean; since: number; last: number };
 
 /** The component source that reads the template or stylesheet `file`, by its name. */
-const sourceOf = (file: string) => file.replace(/(?:\.component)?\.(?:html|css)$/u, COMPONENT);
+export const sourceOf = (file: string) => file.replace(/(?:\.component)?\.(?:html|css)$/u, COMPONENT);
 
 /** Whether the Studio that runs this server, or this process, still writes; a journal that a failed write or an ended Studio left does not count. */
 const isWriting = (product: string) => {

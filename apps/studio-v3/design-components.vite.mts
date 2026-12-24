@@ -7,7 +7,7 @@ import { componentUpdatesForEveryWindow, withCompileTime, withUpdatesForEveryCla
 import { designImportersOf } from './design-importers.mts';
 import { whenFolderAppears } from './design-root-wait.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
-import { holdDesignWrites } from './design-write-hold.mts';
+import { holdDesignWrites, sourceOf } from './design-write-hold.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { runtimeErrorPlaceOf } from './runtime-error-place.mts';
@@ -353,6 +353,54 @@ const withDesignInvalidations = (
   };
 };
 
+/** Each compiled design component source, as it stood on disk when its last compile started. */
+const compiledSources = new Map<string, string>();
+
+const sourceTextOf = (file: string) => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
+/** When each template or stylesheet last changed. */
+const resourceChanges = new Map<string, { at: number; server: ViteDevServer }>();
+
+/** Workaround: a compile that read a template before its change caches the old text after that change cleared it (@oxc-angular/vite 0.0.46, `resourceCache`). */
+const readChangedAgain = async (source: string, compiledAt: number) => {
+  for (const [file, { at, server }] of resourceChanges) {
+    if (at >= compiledAt && sourceOf(file) === source) await angularReadAgain?.(file, server);
+  }
+};
+
+/** Whether the component source of the template or stylesheet `file` changed since its last compile, so its own change re-creates the frames. */
+const isClassReplaced = (file: string) => {
+  const source = sourceOf(file);
+  const compiled = source === file ? undefined : compiledSources.get(source);
+  const text = compiled === undefined ? null : sourceTextOf(source);
+
+  return text !== null && text !== compiled;
+};
+
+const CLASS_EVENT_MS = 1_000;
+const awaitedClasses = new Set<string>();
+/** Each design component source, as it stood on disk at its last change event. */
+const announcedSources = new Map<string, string | null>();
+
+/** Sends the change of the component source that `file` waits for if its own event never comes, as for one that changed while another project was open. */
+const awaitClassChange = (file: string, server: ViteDevServer) => {
+  const source = sourceOf(file);
+  if (awaitedClasses.has(source)) return;
+  awaitedClasses.add(source);
+  setTimeout(() => {
+    awaitedClasses.delete(source);
+    if (isClassReplaced(file) && sourceTextOf(source) !== announcedSources.get(source)) {
+      server.watcher?.emit('change', source);
+    }
+  }, CLASS_EVENT_MS).unref();
+};
+
 type Transform = (this: unknown, code: string, ...rest: unknown[]) => Promise<{ code?: string } | undefined>;
 
 const withCompileTimes = (plugin: Plugin) => {
@@ -361,7 +409,10 @@ const withCompileTimes = (plugin: Plugin) => {
   const compile = hook.handler as unknown as Transform;
   const handler: Transform = async function (code, ...rest) {
     const compiledAt = Date.now();
-    const result = await compile.call(this, code, ...rest);
+    const file = String(rest[0]).split('?')[0] ?? '';
+    const source = isDesignModule(file) ? sourceTextOf(file) : null;
+    if (source !== null) compiledSources.set(file, source);
+    const result = await compile.call(this, code, ...rest).finally(() => readChangedAgain(file, compiledAt));
     if (!result?.code) return result;
 
     return { ...result, code: withUpdatesForEveryClass(withCompileTime(result.code, compiledAt)) };
@@ -377,16 +428,27 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
     const { hotUpdate, readAgain, middlewareOf } = componentUpdatesForEveryWindow((context) =>
       (hook as (this: unknown, ctx: HmrContext) => unknown).call(plugin, context),
     );
-    angularHotUpdate = hotUpdate;
+    // Ordering: the old class cannot draw this template. The change of its class re-creates the frames.
+    const update = (context: HmrContext) => {
+      const { file, server } = context;
+      if (!file.includes(DESIGN_DIR)) return hotUpdate(context);
+      resourceChanges.set(file, { at: Date.now(), server });
+
+      const isReplaced = isClassReplaced(file);
+      if (isReplaced) awaitClassChange(file, server);
+
+      return isReplaced || isClassBehind(file) ? readAgain(file, server).then(() => []) : hotUpdate(context);
+    };
+    angularHotUpdate = update;
     angularReadAgain = readAgain;
     plugin.handleHotUpdate = (context) => {
-      if (isDesignModule(context.file)) return [];
-      // Ordering: the old class cannot draw this template. The class write that follows re-creates the frames.
-      if (context.file.includes(DESIGN_DIR) && isClassBehind(context.file)) {
-        return readAgain(context.file, context.server).then(() => []) as never;
+      if (isDesignModule(context.file)) {
+        announcedSources.set(context.file, sourceTextOf(context.file));
+
+        return [];
       }
 
-      return hotUpdate(context) as never;
+      return update(context) as never;
     };
     withCompileTimes(plugin);
     withDesignInvalidations(plugin, middlewareOf);
@@ -549,6 +611,7 @@ export function designComponents(): Plugin {
         settleDesignChanges(server.watcher);
         holdDesignWrites(server.watcher, {
           replaced: async (file) => {
+            resourceChanges.set(file, { at: Date.now(), server });
             server.environments.client.moduleGraph.onFileChange(file);
             await angularReadAgain?.(file, server);
           },
