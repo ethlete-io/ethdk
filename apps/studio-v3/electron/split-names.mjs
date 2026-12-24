@@ -312,8 +312,8 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
       for (let up = read.scope; up !== owner; up = up.parent)
         taking.set(up, taking.get(up) || (Boolean(read.write) && member?.kind !== 'signal'));
     }
-    if (!member) continue;
-    const valueType = valueTypeOf(page.types?.get(name));
+    if (!member || !taking.size) continue;
+    const valueType = valueTypeOf(page.typeOf?.(name));
     const isValue =
       isValueEnough(name, member, signals, own, owner) &&
       (valueType !== null || !all.some(isSetting)) &&
@@ -334,7 +334,7 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
       const { attributes, members } = wires.get(scope);
       attributes.push(isWriting ? `[(${name}In)]="${name}"` : `[${name}In]="${argumentOf(name, member)}"`);
       members.push(
-        `${name}In = ${isWriting ? 'model' : 'input'}.required<${page.types?.get(name) ?? 'unknown'}>();`,
+        `${name}In = ${isWriting ? 'model' : 'input'}.required<${page.typeOf?.(name) ?? 'unknown'}>();`,
         `get ${name}() { return this.${name}In(); }`,
       );
       if (isWriting) members.push(`set ${name}(value) { this.${name}In.set(value); }`);

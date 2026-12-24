@@ -149,13 +149,14 @@ export function splitSectionsOf(
   { taken: given = [], sets, movesMembers = false } = {},
 ) {
   const nodes = nodesOf(html);
+  let types = null;
   const pageClass =
     source === undefined
       ? null
       : {
           ...readClass(source),
           source,
-          types: memberTypesOf(source),
+          typeOf: (name) => (types ??= memberTypesOf(source)).get(name),
           own: movesMembers ? movableMembersOf(source) : null,
         };
   const all = sectionsIn(nodes, html);
