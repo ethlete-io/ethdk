@@ -508,9 +508,9 @@ form where your anatomy differs. What repeats is a `@for` or the same tag again.
 - `<studio-logo>`: the adopted logo.
 
 - `<studio-icon name="<name>">`: an icon of the adopted set (see Icons on a page).
-- `<studio-media kind="video" label="<was es zeigt>">` (optional `aspect="<B:H>"`; without it the placeholder is 16:9) or
-  `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`: a marked
-  placeholder for a video or a picture the product has no file for yet.
+- `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`: the picture or
+  video (`kind="video"`) `<id>` of `assets/images.json`, a marked placeholder while it has no file. A video runs silent, in
+  a loop, and stands still under reduced motion; to play it in another way write your own `<video [muted]="true">`.
 
 The rows of the data set `data/<id>.json` are a signal of the page, its id in camelCase:
 `@for (one of offeneTermine(); track one.<feld>) { … {{ one.<feld> }} … }` with a field unique per row, else `track $index`.
@@ -545,7 +545,8 @@ Drawings: draw as inline `<svg>` with a `viewBox` where it stands, coloured by t
 
 A picture the product has a file for is that real file: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a
-binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German; never invent a product fact: the files the person gave in `start/files/` are the source, and what you cannot read of them you say at once in your answer. The brief is information for you, never copy: a text stands on the page
+binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. A video is material like a picture; the
+still pictures its message lists show you what is in it and are never used on a page. Never invent an image URL or file. The copy is German; never invent a product fact: the files the person gave in `start/files/` are the source, and what you cannot read of them you say at once in your answer. The brief is information for you, never copy: a text stands on the page
 only when the product's owner would publish it for a visitor; where there is nothing to say, no text stands there.
 
 Rules for every page and section file:

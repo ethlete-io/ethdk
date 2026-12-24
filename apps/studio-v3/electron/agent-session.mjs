@@ -148,7 +148,11 @@ export function chatSummaryOf(items) {
     const listed = [
       ['Dateien', given.filter(({ isText }) => isText)],
       ['Bilder', given.filter(({ isText }) => !isText)],
-    ].flatMap(([label, files]) => (files.length ? `(${label}: ${files.map(({ file }) => file).join(', ')})` : []));
+    ].flatMap(([label, files]) =>
+      files.length
+        ? `(${label}: ${files.map(({ file, stills }) => (stills?.length ? `${file} (Standbilder daraus: ${stills.join(', ')})` : file)).join(', ')})`
+        : [],
+    );
     const text = [typeof item?.text === 'string' ? item.text.trim() : '', ...listed].filter(Boolean).join(' ');
     if (!speaker || !text) continue;
     const line = `${speaker}: ${cappedOf(text, SUMMARY_ITEM_CHARS)}`;

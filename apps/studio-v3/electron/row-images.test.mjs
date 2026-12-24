@@ -144,10 +144,7 @@ test('title art keeps its whole picture with fit="contain", other fits are refus
     errorsOf('<studio-media kind="image" asset="a" fit="fill" purpose="Logo" aspect="3:1"></studio-media>'),
     /fit "fill" gibt es nicht/,
   );
-  assert.match(
-    errorsOf('<studio-media kind="video" fit="contain"></studio-media>'),
-    /"fit" gibt es nur bei kind="image"/,
-  );
+  assert.match(errorsOf('<studio-media kind="video" fit="contain"></studio-media>'), /"fit" braucht "asset"/);
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
   assert.match(prompt, /`fit="contain"` shows a picture whole, for transparent artwork/u);
 });

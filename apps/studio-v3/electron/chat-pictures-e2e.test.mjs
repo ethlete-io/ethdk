@@ -61,7 +61,7 @@ for (const one of CASES.slice(0, 1)) {
       const chat = page.locator('et-chat-panel');
       const input = chat.locator('textarea').last();
       const send = button('Senden');
-      const pick = button('Bilder');
+      const pick = button('Dateien');
       const picked = (line) => chat.getByRole('status').getByText(line, { exact: true }).waitFor({ timeout: 10_000 });
       const turns = () => readFile(log, 'utf8').catch(() => '');
       const reaches = (text) => waitFor(async () => (await turns()).includes(text), `${text} at the agent`, 30_000);
@@ -84,24 +84,27 @@ for (const one of CASES.slice(0, 1)) {
       const wide = await drawn('breit.png', [800, 300, 20]);
       const tall = await drawn('hoch.png', [300, 800, 120]);
       const note = await put('notiz.pdf', '%PDF-1.7');
+      const broken = await put('kaputt.mp4', 'kaputt');
+      const clip = join(import.meta.dirname, 'fixtures/clip.webm');
       await drawn('Auswahl/eins.png', [400, 400, 200]);
       await drawn('Auswahl/innen/zwei.png', [640, 200, 280]);
       await put('Auswahl/liste.csv', 'Name;Wert');
       await put('Auswahl/.env', 'TOKEN=1');
 
-      await dropOnChat(page, [wide, tall, note], async () => {
+      await dropOnChat(page, [wide, tall, note, broken, clip], async () => {
         await chat.getByText('Bilder und Dateien hier ablegen', { exact: true }).waitFor({ timeout: 10_000 });
         assert.equal(await page.locator('[data-drop-target]').count(), 1);
         await shot('drop');
       });
-      await picked('2 Bilder: breit.png, hoch.png');
-      await picked('Nicht dabei: notiz.pdf (Format nicht lesbar).');
+      await picked('2 Bilder und 1 Video: breit.png, hoch.png, clip.webm');
+      await picked('Nicht dabei: notiz.pdf (Format nicht lesbar), kaputt.mp4 (lässt sich nicht abspielen).');
       assert.equal(await page.locator('[data-drop-target]').count(), 0);
       await shot('picked');
       await send.click();
-      const sizes = await thumbnailsOf(page, ['breit.png', 'hoch.png']);
+      const sizes = await thumbnailsOf(page, ['breit.png', 'hoch.png', 'clip.webm']);
       assert.equal(new Set(sizes.flatMap(({ width, height }) => [width, height])).size, 1, JSON.stringify(sizes));
       await reaches('assets/images/hoch.png');
+      await reaches('assets/stills/clip-4.jpg');
 
       await dropOnChat(page, [join(dir, 'Auswahl')]);
       await picked('1 Datei und 2 Bilder: Auswahl/liste.csv, Auswahl/eins.png, Auswahl/innen/zwei.png');
@@ -134,7 +137,7 @@ for (const one of CASES.slice(0, 1)) {
       await reaches('Lange Arbeit.');
       await input.fill('Und diese hier.');
       await input.press('Tab');
-      assert.equal(await pick.evaluate((element) => element === document.activeElement), true, 'Tab reaches Bilder');
+      assert.equal(await pick.evaluate((element) => element === document.activeElement), true, 'Tab reaches Dateien');
       await page.keyboard.press('Enter');
       await picked(`5 Bilder: ${stack.join(', ')}`);
       await send.click();
@@ -150,7 +153,7 @@ for (const one of CASES.slice(0, 1)) {
         for (const { file } of pictures) assert.ok((await readFile(join(product, file))).length > 0, file);
       assert.deepEqual(
         (await people()).map(({ pictures }) => pictures.length),
-        [2, 3, 5],
+        [3, 3, 5],
       );
 
       const again = await studio.restart();
@@ -161,7 +164,7 @@ for (const one of CASES.slice(0, 1)) {
         .first()
         .click();
       await thumbnailsOf(again, stack);
-      assert.equal(await again.locator('et-chat-panel ul[aria-label="Bilder"] img').count(), 9);
+      assert.equal(await again.locator('et-chat-panel ul[aria-label="Bilder"] img').count(), 10);
     },
   );
 }

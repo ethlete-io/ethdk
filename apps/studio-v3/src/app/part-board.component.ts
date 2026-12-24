@@ -11,7 +11,8 @@ import {
 import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { PLACEHOLDER_COLOUR } from './picture-placeholder';
 import { rowCountLabelOf } from './row-count-label';
-import { aspectRatioOf } from './studio-image';
+import { injectMediaQueryIsMatched } from '@ethlete/core';
+import { aspectRatioOf, isVideoFile } from './studio-image';
 import { DataRow, ProductDataSet, ProductImage } from './studio-bridge';
 import { BoardView, principleIdOf, START_PAGE_ID, usedDataSetsOf, useLabelOf } from './explorer-tree';
 
@@ -40,13 +41,27 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
                 class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md"
               >
                 @if (imageUrls()[image.id]; as url) {
-                  <img
-                    [src]="url"
-                    [alt]="image.label"
-                    [class.object-contain]="image.fit === 'contain'"
-                    [class.object-cover]="image.fit !== 'contain'"
-                    class="size-full"
-                  />
+                  @if (IS_VIDEO(url)) {
+                    <video
+                      [src]="url"
+                      [attr.aria-label]="image.label"
+                      [muted]="true"
+                      [autoplay]="!REDUCED_MOTION"
+                      [class.object-contain]="image.fit === 'contain'"
+                      [class.object-cover]="image.fit !== 'contain'"
+                      class="size-full"
+                      loop
+                      playsinline
+                    ></video>
+                  } @else {
+                    <img
+                      [src]="url"
+                      [alt]="image.label"
+                      [class.object-contain]="image.fit === 'contain'"
+                      [class.object-cover]="image.fit !== 'contain'"
+                      class="size-full"
+                    />
+                  }
                 }
               </div>
               <div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -54,7 +69,7 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
                   <span class="font-semibold">{{ image.label || image.id }}</span>
                   <span class="text-sm text-et-surface-text-muted">{{ image.purpose }} {{ image.aspect }}</span>
                   <span [class.font-semibold]="!image.file" class="text-sm" data-image-badge>{{
-                    image.file ? 'Echtes Bild' : 'Platzhalter'
+                    image.file ? (IS_VIDEO(image.file) ? 'Echtes Video' : 'Echtes Bild') : 'Platzhalter'
                   }}</span>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
@@ -70,10 +85,10 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
                 (change)="picked(image.id, fileInput)"
                 class="hidden"
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
+                accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
               />
               <button (click)="fileInput.click()" et-button type="button" size="sm" variant="outline">
-                {{ image.file ? 'Bild ersetzen' : 'Echtes Bild wählen' }}
+                {{ image.file ? 'Datei ersetzen' : 'Bild oder Video wählen' }}
               </button>
             </div>
           } @empty {
@@ -183,6 +198,7 @@ export type DataRowsEdit = { id: string; rows: DataRow[] };
   },
 })
 export class PartBoardComponent {
+  protected REDUCED_MOTION = injectMediaQueryIsMatched('(prefers-reduced-motion: reduce)');
   public view = input.required<BoardView>();
   public selected = input<string | null>(null);
 
@@ -194,6 +210,7 @@ export class PartBoardComponent {
   public swap = output<ImageSwap>();
   public rows = output<DataRowsEdit>();
   private items = viewChildren('item', { read: ElementRef<HTMLElement> });
+  protected readonly IS_VIDEO = isVideoFile;
   protected usedDataSets = computed(() => usedDataSetsOf(this.dataSets()));
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;

@@ -28,6 +28,7 @@ import {
   StudioComment,
   UNSURE_ID,
 } from './studio-bridge';
+import { isVideoFile } from './studio-image';
 
 const REJECT_REPLY = 'Nichts davon';
 
@@ -181,7 +182,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
                       variant="outline"
                       color="surface"
                     >
-                      Bilder
+                      Dateien
                     </button>
                     @if (hasPickedPictures()) {
                       <button
@@ -424,7 +425,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
           />
         </et-form-field>
         <button (click)="picturesPick.emit()" et-button type="button" size="sm" variant="outline" color="surface">
-          Bilder
+          Dateien
         </button>
         <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">
           {{ sendLabel() }}
@@ -517,12 +518,17 @@ export class ChatPanelComponent {
   protected pickedLine = computed(() => {
     const { productId } = this.chat();
     const files = this.filePictures().filter(({ isText }) => isText);
-    const pictures = this.filePictures().filter(({ isText }) => !isText);
-    const names = [...files, ...pictures].map(({ name }) => name).join(', ');
+    const media = this.filePictures().filter(({ isText }) => !isText);
+    const videos = media.filter(({ name }) => isVideoFile(name));
+    const pictures = media.filter(({ name }) => !isVideoFile(name));
+    const names = [...files, ...media].map(({ name }) => name).join(', ');
     const count = [
       ...(files.length ? [files.length === 1 ? '1 Datei' : `${files.length} Dateien`] : []),
       ...(pictures.length ? [pictures.length === 1 ? '1 Bild' : `${pictures.length} Bilder`] : []),
-    ].join(' und ');
+      ...(videos.length ? [videos.length === 1 ? '1 Video' : `${videos.length} Videos`] : []),
+    ]
+      .join(', ')
+      .replace(/, ([^,]*)$/u, ' und $1');
 
     return productId ? `${count}: ${names}` : `${count}, gehen mit, sobald das Produkt angelegt ist: ${names}`;
   });
@@ -633,6 +639,7 @@ export class ChatPanelComponent {
 
     return this.picturesIn(pictures)
       .slice(0, MAX_THUMBNAILS)
+      .map(({ name, file: stored, stills, pasted }) => ({ name, file: stills?.[0] ?? stored, pasted }))
       .map(({ name, file, pasted }) => ({
         name: pasted ? PASTED_ALT : name,
         title: pasted ? null : name,

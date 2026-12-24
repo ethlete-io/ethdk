@@ -451,7 +451,7 @@ type AdoptRequest = {
 };
 
 /** A picture or a text file (`isText`) on a message; `file` is its place in the product, absent until it is stored. A `pasted` one stays with the chat. */
-export type ChatPicture = { name: string; file?: string; pasted?: boolean; isText?: boolean };
+export type ChatPicture = { name: string; file?: string; pasted?: boolean; isText?: boolean; stills?: string[] };
 
 type PickedPicture = { path: string; name: string; pasted?: boolean; isText?: boolean };
 
@@ -1101,7 +1101,7 @@ class StudioBridge {
     if (loose.length) this.pastePictures(chat, loose);
   }
 
-  /** Puts pictures without a file of their own on the next message of `chat`; they never become pictures of the product. */
+  /** Puts files without a path on the next message of `chat`; a picture among them never becomes one of the product. */
   public pastePictures(chat: Chat, files: File[]) {
     const api = this.api;
     if (!api) return;
@@ -1118,8 +1118,8 @@ class StudioBridge {
       map((all) => {
         const urls: Record<string, string> = {};
         for (const { held, bytes } of all) {
-          for (const { name } of held.pictures) {
-            if (bytes) urls[pastedFileOf(name)] = URL.createObjectURL(new Blob([bytes]));
+          for (const { name, pasted } of held.pictures) {
+            if (bytes && pasted) urls[pastedFileOf(name)] = URL.createObjectURL(new Blob([bytes]));
           }
         }
         this.local$.next({ key: chat.key, type: 'pasted-shown', urls });

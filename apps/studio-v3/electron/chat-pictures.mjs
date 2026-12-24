@@ -4,11 +4,13 @@ import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'no
 import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, sep } from 'node:path';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
+import { isVideoFile } from '../src/app/studio-image.ts';
 import { writeAtomic } from './atomic-write.mjs';
 import { isSecretName, isUnmentioned, MAX_FILES, readTextFile } from './chat-files.mjs';
-import { IMAGES_DIR, imageFaultOf, imageFileOf, readImageRecord, writeImageRecord } from './images.mjs';
+import { IMAGES_DIR, imageFaultOf, imageFileOf, readImageRecord, UNPLAYABLE, writeImageRecord } from './images.mjs';
 import { pageIdOf } from './page.mjs';
 import { PASTED_DIR } from './pasted-use.mjs';
+import { stillsIn, writeStills } from './video-stills.mjs';
 
 const NAMED_REFUSALS = 3;
 const MAX_ID_CHARS = 60;
@@ -66,11 +68,13 @@ export const refusedLineOf = (refusals) => {
   return `Nicht dabei: ${named.join(', ')}${more ? ` und ${more} weitere` : ''}.`;
 };
 
-const faultOf = async ({ path, name }) => {
+const faultOf = async ({ path, name }, stillsOf) => {
   try {
     const { size } = await stat(path);
     const fault = imageFaultOf(name, size);
     if (fault) return fault;
+
+    if (isVideoFile(name)) return (await stillsOf(path)) ? null : UNPLAYABLE;
 
     return typeOf(await startOf(path)) ? null : 'kein Bild';
   } catch {
@@ -80,7 +84,9 @@ const faultOf = async ({ path, name }) => {
 
 const isPictureName = (name) => imageFaultOf(name, 1) === null;
 
-const readFiles = async (files) => {
+const noStills = async () => [];
+
+const readFiles = async (files, stillsOf) => {
   const pictures = [];
   const refusals = [];
   let texts = 0;
@@ -88,7 +94,7 @@ const readFiles = async (files) => {
     const isText = !isPictureName(name);
     let fault;
     if (isLink) fault = 'Verknüpfung';
-    else if (!isText) fault = await faultOf({ path, name });
+    else if (!isText) fault = await faultOf({ path, name }, stillsOf);
     else if (texts === MAX_FILES && !isSecretName(name)) fault = `mehr als ${MAX_FILES} Dateien`;
     else fault = (await readTextFile(path).catch(() => ({ fault: UNREADABLE }))).fault;
     if (fault) refusals.push({ name, fault });
@@ -100,7 +106,7 @@ const readFiles = async (files) => {
 };
 
 /** The pictures and text files (`{ path, name }`, a text file with `isText`) behind the dropped or picked `paths`, a folder read with its subfolders, and one line that names what is left out (or null). Nothing is stored yet. */
-export async function readPictures(paths) {
+export async function readPictures(paths, { stillsOf = noStills } = {}) {
   const files = new Map();
   const refusals = [];
   for (const path of paths) {
@@ -114,13 +120,13 @@ export async function readPictures(paths) {
       refusals.push({ name, fault: UNREADABLE });
     }
   }
-  const read = await readFiles([...files.values()]);
+  const read = await readFiles([...files.values()], stillsOf);
 
   return { pictures: read.pictures, refused: refusedLineOf([...refusals, ...read.refusals]) };
 }
 
-/** Holds pictures without a file (`{ name, bytes }`, `bytes` null when unreadable) in a temporary folder until their message is sent. */
-export const heldPicturesOf = () => {
+/** Holds pictures, videos and text files without a file (`{ name, bytes }`, `bytes` null when unreadable) in a temporary folder until their message is sent. */
+export const heldPicturesOf = ({ stillsOf = noStills } = {}) => {
   let made = null;
   let folder = null;
   const make = async () => (folder = await mkdtemp(join(tmpdir(), 'studio-v3-pasted-')));
@@ -133,6 +139,16 @@ export const heldPicturesOf = () => {
       const refusals = [];
       for (const { name, bytes } of files) {
         const type = bytes && typeOf(Buffer.from(bytes));
+        if (bytes && (isVideoFile(name) || !(type || isPictureName(name)))) {
+          const own = join(await dir(), randomUUID());
+          await mkdir(own);
+          const path = join(own, basename(name));
+          await writeFile(path, bytes);
+          const read = await readFiles([{ path, name }], stillsOf);
+          pictures.push(...read.pictures);
+          refusals.push(...read.refusals);
+          continue;
+        }
         const fault = bytes ? imageFaultOf(`bild${type ?? ''}`, bytes.length) : UNREADABLE;
         if (fault) {
           refusals.push({ name, fault });
@@ -230,14 +246,14 @@ const sameAs = async (assets, stored, bytes) => {
  * `assets/images.json`. A picture the product has already keeps its file; an id in use, also one of `taken` (the ids
  * the pages use), is never given again. Returns the stored `{ file, name }` and the line that names what is left out.
  */
-export async function storePictures(folder, files, { taken = [] } = {}) {
+export async function storePictures(folder, files, { taken = [], stillsOf = noStills } = {}) {
   const assets = join(folder, 'assets');
   const record = await readImageRecord(folder);
   await mkdir(join(assets, IMAGES_DIR), { recursive: true });
   const present = (await readdir(join(assets, IMAGES_DIR))).map((file) => basename(file, extname(file)));
   const ids = new Set([...taken, ...Object.keys(record), ...present]);
   const stored = await storedOf(assets, record);
-  const { pictures, refusals } = await readFiles(files);
+  const { pictures, refusals } = await readFiles(files, noStills);
   const result = new Map();
   const written = [];
   try {
@@ -249,15 +265,22 @@ export async function storePictures(folder, files, { taken = [] } = {}) {
       }
       let file = await sameAs(assets, stored, bytes);
       if (!file) {
+        const stills = isVideoFile(name) ? await stillsOf(path) : [];
+        if (!stills) {
+          refusals.push({ name, fault: UNPLAYABLE });
+          continue;
+        }
         const id = freeIdOf(name, ids);
         file = imageFileOf(id, name);
         written.push(file);
         await writeAtomic(join(assets, file), bytes);
+        if (stills.length) await writeStills(folder, id, stills);
         ids.add(id);
         record[id] = { file };
         stored.push({ file, size: bytes.length });
       }
-      if (!result.has(file)) result.set(file, { file: `assets/${file}`, name });
+      const stills = isVideoFile(file) ? stillsIn(folder, basename(file, extname(file))) : [];
+      if (!result.has(file)) result.set(file, { file: `assets/${file}`, name, ...(stills.length ? { stills } : {}) });
     }
     if (written.length) await writeImageRecord(folder, record);
   } catch (error) {
@@ -282,9 +305,12 @@ export function messageWithPastedOf(text, paths) {
 /** The message with the stored `pictures` listed for the agent; `root` is the product folder as seen from where the agent runs. */
 export function messageWithPicturesOf(text, pictures, root = '') {
   if (!pictures.length) return text;
-  const lines = pictures.map(({ file, name }) => `- ${root ? `${root.split(sep).join('/')}/` : ''}${file} („${name}“)`);
+  const placeOf = (file) => `${root ? `${root.split(sep).join('/')}/` : ''}${file}`;
+  const stillsLineOf = (stills) => (stills?.length ? `, Standbilder daraus: ${stills.map(placeOf).join(', ')}` : '');
+  const lines = pictures.map(({ file, name, stills }) => `- ${placeOf(file)} („${name}“)${stillsLineOf(stills)}`);
+  const what = pictures.some(({ file }) => isVideoFile(file)) ? 'Bilder und Videos' : 'Bilder';
 
-  return [text.trim(), ['Bilder der Person, liegen jetzt im Produkt. Sieh sie dir an:', ...lines].join('\n')]
+  return [text.trim(), [`${what} der Person, liegen jetzt im Produkt. Sieh sie dir an:`, ...lines].join('\n')]
     .filter(Boolean)
     .join('\n\n');
 }

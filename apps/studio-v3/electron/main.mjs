@@ -20,6 +20,7 @@ import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { withinCloseLimit } from './queue.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { roundRenderOf } from './round-render.mjs';
+import { videoStillsOf } from './video-stills.mjs';
 import { isPortTaken, localUrlOf, portLineOf, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
 
 if (
@@ -159,6 +160,7 @@ async function openWindow(url) {
     },
   });
 
+  studioWindow.webContents.setAudioMuted(true);
   const roundRender = roundRenderOf({ BrowserWindow, nativeImage, url });
   const stopStudio = registerStudioIpc({
     ipcMain,
@@ -167,6 +169,7 @@ async function openWindow(url) {
     window: studioWindow,
     layoutFanOut: { renderCheck: roundRender.render, openRender: roundRender.open },
     renderBitmaps: roundRender.renderBitmaps,
+    stillsOf: videoStillsOf({ BrowserWindow }),
     savePng: roundRender.savePng,
     onProject: (root) => {
       project = root;

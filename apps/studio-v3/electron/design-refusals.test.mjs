@@ -28,7 +28,7 @@ test('svg children, ng-* elements, control flow and pending studio tags are not 
     @if (on) { <ng-container><span>a</span></ng-container> } @else { <ng-template><b>b</b></ng-template> }
     @for (row of rows; track row) { <studio-icon name="stern" /> }
     <svg viewBox="0 0 1 1"><defs><linearGradient id="g"></linearGradient></defs><font-face></font-face><path d="M0 0" /></svg>
-    <studio-logo /><studio-media kind="video" label="x" />
+    <studio-logo /><studio-media kind="video" asset="x" label="x" />
   </section>`;
   assert.deepEqual(refusalsOf(html), []);
 });
@@ -39,12 +39,20 @@ test('an unparseable template is left to its parse error', () => {
 
 const SETS = { titel: { fields: { name: 'Name', bild: 'Bild' }, images: [] } };
 
-test('a picture needs an asset: a fixed one is an id, a bound one is accepted, a video needs none', () => {
+test('a picture needs an asset: a fixed one is an id, a bound one is accepted, a video needs one too', () => {
   const pictureOf = (attributes) =>
     refusalsOf(`<section data-section="a"><studio-media ${attributes}></studio-media></section>`);
-  assert.match(pictureOf('kind="image" label="Werkbank"').join(), /<studio-media>: ein Bild braucht "asset"/u);
+  for (const kind of ['image', 'video'])
+    assert.match(
+      pictureOf(`kind="${kind}" label="Werkbank"`).join(),
+      /<studio-media>: ein Bild oder Video braucht "asset"/u,
+    );
   assert.match(pictureOf('kind="image" asset="Bild Eins"').join(), /asset "Bild Eins" ist keine id/u);
-  for (const attributes of ['kind="image" asset="bild-1"', 'kind="image" [asset]="one.bild"', 'kind="video"'])
+  for (const attributes of [
+    'kind="image" asset="bild-1"',
+    'kind="image" [asset]="one.bild"',
+    'kind="video" asset="clip"',
+  ])
     assert.deepEqual(pictureOf(attributes), [], attributes);
 });
 

@@ -1,14 +1,24 @@
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
-import { aspectRatioOf } from '../app/studio-image';
+import { aspectRatioOf, isVideoFile } from '../app/studio-image';
 import { injectStudioAssets } from './design-assets';
+import { DesignVideoDirective } from './design-video';
 import { PlaceholderLabelComponent } from './placeholder-label.component';
 
-/** `<studio-media>`: the product's image `asset` or a placeholder, and with `kind="video"` the placeholder of a video. */
+/** `<studio-media>`: the product's picture or video `asset`, or a placeholder of the `kind` until it has a file. */
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector -- the design templates name this element
   selector: 'studio-media',
   template: `
-    @if (!isVideo()) {
+    @if (isRealVideo()) {
+      <video
+        [src]="media().url"
+        [poster]="still()"
+        [attr.aria-label]="label() || null"
+        [attr.data-image]="asset()"
+        data-image-state="real"
+        studioVideo
+      ></video>
+    } @else if (!isVideo()) {
       <img
         [src]="media().url"
         [alt]="label() ?? ''"
@@ -22,9 +32,9 @@ import { PlaceholderLabelComponent } from './placeholder-label.component';
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [PlaceholderLabelComponent],
+  imports: [DesignVideoDirective, PlaceholderLabelComponent],
   host: {
-    '[attr.data-media]': "isVideo() ? 'video' : null",
+    '[attr.data-media]': "kind() === 'video' ? 'video' : null",
     '[attr.data-media-placeholder]': "media().state === 'placeholder' ? '' : null",
     '[attr.role]': "isVideo() ? 'img' : null",
     '[attr.aria-label]': 'isVideo() ? label() || null : null',
@@ -42,13 +52,15 @@ export class StudioMediaComponent {
   public fit = input('cover');
   public kind = input<'image' | 'video'>('image');
   public purpose = input('');
-  protected isVideo = computed(() => this.kind() === 'video');
   protected ratio = computed(() => aspectRatioOf(this.aspect()));
   protected media = computed(() =>
-    this.resolve(this.isVideo() ? '' : this.asset(), {
-      aspect: this.isVideo() && !this.ratio() ? '16:9' : this.aspect(),
+    this.resolve(this.asset(), {
+      aspect: this.kind() === 'video' && !this.ratio() ? '16:9' : this.aspect(),
     }),
   );
+  protected isRealVideo = computed(() => this.media().state === 'real' && isVideoFile(this.media().url));
+  protected isVideo = computed(() => this.kind() === 'video' && this.media().state === 'placeholder');
+  protected still = computed(() => this.resolve(`assets/stills/${this.asset()}-1.jpg`).url);
   protected tagText = computed(() =>
     this.media().state === 'placeholder' ? this.label()?.trim() || this.purpose().trim() : '',
   );

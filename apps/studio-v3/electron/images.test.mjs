@@ -89,8 +89,8 @@ test('a placeholder image with an invented aspect or id is refused', () => {
     /ist keine id/,
   );
   assert.match(
-    errorsOf('<studio-media kind="video" asset="clip" purpose="Clip" aspect="16:9">'),
-    /nur bei kind="image"/,
+    errorsOf('<studio-media kind="video" asset="https://x.y/a.mp4" purpose="Clip" aspect="16:9">'),
+    /ist keine id/,
   );
 });
 

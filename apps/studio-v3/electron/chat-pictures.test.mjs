@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { chatSummaryOf } from './agent-session.mjs';
 import {
   heldPicturesOf,
   keepPasted,
@@ -280,7 +281,7 @@ test('a picture without a file is held, kept with the chat and never becomes one
   ]);
   assert.equal(
     read.refused,
-    'Nicht dabei: brief.pdf (kein Bild), gross.png (größer als 8 MB), weg.png (nicht lesbar).',
+    'Nicht dabei: brief.pdf (Format nicht lesbar), gross.png (größer als 8 MB), weg.png (nicht lesbar).',
   );
   const [{ path, name, pasted }] = read.pictures;
   assert.equal(pasted, true);
@@ -404,4 +405,30 @@ test('a picture pasted before there was a product reaches it when Studio closes 
   assert.deepEqual(first.pictures, [{ file: `start/pictures/${name}`, name, pasted: true }]);
   assert.deepEqual(await readFile(join(root, 'neu/start/pictures', name)), PNG);
   await assert.rejects(readFile(path), 'the held picture is gone after the close');
+});
+
+test('a video is kept with its still pictures, which the agent and a fresh session read; one that does not play is named', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-video-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const files = ['clip.mov', 'kaputt.mp4'].map((name) => ({ name, path: join(dir, name) }));
+  for (const { name, path } of files) await writeFile(path, name);
+  const folder = join(dir, 'produkt');
+  const stillsOf = async (path) => (path.endsWith('.mov') ? [Buffer.from('1'), Buffer.from('2')] : null);
+  assert.equal(
+    (
+      await readPictures(
+        files.map(({ path }) => path),
+        { stillsOf },
+      )
+    ).refused,
+    'Nicht dabei: kaputt.mp4 (lässt sich nicht abspielen).',
+  );
+  const { pictures } = await storePictures(folder, files, { stillsOf });
+  const stills = ['assets/stills/clip-1.jpg', 'assets/stills/clip-2.jpg'];
+  assert.deepEqual(pictures, [{ file: 'assets/images/clip.mov', name: 'clip.mov', stills }]);
+  assert.deepEqual(Object.keys(JSON.parse(await readFile(join(folder, 'assets/images.json'), 'utf8')).images), [
+    'clip',
+  ]);
+  for (const text of [messageWithPicturesOf('', pictures), chatSummaryOf([{ kind: 'user', text: '', pictures }])])
+    for (const still of stills) assert.ok(text.includes(still), text);
 });

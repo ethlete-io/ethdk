@@ -198,7 +198,7 @@ div:where([data-free-body]) {
     object-fit: var(--studio-media-fit);
   }
 
-  [data-design-host] studio-media > img {
+  [data-design-host] studio-media > :is(img, video) {
     display: block;
     width: 100%;
     height: 100%;

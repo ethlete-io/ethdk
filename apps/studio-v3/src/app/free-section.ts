@@ -138,10 +138,10 @@ export const studioNodeOf = (open: Open): FreeNode => {
     const label = open.attributes.get('label')?.trim() ?? '';
     const only = onlyOf(open);
     if (media === 'video') {
-      for (const name of ['asset', '[asset]', 'fit']) {
-        if (open.attributes.has(name)) throw new Error(`<studio-media>: "${name}" gibt es nur bei kind="image"`);
-      }
+      if (['asset', '[asset]'].some((name) => open.attributes.has(name)))
+        return { kind: 'media', media, label, className, ...only, ...boundOf(open), ...imageAssetOf(open) };
 
+      if (open.attributes.has('fit')) throw new Error('<studio-media>: "fit" braucht "asset"');
       const aspect = open.attributes.get('aspect')?.trim();
       if (aspect === undefined) return { kind: 'media', media, label, className, ...only };
       if (!aspectRatioOf(aspect))

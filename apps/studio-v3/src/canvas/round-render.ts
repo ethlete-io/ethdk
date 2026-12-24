@@ -579,13 +579,17 @@ const framesOf = (input: RoundRenderInput, heights: Readonly<Record<string, numb
   return [...frames, ...phones.map(screenFrameOf)];
 };
 
-/** Stops every animation in one state: an endless one at its start, any other at its end. */
+/** Stops every animation in one state: an endless one and a video at its start, any other at its end. */
 const freezeAnimations = (win: Window) => {
   for (const animation of win.document.getAnimations()) {
     if (animation.effect?.getComputedTiming().endTime === Infinity) {
       animation.pause();
       animation.currentTime = 0;
     } else animation.finish();
+  }
+  for (const video of win.document.querySelectorAll('video')) {
+    video.autoplay = false;
+    video.load();
   }
 };
 

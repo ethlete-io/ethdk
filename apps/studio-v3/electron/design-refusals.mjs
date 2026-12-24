@@ -153,10 +153,10 @@ const sdkNameRefusalsOf = (nodes) => {
 const pictureRefusalsOf = (nodes) => {
   const lines = new Set();
   walk(nodes, (element) => {
-    if (element.name !== 'studio-media' || staticAttributeOf(element, 'kind')?.value.trim() === 'video') return;
+    if (element.name !== 'studio-media') return;
     if (element.inputs.some(({ name }) => name === 'asset')) return;
     const asset = staticAttributeOf(element, 'asset')?.value.trim();
-    if (!asset) lines.add('<studio-media>: ein Bild braucht "asset" (eine id) oder "[asset]"');
+    if (!asset) lines.add('<studio-media>: ein Bild oder Video braucht "asset" (eine id) oder "[asset]"');
     else if (!isAssetId(asset)) lines.add(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
   });
 

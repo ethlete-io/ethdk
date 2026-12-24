@@ -1,6 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +34,31 @@ const brief = JSON.stringify({
 });
 const pictureOf = {
   [skip]: '<studio-media kind="image" asset="bild" label="Bild fehlt" aspect="4:3"></studio-media>',
-  [add]: '<img src="assets/images/auswahl.png" alt="Eigenes Bild">',
+  [add]: `<img src="assets/images/auswahl.png" alt="Eigenes Bild">
+    <studio-media kind="video" asset="clip" purpose="Ablauf" aspect="4:3" label="Ablauf"></studio-media>
+    <studio-media kind="video" asset="offen" purpose="Noch offen" aspect="4:3" label="Noch offen"></studio-media>`,
+};
+
+const clipOf = { tischlerei: 'clip.mp4', lagerleitstand: 'clip.webm' };
+
+/** Waits until the drawn pixels of `video` change, so a person sees it move. */
+const seenMoving = async (video, what) => {
+  await video.waitFor({ timeout: 60_000 });
+  const drawn = () => video.screenshot({ timeout: 5_000 }).catch(() => null);
+  let last = await drawn();
+  const hasMoved = async () => {
+    const before = last;
+    last = await drawn();
+
+    return before && last && !last.equals(before);
+  };
+  await waitFor(hasMoved, `${what} moves`, 20_000).catch(async (error) => {
+    const state = await video.evaluate(({ paused, muted, readyState, currentSrc, error: fault }) =>
+      JSON.stringify({ paused, muted, readyState, currentSrc, fault: fault?.message }),
+    );
+    throw new Error(`${error.message}: ${state}`);
+  });
+  assert.equal(await video.evaluate((element) => element.muted && element.loop), true, `${what} is silent and loops`);
 };
 
 /** The turns of the two variant workers after the answer `answer`; both wait for the file `gate`. */
@@ -46,7 +71,7 @@ const workersOf = (answer, gate) =>
       gate,
       files: {
         [`${file}.html`]: `<header data-section="kopf" data-name="Kopf" data-shared><p>Kopf ${id}</p></header><main><section data-section="inhalt" data-name="Inhalt"><h1>Entwurf ${id}</h1>${pictureOf[answer]}</section></main>`,
-        [`${file}.css`]: 'main { padding: 2rem; }',
+        [`${file}.css`]: 'main { padding: 2rem; } studio-media { display: block; width: 320px; }',
       },
       say: 'Der Aufbau ist da.',
     };
@@ -59,11 +84,12 @@ for (const { id, from, way, name } of fixtures)
       timeout: 480_000,
     },
     async (t) => {
-      const dir = await mkdtemp(join(here, '.picture-question-window-'));
+      const dir = await mkdtemp(join(tmpdir(), 'studio-v3-picture-question-'));
       const root = join(dir, '.ethlete', 'design');
       const log = join(dir, 'turns.log');
       const script = join(dir, 'script.json');
       const file = join(dir, 'auswahl.png');
+      const clip = join(here, 'fixtures', clipOf[from]);
       const bin = join(dir, 'bin');
       const keys = ['PATH', 'FAKE_AGENT_PROJECT', 'FAKE_AGENT_SCRIPT', 'FAKE_AGENT_TURN_LOG', 'STUDIO_V3_RECORD'];
       const previous = keys.map((key) => [key, process.env[key]]);
@@ -158,10 +184,10 @@ for (const { id, from, way, name } of fixtures)
         await writeFile(file, await drawnPng(page, [240, 180, 90]));
         await inMain(
           inspect,
-          `require('electron').dialog.showOpenDialog = async () => (${JSON.stringify({ canceled: false, filePaths: [file] })})`,
+          `require('electron').dialog.showOpenDialog = async () => (${JSON.stringify({ canceled: false, filePaths: [file, clip] })})`,
         );
-        await buttonOf('Bilder').click();
-        await chat.getByRole('status').getByText('1 Bild: auswahl.png').waitFor();
+        await buttonOf('Dateien').click();
+        await chat.getByRole('status').getByText(`1 Bild und 1 Video: auswahl.png, ${clipOf[from]}`).waitFor();
         await shot(studio, '3-bilder-gewaehlt');
       }
       await buttonOf(answer).click();
@@ -175,6 +201,8 @@ for (const { id, from, way, name } of fixtures)
       assert.ok(drawing.every((turn) => turn.includes(expected)));
       if (way === 'mit') {
         assert.deepEqual(await readFile(join(folder, 'assets/images/auswahl.png')), await readFile(file));
+        assert.ok(drawing.every((turn) => turn.includes('assets/stills/clip-4.jpg')));
+        assert.deepEqual(await readFile(join(folder, 'assets/images', clipOf[from])), await readFile(clip));
         const thumbnail = chat.getByRole('img', { name: 'auswahl.png' });
         const widthOf = () => thumbnail.evaluate((image) => image.complete && image.naturalWidth);
         await waitFor(async () => (await widthOf()) > 0, 'the chosen picture is drawn in the history');
@@ -196,5 +224,21 @@ for (const { id, from, way, name } of fixtures)
       }
       assert.equal(await chat.getByText('stimmt noch nicht alles').count(), 0);
       await shot(studio, '5-fertig');
+      if (way === 'ohne') return;
+
+      await seenMoving(canvas.locator('video[data-image="clip"]').first(), 'the video in the round');
+      await shot(studio, '6-runde-spaeter');
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await page.waitForTimeout(1_000);
+      const box = await canvas.locator('[data-frame-box="r1:a:desktop"]').boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + 20);
+      await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+      for (const device of ['desktop', 'phone']) {
+        const video = canvas.locator(`[data-frame-id="page:${device}"] video[data-image="clip"]`).first();
+        await seenMoving(video, `the video on the ${device} page`);
+      }
+      await shot(studio, '7-seite');
+      await page.waitForTimeout(1_300);
+      await shot(studio, '8-seite-spaeter');
     },
   );

@@ -72,6 +72,7 @@ export function registerStudioIpc({
   window,
   layoutFanOut = {},
   renderBitmaps = null,
+  stillsOf = undefined,
   savePng = null,
   onProject = () => undefined,
 }) {
@@ -127,7 +128,7 @@ export function registerStudioIpc({
     renderBitmaps,
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
-  const held = heldPicturesOf();
+  const held = heldPicturesOf({ stillsOf });
   const chat = chatSessionsOf({
     run,
     emit,
@@ -361,7 +362,7 @@ export function registerStudioIpc({
       ? await startStateOf(folder, { pageId: shownPageIdFor(key, productId) })
       : {};
     const stored = forProduct.length
-      ? await storePictures(folder, forProduct, { taken: imageIds })
+      ? await storePictures(folder, forProduct, { taken: imageIds, stillsOf })
       : { pictures: [], refused: null };
     const kept = await keepPasted(
       folder,
@@ -609,6 +610,7 @@ export function registerStudioIpc({
         bytes,
         pages: pages.filter((candidate) => candidate.page),
         data: dataRows,
+        stillsOf,
       });
 
       return () => emitStart(key, productId);
@@ -619,9 +621,9 @@ export function registerStudioIpc({
         defaultPath: dialogStartOf({ project: run.project, env: process.env, cwd: process.cwd() }),
       });
 
-      return readPictures(picked.canceled ? [] : picked.filePaths);
+      return readPictures(picked.canceled ? [] : picked.filePaths, { stillsOf });
     },
-    'pictures:read': (_event, paths) => readPictures(paths),
+    'pictures:read': (_event, paths) => readPictures(paths, { stillsOf }),
     'pictures:hold': (_event, files) => held.hold(files),
     'data:rows': async (_event, { key, productId, id, rows }) => {
       await writeDataRows(productFolderOf(productId), { id, rows });
