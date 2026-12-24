@@ -3,7 +3,12 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
 import { isClassBehind } from './electron/data-loops.mjs';
-import { componentUpdatesForEveryWindow, withCompileTime, withUpdatesForEveryClass } from './component-updates.mts';
+import {
+  componentUpdatesForEveryWindow,
+  withCompileTime,
+  withInterpolationLists,
+  withUpdatesForEveryClass,
+} from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
 import { whenFolderAppears } from './design-root-wait.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
@@ -428,7 +433,9 @@ const withCompileTimes = (plugin: Plugin) => {
     const result = await compile.call(this, code, ...rest).finally(() => readChangedAgain(file, compiledAt));
     if (!result?.code) return result;
 
-    return { ...result, code: withUpdatesForEveryClass(withCompileTime(result.code, compiledAt)) };
+    const compiled = withInterpolationLists(result.code);
+
+    return { ...result, code: withUpdatesForEveryClass(withCompileTime(compiled, compiledAt)) };
   };
   hook.handler = handler as unknown as typeof hook.handler;
 };

@@ -288,3 +288,37 @@ test('a deleted or broken design component is never told to invalidate itself, w
   assert.equal(await ask(sent.at(-1).timestamp), '');
   assert.deepEqual(invalidations, []);
 });
+
+test('more than eight values in one text or attribute reach Angular as one list, at the first load and in an update', async (t) => {
+  const { server, file, html, sent, saved, ask } = await studioOf(t);
+  const values = [...'abcdefghi'];
+  const template = (separator) => {
+    const joined = values.map((name) => `{{ ${name} }}`).join(separator);
+
+    return `<p title="${joined}">${joined}</p>`;
+  };
+  const drawnBy = (code) => {
+    const [source] = /function A_Template\(rf,\s*ctx\) \{[^]*?\n\s*\}(?=,)/u.exec(code);
+    const drawn = [];
+    const joined = (list) => (Array.isArray(list) ? list.join('') : `no list: ${list}`);
+    const i0 = {
+      ɵɵadvance: () => undefined,
+      ɵɵdomProperty: (_name, value) => drawn.push(value),
+      ɵɵinterpolateV: joined,
+      ɵɵtextInterpolateV: (list) => drawn.push(joined(list)),
+    };
+    new Function('i0', `return ${source}`)(i0)(2, Object.fromEntries(values.map((name) => [name, name])));
+
+    return drawn;
+  };
+
+  await writeFile(html, template('-'));
+  await saved(html);
+  assert.deepEqual(drawnBy(await ask(sent.at(-1).timestamp)), Array(2).fill(values.join('-')), 'an update');
+
+  await writeFile(html, template('+'));
+  await saved(html);
+  server.moduleGraph.onFileChange(file);
+  const { code } = await server.transformRequest(`/@fs${file}`);
+  assert.deepEqual(drawnBy(code), Array(2).fill(values.join('+')), 'a first load');
+});

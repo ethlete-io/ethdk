@@ -40,6 +40,16 @@ const FIRST_LOAD = /(_HmrLoad\()Date\.now\(\)\)/gu;
 export const withCompileTime = (code: string, compiledAt: number) =>
   code.replace(FIRST_LOAD, `$1Date.now() + '-${compiledAt}')`);
 
+const INTERPOLATION_OF_MANY = /\bi0\.(ɵɵ(?:textInterpolateV|interpolateV))\(/gu;
+
+/**
+ * Hands Angular the values of an interpolation with more than eight of them as the one list it reads.
+ * Workaround: @oxc-angular/vite (0.0.46 to 0.0.48) passes them one by one, which throws in `interpolationV` of
+ * @angular/core. A single argument is that list already.
+ */
+export const withInterpolationLists = (code: string) =>
+  code.replace(INTERPOLATION_OF_MANY, '((...values) => i0.$1(values.length > 1 ? values : values[0]))(');
+
 const UPDATE_LISTENER =
   /import\.meta\.hot\.on\("angular:component-update",\s*\(d\)\s*=>\s*\(\(d\.id === id\) && (\w+_HmrLoad)\(d\.timestamp\)\)\)/gu;
 
@@ -110,7 +120,7 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
     const { end } = response;
     const before = update.body;
     update.body = await new Promise<string>((resolve) => {
-      response.end = (body) => resolve(body ?? '');
+      response.end = (body) => resolve(withInterpolationLists(body ?? ''));
       next();
     });
     response.end = end;
