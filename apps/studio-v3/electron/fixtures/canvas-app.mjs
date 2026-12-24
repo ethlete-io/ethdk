@@ -70,12 +70,15 @@ export const launchCanvasApp = async (t, { dir, project, args = [], launcher = h
       STUDIO_V3_PROJECT: project,
       STUDIO_V3_PORT: '0',
     },
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
   const failureOf = endOf(app);
+  let output = '';
+  app.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
   const stop = async () => {
     await stopApp(app);
+    app.stdout.destroy();
     app.stderr.destroy();
   };
   t.after(stop);
@@ -94,7 +97,7 @@ export const launchCanvasApp = async (t, { dir, project, args = [], launcher = h
   );
   await page.setViewportSize({ width: 1600, height: 1000 });
 
-  return { app, page, stop };
+  return { app, page, stop, output: () => output };
 };
 
 const PAINTED = '[data-frame-id="r1:variante-a:desktop"][data-ready] [data-design-host="r1:variante-a:desktop"] .marke';

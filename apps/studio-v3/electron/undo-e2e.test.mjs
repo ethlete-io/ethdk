@@ -84,6 +84,11 @@ for (const one of PICKS) {
           last = next;
         }
       };
+      const namesWritten = (count) =>
+        waitFor(
+          async () => (app.output().match(/names of produkt-a after \d+ ms: \w+/gu) ?? []).length === count,
+          `Studio wrote the names after pick ${count}`,
+        );
       const labelOf = (path) => JSON.parse(files[path]).name;
       const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
       const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
@@ -143,6 +148,7 @@ for (const one of PICKS) {
         .click();
       await take(chip);
       await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
+      await namesWritten(1);
       const picked = await stand();
       await app.shot(`undo-${name}-1-button`);
 
@@ -164,6 +170,7 @@ for (const one of PICKS) {
         .first()
         .click();
       await take(`component:${piece}:r1:nested:desktop`);
+      await namesWritten(2);
       await waitFor(
         async () => /marke/u.test((await stand())[`components/${piece}/${piece}.html`]),
         'the piece is new',
