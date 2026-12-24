@@ -66,6 +66,8 @@ import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
 import { MarkedComponent } from '../app/canvas-messages';
+import { SoughtPlaces } from '../app/used-places';
+import { soughtElementsOf } from './sought-places-dom';
 import { freeSectionDomOf, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
@@ -186,7 +188,7 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         >{{ sectionError }}</pre>
     }
     <div class="contents in-data-operating:invisible">
-      @if (markedRect(); as rect) {
+      @for (rect of markedRects(); track $index) {
         <div
           [style.left.px]="rect.left"
           [style.top.px]="rect.top"
@@ -242,6 +244,8 @@ export class DesignComponentSiteComponent {
   public marked = input<string | null>(null);
   /** The component place in the marked section that carries the mark instead of it. */
   public markedComponent = input<MarkedComponent | null>(null);
+  /** The uses of one component that carry the mark in the marked section where it draws them. */
+  public markedUses = input<SoughtPlaces | null>(null);
   /** The path of the element that carries the mark in the Baustein shown alone. */
   public markedElement = input<readonly number[] | null>(null);
   /** What to show alone, out of the page it is placed on. */
@@ -339,21 +343,24 @@ export class DesignComponentSiteComponent {
       ? (this.sectionDom.read()?.error ?? null)
       : null;
   });
-  protected markedRect = computed(() => {
+  protected markedRects = computed(() => {
     this.layoutCount();
     this.motionCount();
 
     if (this.alone() && this.markedElement()) {
       const element = this.markedAloneElement();
 
-      return element && this.sectionDom.shownLocalRectOf(element);
+      return [element && this.sectionDom.shownLocalRectOf(element)].filter((rect) => !!rect);
     }
-    if (!this.freePage()) return null;
+    if (!this.freePage()) return [];
+    const uses = this.markedUseElements().flatMap((element) => this.sectionDom.shownLocalRectOf(element) ?? []);
+    if (uses.length) return uses;
     const component = this.markedComponent();
-
-    return component
+    const rect = component
       ? this.sectionDom.componentRectOf(this.marked(), component)
       : this.sectionDom.markedRectOf(this.marked());
+
+    return rect ? [rect] : [];
   });
   protected dataBlocks = computed(() => {
     this.layoutCount();
@@ -401,11 +408,19 @@ export class DesignComponentSiteComponent {
         if (!alone && !this.freePage()) return;
 
         onCleanup(
-          watchMoves(alone ? [alone] : this.sectionDom.markedElementsOf(this.marked(), this.markedComponent()), {
-            root: this.elementRef.nativeElement,
-            rectOf: this.sectionDom.localRectOf,
-            moved: () => this.motionCount.update((count) => count + 1),
-          }),
+          watchMoves(
+            alone
+              ? [alone]
+              : [
+                  ...this.markedUseElements(),
+                  ...this.sectionDom.markedElementsOf(this.marked(), this.markedComponent()),
+                ],
+            {
+              root: this.elementRef.nativeElement,
+              rectOf: this.sectionDom.localRectOf,
+              moved: () => this.motionCount.update((count) => count + 1),
+            },
+          ),
         );
       },
     });
@@ -582,6 +597,14 @@ export class DesignComponentSiteComponent {
 
   public aloneElementPathAt(point: { x: number; y: number }) {
     return this.alone() ? aloneElementPathAt(this.host().nativeElement, point) : null;
+  }
+
+  private markedUseElements() {
+    const uses = this.markedUses();
+    if (!uses || uses.file !== this.file() || uses.section !== this.marked()) return [];
+    const section = this.sectionDom.sectionEntriesOf().find(([id]) => id === uses.section)?.[1];
+
+    return soughtElementsOf(uses, { root: this.host().nativeElement, section });
   }
 
   private markedAloneElement() {

@@ -364,9 +364,11 @@ const foundPlaceOf = (value: unknown): FoundPlace | null => {
     const drawn = plainOf(value);
     const span = plainOf(drawn?.['span']);
     const components = listOf(drawn?.['components'], componentPlaceOf);
-    const [from, to] = [finiteOf(span?.['from']), finiteOf(span?.['to'])];
+    const [from, to, count] = [finiteOf(span?.['from']), finiteOf(span?.['to']), revisionOf(drawn?.['count'])];
 
-    return components && from !== null && to !== null ? { components, span: { from, to } } : null;
+    return components && from !== null && to !== null && count !== null
+      ? { components, span: { from, to }, count }
+      : null;
   });
 
   return key !== null && place !== undefined ? { key, place } : null;

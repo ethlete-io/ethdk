@@ -16,6 +16,8 @@ import type { FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-fra
 import type { CanvasSelection } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentPlace } from './canvas-messages';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { MarkedUse } from './used-places';
 
 type ExplorerNodeState = 'open' | 'running' | 'done';
 
@@ -526,7 +528,11 @@ export const answeredTargetOf = (previous: readonly RoundTarget[], next: readonl
 };
 
 type PageScope = { key: string; pageId: string };
-export type SectionPick = PageScope & { section: string; components?: readonly ComponentPlace[] };
+export type SectionPick = PageScope & {
+  section: string;
+  components?: readonly ComponentPlace[];
+  used?: MarkedUse | null;
+};
 type ComponentPick = PageScope & { id: string; renamesBefore: number; from?: SectionPick | null };
 type SdkPick = PageScope & { sdkRow: string };
 export type CanvasMark = {

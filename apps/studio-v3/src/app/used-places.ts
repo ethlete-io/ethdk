@@ -1,6 +1,8 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentPlace } from './canvas-messages';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { OpenComponent } from './component-tree';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SectionSpan } from './canvas-reveal';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SourcePlace } from '../canvas/source-mark';
@@ -8,10 +10,24 @@ import type { SourcePlace } from '../canvas/source-mark';
 /** The places of an open component's list the canvas looks up on the page `file`; `key` names the click that asked. */
 export type SoughtPlaces = { key: string; file: string; section: string; paths: SourcePlace[][] };
 
-type DrawnPlace = { components: ComponentPlace[]; span: SectionSpan };
+type DrawnPlace = { components: ComponentPlace[]; span: SectionSpan; count: number };
 
-/** What one device draws of them: the first drawn place with the components around it, null when it draws none. */
+/** What one device draws of them: the span of the first drawn place, the components around all of them and how many there are; null when it draws none. */
 export type FoundPlace = { key: string; place: DrawnPlace | null };
+
+/** The component whose uses in a section are marked; `key` names the click that asked. */
+export type MarkedUse = OpenComponent & { key: string; name: string };
+
+/** The words for a marked use after its section: the components `around` it, its name and how often it is marked. */
+export const markedUseLabelOf = (
+  { kind, id, name, count }: MarkedUse & { count: number },
+  around: { id: string; label: string } | null,
+) => {
+  const isAround = kind === 'product' && around?.id === id;
+  const label = isAround ? around.label : [around?.label, name].filter(Boolean).join(' › ');
+
+  return count > 1 ? `${label} (${count} Stellen)` : label;
+};
 
 const USED_PREFIX = 'verwendet:';
 

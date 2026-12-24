@@ -19,6 +19,8 @@ const part = (dir, id, { name, tag, html, page, css = '', source }) => ({
 const ONE_DEVICE_CSS =
   ' .schmal { display: none; } @media (max-width: 600px) { .schmal { display: block; } .breit { display: none; } }';
 
+const INNER_WORDS = { stand: 'Bereit zur Abholung', ort: 'Gemeindesaal' };
+
 const PRODUCTS = [
   {
     name: 'repair shop with two pages',
@@ -55,7 +57,13 @@ const PRODUCTS = [
     inner: { component: 'stand', name: 'Stand' },
     uses: ['Rückruf', 'Termin', 'Anrufen', 'Drucken', 'Liste laden'],
     titles: ['Startseite', 'Startseite', 'Startseite', 'Startseite', 'Preise'],
-    sdkUsed: { labels: ['Startseite · Annahme', 'Preise · Liste'], words: 'Liste laden' },
+    sdkUsed: {
+      labels: ['Startseite · Annahme', 'Preise · Liste'],
+      words: 'Liste laden',
+      marks: ['Rückruf', 'Liste laden'],
+      context: 'Preise › Liste › Button (2 Stellen)',
+    },
+    contexts: { auftrag: 'Auftrag', stand: 'Auftrag › Stand' },
     edited: 'Termin',
     phone: 'Anrufen',
     pinned: { pageId: 'preise', sdk: { part: 'button', sections: ['liste'] } },
@@ -88,7 +96,13 @@ const PRODUCTS = [
     inner: { component: 'ort', name: 'Ort' },
     uses: ['Mitsingen', 'Mehr', 'Anrufen'],
     titles: [],
-    sdkUsed: { labels: ['Startseite · Proben'], words: 'Mitsingen' },
+    sdkUsed: {
+      labels: ['Startseite · Proben'],
+      words: 'Mitsingen',
+      marks: ['Mitsingen', 'Mehr', 'Anrufen'],
+      context: 'Startseite › Proben › Button (3 Stellen)',
+    },
+    contexts: { abend: 'Probenabend', ort: 'Probenabend › Ort' },
     edited: 'Mitsingen',
     phone: 'Anrufen',
     opened: 'Mehr',
@@ -108,6 +122,7 @@ for (const {
   phoneOnly,
   uses,
   sdkUsed,
+  contexts,
   titles,
   edited,
   phone,
@@ -185,6 +200,32 @@ for (const {
           .locator(`[data-frame-box="page:${device}"]`)
           .filter({ hasText: words })
           .locator('.outline-et-tone-brand-fill');
+      const marksAre = (device, words) =>
+        waitFor(
+          async () => {
+            const frame = page.frameLocator('iframe').locator(`[data-frame-box="page:${device}"]`);
+            const marks = await markIn(device, '').all();
+            const boxes = await Promise.all(marks.map((mark) => mark.boundingBox()));
+            const wanted = await Promise.all(
+              words.map((text) => frame.getByText(text, { exact: true }).first().boundingBox()),
+            );
+            const holds = (outer, inner) =>
+              outer &&
+              inner &&
+              outer.x <= inner.x + 1 &&
+              outer.y <= inner.y + 1 &&
+              outer.x + outer.width >= inner.x + inner.width - 1 &&
+              outer.y + outer.height >= inner.y + inner.height - 1;
+
+            return (
+              boxes.length === words.length &&
+              wanted.every((box, at) => holds(boxes[at], box) && boxes[at].height < box.height * 4)
+            );
+          },
+          `the mark on ${words.join(', ')}`,
+          15_000,
+        );
+      const contextIs = (text) => page.getByText(`Im Kontext: ${text}`, { exact: true }).waitFor({ timeout: 15_000 });
       const open = async ({ name }) => {
         await entries.filter({ hasText: name }).last().locator('.et-tree-node-label').click();
         await usedTree.waitFor({ timeout: 30_000 });
@@ -216,6 +257,8 @@ for (const {
       );
       await sdkRows.last().locator('.et-tree-node-label').click();
       await waitFor(() => isInView('desktop', sdkUsed.words), 'the place of the SDK part comes into view', 30_000);
+      await contextIs(sdkUsed.context);
+      await marksAre('desktop', sdkUsed.marks);
       await shot('sdk-place');
       for (const one of [jump, inner]) {
         for (const { label, words } of usedOn) {
@@ -231,6 +274,8 @@ for (const {
           await markIn('desktop', words).first().waitFor({ timeout: 30_000 });
           await waitFor(async () => (await marked(outline)).includes(jump.name), `${label} marks its place`, 20_000);
           await waitFor(() => isInView('desktop', words), `${label} brings its place into view`, 10_000);
+          await contextIs(`${label.replace(' · ', ' › ')} › ${contexts[one.component]}`);
+          if (one === inner) await marksAre('desktop', [INNER_WORDS[one.component]]);
           await shot(`place-${one.component}-${usedOn.findIndex((use) => use.label === label)}`);
           assert.equal(await usedTree.count(), 0);
         }

@@ -62,7 +62,7 @@ import {
   isComponentOutlined,
   withUndrawnImages,
 } from './page-outline';
-import { usedIndexOf, usedTargetOf } from './used-places';
+import { MarkedUse, usedIndexOf, usedTargetOf, markedUseLabelOf } from './used-places';
 import { elementRowAt, markedPathOf } from './component-outline';
 import { foldOpenRows, markOpenRows, nextOpenRows, OpenRowsSource, OpenRowsState, openValuesOf } from './open-rows';
 import {
@@ -856,15 +856,29 @@ export class StudioShellComponent {
 
     return (picked && outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked).at(-1)) ?? null;
   });
-  private usedPick = signal<{ key: string; chat: string; row: UsedRow } | null>(null);
+  /** The click on „Verwendet“ whose place is not in view yet. */
+  private soughtKey = signal<string | null>(null);
   protected soughtPlaces = computed(() => {
-    const picked = this.usedPick();
+    const picked = this.sectionPick();
+    const used = picked?.used;
     const chat = this.design();
     const file = chat?.page?.component?.file;
-    if (!picked || !file || picked.chat !== chat.key || picked.row.pageId !== (chat.pageId ?? START_PAGE_ID))
+    if (!used || !file || picked.key !== chat.key || picked.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
+    if (this.markedSection() !== picked.section || this.step() !== 'startseite' || this.selection()?.variant)
       return null;
+    const row = usedRowsOf(chat.pages, used).find(
+      ({ pageId, section }) => pageId === picked.pageId && section === picked.section,
+    );
 
-    return { key: picked.key, file, section: picked.row.section, paths: picked.row.places.map(({ path }) => path) };
+    return row ? { key: used.key, file, section: row.section, paths: row.places.map(({ path }) => path) } : null;
+  });
+  /** The uses that carry the mark on the shown device. */
+  private markedUse = computed(() => {
+    const sought = this.soughtPlaces();
+    const used = this.sectionPick()?.used;
+    const found = sought && this.outlines()[sought.file]?.[this.outlineDevice()]?.found;
+
+    return used && found?.key === used.key && found.place ? { ...used, count: found.place.count } : null;
   });
   protected markedElement = computed(() => {
     const outline = this.elementOutline();
@@ -893,12 +907,26 @@ export class StudioShellComponent {
 
     return { id: place.id, at: place.at, value: row.value, label, places: row.places ?? [] };
   });
+  /** The component a wish about the mark goes to. */
+  private markedComponentId = computed(() => {
+    const use = this.markedUse();
+
+    return use?.kind === 'product' ? use.id : (this.markedPlace()?.id ?? null);
+  });
+  private markedLabel = computed(() => {
+    const use = this.markedUse();
+    const place = this.markedPlace();
+
+    return use ? markedUseLabelOf(use, place) : place?.label;
+  });
   protected sectionTools = computed(() => {
     const chat = this.chat();
     const page = chat?.page;
     const marked = this.markedSection();
 
-    return this.changeMode() && page && marked && !this.markedPlace() ? sectionToolsOf(page, marked) : null;
+    return this.changeMode() && page && marked && !this.markedPlace() && !this.markedUse()
+      ? sectionToolsOf(page, marked)
+      : null;
   });
   protected markedComponent = computed(() => {
     const marked = this.markedPlace();
@@ -1134,9 +1162,10 @@ export class StudioShellComponent {
     const asked = this.chat()?.items.some((item) => item.kind === 'questions' && item.next && !item.answered);
     const missing = asked ? [] : (this.chat()?.missingPages ?? []);
     const turn = this.chat()?.items.length ?? 0;
-    const place = this.markedPlace();
-    const placed = place && page?.components?.find(({ id }) => id === place.id);
-    if (key && page && marked && placed && this.changeMode()) {
+    const placeId = this.markedComponentId();
+    const placed = placeId && page?.components?.find(({ id }) => id === placeId);
+    const isSdkUse = this.markedUse()?.kind === 'sdk';
+    if (key && page && marked && placed && !isSdkUse && this.changeMode()) {
       return withPageChipsOf(
         changeComponentRepliesOf({
           key,
@@ -1149,7 +1178,7 @@ export class StudioShellComponent {
         { missingPages: missing, turn },
       );
     }
-    if (key && page && marked && this.changeMode()) {
+    if (key && page && marked && !isSdkUse && this.changeMode()) {
       return withPageChipsOf(
         changeRepliesOf({
           key,
@@ -1525,7 +1554,7 @@ export class StudioShellComponent {
 
       return;
     }
-    this.usedPick.set(null);
+    this.soughtKey.set(null);
     const used = usedIndexOf(value);
     if (used !== null) {
       this.pickUsedRow(this.usedRows()[used]);
@@ -1722,7 +1751,15 @@ export class StudioShellComponent {
     }));
   }
 
-  protected pickSection({ section, components }: { section: string; components: readonly ComponentPlace[] }) {
+  protected pickSection({
+    section,
+    components,
+    used = null,
+  }: {
+    section: string;
+    components: readonly ComponentPlace[];
+    used?: MarkedUse | null;
+  }) {
     const key = this.chat()?.key;
     if (!key) return;
     const pageId = this.chat()?.pageId ?? START_PAGE_ID;
@@ -1738,7 +1775,7 @@ export class StudioShellComponent {
 
     this.outlinePick.set(null);
     this.replacing.set(null);
-    this.markPlace({ key, pageId, section, components: places });
+    this.markPlace({ key, pageId, section, components: places, used });
     this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
   }
 
@@ -1862,13 +1899,16 @@ export class StudioShellComponent {
         return;
       }
       const leavesComponent = this.aloneComponent() && !this.board() && !this.selection();
-      const above = this.markedPlace() ? this.markedPlaces().slice(0, -1) : null;
+      const use = this.markedUse();
+      const marked = this.markedPlace();
+      const isPlaceOfUse = use?.kind === 'sdk' || marked?.id !== use?.id;
+      const above = use && isPlaceOfUse ? this.markedPlaces() : marked ? this.markedPlaces().slice(0, -1) : null;
       this.clearSelection();
       this.pendingReveal.set(null);
       this.replacing.set(null);
       if (this.changeMode()) {
         const pick = this.sectionPick();
-        if (pick) this.markPlace(above ? { ...pick, components: above.map(({ place }) => place) } : null);
+        if (pick) this.markPlace(above ? { ...pick, components: above.map(({ place }) => place), used: null } : null);
         else if (leavesComponent) this.markPlace(null);
       }
     } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
@@ -1897,24 +1937,32 @@ export class StudioShellComponent {
   }
 
   private pickUsedRow(row: UsedRow | undefined) {
-    const chat = this.chat()?.key;
-    if (!row || !chat) return;
+    const alone = this.aloneComponent();
+    const sdkRow = this.aloneSdkRow();
+    if (!row || (!alone && !sdkRow)) return;
+    const key = crypto.randomUUID();
+    const used: MarkedUse | null = alone
+      ? { key, kind: 'product', id: alone.id, name: alone.name }
+      : sdkRow && { key, kind: 'sdk', id: sdkPartIdOf(sdkRow.value), name: sdkRow.label };
     this.pickNode(sectionNodeValueOf(row.pageId, row.section));
     this.pendingReveal.set(null);
-    this.usedPick.set({ key: crypto.randomUUID(), chat, row });
+    this.canvasMark.update((mark) =>
+      mark.place && 'section' in mark.place ? { ...mark, place: { ...mark.place, used } } : mark,
+    );
+    this.soughtKey.set(key);
   }
 
   private markUsedPlace() {
     const sought = this.soughtPlaces();
-    if (!sought) return;
+    if (!sought || sought.key !== this.soughtKey()) return;
     const target = usedTargetOf(this.outlines()[sought.file], { key: sought.key, shown: this.outlineDevice() });
     if (target === undefined) return;
-    this.usedPick.set(null);
+    this.soughtKey.set(null);
     const { section } = sought;
-    if (this.markedSection() !== section) return;
+    const used = this.sectionPick()?.used;
     if (target) {
       this.showDevice(target.device);
-      this.pickSection({ section, components: target.components });
+      this.pickSection({ section, components: target.components, used });
     }
     this.requestReveal({ section, span: target?.span, onlyIfHidden: true });
   }
@@ -1997,8 +2045,7 @@ export class StudioShellComponent {
       step: this.step(),
       context: this.plainContext(),
       contextSection: this.chatContextSection(),
-      contextComponent:
-        this.step() === 'startseite' ? (this.aloneComponent()?.id ?? this.markedPlace()?.id ?? null) : null,
+      contextComponent: this.step() === 'startseite' ? (this.aloneComponent()?.id ?? this.markedComponentId()) : null,
       frameErrors: this.frameErrors(),
       comments: this.drafts(),
     });
@@ -2008,7 +2055,7 @@ export class StudioShellComponent {
     const pin = this.drafts()
       .filter((draft) => draft.componentId && draft.sectionId)
       .at(-1);
-    const component = pin?.componentId ?? this.markedPlace()?.id;
+    const component = pin?.componentId ?? this.markedComponentId();
     const section = pin?.sectionId ?? this.chatContextSection();
     if (component && section) this.askedAt.set({ key, component, section });
   }
@@ -2039,7 +2086,7 @@ export class StudioShellComponent {
     const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
     if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
-    if (section) return [words.adopted, section, this.markedPlace()?.label].filter(Boolean).join(' › ');
+    if (section) return [words.adopted, section, this.markedLabel()].filter(Boolean).join(' › ');
     const alone = step === 'startseite' ? this.aloneComponent() : null;
     if (alone) return `${words.adopted} › ${alone.name}`;
     const result = this.resultOf(step);

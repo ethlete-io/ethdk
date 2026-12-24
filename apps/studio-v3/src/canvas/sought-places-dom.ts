@@ -1,16 +1,29 @@
+/* eslint-disable ethlete/no-dom-query -- the elements stand in the agent's own markup; no Angular query sees them */
 import { FoundPlace, SoughtPlaces } from '../app/used-places';
 import { componentPlacesIn, isDrawn } from './page-outline-dom';
 import { elementsAtPath } from './source-place';
 
-/** The first place of `sought` that `sections` draw, with the components around it from the outermost in. */
+/** What `section` draws of the places of `sought`, in page order; a copy made for the eye alone only where nothing else is drawn. */
+export const soughtElementsOf = (
+  { paths }: Pick<SoughtPlaces, 'paths'>,
+  { root, section }: { root: HTMLElement; section: Element | undefined },
+) => {
+  const drawn = [...new Set(paths.flatMap((path) => elementsAtPath(root, path)))]
+    .filter((element) => isDrawn(element) && section?.contains(element))
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  const originals = drawn.filter((element) => !element.closest('[aria-hidden="true"]'));
+
+  return originals.length ? originals : drawn;
+};
+
+/** The places of `sought` that `sections` draw, with the components around all of them from the outermost in. */
 export const foundPlaceOf = (
   { key, section, paths }: SoughtPlaces,
   { root, sections }: { root: HTMLElement; sections: ReadonlyMap<string, Element> },
 ): FoundPlace => {
   const holder = sections.get(section);
-  const element = paths
-    .flatMap((path) => elementsAtPath(root, path))
-    .find((one) => isDrawn(one) && holder?.contains(one));
+  const elements = soughtElementsOf({ paths }, { root, section: holder });
+  const [element] = elements;
   if (!holder || !element) return { key, place: null };
   const around = holder.getBoundingClientRect();
   const { top, bottom } = element.getBoundingClientRect();
@@ -20,9 +33,10 @@ export const foundPlaceOf = (
     key,
     place: {
       components: componentPlacesIn(holder)
-        .filter((place) => isDrawn(place.element) && place.element.contains(element))
+        .filter((place) => isDrawn(place.element) && elements.every((one) => place.element.contains(one)))
         .map(({ id, at }) => ({ id, at })),
       span: { from: partOf(top), to: partOf(bottom) },
+      count: elements.length,
     },
   };
 };

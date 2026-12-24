@@ -175,6 +175,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [page]="frame.page"
                 [marked]="frame.marked"
                 [markedComponent]="content().markedComponent"
+                [markedUses]="content().soughtPlaces ?? null"
                 [markedElement]="markedElementIn(frame)"
                 [alone]="frame.page.alone ?? null"
                 [trial]="frame.page.trial ?? null"
