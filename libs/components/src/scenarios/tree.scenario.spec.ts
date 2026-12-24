@@ -19,6 +19,7 @@ import {
   TreeNode,
   TreeNodeDefDirective,
   TreeNodeDirective,
+  TreeNodeMarkerDirective,
   TreeSelectionMode,
 } from '../index';
 import '../test-helpers';
@@ -196,6 +197,28 @@ class HeadlessTreeComponent {
   source = staticSource;
   chevron = TREE_MARKERS.CHEVRON;
   none = TREE_MARKERS.NONE;
+}
+
+@Component({
+  selector: 'et-scenario-own-marker-tree',
+  imports: [TreeDirective, TreeNodeDirective, TreeNodeMarkerDirective],
+  template: `
+    <div #tree="etTree" [(value)]="value" [dataSource]="source" etTree markerExpandsOnly>
+      @for (entry of tree.visibleRows(); track entry.node) {
+        <div [row]="entry" etTreeNode>
+          @if (hasMarker()) {
+            <span class="own-marker" etTreeNodeMarker aria-hidden="true"><b></b></span>
+          }
+          <span class="et-tree-node-label">{{ entry.node.label }}</span>
+        </div>
+      }
+    </div>
+  `,
+})
+class OwnMarkerTreeComponent {
+  source = staticSource;
+  hasMarker = signal(true);
+  value = signal<string | null>(null);
 }
 
 @Component({
@@ -515,6 +538,34 @@ describe('tree scenarios', () => {
     (document.querySelector('.collapse-all') as HTMLElement).click();
     settle(s);
     expect(labels()).toEqual(['Club', 'Archive', 'Imprint']);
+  });
+
+  it('only expands from an own marker in a headless row, also after the marker was rendered again', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(OwnMarkerTreeComponent);
+    const page = fixture.componentInstance;
+    const clickMarker = (label: string) => {
+      row(label).querySelector<HTMLElement>('.own-marker b')!.click();
+      settle(s);
+    };
+
+    settle(s);
+    clickMarker('Club');
+    expect(row('Club').getAttribute('aria-expanded')).toBe('true');
+    expect(page.value()).toBeNull();
+
+    page.hasMarker.set(false);
+    settle(s);
+    page.hasMarker.set(true);
+    settle(s);
+    clickMarker('Club');
+    expect(row('Club').getAttribute('aria-expanded')).toBe('false');
+    expect(page.value()).toBeNull();
+
+    row('Club').querySelector<HTMLElement>('.et-tree-node-label')!.click();
+    settle(s);
+    expect(row('Club').getAttribute('aria-expanded')).toBe('true');
+    expect(page.value()).toBe('club');
   });
 
   it('reports a tree without a data source and parts outside a tree', () => {
