@@ -229,7 +229,11 @@ test('a running tool step counts its seconds in the status line before the step 
     await studio.sendAndWait({ ...product, text: 'Los.' });
     const statuses = studio.events.filter((event) => event.type === 'status').map((event) => event.text);
 
-    assert.deepEqual(statuses.slice(0, 3), ['Arbeitet … · 0 s', 'Arbeitet … · 1 s', 'Arbeitet … · 2 s']);
+    assert.deepEqual(statuses.slice(0, 3), [
+      'Sieht sich das Vorbild an · 0 s',
+      'Sieht sich das Vorbild an · 1 s',
+      'Sieht sich das Vorbild an · 2 s',
+    ]);
   } finally {
     delete process.env.FAKE_TOOL;
     delete process.env.FAKE_DELAY;
