@@ -99,6 +99,7 @@ test(
     withCase(async ({ studio, product, restart }) => {
       const workerTurns = (await product.turns()).filter(({ worker }) => worker);
       assert.equal(workerTurns.length, 3, 'two drawings and the one repair');
+      assert.match(workerTurns[2].text, /name="wimpel"> gibt es im Iconset nicht/u);
       await until(
         () =>
           studio

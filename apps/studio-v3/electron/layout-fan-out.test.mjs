@@ -887,7 +887,10 @@ test(
 const draftOf = (body) => `<main data-section="regal"><h1>Pille</h1>${body}</main>\n`;
 
 /** Runs a round in which `pille` hands over `drafts` turn by turn, and returns its turns, the pages of it that were rendered and the page it ends with. */
-const lookedRoundOf = async (drafts, { findingsOf = () => [], answers = 5, workerTimeoutMs, classes = null } = {}) => {
+const lookedRoundOf = async (
+  drafts,
+  { findingsOf = () => [], answers = 5, workerTimeoutMs, classes = null, shots = true } = {},
+) => {
   const rendered = [];
   const studio = await studioWith({
     workerTimeoutMs,
@@ -900,7 +903,7 @@ const lookedRoundOf = async (drafts, { findingsOf = () => [], answers = 5, worke
       return {
         frames: [],
         findings: variantId === 'pille' ? findingsOf(html) : [],
-        shots: [{ device: 'desktop', width: 1280, height: 2400, path }],
+        shots: shots ? [{ device: 'desktop', width: 1280, height: 2400, path }] : [],
       };
     },
   });
@@ -922,6 +925,7 @@ const lookedRoundOf = async (drafts, { findingsOf = () => [], answers = 5, worke
     return {
       turns: (await studio.turns()).filter(({ variant }) => variant === 'pille').map(({ text }) => text),
       rendered,
+      errors: studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
       final: await readFile(join(studio.roundDir, 'pille.html'), 'utf8'),
       finalClass: await readFile(join(studio.roundDir, 'pille.component.ts'), 'utf8'),
     };
@@ -989,6 +993,52 @@ test(
 
     assert.match(turns[1], /pille\.html: Diese Bereiche lassen sich nicht herauslösen: regal: its tag has to stay/u);
     assert.equal(final, drawn);
+  },
+);
+
+const LACKING = '<studio-icon name="gibtsnicht"></studio-icon>';
+
+test(
+  'a missing icon or field goes to the worker in the one repair with its pictures, and the chat stays silent once it is fixed',
+  { timeout: 60_000 },
+  async () => {
+    const drawn = draftOf('<p>Film</p>');
+    const { turns, final, errors } = await lookedRoundOf([draftOf(LACKING), drawn, drawn]);
+
+    assert.match(turns[1], /"gibtsnicht"> gibt es im Iconset nicht/u);
+    assert.match(turns[1], /pille-desktop\.png/u);
+    assert.doesNotMatch(turns[1], /data-shared/u, 'what nobody sees is no repair');
+    assert.doesNotMatch(turns[2], /gibt es im Iconset nicht/u);
+    assert.equal(final, drawn);
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  'a missing icon that no picture shows gets one repair, and what stays after it is named in the chat',
+  { timeout: 60_000 },
+  async () => {
+    const { turns, errors } = await lookedRoundOf([draftOf(LACKING), draftOf(`<p>Film</p>${LACKING}`)], {
+      shots: false,
+    });
+
+    assert.equal(turns.length, 2, 'drawn and repaired once');
+    assert.match(turns[1], /"gibtsnicht"> gibt es im Iconset nicht/u);
+    assert.deepEqual(errors, ['In der Variante „Familiensofa“ fehlt ein Icon. Du kannst sie trotzdem wählen.']);
+  },
+);
+
+test(
+  'a page Studio cannot draw goes back with its missing icons in the same message',
+  { timeout: 60_000 },
+  async () => {
+    const { turns } = await lookedRoundOf([
+      draftOf(`@for (one of fehlt(); track $index) {<p>Film</p>}${LACKING}`),
+      draftOf('<p>Film</p>'),
+    ]);
+
+    assert.match(turns[1], /fehlt der Datensatz "fehlt"/u);
+    assert.match(turns[1], /"gibtsnicht"> gibt es im Iconset nicht/u);
   },
 );
 

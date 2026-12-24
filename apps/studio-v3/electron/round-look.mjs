@@ -72,7 +72,7 @@ const contentKeyOf = ({ files, sets }, state) => {
   return JSON.stringify([files, sets, svgs.filter(([name]) => files.html.includes(name))]);
 };
 
-export const nextLookOf = async (variant, { content, state, render, onFailed }) => {
+export const nextLookOf = async (variant, { content, state, open = [], render, onFailed }) => {
   const key = contentKeyOf(content, state);
   if (key === variant.renderedKey) return { type: 'settled' };
   let rendered;
@@ -84,14 +84,14 @@ export const nextLookOf = async (variant, { content, state, render, onFailed }) 
     return { type: 'settled' };
   }
   const { findings, shots = [], only = null } = rendered;
-  const lines = renderedFindingLinesOf(findings);
+  const lines = [...renderedFindingLinesOf(findings), ...open];
+  const count = findings.length + open.length;
   // Before `best` and `renderedKey`: either would let a page that is not drawn survive the round.
   if (findings.some(({ kind }) => kind === 'not-drawn')) return { type: 'refused', lines };
   variant.renderedKey = key;
-  if (!variant.best || findings.length <= variant.best.findings) {
-    variant.best = { ...content, findings: findings.length };
-  }
-  if (variant.looks >= MAX_LOOKS || !(lines.length || shots.length)) return { type: 'settled' };
+  if (!variant.best || count <= variant.best.findings) variant.best = { ...content, findings: count };
+  const isWorthALook = findings.length || shots.length || (open.length && !variant.looks);
+  if (variant.looks >= MAX_LOOKS || !isWorthALook) return { type: 'settled' };
   variant.looks++;
 
   return { type: 'look', lines, shots, only: only ?? onlyNodesOf(content.files.html), again: variant.looks > 1 };

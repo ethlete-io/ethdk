@@ -408,13 +408,15 @@ export function layoutFanOutOf({
     const uncut = blocksPick ? null : await pickRefusalOf(round.folder, { round: round.number, id: worker.id });
     if (!active(round, worker)) return;
     const lines = [...refusals, ...(uncut ? [`${round.dir}/${worker.id}.html: ${uncut}`] : [])];
-    if (lines.length) return refuse(round, worker, lines, 'settled');
+    const open = openLinesOf(round, worker, state);
+    if (lines.length) return refuse(round, worker, [...lines, ...open], 'settled');
     // Read after `startStateOf`, which writes the head of the class: read before it, an unchanged page counts as a new version.
     const files = await versionFilesOf(round, worker);
     if (!active(round, worker)) return;
     const next = await nextLookOf(worker, {
       content: { files, sets },
       state,
+      open,
       render: async () =>
         renderCheck
           ? renderCheck(state, round.number, worker.id, { shotDir: round.shotDir?.dir ?? null })
@@ -430,6 +432,12 @@ export function layoutFanOutOf({
   const componentOf = (round, worker, state) =>
     state.layoutRounds?.find(({ number }) => number === round.number)?.variants.find(({ id }) => id === worker.id)?.page
       .component ?? {};
+
+  const openLinesOf = (round, worker, state) =>
+    roundFindingsOf({ state })
+      .filter(({ key }) => key.startsWith(`round:${round.dir}/${worker.id}.html:`))
+      .filter(({ rule, unseen }) => rule !== 'design-refusal' && !unseen)
+      .map(({ text }) => text);
 
   /** Sends a page Studio cannot draw back once; after that the version rendered before it stays, or the worker ends as `end`. */
   const refuse = async (round, worker, lines, end = 'dropped') => {
