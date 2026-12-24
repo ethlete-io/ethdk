@@ -13,7 +13,7 @@ import { sdkRowsOf } from './sdk-hosts.mjs';
 
 /** @import { AST, ASTWithSource, SafePropertyRead, TmplAstForLoopBlock, TmplAstLetDeclaration, TmplAstNode, TmplAstReference, TmplAstTemplate, TmplAstVariable } from '@angular/compiler' */
 /** @typedef {{ set: string; sectionId: string }} Read */
-/** @typedef {{ set: string; sectionId: string; fields: Set<string>; imageFields: Set<string>; elements: TmplAstElement[] }} Loop */
+/** @typedef {{ set: string; sectionId: string; fields: Set<string>; imageFields: Set<string>; isRows: boolean; elements: TmplAstElement[] }} Loop */
 
 const ROUND_FOLDER = /(?:^|\/)(?:pages|components)\/[^/]+\/[a-z0-9-]+-round-[1-9]\d*$/u;
 
