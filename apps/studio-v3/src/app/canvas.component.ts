@@ -394,43 +394,88 @@ type PressedOn = { frameId: string | null; at: { x: number; y: number } | null }
     </div>
     <div
       #bottomTools
-      class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col-reverse items-center gap-3.5 pb-4"
+      class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col-reverse items-center gap-3.5 px-4 pb-4"
     >
-      <div
-        (pointerdown)="$event.stopPropagation()"
-        class="pointer-events-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
-        etAutoSurface
-      >
-        <button
-          [pressed]="tool() === 'move'"
-          (click)="tool.set('move')"
-          et-button
-          type="button"
-          size="sm"
-          variant="transparent"
-          color="surface"
-          aria-label="Bewegen (V)"
+      <div class="flex w-full flex-wrap-reverse items-center gap-x-4 gap-y-3.5">
+        <span class="flex-1"></span>
+        <div
+          (pointerdown)="$event.stopPropagation()"
+          class="pointer-events-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+          etAutoSurface
         >
-          <i etIcon="studio-cursor"></i>
-        </button>
-        <button
-          [pressed]="tool() === 'comment'"
-          (click)="tool.set('comment')"
-          et-button
-          type="button"
-          size="sm"
-          variant="transparent"
-          color="surface"
-          aria-label="Kommentar (C)"
-        >
-          <i etIcon="studio-comment"></i>
-        </button>
-        @if (selection()?.variant; as variant) {
-          <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-          <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
-            {{ variant.kind === 'new' ? 'Einfügen' : 'Übernehmen' }}
+          <button
+            [pressed]="tool() === 'move'"
+            (click)="tool.set('move')"
+            et-button
+            type="button"
+            size="sm"
+            variant="transparent"
+            color="surface"
+            aria-label="Bewegen (V)"
+          >
+            <i etIcon="studio-cursor"></i>
           </button>
-        }
+          <button
+            [pressed]="tool() === 'comment'"
+            (click)="tool.set('comment')"
+            et-button
+            type="button"
+            size="sm"
+            variant="transparent"
+            color="surface"
+            aria-label="Kommentar (C)"
+          >
+            <i etIcon="studio-comment"></i>
+          </button>
+          @if (selection()?.variant; as variant) {
+            <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
+            <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
+              {{ variant.kind === 'new' ? 'Einfügen' : 'Übernehmen' }}
+            </button>
+          }
+        </div>
+        <div class="flex flex-1">
+          <div
+            (pointerdown)="$event.stopPropagation()"
+            class="pointer-events-auto ml-auto flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+            etAutoSurface
+          >
+            <button
+              (click)="zoomBy(1 / 1.25)"
+              et-button
+              type="button"
+              size="sm"
+              variant="transparent"
+              color="surface"
+              aria-label="Verkleinern"
+            >
+              <i etIcon="et-minus"></i>
+            </button>
+            <span class="w-11 text-center text-sm">{{ percent() }}%</span>
+            <button
+              (click)="zoomBy(1.25)"
+              et-button
+              type="button"
+              size="sm"
+              variant="transparent"
+              color="surface"
+              aria-label="Vergrößern"
+            >
+              <i etIcon="et-plus"></i>
+            </button>
+            <button
+              (click)="fit()"
+              et-button
+              type="button"
+              size="sm"
+              variant="transparent"
+              color="surface"
+              aria-label="Einpassen"
+            >
+              <i etIcon="studio-fit"></i>
+            </button>
+          </div>
+        </div>
       </div>
       @if (!selection()?.variant && sectionTools(); as tools) {
         <div
@@ -478,46 +523,6 @@ type PressedOn = { frameId: string | null; at: { x: number; y: number } | null }
           </button>
         </div>
       }
-    </div>
-    <div
-      (pointerdown)="$event.stopPropagation()"
-      class="absolute right-4 bottom-4 flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
-      etAutoSurface
-    >
-      <button
-        (click)="zoomBy(1 / 1.25)"
-        et-button
-        type="button"
-        size="sm"
-        variant="transparent"
-        color="surface"
-        aria-label="Verkleinern"
-      >
-        <i etIcon="et-minus"></i>
-      </button>
-      <span class="w-11 text-center text-sm">{{ percent() }}%</span>
-      <button
-        (click)="zoomBy(1.25)"
-        et-button
-        type="button"
-        size="sm"
-        variant="transparent"
-        color="surface"
-        aria-label="Vergrößern"
-      >
-        <i etIcon="et-plus"></i>
-      </button>
-      <button
-        (click)="fit()"
-        et-button
-        type="button"
-        size="sm"
-        variant="transparent"
-        color="surface"
-        aria-label="Einpassen"
-      >
-        <i etIcon="studio-fit"></i>
-      </button>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,

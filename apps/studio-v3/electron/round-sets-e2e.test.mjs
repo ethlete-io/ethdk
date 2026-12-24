@@ -18,6 +18,38 @@ const drawnBy = (id, ...rows) => ({
   [`${ROUND}/data/${id}.json`]: JSON.stringify({ sets: { reihe: setOf(...rows) } }),
 });
 
+const middleOf = ({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 });
+const labelOf = (page, id) => page.locator(`[data-chip="${id}:desktop"] [role="button"]:not([aria-disabled])`);
+const selectedIn = (page) =>
+  page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).selection()?.id ?? null);
+
+const dragSelectsNothing = async (page, id) => {
+  const label = labelOf(page, id);
+  await label.waitFor({ timeout: 60_000 });
+  const before = await selectedIn(page);
+  const grabbed = middleOf(await label.boundingBox());
+  await page.mouse.move(grabbed.x, grabbed.y);
+  await page.mouse.down();
+  await page.mouse.move(grabbed.x + 40, grabbed.y + 40, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  assert.equal(await selectedIn(page), before, 'a drag selects nothing');
+};
+
+const barsStandApart = async ({ page, shot }, id) => {
+  await labelOf(page, id).click();
+  await page.getByRole('button', { name: 'Einfügen', exact: true }).waitFor();
+  for (const width of [1280, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    await shot(`bars-${width}`);
+    const [adopt, zoomOut] = await Promise.all(
+      ['Einfügen', 'Verkleinern'].map((name) => page.getByRole('button', { name, exact: true }).boundingBox()),
+    );
+    assert.ok(adopt.x + adopt.width < zoomOut.x, `${width}: ${adopt.x + adopt.width} is left of ${zoomOut.x}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+};
+
 for (const one of CASES.slice(0, 1)) {
   test(
     `${one.id}: two variants of a round draw their own rows, the tree lists only the picked one's set`,
@@ -54,19 +86,10 @@ for (const one of CASES.slice(0, 1)) {
       assert.deepEqual(await stored(), ['reihe.json']);
       await studio.shot('1-open-round');
 
-      const label = page.locator('[data-chip="r2:b:desktop"] [role="button"]:not([aria-disabled])');
-      await label.waitFor({ timeout: 60_000 });
-      const middleOf = ({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 });
-      const selected = () =>
-        page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).selection()?.id ?? null);
+      const label = labelOf(page, 'r2:b');
+      const selected = () => selectedIn(page);
       const before = await selected();
-      const grabbed = middleOf(await label.boundingBox());
-      await page.mouse.move(grabbed.x, grabbed.y);
-      await page.mouse.down();
-      await page.mouse.move(grabbed.x + 40, grabbed.y + 40, { steps: 4 });
-      await page.mouse.up();
-      await page.waitForTimeout(300);
-      assert.equal(await selected(), before, 'a drag selects nothing');
+      await dragSelectsNothing(page, 'r2:b');
 
       const pressed = middleOf(await label.boundingBox());
       const other = middleOf(await box('r2:a:desktop').boundingBox());
@@ -185,6 +208,9 @@ for (const one of CASES.slice(1)) {
       await studio.say(SECTION_WISH);
       await roundDraws();
       await listsNoSet('3-open-sections');
+
+      await dragSelectsNothing(page, 'new:new-sections:r1:b');
+      await barsStandApart(studio, 'new:new-sections:r1:b');
 
       await studio.take('new:new-sections:r1:b');
       await studio.shows('page:desktop', 'Zeile vom zweiten Weg');
