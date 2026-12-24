@@ -842,29 +842,36 @@ const unreadFor = (reader) => {
   const cursor = inboxCursor(reader);
   const history = entries();
   const seen = existsSync(cursor) ? Number(readFileSync(cursor, 'utf8')) : history.length - DEFAULT_LAST;
-  return { count: history.length, unread: history.slice(Math.max(0, seen)).filter((entry) => entry.sender !== reader) };
+  return { history, unread: history.slice(Math.max(0, seen)).filter((entry) => entry.sender !== reader) };
 };
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 const showInbox = (reader, waitFor = 0) => {
   const deadline = Date.now() + waitFor * 1000;
-  let { count, unread } = unreadFor(reader);
+  let { history, unread } = unreadFor(reader);
   while (!unread.length && Date.now() < deadline) {
     sleep(1000);
-    ({ count, unread } = unreadFor(reader));
+    ({ history, unread } = unreadFor(reader));
   }
   if (!unread.length) process.stdout.write('No new messages.\n');
   unread.forEach(show);
   prepare();
-  writeFileSync(inboxCursor(reader), String(count));
+  writeFileSync(inboxCursor(reader), String(history.length));
+  return history;
 };
 
 const toRepoPath = (path) => relative(root, resolve(path)).split('\\').join('/');
 
 const overlaps = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
-const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const git = (...args) =>
+  spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    maxBuffer: 1 << 28,
+  });
 
 const changedPaths = () => {
   const result = git('status', '--porcelain', '-z', '--untracked-files=all');
@@ -878,16 +885,47 @@ const changedPaths = () => {
   return paths;
 };
 
-const claimLanded = (claim, changed) => {
-  if (!changed || changed.some((path) => overlaps(path, claim.path))) return false;
-  const since = Math.floor(Date.parse(claim.timestamp) / 1000);
-  return (claim.paths ?? [claim.path]).some((path) => {
-    const log = git('log', '-1', '--format=%ct', '--', path);
-    return log.status === 0 && Number(log.stdout?.trim()) >= since;
-  });
+const COMMIT_MARK = '\u0001';
+const PATHSPEC_MAGIC = /[*?[\\]|^:/;
+
+const commitTimesSince = (since) => {
+  const log = git('log', `--since=@${since}`, '-z', '-c', '--no-renames', '--name-only', '--format=%x01%ct');
+  const times = new Map();
+  if (log.status !== 0) return times;
+  let time = 0;
+  for (const token of log.stdout.split('\0')) {
+    const text = token.replace(/^\n/, '');
+    if (text.startsWith(COMMIT_MARK)) {
+      time = Number(text.slice(1));
+      continue;
+    }
+    for (let path = text; path && path !== '.'; path = dirname(path)) {
+      if (times.get(path) >= time) break;
+      times.set(path, time);
+    }
+  }
+  return times;
 };
 
-const activeClaims = (history = entries()) => {
+const claimedAt = (claim) => Math.floor(Date.parse(claim.timestamp) / 1000);
+
+const landedClaims = (claims) => {
+  const changed = claims.length ? changedPaths() : null;
+  if (!changed) return new Set();
+  const clean = claims.filter((claim) => !changed.some((path) => overlaps(path, claim.path)));
+  if (!clean.length) return new Set();
+  const times = commitTimesSince(clean.reduce((oldest, claim) => Math.min(oldest, claimedAt(claim)), Infinity));
+  const committedSince = (path, since) => {
+    if (!PATHSPEC_MAGIC.test(path)) return times.get(path) >= since;
+    const log = git('log', '-1', `--since=@${since}`, '--format=%ct', '--', path);
+    return log.status === 0 && Number(log.stdout.trim()) >= since;
+  };
+  return new Set(
+    clean.filter((claim) => (claim.paths ?? [claim.path]).some((path) => committedSince(path, claimedAt(claim)))),
+  );
+};
+
+const openClaims = (history) => {
   const now = Date.now();
   const claims = [];
   const ended = new Set(history.filter((entry) => entry.type === 'claim-ended').map((entry) => entry.claimId));
@@ -915,8 +953,13 @@ const activeClaims = (history = entries()) => {
       message: `releases ${claim.paths.join(', ')} (owner ended)`,
     });
   }
-  const changed = active.length ? changedPaths() : null;
-  return active.filter((claim) => !ended.has(claim.claimId) && !claimLanded(claim, changed));
+  return active.filter((claim) => !ended.has(claim.claimId));
+};
+
+const activeClaims = (history = entries()) => {
+  const open = openClaims(history);
+  const landed = landedClaims(open);
+  return open.filter((claim) => !landed.has(claim));
 };
 
 const STOP_GRACE_MS = 5000;
@@ -1523,16 +1566,16 @@ if (command === 'stop-own') {
   showInbox(sender, Number(waitSeconds ?? 0));
 } else if (command === 'read') {
   const history = entries();
-  activeClaims(history);
+  openClaims(history);
   (all ? history : history.slice(-Number(last ?? DEFAULT_LAST))).forEach(show);
 } else if (command === 'claims') {
   const claims = activeClaims();
   if (!claims.length) process.stdout.write('No active claims.\n');
   claims.forEach((claim) => process.stdout.write(`${claim.path}  ${claim.sender}  until ${claim.expires}\n`));
 } else if (command === 'claim' && sender && words.length) {
-  showInbox(sender);
+  const history = showInbox(sender);
   const paths = words.map(toRepoPath);
-  const conflicts = activeClaims().filter(
+  const conflicts = activeClaims(history).filter(
     (claim) => claim.sender !== sender && paths.some((path) => overlaps(path, claim.path)),
   );
   if (conflicts.length && !force) {

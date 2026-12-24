@@ -114,3 +114,17 @@ test('a claim ends at the commit even when a later commit by another slice touch
   git('commit', '-qam', 'another slice');
   assert.equal(agent('claim', 'sliceB', 'src/file.ts').status, 0);
 });
+
+test('a claimed folder and a claimed name with brackets are free once committed', (t) => {
+  const { cwd, agent, git } = claimFixture(t);
+  assert.equal(agent('claim', 'owner', 'src').status, 0);
+  assert.equal(agent('claim', 'owner', 'lib/[id].ts').status, 0);
+  mkdirSync(join(cwd, 'src/deep'));
+  mkdirSync(join(cwd, 'lib'));
+  writeFileSync(join(cwd, 'src/deep/ä file.ts'), 'b');
+  writeFileSync(join(cwd, 'lib/[id].ts'), 'b');
+  assert.match(agent('claims').stdout, /^src {2}owner.*\nlib\/\[id\]\.ts {2}owner/);
+  git('add', '.');
+  git('commit', '-qm', 'work');
+  assert.equal(agent('claims').stdout, 'No active claims.\n');
+});
