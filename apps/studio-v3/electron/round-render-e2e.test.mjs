@@ -120,9 +120,14 @@ setInterval(() => undefined, 1000);
 const waitFor = async (check, what, ms = 120_000) => {
   const end = Date.now() + ms;
   for (;;) {
-    const value = await check().catch(() => null);
+    let failure;
+    const value = await check().catch((error) => {
+      failure = error;
+    });
     if (value) return value;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    if (Date.now() > end) {
+      throw new Error(`timed out: ${what}${failure ? `, last error: ${failure}` : ''}`, { cause: failure });
+    }
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 };
