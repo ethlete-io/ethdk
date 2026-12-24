@@ -227,6 +227,7 @@ export function registerStudioIpc({
   const { send, recordEvent, settleQuestions, answerNextPages } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
+    leaveHeldPlaces();
     repairs.clear();
     fanOut.stop();
     looks.clear();
@@ -354,7 +355,7 @@ export function registerStudioIpc({
   };
 
   /** Stores the pictures of one message; `shown` shows them on it, outside the product queue. */
-  const picturesOf = async ({ key, productId, messageId, folder }, picked) => {
+  const picturesOf = async ({ key, productId, messageId, folder, at }, picked) => {
     if (!picked.length) return { pictures: [], pasted: [], shown: async () => undefined };
     const forProduct = folder ? picked.filter((picture) => !picture.pasted && !picture.isText) : [];
     const texts = await storeFiles(folder, folder ? picked.filter(({ isText }) => isText) : []);
@@ -371,6 +372,7 @@ export function registerStudioIpc({
     const pictures = [...stored.pictures, ...texts.files, ...kept.pictures];
     const refused = [stored.refused, refusedLineOf(texts.refusals), kept.refused].filter(Boolean).join(' ');
     const shown = async () => {
+      if (!isCurrent(at)) return;
       if (folder) await emitStart(key, productId);
       emit({ key, type: 'pictures-stored', messageId, pictures });
       if (refused) emit({ key, type: 'error', text: refused });
@@ -393,8 +395,28 @@ export function registerStudioIpc({
     if (isCurrent(session.generation)) await emitStart(key, session.productId);
   };
 
+  /** The places of messages the window still holds back for their files. */
+  const heldPlaces = new Map();
+  const heldPlaceKeyOf = (key, messageId) => `${key}\n${messageId}`;
+  const takeHeldPlace = (key, messageId) => {
+    const id = heldPlaceKeyOf(key, messageId);
+    const place = heldPlaces.get(id);
+    heldPlaces.delete(id);
+
+    return place;
+  };
+  const leaveHeldPlaces = () => {
+    for (const { leave } of heldPlaces.values()) leave();
+  };
+
   const handlers = {
-    'project:get': projectInfo,
+    'project:get': () => {
+      // A window that loads anew has forgotten the messages it held places for, so nothing would ever let these go.
+      leaveHeldPlaces();
+      heldPlaces.clear();
+
+      return projectInfo();
+    },
     'project:open': async () => {
       if (run.switching) throw new Error('Das Projekt wird gerade gewechselt.');
       const picked = await dialog.showOpenDialog(window, {
@@ -477,7 +499,7 @@ export function registerStudioIpc({
       return () => emitStart(key, productId);
     },
     'change:undo': async (_event, { key, productId, id }, place) => {
-      const at = run.generation;
+      const { at } = place;
       const folder = productFolderOf(productId);
       await refuseDuringTurn(productId, 'Rückgängig');
       const line = randomUUID();
@@ -518,7 +540,7 @@ export function registerStudioIpc({
       },
       place,
     ) => {
-      const at = run.generation;
+      const { at } = place;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
       if ([fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
@@ -645,6 +667,10 @@ export function registerStudioIpc({
 
       return send(key, null, KICKOFF, { silent: true });
     },
+    'chat:hold-place': (_event, { key, messageId }) => {
+      heldPlaces.set(heldPlaceKeyOf(key, messageId), chat.placeOf(key));
+    },
+    'chat:let-place-go': (_event, { key, messageId }) => takeHeldPlace(key, messageId)?.leave(),
     'chat:send': async (
       _event,
       {
@@ -665,16 +691,16 @@ export function registerStudioIpc({
       },
       place,
     ) => {
-      const at = run.generation;
+      const { at } = place;
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
-      const { pictures, pasted, shown } = await picturesOf({ key, productId, messageId, folder }, picked);
+      const { pictures, pasted, shown } = await picturesOf({ key, productId, messageId, folder, at }, picked);
       if (folder && contextComponent) await markComponentAsked(folder, contextComponent);
       const isEmpty = (picked.length || !lead) && !pictures.length && !text.trim() && !commentIds.length;
       let kept = null;
       const keep = async (comments) => {
         const forAgent = { lead, context, openRound, section: contextSection, component: contextComponent };
-        kept = await chat.keepMessage(key, productId, text, { comments, about, pictures, forAgent });
+        kept = await chat.keepMessage(key, productId, text, { folder, at, comments, about, pictures, forAgent });
       };
       if (folder && commentIds.length) {
         const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
@@ -686,6 +712,7 @@ export function registerStudioIpc({
 
       return async () => {
         await shown();
+        if (!isCurrent(at)) return;
         if (isEmpty) {
           if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
 
@@ -740,7 +767,7 @@ export function registerStudioIpc({
       };
     },
     'chat:answer': async (_event, { key, productId, answers, text, picked = [], messageId = null }, place) => {
-      const at = run.generation;
+      const { at } = place;
       const session = chat.liveSession(key);
       const id = session?.productId ?? productId;
       const folder = id ? productFolderOf(id) : null;
@@ -750,7 +777,7 @@ export function registerStudioIpc({
       const pictureAnswer = page && answers[set.questions[0].id]?.[0];
       const skip = pictureAnswer === 'skip';
       const { pictures, pasted, shown } = await picturesOf(
-        { key, productId: id, messageId, folder },
+        { key, productId: id, messageId, folder, at },
         skip ? picked.filter(({ isText }) => isText) : picked,
       );
       if (!isCurrent(at)) return shown;
@@ -777,25 +804,22 @@ export function registerStudioIpc({
     },
   };
   /** Runs the write of a handler in the queue of its product, or of its chat before there is one; what it returns as a function reads or sends to the agent and runs after it. */
-  const inQueue = (handler) => async (event, request) => {
-    const { project } = run;
+  const inQueue = (handler) => async (event, request, place) => {
+    const project = place?.project ?? run.project;
     const productId = request.productId ?? chat.liveSession(request.key)?.productId;
     const after = await serialized(productId ? productFolderOf(productId) : request.key, () =>
-      run.project === project ? handler(event, request) : null,
+      run.project === project ? handler(event, request, place) : null,
     );
 
     return typeof after === 'function' ? after() : after;
   };
-  /** Gives the message of a handler its place in the chat while it is in the product queue, so a later message never overtakes it. */
+  /** Gives the message of a handler its place in the chat and its project as it comes in, or those held for it, so a later message never overtakes it. */
   const inOrder = (handler) => async (event, request) => {
-    const place = chat.placeOf(request.key);
+    const place = takeHeldPlace(request.key, request.messageId) ?? chat.placeOf(request.key);
     try {
-      const after = await handler(event, request, place);
-
-      return () => after().finally(place.leave);
-    } catch (error) {
+      return await handler(event, request, place);
+    } finally {
       place.leave();
-      throw error;
     }
   };
   const writesProduct = [
@@ -815,7 +839,7 @@ export function registerStudioIpc({
     ...Object.fromEntries(
       ['option:adopt', 'change:undo', 'chat:send', 'chat:answer'].map((channel) => [
         channel,
-        inQueue(inOrder(handlers[channel])),
+        inOrder(inQueue(handlers[channel])),
       ]),
     ),
   };
@@ -825,6 +849,8 @@ export function registerStudioIpc({
     'agent-settings:get',
     'view:remember',
     'pictures:hold',
+    'chat:hold-place',
+    'chat:let-place-go',
     'board:force-states',
     'board:release-states',
   ]);
@@ -844,6 +870,7 @@ export function registerStudioIpc({
     'agent-settings:get',
     'agent-settings:set',
     'view:remember',
+    'chat:let-place-go',
   ]);
   for (const [channel, bare] of Object.entries(queued)) {
     const handler = duringSwitch.has(channel)

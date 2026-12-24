@@ -166,25 +166,30 @@ export const chatSessionsOf = ({
 
     return session ? (change) => record(session, change) : null;
   });
-  const recordIn = async (key, productId, change) => {
-    const session = sessions.get(key);
+  const recordIn = async (
+    key,
+    productId,
+    change,
+    { folder = productFolderOf(productId), at = run.generation } = {},
+  ) => {
+    const session = isCurrent(at) && sessions.get(key);
     if (session) return record(session, change);
-    const path = chatLogPathOf(productFolderOf(productId));
+    const path = chatLogPathOf(folder);
     writeChatLog(path, change(await readChatLog(path)));
   };
   /** Call it under `serialized(folder)`, as `answerNextPages` and `settleQuestions`. */
   const recordEvent = (key, productId, text, changeId = null) =>
     recordIn(key, productId, (items) => withEventText(items, text, changeId));
   const answerNextPages = (key, productId, answers) => recordIn(key, productId, (items) => withAnswers(items, answers));
-  /** Puts a message into the chat before the agent has it, and returns it for `send`; call it under `serialized(folder)`. */
+  /** Puts a message into the chat of the product `folder` before the agent has it, and returns it for `send`; one of an older generation `at` never reaches the open project. Call it under `serialized(folder)`. */
   const keepMessage = async (
     key,
     productId,
     text,
-    { comments = [], about = null, pictures = [], forAgent = null } = {},
+    { folder, at, comments = [], about = null, pictures = [], forAgent = null },
   ) => {
     const id = randomUUID();
-    keptIds.add(id);
+    if (isCurrent(at)) keptIds.add(id);
     const kept = {
       id,
       comments,
@@ -193,7 +198,8 @@ export const chatSessionsOf = ({
           ? withoutNextPages(items)
           : withUserText(withoutNextPages(items), text, { id, waits: true, comments, about, pictures, forAgent }),
     };
-    if (productId || liveSession(key)) await recordIn(key, productId, kept.withMessage);
+    if (folder) await recordIn(key, productId, kept.withMessage, { folder, at });
+    else if (isCurrent(at) && liveSession(key)) record(liveSession(key), kept.withMessage);
 
     return kept;
   };
@@ -472,7 +478,7 @@ export const chatSessionsOf = ({
   };
 
   const sendQueues = new Map();
-  /** The next place among the messages of the chat `key`: a later one waits until `leave` is called. */
+  /** The next place among the messages of the chat `key`, in the project open now: a later one waits until `leave` is called. */
   const placeOf = (key) => {
     const reached = sendQueues.get(key) ?? Promise.resolve();
     const { promise, resolve: leave } = Promise.withResolvers();
@@ -482,7 +488,7 @@ export const chatSessionsOf = ({
       if (sendQueues.get(key) === tail) sendQueues.delete(key);
     });
 
-    return { reached, leave };
+    return { reached, leave, project: run.project, at: run.generation };
   };
   const inPlace = async ({ reached, leave }, work) => {
     await reached;

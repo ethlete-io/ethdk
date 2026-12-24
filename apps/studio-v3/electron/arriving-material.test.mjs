@@ -38,6 +38,7 @@ const read = (...names) => ({ pictures: names.map((name) => ({ path: `/${name}`,
 const studioOf = async (t) => {
   const reads = [];
   const calls = [];
+  const places = [];
   const held = (what) => {
     const { promise, resolve, reject } = Promise.withResolvers();
     reads.push({ what, resolve, reject });
@@ -48,6 +49,7 @@ const studioOf = async (t) => {
   const { bridge, close } = open({
     project: async () => ({ path: '/projekt', products: [] }),
     watchProduct: async () => undefined,
+    openProject: async () => ({ path: '/anderes', products: [] }),
     onEvent: (listener) => {
       emit = listener;
 
@@ -57,6 +59,8 @@ const studioOf = async (t) => {
     pickPictures: async () => ['/dialog'],
     readPictures: held,
     holdPictures: held,
+    holdPlace: async ({ messageId }) => void places.push(messageId),
+    letPlaceGo: async ({ messageId }) => void places.splice(places.indexOf(messageId), 1),
     send: async (request) => void calls.push(request),
     answer: async (request) => void calls.push(request),
   });
@@ -69,8 +73,13 @@ const studioOf = async (t) => {
     bridge,
     chat,
     emit: (event) => emit({ key: 'a', ...event }),
+    openOther: async () => {
+      bridge.openProject();
+      await settle();
+    },
     reads,
     calls,
+    places,
     sent: () => calls.map(({ text, picked }) => [text, picked.map(({ name }) => name).join()]),
     send: (text) => bridge.send(chat(), { text, step: 'startseite', context: null }),
     lines: () => chat().items.map(({ text }) => text),
@@ -190,4 +199,18 @@ test('a held message counts as work only once it leaves, a running turn goes on'
   studio.reads[1].resolve(read('zwei.png'));
   await settle();
   assert.deepEqual(shown(), [true, null]);
+});
+
+test('a message holds its place from the click on and lets it go when its chat is gone', async (t) => {
+  const studio = await studioOf(t);
+  studio.send('Sofort.');
+  assert.deepEqual(studio.places, []);
+  WAYS.drop(studio);
+  studio.send('Mit Datei.');
+  assert.deepEqual(studio.places, [studio.chat().items[1].id]);
+  await studio.openOther();
+  studio.reads[0].resolve(read('eins.png'));
+  await settle();
+  assert.deepEqual(studio.places, []);
+  assert.deepEqual(studio.sent(), [['Sofort.', '']]);
 });

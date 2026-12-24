@@ -644,6 +644,9 @@ type StudioApi = {
   picturePath: (file: File) => string;
   /** The paths picked in the dialog; empty when it is cancelled. */
   pickPictures: () => Promise<string[]>;
+  /** Holds the place of message `messageId` among all that goes to the agent, until it is sent or let go. */
+  holdPlace: (request: { key: string; messageId: string }) => Promise<void>;
+  letPlaceGo: (request: { key: string; messageId: string }) => Promise<void>;
   readPictures: (paths: string[]) => Promise<PickedPictures>;
   /** Holds pictures that have no path of their own; `bytes` is null for one that cannot be read. */
   holdPictures: (files: { name: string; bytes: Uint8Array | null }[]) => Promise<PickedPictures>;
@@ -1305,7 +1308,11 @@ class StudioBridge {
   ) {
     const deliver = () => {
       const chat = this.chats()[key];
-      if (!chat?.items.some(({ id }) => id === messageId)) return;
+      if (!chat?.items.some(({ id }) => id === messageId)) {
+        if (held) this.call(key, (api) => api.letPlaceGo({ key, messageId }));
+
+        return;
+      }
       const picked = chat.picked.pictures.filter((picture) => goesAlong(chat, picture) && goes(picture));
       this.local$.next({ key, type: 'pictures-taken', messageId, taken: picked, held });
       this.call(key, (api) => request(api, { productId: chat.productId, picked }));
@@ -1315,6 +1322,7 @@ class StudioBridge {
 
       return;
     }
+    this.call(key, (api) => api.holdPlace({ key, messageId }));
     this.requests$.next(
       this.arrived$.pipe(
         filter((arrived) => arrived === key && !this.isArriving(key)),

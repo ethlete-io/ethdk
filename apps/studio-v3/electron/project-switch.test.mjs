@@ -51,7 +51,7 @@ const setUp = async (name, agentScript) => {
   return { dir, a, b, restore };
 };
 
-const openStudio = (dir, next, onEvent = () => undefined, onProject = undefined) => {
+const openStudio = (dir, next, onEvent = () => undefined, onProject = undefined, stillsOf = undefined) => {
   const handlers = new Map();
   const events = [];
   const call = (name, request) => handlers.get(name)({}, request);
@@ -60,6 +60,7 @@ const openStudio = (dir, next, onEvent = () => undefined, onProject = undefined)
     dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [next] }) },
     app: { getPath: () => dir },
     onProject,
+    stillsOf,
     window: {
       isDestroyed: () => false,
       webContents: {
@@ -154,6 +155,40 @@ test('an action of the old project UI during a pending switch never applies to t
     release();
     studio.stop();
     await wait(200);
+    await setup.restore();
+  }
+});
+
+test('a message whose video is still saved during a switch stays in its own project', async () => {
+  const setup = await setUp('message-with-files', '#!/usr/bin/env node\nsetInterval(() => undefined, 1000);\n');
+  const { dir, a, b } = setup;
+  const [inA, inB] = [await productOf(a, 'frischling', 'A'), await productOf(b, 'frischling', 'B')];
+  const reading = Promise.withResolvers();
+  const read = Promise.withResolvers();
+  const stillsOf = async () => {
+    reading.resolve();
+
+    return read.promise;
+  };
+  const studio = openStudio(dir, b, undefined, undefined, stillsOf);
+  const chatIn = (folder) => readFile(join(folder, 'start', 'chat.json'), 'utf8').catch(() => '');
+  try {
+    const path = fileURLToPath(new URL('./fixtures/clip.webm', import.meta.url));
+    const request = { key: 'frischling', productId: 'frischling' };
+    const picked = [{ path, name: 'clip.webm' }];
+    const sending = studio.call('chat:send', { ...request, text: 'Mit Film', picked, messageId: 'm' });
+    await reading.promise;
+    await studio.call('project:open');
+    const seen = studio.events.length;
+    read.resolve([]);
+    await sending;
+
+    assert.equal((await chatIn(inB)).includes('Mit Film'), false);
+    assert.equal((await chatIn(inA)).includes('Mit Film'), true);
+    assert.deepEqual(studio.events.slice(seen), []);
+  } finally {
+    read.resolve([]);
+    await studio.stop();
     await setup.restore();
   }
 });
