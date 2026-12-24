@@ -36,6 +36,8 @@ import { PlaceholderLabelComponent } from './placeholder-label.component';
   host: {
     '[attr.data-media]': "kind() === 'video' ? 'video' : null",
     '[attr.data-media-placeholder]': "media().state === 'placeholder' ? '' : null",
+    '[attr.data-image]': 'isVideo() ? asset() || null : null',
+    '[attr.data-image-state]': 'isVideo() ? media().state : null',
     '[attr.role]': "isVideo() ? 'img' : null",
     '[attr.aria-label]': 'isVideo() ? label() || null : null',
     '[attr.title]': 'isVideo() ? label() || null : null',

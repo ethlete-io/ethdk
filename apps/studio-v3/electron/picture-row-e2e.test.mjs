@@ -1,12 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { pageRowIn } from './fixtures/explorer-rows.mjs';
-import { element, openProduct, squeezed } from './fixtures/split-canvas.mjs';
+import { BOTH, element, openProduct, squeezed } from './fixtures/split-canvas.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 
@@ -57,16 +58,18 @@ const PRODUCTS = [
       ...element('werkbank', {
         name: 'Werkbank',
         tag: 'section',
-        html: `<h1>Neue Stücke</h1><p>Eiche geölt</p>${media('hobelbank', 'Hobelbank').replace('<studio-media ', '<studio-media style="width: 200px" id="bank" ')}`,
+        html: `<h1>Neue Stücke</h1><p>Eiche geölt</p>${media('hobelbank', 'Hobelbank').replace('<studio-media ', '<studio-media style="width: 200px" id="bank" ')}
+          <studio-media kind="video" asset="ablauf" label="Ablauf" purpose="Film" aspect="4:3"></studio-media>`,
         css: ':host { display: block; padding: 24px; } studio-media { display: block; width: 320px; }',
       }),
     },
     picture: { id: 'hobelbank', name: 'Hobelbank', drawn: true, width: '200px' },
-    once: ['Neue Stücke'],
+    video: { id: 'ablauf', name: 'Ablauf' },
+    once: ['Neue Stücke', 'Ablauf'],
   },
 ];
 
-for (const { name, files, picture, once, grouped } of PRODUCTS) {
+for (const { name, files, picture, video, once, grouped } of PRODUCTS) {
   test(`${name}: a picture row leads to its picture, a new one is on the page`, { timeout: 300_000 }, async (t) => {
     const { page, product, canvas, errors } = await openProduct(t, files);
     const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
@@ -156,6 +159,49 @@ for (const { name, files, picture, once, grouped } of PRODUCTS) {
           .evaluate((image) => image.closest('studio-media').style.width),
         picture.width,
       );
+    if (video) {
+      const assets = join(product, 'assets');
+      const videoRow = rows.filter({ has: page.locator(`[title="${video.name}"]`) });
+      const swapTo = async (file) => {
+        await videoRow.click();
+        await page.locator(`[data-image-entry="${video.id}"][aria-current="true"]`).waitFor({ timeout: 10_000 });
+        await page.locator(`[data-image-file="${video.id}"]`).setInputFiles(file);
+        await page.locator(`[data-image-entry="${video.id}"][data-image-state="real"]`).waitFor({ timeout: 30_000 });
+      };
+      const drawnOn = (device, tag) =>
+        canvas().locator(`[data-frame-box="page:${device}"] ${tag}[data-image="${video.id}"][data-image-state="real"]`);
+
+      await swapTo(fileURLToPath(new URL('./fixtures/clip.mp4', import.meta.url)));
+      await shot('video-board');
+      await pageRowIn(page, 'Startseite').click();
+      for (const device of BOTH) await drawnOn(device, 'video').waitFor({ timeout: 60_000 });
+      await waitFor(
+        () => drawnOn('desktop', 'video').evaluate(({ currentTime, paused }) => !paused && currentTime > 0),
+        'the video in the place of the placeholder runs',
+        20_000,
+      );
+      await shot('video-page');
+      assert.equal((await readdir(join(assets, 'stills'))).length, 4);
+
+      await swapTo({ name: 'neu.png', mimeType: 'image/png', buffer });
+      await waitFor(
+        async () => (await readdir(join(assets, 'images'))).includes(`${video.id}.png`),
+        'the picture in the place of the video',
+        30_000,
+      );
+      await pageRowIn(page, 'Startseite').click();
+      for (const device of BOTH) {
+        await drawnOn(device, 'img').waitFor({ timeout: 60_000 });
+        assert.equal(await drawnOn(device, 'video').count(), 0);
+      }
+      await shot('picture-page');
+      await waitFor(
+        async () => !(await readdir(join(assets, 'images'))).includes(`${video.id}.mp4`),
+        'the replaced video is gone',
+        10_000,
+      );
+      assert.deepEqual(await readdir(join(assets, 'stills')), []);
+    }
     if (grouped) {
       const group = outline.getByRole('treeitem', { name: '2 Bilder', exact: true });
       const assertOpen = async (when) => {
