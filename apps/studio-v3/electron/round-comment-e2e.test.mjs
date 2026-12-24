@@ -138,7 +138,6 @@ const studioOf = async (t, one) => {
   };
 };
 
-/** Writes the start page's round folder `dir` with the alternatives A and B, each one short line, so the frame has room below it. */
 const writeAlternatives = async (
   folder,
   { ids, types = ['html', 'css', 'component.ts', 'json'], sectionOf = () => ({}) },

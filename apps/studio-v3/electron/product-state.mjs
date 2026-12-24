@@ -346,7 +346,6 @@ const parserInto =
     }
   };
 
-/** Reads every page and every open or old round of `folder` and writes the class source Studio generates for each. `skipsOldRounds` leaves out the start page's layout rounds up to the picked one. */
 const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = false }) => {
   const parsed = parserInto(errors);
   /** The data sets a variant or alternative brings along, as written; an unreadable file is reported and counts as none. */
@@ -628,7 +627,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
   return { pages, startRounds, furtherRounds };
 };
 
-/** Writes the class sources a `startStateOf` would write, without reading the rest of the state. An old layout round of the start page depends on its own folder and the ids of the data sets only: `setsChange` says that those ids may differ now. */
+/** An old layout round of the start page depends on its own folder and the ids of the data sets only: `setsChange` says that those ids may differ now. */
 export const writeSources = async (folder, { setsChange }) => {
   await takeUsedPasted(folder);
   await writtenSourcesOf(folder, { errors: [], quietErrors: [], skipsOldRounds: !setsChange });

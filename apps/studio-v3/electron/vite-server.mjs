@@ -2,7 +2,6 @@ import { fileURLToPath } from 'node:url';
 
 const configFile = fileURLToPath(new URL('../vite.config.mts', import.meta.url));
 
-/** Creates Studio's Vite server on `port`, or on the port of the config file; a window can load from it until it is closed. */
 export const createStudioServer = async (port) => {
   const { createServer, loadConfigFromFile, mergeConfig } = await import('vite');
   const { config } = await loadConfigFromFile({ command: 'serve', mode: 'development' }, configFile);
