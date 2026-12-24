@@ -1115,3 +1115,5 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   direction says in the agent's own words what things are made of, how light falls and what moves, and the pages carry
   it; deliberately flat stays valid, no fixed list (B2027). Then one comparison run: the same case with videos and one
   unlike product, old and new side by side.
+- 24.12. Tom judged the League comparison run (cr1, eight shots): "die Designs schauen gut aus". The step from the flat run
+  is accepted (B2027); his own next test follows after the push.
