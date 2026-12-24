@@ -54,6 +54,37 @@ for (const one of CASES.slice(0, 1)) {
       assert.deepEqual(await stored(), ['reihe.json']);
       await studio.shot('1-open-round');
 
+      const label = page.locator('[data-chip="r2:b:desktop"] [role="button"]:not([aria-disabled])');
+      await label.waitFor({ timeout: 60_000 });
+      const middleOf = ({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 });
+      const selected = () =>
+        page.evaluate(() => window.ng.getComponent(document.querySelector('et-canvas')).selection()?.id ?? null);
+      const before = await selected();
+      const grabbed = middleOf(await label.boundingBox());
+      await page.mouse.move(grabbed.x, grabbed.y);
+      await page.mouse.down();
+      await page.mouse.move(grabbed.x + 40, grabbed.y + 40, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      assert.equal(await selected(), before, 'a drag selects nothing');
+
+      const pressed = middleOf(await label.boundingBox());
+      const other = middleOf(await box('r2:a:desktop').boundingBox());
+      await page.mouse.move(pressed.x, pressed.y);
+      await page.mouse.down();
+      await page.evaluate(
+        ({ dx, dy }) => {
+          const view = window.ng.getComponent(document.querySelector('et-canvas'));
+          view.tx.update((tx) => tx + dx);
+          view.ty.update((ty) => ty + dy);
+        },
+        { dx: pressed.x - other.x, dy: pressed.y - other.y },
+      );
+      await page.waitForTimeout(200);
+      await page.mouse.up();
+      await waitFor(async () => (await selected()) !== before, 'a variant is selected');
+      assert.equal(await selected(), 'r2:b', 'the pressed variant, not the one the view moved under the pointer');
+
       await studio.take('r2:b');
       await studio.shows('page:desktop', 'Zeile vom zweiten Weg');
       assert.deepEqual(await stored(), ['reihe-2.json', 'reihe.json']);

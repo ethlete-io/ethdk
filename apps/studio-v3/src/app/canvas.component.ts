@@ -167,6 +167,10 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
   drawingStep: [frame.label, 'hat den Canvas blockiert und wird nicht geladen.'].join(' '),
 });
 
+type ClientPoint = Pick<MouseEvent, 'clientX' | 'clientY'>;
+
+type PressedOn = { frameId: string | null; at: { x: number; y: number } | null };
+
 @Component({
   selector: 'et-canvas',
   template: `
@@ -250,7 +254,7 @@ const hungFrameOf = (frame: CanvasFrame): CanvasFrame => ({
                 [class.cursor-pointer]="!chip.frame.inWork"
                 [attr.aria-disabled]="chip.frame.inWork || null"
                 [attr.tabindex]="chip.frame.inWork ? -1 : 0"
-                (click)="chooseFrame(chip.frame)"
+                (click)="clickLabel(chip.frame, $event)"
                 (keydown.enter)="chooseFrame(chip.frame)"
                 class="pointer-events-auto max-w-full min-w-0 shrink-0 truncate rounded-sm px-1.5 text-base leading-7"
                 role="button"
@@ -608,6 +612,7 @@ export class CanvasComponent {
     computation: () => null,
   });
   private pressed = false;
+  private pressedOn: PressedOn | null = null;
   private viewMoved = false;
   private pointerRests = false;
   private fitRun = 0;
@@ -1103,7 +1108,12 @@ export class CanvasComponent {
     this.commentText.set('');
   }
 
-  protected chooseFrame(frame: CanvasFrame, event?: MouseEvent) {
+  /** A click of the pointer has its answer from `endPan` already; one without a pointer has a `detail` of 0. */
+  protected clickLabel(frame: CanvasFrame, event: MouseEvent) {
+    if (!event.detail) this.chooseFrame(frame);
+  }
+
+  protected chooseFrame(frame: CanvasFrame, event?: ClientPoint) {
     if (this.tool() === 'comment' || frame.inWork) return;
     if (frame.device) this.frameDevice.emit(frame.device);
 
@@ -1149,6 +1159,7 @@ export class CanvasComponent {
     if (event.button > 1) return;
 
     this.pressed = true;
+    this.pressedOn = this.pressedOnOf(event);
     this.start = { x: event.clientX, y: event.clientY };
     this.last = this.start;
   }
@@ -1180,10 +1191,8 @@ export class CanvasComponent {
     this.operating.set(null);
     if (this.tool() === 'comment') {
       this.openComment(event);
-    } else if (event.target === this.viewport().nativeElement) {
-      const hit = this.canvasHitOf(event);
-      if (hit) this.chooseFrame(hit.frame, event);
-      else this.choose.emit(null);
+    } else {
+      this.choosePressed();
     }
   }
 
@@ -1191,6 +1200,40 @@ export class CanvasComponent {
     this.scrollStore.update((store) =>
       scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [frameId]: top } }),
     );
+  }
+
+  private pressedOnOf(event: PointerEvent): PressedOn | null {
+    if (event.target === this.viewport().nativeElement) {
+      const hit = this.canvasHitOf(event);
+
+      return { frameId: hit?.frame.id ?? null, at: hit && { x: hit.x, y: hit.y } };
+    }
+    const label = this.canvasLabels().find(({ nativeElement }) => nativeElement.contains(event.target as Node));
+    const frameId = label?.nativeElement.dataset['chip'];
+
+    return frameId ? { frameId, at: null } : null;
+  }
+
+  /** Chooses what the press began on: the view can move under a resting pointer before the release. */
+  private choosePressed() {
+    const on = this.pressedOn;
+    if (!on) return;
+    if (!on.frameId) {
+      this.choose.emit(null);
+
+      return;
+    }
+    const frame = this.layout().frames.find(({ id }) => id === on.frameId);
+    if (frame) this.chooseFrame(frame, on.at ? this.clientPointOf(frame, on.at) : undefined);
+  }
+
+  private clientPointOf(frame: CanvasFrame, at: { x: number; y: number }): ClientPoint {
+    const rect = this.viewport().nativeElement.getBoundingClientRect();
+
+    return {
+      clientX: rect.left + this.tx() + (frame.x + at.x) * this.scale(),
+      clientY: rect.top + this.ty() + (frame.y + at.y) * this.scale(),
+    };
   }
 
   private canvasOffset() {
@@ -1293,11 +1336,11 @@ export class CanvasComponent {
     return Math.min(this.scrolls()[frame.id] ?? 0, scrollMaxOf(frame));
   }
 
-  private canvasPointOf(event: MouseEvent) {
+  private canvasPointOf(event: ClientPoint) {
     return canvasPointOf({ x: event.clientX, y: event.clientY }, this.canvasOffset());
   }
 
-  private canvasHitOf(event: MouseEvent) {
+  private canvasHitOf(event: ClientPoint) {
     const rect = this.viewport().nativeElement.getBoundingClientRect();
 
     return frameAt(this.layout(), {
@@ -1307,7 +1350,7 @@ export class CanvasComponent {
   }
 
   private hitNow(
-    event: MouseEvent,
+    event: ClientPoint,
     made: { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' },
   ) {
     if (this.bridge() !== made.bridge || this.fitKey() !== made.fitKey || this.tool() !== made.tool) return null;
