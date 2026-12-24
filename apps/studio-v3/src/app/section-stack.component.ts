@@ -17,6 +17,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { BUTTON_IMPORTS, ICON_IMPORTS, IconDefinition, provideIcons } from '@ethlete/components';
 import { DragHandleDirective, signalHostElementDimensions } from '@ethlete/core';
 import {
+  keptViews,
   movedBorder,
   SECTION_HEAD,
   SECTION_MIN,
@@ -68,9 +69,8 @@ export class ContentHeightDirective {
     @for (section of sections(); track section.id; let first = $first) {
       <div
         [style.height.px]="heights()[section.id]"
-        [class.border-t]="!first"
         [attr.data-section-stack]="section.id"
-        class="relative flex shrink-0 flex-col border-et-surface-border"
+        class="relative flex shrink-0 flex-col"
       >
         @if (borders()[section.id]; as border) {
           <span
@@ -91,7 +91,11 @@ export class ContentHeightDirective {
             tabindex="0"
           ></span>
         }
-        <div [style.height.px]="HEAD" class="flex shrink-0 items-center gap-1 px-1">
+        <div
+          [style.height.px]="HEAD"
+          [class.border-t]="!first"
+          class="box-border flex shrink-0 items-center gap-1 border-et-surface-border px-1"
+        >
           <button
             [attr.aria-expanded]="!views()[section.id]?.folded"
             (click)="fold(section.id)"
@@ -224,11 +228,7 @@ export class SectionStackComponent {
     );
   }
 
-  private resize(heights: SectionHeights) {
-    const open = this.stack().filter(({ folded }) => !folded);
-    this.viewsChange.emit({
-      ...this.views(),
-      ...Object.fromEntries(open.map(({ id }) => [id, { ...this.views()[id], height: heights[id] }])),
-    });
+  private resize(moved: SectionHeights) {
+    this.viewsChange.emit(keptViews(this.stack(), { heights: this.heights(), moved, views: this.views() }));
   }
 }

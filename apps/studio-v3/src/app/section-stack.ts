@@ -56,22 +56,25 @@ const scaledTo = (targets: readonly number[], { available, min }: { available: n
 export const sectionHeightsOf = (sections: readonly StackSection[], available: number): SectionHeights => {
   const open = sections.filter(({ folded }) => !folded);
   const free = available - (sections.length - open.length) * SECTION_HEAD;
-  const min = Math.max(SECTION_HEAD, Math.min(SECTION_MIN, free / open.length));
-  const level = Math.max(min, levelOf(open.map(demandOf), free));
-  const isResized = open.some(({ height }) => height !== undefined);
   const fair = free / open.length;
-  const targets = open.map((section) =>
-    isResized ? (section.height ?? Math.min(demandOf(section), fair)) : Math.min(demandOf(section), level),
-  );
-  const rest = free - totalOf(targets);
-  const heights =
-    isResized || rest < 0
-      ? scaledTo(targets, { available: free, min })
-      : targets.map((target, index) => (index === targets.length - 1 ? target + rest : target));
+  const min = Math.max(SECTION_HEAD, Math.min(SECTION_MIN, fair));
+  const resized = open.flatMap(({ id, height }) => (height === undefined ? [] : [{ id, height }]));
+  const loose = open.filter(({ height }) => height === undefined);
+  const demands = loose.map(demandOf);
+  const wanted = resized.map(({ height }) => height);
+  const room = loose.length
+    ? Math.max(free - totalOf(wanted), totalOf(demands.map((demand) => Math.min(demand, fair))))
+    : 0;
+  const level = Math.max(min, levelOf(demands, room));
+  const looseHeights = demands.map((demand) => Math.min(demand, level));
+  const rest = Math.max(0, room - totalOf(looseHeights));
+  const resizedHeights = scaledTo(wanted, { available: free - room, min });
 
-  return Object.fromEntries(
-    sections.map((section) => [section.id, section.folded ? SECTION_HEAD : (heights[open.indexOf(section)] ?? min)]),
-  );
+  return Object.fromEntries([
+    ...sections.map(({ id }) => [id, SECTION_HEAD]),
+    ...resized.map(({ id }, index) => [id, resizedHeights[index]]),
+    ...loose.map(({ id }, index) => [id, (looseHeights[index] ?? min) + (index === loose.length - 1 ? rest : 0)]),
+  ]);
 };
 
 /** The heights after the border on top of section `below` moved down `by` pixels: what the sections on one side lose, nearest first, the nearest on the other side gains. */
@@ -99,3 +102,16 @@ export const movedBorder = (
 
   return next;
 };
+
+/** `views` after a border was moved: only a section whose height changed gets one of its own. */
+export const keptViews = (
+  sections: readonly StackSection[],
+  { heights, moved, views }: { heights: SectionHeights; moved: SectionHeights; views: Record<string, SectionView> },
+): Record<string, SectionView> => ({
+  ...views,
+  ...Object.fromEntries(
+    sections
+      .filter(({ id, height, folded }) => !folded && (height !== undefined || moved[id] !== heights[id]))
+      .map(({ id }) => [id, { ...views[id], height: moved[id] }]),
+  ),
+});

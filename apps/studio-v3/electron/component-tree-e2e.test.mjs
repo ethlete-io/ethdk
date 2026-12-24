@@ -146,6 +146,16 @@ for (const {
       assert.ok((await marked(tree)).includes(jump.name));
       assert.equal(await marked(outline), '');
       await shot('jump');
+      const scrolling = () =>
+        page
+          .locator('[data-section-body]')
+          .evaluateAll((all) =>
+            all
+              .filter((body) => body.scrollHeight > body.clientHeight)
+              .map((body) => body.closest('[data-section-stack]').dataset.sectionStack),
+          );
+      await outline.locator('[role="treeitem"]').first().waitFor({ timeout: 30_000 });
+      await waitFor(async () => !(await scrolling()).length, 'no section scrolls while all fit', 20_000);
 
       await entries.filter({ hasText: inner.name }).last().locator('.et-tree-node-label').click();
       await alone(inner.component).waitFor({ timeout: 30_000 });

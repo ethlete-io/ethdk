@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   SECTION_HEAD,
   SECTION_MIN,
+  keptViews,
   movedBorder,
   sectionHeightsOf,
   stackMinHeightOf,
@@ -72,6 +73,47 @@ test('a new section finds a place beside resized ones and leaves when it goes', 
   assert.ok(heights.a < heights.b);
   assert.equal(sum(heights), 800);
   assert.deepEqual(sectionHeightsOf(stack, 800), { a: 300, b: 500 });
+});
+
+test('a dragged section keeps its height when a section comes or goes', () => {
+  const stack = sections(['a', 200, { height: 160 }], ['b', 60, { height: 200 }], ['c', 130]);
+
+  assert.deepEqual(sectionHeightsOf(stack, 900), { a: 160, b: 200, c: 540 });
+  assert.deepEqual(sectionHeightsOf([...stack, { id: 'new', content: 68 }], 900), {
+    a: 160,
+    b: 200,
+    c: 130 + SECTION_HEAD,
+    new: 900 - 360 - 130 - SECTION_HEAD,
+  });
+});
+
+test('beside a dragged section the short ones are whole and the long ones share the rest', () => {
+  const stack = sections(['a', 900, { height: 150 }], ['b', 100], ['c', 3000], ['d', 3000]);
+
+  assert.deepEqual(sectionHeightsOf(stack, 900), { a: 150, b: 100 + SECTION_HEAD, c: 309, d: 309 });
+});
+
+test('dragged sections give way when a short new one has no room', () => {
+  const heights = sectionHeightsOf(sections(['a', 9, { height: 300 }], ['b', 9, { height: 500 }], ['new', 100]), 800);
+
+  assert.equal(heights.new, 100 + SECTION_HEAD);
+  assert.equal(sum(heights), 800);
+});
+
+test('a drag gives a height to the sections it moved alone and changes no other', () => {
+  const stack = sections(['a', 196], ['b', 68], ['c', 132], ['d', 68]);
+  const heights = sectionHeightsOf(stack, 900);
+  const moved = movedBorder(stack, { heights, below: 'b', by: -40 });
+  const views = keptViews(stack, { heights, moved, views: { c: { folded: false } } });
+
+  assert.deepEqual(views, { a: { height: heights.a - 40 }, b: { height: heights.b + 40 }, c: { folded: false } });
+  assert.deepEqual(
+    sectionHeightsOf(
+      stack.map((section) => ({ ...section, ...views[section.id] })),
+      900,
+    ),
+    moved,
+  );
 });
 
 test('a border moves height between its two sections, past the smallest one into the next', () => {
