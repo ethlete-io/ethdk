@@ -160,8 +160,8 @@ test('the prompt lets the person ask for a further page after the start page', (
 
   assert.doesNotMatch(prompt, /files in `pages\/start\/` and, for part/);
   assert.match(prompt, /## Further pages/);
-  assert.match(prompt, /pages\/<page id>\/layouts-round-1\/<variant id>\.json/);
-  assert.match(prompt, /never `page\.json` yourself/);
+  assert.match(prompt, /`pages\/<page id>\/layouts-round-1\/`/);
+  assert.match(prompt, /never write `page\.json` yourself/i);
   assert.match(prompt, /never write a\s+foundation/i);
 });
 
