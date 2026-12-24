@@ -1117,3 +1117,5 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   unlike product, old and new side by side.
 - 24.12. Tom judged the League comparison run (cr1, eight shots): "die Designs schauen gut aus". The step from the flat run
   is accepted (B2027); his own next test follows after the push.
+- 24.12. Dropped after a real round (le6): the variants of a section wish drawn by one parallel session each. 433 s against
+  344 s with one session, and two of the three came out nearly alike; one session that draws all sees what it drew before.
