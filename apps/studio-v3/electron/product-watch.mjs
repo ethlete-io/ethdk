@@ -295,9 +295,10 @@ export const productWatchOf = ({
   const watchProductNow = async (key, productId, target) => {
     const stale = () => target.generation !== run.generation;
     if (stale()) return;
-    await serialized(target.folder, () => finishReplaceFiles(target.folder)).catch((error) =>
-      emit({ key, type: 'error', text: `Eine Änderung ist nicht fertig geschrieben: ${error.message}` }),
-    );
+    await serialized(target.folder, () => finishReplaceFiles(target.folder)).catch((error) => {
+      console.error(`Studio v3: a change is not finished: ${error.message}`);
+      emit({ key, type: 'error', text: 'Eine Änderung ist nicht fertig geschrieben.' });
+    });
     if (stale()) return;
     const items = await emitHistory(key, target);
     await emitOpenQuestions(key, productId, target, items);
