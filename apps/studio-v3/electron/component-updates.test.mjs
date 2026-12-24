@@ -170,6 +170,46 @@ test('a template replaced together with its class while the file compiled is dra
   assert.match(`${code}${await load()}`, /second/u);
 });
 
+test('a class file emptied and then filled by one write draws its frames once', async (t) => {
+  const { server, file, html, loaded } = await studioOf(t, [designComponents()]);
+  const drawn = [];
+  const { hot } = server.environments.client;
+  const send = hot.send.bind(hot);
+  hot.send = (message, ...rest) => {
+    if (message?.event === 'studio:design-changed') drawn.push(message.data.file);
+    send(message, ...rest);
+  };
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 250));
+  const source = await readFile(file, 'utf8');
+  writeFileSync(file, '');
+  server.watcher.emit('change', file);
+  writeFileSync(file, `${source}// second\n`);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await loaded();
+  await settled();
+  assert.deepEqual(drawn, [file], 'the frames already compiled the whole file');
+
+  writeFileSync(file, '');
+  server.watcher.emit('change', file);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await server.transformRequest(`/@fs${file}`).catch(() => null);
+  writeFileSync(file, `${source}// third\n`);
+  await settled();
+  assert.equal(drawn.length, 3, 'frames that compiled the empty file draw the whole one');
+  await loaded();
+
+  const start = join(file, '../../../../start');
+  mkdirSync(start);
+  writeFileSync(join(start, 'replacing.json'), JSON.stringify({ writer: process.pid }));
+  writeFileSync(html, '<p>second</p>');
+  server.watcher.emit('change', html);
+  server.watcher.emit('change', file);
+  rmSync(join(start, 'replacing.json'));
+  await settled();
+  await settled();
+  assert.equal(drawn.length, 4, 'a template replaced together with its unchanged class is drawn');
+});
+
 test('a class that loads after an edit saved while its file compiled draws that edit', async (t) => {
   const { server, file, html, saved, compile, loaded } = await studioOf(t);
   await saved(html);

@@ -353,8 +353,8 @@ const withDesignInvalidations = (
   };
 };
 
-/** Each compiled design component source, as it stood on disk when its last compile started. */
-const compiledSources = new Map<string, string>();
+/** The text each design component source last compiled from, and when that compile started. */
+const compiledSources = new Map<string, { text: string; at: number }>();
 
 const sourceTextOf = (file: string) => {
   try {
@@ -377,7 +377,7 @@ const readChangedAgain = async (source: string, compiledAt: number) => {
 /** Whether the component source of the template or stylesheet `file` changed since its last compile, so its own change re-creates the frames. */
 const isClassReplaced = (file: string) => {
   const source = sourceOf(file);
-  const compiled = source === file ? undefined : compiledSources.get(source);
+  const compiled = source === file ? undefined : compiledSources.get(source)?.text;
   const text = compiled === undefined ? null : sourceTextOf(source);
 
   return text !== null && text !== compiled;
@@ -385,8 +385,22 @@ const isClassReplaced = (file: string) => {
 
 const CLASS_EVENT_MS = 1_000;
 const awaitedClasses = new Set<string>();
-/** Each design component source, as it stood on disk at its last change event. */
-const announcedSources = new Map<string, string | null>();
+/** Each design component source, as it stood on disk at its last change event, and when that event told the frames. */
+const announcedSources = new Map<string, { text: string | null; at: number }>();
+
+/** Whether the frames already compiled `file` as it stands since its last event: the first of two events can come between the emptying and the filling of the file. */
+const isAlreadyDrawn = (file: string) => {
+  const compiled = compiledSources.get(file);
+  const announced = announcedSources.get(file);
+
+  return (
+    !!compiled &&
+    !!announced &&
+    !failedSources.has(file) &&
+    compiled.at >= announced.at &&
+    compiled.text === sourceTextOf(file)
+  );
+};
 
 /** Sends the change of the component source that `file` waits for if its own event never comes, as for one that changed while another project was open. */
 const awaitClassChange = (file: string, server: ViteDevServer) => {
@@ -395,7 +409,7 @@ const awaitClassChange = (file: string, server: ViteDevServer) => {
   awaitedClasses.add(source);
   setTimeout(() => {
     awaitedClasses.delete(source);
-    if (isClassReplaced(file) && sourceTextOf(source) !== announcedSources.get(source)) {
+    if (isClassReplaced(file) && sourceTextOf(source) !== announcedSources.get(source)?.text) {
       server.watcher?.emit('change', source);
     }
   }, CLASS_EVENT_MS).unref();
@@ -410,8 +424,7 @@ const withCompileTimes = (plugin: Plugin) => {
   const handler: Transform = async function (code, ...rest) {
     const compiledAt = Date.now();
     const file = String(rest[0]).split('?')[0] ?? '';
-    const source = isDesignModule(file) ? sourceTextOf(file) : null;
-    if (source !== null) compiledSources.set(file, source);
+    if (isDesignModule(file)) compiledSources.set(file, { text: code, at: compiledAt });
     const result = await compile.call(this, code, ...rest).finally(() => readChangedAgain(file, compiledAt));
     if (!result?.code) return result;
 
@@ -442,11 +455,7 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
     angularHotUpdate = update;
     angularReadAgain = readAgain;
     plugin.handleHotUpdate = (context) => {
-      if (isDesignModule(context.file)) {
-        announcedSources.set(context.file, sourceTextOf(context.file));
-
-        return [];
-      }
+      if (isDesignModule(context.file)) return [];
 
       return update(context) as never;
     };
@@ -612,6 +621,7 @@ export function designComponents(): Plugin {
         holdDesignWrites(server.watcher, {
           replaced: async (file) => {
             resourceChanges.set(file, { at: Date.now(), server });
+            announcedSources.delete(sourceOf(file));
             server.environments.client.moduleGraph.onFileChange(file);
             await angularReadAgain?.(file, server);
           },
@@ -682,6 +692,8 @@ export function designComponents(): Plugin {
           return reachable.filter(({ type }) => type === 'js');
         }
         if (!isDesignModule(file)) return;
+        if (type === 'update' && isAlreadyDrawn(file)) return [];
+        announcedSources.set(file, { text: sourceTextOf(file), at: Date.now() });
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignModule)];
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
