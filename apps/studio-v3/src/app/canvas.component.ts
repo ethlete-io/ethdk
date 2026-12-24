@@ -33,6 +33,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
+import { CanvasHold, drawsRoundOn, middleHoldOf } from './canvas-hold';
 import { ComponentPlace, MarkedComponent, MarkedElement } from './canvas-messages';
 import { FrameOutline } from './page-outline';
 import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
@@ -609,6 +610,8 @@ export class CanvasComponent {
   private settledReveal: RevealRequest | null = null;
   private fitGeometry = '';
   private shownLayoutAt: ((zoom: number) => CanvasLayout) | null = null;
+  private drawnKey: string | null = null;
+  private lastHold: CanvasHold | null = null;
   private restoredKey: string | null = null;
   private pageKey = '';
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
@@ -1363,13 +1366,33 @@ export class CanvasComponent {
   private holdInPlace(layoutAt: (zoom: number) => CanvasLayout) {
     const shownAt = this.shownLayoutAt;
     this.shownLayoutAt = layoutAt;
-    const id = this.heldId();
-    if (!shownAt || !id) return;
-
     const scale = this.scale();
+    const wasDrawn = this.drawnKey === this.fitKey();
+    if (drawsRoundOn(layoutAt(scale), this.measure().heights)) this.drawnKey = this.fitKey();
+    const id = this.heldId();
+    if (!shownAt) return;
+    if (!id) {
+      if (wasDrawn) this.holdMiddle(shownAt(scale), layoutAt(scale));
+
+      return;
+    }
+
     const from = labelledYOf(shownAt(scale), id);
     const to = labelledYOf(layoutAt(scale), id);
     if (from !== null && to !== null) this.ty.update((ty) => ty + (from - to) * scale);
+  }
+
+  private holdMiddle(from: CanvasLayout, to: CanvasLayout) {
+    const { clientHeight: height } = this.viewport().nativeElement;
+    if (!height) return;
+
+    this.lastHold = middleHoldOf({
+      from,
+      to,
+      view: { ty: this.ty(), scale: this.scale(), height },
+      last: this.lastHold,
+    });
+    this.ty.set(this.lastHold.ty);
   }
 
   private panToRow(rowId: string) {

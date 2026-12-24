@@ -101,6 +101,29 @@ const framesOf = (page) =>
       .frames.map(({ id, x, y, inWork }) => ({ id, x, y: Math.round(y), inWork })),
   );
 
+const chipTopOf = async (page, key) => (await page.locator(`[data-chip="r1:${key}:desktop"]`).boundingBox()).y;
+
+/** Drags the canvas with the mouse until variant `key` stands above the middle of the view. */
+const lookAt = async (page, key) => {
+  const view = await page.locator('et-canvas').boundingBox();
+  const x = view.x + view.width / 2;
+  const middle = view.y + view.height / 2;
+  const goal = middle - 120;
+  await waitFor(async () => {
+    const left = goal - (await chipTopOf(page, key));
+    if (Math.abs(left) < 2) return true;
+    const by = Math.max(-300, Math.min(300, left));
+    await page.mouse.move(x, middle - by / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, middle + by / 2, { steps: 5 });
+    await page.mouse.up();
+
+    return false;
+  }, `the view at ${key}`);
+
+  return chipTopOf(page, key);
+};
+
 /** Collects every different list of frames the canvas shows from now on. */
 const recordFrames = (page) =>
   page.evaluate(() => {
@@ -153,10 +176,17 @@ for (const one of CASES) {
       await page.waitForTimeout(1_500);
       await shot('2-drawing');
       const [first, second, third] = one.variants.map(([key]) => key);
+      const seenAt = await lookAt(page, third);
+      const stays = async (step) => {
+        const now = await chipTopOf(page, third);
+        t.diagnostic(`${step}: the variant looked at moved by ${Math.round(now - seenAt)} px`);
+        assert.ok(Math.abs(now - seenAt) <= 1, `${step}: the variant looked at stays in place`);
+      };
       await open(second);
       steps.one = await inWork(4, 'the second variant');
       await page.waitForTimeout(1_500);
       await shot('3-one-finished');
+      await stays('the variant above finished');
       await open(third);
       steps.two = await inWork(2, 'the third variant');
       await open(first);
@@ -165,6 +195,7 @@ for (const one of CASES) {
       await page.waitForTimeout(2_000);
       steps.all = await framesOf(page);
       await shot('4-all-finished');
+      await stays('all finished');
       for (const seen of await page.evaluate(() => window.framesSeen)) t.diagnostic(seen);
 
       const planned = one.variants.flatMap(([key]) => [`r1:${key}:desktop`, `r1:${key}:phone`]);
