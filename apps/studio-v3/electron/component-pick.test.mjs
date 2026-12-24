@@ -181,7 +181,7 @@ const ROWS = [
     product: PICKS[1],
     built: 'a word of its own',
     row: '<span class="{{ reihe.wort }}"><em class="shrink-0">Anrufen</em><b>{{ reihe.wort }}</b><i>heute</i></span>',
-    made: [['baustein-4', 'Baustein 4']],
+    made: [['baustein-6', 'Baustein 6']],
   },
 ];
 
