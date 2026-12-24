@@ -92,6 +92,12 @@ export const knownIn = (folder) => {
   });
 };
 
+/** `knownIn` without the components in the folders `removed`, for a page that places them only as they are: none is widened. */
+export const standingIn = (folder, removed = []) =>
+  knownIn(folder)
+    .filter(({ id }) => !removed.includes(join('components', id)))
+    .map((one) => ({ ...one, key: null }));
+
 /** The shown names of the components in the folder of a product, without those in the folders `removed`. */
 export const componentNamesIn = (folder, removed = []) => {
   const dir = join(folder, 'components');

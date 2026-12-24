@@ -207,6 +207,38 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     assert.deepEqual((await state('team')).layoutRounds, []);
   });
 
+  test(`${id}: a start page picked again places a component of another page, whatever its inputs are called`, async (t) => {
+    const { write, round, tree, read, ids, pick } = await productOf(t, id);
+    const before = await ids('components');
+    await round('team', 1, team);
+    await pick('team', 1);
+    const [card, ...others] = (await ids('components')).filter((one) => !before.includes(one));
+    assert.deepEqual(others, []);
+    const own = `components/${card}/${card}`;
+    const [slot] = JSON.parse(await read(`${own}.split.json`)).slots;
+    const written = Object.entries(await tree()).filter(
+      ([path, text]) =>
+        !path.includes('-round-') && (path.startsWith(`${own}.`) || text.includes(`studio-component-${card}`)),
+    );
+    const renamed = new RegExp(`\\b${slot.name}\\b`, 'gu');
+    await write(Object.fromEntries(written.map(([path, text]) => [path, text.replace(renamed, 'anders')])));
+    const other = CARDS.replaceAll('<a href="#">', '<small>Neu</small><a href="#">');
+    await round('start', 2, {
+      html: `<main><section data-section="gleich"><h2>Gleich</h2>${CARDS}</section><section data-section="mehr"><h2>Mehr</h2>${other}</section></main>`,
+      css: TEAM_CSS,
+    });
+    const stood = await tree();
+    await pick('start', 2);
+    const now = await tree();
+    const usesIn = (section) => now[`elements/${section}/${section}.html`].match(/(?<=studio-component-)[\w-]+/gu);
+    assert.deepEqual(usesIn('gleich'), [card, card, card]);
+    assert.match(now['elements/gleich/gleich.html'], /anders="Eins"/u);
+    assert.equal(new Set(usesIn('mehr')).size, 1);
+    assert.ok(!usesIn('mehr').includes(card), 'a card that differs in more than names is one of its own');
+    const isStanding = (path) => path.startsWith(`components/${card}/`) || path.startsWith('pages/team/content.');
+    for (const path of Object.keys(stood).filter(isStanding)) assert.equal(now[path], stood[path], path);
+  });
+
   test(`${id}: a newer round that places a component only the old page had keeps it`, async (t) => {
     const { round, read, state, pick } = await productOf(t, id);
     await round('team', 1, team);
