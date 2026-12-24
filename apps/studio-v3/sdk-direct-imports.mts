@@ -36,10 +36,7 @@ const readExports = (file: string): Exports => {
   return exports;
 };
 
-/**
- * Points a named import from an SDK barrel at the file that declares the name, so a window loads only the SDK files it
- * uses. `root` holds packages with `sideEffects: false`: a module nobody reads has no effect.
- */
+/** Every package under `root` must have `sideEffects: false`: a module skipped here never runs. */
 export function sdkDirectImports(root: string): Plugin {
   const read = new Map<string, Exports>();
   let watch: (file: string) => void = () => undefined;

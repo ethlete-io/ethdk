@@ -358,7 +358,6 @@ const withDesignInvalidations = (
   };
 };
 
-/** The text each design component source last compiled from, and when that compile started. */
 const compiledSources = new Map<string, { text: string; at: number }>();
 
 const sourceTextOf = (file: string) => {
@@ -369,7 +368,6 @@ const sourceTextOf = (file: string) => {
   }
 };
 
-/** When each template or stylesheet last changed. */
 const resourceChanges = new Map<string, { at: number; server: ViteDevServer }>();
 
 /** Workaround: a compile that read a template before its change caches the old text after that change cleared it (@oxc-angular/vite 0.0.46, `resourceCache`). */
@@ -379,7 +377,6 @@ const readChangedAgain = async (source: string, compiledAt: number) => {
   }
 };
 
-/** Whether the component source of the template or stylesheet `file` changed since its last compile, so its own change re-creates the frames. */
 const isClassReplaced = (file: string) => {
   const source = sourceOf(file);
   const compiled = source === file ? undefined : compiledSources.get(source)?.text;
@@ -390,10 +387,9 @@ const isClassReplaced = (file: string) => {
 
 const CLASS_EVENT_MS = 1_000;
 const awaitedClasses = new Set<string>();
-/** Each design component source, as it stood on disk at its last change event, and when that event told the frames. */
 const announcedSources = new Map<string, { text: string | null; at: number }>();
 
-/** Whether the frames already compiled `file` as it stands since its last event: the first of two events can come between the emptying and the filling of the file. */
+/** The first of two change events can come between the emptying and the filling of a file. */
 const isAlreadyDrawn = (file: string) => {
   const compiled = compiledSources.get(file);
   const announced = announcedSources.get(file);
@@ -407,7 +403,7 @@ const isAlreadyDrawn = (file: string) => {
   );
 };
 
-/** Sends the change of the component source that `file` waits for if its own event never comes, as for one that changed while another project was open. */
+/** The event of a component source that changed while another project was open never comes. */
 const awaitClassChange = (file: string, server: ViteDevServer) => {
   const source = sourceOf(file);
   if (awaitedClasses.has(source)) return;
