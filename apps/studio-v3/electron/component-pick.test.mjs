@@ -175,13 +175,13 @@ const ROWS = [
     product: PICKS[0],
     built: 'no class and no word of its own',
     row: '<span class="{{ reihe.wort }}">@if (reihe.wort) {<studio-icon name="mail" class="shrink-0" />} @else {<studio-icon name="phone" class="shrink-0" />}<span>{{ reihe.wort }}</span></span>',
-    made: [['baustein-4', 'Baustein 4']],
+    made: [['baustein-5', 'Baustein 5']],
   },
   {
     product: PICKS[1],
     built: 'a word of its own',
     row: '<span class="{{ reihe.wort }}"><em class="shrink-0">Anrufen</em><b>{{ reihe.wort }}</b><i>heute</i></span>',
-    made: [['baustein-6', 'Baustein 6']],
+    made: [['baustein-7', 'Baustein 7']],
   },
 ];
 

@@ -41,7 +41,7 @@ const PLACE_MARK = new RegExp(`^\\[studio-element-${PLACE}(\\d+)\\]$`, 'u');
  * of a section with its own job, one component: `components` hold `{ id, key, name, tag, uses, html, css, source, inputs, slots }`, what differs between the places is an
  * input. `agent` is `{ names: { <key>: name }, same: [[key, key]] }`; what does not fit in it is ignored. `refused` names
  * the structures that stay copied, with the reason. `known` are components that stand already, `{ id, tag, html, css, slots }` as `components`
- * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`; `taken` are the offsets of the tags of all places that a known one takes. A known
+ * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`; `taken` are the offsets of the tags of all places that a known one takes; as an option it holds the ids and `takenNames` the shown names that the product uses already. A known
  * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
  * `components` would (its `classes`, those its places give it, tell which rules may touch them, its `elementClasses` are the names each element had on the pages), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
  * A known one with `isReplaced` stood in the markup this page replaces: a place built like it is it, also under another class.
@@ -170,7 +170,7 @@ export const isUnnamed = (name) => new RegExp(`^${UNNAMED}(?: \\d+)?$`, 'u').tes
  */
 function cutOf(
   { html, css, source, names: classNames, isUtility = () => false, utilityCssOf },
-  { agent = {}, taken = [], known = [], plan, isFinal, ...options },
+  { agent = {}, taken = [], takenNames = [], known = [], plan, isFinal, ...options },
   banned,
   unlike,
 ) {
@@ -187,7 +187,8 @@ function cutOf(
   const kept = [];
   const planned = new Map(plan?.groups.flat().map((one) => [one.ats[0], one]));
   const ids = new Set([...taken, ...known.map(({ id }) => id), ...[...planned.values()].map(({ id }) => id)]);
-  const names = new Set([...known, ...planned.values()].map(({ name }) => name));
+  const names = new Set([...takenNames, ...[...known, ...planned.values()].map(({ name }) => name)]);
+  const isFree = (name) => !names.has(name) && !ids.has(wordOf(name));
   const joins = [];
   const matchedMarks = new Map();
   const sharedPlaces = new Set();
@@ -223,7 +224,7 @@ function cutOf(
         .trim();
     const written = mark ?? base[0].toUpperCase() + base.slice(1);
     let name = before?.name ?? said ?? written;
-    for (let number = 2; !before && said && names.has(name); number++) name = `${said} ${number}`;
+    for (let number = 2; !before && said && !isFree(name); number++) name = `${said} ${number}`;
     let id = before?.id ?? (wordOf(isFinal && said ? name : written) || 'teil');
     for (let number = 2; !before && ids.has(id); number++)
       id = `${wordOf(isFinal && said ? name : written) || 'teil'}-${number}`;

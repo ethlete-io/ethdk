@@ -1485,3 +1485,13 @@ test('no class names a component; a final split gives no id of one either', asyn
     ['baustein', 'Baustein'],
   ]);
 });
+
+test('a component without a name takes a number that no id and no shown name of the product has', () => {
+  const html = pageOf(`${cell('One')}${cell('Two')}`);
+  const options = { taken: ['karte', 'baustein-3'], takenNames: ['Baustein', 'Baustein 2', 'Karte'], isFinal: true };
+  const { components } = splitComponentsOf({ html, css: '' }, options);
+  assert.deepEqual(
+    components.map(({ id, name }) => [id, name]),
+    [['baustein-4', 'Baustein 4']],
+  );
+});

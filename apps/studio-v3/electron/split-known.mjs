@@ -91,6 +91,21 @@ export const knownIn = (folder) => {
   });
 };
 
+/** The shown names of the components in the folder of a product, without those in the folders `removed`. */
+export const componentNamesIn = (folder, removed = []) => {
+  const dir = join(folder, 'components');
+  const ids = existsSync(dir) ? readdirSync(dir) : [];
+
+  return ids.flatMap((id) => {
+    if (removed.includes(join('components', id))) return [];
+    try {
+      return [JSON.parse(readFileSync(join(dir, id, `${id}.json`), 'utf8')).name];
+    } catch {
+      return [];
+    }
+  });
+};
+
 /** The names of the elements of `cutHtml` that are left in `html`, where new components took the content of some places. */
 const namesLeftOf = ({ cutHtml, names, html }) => {
   const before = elementsOf(cutHtml);

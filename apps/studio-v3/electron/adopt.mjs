@@ -284,9 +284,11 @@ const splitOfPick = async (folder, page, { removed, newSets }) => {
   const { splitOf } = await import('./split-start-page.mjs');
   const { tailwindPageOf } = await import('./split-tailwind.mjs');
   const { dataSetIdsIn } = await import('./data-loops.mjs');
+  const { componentNamesIn } = await import('./split-known.mjs');
   const split = splitOf(await tailwindPageOf(folder, page), {
     sets: [...dataSetIdsIn(folder), ...newSets],
     taken: await takenIdsOf(folder, removed),
+    takenNames: componentNamesIn(folder, removed),
   });
   checkWhole(page.html, { files: split.files, reasons: split.plain.reasons });
 

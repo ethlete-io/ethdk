@@ -2,7 +2,7 @@ import { dataSetIdsIn } from './data-loops.mjs';
 import { ownFilesOf, pageFilesOf } from './page.mjs';
 import { splitComponentFilesOf } from './split-components.mjs';
 import { cutWithKnownOf } from './split-kept.mjs';
-import { filledOf, knownFilesOf, knownIn } from './split-known.mjs';
+import { componentNamesIn, filledOf, knownFilesOf, knownIn } from './split-known.mjs';
 import { withStandingOf } from './split-standing.mjs';
 import { signalStateOf } from './split-state.mjs';
 import { tailwindPageOf } from './split-tailwind.mjs';
@@ -14,9 +14,9 @@ const knownFor = (folder, pageId, { html }, removed) =>
     { next: { [ownFilesOf(pageId).html]: html }, removed },
   );
 
-const contentCutOf = (pageId, whole, { taken, known, sets }) => {
+const contentCutOf = (pageId, whole, { taken, takenNames, known, sets }) => {
   const content = signalStateOf(whole);
-  const split = splitComponentFilesOf(content, { page: pageId, known, taken, sets, isFinal: true });
+  const split = splitComponentFilesOf(content, { page: pageId, known, taken, takenNames, sets, isFinal: true });
   const { page, html, css } = pageFilesOf(pageId);
   const own = ownFilesOf(pageId);
   const { [html]: contentHtml, [css]: contentCss, ...bausteine } = split.files;
@@ -38,17 +38,22 @@ const contentCutOf = (pageId, whole, { taken, known, sets }) => {
  * Bausteine that go with the page this one replaces. Without its `page.json`. Throws when no section can be split.
  */
 export const contentSplitOf = (folder, pageId, whole, { taken, removed = [] }) =>
-  contentCutOf(pageId, whole, { taken, known: knownFor(folder, pageId, whole, removed), sets: dataSetIdsIn(folder) })
-    .files;
+  contentCutOf(pageId, whole, {
+    taken,
+    takenNames: componentNamesIn(folder, removed),
+    known: knownFor(folder, pageId, whole, removed),
+    sets: dataSetIdsIn(folder),
+  }).files;
 
 /** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `newSets` are the ids of the data sets it brings along; `reasons` says why a section stays. */
 export const drawnContentSplitOf = async (folder, pageId, drawn, { taken, removed = [], newSets = [] }) => {
   const known = knownFor(folder, pageId, drawn, removed);
+  const takenNames = componentNamesIn(folder, removed);
   const sets = [...dataSetIdsIn(folder), ...newSets];
   const { files, reasons } = await cutWithKnownOf(drawn, {
     known,
     convert: (page) => tailwindPageOf(folder, page),
-    cut: (page) => contentCutOf(pageId, page, { taken, known, sets }),
+    cut: (page) => contentCutOf(pageId, page, { taken, takenNames, known, sets }),
   });
 
   return { files, reasons };

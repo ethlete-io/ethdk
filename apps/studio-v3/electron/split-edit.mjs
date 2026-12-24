@@ -17,7 +17,7 @@ import {
 } from './section-preview.mjs';
 import { pickedSetsOf } from './round-sets.mjs';
 import { cutWithKnownOf } from './split-kept.mjs';
-import { filledOf, knownIn, pickedKnownFilesOf } from './split-known.mjs';
+import { componentNamesIn, filledOf, knownIn, pickedKnownFilesOf } from './split-known.mjs';
 import { neighbourSpansOf } from './split-moves.mjs';
 import { splitSectionOf } from './split-section.mjs';
 import { withStandingOf } from './split-standing.mjs';
@@ -93,7 +93,10 @@ const componentsCutOf = async (folder, { drawn, replaced, unused, next, target, 
       };
     });
     const cut = (section) => ({
-      ...(splitSectionOf({ ...section, id: target.id }, { known, taken, isFinal: true }) ?? wholeOf(section)),
+      ...(splitSectionOf(
+        { ...section, id: target.id },
+        { known, taken, takenNames: componentNamesIn(folder), isFinal: true },
+      ) ?? wholeOf(section)),
       cutHtml: section.html,
       names: ownNamesOf(section),
     });
