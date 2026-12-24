@@ -23,7 +23,7 @@ const literalsOf = ({ initializer }) => {
 
 /** Where the template of a component compares its input with a word, null when it reads the input in any other way. */
 const readsIn = (html, input, words) => {
-  const reads = [...html.matchAll(new RegExp(`(?<![\\w$.])${input}\\b`, 'gu'))];
+  const reads = [...html.matchAll(new RegExp(`(?<![\\w$.'])${input}\\b`, 'gu'))];
   const spots = reads.map(({ index }) => {
     const lead = `${input}() === `;
     const word = words.find((one) => html.startsWith(lead + quoted(one), index));

@@ -164,3 +164,57 @@ test('a named component asked again for one input keeps the words of its state',
   assert.equal(renamed[word], undefined);
   assert.ok(skipped.some(({ key }) => key === word));
 });
+
+const partsOf = ({ plain, files }) => ({
+  source: plain.components[0].source,
+  html: plain.components[0].html,
+  page: files['elements/one/one.html'],
+});
+const wordsOf = ({ name, flags = [] }) => [name, flags.map(({ word }) => word)];
+
+test('flags that choose between whole class texts are one input of a few words, and a later page takes it', () => {
+  const css = '.sign { color: red; } .sign.a { color: blue; } .sign.b { color: green; } .sign.c { margin: 0; }';
+  const sign = (look, text) =>
+    `<li data-component="Schild"><h3 class="sign ${look}">${text}</h3><p>${text} it</p></li>`;
+  const first = splitOf({
+    html: `<section data-section="one"><ul>${sign('a', 'A')}${sign('b', 'B')}${sign('c', 'C')}${sign('a', 'D')}</ul></section>`,
+    css,
+  });
+  const { source, html, page } = partsOf(first);
+  assert.match(source, / aussehen = input<'aussehen-1' \| 'aussehen-2'>\(\);/u);
+  assert.doesNotMatch(source, /input\(false\)/u);
+  assert.match(html, /aussehen\(\) === 'aussehen-1' \? [^:]+ : aussehen\(\) === 'aussehen-2' \?/u);
+  assert.equal(page.match(/ aussehen="aussehen-\d"/gu).length, 2);
+
+  const key = `components/${first.plain.components[0].id}.aussehen`;
+  const { files, skipped } = finishedSplitOf(first, { names: { [key]: 'Rang', [`${key}.aussehen-1`]: 'Gold' } });
+  assert.deepEqual(skipped, []);
+  assert.match(
+    files[`components/${first.plain.components[0].id}/${first.plain.components[0].id}.component.ts`],
+    / rang = input<'Gold' \| 'aussehen-2'>\(\);/u,
+  );
+
+  const known = knownOf(first.files);
+  const again = splitComponentsOf(
+    { html: `<section data-section="two"><ul>${sign('c', 'E')}</ul></section>`, css },
+    { known },
+  );
+  assert.deepEqual(again.reused, [{ id: known[0].id, uses: 1 }]);
+  assert.match(again.elements[0].html, / aussehen="aussehen-2"/u);
+});
+
+test('flags that compare a value the component already takes give way to that input', () => {
+  const row = (text, one) => boundRow(text, one).replace(' it</p>', ` it</p><i>{{ ${one}.is }}</i>`);
+  const first = splitOf(pageOf('one', row('A', 'a'), row('B', 'b')));
+  const { source, html, page } = partsOf(first);
+  assert.doesNotMatch(source + page, /zustand|late|busy/u);
+  const [, input] = /\[class\.late\]="(\w+)\(\) === 'x'" \[class\.busy\]="\1\(\) === 'y'"/u.exec(html);
+  assert.match(page, new RegExp(`\\[${input}\\]="a\\.is"`, 'u'));
+
+  const known = knownOf(first.files);
+  assert.deepEqual(known[0].slots.filter(({ flags }) => flags).map(wordsOf), [[input, ['x', 'y']]]);
+  const again = splitComponentsOf(pageOf('two', row('C', 'c')), { known });
+  assert.deepEqual(again.reused, [{ id: known[0].id, uses: 1 }]);
+  const other = splitComponentsOf(pageOf('three', row('D', 'd').replace('{{ d.is }}', '{{ d.at }}')), { known });
+  assert.deepEqual([other.reused, other.widened], [[], []]);
+});

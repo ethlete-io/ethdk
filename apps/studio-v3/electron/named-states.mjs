@@ -2,6 +2,9 @@ import {
   ASTWithSource,
   Binary,
   BindingType,
+  Call,
+  Conditional,
+  Interpolation,
   LiteralPrimitive,
   ParenthesizedExpression,
   parseTemplate,
@@ -10,6 +13,8 @@ import {
 } from '@angular/compiler';
 import { editedOf, givenOn, spanTextOf } from './split-rename.mjs';
 
+/** What a choice between whole class texts is called until it gets a name. */
+const LOOK = 'aussehen';
 const nodesOf = (html) => parseTemplate(html, 'baustein.html', { preserveWhitespaces: true }).nodes;
 const quoted = (text) => `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
 const attributeText = (text) => text.replaceAll('"', '&quot;');
@@ -47,6 +52,21 @@ const plainOf = (ast) =>
     : ast instanceof ParenthesizedExpression
       ? plainOf(ast.expression)
       : ast;
+
+/** For each class text that a chain of flags chooses (`a() ? … : b() ? … : …`), these flags in their order. */
+const chainsIn = (html, flags) =>
+  elementsIn(html).flatMap(({ inputs }) => {
+    const text = plainOf(inputs.find(({ name }) => name === 'class')?.value);
+    if (!(text instanceof Interpolation) || text.expressions.length !== 1) return [];
+    const chain = [];
+    for (let ast = plainOf(text.expressions[0]); ast instanceof Conditional; ast = plainOf(ast.falseExp)) {
+      const read = plainOf(ast.condition);
+      const flag = read instanceof Call && !read.args.length ? read.receiver.name : undefined;
+      if (flags.has(flag) && !chain.includes(flag)) chain.push(flag);
+    }
+
+    return [chain];
+  });
 const givenAt = (host, name) => {
   const one = givenOn(host).find((own) => spanTextOf(own) === name);
   if (!one || one.handler) return { value: false };
@@ -80,6 +100,33 @@ const stateAt = (host, flags) => {
   return { expression: `${open.map(({ word, own }) => `${own.source} ? ${quoted(word)} : `).join('')}undefined` };
 };
 
+/** Whether the input `name` says at a place by its own value which of `flags` is on: each one compares it with its word. */
+const saysAt = (host, { name, flags }) => {
+  const one = givenOn(host).find((own) => spanTextOf(own) === name);
+  if (!one || one.handler) return false;
+  const given = flags.map(({ flag, word }) => ({ word, own: givenAt(host, flag) }));
+  if (typeof one.value === 'string') return given.every(({ word, own }) => own?.value === (one.value === word));
+  const source = one.value?.source?.trim();
+
+  return given.every(({ word, own }) => own?.subject === source && own.literal === word);
+};
+/** The state that an input the component takes already stands for, null where only a guess could tell. */
+const inputSaying = (flags, slots, hosts) => {
+  const open = hosts.flatMap((host) => {
+    const given = flags.map(({ flag }) => givenAt(host, flag));
+
+    return given.every((own) => typeof own?.literal === 'string') ? [given] : [];
+  });
+  if (!open.length) return null;
+  const own = flags.map(({ flag }, index) => ({ flag, word: open[0][index].literal }));
+  const slot = slots.find(
+    ({ name, type }) => ['text', 'value'].includes(type) && hosts.every((host) => saysAt(host, { name, flags: own })),
+  );
+
+  return slot ? { name: slot.name, flags: own, isInput: true } : null;
+};
+const isStateAt = (host, state) => (state.isInput ? saysAt(host, state) : Boolean(stateAt(host, state.flags)));
+
 const packedReads = (html, { name, flags }) =>
   flags.reduce((text, { flag, word }) => text.replace(readOf(flag), () => `${name}() === ${quoted(word)}`), html);
 const unpackedReads = (html, { name, flags }) =>
@@ -103,7 +150,8 @@ const placed = (html, id, names, textOf) =>
 
 /**
  * The states of a component whose looks exclude each other at all its places in `htmls`: `{ name, flags: [{ flag, word }] }`.
- * A flag that is read anywhere but in the classes of one element stays a flag. Of a component that stands already, `old` are the
+ * A flag that is read anywhere but in the classes of one element stays a flag, unless it chooses between whole class texts. With
+ * `isInput` the state is an input the component takes already, whose value every flag compares. Of a component that stands already, `old` are the
  * states, which keep their names and words, and `fixed` the names of its other inputs.
  */
 export const statesOf = ({ id, html, slots }, htmls, { old = [], fixed = [] } = {}) => {
@@ -111,16 +159,16 @@ export const statesOf = ({ id, html, slots }, htmls, { old = [], fixed = [] } = 
     slots
       .filter(
         ({ name, type, default: own }) =>
-          ['flag', 'value'].includes(type) && own === undefined && !fixed.includes(name),
+          ['flag', 'value'].includes(type) && (own === undefined || own === false) && !fixed.includes(name),
       )
       .map(({ name }) => name),
   );
   const hosts = htmls.flatMap((one) => hostsOf(one, id));
   const used = new Set([...slots, ...old].map(({ name }) => name));
   const isOne = (own) => hosts.every((host) => stateAt(host, own));
-  const nameFree = () => {
-    let name = 'zustand';
-    for (let number = 2; used.has(name); number++) name = `zustand${number}`;
+  const nameFree = (base) => {
+    let name = base;
+    for (let number = 2; used.has(name); number++) name = `${base}${number}`;
     used.add(name);
 
     return name;
@@ -131,12 +179,26 @@ export const statesOf = ({ id, html, slots }, htmls, { old = [], fixed = [] } = 
     return !parseTemplate(packed, 'baustein.html').errors?.length && unpackedReads(packed, state) === html;
   };
   const states = [];
-  for (const looks of looksIn(html, flags)) {
-    const own = looks
-      .map(([flag, word]) => ({ flag, word }))
-      .filter(({ flag }) => [...html.matchAll(readOf(flag))].length === 1);
+  const looks = looksIn(html, flags).map((own) =>
+    own.map(([flag, word]) => ({ flag, word })).filter(({ flag }) => [...html.matchAll(readOf(flag))].length === 1),
+  );
+  const chains = chainsIn(html, flags).map((own) => {
+    const words = new Map(old.flatMap((state) => state.flags.map(({ flag, word }) => [flag, word])));
+    let number = 0;
+    const wordOf = () => {
+      do number++;
+      while ([...words.values()].includes(`${LOOK}-${number}`));
+
+      return `${LOOK}-${number}`;
+    };
+
+    return own.map((flag) => ({ flag, word: words.get(flag) ?? wordOf() }));
+  });
+  const isTaken = ({ flag }) => states.some((state) => state.flags.some((one) => one.flag === flag));
+  for (const all of [...looks, ...chains]) {
+    const own = all.filter((one) => !isTaken(one));
     const groups = old
-      .filter((state) => state.flags.every(({ flag }) => own.some((one) => one.flag === flag)))
+      .filter((state) => !state.isInput && state.flags.every(({ flag }) => own.some((one) => one.flag === flag)))
       .map(({ name, flags: words }) => ({ name, flags: [...words] }));
     const isGrouped = (flag) => groups.some((group) => group.flags.some((one) => one.flag === flag));
     for (const one of own.filter(({ flag }) => !isGrouped(flag))) {
@@ -146,33 +208,45 @@ export const statesOf = ({ id, html, slots }, htmls, { old = [], fixed = [] } = 
     }
     for (const { name, flags: words } of groups) {
       if (!name && (words.length < 2 || !hosts.length)) continue;
-      const state = { name: name ?? nameFree(), flags: words };
+      const said = name ? null : inputSaying(words, slots, hosts);
+      if (said && isWritten(said)) {
+        states.push(said);
+        continue;
+      }
+      const state = { name: name ?? nameFree(chains.includes(all) ? LOOK : 'zustand'), flags: words };
       if (isWritten(state)) states.push(state);
     }
   }
 
-  return states;
+  return [...old.filter((state) => state.isInput), ...states];
 };
 
 /** The slots with each of `states` in place of its flags. */
 export const packedSlotsOf = (slots, states) =>
   slots.flatMap((slot) => {
+    const said = states.find(({ name, isInput }) => isInput && name === slot.name);
+    if (said) return [{ ...slot, flags: said.flags }];
     const state = states.find(({ flags }) => flags.some(({ flag }) => flag === slot.name));
     if (!state) return [slot];
-    if (state.flags[0].flag !== slot.name) return [];
+    if (state.isInput || state.flags[0].flag !== slot.name) return [];
 
     return [{ name: state.name, type: 'state', options: state.flags.map(({ word }) => word), flags: state.flags }];
   });
-const statesIn = (slots) => slots.filter(({ type }) => type === 'state');
+const statesIn = (slots) =>
+  slots.flatMap(({ name, type, flags }) =>
+    flags ? [{ name, flags, ...(type === 'state' ? {} : { isInput: true }) }] : [],
+  );
 
 export const packedTemplateOf = (html, states) => states.reduce(packedReads, html);
 
 /** `html` with the states of the component `id` at its places; null where a place gives two looks at once. */
 export const packedPlacesOf = (html, id, states) => {
   let text = html;
-  for (const { name, flags } of states) {
-    if (hostsOf(text, id).some((host) => !stateAt(host, flags))) return null;
+  for (const state of states) {
+    const { name, flags, isInput } = state;
+    if (hostsOf(text, id).some((host) => !isStateAt(host, state))) return null;
     text = placed(text, id, new Set(flags.map(({ flag }) => flag)), (host) => {
+      if (isInput) return '';
       const { word, expression } = stateAt(host, flags);
       if (word) return ` ${name}="${attributeText(word)}"`;
 
@@ -201,28 +275,29 @@ export const flaggedOf = (known) =>
     html: known.reduce(
       (html, { id, slots }) =>
         statesIn(slots).reduce(
-          (text, state) => placed(text, id, new Set([state.name]), (host) => flagsAt(host, state)),
+          (text, state) => placed(text, id, new Set(state.isInput ? [] : [state.name]), (host) => flagsAt(host, state)),
           html,
         ),
       statesIn(one.slots).reduce(unpackedReads, one.html),
     ),
-    slots: one.slots.flatMap((slot) =>
-      slot.type === 'state' ? slot.flags.map(({ flag }) => ({ name: flag, type: 'value' })) : [slot],
-    ),
-    states: statesIn(one.slots).map(({ name, flags }) => ({ name, flags })),
+    slots: one.slots.flatMap(({ flags = [], ...slot }) => [
+      ...(slot.type === 'state' ? [] : [slot]),
+      ...flags.map(({ flag }) => ({ name: flag, type: 'value' })),
+    ]),
+    states: statesIn(one.slots),
   }));
 
 export const readsMoreOf = (one) =>
   statesIn(one.slots).some((state) => unpackedReads(one.html, state).match(readOf(state.name)));
 
 const packedSourceOf = (source, states) =>
-  states.reduce((text, { name, flags }) => {
+  states.reduce((text, { name, flags, isInput }) => {
     const type = flags.map(({ word }) => quoted(word)).join(' | ');
 
     return flags.reduce(
       (out, { flag }, index) =>
         out.replace(new RegExp(`  public readonly ${flag} = .*;\\n`, 'u'), () =>
-          index ? '' : `  public readonly ${name} = input<${type}>();\n`,
+          index || isInput ? '' : `  public readonly ${name} = input<${type}>();\n`,
         ),
       text,
     );
