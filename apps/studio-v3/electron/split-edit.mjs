@@ -1,3 +1,4 @@
+import { BindingType } from '@angular/compiler';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { declaredIn } from './baustein-inputs.mjs';
@@ -38,12 +39,24 @@ const newestRoundOf = (pageDir, section) =>
       .map(({ number }) => number),
   );
 
-/** The static attributes on the tag of a placed section that its css can name, as text. */
+/** The attributes on the tag of a placed section that its css can name, as text: the static ones, and each bound class as one it can have. */
 const placedAttributesOf = (element) =>
-  (element?.attributes ?? [])
-    .filter(({ name }) => !/^(?:studio-|data-section$|data-name$)/u.test(name))
-    .map(({ sourceSpan }) => ` ${sourceSpan}`)
-    .join('');
+  [
+    ...(element?.attributes ?? [])
+      .filter(({ name }) => !/^(?:studio-|data-section$|data-name$)/u.test(name))
+      .map(({ sourceSpan }) => ` ${sourceSpan}`),
+    ...(element?.inputs ?? [])
+      .filter(({ type }) => type === BindingType.Class)
+      .map(({ name }) => ` [class.${name}]="studioHost"`),
+  ].join('');
+
+const CLASS_LISTS = new Set(['class', 'className', 'ngClass']);
+
+/** Whether the page binds something on the tag of a section that decides which rules of `css` apply, other than a class by its name. */
+const isLookBound = ({ inputs }, css) =>
+  inputs.some(
+    ({ name, type }) => type !== BindingType.Class && (CLASS_LISTS.has(name) || css.includes(`[${name.toLowerCase()}`)),
+  );
 
 /** The class names each element inside a section was drawn with; `names` starts with those of its own tag. */
 const ownNamesOf = ({ names }) => names?.slice(1);
@@ -71,7 +84,7 @@ const componentsCutOf = async (folder, { drawn, replaced, unused, next, target, 
   // Each place of a component has its own classes on the tag, so no split can tell which rules for it apply.
   if (component && /:host\(/u.test(drawn.css)) return wholeOf(await convert(drawn));
   try {
-    if (/:host\(/u.test(drawn.css) && element?.inputs.length)
+    if (/:host\(/u.test(drawn.css) && element && isLookBound(element, drawn.css))
       throw new Error('a binding on its tag can change its look');
     const taken = [...new Set([...bausteine.map(({ id }) => id), target.id])];
     const usesIn = (markup, id) =>

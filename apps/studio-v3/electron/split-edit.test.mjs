@@ -128,6 +128,34 @@ for (const { name, files, split } of PRODUCTS) {
     assert.deepEqual([state.errors, state.page.component.error], [[], undefined]);
   });
 
+  test(`${name}: a section whose tag gets a class and an input from the page still takes its components`, async (t) => {
+    const card = '<li class="karte"><h3 class="titel">Eins</h3><p class="preis">1</p></li>';
+    const page = split['pages/start/page.html'].replace(
+      ` data-section="${section}"`,
+      ` [class.abend]="1 > 0" [title]="'Heute'"$&`,
+    );
+    const product = await openWith(t, {
+      'pages/start/page.html': page,
+      ...alternative(own, 'a', `<h2>Heute</h2><ul>${card}${card}</ul>`),
+      [`${own}/a.css`]: ':host(.abend) > h2 { letter-spacing: 7px; }',
+      [`${own}/a.component.ts`]: 'export class Neu {}',
+    });
+    const before = Object.keys(await textsUnder(product));
+    await pick(product, 'a');
+    const texts = await textsUnder(product);
+    const added = Object.keys(texts).filter((path) => !before.includes(path));
+
+    assert.ok(
+      added.some((path) => /^components\/.*\.html$/u.test(path)),
+      added.join(', '),
+    );
+    assert.ok(Object.values(texts).join('\n').includes('[class.abend]="1 > 0"'));
+    assert.equal(Object.values(texts).join('\n').includes('studioHost'), false);
+    const looks = Object.entries(texts).filter(([path]) => /^(?:elements|components)\//u.test(path));
+    assert.ok(looks.some(([, text]) => text.includes('7px')));
+    assert.deepEqual((await startStateOf(product)).errors, []);
+  });
+
   test(`${name}: a picked new section stands after the section it follows`, async (t) => {
     const its = { section: { id: 'dazu', name: 'Dazu & mehr', after: section } };
     const product = await openWith(t, {
