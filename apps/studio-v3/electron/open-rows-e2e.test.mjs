@@ -105,7 +105,7 @@ for (const { name, parts } of PRODUCTS) {
     await shot('marked');
 
     await toggle(first);
-    await opens([first], 'a click on a row opens it, marks it and closes the way before');
+    await opens([first, third], 'a click on a marker opens its row and leaves the mark with its way');
     await mark(second);
     await opens([first, second], 'the row a hand opened stays');
     await toggle(second);

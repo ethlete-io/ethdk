@@ -83,8 +83,23 @@ test('„Aufbau“ lists and marks the elements of an open component', { timeout
 
   const components = page.locator('et-tree[aria-label="Komponenten"]');
   await lists(1, ['Werkstatt']);
+  const branch = components
+    .locator('.et-tree-node[aria-expanded]')
+    .filter({ has: page.locator('[title="Holzkasten"]') });
+  const before = await branch.getAttribute('aria-expanded');
+  for (const expanded of [before === 'true' ? 'false' : 'true', before]) {
+    await branch.locator('et-tree-marker').click();
+    await waitFor(async () => (await branch.getAttribute('aria-expanded')) === expanded, 'the marker folds its row');
+    await page.waitForTimeout(400);
+    assert.deepEqual(await listed(1), ['Werkstatt'], 'the marker opens no component');
+  }
   await row('Holzkasten', components).click();
   await lists(1, ROWS);
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.querySelector('[title]')?.getAttribute('title')),
+    'Holzkasten',
+    'the clicked row keeps the focus',
+  );
   assert.match(await row('Brett').innerText(), /2/u);
   await row('Aus Eiche').click();
   await waitFor(() => markOver('Aus Eiche'), 'the row marks its element');

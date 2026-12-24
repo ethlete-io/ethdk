@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB as CLUB_PAGE, openProduct as openSplit, SHOP as SHOP_PAGE } from './fixtures/split-canvas.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
-import { openRowsIn, pageTreesIn } from './fixtures/explorer-rows.mjs';
+import { openRowsIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -103,6 +103,7 @@ const CASES = [
   {
     name: 'shop',
     files: SHOP,
+    section: 'Regal',
     sections: { desktop: 1, phone: 1 },
     alone: [
       {
@@ -123,6 +124,7 @@ const CASES = [
   {
     name: 'club',
     files: CLUB,
+    section: 'Spieltag',
     sections: { desktop: 1, phone: 2 },
     phoneSection: 'Leiste',
     alone: [
@@ -218,7 +220,7 @@ const openProduct = async (t, files) => {
   return { page, product, canvas, pick, expectAlone };
 };
 
-for (const { name, files, sections, phoneSection, alone } of CASES) {
+for (const { name, files, section, sections, phoneSection, alone } of CASES) {
   test(
     `a component of the split ${name} page picked in the Explorer stands alone, with the inputs, projected content and context css of its first use`,
     { timeout: 300_000 },
@@ -243,14 +245,14 @@ for (const { name, files, sections, phoneSection, alone } of CASES) {
       for (const expected of alone) {
         await pick(expected.row);
         await expectAlone(expected);
-        await page.waitForTimeout(600);
-        assert.equal(
-          await filledSections(),
-          sections.desktop,
-          `the sections still list what they show beside ${expected.id}`,
+        await waitFor(
+          async () => (await sectionRowsIn(page, section).count()) === 0,
+          `„Aufbau“ leaves the page for ${expected.id}`,
         );
         if (shotDir) await page.screenshot({ path: join(shotDir, `alone-${name}-${expected.id}.png`) });
       }
+      await page.keyboard.press('Escape');
+      await waitFor(async () => (await filledSections()) === sections.desktop, 'Esc brings the sections back');
     },
   );
 }

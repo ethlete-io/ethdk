@@ -146,6 +146,7 @@ import {
 } from './component-tree';
 import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
+import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   richtung: { adopted: 'Richtung', option: 'Richtung' },
@@ -469,6 +470,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                   [value]="group.value"
                   [expandedValues]="group.id === 'aufbau' ? openOutlineRows() : group.expanded"
                   [attr.aria-label]="group.name"
+                  [markerExpandsOnly]="true"
                   (valueChange)="pickRow({ tree, group: group.id, value: $event })"
                   (expandedValuesChange)="foldRows(group, $event)"
                 >
@@ -1019,6 +1021,7 @@ export class StudioShellComponent {
   protected openOutlineRows = computed(() => openValuesOf(this.openRows(), this.outlineTree()), {
     equal: (a, b) => a.join('\n') === b.join('\n'),
   });
+  private keepTreeSource = treeSourceKeeper();
   protected explorerSources = computed(
     () => {
       const node = this.selectedNode();
@@ -1043,7 +1046,7 @@ export class StudioShellComponent {
               source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : nodes) },
               value,
               expanded: [] as string[],
-              key: JSON.stringify([nodes, value]),
+              key: JSON.stringify(nodes),
             };
           })
         : [];
@@ -1074,7 +1077,7 @@ export class StudioShellComponent {
           source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : nodes) },
           value,
           expanded: [] as string[],
-          key: JSON.stringify([nodes, value]),
+          key: JSON.stringify(nodes),
         };
       });
 
@@ -1106,7 +1109,7 @@ export class StudioShellComponent {
                 },
                 value: outlineValue,
                 expanded: [] as string[],
-                key: JSON.stringify([outlineNodes, outlineChildren, outlineValue]),
+                key: JSON.stringify([outlineNodes, outlineChildren]),
               },
             ]
           : [];
@@ -1133,14 +1136,16 @@ export class StudioShellComponent {
                   ...[...foldedByHand.keys()].filter((row) => rowsByValue.get(row)?.children.length),
                 ]),
               ].filter((row) => foldedByHand.get(row) !== false),
-              key: JSON.stringify([componentTree, value]),
+              key: JSON.stringify(componentTree),
             },
           ]
         : [];
 
-      return [...guideSources, ...componentSources, ...boardSources, ...outlineSources];
+      return [...guideSources, ...componentSources, ...boardSources, ...outlineSources].map((group) =>
+        this.keepTreeSource(group),
+      );
     },
-    { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
+    { equal: sameTreeGroups },
   );
   private sectionViewsKept = signal<Record<string, Record<string, SectionView>>>({});
   private sectionViewsKey = computed(
