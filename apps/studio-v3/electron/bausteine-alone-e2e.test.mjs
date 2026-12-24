@@ -443,16 +443,61 @@ test(
     );
     await edit('components/sorte/sorte.html', '<b class="name"', '<b class="name" (spaet)="spaeter()"');
     const errors = canvas().locator('[data-design-error]');
+    let shown = null;
     await waitFor(
       async () => {
         await canvas().locator('[data-studio-alone] .name').first().dispatchEvent('spaet');
+        shown = await errors.first().textContent({ timeout: 500 });
 
-        return (await errors.first().textContent({ timeout: 500 })).endsWith('Sorte lädt nicht');
+        return shown.endsWith('Sorte lädt nicht');
       },
       'the late error on the alone frame',
       30_000,
     );
-    assert.equal(await errors.first().textContent(), 'components/sorte/sorte.component.ts: Sorte lädt nicht');
+    assert.equal(shown, 'components/sorte/sorte.component.ts: Sorte lädt nicht');
+  },
+);
+
+test(
+  'a late error of a component alone stays while its files stay, also after its template was drawn in place',
+  { timeout: 300_000 },
+  async (t) => {
+    const source = SHOP['components/sorte/sorte.component.ts'].replace(
+      'public name',
+      "protected spaeter() { void Promise.resolve().then(() => { throw new Error('Sorte lädt nicht'); }); } public name",
+    );
+    const html = SHOP['components/sorte/sorte.html'].replace('<b class="name"', '<b class="name" (spaet)="spaeter()"');
+    const { product, canvas, pick, expectAlone } = await openProduct(t, {
+      ...SHOP,
+      'components/sorte/sorte.component.ts': source,
+      'components/sorte/sorte.html': html,
+    });
+    const [sorte] = CASES[0].alone;
+    const template = join(product, 'components/sorte/sorte.html');
+    await pick(sorte.row);
+    await expectAlone(sorte);
+    const errorsAfterClick = () =>
+      canvas().evaluate(async () => {
+        const shown = () => document.querySelectorAll('[data-design-error]').length;
+        const seen = [];
+        const observer = new MutationObserver(() => {
+          if (seen.at(-1) !== shown()) seen.push(shown());
+        });
+        observer.observe(document.body, { subtree: true, childList: true });
+        document.querySelector('[data-studio-alone] .name').dispatchEvent(new Event('spaet'));
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        observer.disconnect();
+
+        return seen;
+      });
+    assert.deepEqual(await errorsAfterClick(), [2], 'a component drawn once');
+    await writeFile(template, html.replace('{{ name() }}', '{{ name() }} neu'));
+    await expectAlone({ ...sorte, text: 'Huila neu14 Euro' });
+    await writeFile(template, html.replace('{{ name() }}', '{{ name() }} alt'));
+    await expectAlone({ ...sorte, text: 'Huila alt14 Euro' });
+    assert.deepEqual(await errorsAfterClick(), [2], 'a component whose template was drawn in place');
+    await writeFile(template, html);
+    await expectAlone(sorte);
   },
 );
 

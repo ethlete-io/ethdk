@@ -281,6 +281,8 @@ export class DesignComponentSiteComponent {
   private sentRows = computed(() =>
     JSON.stringify(Object.fromEntries(this.shownSets().map(({ id, rows }) => [id, rows]))),
   );
+  /** The trial as Studio sent it: each message of Studio brings an equal one along, also the one after an error. */
+  private sentTrial = computed(() => JSON.stringify(this.trial()));
   private themes = computed(() => (this.sdkBase() ? productThemesOf(this.direction(), this.palette()) : null), {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
@@ -305,7 +307,7 @@ export class DesignComponentSiteComponent {
   private mounts$ = new Subject<{ file: string; source: string; refusal: string | null }>();
   protected error = signal<string | null>(null);
   private hasRuntimeError = false;
-  private mountingSince = 0;
+  private codeSince = 0;
   private placings$ = new Subject<{ error: unknown; text: string } | null>();
   /** Whether the error shown still waits for its place in the html. */
   protected isPlacing = signal(false);
@@ -442,7 +444,7 @@ export class DesignComponentSiteComponent {
       });
     });
     effect(() => {
-      this.trial();
+      this.sentTrial();
       untracked(() => {
         if (this.hasRuntimeError) this.remount();
       });
@@ -489,7 +491,7 @@ export class DesignComponentSiteComponent {
     this.mounts$
       .pipe(
         tap(() => {
-          this.mountingSince = Date.now();
+          this.codeSince = Date.now();
           if (this.error() !== null) this.ready.set(false);
           this.frames.unsettle(this.frameId(), { redraws: !!this.ref });
         }),
@@ -569,6 +571,13 @@ export class DesignComponentSiteComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    fromEvent<CustomEvent<{ id: string; at: number }>>(document, 'studio:component-updated')
+      .pipe(
+        filter(({ detail }) => this.folders().some((folder) => detail.id.startsWith(folder))),
+        tap(({ detail }) => (this.codeSince = Math.max(this.codeSince, detail.at))),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
       this.layoutCount.update((count) => count + 1),
     );
@@ -634,7 +643,7 @@ export class DesignComponentSiteComponent {
       this.frames.reportRuntimeError({
         file: this.file(),
         folders: this.folders(),
-        since: this.mountingSince,
+        since: this.codeSince,
       });
     }
     const baustein = bausteinFileOf(compiled ?? errorTextOf(error), {

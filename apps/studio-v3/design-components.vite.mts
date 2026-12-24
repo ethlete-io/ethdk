@@ -554,8 +554,9 @@ const remountFailedFrames = (environment: DevEnvironment, source: string) => {
   });
 };
 
-const noteFolderChange = (environment: DevEnvironment, file: string) => {
-  folderChanges.set(dirname(file), Date.now());
+/** `at` is not later than the stamp of the update that the change sends: a frame with that update counts as drawn since. */
+const noteFolderChange = (environment: DevEnvironment, { file, at }: { file: string; at: number }) => {
+  folderChanges.set(dirname(file), at);
   for (const [source, folders] of failedFrames) {
     if (folders.includes(dirname(file))) remountFailedFrames(environment, source);
   }
@@ -687,7 +688,7 @@ export function designComponents(): Plugin {
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template) designSourceRevision += 1;
         if (!isDesignModule(file)) remountFailed(this.environment, { file, at: Date.now() });
-        if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, file);
+        if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, { file, at: timestamp });
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
           if (type === 'create') {
