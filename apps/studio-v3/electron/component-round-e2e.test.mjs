@@ -160,7 +160,12 @@ for (const one of PICKS.slice(1)) {
       await app.shot(`component-${name}-1-before`);
 
       await componentRowsIn(page, label).first().click();
-      await canvas().locator(`[data-frame-box^="component-${piece}:"]`).first().waitFor();
+      // The frame keeps the id the row had at the click: the window can learn the new names later than the canvas.
+      await canvas()
+        .locator([piece, one.piece].map((id) => `[data-frame-box^="component-${id}:"]`).join(', '))
+        .filter({ has: canvas().locator(`[studio-component-${piece}]`) })
+        .first()
+        .waitFor();
 
       const told = (text) =>
         waitFor(async () => (await agent.turns()).includes(text), `the agent is told ${text}`).catch(async (error) => {
