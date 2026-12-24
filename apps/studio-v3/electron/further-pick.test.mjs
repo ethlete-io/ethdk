@@ -298,6 +298,7 @@ for (const id of ['lagerleitstand', 'tischlerei']) {
     await pick('team', 2);
     restore();
     for (let left = 50; left && !heard.some(([path]) => path === 'pages/team/page.html'); left--) await sleep(100);
+    await watcher.close();
     const design = heard.filter(([path]) => /^(?:pages|elements|components)\//u.test(path));
     assert.ok(design.some(([path]) => path === 'pages/team/page.html'));
     assert.ok(design.some(([path]) => path === 'elements/karten/karten.html'));
