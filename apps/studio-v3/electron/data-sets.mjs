@@ -109,6 +109,24 @@ export async function readDataSets(folder, errors = []) {
   return sets;
 }
 
+/** What a loop of `dataReadsOf` reads that its set lacks, one text per field. */
+const lackingOf = ({ set: id, fields, imageFields, isRows }, { fields: known, images }) =>
+  fields.flatMap((field) => {
+    if (!Object.hasOwn(known, field))
+      return isRows ? [`liest das Feld "${field}", ${DATA_DIR}/${id}.json hat es nicht`] : [];
+
+    return imageFields.includes(field) && !images.includes(field)
+      ? [`zeigt das Feld "${field}" als Bild, ${DATA_DIR}/${id}.json führt es nicht unter "images"`]
+      : [];
+  });
+
+/** What the template `html` reads that the data sets `sets` (a list) lack, one text per field. */
+export const lackingFieldsOf = (html, sets) => {
+  const byId = new Map(sets.map((set) => [set.id, set]));
+
+  return [...new Set(dataReadsOf(html, [...byId.keys()]).loops.flatMap((loop) => lackingOf(loop, byId.get(loop.set))))];
+};
+
 /** The data sets with their uses on the pages (each `{ id, name, page, classes }`): every set under `data/` once, in id order, with `uses` per section, and for the page alone when only a class of `classes` reads it. A page that reads a field its set lacks is reported in `errors`. */
 export function dataSetsOf(pages, sets, errors = []) {
   const uses = Object.fromEntries(Object.keys(sets).map((id) => [id, []]));
@@ -123,16 +141,8 @@ export function dataSetsOf(pages, sets, errors = []) {
     const { loops, reads } = dataReadsOf(page.free.html, Object.keys(sets));
     for (const section of sections) {
       for (const use of loops.filter(({ sectionId }) => !page.split || sectionId === section.id)) {
-        const set = sets[use.set];
-        for (const field of use.fields) {
-          if (!(field in set.fields)) {
-            errors.push(`${where} liest das Feld "${field}", ${DATA_DIR}/${use.set}.json hat es nicht`);
-          } else if (use.imageFields.includes(field) && !set.images.includes(field)) {
-            errors.push(
-              `${where} zeigt das Feld "${field}" als Bild, ${DATA_DIR}/${use.set}.json führt es nicht unter "images"`,
-            );
-          }
-        }
+        const file = page.split ? `elements/${section.id}/${section.id}.html` : `pages/${pageId}/page.html`;
+        errors.push(...lackingOf(use, sets[use.set]).map((text) => `${where}, ${file}: ${text}`));
       }
       for (const { set, sectionId } of reads) if (!page.split || sectionId === section.id) addUse(set, section);
     }

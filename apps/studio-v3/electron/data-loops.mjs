@@ -91,9 +91,25 @@ const rowElementsOf = (nodes) =>
     node instanceof TmplAstElement && node.name !== 'ng-container' ? [node] : rowElementsOf(innerNodesOf(node)),
   );
 
+const ROW_KEEPING = new Set(['filter', 'slice', 'concat', 'toReversed', 'toSorted']);
+
+/**
+ * Whether `expression` gives the rows of a set themselves; a function that takes the set may return rows of its own.
+ * @param {AST} expression
+ * @param {(call: Call) => string | undefined} setOf
+ * @returns {boolean}
+ */
+const givesRows = (expression, setOf) => {
+  if (!(expression instanceof Call)) return false;
+  if (setOf(expression)) return true;
+  const { receiver } = expression;
+
+  return receiver instanceof PropertyRead && ROW_KEEPING.has(receiver.name) && givesRows(receiver.receiver, setOf);
+};
+
 /**
  * What a template reads from the data sets `ids` through their members: `sets`, the ids it calls or hands on anywhere, `reads`, each of these places as `{ set, sectionId }`, and `loops`, each `@for`
- * or SDK row template over one as `{ set, sectionId, fields, imageFields, elements }`, `elements` the outermost elements of a row; `foreign`, the
+ * or SDK row template over one as `{ set, sectionId, fields, imageFields, isRows, elements }`, `elements` the outermost elements of a row, `isRows` whether they are the rows of the set itself; `foreign`, the
  * members such a loop calls that are neither a set nor declared in the template. Empty when `html`
  * does not parse.
  * @param {string} html
@@ -158,7 +174,14 @@ export function dataReadsOf(html, ids) {
     }
     if (!set) return undefined;
     /** @type {Loop} */
-    const loop = { set, sectionId, fields: new Set(), imageFields: new Set(), elements: rowElementsOf(children) };
+    const loop = {
+      set,
+      sectionId,
+      fields: new Set(),
+      imageFields: new Set(),
+      isRows: givesRows(expression.ast, setOf),
+      elements: rowElementsOf(children),
+    };
     loops.push(loop);
 
     return loop;

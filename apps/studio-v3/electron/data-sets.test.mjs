@@ -188,7 +188,9 @@ test('a free page that repeats over a missing set or reads an unknown field is r
     'Studio kann diese Seite nicht aufbauen. Der Datensatz "weg" fehlt (data/weg.json). Grund: Eine Schleife liest "weg()": dafür fehlt der Datensatz "weg" (data/weg.json), und die Klasse hat kein "weg"',
   ]);
   assert.ok(
-    state.errors.includes('Seite "Startseite" liest das Feld "score", data/titel.json hat es nicht'),
+    state.errors.includes(
+      'Seite "Startseite", pages/start/page.html: liest das Feld "score", data/titel.json hat es nicht',
+    ),
     state.errors.join('\n'),
   );
 });
@@ -204,4 +206,18 @@ test('a row template over a set without a file names the set, on an unsplit and 
     assert.match(state.page.component.refusals.join('\n'), /Datensatz "offene-kurse"/u);
     assert.match(state.page.component.error, /Datensatz "offene-kurse"/u);
   }
+});
+
+test('a missing field is reported where a loop reads the rows, never where a function makes rows of its own', async () => {
+  const errorsOf = async (name, loop) =>
+    (
+      await startStateOf(
+        freeStart(
+          name,
+          `<main data-section="list">@for (one of ${loop}; track $index) {<p>{{ one.woche }}</p>}</main>`,
+        ),
+      )
+    ).errors.filter((error) => /liest das Feld/u.test(error));
+  assert.deepEqual(await errorsOf('derived', 'wochenAus(titel(), 3)'), []);
+  assert.equal((await errorsOf('rows', 'titel().slice(0, 2)')).length, 1);
 });
