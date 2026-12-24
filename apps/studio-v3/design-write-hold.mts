@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import type { FSWatcher } from 'vite';
 
 const DESIGN_FILE = /^.*\/\.ethlete\/design\/[^/]+(?=\/)/u;
@@ -6,12 +6,25 @@ const JOURNAL = '/start/replacing.json';
 const COMPONENT = '.component.ts';
 const POLL_MS = 20;
 const QUIET_MS = 120;
-const LONGEST_HOLD_MS = 5_000;
+const CHECK_WRITER_MS = 5_000;
 
-type Held = { events: Map<string, string>; since: number; last: number };
+type Held = { events: Map<string, string>; hasJournal: boolean; since: number; last: number };
 
 /** The component source that reads the template or stylesheet `file`, by its name. */
 const sourceOf = (file: string) => file.replace(/(?:\.component)?\.(?:html|css)$/u, COMPONENT);
+
+/** Whether the Studio that runs this server, or this process, still writes; a journal that a failed write or an ended Studio left does not count. */
+const isWriting = (product: string) => {
+  const journal = `${product}${JOURNAL}`;
+  try {
+    if (statSync(journal).mtimeMs === 0) return false;
+    const { writer } = JSON.parse(readFileSync(journal, 'utf8')) as { writer?: number };
+
+    return writer === process.pid || writer === process.ppid;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Holds the watcher events of a product while Studio replaces its files (`start/replacing.json` exists) and hands them
@@ -41,9 +54,14 @@ export const holdDesignWrites = (
 
   const wait = (product: string, held: Held) => {
     const now = Date.now();
-    const isOver = !existsSync(`${product}${JOURNAL}`) && now - held.last >= QUIET_MS;
-    if (isOver || now - held.since >= LONGEST_HOLD_MS) void flush(product, held);
-    else setTimeout(() => wait(product, held), POLL_MS).unref();
+    const hasJournal = existsSync(`${product}${JOURNAL}`);
+    if (held.hasJournal && !hasJournal) held.since = now;
+    held.hasJournal = hasJournal;
+    const isOver = !hasJournal && now - held.last >= QUIET_MS;
+    const isLong = now - held.since >= CHECK_WRITER_MS;
+    if (isOver || (isLong && !isWriting(product))) return void flush(product, held);
+    if (isLong) held.since = now;
+    setTimeout(() => wait(product, held), POLL_MS).unref();
   };
 
   watcher.emit = ((event: string, file?: unknown, ...rest: unknown[]) => {
@@ -53,7 +71,7 @@ export const holdDesignWrites = (
     let held = products.get(product);
     if (!held) {
       if (!existsSync(`${product}${JOURNAL}`)) return emit(event, file, ...rest);
-      held = { events: new Map(), since: Date.now(), last: 0 };
+      held = { events: new Map(), hasJournal: true, since: Date.now(), last: 0 };
       products.set(product, held);
       wait(product, held);
     }

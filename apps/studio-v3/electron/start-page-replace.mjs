@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
@@ -24,10 +24,10 @@ const writeAll = async (entries) => {
   await writeAllAtomic(entries);
 };
 
-/** Finishes a `replaceFiles` Studio stopped in the middle of; call it under `serialized(folder)`. */
-export async function finishReplaceFiles(folder) {
-  const journal = await readJson(join(folder, JOURNAL));
-  if (!journal) return;
+const writeJournal = (folder, journal) =>
+  writeAtomic(join(folder, JOURNAL), JSON.stringify({ ...journal, writer: process.pid }));
+
+const writeReplaced = async (folder, journal) => {
   await writeAll(Object.entries(journal.next).map(([path, text]) => [join(folder, path), text]));
   for (const path of journal.remove) await rm(join(folder, path), { recursive: true, force: true });
   if (journal.previous) {
@@ -42,6 +42,24 @@ export async function finishReplaceFiles(folder) {
   // The canvas holds its updates until the journal is gone; the page source Studio generates must import the new Bausteine by then.
   await startStateOf(folder).catch(() => undefined);
   await rm(join(folder, JOURNAL), { force: true });
+};
+
+const finishJournal = async (folder, journal) => {
+  try {
+    await writeReplaced(folder, journal);
+  } catch (error) {
+    // `isWriting` of design-write-hold.mts reads this time as a write that ended; it needs no space on a full disk.
+    await utimes(join(folder, JOURNAL), 0, 0).catch(() => undefined);
+    throw error;
+  }
+};
+
+/** Finishes a `replaceFiles` Studio stopped in the middle of; call it under `serialized(folder)`. */
+export async function finishReplaceFiles(folder) {
+  const journal = await readJson(join(folder, JOURNAL));
+  if (!journal) return;
+  await writeJournal(folder, journal);
+  await finishJournal(folder, journal);
 }
 
 /** Every file under `path` of the product, but nothing a pick replaced. */
@@ -93,8 +111,9 @@ export async function replaceFiles(folder, { next, remove, previous = null }) {
   const kept = previous ? await keptFilesOf(folder, { next, remove, previous }) : {};
   await mkdir(join(folder, dirname(JOURNAL)), { recursive: true });
   // The journal is the commit point: before it the old files stand whole, after it `finishReplaceFiles` completes the new ones.
-  await writeAtomic(join(folder, JOURNAL), JSON.stringify({ next, remove: removed, previous, kept }));
-  await finishReplaceFiles(folder);
+  const journal = { next, remove: removed, previous, kept };
+  await writeJournal(folder, journal);
+  await finishJournal(folder, journal);
 }
 
 const reachedFrom = async (folder, markups, bausteine, textOf = (path) => readText(join(folder, path))) => {
