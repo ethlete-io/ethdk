@@ -1057,6 +1057,10 @@ test(
       }),
     });
     try {
+      await writeFile(
+        join(studio.dir, 'classes.json'),
+        JSON.stringify({ pille: ['export class Pille {\n  protected readonly offen = true;\n}\n'] }),
+      );
       await studio.call('product:watch', studio.request);
       await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
       const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`, `${id}-3`]);
@@ -1065,6 +1069,18 @@ test(
 
       const pille = (await studio.turns()).filter(({ variant }) => variant === 'pille');
       assert.equal(pille.length, 2, 'drawn and repaired once');
+      assert.deepEqual(
+        (await readdir(studio.roundDir, { recursive: true })).filter((name) => name.includes('pille')),
+        [],
+        'no file of it stays, also not its class',
+      );
+      const { name } = BRIEF.variants.find(({ id }) => id === 'pille');
+      assert.ok(
+        announcements(studio.events)[0].text.endsWith(
+          ` „${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`,
+        ),
+        'the chat says that it is missing',
+      );
       assert.deepEqual(
         lastStart(studio.events).layoutRounds[0].variants.map(({ id }) => id),
         ['kopfleiste', 'seitenleiste'],

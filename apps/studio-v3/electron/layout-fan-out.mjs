@@ -112,7 +112,7 @@ Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\`
 Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), \`${dir}/${variant.id}.component.ts\` (only when the html reads values: one exported class that holds all of them; Studio writes the imports and the decorator), and, when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\`. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
-const announcementOf = (names, recommended) => {
+const announcementOf = (names, recommended, missing) => {
   const listed =
     names.length > 1
       ? `${names
@@ -121,7 +121,7 @@ const announcementOf = (names, recommended) => {
           .join(', ')} und „${names.at(-1)}“`
       : `„${names[0]}“`;
 
-  return `${names.length === 3 ? 'Drei' : 'Zwei'} Aufbauten für die Startseite: ${listed}. Empfohlen: „${recommended}“.`;
+  return `${names.length === 3 ? 'Drei' : 'Zwei'} Aufbauten für die Startseite: ${listed}. Empfohlen: „${recommended}“.${missing.map((name) => ` „${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`).join('')}`;
 };
 
 const hasStartPageOf = async (folder) => {
@@ -338,6 +338,8 @@ export function layoutFanOutOf({
   const fileOf = (round, worker, ext = 'json') => join(round.folder, round.dir, `${worker.id}.${ext}`);
 
   const removeFilesOf = async (round, worker) => {
+    // The class goes first: Vite keeps asking for the template and styles of a class that is still there.
+    await rm(fileOf(round, worker, 'component.ts'), { force: true });
     await Promise.all([
       ...['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
       rm(join(round.folder, setsFileOf(round.dir, worker.id)), { force: true }),
@@ -522,6 +524,7 @@ export function layoutFanOutOf({
       const text = announcementOf(
         survivors.map(({ name }) => name),
         recommended.name,
+        round.workers.filter((worker) => !survivors.some((one) => one.worker === worker)).map(({ name }) => name),
       );
       const id = randomUUID();
       chat.record(round.session, (items) => withAgentText(items, id, text));
