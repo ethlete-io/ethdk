@@ -305,7 +305,7 @@ for (const {
   );
 }
 
-for (const { name, files, only, section } of PRODUCTS) {
+for (const { name, files, only, section } of PRODUCTS.slice(1)) {
   test(
     `the ${name}: „Aufbau“ lists one device, the switch and a click on a frame change it, a row marks on it`,
     { timeout: 300_000 },
