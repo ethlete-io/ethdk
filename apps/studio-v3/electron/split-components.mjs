@@ -308,7 +308,17 @@ function cutOf(
   const widen = ({ id, places }) => {
     const old = current.get(id);
     try {
-      if (old.isUnused && !reused.some((one) => one.id === id)) return void rebuild(old, places);
+      if (old.isUnused && !reused.some((one) => one.id === id)) {
+        const own = places.filter(({ mark }) => mark);
+        if (!own.length) own.push(places[0]);
+        const apart = places.filter(
+          (node) => !own.includes(node) && !(hasCommonCore([...own, node], paintsBox) && own.push(node)),
+        );
+        if (apart.length)
+          return void failed.push(...apart.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: nothing in common`]));
+
+        return void rebuild(old, places);
+      }
       const { place, types, names } = knownPlaceOf(old, current);
       const alike = [place, ...(reused.find((one) => one.id === id)?.places ?? [])];
       const other = places.filter(

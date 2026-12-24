@@ -40,3 +40,22 @@ test('rows that are the same fixed values at every place stay in the markup', ()
   );
   assert.equal(outer.html.match(/studio-component-row/gu).length, 3);
 });
+
+test('a component nothing else uses is built anew without an unmarked place it shares nothing with', () => {
+  const css = '.card { padding: 4px; }';
+  const place = (inner, mark = '') => `<div class="card"${mark}>${inner}</div>`;
+  const marked = (inner) => place(inner, ' data-component="Karte"');
+  const texts = (label) => `<h3>${label}</h3><p>=${label}</p>`;
+  const old = (label) => marked(`<span class="box">${picture(label)}<i class="veil"></i></span>${texts(label)}`);
+  const known = splitComponentsOf({ html: pageOf(old('a') + old('b')), css }).components;
+  const { elements, widened } = splitComponentsOf(
+    { html: pageOf(marked(`${picture('c')}<h4>C</h4>`) + place(texts('D'))), css },
+    { known: known.map((one) => ({ ...one, isUnused: true })) },
+  );
+  assert.deepEqual(
+    widened.map(({ id }) => id),
+    ['karte'],
+  );
+  assert.doesNotMatch(widened[0].html, /@if/u);
+  assert.equal(elements[0].html.match(/studio-component-karte/gu).length, 1);
+});
