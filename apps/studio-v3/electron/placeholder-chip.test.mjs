@@ -122,7 +122,8 @@ test(
       await window.studioV3.watchProduct(req);
       await window.studioV3.adopt({ ...req, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
     }, request);
-    await waitFor(async () => (await page.locator('[data-chip] [data-in-work]').count()) >= 6, 'six placeholder chips');
+    const drawing = page.locator('[data-chip] [data-in-work]').filter({ hasText: 'Wird gezeichnet' });
+    await waitFor(async () => (await drawing.count()) >= 6, 'six placeholder chips of a round that draws');
     await page.waitForTimeout(800);
 
     const measured = await page.evaluate(() =>
