@@ -170,8 +170,6 @@ for (const { name, files, round, plain } of CASES) {
       };
 
       await pageRowIn(page, 'Startseite').click();
-      await app.canvas().locator(`[data-frame-box="page:desktop"] [data-section="${round}"]`).waitFor();
-      await page.waitForTimeout(1500);
       await app.pick(rowOf(round));
       await atTop(roundFrame, 'c: the explorer click shows the round');
       await putAway();
