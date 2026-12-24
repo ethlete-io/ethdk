@@ -422,7 +422,7 @@ const awaitClassChange = (file: string, server: ViteDevServer) => {
 
 type Transform = (this: unknown, code: string, ...rest: unknown[]) => Promise<{ code?: string } | undefined>;
 
-const withCompileTimes = (plugin: Plugin) => {
+const withCompileTimes = (plugin: Plugin, classCompiles: (file: string) => void) => {
   const hook = plugin.transform;
   if (typeof hook !== 'object') return;
   const compile = hook.handler as unknown as Transform;
@@ -430,6 +430,7 @@ const withCompileTimes = (plugin: Plugin) => {
     const compiledAt = Date.now();
     const file = String(rest[0]).split('?')[0] ?? '';
     if (isDesignModule(file)) compiledSources.set(file, { text: code, at: compiledAt });
+    classCompiles(file);
     const result = await compile.call(this, code, ...rest).finally(() => readChangedAgain(file, compiledAt));
     if (!result?.code) return result;
 
@@ -445,7 +446,7 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
   for (const plugin of plugins.flat(5) as Plugin[]) {
     const hook = plugin?.handleHotUpdate;
     if (typeof hook !== 'function' || !plugin.name?.includes('angular')) continue;
-    const { hotUpdate, readAgain, middlewareOf } = componentUpdatesForEveryWindow((context) =>
+    const { hotUpdate, readAgain, classCompiles, middlewareOf } = componentUpdatesForEveryWindow((context) =>
       (hook as (this: unknown, ctx: HmrContext) => unknown).call(plugin, context),
     );
     // Ordering: the old class cannot draw this template. The change of its class re-creates the frames.
@@ -466,7 +467,7 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
 
       return update(context) as never;
     };
-    withCompileTimes(plugin);
+    withCompileTimes(plugin, classCompiles);
     withDesignInvalidations(plugin, middlewareOf);
   }
 

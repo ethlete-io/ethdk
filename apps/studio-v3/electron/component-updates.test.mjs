@@ -243,6 +243,95 @@ test('a second event for the same content draws no window again', async (t) => {
   assert.match(await firstLoad(), /second/u, 'a class compiled before the edit still gets it');
 });
 
+const REPLACED_WITH_ITS_CLASS = [
+  ['template', 'html', ['<p>second</p>', '<p>third</p>'], /second/u],
+  ['stylesheet', 'css', ['p { color: rebeccapurple }', 'p { color: teal }'], /rebeccapurple/u],
+];
+for (const [kind, key, [earlier, later], needle] of REPLACED_WITH_ITS_CLASS) {
+  test(`a ${kind} that goes back to its earlier text after a newer class drew another one is drawn, once`, async (t) => {
+    const studio = await studioOf(t);
+    const { server, file, sent, saved, ask, loaded } = studio;
+    const path = studio[key];
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+    await writeFile(path, earlier);
+    await saved(path);
+    assert.match(await ask(sent.at(-1).timestamp), needle);
+
+    await pause();
+    await writeFile(path, later);
+    await writeFile(file, `${await readFile(file, 'utf8')}// later\n`);
+    await saved(path);
+    server.moduleGraph.onFileChange(file);
+    const load = await loaded();
+    assert.equal(await load(), '', 'the newer class drew the later text itself');
+
+    await pause();
+    await writeFile(path, earlier);
+    await saved(path);
+    assert.match(await ask(sent.at(-1).timestamp), needle, 'the first window goes back');
+    assert.match(await ask(sent.at(-1).timestamp), needle, 'the second window goes back too');
+
+    await pause();
+    await saved(path);
+    assert.equal(await ask(sent.at(-1).timestamp), '', 'a second event for the same text draws nothing');
+  });
+}
+
+test('a template that goes back to its earlier text after a window opened on another one is drawn', async (t) => {
+  const { server, file, html, sent, saved, ask, loaded } = await studioOf(t);
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+  await writeFile(html, '<p>second</p>');
+  await saved(html);
+  assert.match(await ask(sent.at(-1).timestamp), /second/u);
+
+  await pause();
+  await writeFile(html, '<p>third</p>');
+  await saved(html);
+  await pause();
+  server.moduleGraph.onFileChange(file);
+  const load = await loaded();
+  assert.equal(await load(), '', 'the window that opens draws the third text itself');
+
+  await pause();
+  await writeFile(html, '<p>second</p>');
+  await saved(html);
+  assert.match(await ask(sent.at(-1).timestamp), /second/u);
+});
+
+test('a second event for the same content draws no window again after its class alone changed', async (t) => {
+  const { server, file, html, sent, saved, ask, loaded } = await studioOf(t);
+  await writeFile(html, '<p>second</p>');
+  await saved(html);
+  assert.match(await ask(sent.at(-1).timestamp), /second/u);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await writeFile(file, `${await readFile(file, 'utf8')}// later\n`);
+  server.moduleGraph.onFileChange(file);
+  await loaded();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await saved(html);
+  assert.equal(await ask(sent.at(-1).timestamp), '');
+});
+
+test('a class that goes back to its earlier text creates its frames again', async (t) => {
+  const { server, file, loaded } = await studioOf(t, [designComponents()]);
+  const drawn = [];
+  const { hot } = server.environments.client;
+  const send = hot.send.bind(hot);
+  hot.send = (message, ...rest) => {
+    if (message?.event === 'studio:design-changed') drawn.push(message.data.file);
+    send(message, ...rest);
+  };
+  const source = await readFile(file, 'utf8');
+  for (const text of [`${source}// later\n`, source, `${source}// later\n`, source]) {
+    drawn.length = 0;
+    writeFileSync(file, text);
+    server.watcher.emit('change', file);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await loaded();
+    assert.deepEqual(drawn, [file]);
+  }
+});
+
 test('a window that asks for an edit only after a second event for the same content still gets it, once', async (t) => {
   const { html, css, sent, saved, ask } = await studioOf(t);
   await writeFile(html, '<p>first</p>');

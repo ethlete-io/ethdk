@@ -17,6 +17,10 @@ type ComponentUpdate = {
   body: string;
   /** The stamp of the update that brought `body`; a class that asks for a later one has it and must not draw again. */
   bodyStamp: number;
+  /** Whether a change came that no window asked for since `body`: the next class draws it itself. */
+  isUnanswered: boolean;
+  /** Whether a newer class drew something else than `body`, so the same `body` again is news for its frames. */
+  isRedrawn: boolean;
   answering: Promise<void>;
 };
 
@@ -68,11 +72,6 @@ export const withUpdatesForEveryClass = (code: string) =>
 /** When the compile of the class that asks started; 0 for a class that asks for an update it was told of. */
 const compiledAtOf = (stamp: string | null) => Number(stamp?.split('-')[1] ?? 0);
 
-const SILENT = {
-  ws: { send: () => undefined },
-  moduleGraph: { getModuleById: () => undefined, invalidateModule: () => undefined },
-};
-
 /**
  * Lets every connected window get each component update of the Angular plugin, however late it asks, also a class that
  * was compiled before an update and loads after it. `hotUpdate`
@@ -91,12 +90,35 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
       answeredRevision: 0,
       body: '',
       bodyStamp: 0,
+      isUnanswered: false,
+      isRedrawn: false,
       answering: Promise.resolve(),
     };
     update.file = file;
     update.stamp = String(data.timestamp);
     update.revision += 1;
+    update.isUnanswered = true;
     updates.set(id, update);
+  };
+
+  /** Takes the place of the server where no window may hear of a change; the class that compiles next draws it. */
+  const silent = {
+    ws: {
+      send: ({ event, data }: UpdateMessage) => {
+        const update = event === UPDATE_EVENT && data ? updates.get(decodeURIComponent(data.id)) : undefined;
+        if (update) update.isUnanswered = true;
+      },
+    },
+    moduleGraph: { getModuleById: () => undefined, invalidateModule: () => undefined },
+  };
+
+  /** Tells that a compile of the component source `file` starts: its new class draws every change until now. */
+  const classCompiles = (file: string) => {
+    for (const [id, update] of updates) {
+      if (!update.isUnanswered || !id.startsWith(`${file}@`)) continue;
+      update.isUnanswered = false;
+      update.isRedrawn = true;
+    }
   };
 
   const hotUpdate: HotUpdate = (context) => {
@@ -113,10 +135,12 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
 
   /** Makes the plugin read a changed template or stylesheet again, without an update for any window. */
   const readAgain = async (file: string, server: ViteDevServer) =>
-    hook(withServer({ file, modules: [], timestamp: Date.now(), server, read: async () => '' }, SILENT));
+    hook(withServer({ file, modules: [], timestamp: Date.now(), server, read: async () => '' }, silent));
 
   const compile = async (server: ViteDevServer, update: ComponentUpdate, response: Response, next: () => void) => {
-    const { revision, stamp } = update;
+    const { revision, stamp, isRedrawn } = update;
+    update.isRedrawn = false;
+    update.isUnanswered = false;
     const { end } = response;
     const before = update.body;
     update.body = await new Promise<string>((resolve) => {
@@ -124,13 +148,13 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
       next();
     });
     response.end = end;
-    if (update.body !== before) update.bodyStamp = Number(stamp);
+    if (update.body !== before || isRedrawn) update.bodyStamp = Number(stamp);
     update.answeredRevision = revision;
     if (update.revision === revision) return;
     // Workaround: the plugin's endpoint deletes the pending entry after its answer, also when a newer edit has set it
     // during the compile (@oxc-angular/vite 0.0.46, `pendingHmrUpdates`).
     const context = { file: update.file, modules: [], timestamp: Date.now(), server, read: async () => '' };
-    await hook(withServer(context, SILENT));
+    await hook(withServer(context, silent));
   };
 
   const middlewareOf =
@@ -150,5 +174,5 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
         .then(() => answer(response, compiledAt || Number(asked) <= update.bodyStamp ? update.body : ''));
     };
 
-  return { hotUpdate, readAgain, middlewareOf: middlewareOf as (server: ViteDevServer) => Middleware };
+  return { hotUpdate, readAgain, classCompiles, middlewareOf: middlewareOf as (server: ViteDevServer) => Middleware };
 }
