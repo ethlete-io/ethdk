@@ -371,10 +371,10 @@ test('a utility paints the box of two bare texts like a rule does', async () => 
     assert.deepEqual(await drawn(names), [], names);
 });
 
-test('a place that holds less than the places it is built like is still one of them', () => {
+test('a place that shares too little with the places it is built like stays apart', () => {
   const more = (text) => `<div class="item"><span>${text}</span><strong>1</strong><small>x</small></div>`;
   const html = `<div>${more('A')}${more('B')}<div class="item"><span>C</span><strong>1</strong></div></div>`;
-  assert.deepEqual(usesIn(html), [3]);
+  assert.deepEqual(usesIn(html), [2]);
 });
 
 test('repeated tags without a look of their own are no component, a rule that finds them by more than the tag is a look', () => {
@@ -431,7 +431,7 @@ test('no component that is a whole section, its pieces become components', () =>
   );
 });
 
-test('one class with another small piece is one component, not two', () => {
+test('places of one class that share only a title are two components', () => {
   const head = (title, extra) => `<div class="head"><h2>${title}</h2>${extra}</div>`;
   const html = pageOf(
     head('A', '<p>Text</p>') +
@@ -441,7 +441,10 @@ test('one class with another small piece is one component, not two', () => {
   );
   assert.deepEqual(
     splitComponentsOf({ html, css: '' }).components.map(({ id, uses }) => [id, uses]),
-    [['head', 4]],
+    [
+      ['head', 2],
+      ['head-2', 2],
+    ],
   );
 });
 

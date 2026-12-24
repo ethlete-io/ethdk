@@ -15,6 +15,7 @@ import {
 } from '@angular/compiler';
 import postcss from 'postcss';
 import { isSdkHost, sdkHostOf, sdkRowsOf, UNSET } from './sdk-hosts.mjs';
+import { commonCoreOf, isFixedRows } from './split-core.mjs';
 import { emitIn, handlerAroundOf, namesOf, outerPartsOf, sentNamesOf, sentTextOf } from './split-mixed.mjs';
 import { PLACE, splitSectionsOf } from './split-page.mjs';
 import { boxPaintOf, elementsOf } from './tailwind-css.mjs';
@@ -1000,6 +1001,17 @@ const mergerOf = (
 
         return run.rows ? { expression: symbolOf(run.rows), names: new Set() } : { rows: records };
       });
+      if (!known && isFixedRows(values))
+        return first.items
+          .map((_, index) =>
+            nodes(
+              all.map(({ items: own }) => own[index]),
+              at,
+              scope,
+              owner,
+            ),
+          )
+          .join('');
       const slot = slotOf(
         spread(at, values).map((value) => value ?? { rows: [] }),
         'eintraege',
@@ -1059,6 +1071,7 @@ const mergerOf = (
       const studioInput = STUDIO_INPUTS[first.tag]?.[name];
       if (studioInput && values.every((value) => value === undefined || isStatic(value))) {
         const own = values.map((value) => value ?? STUDIO_DEFAULTS[name]);
+        if (!known && isStatic(own[0]) && same(own)) return attributeOf(name, own[0]);
 
         return ` [${name}]="${slotOf(spread(at, own), studioInput, scope, 'studio').read}"`;
       }
@@ -1292,6 +1305,14 @@ const hasComponentSize = (node, repeats, paintsBox) => {
 
   return isControl(node) ? isInNavigation(node.parent) : pieces.length === 2 && paintsBox(node.at);
 };
+
+/** Whether what every place draws is of component size by itself: else a joined component would be flags and lists only. */
+const hasCommonCore = (places, paintsBox) => {
+  const { at, parent } = places.at(-1);
+
+  return hasComponentSize({ ...commonCoreOf(places, { columnsOf, withRuns }), at, parent }, true, paintsBox);
+};
+
 const lookAttributesOf = (node) =>
   (node?.attributes ?? [])
     .filter(({ name }) => affectsClasses(name) || /^(?:\[(?:attr\.)?)?(?:class\.|style\b)/iu.test(name))
@@ -1415,6 +1436,7 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed, { isMarkedBarre
         own === key &&
         fits(node, places) &&
         !isMarkedBarred(node, places[0]) &&
+        hasCommonCore([...places, node], paintsBox) &&
         places.filter((place) => place.mark).every((place) => hasSameLook(place, node)),
     );
     if (named) {
@@ -1422,17 +1444,11 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed, { isMarkedBarre
       continue;
     }
     const clusters = byKey.get(key) ?? byKey.set(key, []).get(key);
-    const cluster = clusters.find((places) => fits(node, places) && oneLook([...places, node]));
+    const cluster = clusters.find(
+      (places) => fits(node, places) && hasCommonCore([...places, node], paintsBox) && oneLook([...places, node]),
+    );
     if (cluster) cluster.push(node);
     else clusters.push([node]);
-  }
-  // A place that holds less than the places it is built like is still one of them.
-  for (const node of small) {
-    if (isControl(coreOf(node))) continue;
-    const cluster = byKey
-      .get(joined.get(keyOf(node)) ?? keyOf(node))
-      ?.find((places) => fits(node, places) && oneLook([...places, node]));
-    if (cluster) cluster.splice(0, Infinity, ...[...cluster, node].toSorted((a, b) => a.at - b.at));
   }
   const sized = marked.flatMap((group) => {
     const places = group.places.filter((node) => {
@@ -2376,7 +2392,13 @@ function cutOf(
       const { place, types, names } = knownPlaceOf(old, current);
       const alike = [place, ...(reused.find((one) => one.id === id)?.places ?? [])];
       const other = places.filter(
-        (node) => !node.mark && !(oneLook([...alike, node], { known: { types, names } }) && alike.push(node)),
+        (node) =>
+          !node.mark &&
+          !(
+            hasCommonCore([...alike, node], paintsBox) &&
+            oneLook([...alike, node], { known: { types, names } }) &&
+            alike.push(node)
+          ),
       );
       if (other.length)
         return void failed.push(...other.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: another look`]));
@@ -2405,6 +2427,7 @@ function cutOf(
       failed.push(...places.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: ${error.message}`]));
     }
   };
+  const paintsBox = boxPaintOf({ html, css, source, utilityCssOf });
   const claimed = new Set(wider.flatMap(({ places }) => places));
   const isMarkedBarred = (node, seed) => banned.has(node.at) || unlike.has(markedKey(node, seed));
   const isSharedBarred = (places) => places.some(({ at }) => banned.has(at)) || unlike.has(sharedKey(places));
@@ -2418,7 +2441,7 @@ function cutOf(
       [...reused, ...wider],
       claimed,
       { isMarkedBarred, isSharedBarred },
-      boxPaintOf({ html, css, source, utilityCssOf }),
+      paintsBox,
     ),
   ];
   const order = plan ? plannedOf(tree, groups, plan) : insideOut(groups);

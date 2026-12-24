@@ -97,5 +97,8 @@ test('a component whose class names became utilities is widened by the names its
     '@if (note()) {<p class="text-[#777777]">{{ note() }}</p>}<p class="font-bold">{{ bezeichnung() }}</p><p class="text-[20px]">{{ price() }}</p>',
   );
   const turned = await widerOf('three', ['price', 'name']);
-  assert.match(turned.files['elements/three/three.html'], / price="price A" bezeichnung2="name A"/u);
+  assert.match(
+    turned.files['elements/three/three.html'],
+    /studio-component-offer-2 price="price A" bezeichnung="name A"/u,
+  );
 });
