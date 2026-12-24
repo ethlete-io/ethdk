@@ -51,8 +51,14 @@ for (const { id, component, section } of CASES) {
     const drawn = await made.read(`${ROUND}1/seite.html`);
     assert.deepEqual(elements, [...drawn.matchAll(/\sdata-section="([^"]+)"/gu)].map(([, name]) => name).sort());
     assert.equal(round, JSON.parse(await made.read('start/adopted.json')).startseite);
-    for (const [path, text] of Object.entries(split.files)) assert.equal(await made.read(path), text, path);
+    const isSource = (path) => path.endsWith('.component.ts');
+    const sources = Object.keys(split.files).filter(isSource);
+    const sourcesNow = () => Promise.all(sources.map(made.read));
+    for (const [path, text] of Object.entries(split.files))
+      if (!isSource(path)) assert.equal(await made.read(path), text, path);
+    const picked = await sourcesNow();
     assert.deepEqual(await made.errors(), []);
+    assert.deepEqual(await sourcesNow(), picked, 'the pick already wrote the sources Studio generates');
   });
 
   test(`${id}: late names land whole after Studio opened the picked page`, async (t) => {

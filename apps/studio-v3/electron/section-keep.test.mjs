@@ -88,7 +88,9 @@ for (const { name, tag, piece, area, id, words } of PRODUCTS) {
     };
     const filesNow = async () => {
       const names = (await readdir(product, { recursive: true, withFileTypes: true })).filter((one) => one.isFile());
-      const paths = names.map((one) => join(one.parentPath, one.name)).filter((path) => !/changes\.json$/u.test(path));
+      const paths = names
+        .map((one) => join(one.parentPath, one.name))
+        .filter((path) => !/(?:changes|chat)\.json$/u.test(path));
 
       return Object.fromEntries(
         await Promise.all(paths.sort().map(async (path) => [path, await readFile(path, 'utf8')])),

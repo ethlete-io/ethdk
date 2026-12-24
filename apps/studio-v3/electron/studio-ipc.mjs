@@ -41,7 +41,7 @@ import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
-import { serialized } from './queue.mjs';
+import { productWritesSettled, serialized } from './queue.mjs';
 import { randomUUID } from 'node:crypto';
 
 const questionSetIn = async (start) => {
@@ -236,6 +236,9 @@ export function registerStudioIpc({
     chat.sessionList().filter((session) => (session.productId ?? session.written) === productId);
   const isWorkedOn = (productId) =>
     sessionsOn(productId).some(({ openTurns, turnChecks }) => openTurns.open || turnChecks.size);
+  const refuseDuringTurn = async (productId, what) => {
+    if (await isTurnOpenIn(productId)) throw new Error(`${what} geht wieder, sobald der Agent fertig ist.`);
+  };
   const isTurnOpenIn = async (productId) => {
     await Promise.all(sessionsOn(productId).map(({ binding }) => binding));
 
@@ -258,10 +261,6 @@ export function registerStudioIpc({
   const actedPageIdOf = (key, productId, pageId) =>
     checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
   const changeOf = (text, pageId) => ({ id: randomUUID(), text, pageId });
-  const noteChange = async (key, productId, { id, text }) => {
-    emit({ key, type: 'noted', text, changeId: id });
-    await recordEvent(key, productId, text, id);
-  };
 
   /** Asks for the names of what `picked` brought into `productId`; they are written once `handed` settled and no turn is open. */
   const nameParts = (key, productId, picked, handed = Promise.resolve()) =>
@@ -307,7 +306,7 @@ export function registerStudioIpc({
         if (!isCurrent(at)) return;
         if (taken) {
           nameParts(key, productId, taken.picked);
-          await noteChange(key, productId, change);
+          emit({ key, type: 'noted', text: change.text, changeId: change.id });
         } else say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`);
       }
     }
@@ -416,30 +415,39 @@ export function registerStudioIpc({
     },
     'section:move': async (_event, { key, productId, section, delta, text, pageId = null }) => {
       const change = changeOf(text, actedPageIdOf(key, productId, pageId));
-      await moveSection(productFolderOf(productId), section, delta, change.pageId, change);
-      await noteChange(key, productId, change);
+      const at = run.generation;
+      const folder = productFolderOf(productId);
+      await refuseDuringTurn(productId, 'Verschieben');
+      await moveSection(folder, section, delta, change.pageId, change);
+      if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
 
       return () => emitStart(key, productId);
     },
     'section:drop': async (_event, { key, productId, section, text, pageId = null }) => {
       const change = changeOf(text, actedPageIdOf(key, productId, pageId));
-      const broken = await dropSection(productFolderOf(productId), section, change.pageId, change);
-      await noteChange(key, productId, change);
-      if (broken) {
+      const at = run.generation;
+      const folder = productFolderOf(productId);
+      await refuseDuringTurn(productId, 'Weglassen');
+      const broken = await dropSection(folder, section, change.pageId, change);
+      if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
+      if (broken && isCurrent(at)) {
         await recordEvent(key, productId, broken);
         emit({ key, type: 'noted', text: broken });
       }
 
       return () => emitStart(key, productId);
     },
-    'change:undo': async (_event, { key, productId, id }) => {
+    'change:undo': async (_event, { key, productId, id }, place) => {
       const at = run.generation;
-      if (await isTurnOpenIn(productId)) throw new Error('Rückgängig geht wieder, sobald der Agent fertig ist.');
-      const { text: undone, pageId, pick, direct } = await undoChange(productFolderOf(productId), id);
-      const text = `Rückgängig gemacht: ${undone}`;
+      const folder = productFolderOf(productId);
+      await refuseDuringTurn(productId, 'Rückgängig');
+      const line = randomUUID();
+      const undoneTextOf = (change) => `Rückgängig gemacht: ${change.text}`;
+      const change = await undoChange(folder, id, (undone) => ({ id: line, text: undoneTextOf(undone) }));
+      const { pageId, pick, direct } = change;
+      const text = undoneTextOf(change);
       if (isCurrent(at)) emit({ key, type: 'noted', text });
       watch.showPage(key, productId, pageId);
-      if (!pick) await recordEvent(key, productId, text);
 
       return async () => {
         await emitStart(key, productId);
@@ -447,7 +455,9 @@ export function registerStudioIpc({
           await send(key, productId, text, {
             event: true,
             quiet: true,
+            changeId: line,
             instruction: undoneInstructionOf({ direct }),
+            place,
             at,
           });
         else if (!chat.liveSession(key)?.busy) emit({ key, type: 'busy', busy: false });
@@ -467,6 +477,7 @@ export function registerStudioIpc({
         component = false,
         pageId: requestedPageId = null,
       },
+      place,
     ) => {
       const at = run.generation;
       const folder = productFolderOf(productId);
@@ -498,7 +509,10 @@ export function registerStudioIpc({
         console.error(`Studio v3: the pick ${id} of ${productId} is refused: ${adopted.refusal}`);
 
         return () =>
-          repairs.refused({ key, productId, step, round, id, text, pageId, folder, reason: adopted.refusal, at });
+          repairs.refused(
+            { key, productId, step, round, id, text, pageId, folder, reason: adopted.refusal, at },
+            place,
+          );
       }
       const { replyRepeatsEvent, picked } = adopted;
       if (isCurrent(at)) emit({ key, type: 'noted', text, changeId: change.id });
@@ -527,6 +541,7 @@ export function registerStudioIpc({
             step: again ? step : null,
             round: drawn,
             ...firstRound,
+            place,
             at,
           });
         } finally {
@@ -740,8 +755,6 @@ export function registerStudioIpc({
   const writesProduct = [
     'section:move',
     'section:drop',
-    'change:undo',
-    'option:adopt',
     'chat:next-page',
     'principle:remove',
     'comment:add',
@@ -753,8 +766,12 @@ export function registerStudioIpc({
   const queued = {
     ...handlers,
     ...Object.fromEntries(writesProduct.map((channel) => [channel, inQueue(handlers[channel])])),
-    'chat:send': inQueue(inOrder(handlers['chat:send'])),
-    'chat:answer': inQueue(inOrder(handlers['chat:answer'])),
+    ...Object.fromEntries(
+      ['option:adopt', 'change:undo', 'chat:send', 'chat:answer'].map((channel) => [
+        channel,
+        inQueue(inOrder(handlers[channel])),
+      ]),
+    ),
   };
   const unrecorded = new Set([
     'project:get',
@@ -829,6 +846,6 @@ export function registerStudioIpc({
     run.closed = true;
     held.clear();
 
-    return stopAll();
+    return Promise.all([stopAll(), productWritesSettled()]).then(() => undefined);
   };
 }

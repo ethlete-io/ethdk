@@ -21,3 +21,20 @@ export const serialized = (folder, task) => {
 
   return productQueues.get(folder).run(task);
 };
+
+/** Resolves once no product has an open or a waiting write. */
+export const productWritesSettled = async () => {
+  let tails = [];
+  for (;;) {
+    const now = [...productQueues.values()].map((queue) => queue.settled());
+    if (now.length === tails.length && now.every((tail, index) => tail === tails[index])) return;
+    tails = now;
+    await Promise.all(tails);
+  }
+};
+
+const CLOSE_LIMIT_MS = 5000;
+
+/** Resolves with `stopped`, or without it once a closed window has waited long enough for the open writes; the journal finishes a cut-off one. */
+export const withinCloseLimit = (stopped) =>
+  Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, CLOSE_LIMIT_MS))]);

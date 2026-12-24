@@ -1,11 +1,12 @@
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { writeAtomic } from './atomic-write.mjs';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { DATA_DIR } from './data-sets.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 
-const UNDO_DIR = join('start', 'undo');
+/** Where the kept changes stand; a change that cannot be undone removes it. */
+export const UNDO_DIR = join('start', 'undo');
 const PAGES_DIR = 'pages';
+const KEPT_DIRS = [PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR, DATA_DIR];
 const KEPT_CHANGES = 20;
 const ROUND = /(?:^|\/)[^/]+-round-[1-9]\d*\//u;
 
@@ -20,7 +21,7 @@ const filesIn = async (folder, also = []) => {
       else if (entry.isFile() && !entry.name.endsWith('.tmp')) paths.push(path);
     }
   };
-  await Promise.all([PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR, DATA_DIR].map(walk));
+  await Promise.all(KEPT_DIRS.map(walk));
   const texts = await Promise.all(paths.map(async (path) => [path, await readText(join(folder, path))]));
 
   return new Map(texts.filter(([, text]) => text !== null));
@@ -38,28 +39,26 @@ const changesIn = async (folder) =>
 /** The id of the newest change `undoneFilesOf` can take back, or null. */
 export const undoIdOf = async (folder) => (await changesIn(folder)).at(-1)?.id ?? null;
 
-/** Runs `task` and keeps the files as they were before it under `change` (`{ id, text, pageId, pick }`), unless it changed none; without a `change` it only runs `task`. `also` names files outside the page folders the change writes. Call it under `serialized(folder)`. */
-export async function keepingUndo(folder, change, task, also = []) {
-  if (!change) return task();
+/** What keeps the undo of `change` (`{ id, text, pageId, pick }`), which writes `next` and deletes `remove`: the `next` and `remove` that belong into the same `replaceFiles`. A change that leaves every file as it is keeps none. */
+export async function undoEntryOf(folder, change, { next, remove }) {
+  const isKept = (path) => KEPT_DIRS.includes(path.split('/')[0]);
+  const also = [...Object.keys(next), ...remove].filter((path) => !isKept(path));
   const before = await filesIn(folder, also);
-  const result = await task();
-  const after = await filesIn(folder, also);
+  const isGone = (path) => !(path in next) && remove.some((own) => path === own || path.startsWith(`${own}/`));
+  const after = new Map([...[...before].filter(([path]) => !isGone(path)), ...Object.entries(next)]);
   const isSame = before.size === after.size && [...before].every(([path, text]) => after.get(path) === text);
-  if (isSame) return result;
+  if (isSame) return { next: {}, remove: [] };
   const files = Object.fromEntries([...before].filter(([path, text]) => !ROUND.test(path) || after.get(path) !== text));
   const newSets = [...after.keys()].filter((path) => path.startsWith(`${DATA_DIR}/`) && !before.has(path));
   const newFiles = also.filter((path) => after.has(path) && !before.has(path));
   const kept = await changesIn(folder);
-  const path = join(folder, UNDO_DIR, `${(kept.at(-1)?.number ?? 0) + 1}_${change.id}.json`);
-  await mkdir(dirname(path), { recursive: true });
-  await writeAtomic(path, JSON.stringify({ ...change, files, newSets, newFiles }));
-  for (const old of kept.slice(0, Math.max(0, kept.length + 1 - KEPT_CHANGES))) await rm(join(folder, old.path));
+  const path = join(UNDO_DIR, `${(kept.at(-1)?.number ?? 0) + 1}_${change.id}.json`);
 
-  return result;
+  return {
+    next: { [path]: JSON.stringify({ ...change, files, newSets, newFiles }) },
+    remove: kept.slice(0, Math.max(0, kept.length + 1 - KEPT_CHANGES)).map((old) => old.path),
+  };
 }
-
-/** Drops every kept change: a change that cannot be undone stands on top of them. */
-export const forgetUndo = (folder) => rm(join(folder, UNDO_DIR), { recursive: true, force: true });
 
 /** What takes back the newest change, which has to be `id`: the `change` and the `next` and `remove` for `replaceFiles`. Rounds and data sets that came after it stay. */
 export async function undoneFilesOf(folder, id) {

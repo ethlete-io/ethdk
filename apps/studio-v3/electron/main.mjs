@@ -17,6 +17,7 @@ import {
   startCanvasHmr,
 } from './canvas-protocol.mjs';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
+import { withinCloseLimit } from './queue.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { roundRenderOf } from './round-render.mjs';
 import { isPortTaken, localUrlOf, portLineOf, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
@@ -50,7 +51,7 @@ const viteRestarts = [];
 const VITE_RESTART_LIMIT = 3;
 const VITE_RESTART_WINDOW_MS = 60_000;
 const CANVAS_STORAGES = ['cachestorage', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'websql'];
-let stopAgents = () => undefined;
+let stopAgents = async () => undefined;
 
 async function stopVite() {
   if (!vite) return;
@@ -66,8 +67,7 @@ async function stopVite() {
 function exit(code) {
   if (stopping.signal.aborted) return;
   stopping.abort();
-  stopAgents();
-  void stopVite().then(
+  void Promise.all([withinCloseLimit(stopAgents()), stopVite()]).then(
     () => app.exit(code),
     (error) => {
       console.error(`Studio v3: ${error.message}`);
@@ -177,7 +177,8 @@ async function openWindow(url) {
   });
   stopAgents = () => {
     roundRender.stop();
-    stopStudio();
+
+    return stopStudio();
   };
   // The hidden render window would keep the app alive after the last visible window closes ('window-all-closed').
   studioWindow.once('closed', () => roundRender.stop());

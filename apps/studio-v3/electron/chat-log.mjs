@@ -67,11 +67,29 @@ export const withUserText = (
 export const withDelivered = (items, id) =>
   items.map((item) => (item.id === id ? { ...item, waits: undefined } : item));
 
-/** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. `changeId` names the change of the page it reports. */
-export const withEventText = (items, text, changeId = null) => [
-  ...items,
-  { kind: 'event', id: randomUUID(), text, ...(changeId ? { changeId } : {}) },
-];
+/** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. `changeId` names the change of the page it reports; a second line of the same change is dropped. */
+export const withEventText = (items, text, changeId = null) =>
+  changeId && items.some((item) => item.changeId === changeId)
+    ? items
+    : [...items, { kind: 'event', id: randomUUID(), text, ...(changeId ? { changeId } : {}) }];
+
+const openChats = new Set();
+
+/** Registers `recordOf(folder)`: it returns what changes the items of the open chat of that product, or null without one. */
+export const useOpenChats = (recordOf) => openChats.add(recordOf);
+
+/** Puts the line of a change (`{ id, text }`) into the chat of the product, once; call it under `serialized(folder)`. */
+export const recordChange = async (folder, { id, text }) => {
+  const change = (items) => withEventText(items, text, id);
+  for (const recordOf of openChats) {
+    const record = recordOf(folder);
+    if (record) return record(change);
+  }
+  const path = chatLogPathOf(folder);
+  const items = await readChatLog(path);
+  const changed = change(items);
+  if (changed !== items) writeChatLog(path, changed);
+};
 
 export function withQuestions(items, set) {
   if (set.questions.length === 0) return items;

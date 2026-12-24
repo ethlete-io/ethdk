@@ -7,7 +7,8 @@ import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { questionSetOf } from './questions.mjs';
 import { pictureQuestionAvailable } from './picture-question.mjs';
-import { queueOf } from './queue.mjs';
+import { queueOf, serialized } from './queue.mjs';
+import { finishReplaceFiles } from './start-page-replace.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
 import { pickRefusalOf } from './adopt.mjs';
 import { roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
@@ -293,6 +294,10 @@ export const productWatchOf = ({
   };
   const watchProductNow = async (key, productId, target) => {
     const stale = () => target.generation !== run.generation;
+    if (stale()) return;
+    await serialized(target.folder, () => finishReplaceFiles(target.folder)).catch((error) =>
+      emit({ key, type: 'error', text: `Eine Änderung ist nicht fertig geschrieben: ${error.message}` }),
+    );
     if (stale()) return;
     const items = await emitHistory(key, target);
     await emitOpenQuestions(key, productId, target, items);

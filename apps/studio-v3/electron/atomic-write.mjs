@@ -1,11 +1,5 @@
-import { open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { open, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-
-const readTextIfPresent = (path) =>
-  readFile(path, 'utf8').catch((error) => {
-    if (error?.code === 'ENOENT') return null;
-    throw error;
-  });
 
 const UNSYNCABLE_DIRECTORY = new Set(['EISDIR', 'EPERM', 'EACCES', 'EINVAL', 'ENOTSUP']);
 
@@ -30,12 +24,6 @@ const syncDirectory = async (path) => {
   }
 };
 
-const renameDurably = async (from, to) => {
-  await syncFile(from);
-  await rename(from, to);
-  await syncDirectory(dirname(to));
-};
-
 let temporaryCount = 0;
 let textWriter = writeFile;
 
@@ -48,43 +36,20 @@ export const useTextWriter = (writer) => {
   };
 };
 
-const replaceAtomic = async (path, text) => {
-  const temporary = `${path}.${process.pid}.${++temporaryCount}.tmp`;
-  try {
-    await writeFile(temporary, text);
-    await renameDurably(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-};
-
-/** Writes every `[path, text]` to a temp file first and renames them only once all are written; a failing rename puts the already renamed targets back, so the files change together or not at all. */
+/** Writes every `[path, text]` to a temp file first and renames them only once all are written, so a reader never sees half a file. A stop between two renames leaves some old and some new: several files of a product go through `replaceFiles`. */
 export async function writeAllAtomic(entries) {
   const staged = entries.map(([path, text]) => ({
     path,
     temporary: `${path}.${process.pid}.${++temporaryCount}.tmp`,
     text,
   }));
-  const renamed = [];
   try {
     for (const { temporary, text } of staged) {
       await textWriter(temporary, text);
       await syncFile(temporary);
     }
-    for (const entry of staged) {
-      const before = await readTextIfPresent(entry.path);
-      await rename(entry.temporary, entry.path);
-      renamed.push({ path: entry.path, before });
-      await syncDirectory(dirname(entry.path));
-    }
-  } catch (error) {
-    for (const { path, before } of renamed.reverse()) {
-      if (before === null) {
-        await rm(path, { force: true });
-        await syncDirectory(dirname(path));
-      } else await replaceAtomic(path, before);
-    }
-    throw error;
+    for (const { path, temporary } of staged) await rename(temporary, path);
+    for (const folder of new Set(staged.map(({ path }) => dirname(path)))) await syncDirectory(folder);
   } finally {
     await Promise.all(staged.map(({ temporary }) => rm(temporary, { force: true })));
   }

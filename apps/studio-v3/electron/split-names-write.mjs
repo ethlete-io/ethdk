@@ -1,7 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
-import { writeAllAtomic } from './atomic-write.mjs';
 import { isGeneratedPage } from './bausteine.mjs';
 import { withoutDataMembers } from './data-loops.mjs';
 import {
@@ -290,7 +289,7 @@ export const writeNames = async (
   if (!isStanding(product.texts, split)) {
     const labels = finished.joined.length ? finishedSplitOf(split, { names: answer?.names }) : finished;
     const writes = labelWritesOf(folder, product.texts, { split, finished: labels });
-    if (writes.length) await writeAllAtomic(writes.map(([path, text]) => [join(folder, path), text]));
+    if (writes.length) await replaceFiles(folder, { next: Object.fromEntries(writes), remove: [], draws: false });
 
     return { state: 'labels', renamed: {} };
   }

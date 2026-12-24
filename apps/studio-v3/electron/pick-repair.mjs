@@ -17,7 +17,7 @@ export function pickRepairsOf({ say, send, pickAgain, isTurnOpen }) {
   const open = new Map();
 
   return {
-    refused: async ({ folder, reason, at, ...request }) => {
+    refused: async ({ folder, reason, at, ...request }, place) => {
       const { key, productId, pageId, round, id } = request;
       const pick = { pageId, round, id };
       const running = open.get(key);
@@ -27,7 +27,7 @@ export function pickRepairsOf({ say, send, pickAgain, isTurnOpen }) {
 
         return;
       }
-      await send(key, productId, repairMessageOf(pick, reason), { silent: true, quiet: true, at });
+      await send(key, productId, repairMessageOf(pick, reason), { silent: true, quiet: true, place, at });
       open.set(key, { folder, pick, request, isChanged: false });
     },
     changed: (productId) => {

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
-import { basename, dirname, join, relative } from 'node:path';
-import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
+import { readdir, readFile } from 'node:fs/promises';
+import { basename, join, relative } from 'node:path';
+import { writeAtomic } from './atomic-write.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { colorsCssOf } from './colors.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
@@ -34,12 +34,11 @@ import { spacingCssOf } from './spacing.mjs';
 import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage, unusedAfterOf } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { serialized } from './queue.mjs';
-import { forgetUndo, keepingUndo, undoneFilesOf } from './undo.mjs';
+import { UNDO_DIR, undoEntryOf, undoneFilesOf } from './undo.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
 import {
   readJson,
   readText,
-  colorsFolderOf,
   typographyFolderOf,
   spacingFolderOf,
   iconsFolderOf,
@@ -51,31 +50,21 @@ import {
 
 /** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
 export async function adoptOption(folder, request) {
+  await finishReplaceFiles(folder);
   const state = await startStateOf(folder, { pageId: request.pageId ?? START_PAGE_ID });
   if (request.step === 'startseite' && !request.section) {
     const picked = await adoptLayoutVariant(folder, state, request);
-    await forgetUndo(folder);
 
     return { replyRepeatsEvent: false, ...(picked ? { picked } : {}) };
   }
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
-  const isRepick = request.step === 'farben' && state.colors !== null;
-  if (!isRepick) {
-    await writeAdopted(folder, state, request);
-    await forgetUndo(folder);
-    await settleStep(folder, state, request.step);
-
-    return { replyRepeatsEvent: false };
-  }
-  await changing(
-    folder,
-    request.change,
-    async () => {
-      await writeAdopted(folder, state, request);
-      await settleStep(folder, state, request.step);
-    },
-    [COLORS_JSON, COLORS_CSS, THEMES_FILE, ADOPTED_JSON],
-  );
+  const { next, remove = [] } = await adoptedFilesOf(folder, state, request);
+  const adopted = await adoptedJsonOf(folder, state, request.step);
+  await writeChange(folder, request.change ?? null, {
+    next: { ...next, [ADOPTED_JSON]: adopted },
+    remove,
+    isUndoable: request.step === 'farben' && state.colors !== null,
+  });
 
   return { replyRepeatsEvent: false };
 }
@@ -84,11 +73,27 @@ const COLORS_JSON = join('foundations', 'colors', 'colors.json');
 const COLORS_CSS = join('foundations', 'colors', 'colors.css');
 const ADOPTED_JSON = join('start', 'adopted.json');
 
-async function settleStep(folder, state, step) {
+const jsonOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+const adoptedJsonOf = async (folder, state, step) => {
   const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[step]] ?? []).map((round) => round.number));
-  const path = join(folder, ADOPTED_JSON);
-  await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), [step]: newest }, null, 2)}\n`);
-}
+
+  return jsonOf({ ...(await readJson(join(folder, ADOPTED_JSON))), [step]: newest });
+};
+
+/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. */
+const writeChange = async (folder, change, { next, remove, isUndoable = true, draws = true }) => {
+  const forgotten = { next: {}, remove: isUndoable ? [] : [UNDO_DIR] };
+  const undo = change && isUndoable ? await undoEntryOf(folder, change, { next, remove }) : forgotten;
+  await replaceFiles(folder, {
+    next: { ...next, ...undo.next },
+    remove: [...remove, ...undo.remove],
+    line: lineOf(change),
+    draws,
+  });
+};
+
+const lineOf = (change) => (change ? { id: change.id, text: change.text } : null);
 
 const readPageOf = async (folder, id) => {
   const files = pageFilesOf(checkedPageIdOf(id));
@@ -189,62 +194,60 @@ async function adoptSectionAlternative(
   }
   const roundDir = `${files.dir}/${section}-round-${round}`;
 
-  return changing(folder, change && shown.direct ? { ...change, direct: roundDir } : change, async () => {
-    const fresh = await startStateOf(folder, { pageId });
-    const freshRounds = sectionRoundsOn(fresh, pageId);
-    const shownRound = freshRounds.find(isRound);
-    const alternative = shownRound?.alternatives.find((candidate) => candidate.id === id);
-    if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
-    if (seen && JSON.stringify(withoutInWorkMark(seen)) !== JSON.stringify(alternative)) {
-      throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
-    }
-    const changesPath = join(folder, files.changes);
-    const ownerRounds =
-      ownerId === pageId ? freshRounds : sectionRoundsOn(await startStateOf(folder, { pageId: ownerId }), ownerId);
-    const newest = Math.max(
-      round,
-      ...ownerRounds
-        .filter((candidate) => candidate.section === section && roundKindOf(candidate) === kind)
-        .map((candidate) => candidate.number),
-    );
-    const settleKey = settleKeyOf(after ? alternative.section.id : section, after);
-    const storedChanges = await readJson(changesPath);
-    const settledAt = settledAtOf(storedChanges);
-    const asked = component ? askedOf(storedChanges).filter((askedId) => askedId !== section) : [];
-    const changesOf = (older = {}) => ({
-      [files.changes]: `${JSON.stringify({ ...storedChanges, settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, asked: asked.length ? asked : undefined }, null, 2)}\n`,
-    });
-    const { pickedSectionOf } = await import('./split-edit.mjs');
-    const { entries, settled } = await pickedSectionOf(folder, {
-      pageId: ownerId,
-      section,
-      roundDir,
-      alternative,
-      after,
-      component,
-      unusedAfter: (written) => unusedAfterOf(folder, { next: { ...written, ...changesOf() } }),
-    });
-    const recordPath = join(folder, files.dir, `${section}.split.json`);
-    const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
-    const changed = entries.filter((_, index) => !isWritten[index]);
-    const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
-    const { next, unused } = await withoutUnusedOf(folder, {
-      next: {
-        ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
-        ...changesOf(older),
-      },
-    });
-    await replaceFiles(folder, {
-      next,
-      // Without a new record the old one still describes the replaced markup: a later split would put the new look in its place.
-      remove: [
-        ...unused,
-        ...(component && !entries.some(([path]) => path === recordPath) ? [relative(folder, recordPath)] : []),
-      ],
-    });
-
-    return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }), picked: { written: Object.keys(next) } };
+  const fresh = await startStateOf(folder, { pageId });
+  const freshRounds = sectionRoundsOn(fresh, pageId);
+  const shownRound = freshRounds.find(isRound);
+  const alternative = shownRound?.alternatives.find((candidate) => candidate.id === id);
+  if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
+  if (seen && JSON.stringify(withoutInWorkMark(seen)) !== JSON.stringify(alternative)) {
+    throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
+  }
+  const changesPath = join(folder, files.changes);
+  const ownerRounds =
+    ownerId === pageId ? freshRounds : sectionRoundsOn(await startStateOf(folder, { pageId: ownerId }), ownerId);
+  const newest = Math.max(
+    round,
+    ...ownerRounds
+      .filter((candidate) => candidate.section === section && roundKindOf(candidate) === kind)
+      .map((candidate) => candidate.number),
+  );
+  const settleKey = settleKeyOf(after ? alternative.section.id : section, after);
+  const storedChanges = await readJson(changesPath);
+  const settledAt = settledAtOf(storedChanges);
+  const asked = component ? askedOf(storedChanges).filter((askedId) => askedId !== section) : [];
+  const changesOf = (older = {}) => ({
+    [files.changes]: `${JSON.stringify({ ...storedChanges, settledAt: { ...settledAt, ...older, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, asked: asked.length ? asked : undefined }, null, 2)}\n`,
   });
+  const { pickedSectionOf } = await import('./split-edit.mjs');
+  const { entries, settled } = await pickedSectionOf(folder, {
+    pageId: ownerId,
+    section,
+    roundDir,
+    alternative,
+    after,
+    component,
+    unusedAfter: (written) => unusedAfterOf(folder, { next: { ...written, ...changesOf() } }),
+  });
+  const recordPath = join(folder, files.dir, `${section}.split.json`);
+  const isWritten = await Promise.all(entries.map(async ([path, text]) => (await readText(path)) === text));
+  const changed = entries.filter((_, index) => !isWritten[index]);
+  const older = Object.fromEntries(Object.entries(settled).filter(([key, number]) => number > (settledAt[key] ?? 0)));
+  const { next, unused } = await withoutUnusedOf(folder, {
+    next: {
+      ...Object.fromEntries(changed.map(([path, text]) => [relative(folder, path), text])),
+      ...changesOf(older),
+    },
+  });
+  await writeChange(folder, change && shown.direct ? { ...change, direct: roundDir } : change, {
+    next,
+    // Without a new record the old one still describes the replaced markup: a later split would put the new look in its place.
+    remove: [
+      ...unused,
+      ...(component && !entries.some(([path]) => path === recordPath) ? [relative(folder, recordPath)] : []),
+    ],
+  });
+
+  return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }), picked: { written: Object.keys(next) } };
 }
 
 const isReplacedBy = async (folder, round, adoptedPath) => {
@@ -311,7 +314,7 @@ const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => 
 };
 
 /** Writes the picked variant of a round for a further page of a split product: its content alone, split; the frame stays with the start page. */
-const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
+const adoptFurtherVariant = async (folder, { pageId, round, id, change }, dry) => {
   const { layoutRounds } = await startStateOf(folder, { pageId });
   const variant = layoutRounds.find(({ number }) => number === round)?.variants.find((one) => one.id === id);
   if (!variant) throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
@@ -354,20 +357,20 @@ const adoptFurtherVariant = async (folder, { pageId, round, id }, dry) => {
     ...copies,
   ];
   await (stands
-    ? replacePage(folder, pageId, entries, removed)
-    : replaceFiles(folder, {
-        next: Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text])),
-        remove: [],
-      }));
+    ? replacePage(folder, pageId, entries, removed, lineOf(change))
+    : writeChange(folder, change, { next: nextOf(folder, entries), remove: [], isUndoable: false }));
 
   return { written: Object.keys(split) };
 };
 
+const nextOf = (folder, entries) => Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text]));
+
 const dryPickOf = async (folder, { round, id, pageId = START_PAGE_ID }) => {
   try {
-    await serialized(folder, async () =>
-      adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true }),
-    );
+    await serialized(folder, async () => {
+      await finishReplaceFiles(folder);
+      await adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true });
+    });
 
     return null;
   } catch (error) {
@@ -385,15 +388,19 @@ export const pickRefusalOf = async (folder, pick) => {
   return error instanceof PickRefusal ? error.message : null;
 };
 
-async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }, { dry = false } = {}) {
+async function adoptLayoutVariant(
+  folder,
+  state,
+  { round, id, pageId = START_PAGE_ID, change = null },
+  { dry = false } = {},
+) {
   if (pageId !== START_PAGE_ID) await splitStartPageOf(folder);
   if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
     throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
   }
   const files = pageFilesOf(pageId);
   const adoptedPath = join(folder, 'start', 'adopted.json');
-  await finishReplaceFiles(folder);
-  if (pageId !== START_PAGE_ID) return adoptFurtherVariant(folder, { pageId, round, id }, dry);
+  if (pageId !== START_PAGE_ID) return adoptFurtherVariant(folder, { pageId, round, id, change }, dry);
   const stands = existsSync(join(folder, files.page));
   if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw new Error('Die Startseite steht schon');
   const roundDir = join(folder, files.dir, `layouts-round-${round}`);
@@ -442,26 +449,22 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
     ...copies,
     [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
   ];
-  for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
-  await (stands ? replacePage(folder, pageId, entries, removed) : writeAllAtomic(entries));
+  await (stands
+    ? replacePage(folder, pageId, entries, removed, lineOf(change))
+    : writeChange(folder, change, { next: nextOf(folder, entries), remove: [], isUndoable: false }));
 
   return { split, round: newest };
 }
 
-const changing = async (folder, change, task, also) => {
-  await finishReplaceFiles(folder);
-
-  return keepingUndo(folder, change, task, also);
-};
-
-/** Takes back the newest change of the page, which has to be `id`; the files stand as before it, without the round of a direct change, which would be taken over again. Resolves that `change`. */
-export const undoChange = async (folder, id) => {
+/** Takes back the newest change of the page, which has to be `id`, and puts the line `lineOf(change)` into the chat; the files stand as before it, without the round of a direct change, which would be taken over again. Resolves that `change`. */
+export const undoChange = async (folder, id, lineOf = () => null) => {
   await finishReplaceFiles(folder);
   const { change, next, remove } = await undoneFilesOf(folder, id);
   const { direct } = change;
   await replaceFiles(folder, {
     next: direct ? Object.fromEntries(Object.entries(next).filter(([path]) => !path.startsWith(`${direct}/`))) : next,
     remove: direct ? [...remove.filter((path) => !path.startsWith(`${direct}/`)), direct] : remove,
+    line: lineOf(change),
   });
 
   return change;
@@ -548,107 +551,109 @@ export const settleNewSections = async (folder, drawn) => {
 };
 
 /** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in the html that holds its own sections; the frame stays. */
-export const moveSection = (folder, section, delta, pageId = START_PAGE_ID, change = null) =>
-  changing(folder, change, async () => {
-    await ownSectionsOf(folder, pageId, section);
-    const { movedPageOf } = await import('./split-edit.mjs');
-    await writeAtomic(join(folder, ownFilesOf(pageId).html), movedPageOf(folder, { pageId, section, delta }));
-  });
+export const moveSection = async (folder, section, delta, pageId = START_PAGE_ID, change = null) => {
+  await finishReplaceFiles(folder);
+  await ownSectionsOf(folder, pageId, section);
+  const { movedPageOf } = await import('./split-edit.mjs');
+  const next = { [ownFilesOf(pageId).html]: movedPageOf(folder, { pageId, section, delta }) };
+  await writeChange(folder, change, { next, remove: [], draws: false });
+};
 
 /** Removes an own section of page `pageId` (the start page by default): the tag leaves its html, and the element's folder goes when nothing else uses it; its leftover round files are ignored from then on. Resolves one sentence on what no longer works without it, or ''. */
-export const dropSection = (folder, section, pageId = START_PAGE_ID, change = null) =>
-  changing(folder, change, async () => {
-    const sections = await ownSectionsOf(folder, pageId, section);
-    const { droppedSectionOf } = await import('./split-drop.mjs');
-    const { next: dropped, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
-    const { next, unused } = await withoutUnusedOf(folder, { next: dropped, remove });
-    await replaceFiles(folder, { next, remove: [...remove, ...unused] });
+export const dropSection = async (folder, section, pageId = START_PAGE_ID, change = null) => {
+  await finishReplaceFiles(folder);
+  const sections = await ownSectionsOf(folder, pageId, section);
+  const { droppedSectionOf } = await import('./split-drop.mjs');
+  const { next: dropped, remove, broken } = droppedSectionOf(folder, { pageId, section, sections });
+  const { next, unused } = await withoutUnusedOf(folder, { next: dropped, remove });
+  await writeChange(folder, change, { next, remove: [...remove, ...unused] });
 
-    return broken;
-  });
+  return broken;
+};
 
-async function writeAdopted(folder, state, { step, round, id }) {
+/** The files `{ next, remove }` that make option `id` of a foundation step the adopted one. */
+async function adoptedFilesOf(folder, state, { step, round, id }) {
   if (step === 'richtung') {
     const direction = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
     if (!direction) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
-    await writeAtomic(join(folder, 'start', 'direction.json'), `${JSON.stringify({ round, ...direction }, null, 2)}\n`);
-    return;
+
+    return { next: { [join('start', 'direction.json')]: jsonOf({ round, ...direction }) } };
   }
   if (step === 'farben') {
     const palette = state.colorRounds
       .find((candidate) => candidate.number === round)
       ?.palettes.find((p) => p.id === id);
     if (!palette) throw new Error(`Palette ${id} aus Runde ${round} nicht gefunden`);
-    const colors = colorsFolderOf(folder);
-    await mkdir(colors, { recursive: true });
     if (state.base === 'sdk') {
       const { material } = palette.colors;
       const picked = { round, ...palette, colors: material ? { material } : {} };
-      await writeAllAtomic([
-        [join(folder, THEMES_FILE), themesTextOf(productThemesOf(state.adopted, palette.colors))],
-        [join(folder, COLORS_JSON), `${JSON.stringify(picked, null, 2)}\n`],
-      ]);
-      await rm(join(folder, COLORS_CSS), { force: true });
-      return;
+
+      return {
+        next: {
+          [THEMES_FILE]: themesTextOf(productThemesOf(state.adopted, palette.colors)),
+          [COLORS_JSON]: jsonOf(picked),
+        },
+        remove: [COLORS_CSS],
+      };
     }
-    await writeAllAtomic([
-      [join(colors, 'colors.json'), `${JSON.stringify({ round, ...palette }, null, 2)}\n`],
-      [join(colors, 'colors.css'), colorsCssOf(palette)],
-    ]);
-    return;
+
+    return { next: { [COLORS_JSON]: jsonOf({ round, ...palette }), [COLORS_CSS]: colorsCssOf(palette) } };
   }
   if (step === 'schrift') {
     const pairing = state.typographyRounds
       .find((candidate) => candidate.number === round)
       ?.pairings.find((p) => p.id === id);
     if (!pairing) throw new Error(`Schriftpaar ${id} aus Runde ${round} nicht gefunden`);
-    const typography = typographyFolderOf(folder);
-    const fonts = join(folder, 'assets', 'fonts');
-    await mkdir(typography, { recursive: true });
-    await mkdir(fonts, { recursive: true });
-    for (const file of fontFilesOf(pairing)) {
-      await writeAtomic(join(fonts, file), await readFile(new URL(file, FONTS_DIR)));
-    }
-    await writeAllAtomic([
-      [join(typography, 'typography.json'), `${JSON.stringify({ round, ...pairing }, null, 2)}\n`],
-      [join(typography, 'typography.css'), typographyCssOf(pairing)],
-    ]);
-    return;
+    const typography = relative(folder, typographyFolderOf(folder));
+    const fonts = await Promise.all(
+      fontFilesOf(pairing).map(async (file) => [
+        join('assets', 'fonts', file),
+        await readFile(new URL(file, FONTS_DIR)),
+      ]),
+    );
+
+    return {
+      next: {
+        ...Object.fromEntries(fonts),
+        [join(typography, 'typography.json')]: jsonOf({ round, ...pairing }),
+        [join(typography, 'typography.css')]: typographyCssOf(pairing),
+      },
+    };
   }
   if (step === 'abstaende') {
     const scale = state.spacingRounds.find((candidate) => candidate.number === round)?.scales.find((s) => s.id === id);
     if (!scale) throw new Error(`Abstandsskala ${id} aus Runde ${round} nicht gefunden`);
-    const spacing = spacingFolderOf(folder);
-    await mkdir(spacing, { recursive: true });
-    await writeAllAtomic([
-      [join(spacing, 'spacing.json'), `${JSON.stringify({ round, ...scale }, null, 2)}\n`],
-      [join(spacing, 'spacing.css'), spacingCssOf(scale)],
-    ]);
-    return;
+    const spacing = relative(folder, spacingFolderOf(folder));
+
+    return {
+      next: {
+        [join(spacing, 'spacing.json')]: jsonOf({ round, ...scale }),
+        [join(spacing, 'spacing.css')]: spacingCssOf(scale),
+      },
+    };
   }
   if (step === 'icons') {
     const iconRound = state.iconRounds.find((candidate) => candidate.number === round);
     const choice = iconRound?.sets.find((candidate) => candidate.id === id);
     if (!choice) throw new Error(`Iconset ${id} aus Runde ${round} nicht gefunden`);
-    const icons = iconsFolderOf(folder);
-    const assets = join(folder, 'assets', 'icons');
-    await mkdir(icons, { recursive: true });
-    await mkdir(assets, { recursive: true });
-    if (choice.set === DRAWN_SET) {
-      const svgs = Object.entries(state.iconSvgs?.[choice.svgKey] ?? {});
-      if (!svgs.length) throw new Error(`Iconset ${id} aus Runde ${round} hat keine gültigen Icons`);
-      for (const [name, svg] of svgs) await writeAtomic(join(assets, `${name}.svg`), svg);
-    } else {
-      for (const file of iconFilesOf(choice.set)) {
-        await writeAtomic(join(assets, file.to), await readFile(new URL(file.from, ICONS_DIR)));
-      }
-    }
-    const names = choice.set === DRAWN_SET ? Object.keys(state.iconSvgs[choice.svgKey]) : undefined;
-    await writeAtomic(
-      join(icons, 'icons.json'),
-      `${JSON.stringify(adoptedIconsJsonOf(iconRound, choice, names), null, 2)}\n`,
-    );
-    return;
+    const isDrawn = choice.set === DRAWN_SET;
+    const svgs = isDrawn ? Object.entries(state.iconSvgs?.[choice.svgKey] ?? {}) : [];
+    if (isDrawn && !svgs.length) throw new Error(`Iconset ${id} aus Runde ${round} hat keine gültigen Icons`);
+    const files = isDrawn
+      ? svgs.map(([name, svg]) => [`${name}.svg`, svg])
+      : await Promise.all(
+          iconFilesOf(choice.set).map(async ({ from, to }) => [to, await readFile(new URL(from, ICONS_DIR))]),
+        );
+    const names = isDrawn ? svgs.map(([name]) => name) : undefined;
+
+    return {
+      next: {
+        ...Object.fromEntries(files.map(([file, content]) => [join('assets', 'icons', file), content])),
+        [join(relative(folder, iconsFolderOf(folder)), 'icons.json')]: jsonOf(
+          adoptedIconsJsonOf(iconRound, choice, names),
+        ),
+      },
+    };
   }
   if (step === 'logo') {
     const logoRound = state.logoRounds.find((candidate) => candidate.number === round);
@@ -656,21 +661,18 @@ async function writeAdopted(folder, state, { step, round, id }) {
     const svg = state.logoSvgs[`${round}:${id}`];
     if (!choice || !svg) throw new Error(`Logo ${id} aus Runde ${round} nicht gefunden`);
     const logo = logoFolderOf(folder);
-    const assets = join(folder, 'assets');
-    await mkdir(logo, { recursive: true });
-    await mkdir(assets, { recursive: true });
     const svgOf = (drawing) => state.logoSvgs[`${round}:${id}:${drawing}`];
     const drawings = LOGO_DRAWINGS.filter(svgOf);
     const json = `${JSON.stringify(adoptedLogoJsonOf(logoRound, choice, drawings), null, 2)}\n`;
-    await replaceFiles(folder, {
+
+    return {
       next: {
         [`assets/${logoAssetOf()}`]: `${svg}\n`,
         ...Object.fromEntries(drawings.map((drawing) => [`assets/${logoAssetOf(drawing)}`, `${svgOf(drawing)}\n`])),
         [relative(folder, join(logo, 'logo.json'))]: json,
       },
       remove: LOGO_DRAWINGS.filter((drawing) => !svgOf(drawing)).map((drawing) => `assets/${logoAssetOf(drawing)}`),
-    });
-    return;
+    };
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);
 }

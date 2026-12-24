@@ -1,0 +1,125 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
+import { ownFilesOf } from './page.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+import { undoIdOf } from './undo.mjs';
+
+const LONG = 'Lange Aufgabe.';
+const TYPED = 'Direkt danach getippt.';
+const PICKED = 'Abschnitt gewählt.';
+
+/** Notes every message in `log` and answers each but the long one. */
+const fakeClaude = (log) => `#!${process.execPath}
+const fs = require('node:fs');
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  for (const line of chunk.split('\\n').filter(Boolean)) {
+    fs.appendFileSync(${JSON.stringify(log)}, line + '\\n');
+    if (line.includes(${JSON.stringify(LONG)})) continue;
+    const say = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+    say({ type: 'assistant', message: { id: 'msg-' + Date.now(), content: [{ type: 'text', text: 'Fertig.' }] } });
+    say({ type: 'result', is_error: false, duration_ms: 1, result: 'Fertig.' });
+  }
+});
+`;
+
+const until = async (check, what) => {
+  for (let tries = 0; tries < 800; tries++) {
+    if (await check()) return;
+    await delay(25);
+  }
+  assert.fail(`timed out: ${what}`);
+};
+
+const studioWith = async (t) => {
+  const project = await mkdtemp(join(tmpdir(), 'studio-v3-turn-order-'));
+  const folder = join(project, '.ethlete', 'design', 'a');
+  const [pick] = PICKS;
+  await writeSectionPick(folder, pick, { replaces: true });
+  const bin = join(project, 'bin');
+  const log = join(project, 'messages.jsonl');
+  await mkdir(bin);
+  await writeFile(join(bin, 'claude'), fakeClaude(log), { mode: 0o755 });
+  await writeFile(join(project, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    STUDIO_V3_PROJECT: project,
+    STUDIO_V3_RECORD: '',
+    STUDIO_V3_AGENT_LOG: '',
+    CLAUDE_CONFIG_DIR: join(project, 'claude-config'),
+  });
+  for (const level of ['error', 'info']) t.mock.method(console, level, () => undefined);
+  const handlers = new Map();
+  const events = [];
+  const stop = registerStudioIpc({
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    dialog: {},
+    app: { getPath: () => project },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+    },
+  });
+  t.after(async () => {
+    await stop();
+    process.env = previous;
+    await rm(project, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const call = (channel, more) => handlers.get(channel)({}, { key: 'a', productId: 'a', ...more });
+  await call('product:watch');
+  const messages = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+  const isIdle = () => events.findLast(({ type }) => type === 'busy')?.busy === false;
+
+  return { call, folder, section: pick.section, messages, isIdle };
+};
+
+const orderIn = (messages, texts) =>
+  messages.flatMap((message) =>
+    texts.filter((text) => message.includes(text)).sort((a, b) => message.indexOf(a) - message.indexOf(b)),
+  );
+
+const pickOf = (section) => ({ step: 'startseite', round: 1, id: 'fresh', section, text: PICKED });
+
+test('a section is neither moved nor dropped while the turn of the agent is open', async (t) => {
+  const { call, folder, section, messages } = await studioWith(t);
+  const page = join(folder, ownFilesOf('start').html);
+  const before = await readFile(page, 'utf8');
+  await call('chat:send', { text: LONG });
+  await until(() => messages().length, 'the long turn');
+
+  await assert.rejects(
+    call('section:move', { section, delta: -1, text: 'Verschoben.' }),
+    /sobald der Agent fertig ist/u,
+  );
+  await assert.rejects(call('section:drop', { section, text: 'Weggelassen.' }), /sobald der Agent fertig ist/u);
+  assert.equal(await readFile(page, 'utf8'), before);
+  assert.equal(await undoIdOf(folder), null);
+});
+
+test('a message typed right after a pick reaches the agent after it', async (t) => {
+  const { call, section, messages } = await studioWith(t);
+  await Promise.all([call('option:adopt', pickOf(section)), call('chat:send', { text: TYPED })]);
+  await until(() => orderIn(messages(), [PICKED, TYPED]).length === 2, 'the pick and the message');
+
+  assert.deepEqual(orderIn(messages(), [PICKED, TYPED]), [PICKED, TYPED]);
+});
+
+test('a message typed right after the undo of a pick reaches the agent after it', async (t) => {
+  const { call, folder, section, messages, isIdle } = await studioWith(t);
+  await call('option:adopt', pickOf(section));
+  await until(() => messages().length && isIdle(), 'the turn of the pick');
+  const seen = messages().length;
+  const undone = `Rückgängig gemacht: ${PICKED}`;
+  await Promise.all([call('change:undo', { id: await undoIdOf(folder) }), call('chat:send', { text: TYPED })]);
+  const order = () => orderIn(messages().slice(seen), [undone, TYPED]);
+  await until(() => order().length === 2, 'the undo and the message');
+
+  assert.deepEqual(order(), [undone, TYPED]);
+});

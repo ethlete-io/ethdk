@@ -5,6 +5,7 @@ import { readAgentSettingsSync } from './agent-settings.mjs';
 import {
   chatLogPathOf,
   readChatLog,
+  useOpenChats,
   settledQuestionsPathOf,
   withAgentText,
   withAnswers,
@@ -156,6 +157,13 @@ export const chatSessionsOf = ({
     }
   };
 
+  useOpenChats((folder) => {
+    const session = [...sessions.values()].find(
+      ({ root, productId, written }) => (productId ?? written) && join(root, productId ?? written) === folder,
+    );
+
+    return session ? (change) => record(session, change) : null;
+  });
   const recordIn = async (key, productId, change) => {
     const session = sessions.get(key);
     if (session) return record(session, change);
@@ -522,7 +530,12 @@ export const chatSessionsOf = ({
             : (kept?.withMessage ?? ((items) => items));
         const count = session.items.length;
         if (!silent) record(session, recorded);
-        const before = kept ? session.items.findIndex(({ id }) => id === kept.id) : count;
+        const own = kept
+          ? session.items.findIndex(({ id }) => id === kept.id)
+          : changeId
+            ? session.items.findIndex((item) => item.changeId === changeId)
+            : -1;
+        const before = own < 0 ? count : own;
         if (!silent && !answers && !event) session.pendingQuestions.delete(true);
         if (asks) queueQuestions(session, asks, true);
         session.busy = true;

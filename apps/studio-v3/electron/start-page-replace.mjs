@@ -1,7 +1,8 @@
-import { mkdir, readdir, readFile, rm, stat, utimes } from 'node:fs/promises';
-import { basename, dirname, join, relative } from 'node:path';
+import { mkdir, readdir, readFile, rename, rm, stat, utimes } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
+import { recordChange } from './chat-log.mjs';
 import {
   isSettledProposal,
   newSectionRoundDirOf,
@@ -12,12 +13,15 @@ import {
   settleKeyOf,
   START_PAGE_ID,
 } from './page.mjs';
-import { ELEMENTS_DIR } from './page-files.mjs';
+import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { readJson, readText, startStateOf } from './product-state.mjs';
+import { UNDO_DIR } from './undo.mjs';
 
 export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
 const JOURNAL = join('start', 'replacing.json');
+const UNREADABLE_JOURNAL = join('start', 'replacing.unreadable.json');
 const PREVIOUS = 'previous';
+const DRAWN_DIRS = [PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR];
 
 const writeAll = async (entries) => {
   for (const [path] of entries) await mkdir(dirname(path), { recursive: true });
@@ -27,8 +31,11 @@ const writeAll = async (entries) => {
 const writeJournal = (folder, journal) =>
   writeAtomic(join(folder, JOURNAL), JSON.stringify({ ...journal, writer: process.pid }));
 
+const storedOf = (content) => (typeof content === 'string' ? content : { base64: content.toString('base64') });
+const contentOf = (stored) => (typeof stored === 'string' ? stored : Buffer.from(stored.base64, 'base64'));
+
 const writeReplaced = async (folder, journal) => {
-  await writeAll(Object.entries(journal.next).map(([path, text]) => [join(folder, path), text]));
+  await writeAll(Object.entries(journal.next).map(([path, stored]) => [join(folder, path), contentOf(stored)]));
   for (const path of journal.remove) await rm(join(folder, path), { recursive: true, force: true });
   if (journal.previous) {
     await rm(join(folder, journal.previous), { recursive: true, force: true });
@@ -40,7 +47,12 @@ const writeReplaced = async (folder, journal) => {
     );
   }
   // The canvas holds its updates until the journal is gone; the page source Studio generates must import the new Bausteine by then.
-  await startStateOf(folder).catch(() => undefined);
+  if (
+    journal.draws !== false &&
+    [...Object.keys(journal.next), ...journal.remove].some((path) => DRAWN_DIRS.includes(path.split('/')[0]))
+  )
+    await startStateOf(folder).catch(() => undefined);
+  if (journal.line) await recordChange(folder, journal.line);
   await rm(join(folder, JOURNAL), { force: true });
 };
 
@@ -54,11 +66,56 @@ const finishJournal = async (folder, journal) => {
   }
 };
 
-/** Finishes a `replaceFiles` Studio stopped in the middle of; call it under `serialized(folder)`. */
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isInside = (path) =>
+  typeof path === 'string' && normalize(path) === path && !isAbsolute(path) && !/^\.\.?(?:\/|$)/u.test(path);
+const isContent = (stored) => typeof stored === 'string' || typeof stored?.base64 === 'string';
+
+/** The journal in `text`, or null when it is not whole or names a path outside of the product. */
+const journalOf = (text) => {
+  let journal;
+  try {
+    journal = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(journal) || !isObject(journal.next) || !Array.isArray(journal.remove)) return null;
+  const { next, remove, previous = null, kept = {}, line = null } = journal;
+  const isWhole =
+    [...Object.keys(next), ...remove, ...(previous === null ? [] : [previous])].every(isInside) &&
+    Object.values(next).every(isContent) &&
+    isObject(kept) &&
+    Object.entries(kept).every(([path, base64]) => isInside(path) && typeof base64 === 'string') &&
+    (line === null || (typeof line.id === 'string' && typeof line.text === 'string'));
+
+  return isWhole ? { next, remove, previous, kept, line } : null;
+};
+
+const removeTemporaryOf = async (folder, paths) => {
+  for (const dir of new Set(paths.map(dirname))) {
+    const targets = new Set(paths.filter((path) => dirname(path) === dir).map((path) => basename(path)));
+    for (const name of await readdir(join(folder, dir)).catch(() => []))
+      if (targets.has(/^(.+)\.\d+\.\d+\.tmp$/u.exec(name)?.[1])) await rm(join(folder, dir, name), { force: true });
+  }
+};
+
+/** Finishes a `replaceFiles` Studio stopped in the middle of; call it under `serialized(folder)`. A journal that cannot be read changes no file: it is set aside as `start/replacing.unreadable.json`. */
 export async function finishReplaceFiles(folder) {
-  const journal = await readJson(join(folder, JOURNAL));
-  if (!journal) return;
+  const path = join(folder, JOURNAL);
+  const text = await readFile(path, 'utf8').catch((error) => {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (text === null) return;
+  const journal = journalOf(text);
+  if (!journal) {
+    await rename(path, join(folder, UNREADABLE_JOURNAL));
+    console.error(`Studio v3: ${path} cannot be read; no file is changed, it is now ${UNREADABLE_JOURNAL}`);
+
+    return;
+  }
   await writeJournal(folder, journal);
+  await removeTemporaryOf(folder, Object.keys(journal.next));
   await finishJournal(folder, journal);
 }
 
@@ -85,7 +142,7 @@ const keptFilesOf = async (folder, { next, remove, previous }) => {
   const owner = dirname(previous);
   const isOwn = (path) => !relative(owner, path).startsWith('..');
   const old = [
-    ...(await Promise.all(remove.map((path) => filesUnder(folder, path)))).flat(),
+    ...(await Promise.all(remove.filter((path) => path !== UNDO_DIR).map((path) => filesUnder(folder, path)))).flat(),
     ...(
       await Promise.all(
         Object.keys(next)
@@ -102,16 +159,17 @@ const keptFilesOf = async (folder, { next, remove, previous }) => {
 };
 
 /**
- * Writes the files `next` (`{ path: text }`) and deletes the files and folders `remove`, all or nothing; the files of `next` in such a folder stay. The folder
+ * Writes the files `next` (`{ path: text or Buffer }`) and deletes the files and folders `remove`, all or nothing; the files of `next` in such a folder stay. The folder
  * `previous` then holds what was deleted and what was overwritten beside it, and nothing older; without it nothing is
- * kept. Every path is relative to the product `folder`; call it under `serialized(folder)`.
+ * kept. `line` (`{ id, text }`) is the chat line of the change, which stands with the files; `draws: false` says that no page source changes with them. Every path is relative to the product `folder`; call it under `serialized(folder)`.
  */
-export async function replaceFiles(folder, { next, remove, previous = null }) {
+export async function replaceFiles(folder, { next, remove, previous = null, line = null, draws = true }) {
   const removed = (await Promise.all(remove.map((path) => removedFrom(folder, path, next)))).flat();
   const kept = previous ? await keptFilesOf(folder, { next, remove, previous }) : {};
   await mkdir(join(folder, dirname(JOURNAL)), { recursive: true });
   // The journal is the commit point: before it the old files stand whole, after it `finishReplaceFiles` completes the new ones.
-  const journal = { next, remove: removed, previous, kept };
+  const stored = Object.fromEntries(Object.entries(next).map(([path, content]) => [path, storedOf(content)]));
+  const journal = { next: stored, remove: removed, previous, kept, line, draws };
   await writeJournal(folder, journal);
   await finishJournal(folder, journal);
 }
@@ -199,14 +257,15 @@ const settledChangesOf = async (folder, pageId) => {
 };
 
 /** Replaces page `pageId` by `entries` (`[absolute path, text]`): the Bausteine `removed` (see `ownBausteineOf`) go with it, and every section round drawn for it is settled. The old files stay in `pages/<pageId>/previous/`; call it under `serialized(folder)`. */
-export async function replacePage(folder, pageId, entries, removed) {
+export async function replacePage(folder, pageId, entries, removed, line = null) {
   const { dir, page, changes } = pageFilesOf(pageId);
   await replaceFiles(folder, {
     next: {
       ...Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text])),
       ...(await settledChangesOf(folder, pageId)),
     },
-    remove: [page, ...Object.values(ownFilesOf(pageId)), changes, ...removed],
+    remove: [page, ...Object.values(ownFilesOf(pageId)), changes, UNDO_DIR, ...removed],
     previous: join(dir, PREVIOUS),
+    line,
   });
 }

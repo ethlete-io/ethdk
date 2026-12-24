@@ -40,7 +40,7 @@ const filesOf = async (folder) =>
       (await readdir(folder, { recursive: true, withFileTypes: true }))
         .filter((entry) => entry.isFile())
         .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
-        .filter((path) => !path.startsWith('start/undo/') && !path.includes('-round-'))
+        .filter((path) => path !== 'start/chat.json' && !path.startsWith('start/undo/') && !path.includes('-round-'))
         .sort()
         .map(async (path) => [path, await readFile(join(folder, path), 'utf8')]),
     ),
