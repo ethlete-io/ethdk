@@ -49,7 +49,7 @@ import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
-import { productWritesSettled, serialized } from './queue.mjs';
+import { productWritesSettled, queueOf, serialized } from './queue.mjs';
 import { randomUUID } from 'node:crypto';
 
 const questionSetIn = async (start) => {
@@ -97,7 +97,7 @@ export function registerStudioIpc({
   };
   const viewPath = join(app.getPath('userData'), 'studio-v3-view.json');
   const agentSettingsPath = join(app.getPath('userData'), 'studio-v3-agent.json');
-  let viewWrites = Promise.resolve();
+  const viewWrites = queueOf();
   const projectInfo = async () => {
     const current = run.project;
     if (!current) return null;
@@ -463,9 +463,7 @@ export function registerStudioIpc({
       const current = run.project;
       if (!current) return;
 
-      viewWrites = viewWrites.then(() => writeViewState(viewPath, { project: current, change })).catch(() => undefined);
-
-      return viewWrites;
+      return viewWrites.run(() => writeViewState(viewPath, { project: current, change })).catch(() => undefined);
     },
     'product:watch': async (_event, { key, productId }) => {
       const at = run.generation;
@@ -954,6 +952,7 @@ export function registerStudioIpc({
     } finally {
       // An open turn end still copies the held pictures into the product it made.
       held.clear();
+      await viewWrites.settled();
     }
   };
 }

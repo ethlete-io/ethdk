@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { readViewState } from './view-state.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/agent-reply.jsonl', import.meta.url));
@@ -211,6 +212,25 @@ require('node:fs').writeFileSync(${JSON.stringify(written)}, JSON.stringify(proc
     assert.deepEqual(JSON.parse(readFileSync(written, 'utf8')), [a]);
   } finally {
     await studio.stop();
+    await setup.restore();
+  }
+});
+
+test('a closing Studio writes the view it was told last', async () => {
+  const setup = await setUp('view-at-close', '');
+  const { dir, a } = setup;
+  await productOf(a, 'frischling', 'Frischling');
+  const studio = openStudio(dir, a);
+  const told = [false, true].map((folded) =>
+    studio.call('view:remember', { productId: 'frischling', sections: { pages: { height: 128, folded } } }),
+  );
+  try {
+    await studio.stop();
+
+    const view = await readViewState(join(dir, 'studio-v3-view.json'), { project: a, productIds: ['frischling'] });
+    assert.deepEqual(view.sections, { frischling: { pages: { height: 128, folded: true } } });
+  } finally {
+    await Promise.all(told);
     await setup.restore();
   }
 });
