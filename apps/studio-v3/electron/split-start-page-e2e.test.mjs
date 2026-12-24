@@ -14,6 +14,7 @@ import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
 const PAGE = 'pages/start/page';
+const PAGE_CLASS = `${PAGE}.component.ts`;
 const MARK = '<!--later-->';
 const CASES = {
   lagerleitstand: {
@@ -46,7 +47,7 @@ const withPiece = (page, name, className) => {
   };
 };
 
-/** `page` split and named without its section `name`, then that section alone with what the files of the first tell about its components. */
+/** `page` split and named without its section `name`, then that section alone with what the files of the first tell about its components. The page keeps its own class: the second run moves members out of it that other sections still use. */
 const laterOf = ({ html, css, source }, name, names) => {
   const all = sectionsOf(html);
   const own = all.find((section) => section.name === name);
@@ -68,6 +69,7 @@ const laterOf = ({ html, css, source }, name, names) => {
     files: {
       ...first.files,
       ...second.files,
+      [PAGE_CLASS]: first.files[PAGE_CLASS],
       [`${PAGE}.html`]: first.files[`${PAGE}.html`].replace(MARK, () => page.slice(host.from, host.to)),
       [`${PAGE}.css`]: joinedCssOf([first.files[`${PAGE}.css`], second.files[`${PAGE}.css`]]),
     },
