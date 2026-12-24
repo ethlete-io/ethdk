@@ -174,7 +174,10 @@ test(
 
 test('shop: an alternative that keeps changing the desktop is named in the chat', { timeout: 240_000 }, async (t) => {
   const [shop] = PRODUCTS;
-  const app = await openWithAgent(t, shop, (drawn) => [twoWays(drawn)]);
+  const app = await openWithAgent(t, shop, (drawn) => [
+    twoWays(drawn),
+    { when: 'Variante „Weit“ soll nur Mobil', files: {}, say: 'Fertig.' },
+  ]);
   await app.wish('Zeig zwei Wege');
   await app.page
     .getByText('In der Variante „Weit“ ändert sich auch die Desktop-Ansicht. Du kannst sie trotzdem wählen.')
