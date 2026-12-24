@@ -311,6 +311,7 @@ main </dev/null
 };
 
 const STALE_MIN = 60;
+const LOOSE_REFS_MAX = 64;
 
 export const initScript = () => `main() {
   local mirror="$HOME/ethlete-mirror.git"
@@ -320,7 +321,9 @@ export const initScript = () => `main() {
   git -C "$mirror" config gc.auto 0
   find "$HOME" -maxdepth 1 -name 'ethlete-rr-*.bundle' -mmin +${STALE_MIN} -delete 2>/dev/null
   find "$HOME/ethlete-rr" -maxdepth 1 \\( -name 'yarn-*.tar' -o -name 'lfs-*.tar' -o -name 'out-*.tar' \\) -mmin +${STALE_MIN} -delete 2>/dev/null
+  [ "$(ls "$mirror/refs/heads" | wc -l)" -lt ${LOOSE_REFS_MAX} ] || git -C "$mirror" pack-refs --all --prune 2>/dev/null
   git -C "$mirror" for-each-ref --format='have %(objectname)'
+  mkdir -p "$HOME/ethlete-rr/lfs" && ls "$HOME/ethlete-rr/lfs" | sed 's/^/lfs /'
   echo "client \${SSH_CLIENT%% *}"
 }
 main </dev/null
@@ -470,7 +473,8 @@ export const remoteRun = async (opts) => {
     const seeded = await seedYarnCache(host, opts.slot, runId, tee);
     if (seeded !== 0) return noVerdict(seeded, 'yarn cache seed failed');
   }
-  const lfs = await seedLfs(host, sha, runId, tee);
+  const storedLfs = new Set([...haves.matchAll(/^lfs ([0-9a-f]{64})\s*$/gm)].map((m) => m[1]));
+  const lfs = await seedLfs(host, sha, runId, tee, storedLfs);
   if (lfs.code !== 0) return noVerdict(lfs.code, 'lfs seed failed');
   let tail = '';
   let verdict = false;
@@ -592,7 +596,7 @@ export const lfsFiles = (lsFiles, objectsDir) =>
  * Copies the Git LFS objects of the commit that the remote store lacks and returns the "<oid> <path>" list the
  * remote side uses to replace the pointer files of its checkout; a git bundle carries no LFS objects.
  */
-const seedLfs = async (host, sha, runId, tee) => {
+const seedLfs = async (host, sha, runId, tee, have) => {
   const listed = git(['lfs', 'ls-files', '--long', sha], { maxBuffer: 1 << 28 });
   if (listed.status !== 0 || !listed.stdout.trim()) return { code: 0 };
   const gitDir = git(['rev-parse', '--path-format=absolute', '--git-common-dir']).stdout.trim();
@@ -602,12 +606,6 @@ const seedLfs = async (host, sha, runId, tee) => {
   if (here.length < files.length) {
     tee(`[remote-run] lfs: ${files.length - here.length} objects are not fetched here\n`, process.stderr);
   }
-  let listing = '';
-  const ls = await runSsh(host, 'mkdir -p "$HOME/ethlete-rr/lfs" && ls "$HOME/ethlete-rr/lfs"\n', {
-    onData: (chunk, stream) => (stream === process.stdout ? (listing += chunk) : tee(chunk, stream)),
-  });
-  if (ls !== 0) return { code: ls };
-  const have = new Set(listing.split(/\r?\n/));
   const missing = [
     ...new Set(here.filter(({ oid }) => !have.has(oid)).map(({ file }) => file.slice(objectsDir.length + 1))),
   ];

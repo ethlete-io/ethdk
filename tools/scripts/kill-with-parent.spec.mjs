@@ -70,7 +70,7 @@ test('remote-run.mjs killed with SIGKILL takes its ssh session down', { timeout:
     join(dir, 'ssh'),
     `#!/usr/bin/env bash
 script=$(cat)
-[[ "$script" == *for-each-ref* ]] && exit 0
+[[ "$script" == *"have %(objectname)"* ]] && exit 0
 echo $$ > ${pidFile}
 exec sleep 30
 `,

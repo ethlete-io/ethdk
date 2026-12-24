@@ -211,3 +211,19 @@ test('rr_copy_objects replaces a changed read-only commit-graph file', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(join(local, graph), 'utf8'), 'new');
 });
+
+test('rr_checkout fetches only new objects after a checkout of an unrelated history', () => {
+  const { source, work, merge, checkoutWith } = mergeOverRelease();
+  const run = (...args) => gitSpawn(['-C', source, ...args], { encoding: 'utf8' }).stdout.trim();
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
+  const unrelated = run(...identity, 'commit-tree', `${merge}^{tree}`, '-m', 'unrelated');
+  const next = run(...identity, 'commit-tree', `${merge}^{tree}`, '-p', merge, '-m', 'next');
+  const checkout = (sha) => `rr_checkout ${JSON.stringify(work)} ${JSON.stringify(source)} ${sha}`;
+
+  const result = checkoutWith(
+    `. "$GUARD"; ${checkout(merge)} && ${checkout(unrelated)} && export GIT_TRACE_PACKET=1 && ${checkout(next)}`,
+  );
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, new RegExp(`fetch> have ${merge}`));
+});

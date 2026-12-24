@@ -17,6 +17,14 @@ rr_remove_containers() {
 rr_checkout() {
   local shallow=()
   [ ! -f "$1/.git/shallow" ] || shallow=(--unshallow)
+  # A fetch offers only refs as known commits, never a detached HEAD, and slots alternate between unrelated histories:
+  # without a ref for each of the last commits it copies a whole history again.
+  local base
+  if base=$(git -C "$1" rev-parse --quiet --verify HEAD); then
+    git -C "$1" update-ref "refs/rr/$base" "$base" || return 1
+    git -C "$1" for-each-ref --sort=-committerdate --format='delete %(refname)' refs/rr | tail -n +33 |
+      git -C "$1" update-ref --stdin || return 1
+  fi
   git -C "$1" fetch --quiet --force "${shallow[@]}" "$2" "$3" || return 1
   git -C "$1" checkout --quiet --force --detach FETCH_HEAD || return 1
   rr_tidy "$1"
@@ -25,12 +33,17 @@ rr_checkout() {
 # Usage: rr_copy_objects <mirror> <local> copies the new objects of the bare repo <mirror> into <local>.
 # Other jobs push into the mirror meanwhile, so git's temporary files must not reach cp: they vanish under it.
 # Git writes commit-graph files read-only, so cp -u cannot replace a changed one in place.
+# Objects and packs never change under their name, so a name that is already here needs no slow stat over 9p.
 rr_copy_objects() (
   set -o pipefail
   dest=$(cd "$2/objects" && pwd) || exit 1
   cd "$1/objects" || exit 1
-  find . -ignore_readdir_race ! -name 'tmp_*' ! -name '.tmp-*' ! -name '*.lock' ! -name '*.keep' -type f -print0 |
-    xargs -0 -r cp -u --remove-destination --parents -t "$dest"
+  names=$(find . -ignore_readdir_race ! -name 'tmp_*' ! -name '.tmp-*' ! -name '*.lock' ! -name '*.keep' -type f | LC_ALL=C sort) || exit 1
+  have=$(cd "$dest" && find . -type f | LC_ALL=C sort) || exit 1
+  {
+    LC_ALL=C comm -23 <(printf '%s\n' "$names") <(printf '%s\n' "$have")
+    printf '%s\n' "$names" | grep -vE '^\./([0-9a-f]{2}/|pack/pack-)' || true
+  } | sed '/^$/d' | sort -u | xargs -d '\n' -r cp -u --remove-destination --parents -t "$dest"
 )
 
 # Usage: rr_tidy <work> repacks once fetched packs pile up and writes a commit-graph with changed-path filters;
