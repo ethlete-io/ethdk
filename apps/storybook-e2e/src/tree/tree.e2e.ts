@@ -361,6 +361,36 @@ test.describe('tree / marker', () => {
   });
 });
 
+test.describe('tree / marker click area', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: clicks at an exact offset');
+
+  test('with markerExpandsOnly the click area of a marker starts at the edge of a nested row', async ({ page }) => {
+    const root = await openStory(page, MARKER_EXPANDS_ONLY_STORY_ID);
+    const app = root.getByRole('treeitem', { name: 'app', exact: true });
+
+    await app.click({ position: { x: 2, y: 10 } });
+
+    await expect(app).toHaveAttribute('aria-expanded', 'true');
+    await expect(app).toHaveAttribute('aria-selected', 'false');
+  });
+
+  test('with markerExpandsOnly the click area of a marker ends at its own row', async ({ page }) => {
+    const root = await openStory(page, MARKER_EXPANDS_ONLY_STORY_ID);
+
+    const strays = await root.locator('.et-tree').evaluate((tree) =>
+      Array.from(tree.querySelectorAll('.et-tree-node')).flatMap((row) => {
+        const { left, top, bottom } = row.getBoundingClientRect();
+
+        return [top + 1, bottom - 1]
+          .filter((y) => document.elementFromPoint(left + 10, y)?.closest('.et-tree-node') !== row)
+          .map((y) => `${row.textContent?.trim()} at ${Math.round(y - top)}px`);
+      }),
+    );
+
+    expect(strays).toEqual([]);
+  });
+});
+
 test.describe('tree / rtl', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: keyboard navigation');
 

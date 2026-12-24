@@ -159,15 +159,20 @@
     }
   }
 
-  /* The marker alone is 12px: this grows its click area to the row's height and its gap on both sides. */
-  .et-tree:where([data-marker-expands-only]) .et-tree-node:where([data-branch]) > .et-tree-node-marker {
+  .et-tree:where([data-marker-expands-only]) .et-tree-node:where([data-branch]) {
+    --_et-tree-marker-area: calc(
+      var(--et-tree-node-padding-inline) + var(--_et-tree-node-depth) * var(--et-tree-indent) +
+        var(--et-tree-marker-size) + var(--et-tree-node-gap)
+    );
+
     position: relative;
 
-    &::before {
+    > .et-tree-node-marker::before {
       content: '';
       position: absolute;
-      inset-block: -100%;
-      inset-inline: calc(-1 * var(--et-tree-node-padding-inline)) calc(-1 * var(--et-tree-node-gap));
+      inset-block: 0;
+      inset-inline-start: 0;
+      inline-size: var(--_et-tree-marker-area);
     }
   }
 
