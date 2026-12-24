@@ -85,3 +85,16 @@ test('a section alone keeps the rules for its own tag and what beats them', asyn
   assert.match(css, /\n\.text\.gross/u);
   assert.equal(html, '<p class="text gross">a</p><b class="opacity-50">1</b>');
 });
+
+test('a utility is written with the names of the theme, once', async (t) => {
+  const folder = await productOf(t);
+  await mkdir(join(folder, 'foundations'));
+  await writeFile(join(folder, 'foundations', 'spacing.css'), ':root { --et-spacing: 4px; }');
+  const { html } = await tailwindPageOf(folder, {
+    html: '<p class="px-[8px] py-[12px] pt-[12px]">a</p>',
+    css: '',
+    source: null,
+  });
+
+  assert.equal(html, '<p class="px-2 py-3">a</p>');
+});

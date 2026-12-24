@@ -3,7 +3,7 @@ import postcss from 'postcss';
 import { colorCheckOf, layersOf, longhandsOf, tokensOf, UNREAD_SHORTHAND } from './css-longhands.mjs';
 import { compoundsOf } from './split-css.mjs';
 
-const ROOT_FONT_PX = 10;
+export const ROOT_FONT_PX = 10;
 const LONGEST_VALUE = 60;
 const PART =
   /::[\w-]+(?:\([^)]*\))?|:[\w-]+(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?|\[[^\]]*\]|[.#](?:\\[\da-f]{1,6}\s?|\\[^\n]|[\w-]|[^\p{ASCII}])+|\*|[\w-]+/giu;
@@ -71,14 +71,18 @@ export const elementsOf = (html) => {
 
 /** The class names that can come and go while the page runs: bound ones, ones a script or handler names in a string, and what only the current link has. */
 const changingClassesOf = (elements, source) => {
-  const names = new Set(elements.flatMap(({ boundClasses }) => [...boundClasses]));
-  const code = [
-    source,
-    ...elements.flatMap(({ bindings }) => bindings.map((text) => text.replace(/^[^=]*=\s*"/u, ''))),
-  ];
-  for (const text of code)
-    for (const [, , words] of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/gu))
-      for (const word of words.split(/\s+/u)) if (/^[\w-]+$/u.test(word)) names.add(word);
+  const wordsIn = (text) =>
+    [...text.replace(/^[^=]*=\s*"/u, '').matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/gu)].flatMap(([, , words]) =>
+      words.split(/\s+/u).filter((word) => /^[\w-]+$/u.test(word)),
+    );
+  const names = new Set(wordsIn(`="${source}`));
+  for (const element of elements) {
+    element.ownChanging = new Set(element.boundClasses);
+    for (const text of element.bindings) {
+      const isClass = /^\[(?:class|className|ngClass)\]/u.test(text);
+      for (const word of wordsIn(text)) (isClass ? element.ownChanging : names).add(word);
+    }
+  }
   const links = elements.filter(({ attributes }) => attributes.has('data-page'));
   for (const { attributes } of links) if (attributes.get('data-current')) names.add(attributes.get('data-current'));
   for (const current of elements.filter(({ attributes }) => attributes.has('aria-current')))
@@ -101,7 +105,7 @@ const matchOf = (element, compound, changing) => {
       found.states.push(part);
     } else if (part.startsWith('.')) {
       const name = unescaped(part.slice(1));
-      if (changing.has(name)) found.states.push(part);
+      if (changing.has(name) || element.ownChanging.has(name)) found.states.push(part);
       else if (!element.classes.has(name)) return null;
     } else if (part.startsWith('#')) {
       if (element.bound.has('id')) found.isSure = false;
@@ -206,7 +210,7 @@ const conditionOf = (medias, { states }) => [...medias, ...states];
 const covers = (wide, narrow) => wide.every((part) => narrow.includes(part));
 
 /** Reads what Tailwind compiles for a class name: its selector, media queries, order and longhands, with theme and `--tw-*` variables resolved. */
-const utilityReaderOf = (design, isColor) => {
+export const utilityReaderOf = (design, isColor) => {
   const known = new Map();
   const read = (name) => {
     const [css] = design.candidatesToCss([name]);
@@ -318,6 +322,7 @@ const waysOf = (prop, given) => {
     prop === 'transition' && ['transition-none'],
     prop.startsWith('background') && [`bg-${holderOf(value)}`],
     prop === 'outline' && tokens.length > 1 && line('outline'),
+    (side || prop === 'border') && value === '0' && [side ? `border-${side[0]}-0` : 'border-0'],
     (side || prop === 'border') && tokens.length > 1 && line(side ? `border-${side[0]}` : 'border'),
     [plain],
   ];

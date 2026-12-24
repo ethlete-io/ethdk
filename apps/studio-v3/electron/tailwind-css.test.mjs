@@ -87,3 +87,15 @@ test('a class a script sets stays a state', () => {
   const { html } = movedOf('<b class="name">x</b>', '.name.miss { opacity: 0.14; }', "el.classList.toggle('miss')");
   assert.match(html, /class="name \[&\.miss\]:opacity-14"/u);
 });
+
+test('a class bound on one element is a state of that element only', () => {
+  const { html, css } = movedOf(
+    '<table><tr><th>a</th></tr><tr [class.on]="isOn"><td>b</td></tr></table>',
+    'tr.on { opacity: 0.5; }',
+  );
+  assert.equal(css, '');
+  assert.equal(
+    html,
+    '<table><tr><th>a</th></tr><tr class="[&.on]:opacity-50" [class.on]="isOn"><td>b</td></tr></table>',
+  );
+});

@@ -2,8 +2,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
+import { canonicalClassesOf, themeValuesOf } from './class-names.mjs';
 import { asOwnCss, asPageCss, HOST_ATTRIBUTE } from './split-section.mjs';
 import { elementsOf, tailwindCssOf, unescaped } from './tailwind-css.mjs';
+import { classIndexOf, keysOf, withClassIndex } from './tailwind-equals.mjs';
 
 const CANVAS = fileURLToPath(new URL('../src/canvas', import.meta.url));
 
@@ -12,6 +14,25 @@ const designOf = () =>
   (loading ??= import('@tailwindcss/node').then(({ __unstable__loadDesignSystem: load }) =>
     load(readFileSync(join(CANVAS, 'design-tailwind.css'), 'utf8'), { base: CANVAS }),
   ));
+
+let index = null;
+const indexOf = (design) => (index ??= classIndexOf(design));
+
+let valued = { theme: null, keys: new Set(), design: null };
+/** The design system with the values of `tokens` in its theme, able to name the classes `names`. */
+const valuedDesignOf = async (design, tokens, names) => {
+  const theme = themeValuesOf(design, tokens);
+  const keys = names.flatMap((name) => keysOf(design, name));
+  const isSame = valued.theme === theme;
+  if (isSame && keys.every((key) => valued.keys.has(key))) return valued.design;
+  const { __unstable__loadDesignSystem: load } = await import('@tailwindcss/node');
+  const css = `${readFileSync(join(CANVAS, 'design-tailwind.css'), 'utf8')}\n${theme}`;
+  const all = new Set([...(isSame ? valued.keys : []), ...keys]);
+  const own = withClassIndex(await load(css, { base: CANVAS }), indexOf(design), all);
+  valued = { theme, keys: all, design: own };
+
+  return own;
+};
 
 const tokensOf = (folder) => {
   const dir = join(folder, 'foundations');
@@ -66,14 +87,24 @@ const withoutDeadNames = ({ html, css, source }, { design, tokens }) => {
 const convertedOf = async (folder, page) => {
   const design = await designOf();
   const tokens = tokensOf(folder);
-  const { html, ...own } = tailwindCssOf({ ...page, source: page.source ?? '' }, { design, tokens });
+  const plain = Object.create(design, { canonicalizeCandidates: { value: (names) => names } });
+  const { html, ...own } = tailwindCssOf({ ...page, source: page.source ?? '' }, { design: plain, tokens });
   const css = html === page.html ? page.css : own.css;
   const styled = classNamesOf(`${tokens}\n${page.css}`);
   const utilityCssOf = (name) => design.candidatesToCss([name])[0];
 
+  const words = new Set((page.source ?? '').match(/[^\s'"`,;{}]+/gu));
+  const canonical = await canonicalClassesOf(withoutDeadNames({ html, css, source: page.source }, { design, tokens }), {
+    design,
+    valuedFor: (names) => valuedDesignOf(design, tokens, names),
+    tokens,
+    css,
+    isKept: (name) => styled.has(name) || words.has(name),
+  });
+
   return {
     ...page,
-    html: withoutDeadNames({ html, css, source: page.source }, { design, tokens }),
+    html: canonical,
     css,
     names: elementsOf(page.html).map(({ classes }) => [...classes]),
     isUtility: (name) => !styled.has(name) && utilityCssOf(name) !== null,
