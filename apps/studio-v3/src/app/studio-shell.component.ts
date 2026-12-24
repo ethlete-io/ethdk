@@ -41,6 +41,7 @@ import { SectionActionsDirective, SectionBodyDirective, SectionStackComponent } 
 import { SectionView } from './section-stack';
 import { explorerSourcesOf } from './explorer-sources';
 import { AskedPlace, canvasOf, layoutAtOf } from './shell-canvas';
+import { MarkEvent, MarkPicks, markReduce, NOTHING_PICKED } from './shell-mark';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
@@ -115,7 +116,6 @@ import {
   changeComponentRepliesOf,
   isRoundsOf,
   roundKindOf,
-  roundMarksPage,
   sectionToolsOf,
   selectedNodeOf,
   nodeTargetOf,
@@ -560,7 +560,8 @@ export class StudioShellComponent {
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
   protected tool = signal<'move' | 'comment'>('move');
-  protected board = signal<BoardSelection | null>(null);
+  private markPicks = signal<MarkPicks>(NOTHING_PICKED);
+  protected board = computed(() => this.markPicks().board);
   protected newProduct = signal<NewProductForm>(closedNewProductForm);
   protected agentOpen = signal(false);
   private agentDraft = signal<AgentSettings>({ cli: 'claude' });
@@ -601,8 +602,8 @@ export class StudioShellComponent {
   private outlines = signal<PageOutlines>({});
   /** The rows of „Komponenten“ a person opened or folded, by tree value: a new state of the tree keeps them. */
   private foldedByHand = signal<ReadonlyMap<string, boolean>>(new Map());
-  private outlinePick = signal<{ section: string; value: string; image?: string } | null>(null);
-  private componentRowPick = signal<string | null>(null);
+  private outlinePick = computed(() => this.markPicks().outlinePick);
+  private componentRowPick = computed(() => this.markPicks().componentRowPick);
   protected entries = computed(() => {
     return productEntriesOf(this.project()?.products ?? [], Object.values(this.bridge.chats()));
   });
@@ -643,7 +644,7 @@ export class StudioShellComponent {
   protected productName = computed(() => this.product()?.name ?? NEW_PRODUCT_LABEL);
   protected guided = computed(() => !!this.chat() && (!this.product() || this.product()?.step !== null));
   private reached = computed<GuideStep>(() => this.chat()?.step ?? 'start');
-  private nodePick = signal<{ key: string; current: GuideStep; step: GuideStep } | null>(null);
+  private nodePick = computed(() => this.markPicks().nodePick);
   private explorer = computed(() => {
     const chat = this.chat();
 
@@ -780,7 +781,7 @@ export class StudioShellComponent {
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
-  private replacing = signal<{ key: string; section: string } | null>(null);
+  private replacing = computed(() => this.markPicks().replacing);
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
   );
@@ -1269,8 +1270,7 @@ export class StudioShellComponent {
       this.restoredProject = project?.path ?? null;
       untracked(() => {
         this.selected.set(null);
-        this.markPlace(null);
-        this.nodePick.set(null);
+        this.mark({ type: 'projectChanged' });
         this.outlineDevice.set('desktop');
         this.expanded.set(new Set());
         this.measuredHeights.set(NO_HEIGHTS);
@@ -1288,7 +1288,7 @@ export class StudioShellComponent {
         step: this.step(),
         section: this.markedSection(),
       });
-      if (replacing && !kept) untracked(() => this.replacing.set(null));
+      if (replacing && !kept) untracked(() => this.mark({ type: 'replaceEnded' }));
     });
 
     effect(() => {
@@ -1315,7 +1315,7 @@ export class StudioShellComponent {
     effect(() => {
       const selection = this.selection();
       if (selection && !selectionHeldBy(this.layoutAt()(1), { selection, step: this.step() }))
-        untracked(() => this.clearSelection());
+        untracked(() => this.mark({ type: 'selectionCleared' }));
     });
 
     effect(() => {
@@ -1423,26 +1423,26 @@ export class StudioShellComponent {
   protected startProduct() {
     const base = this.newProduct().base;
     this.newProduct.set(closedNewProductForm);
-    this.board.set(null);
     this.selected.set(this.bridge.startProduct(base));
-    this.clearSelection();
+    this.mark({ type: 'productStarted' });
     this.pendingReveal.set(null);
   }
 
   protected select(key: unknown) {
     if (typeof key !== 'string') return;
-    this.board.set(null);
     this.newProduct.update(newProductFormAfterSwitch);
 
     const product = this.project()?.products.find((candidate) => candidate.id === key);
     if (product) this.bridge.openProduct(product);
     this.selected.set(key);
-    this.clearSelection();
     this.pendingReveal.set(null);
     const chat = this.bridge.chats()[key];
     const current = chat?.step;
     const remembered = rememberedStepOf(this.bridge.remembered()?.steps, chat ?? { key, productId: null });
-    this.nodePick.set(current && remembered ? { key, current, step: remembered } : null);
+    this.mark({
+      type: 'productSelected',
+      node: current && remembered ? { key, current, step: remembered } : null,
+    });
   }
 
   protected jumpToUse(value: string) {
@@ -1472,17 +1472,16 @@ export class StudioShellComponent {
     const places = this.markedPlaces().map(({ place }) => place);
     if (!this.elementRow()) this.elementPick.set(null);
     const pick = this.sectionPick();
-    if (pick) {
-      const place = only && only !== device ? null : pick.components ? { ...pick, components: places } : pick;
-      this.canvasMark.update((mark) => ({ ...mark, place }));
-    }
-    this.outlinePick.update((pick) =>
-      pick &&
-      isOutlineValue(pick.value) &&
-      !outlineSelectionWayOf(this.outlineRows().get(pick.section) ?? [], pick).length
-        ? null
-        : pick,
-    );
+    const place = only && only !== device ? null : pick?.components ? { ...pick, components: places } : pick;
+    const row = this.outlinePick();
+    this.mark({
+      type: 'deviceShown',
+      place: pick ? place : undefined,
+      keepsOutlinePick:
+        !row ||
+        !isOutlineValue(row.value) ||
+        !!outlineSelectionWayOf(this.outlineRows().get(row.section) ?? [], row).length,
+    });
   }
 
   protected isSdkRow(value: unknown) {
@@ -1565,7 +1564,7 @@ export class StudioShellComponent {
     }
     if (elementRow) {
       const image = this.chat()?.images.find(({ id }) => id === elementRow.image);
-      this.board.set(image ? { view: 'bilder', id: image.id } : null);
+      this.mark({ type: 'boardShown', board: image ? { view: 'bilder', id: image.id } : null });
       this.elementPick.set(elementRow);
 
       return;
@@ -1578,7 +1577,7 @@ export class StudioShellComponent {
       return;
     }
     this.elementPick.set(null);
-    this.outlinePick.set(null);
+    this.mark({ type: 'rowPicked' });
     if (typeof value === 'string' && isOutlineValue(value)) {
       this.pickOutlineRow(value);
 
@@ -1592,22 +1591,28 @@ export class StudioShellComponent {
     this.pendingReveal.set(null);
     const board = typeof value === 'string' ? boardTargetOf(value) : null;
     if (board) {
-      this.board.set(board);
+      this.mark({ type: 'boardShown', board });
 
       return;
     }
     const component = typeof value === 'string' ? componentTargetOf(value) : null;
     if (typeof value === 'string' && value.startsWith(ELEMENTS_VALUE_PREFIX) && !component) return;
-    this.board.set(null);
     const chat = this.chat();
     const key = chat?.key;
-    if (!key || typeof value !== 'string') return;
+    if (!key || typeof value !== 'string') {
+      this.mark({ type: 'boardShown', board: null });
+
+      return;
+    }
     if (component) {
       if (chat.pages.length && component.pageId !== (chat.pageId ?? START_PAGE_ID)) {
         this.bridge.showPage(chat, component.pageId);
       }
-      this.markPlace({ key, ...component, renamesBefore: chat.renames.length });
-      this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
+      this.mark({
+        type: 'placeOpened',
+        place: { key, ...component, renamesBefore: chat.renames.length },
+        node: { key, current: this.reached(), step: 'startseite' },
+      });
 
       return;
     }
@@ -1619,19 +1624,22 @@ export class StudioShellComponent {
       const page = target.pageId ? chat.pages.find(({ id }) => id === target.pageId)?.page : chat.page;
       const only = page?.sections.find(({ id }) => id === target.section)?.only;
       if (only) this.outlineDevice.set(only);
-      this.markPlace({ key, pageId: target.pageId ?? chat.pageId ?? START_PAGE_ID, section: target.section });
-      this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
+      this.mark({
+        type: 'placeOpened',
+        place: { key, pageId: target.pageId ?? chat.pageId ?? START_PAGE_ID, section: target.section },
+        node: { key, current: this.reached(), step: 'startseite' },
+      });
       this.requestReveal({ section: target.section, onlyIfHidden: true }, target.pageId);
 
       return;
     }
-    this.markPlace(null);
     const node = this.explorer()
       .flatMap((group) => group.nodes)
       .find((candidate) => nodeValueOf(candidate) === value);
-    if (!node || node.state === 'open') return;
-
-    this.nodePick.set({ key, current: this.reached(), step: node.step });
+    this.mark({
+      type: 'pageOpened',
+      node: node && node.state !== 'open' ? { key, current: this.reached(), step: node.step } : undefined,
+    });
   }
 
   protected isElementRow(value: unknown) {
@@ -1670,8 +1678,8 @@ export class StudioShellComponent {
         text: `Komponente „${name}“: „${variant.label}“ übernommen.`,
       });
       const from = this.componentPick()?.from;
-      if (from !== undefined) this.markPlace(from);
-      else this.clearSelection();
+      if (from !== undefined) this.mark({ type: 'placeMarked', place: from });
+      else this.mark({ type: 'selectionCleared' });
 
       return;
     }
@@ -1701,7 +1709,7 @@ export class StudioShellComponent {
         id: variant.id,
         section: (after && inserted?.id) || section,
       };
-      this.clearSelection();
+      this.mark({ type: 'selectionCleared' });
 
       return;
     }
@@ -1712,7 +1720,7 @@ export class StudioShellComponent {
       id: variant.id,
       text: `${step === 'startseite' ? this.shownPageName() : words.adopted} „${variant.label}“${again} übernommen.`,
     });
-    this.clearSelection();
+    this.mark({ type: 'selectionCleared' });
   }
 
   protected send(chat: Chat, text: string) {
@@ -1739,7 +1747,7 @@ export class StudioShellComponent {
     const message = noteSendOf(chip, note);
     if (message) {
       if (!replaceSendOf({ replacing: !!this.replacingSection(), text: message.text, typed: false }).keeps)
-        this.replacing.set(null);
+        this.mark({ type: 'replaceEnded' });
       this.keepAskedPlace(chat);
       this.bridge.send(chat, {
         ...message,
@@ -1755,16 +1763,11 @@ export class StudioShellComponent {
 
   protected choose(selection: CanvasSelection | null) {
     this.pendingReveal.set(null);
-    const variant = selection?.variant;
-    this.canvasMark.update((mark) => ({
-      ...mark,
-      place:
-        this.changeMode() &&
-        ((!selection && mark.place && 'section' in mark.place) || (variant && roundMarksPage(variant.kind)))
-          ? null
-          : mark.place,
+    this.mark({
+      type: 'variantChosen',
       selection: selection && { ...selection, step: this.step() },
-    }));
+      changeMode: this.changeMode(),
+    });
   }
 
   protected pickSection({
@@ -1789,9 +1792,7 @@ export class StudioShellComponent {
       this.openRows.update((state) => markOpenRows(state, { rows: this.outlineTree(), value }));
     }
 
-    this.outlinePick.set(null);
-    this.replacing.set(null);
-    this.markPlace({ key, pageId, section, components: places, used });
+    this.mark({ type: 'sectionPicked', place: { key, pageId, section, components: places, used } });
     this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
   }
 
@@ -1810,7 +1811,7 @@ export class StudioShellComponent {
     const section = this.markedPageSection();
     if (!section || !chat.page) return;
 
-    this.markPlace(null);
+    this.mark({ type: 'placeMarked', place: null });
     this.bridge.dropSection(chat, {
       section: section.id,
       text: pageEventOf(chat.page, sectionEventOf({ page: chat.page, section, action: 'drop' })),
@@ -1819,7 +1820,7 @@ export class StudioShellComponent {
 
   protected replaceSection(chat: Chat) {
     const section = this.markedPageSection();
-    if (section && chat.page) this.replacing.set({ key: chat.key, section: section.id });
+    if (section && chat.page) this.mark({ type: 'replaceStarted', replacing: { key: chat.key, section: section.id } });
   }
 
   protected measured(heights: PageHeights) {
@@ -1919,14 +1920,13 @@ export class StudioShellComponent {
       const marked = this.markedPlace();
       const isPlaceOfUse = use?.kind === 'sdk' || marked?.id !== use?.id;
       const above = use && isPlaceOfUse ? this.markedPlaces() : marked ? this.markedPlaces().slice(0, -1) : null;
-      this.clearSelection();
       this.pendingReveal.set(null);
-      this.replacing.set(null);
-      if (this.changeMode()) {
-        const pick = this.sectionPick();
-        if (pick) this.markPlace(above ? { ...pick, components: above.map(({ place }) => place), used: null } : null);
-        else if (leavesComponent) this.markPlace(null);
-      }
+      const pick = this.sectionPick();
+      const placeAbove = pick && above ? { ...pick, components: above.map(({ place }) => place), used: null } : null;
+      this.mark({
+        type: 'escaped',
+        place: this.changeMode() && (pick || leavesComponent) ? placeAbove : undefined,
+      });
     } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
     else if (event.key === '+' || event.key === '=') this.canvas()?.zoomBy(1.25);
     else if (event.key === '-') this.canvas()?.zoomBy(1 / 1.25);
@@ -1934,12 +1934,11 @@ export class StudioShellComponent {
     else if (event.key === 'c' || event.key === 'C') this.tool.set('comment');
   }
 
-  private markPlace(place: CanvasMark['place']) {
-    this.canvasMark.update((mark) => ({ ...mark, place, selection: null }));
-  }
-
-  private clearSelection() {
-    this.canvasMark.update((mark) => ({ ...mark, selection: null }));
+  // nodePick decides the step and the step is a source of canvasMark: one signal for both would be a cycle.
+  private mark(event: MarkEvent) {
+    const { canvas, picks } = markReduce({ canvas: this.canvasMark(), picks: this.markPicks() }, event);
+    this.canvasMark.set(canvas);
+    this.markPicks.set(picks);
   }
 
   private openComponent(pageId: string | null, component: string) {
@@ -1962,9 +1961,7 @@ export class StudioShellComponent {
       : sdkRow && { key, kind: 'sdk', id: sdkPartIdOf(sdkRow.value), name: sdkRow.label };
     this.pickNode(sectionNodeValueOf(row.pageId, row.section));
     this.pendingReveal.set(null);
-    this.canvasMark.update((mark) =>
-      mark.place && 'section' in mark.place ? { ...mark, place: { ...mark.place, used } } : mark,
-    );
+    this.mark({ type: 'usesMarked', used });
     this.soughtKey.set(key);
   }
 
@@ -1995,7 +1992,7 @@ export class StudioShellComponent {
       }
       const image = this.chat()?.images.find(({ id }) => id === row.image);
       this.pickNode(image ? boardValueOf({ view: 'bilder', id: image.id }) : section);
-      this.outlinePick.set({ section, value, ...(row.image && { image: row.image }) });
+      this.mark({ type: 'outlineRowMarked', row: { section, value, ...(row.image && { image: row.image }) } });
 
       return;
     }
@@ -2007,7 +2004,7 @@ export class StudioShellComponent {
     const shownPageId = this.chat()?.pageId ?? START_PAGE_ID;
     if (row.component) {
       const pageId = row.pages.includes(shownPageId) ? shownPageId : row.pages[0];
-      this.componentRowPick.set(value);
+      this.mark({ type: 'componentRowPicked', value });
       this.openComponentRows([...row.around, value]);
       this.pickNode(componentNodeValueOf(pageId, row.component));
 
@@ -2016,9 +2013,11 @@ export class StudioShellComponent {
     const key = this.chat()?.key;
     if (!key || !row.uses?.length) return;
     this.pendingReveal.set(null);
-    this.board.set(null);
-    this.markPlace({ key, pageId: shownPageId, sdkRow: value });
-    this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
+    this.mark({
+      type: 'placeOpened',
+      place: { key, pageId: shownPageId, sdkRow: value },
+      node: { key, current: this.reached(), step: 'startseite' },
+    });
   }
 
   private elementRowOf(value: unknown) {
@@ -2045,7 +2044,7 @@ export class StudioShellComponent {
     const flow = replaceSendOf({ replacing: !!replacing, text, typed });
     this.keepAskedPlace(chat);
     if (replacing && chat.page && flow.wish) {
-      this.replacing.set(null);
+      this.mark({ type: 'replaceEnded' });
       this.bridge.send(chat, {
         ...replaceWishOf({ page: chat.page, section: replacing, wish: flow.wish }),
         step: this.step(),
@@ -2055,7 +2054,7 @@ export class StudioShellComponent {
 
       return;
     }
-    if (!flow.keeps) this.replacing.set(null);
+    if (!flow.keeps) this.mark({ type: 'replaceEnded' });
     this.bridge.send(chat, {
       text,
       step: this.step(),

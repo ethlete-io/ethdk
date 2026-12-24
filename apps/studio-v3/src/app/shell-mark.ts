@@ -1,0 +1,119 @@
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { CanvasSelection } from './canvas-layout';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { BoardSelection, CanvasMark } from './explorer-tree';
+import { roundMarksPage } from './explorer-tree.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+import type { GuideStep } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { MarkedUse } from './used-places';
+
+type Place = CanvasMark['place'];
+type NodePick = { key: string; current: GuideStep; step: GuideStep };
+type OutlinePick = { section: string; value: string; image?: string };
+type Replacing = { key: string; section: string };
+
+export type MarkPicks = {
+  nodePick: NodePick | null;
+  board: BoardSelection | null;
+  outlinePick: OutlinePick | null;
+  componentRowPick: string | null;
+  replacing: Replacing | null;
+};
+
+export type MarkState = { canvas: CanvasMark; picks: MarkPicks };
+
+export type MarkEvent =
+  | { type: 'projectChanged' }
+  | { type: 'productStarted' }
+  | { type: 'productSelected'; node: NodePick | null }
+  | { type: 'deviceShown'; place?: Place; keepsOutlinePick: boolean }
+  | { type: 'rowPicked' }
+  | { type: 'boardShown'; board: BoardSelection | null }
+  | { type: 'placeOpened'; place: Place; node: NodePick }
+  | { type: 'pageOpened'; node?: NodePick }
+  | { type: 'outlineRowMarked'; row: OutlinePick }
+  | { type: 'componentRowPicked'; value: string }
+  | { type: 'usesMarked'; used: MarkedUse | null }
+  | { type: 'sectionPicked'; place: Place }
+  | { type: 'placeMarked'; place: Place }
+  | { type: 'variantChosen'; selection: CanvasSelection | null; changeMode: boolean }
+  | { type: 'selectionCleared' }
+  | { type: 'escaped'; place?: Place }
+  | { type: 'replaceStarted'; replacing: Replacing }
+  | { type: 'replaceEnded' };
+
+export const NOTHING_PICKED: MarkPicks = {
+  nodePick: null,
+  board: null,
+  outlinePick: null,
+  componentRowPick: null,
+  replacing: null,
+};
+
+export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
+  const { canvas, picks } = state;
+  const unselected = { ...canvas, selection: null };
+
+  switch (event.type) {
+    case 'projectChanged':
+      return { canvas: { ...unselected, place: null }, picks: { ...picks, nodePick: null } };
+    case 'productStarted':
+      return { canvas: unselected, picks: { ...picks, board: null } };
+    case 'productSelected':
+      return { canvas: unselected, picks: { ...picks, board: null, nodePick: event.node } };
+    case 'deviceShown':
+      return {
+        canvas: event.place === undefined ? canvas : { ...canvas, place: event.place },
+        picks: event.keepsOutlinePick ? picks : { ...picks, outlinePick: null },
+      };
+    case 'rowPicked':
+      return { canvas, picks: { ...picks, outlinePick: null } };
+    case 'boardShown':
+      return { canvas, picks: { ...picks, board: event.board } };
+    case 'placeOpened':
+      return {
+        canvas: { ...unselected, place: event.place },
+        picks: { ...picks, board: null, nodePick: event.node },
+      };
+    case 'pageOpened':
+      return {
+        canvas: { ...unselected, place: null },
+        picks: { ...picks, board: null, nodePick: event.node ?? picks.nodePick },
+      };
+    case 'outlineRowMarked':
+      return { canvas, picks: { ...picks, outlinePick: event.row } };
+    case 'componentRowPicked':
+      return { canvas, picks: { ...picks, componentRowPick: event.value } };
+    case 'usesMarked':
+      return canvas.place && 'section' in canvas.place
+        ? { canvas: { ...canvas, place: { ...canvas.place, used: event.used } }, picks }
+        : state;
+    case 'sectionPicked':
+      return {
+        canvas: { ...unselected, place: event.place },
+        picks: { ...picks, outlinePick: null, replacing: null },
+      };
+    case 'placeMarked':
+      return { canvas: { ...unselected, place: event.place }, picks };
+    case 'variantChosen': {
+      const { selection, changeMode } = event;
+      const variant = selection?.variant;
+      const leavesSection = !selection && !!canvas.place && 'section' in canvas.place;
+      const leavesPlace = changeMode && (leavesSection || (!!variant && roundMarksPage(variant.kind)));
+
+      return { canvas: { ...canvas, place: leavesPlace ? null : canvas.place, selection }, picks };
+    }
+    case 'selectionCleared':
+      return { canvas: unselected, picks };
+    case 'escaped':
+      return {
+        canvas: event.place === undefined ? unselected : { ...unselected, place: event.place },
+        picks: { ...picks, replacing: null },
+      };
+    case 'replaceStarted':
+      return { canvas, picks: { ...picks, replacing: event.replacing } };
+    case 'replaceEnded':
+      return { canvas, picks: { ...picks, replacing: null } };
+  }
+};
