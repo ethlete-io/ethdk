@@ -983,6 +983,16 @@ export class CanvasComponent {
     else this.ty.set(Math.max(FIT_PADDING, Math.min((element.clientHeight - height) / 2, bottom - height)));
   }
 
+  /** Pans to the frames of `device` when their top is out of view; the zoom stays. */
+  public revealFrames(device: FrameDevice) {
+    const layout = this.layout();
+    const shown = layout.frames.filter((frame) => !frame.variant);
+    const frames = shown.length ? shown : layout.frames;
+    if (!frames.length) return;
+
+    this.panToBoxes([roundBoxOf(layout, { frames, view: this.viewOnScreen(), device })], { onlyIfHidden: true });
+  }
+
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
     const element = this.viewport().nativeElement;
     this.dropReveal();

@@ -472,6 +472,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
                   [attr.aria-label]="group.name"
                   [markerExpandsOnly]="true"
                   (valueChange)="pickRow({ tree, group: group.id, value: $event })"
+                  (nodeActivate)="group.value === $event.value && pickMarkedRow({ tree, node: $event })"
                   (expandedValuesChange)="foldRows(group, $event)"
                 >
                   <ng-template let-node etTreeNodeDef>
@@ -1639,6 +1640,13 @@ export class StudioShellComponent {
 
     this.pickNode(value);
     if (this.explorerGroupOf(group)?.value === null) tree.value.set(null);
+  }
+
+  /** For a click on the row that is marked already: the tree reports no new value for it. */
+  protected pickMarkedRow({ tree, node }: { tree: TreeDirective<string, string | null>; node: TreeNode<string> }) {
+    tree.expand(node);
+    this.pickNode(node.value);
+    if (!this.board() && !this.pendingReveal()) this.canvas()?.revealFrames(this.outlineDevice());
   }
 
   protected pickElement({ path }: { path: readonly number[] | null }) {

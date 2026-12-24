@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { BOTH, CLUB, copyOf, openProduct, roundShown, SHOP, writeRound } from './fixtures/split-canvas.mjs';
-import { pageRowIn, pageTreesIn } from './fixtures/explorer-rows.mjs';
+import { componentRowsIn, pageRowIn, pageTreesIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 
 const furtherPage = (name, section, set) => ({
   'pages/team/page.json': JSON.stringify({ free: true, split: true, name }),
@@ -19,17 +19,24 @@ const furtherPage = (name, section, set) => ({
 });
 
 const CASES = [
-  { name: 'shop', files: { ...SHOP, ...furtherPage('Kurse', 'Termine', 'kurse') }, round: 'regal', plain: 'fuss' },
+  {
+    name: 'shop',
+    files: { ...SHOP, ...furtherPage('Kurse', 'Termine', 'kurse') },
+    round: 'regal',
+    plain: 'fuss',
+    component: 'sorte',
+  },
   {
     name: 'club',
     files: { ...CLUB, ...furtherPage('Werkschau', 'Arbeiten', 'stuecke') },
     round: 'verein',
     plain: 'spieltag',
+    component: 'spiel',
   },
 ];
 const rowOf = (id) => id[0].toUpperCase() + id.slice(1);
 
-for (const { name, files, round, plain } of CASES) {
+for (const { name, files, round, plain, component } of CASES) {
   const pageName = JSON.parse(files['pages/team/page.json']).name;
   const section = files['pages/team/content.html'].match(/data-section="ziel" data-name="([^"]+)"/u)[1];
 
@@ -40,13 +47,6 @@ for (const { name, files, round, plain } of CASES) {
       const app = await openProduct(t, files);
       const { page } = app;
       await page.setViewportSize({ width: 1440, height: 900 });
-      await writeRound(app.product, `${round}-round-1`, {
-        a: { ...copyOf(files, round), recommended: true },
-        b: copyOf(files, round),
-      });
-      await app.pick(rowOf(round));
-      await roundShown(app, { id: round, alternatives: ['a', 'b'], devices: BOTH });
-
       const viewOf = () =>
         page.evaluate(() => {
           const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
@@ -87,6 +87,41 @@ for (const { name, files, round, plain } of CASES) {
         await page.waitForTimeout(1500);
         assert.ok(await isAtTop(selector), `${what} and stays there`);
       };
+      const outline = page.locator('et-tree[aria-label="Aufbau"]');
+      const returnsOnSecondClick = async (label, selector) => {
+        await label.click();
+        await app.canvas().locator(selector).waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(1500);
+        await page.evaluate(() => {
+          const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+          canvas.viewMoved = true;
+          canvas.ty.set(-20_000);
+        });
+        await page.waitForTimeout(300);
+        assert.ok(!(await isAtTop(selector)), `f: ${selector} is away before the second click`);
+        await label.click();
+        await atTop(selector, `f: a second click on the same row brings ${selector} back`);
+      };
+      const plainSection = `[data-frame-box="page:desktop"] [data-section="${plain}"]`;
+      await outline.locator('.et-tree-node[aria-expanded]').first().waitFor({ timeout: 60_000 });
+      await returnsOnSecondClick(sectionRowsIn(page, rowOf(plain)), plainSection);
+      const inside = outline.locator('.et-tree-node[aria-level="2"]:not(:has([role="img"])) .et-tree-node-label');
+      assert.ok(await inside.count(), 'f: the second click folds nothing away');
+      await returnsOnSecondClick(inside.first(), plainSection);
+      await returnsOnSecondClick(pageRowIn(page, 'Startseite'), '[data-frame-box="page:desktop"]');
+      const aloneFrame = `[data-frame-box="component-${component}:desktop"]`;
+      await returnsOnSecondClick(componentRowsIn(page, rowOf(component)).first(), aloneFrame);
+      await returnsOnSecondClick(outline.locator('.et-tree-node-label').first(), aloneFrame);
+      await app.shot(`reveal-${name}-f`);
+      await pageRowIn(page, 'Startseite').click();
+
+      await writeRound(app.product, `${round}-round-1`, {
+        a: { ...copyOf(files, round), recommended: true },
+        b: copyOf(files, round),
+      });
+      await app.pick(rowOf(round));
+      await roundShown(app, { id: round, alternatives: ['a', 'b'], devices: BOTH });
+
       const desktopSection = '[data-frame-box="page:desktop"] [data-section="ziel"]';
       const jump = async () => {
         await page.getByRole('button', { name: 'Daten: alle zeigen' }).click();
