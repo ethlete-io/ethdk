@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
+import { componentFactsOf } from './component-facts.mjs';
 import { dataSetOf } from './data-sets.mjs';
 import { frameIdsOf } from './further-page.mjs';
 import { freePageOf, ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
@@ -276,6 +277,7 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
       continue;
     }
   }
+  if (step === 'startseite') facts.push(...componentFactsOf(folder));
   if (step === 'startseite' && isSplitPage(folder, page.id)) facts.push(...splitSectionFactsOf(folder, page.id));
 
   return facts;
