@@ -44,7 +44,8 @@ const brief = ${JSON.stringify(JSON.stringify(BRIEF))};
 const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 const sessionId = flag('--session-id') ?? flag('--resume');
-const role = flag('--tools') === 'Read,Write,Edit,Glob,Grep' ? 'worker' : 'parent';
+const roles = { '': 'names', 'Read,Write,Edit,Glob,Grep': 'worker' };
+const role = roles[flag('--tools')] ?? 'parent';
 fs.appendFileSync(path.join(dir, 'launches.jsonl'), JSON.stringify({ sessionId, role }) + '\\n');
 process.on('SIGTERM', () => setTimeout(() => process.exit(0), 3000));
 const plan = fs.existsSync(path.join(dir, 'plan.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')) : null;
@@ -79,6 +80,7 @@ const runPlan = async (steps) => {
   }
 };
 const answer = async (text) => {
+  if (role === 'names') return;
   n++;
   if (role === 'worker' && !variant) {
     variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
