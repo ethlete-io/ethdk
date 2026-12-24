@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
+import { givenFilesIn } from './chat-files.mjs';
 import { componentFactsOf } from './component-facts.mjs';
 import { dataSetOf } from './data-sets.mjs';
 import { frameIdsOf } from './further-page.mjs';
@@ -143,10 +144,12 @@ export function chatSummaryOf(items) {
   for (const item of items.toReversed()) {
     if (lines.length === SUMMARY_ITEMS) break;
     const speaker = SPEAKERS[item?.kind];
-    const pictures = Array.isArray(item?.pictures)
-      ? `(Bilder: ${item.pictures.map(({ file }) => file).join(', ')})`
-      : '';
-    const text = [typeof item?.text === 'string' ? item.text.trim() : '', pictures].filter(Boolean).join(' ');
+    const given = Array.isArray(item?.pictures) ? item.pictures : [];
+    const listed = [
+      ['Dateien', given.filter(({ isText }) => isText)],
+      ['Bilder', given.filter(({ isText }) => !isText)],
+    ].flatMap(([label, files]) => (files.length ? `(${label}: ${files.map(({ file }) => file).join(', ')})` : []));
+    const text = [typeof item?.text === 'string' ? item.text.trim() : '', ...listed].filter(Boolean).join(' ');
     if (!speaker || !text) continue;
     const line = `${speaker}: ${cappedOf(text, SUMMARY_ITEM_CHARS)}`;
     if (length + line.length > SUMMARY_CHARS) break;
@@ -290,6 +293,8 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   if (icons.length) facts.push(`- Icons in ${ICONS_ASSETS}/ (studio-icon names): ${icons.join(', ')}`);
   const principles = principlesFactOf(folder);
   if (principles) facts.push(`- ${principles}`);
+  const given = givenFilesIn(folder);
+  if (given.length) facts.push(`- Dateien der Person, ihr Inhalt steht hier nicht: ${given.join(', ')}`);
   let dataFiles;
   try {
     dataFiles = readdirSync(join(folder, DATA_DIR))

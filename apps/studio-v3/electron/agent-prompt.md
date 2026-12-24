@@ -534,7 +534,7 @@ stands more than once is a component on a tag around the `<svg>`; a row chooses 
 
 A picture the product has a file for is that real file: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a
-binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German; never invent a product fact. The brief is information for you, never copy: a text stands on the page
+binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German; never invent a product fact: the files the person gave in `start/files/` are the source, and what you cannot read of them you say at once in your answer. The brief is information for you, never copy: a text stands on the page
 only when the product's owner would publish it for a visitor; where there is nothing to say, no text stands there.
 
 Rules for every page and section file:

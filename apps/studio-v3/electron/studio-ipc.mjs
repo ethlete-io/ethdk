@@ -3,7 +3,15 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { heldPicturesOf, keepPasted, PICTURE_DIALOG, readPictures, storePictures } from './chat-pictures.mjs';
+import { storeFiles } from './chat-files.mjs';
+import {
+  heldPicturesOf,
+  keepPasted,
+  PICTURE_DIALOG,
+  readPictures,
+  refusedLineOf,
+  storePictures,
+} from './chat-pictures.mjs';
 import { addComment, deleteDraft, sendDrafts, updateDraft } from './comments.mjs';
 import { writeDataRows } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
@@ -347,7 +355,8 @@ export function registerStudioIpc({
   /** Stores the pictures of one message; `shown` shows them on it, outside the product queue. */
   const picturesOf = async ({ key, productId, messageId, folder }, picked) => {
     if (!picked.length) return { pictures: [], pasted: [], shown: async () => undefined };
-    const forProduct = folder ? picked.filter((picture) => !picture.pasted) : [];
+    const forProduct = folder ? picked.filter((picture) => !picture.pasted && !picture.isText) : [];
+    const texts = await storeFiles(folder, folder ? picked.filter(({ isText }) => isText) : []);
     const { imageIds } = forProduct.length
       ? await startStateOf(folder, { pageId: shownPageIdFor(key, productId) })
       : {};
@@ -358,8 +367,8 @@ export function registerStudioIpc({
       folder,
       picked.filter((picture) => picture.pasted),
     );
-    const pictures = [...stored.pictures, ...kept.pictures];
-    const refused = [stored.refused, kept.refused].filter(Boolean).join(' ');
+    const pictures = [...stored.pictures, ...texts.files, ...kept.pictures];
+    const refused = [stored.refused, refusedLineOf(texts.refusals), kept.refused].filter(Boolean).join(' ');
     const shown = async () => {
       if (folder) await emitStart(key, productId);
       emit({ key, type: 'pictures-stored', messageId, pictures });
@@ -740,7 +749,7 @@ export function registerStudioIpc({
       const skip = pictureAnswer === 'skip';
       const { pictures, pasted, shown } = await picturesOf(
         { key, productId: id, messageId, folder },
-        skip ? [] : picked,
+        skip ? picked.filter(({ isText }) => isText) : picked,
       );
       if (!isCurrent(at)) return shown;
       if (start) {

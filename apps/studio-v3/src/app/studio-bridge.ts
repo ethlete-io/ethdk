@@ -450,10 +450,10 @@ type AdoptRequest = {
   pageId?: string;
 };
 
-/** A picture on a message; `file` is its place in the product, absent until it is stored. A `pasted` one stays with the chat. */
-export type ChatPicture = { name: string; file?: string; pasted?: boolean };
+/** A picture or a text file (`isText`) on a message; `file` is its place in the product, absent until it is stored. A `pasted` one stays with the chat. */
+export type ChatPicture = { name: string; file?: string; pasted?: boolean; isText?: boolean };
 
-type PickedPicture = { path: string; name: string; pasted?: boolean };
+type PickedPicture = { path: string; name: string; pasted?: boolean; isText?: boolean };
 
 export const pastedFileOf = (name: string) => `start/pictures/${name}`;
 
@@ -1177,8 +1177,8 @@ class StudioBridge {
       comments,
       ...(picked.length
         ? {
-            pictures: picked.map(({ name, pasted }) =>
-              pasted ? { name, pasted, file: pastedFileOf(name) } : { name },
+            pictures: picked.map(({ name, pasted, isText }) =>
+              pasted ? { name, pasted, file: pastedFileOf(name) } : isText ? { name, isText } : { name },
             ),
           }
         : {}),
@@ -1208,7 +1208,9 @@ class StudioBridge {
     const item = chat.items.find(({ id }) => id === itemId);
     const pictureQuestion = item?.kind === 'questions' && item.set.picturesFor ? item.set.questions[0] : undefined;
     const skipsPictures = pictureQuestion && answers[pictureQuestion.id]?.[0] === 'skip';
-    const picked = skipsPictures ? [] : chat.picked.pictures.filter((picture) => goesAlong(chat, picture));
+    const picked = chat.picked.pictures.filter(
+      (picture) => goesAlong(chat, picture) && (!skipsPictures || picture.isText),
+    );
     this.local$.next({ key: chat.key, type: 'answered', itemId, answers, picked });
     this.call(chat.key, (api) =>
       api.answer({ key: chat.key, productId: chat.productId, answers, text, picked, messageId: itemId }),

@@ -1,5 +1,6 @@
 import { join, relative } from 'node:path';
 import { withShownContextOf } from './agent-session.mjs';
+import { messageWithFilesOf } from './chat-files.mjs';
 import { messageWithPastedOf, messageWithPicturesOf } from './chat-pictures.mjs';
 import { messageWithCommentsOf } from './comments.mjs';
 
@@ -20,8 +21,8 @@ export const agentTextOf = ({
   withShownContextOf(
     messageWithPastedOf(
       messageWithPicturesOf(
-        messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments),
-        pictures.filter((picture) => !picture.pasted),
+        messageWithFilesOf(messageWithCommentsOf(lead ? `${lead} ${text}` : text, comments), pictures, root),
+        pictures.filter((picture) => !picture.pasted && !picture.isText),
         root,
       ),
       pasted,

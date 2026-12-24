@@ -14,6 +14,7 @@ import {
   storePictures,
 } from './chat-pictures.mjs';
 import { imageRecordOf, swapImage } from './images.mjs';
+import { workerPromptOf } from './layout-fan-out.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const PNG = Buffer.from(
@@ -38,16 +39,16 @@ const write = async (dir, files) => {
 
 const recordIn = async (folder) => imageRecordOf(await readFile(join(folder, 'assets/images.json'), 'utf8'));
 
-test('a folder is read with its subfolders, pictures only, and one line names what is left out', async (t) => {
+test('a folder is read with its subfolders, and one line names what is left out', async (t) => {
   const dir = await dirOf(t);
   await write(dir, {
     'Auswahl/a 10.png': pngOf(10),
     'Auswahl/a 2.png': pngOf(2),
     'Auswahl/innen/b.JPG': Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
-    'Auswahl/liste.txt': 'x',
     'Auswahl/.papierkorb/c.png': PNG,
-    'Leer/notiz.txt': 'x',
-    'brief.pdf': 'x',
+    'Auswahl/.DS_Store': 'x',
+    'Leer/.versteckt': 'x',
+    'brief.pdf': '%PDF-1.7',
     'falsch.png': 'kein Bild',
     'gross.png': Buffer.concat([PNG, Buffer.alloc(8 * 1024 * 1024)]),
   });
@@ -61,7 +62,7 @@ test('a folder is read with its subfolders, pictures only, and one line names wh
   );
   assert.equal(
     read.refused,
-    'Nicht dabei: Leer (ohne Bilder), brief.pdf (kein Bild), falsch.png (kein Bild) und 1 weitere.',
+    'Nicht dabei: Leer (leer), brief.pdf (Format nicht lesbar), falsch.png (kein Bild) und 1 weitere.',
   );
   assert.equal((await readPictures([join(dir, 'gross.png')])).refused, 'Nicht dabei: gross.png (größer als 8 MB).');
 });
@@ -128,7 +129,15 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
     const log = join(dir, 'stdin.log');
     await cp(fileURLToPath(new URL(`./fixtures/split-pages/${product}`, import.meta.url)), folder, { recursive: true });
     await write(folder, { 'product.json': JSON.stringify({ name: product }) });
-    await write(dir, { 'neu/eins.png': pngOf(1), 'neu/zwei.png': pngOf(2) });
+    await write(dir, {
+      'neu/eins.png': pngOf(1),
+      'neu/zwei.png': pngOf(2),
+      'mappe/innen/drei.png': pngOf(3),
+      'mappe/liste.json': '[{"wert":"Süd"}]',
+      'mappe/.env': 'TOKEN=1',
+      'mappe/ton.bin': Buffer.from([0, 1, 2]),
+      'allein.txt': 'Ein Absatz',
+    });
     await mkdir(join(dir, 'bin'));
     await writeFile(
       join(dir, 'bin/claude'),
@@ -203,6 +212,33 @@ setInterval(() => undefined, 1000);
     for (let tries = 0; tries < 200 && !(await readFile(log, 'utf8').catch(() => '')).includes('Danach'); tries++)
       await new Promise((resolve) => setTimeout(resolve, 25));
     assert.match(await readFile(log, 'utf8'), /- assets\/images\/eins\.png .*- assets\/images\/zwei\.png .*Danach/su);
+
+    const folderRead = await call('pictures:read', [join(dir, 'mappe')]);
+    assert.equal(
+      folderRead.refused,
+      'Nicht dabei: mappe/.env (sieht nach Zugangsdaten aus), mappe/ton.bin (Format nicht lesbar).',
+    );
+    const alone = await call('pictures:read', [join(dir, 'allein.txt')]);
+    assert.equal(alone.refused, null);
+    await call('chat:send', { ...request, text: 'Mappe', picked: folderRead.pictures, messageId: 'f1' });
+    await call('chat:send', { ...request, text: '', picked: alone.pictures, messageId: 'f2' });
+    assert.equal(await readFile(join(folder, 'start/files/liste.json'), 'utf8'), '[{"wert":"Süd"}]');
+    assert.equal(await readFile(join(folder, 'start/files/allein.txt'), 'utf8'), 'Ein Absatz');
+    assert.deepEqual((await readdir(join(folder, 'start/files'))).sort(), ['allein.txt', 'liste.json']);
+    assert.deepEqual(events.findLast(({ type }) => type === 'pictures-stored').pictures, [
+      { file: 'start/files/allein.txt', name: 'allein.txt', isText: true },
+    ]);
+    for (let tries = 0; tries < 200 && !(await readFile(log, 'utf8')).includes('allein.txt'); tries++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.match(
+      await readFile(log, 'utf8'),
+      /Mappe.*- start\/files\/liste\.json .*- assets\/images\/drei\.png .*- start\/files\/allein\.txt /su,
+    );
+    assert.match(
+      workerPromptOf({ id: 'a', name: 'A', direction: 'x' }, [], folder),
+      /start\/files\/allein\.txt, start\/files\/liste\.json/u,
+      'a variant drawn later knows them',
+    );
 
     const [placeholder] = start.imageIds;
     if (placeholder) {

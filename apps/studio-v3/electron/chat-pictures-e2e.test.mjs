@@ -83,18 +83,19 @@ for (const one of CASES.slice(0, 1)) {
       await studio.script([{ when: 'Lange Arbeit.', gate, files: {}, say: 'Fertig.' }]);
       const wide = await drawn('breit.png', [800, 300, 20]);
       const tall = await drawn('hoch.png', [300, 800, 120]);
-      const note = await put('notiz.txt', 'x');
+      const note = await put('notiz.pdf', '%PDF-1.7');
       await drawn('Auswahl/eins.png', [400, 400, 200]);
       await drawn('Auswahl/innen/zwei.png', [640, 200, 280]);
-      await put('Auswahl/liste.txt', 'x');
+      await put('Auswahl/liste.csv', 'Name;Wert');
+      await put('Auswahl/.env', 'TOKEN=1');
 
       await dropOnChat(page, [wide, tall, note], async () => {
-        await chat.getByText('Bilder hier ablegen', { exact: true }).waitFor({ timeout: 10_000 });
+        await chat.getByText('Bilder und Dateien hier ablegen', { exact: true }).waitFor({ timeout: 10_000 });
         assert.equal(await page.locator('[data-drop-target]').count(), 1);
         await shot('drop');
       });
       await picked('2 Bilder: breit.png, hoch.png');
-      await picked('Nicht dabei: notiz.txt (kein Bild).');
+      await picked('Nicht dabei: notiz.pdf (Format nicht lesbar).');
       assert.equal(await page.locator('[data-drop-target]').count(), 0);
       await shot('picked');
       await send.click();
@@ -103,11 +104,15 @@ for (const one of CASES.slice(0, 1)) {
       await reaches('assets/images/hoch.png');
 
       await dropOnChat(page, [join(dir, 'Auswahl')]);
-      await picked('2 Bilder: Auswahl/eins.png, Auswahl/innen/zwei.png');
+      await picked('1 Datei und 2 Bilder: Auswahl/liste.csv, Auswahl/eins.png, Auswahl/innen/zwei.png');
+      await picked('Nicht dabei: Auswahl/.env (sieht nach Zugangsdaten aus).');
+      await shot('folder');
       await input.fill('Für die Startseite.');
       await send.click();
       await thumbnailsOf(page, ['Auswahl/eins.png', 'Auswahl/innen/zwei.png']);
+      await chat.getByText('Dateien: Auswahl/liste.csv', { exact: true }).waitFor({ timeout: 10_000 });
       await reaches('Für die Startseite.');
+      await reaches('start/files/liste.csv');
       await reaches('assets/images/zwei.png');
 
       const many = [];
@@ -145,7 +150,7 @@ for (const one of CASES.slice(0, 1)) {
         for (const { file } of pictures) assert.ok((await readFile(join(product, file))).length > 0, file);
       assert.deepEqual(
         (await people()).map(({ pictures }) => pictures.length),
-        [2, 2, 5],
+        [2, 3, 5],
       );
 
       const again = await studio.restart();

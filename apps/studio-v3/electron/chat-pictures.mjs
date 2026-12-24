@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, sep } from 'node:path';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { writeAtomic } from './atomic-write.mjs';
+import { isSecretName, isUnmentioned, MAX_FILES, readTextFile } from './chat-files.mjs';
 import { IMAGES_DIR, imageFaultOf, imageFileOf, readImageRecord, writeImageRecord } from './images.mjs';
 import { pageIdOf } from './page.mjs';
 import { PASTED_DIR } from './pasted-use.mjs';
@@ -17,8 +18,7 @@ const UNREADABLE = 'nicht lesbar';
 const PICKS_FOLDERS = process.platform === 'darwin';
 
 export const PICTURE_DIALOG = {
-  title: 'Bilder hinzufügen',
-  filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
+  title: 'Bilder und Dateien hinzufügen',
   properties: ['openFile', 'multiSelections', ...(PICKS_FOLDERS ? ['openDirectory'] : [])],
 };
 
@@ -42,20 +42,23 @@ const startOf = async (path) => {
   }
 };
 
-const isHidden = (path) => path.split(sep).some((part) => part.startsWith('.'));
-
-const picturesInFolder = async (folder) => {
+const filesInFolder = async (folder) => {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
 
   return entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
-    .filter((path) => !isHidden(path) && imageFaultOf(path, 1) === null)
-    .sort((a, b) => a.localeCompare(b, 'de', { numeric: true }))
-    .map((path) => ({ path: join(folder, path), name: join(basename(folder), path).split(sep).join('/') }));
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => ({ path: relative(folder, join(entry.parentPath, entry.name)), isLink: !entry.isFile() }))
+    .filter(({ path }) => !isUnmentioned(path))
+    .sort((a, b) => a.path.localeCompare(b.path, 'de', { numeric: true }))
+    .map(({ path, isLink }) => ({
+      path: join(folder, path),
+      name: join(basename(folder), path).split(sep).join('/'),
+      isLink,
+    }));
 };
 
-const refusedLineOf = (refusals) => {
+/** One line that names the first of `refusals` (`{ name, fault }`) and counts the rest, or null. */
+export const refusedLineOf = (refusals) => {
   if (!refusals.length) return null;
   const named = refusals.slice(0, NAMED_REFUSALS).map(({ name, fault }) => `${name} (${fault})`);
   const more = refusals.length - named.length;
@@ -75,19 +78,28 @@ const faultOf = async ({ path, name }) => {
   }
 };
 
+const isPictureName = (name) => imageFaultOf(name, 1) === null;
+
 const readFiles = async (files) => {
   const pictures = [];
   const refusals = [];
-  for (const file of files) {
-    const fault = await faultOf(file);
-    if (fault) refusals.push({ name: file.name, fault });
-    else pictures.push(file);
+  let texts = 0;
+  for (const { path, name, isLink } of files) {
+    const isText = !isPictureName(name);
+    let fault;
+    if (isLink) fault = 'Verknüpfung';
+    else if (!isText) fault = await faultOf({ path, name });
+    else if (texts === MAX_FILES && !isSecretName(name)) fault = `mehr als ${MAX_FILES} Dateien`;
+    else fault = (await readTextFile(path).catch(() => ({ fault: UNREADABLE }))).fault;
+    if (fault) refusals.push({ name, fault });
+    else pictures.push(isText ? { path, name, isText } : { path, name });
+    if (isText && !fault) texts++;
   }
 
   return { pictures, refusals };
 };
 
-/** The pictures (`{ path, name }`) behind the dropped or picked `paths`, a folder read with its subfolders, and one line that names what is left out (or null). Nothing is stored yet. */
+/** The pictures and text files (`{ path, name }`, a text file with `isText`) behind the dropped or picked `paths`, a folder read with its subfolders, and one line that names what is left out (or null). Nothing is stored yet. */
 export async function readPictures(paths) {
   const files = new Map();
   const refusals = [];
@@ -95,8 +107,8 @@ export async function readPictures(paths) {
     const name = basename(path);
     try {
       const isFolder = (await stat(path)).isDirectory();
-      const found = isFolder ? await picturesInFolder(path) : [{ path, name }];
-      if (!found.length) refusals.push({ name, fault: 'ohne Bilder' });
+      const found = isFolder ? await filesInFolder(path) : [{ path, name }];
+      if (!found.length) refusals.push({ name, fault: 'leer' });
       for (const file of found) if (!files.has(file.path)) files.set(file.path, file);
     } catch {
       refusals.push({ name, fault: UNREADABLE });

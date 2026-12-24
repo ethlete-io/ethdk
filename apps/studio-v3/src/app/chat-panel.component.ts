@@ -68,7 +68,10 @@ const linesOf = (questions: Question[], answers: Answers) =>
   selector: 'et-chat-panel',
   template: `
     <ng-template #sentPictures let-pictures>
-      @if (pictures?.length) {
+      @if (fileNamesOf(pictures); as names) {
+        <span class="block text-xs wrap-break-word" data-given-files>Dateien: {{ names }}</span>
+      }
+      @if (picturesIn(pictures).length; as count) {
         <ul class="flex flex-wrap gap-1 py-1" aria-label="Bilder">
           @for (picture of thumbnailsOf(pictures); track $index) {
             <li class="size-14 overflow-hidden rounded-md bg-et-surface-background">
@@ -84,8 +87,8 @@ const linesOf = (questions: Question[], answers: Answers) =>
               }
             </li>
           }
-          @if (pictures && pictures.length > MAX_THUMBNAILS) {
-            <li class="flex h-14 items-center px-1 text-xs">und {{ pictures.length - MAX_THUMBNAILS }} weitere</li>
+          @if (count > MAX_THUMBNAILS) {
+            <li class="flex h-14 items-center px-1 text-xs">und {{ count - MAX_THUMBNAILS }} weitere</li>
           }
         </ul>
       }
@@ -95,7 +98,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
         <span
           class="flex flex-1 items-center justify-center rounded-lg border border-dashed border-et-tone-brand-fill text-sm"
         >
-          Bilder hier ablegen
+          Bilder und Dateien hier ablegen
         </span>
       </div>
     }
@@ -180,7 +183,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
                     >
                       Bilder
                     </button>
-                    @if (filePictures().length) {
+                    @if (hasPickedPictures()) {
                       <button
                         [disabled]="chat().busy"
                         (click)="answerPictures(item, 'add')"
@@ -395,7 +398,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
             size="xs"
             variant="transparent"
             color="danger"
-            aria-label="Bilder entfernen"
+            aria-label="Bilder und Dateien entfernen"
           >
             Entfernen
           </button>
@@ -498,6 +501,7 @@ export class ChatPanelComponent {
     this.chat().picked.pictures.some((picture) => goesAlong(this.chat(), picture)),
   );
   protected filePictures = computed(() => this.chat().picked.pictures.filter(({ pasted }) => !pasted));
+  protected hasPickedPictures = computed(() => this.filePictures().some(({ isText }) => !isText));
   protected pastedPictures = computed(() => {
     const { picked, pastedUrls } = this.chat();
 
@@ -512,9 +516,13 @@ export class ChatPanelComponent {
   });
   protected pickedLine = computed(() => {
     const { productId } = this.chat();
-    const pictures = this.filePictures();
-    const names = pictures.map(({ name }) => name).join(', ');
-    const count = pictures.length === 1 ? '1 Bild' : `${pictures.length} Bilder`;
+    const files = this.filePictures().filter(({ isText }) => isText);
+    const pictures = this.filePictures().filter(({ isText }) => !isText);
+    const names = [...files, ...pictures].map(({ name }) => name).join(', ');
+    const count = [
+      ...(files.length ? [files.length === 1 ? '1 Datei' : `${files.length} Dateien`] : []),
+      ...(pictures.length ? [pictures.length === 1 ? '1 Bild' : `${pictures.length} Bilder`] : []),
+    ].join(' und ');
 
     return productId ? `${count}: ${names}` : `${count}, gehen mit, sobald das Produkt angelegt ist: ${names}`;
   });
@@ -591,7 +599,7 @@ export class ChatPanelComponent {
 
   protected answerPictures(item: Extract<ChatItem, { kind: 'questions' }>, value: 'add' | 'skip') {
     const [question] = item.set.questions;
-    if (!question || item.answered || this.chat().busy || (value === 'add' && !this.filePictures().length)) return;
+    if (!question || item.answered || this.chat().busy || (value === 'add' && !this.hasPickedPictures())) return;
 
     this.answer.emit({
       itemId: item.id,
@@ -609,14 +617,27 @@ export class ChatPanelComponent {
     this.dismissReplies();
   }
 
+  protected picturesIn(given: ChatPicture[] | undefined) {
+    return (given ?? []).filter(({ isText }) => !isText);
+  }
+
+  protected fileNamesOf(given: ChatPicture[] | undefined) {
+    return (given ?? [])
+      .filter(({ isText }) => isText)
+      .map(({ name }) => name)
+      .join(', ');
+  }
+
   protected thumbnailsOf(pictures: ChatPicture[]) {
     const { designImageUrls, pastedUrls } = this.chat();
 
-    return pictures.slice(0, MAX_THUMBNAILS).map(({ name, file, pasted }) => ({
-      name: pasted ? PASTED_ALT : name,
-      title: pasted ? null : name,
-      url: file ? ((pasted ? pastedUrls : designImageUrls)[file] ?? null) : null,
-    }));
+    return this.picturesIn(pictures)
+      .slice(0, MAX_THUMBNAILS)
+      .map(({ name, file, pasted }) => ({
+        name: pasted ? PASTED_ALT : name,
+        title: pasted ? null : name,
+        url: file ? ((pasted ? pastedUrls : designImageUrls)[file] ?? null) : null,
+      }));
   }
 
   protected dragOver(event: DragEvent) {
