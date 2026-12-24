@@ -1,6 +1,6 @@
 import { Component, computed, inject, InjectionToken, input, Signal, ViewEncapsulation } from '@angular/core';
 import { fontStackOf, headingFontOf } from '../app/direction-theme';
-import { maskOf } from '../app/direction-site.component';
+import { maskOf } from '../app/svg-mask';
 import { Direction, Pairing, SiteIcons } from '../app/studio-bridge';
 import { sizedLogoOf } from './logo-url';
 

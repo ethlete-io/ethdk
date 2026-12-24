@@ -142,8 +142,8 @@ happen on the canvas) and nothing about wording or copy. Studio refuses a round 
 
 ## Directions
 
-A direction is a visual mood for the product. The canvas shows each one as a small sample site of this
-product. Each round is a new file `start/round-<n>.json` (`round-1.json`, then `round-2.json`, …):
+A direction is a visual mood for the product. The canvas shows each one as its colours, typefaces,
+corner shape and controls side by side, never as a page. Each round is a new file `start/round-<n>.json` (`round-1.json`, then `round-2.json`, …):
 
 ```json
 {
@@ -158,18 +158,7 @@ product. Each round is a new file `start/round-<n>.json` (`round-1.json`, then `
       "colors": { "primary": "#14a39a", "background": "#f7fbfa", "text": "#10201f" },
       "fonts": { "heading": "Jost", "body": "Inter" },
       "radius": 12,
-      "sample": {
-        "brand": "<Markenname>",
-        "headline": "Kurze Überschrift für die Startseite",
-        "subline": "Ein Satz darunter.",
-        "button": "Jetzt entdecken",
-        "nav": ["Wort", "Wort", "Wort"],
-        "cards": [
-          { "title": "Titel", "text": "Ein kurzer Satz." },
-          { "title": "Titel", "text": "Ein kurzer Satz." },
-          { "title": "Titel", "text": "Ein kurzer Satz." }
-        ]
-      }
+      "sample": { "brand": "<Markenname>" }
     }
   ]
 }
@@ -180,8 +169,6 @@ product. Each round is a new file `start/round-<n>.json` (`round-1.json`, then `
 - Colours are hex `#rrggbb`: `primary` for buttons and accents, `background` and `text` for the page. Keep text
   readable on the background and on the primary colour.
 - Fonts: only `Inter`, `Jost` or `Serif`. `radius` is the corner radius in pixels; 999 makes a full pill.
-- The sample copy is real German copy for THIS product, short enough for a small sample site. `nav` (optional) holds
-  two to four navigation words taken from the person's brief; leave it out when the brief gives none, never invent filler.
 
 The person picks a direction on the canvas. For a rejection or change wish see Chat in a step.
 When the person adopts a direction, Studio writes `start/direction.json` itself (do not write it) and sends you

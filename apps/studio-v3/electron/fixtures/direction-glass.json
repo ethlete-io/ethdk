@@ -14,24 +14,5 @@
     "body": "Inter"
   },
   "radius": 14,
-  "sample": {
-    "brand": "Tomflix",
-    "headline": "Heute Abend aus der Sammlung",
-    "subline": "Filme und Serien aus dem Regal, auf einen Blick.",
-    "button": "Sammlung ansehen",
-    "cards": [
-      {
-        "title": "Neu im Regal",
-        "text": "Die zuletzt dazugekommenen Blu-rays."
-      },
-      {
-        "title": "Serien",
-        "text": "Alle Staffeln an einem Ort."
-      },
-      {
-        "title": "Filmabend",
-        "text": "Vorschläge für den nächsten Abend."
-      }
-    ]
-  }
+  "sample": { "brand": "Tomflix" }
 }

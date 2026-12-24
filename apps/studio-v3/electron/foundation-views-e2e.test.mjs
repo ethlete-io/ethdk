@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -26,7 +26,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const openStudio = async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-sample-nav-'));
+  const dir = await mkdtemp(join(tmpdir(), 'studio-foundation-views-'));
   const project = join(dir, 'project');
   const start = join(project, '.ethlete', 'design', 'product-a', 'start');
   await mkdir(start, { recursive: true });
@@ -35,6 +35,7 @@ const openStudio = async (t) => {
     JSON.stringify({ name: 'Product A' }),
   );
   await cp(new URL('./fixtures/round-1.json', import.meta.url), join(start, 'round-1.json'));
+  await cp(new URL('./fixtures/round-1.json', import.meta.url), join(start, 'round-2.json'));
   await cp(new URL('./fixtures/icons-round-1.json', import.meta.url), join(start, 'icons-round-1.json'));
   const adopt = async (fixture, key, folder, file) => {
     const data = JSON.parse(await readFile(new URL(`./fixtures/${fixture}.json`, import.meta.url), 'utf8'));
@@ -75,30 +76,52 @@ const openStudio = async (t) => {
   );
   await page.setViewportSize({ width: 1400, height: 900 });
 
-  return page;
+  return { page, comments: join(start, '..', 'comments') };
 };
 
 test(
-  'the Icons step shows each set with every icon by name and no sample page, the Richtung step keeps its navigation',
+  'the Icons step shows each set with every icon by name, the Richtung step shows each direction as its look and takes a comment on a place',
   { timeout: 240_000 },
   async (t) => {
-    const page = await openStudio(t);
+    const { page, comments } = await openStudio(t);
 
     const canvas = page.frameLocator('iframe').first();
     const sheet = canvas.locator('et-icons-view').first();
     await sheet.waitFor({ state: 'attached', timeout: 60_000 });
     for (const name of ICON_NAMES) assert.ok((await sheet.getByText(name, { exact: true }).count()) === 1, name);
-    assert.equal(await canvas.locator('et-direction-site').count(), 0);
-    assert.equal(await canvas.getByText('Zutaten').count(), 0);
     if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] });
 
     await page.getByText('Richtung', { exact: true }).first().click();
-    const first = canvas.getByText('Zutaten', { exact: true }).first();
-    await first.waitFor({ state: 'attached', timeout: 60_000 });
-    const navigation = first.locator('..');
-    assert.deepEqual(await navigation.locator('> span').allTextContents(), ['Zutaten', 'Verpackung', 'Geschichte']);
-    assert.equal(await navigation.locator('span span').count(), 0);
-    assert.equal(await navigation.locator('[style*="mask"]').count(), 0);
-    assert.equal(await canvas.getByText('Angebot').count(), 0);
+    const views = canvas.locator('et-richtung-view');
+    await views.nth(3).waitFor({ state: 'attached', timeout: 60_000 });
+    const { directions } = JSON.parse(await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8'));
+    for (const [index, { colors, fonts, radius }] of [directions[0], ...directions].entries()) {
+      const view = views.nth(index);
+      for (const value of [...Object.values(colors), `${radius} px`])
+        assert.ok(await view.getByText(value, { exact: true }).count(), value);
+      for (const font of new Set(Object.values(fonts))) assert.ok(await view.getByText(font, { exact: true }).count());
+      const [field, text] = await view.evaluate((element) => [
+        getComputedStyle(element.querySelector('input')).color,
+        getComputedStyle(element.querySelector('[etSiteSection="Textfarbe"]')).color,
+      ]);
+      assert.equal(field, text, 'the field shows its text in the colour of the direction');
+    }
+    const button = page.getByRole('button', { name: 'Kommentar (C)' });
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(1_000);
+    if (process.env['SHOT_RICHTUNG']) await page.screenshot({ path: process.env['SHOT_RICHTUNG'] });
+
+    await button.click();
+    const corners = await views.nth(2).locator('[etSiteSection="Ecken"]').boundingBox();
+    await page.mouse.click(corners.x + corners.width / 4, corners.y + corners.height / 2);
+    await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Eckiger');
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    const comment = await waitFor(async () => {
+      const [file] = await readdir(comments);
+
+      return JSON.parse(await readFile(join(comments, file), 'utf8'));
+    }, 'the comment file');
+    assert.equal(comment.section, 'Ecken');
+    assert.equal(comment.text, 'Eckiger');
   },
 );

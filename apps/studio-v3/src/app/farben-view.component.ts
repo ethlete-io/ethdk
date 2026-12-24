@@ -1,6 +1,6 @@
 import { Component, computed, input, viewChildren, ViewEncapsulation } from '@angular/core';
 import { CardComponent } from '@ethlete/components';
-import { sectionNameAt, SiteSectionDirective } from './direction-site.component';
+import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
 import { completeColorsOf, drawnMaterialOf, materialVarsOf, siteStyleOf, toneStyleOf } from './direction-theme';
 import { farbenThemesOf } from './farben-themes';
 import { FoundationView } from './canvas-layout';

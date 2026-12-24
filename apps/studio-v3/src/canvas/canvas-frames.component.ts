@@ -40,7 +40,7 @@ import {
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
 import { FrameOutline } from '../app/page-outline';
 import { aloneIdOf, aloneOutlineOf } from './alone-outline-dom';
-import { DirectionSiteComponent } from '../app/direction-site.component';
+import { RichtungViewComponent } from '../app/richtung-view.component';
 import { FarbenViewComponent } from '../app/farben-view.component';
 import { SchriftViewComponent } from '../app/schrift-view.component';
 import { AbstaendeViewComponent } from '../app/abstaende-view.component';
@@ -99,7 +99,7 @@ const MAX_FRAME_ERROR = 2000;
 
 type FrameSite =
   | DesignComponentSiteComponent
-  | DirectionSiteComponent
+  | RichtungViewComponent
   | FarbenViewComponent
   | SchriftViewComponent
   | AbstaendeViewComponent
@@ -245,7 +245,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [attr.data-frame-id]="frame.id"
               />
             } @else if (!frame.page && !frame.drawing) {
-              <et-direction-site
+              <et-richtung-view
                 #site
                 [direction]="frame.direction"
                 [style.min-height.px]="FRAME_MIN_H"
@@ -267,7 +267,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
   encapsulation: ViewEncapsulation.None,
   imports: [
     DesignComponentSiteComponent,
-    DirectionSiteComponent,
+    RichtungViewComponent,
     FarbenViewComponent,
     SchriftViewComponent,
     AbstaendeViewComponent,

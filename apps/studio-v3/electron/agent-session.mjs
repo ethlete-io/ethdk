@@ -236,14 +236,12 @@ const splitSectionFactsOf = (folder, id) => {
 /** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the data sets with their fields and the sections of the shown split page (`{ id }`). */
 export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   const facts = [];
-  const drafting = step === 'startseite' && !isSplitPage(folder, page.id);
   const themed = !DIRECTION_COLOR_STEPS.includes(step) && hasSdkBase(folder) && existsSync(join(folder, THEMES_FILE));
   for (const file of ADOPTED_FILES) {
     const text = textAt(folder, file);
     if (text === null) continue;
     if (file === DIRECTION_FILE) {
-      const dropped = [...(drafting ? ['sample'] : []), ...(themed ? ['colors'] : [])];
-      facts.push(`- ${file}: ${jsonWithoutOf(text, dropped)}`);
+      facts.push(`- ${file}: ${jsonWithoutOf(text, themed ? ['colors'] : [])}`);
       continue;
     }
     if (file === COLORS_FILE) {

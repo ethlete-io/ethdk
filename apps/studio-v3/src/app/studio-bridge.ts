@@ -92,14 +92,7 @@ export type Direction = {
   colors: { primary: string; background: string; text: string };
   fonts: { heading: DirectionFont; body: DirectionFont };
   radius: number;
-  sample: {
-    brand: string;
-    headline: string;
-    subline: string;
-    button: string;
-    nav: string[];
-    cards: { title: string; text: string }[];
-  };
+  sample: { brand: string };
 };
 
 type DirectionRound = { number: number; note: string; replies: string[]; directions: Direction[] };

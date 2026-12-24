@@ -1,7 +1,8 @@
 import { Component, computed, input, viewChildren, ViewEncapsulation } from '@angular/core';
-import { sectionNameAt, SiteSectionDirective } from './direction-site.component';
-import { fontStackOf, headingFontOf, siteStyleOf, TYPE_SCALE } from './direction-theme';
+import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
+import { fontStackOf, siteStyleOf, TYPE_SCALE } from './direction-theme';
 import { Direction, Pairing, PaletteColors } from './studio-bridge';
+import { facesOfDirection, TypeFaceComponent } from './type-face.component';
 
 const GLYPHS = ['ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', 'abcdefghijklm', 'nopqrstuvwxyz', '0123456789', 'ÄÖÜ äöü ß'];
 const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
@@ -17,17 +18,7 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
     >
       <div class="grid grid-cols-2 gap-8">
         @for (face of faces(); track face.role) {
-          <div [etSiteSection]="face.role" class="flex flex-col gap-2">
-            <span class="text-2xl text-(--et-surface-text-muted)">{{ face.role }} · {{ face.weight }}</span>
-            <div [style.font-family]="face.family" [style.font-weight]="face.weight" class="flex flex-col gap-2">
-              <span class="text-[5.6rem] leading-tight">{{ face.name }}</span>
-              <div class="flex flex-col text-[3.2rem] leading-snug">
-                @for (line of GLYPHS; track line) {
-                  <span>{{ line }}</span>
-                }
-              </div>
-            </div>
-          </div>
+          <et-type-face [face]="face" [lines]="GLYPHS" [etSiteSection]="face.role" />
         }
       </div>
       <div class="flex flex-col">
@@ -56,7 +47,7 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [SiteSectionDirective],
+  imports: [SiteSectionDirective, TypeFaceComponent],
   host: { class: 'flex flex-col' },
 })
 export class SchriftViewComponent {
@@ -73,14 +64,7 @@ export class SchriftViewComponent {
   );
   protected faces = computed(() => {
     const typography = this.typography();
-    const { fonts } = this.direction();
-
-    if (!typography) {
-      return [
-        { role: 'Überschrift', name: fonts.heading, family: headingFontOf(this.direction()), weight: 700 },
-        { role: 'Text', name: fonts.body, family: this.style()['font-family'], weight: 400 },
-      ];
-    }
+    if (!typography) return facesOfDirection(this.direction());
 
     return [
       { role: 'Überschrift', face: typography.heading },

@@ -10,17 +10,7 @@
       "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
       "fonts": { "heading": "Jost", "body": "Inter" },
       "radius": 10,
-      "sample": {
-        "brand": "Minzwerk",
-        "headline": "Ehrliche Zahnpasta",
-        "subline": "Natürliche Zutaten, frische Minze und fast kein Plastik.",
-        "button": "Jetzt bestellen",
-        "cards": [
-          { "title": "Echte Minze", "text": "Frischer Atem aus ätherischem Minzöl." },
-          { "title": "Wenig Plastik", "text": "Im Glas geliefert und nachfüllbar." },
-          { "title": "Klare Zutaten", "text": "Nur, was deine Zähne wirklich brauchen." }
-        ]
-      }
+      "sample": { "brand": "Minzwerk" }
     },
     {
       "id": "b",
@@ -30,17 +20,7 @@
       "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
       "fonts": { "heading": "Inter", "body": "Inter" },
       "radius": 10,
-      "sample": {
-        "brand": "Minzwerk",
-        "headline": "Ehrliche Zahnpasta",
-        "subline": "Natürliche Zutaten, frische Minze und fast kein Plastik.",
-        "button": "Jetzt bestellen",
-        "cards": [
-          { "title": "Echte Minze", "text": "Frischer Atem aus ätherischem Minzöl." },
-          { "title": "Wenig Plastik", "text": "Im Glas geliefert und nachfüllbar." },
-          { "title": "Klare Zutaten", "text": "Nur, was deine Zähne wirklich brauchen." }
-        ]
-      }
+      "sample": { "brand": "Minzwerk" }
     },
     {
       "id": "c",
@@ -50,17 +30,7 @@
       "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
       "fonts": { "heading": "Serif", "body": "Inter" },
       "radius": 10,
-      "sample": {
-        "brand": "Minzwerk",
-        "headline": "Ehrliche Zahnpasta",
-        "subline": "Natürliche Zutaten, frische Minze und fast kein Plastik.",
-        "button": "Jetzt bestellen",
-        "cards": [
-          { "title": "Echte Minze", "text": "Frischer Atem aus ätherischem Minzöl." },
-          { "title": "Wenig Plastik", "text": "Im Glas geliefert und nachfüllbar." },
-          { "title": "Klare Zutaten", "text": "Nur, was deine Zähne wirklich brauchen." }
-        ]
-      }
+      "sample": { "brand": "Minzwerk" }
     }
   ]
 }

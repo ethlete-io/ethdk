@@ -5,7 +5,7 @@ import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './direction
 
 const fixture = readFileSync(new URL('./fixtures/round-1.json', import.meta.url), 'utf8');
 
-test('a real round keeps its directions, recommendation and sample site', () => {
+test('a real round keeps its directions, recommendation and brand name', () => {
   const round = directionRoundOf(fixture, 1);
 
   assert.equal(round.number, 1);
@@ -20,8 +20,7 @@ test('a real round keeps its directions, recommendation and sample site', () => 
   );
   assert.deepEqual(round.directions[0].colors, { primary: '#4f7a5c', background: '#f5f7f2', text: '#1f2a22' });
   assert.equal(round.directions[1].radius, 24);
-  assert.equal(round.directions[0].sample.brand, 'Frischling');
-  assert.equal(round.directions[0].sample.cards.length, 3);
+  assert.deepEqual(round.directions[0].sample, { brand: 'Frischling' });
 });
 
 test('round file names give their number', () => {
@@ -57,50 +56,15 @@ test('invalid rounds are refused with a readable reason', () => {
   );
   assert.throws(() => directionRoundOf(withFirst({ radius: -1 }), 1), /radius muss eine Zahl ab 0/);
   assert.equal(directionRoundOf(withFirst({ radius: 999 }), 1).directions[0].radius, 999);
-  assert.throws(
-    () => directionRoundOf(withFirst({ sample: { ...data.directions[0].sample, cards: [] } }), 1),
-    /genau drei/,
-  );
+  assert.throws(() => directionRoundOf(withFirst({ sample: {} }), 1), /sample\.brand fehlt/);
   assert.throws(() => adoptedDirectionOf(JSON.stringify(data.directions[0])), /"round" fehlt/);
   assert.throws(() => directionRoundOf('{', 1), SyntaxError);
 });
 
-test('a sample carries its navigation words from the brief, or none', () => {
-  const round = directionRoundOf(fixture, 1);
+test('an adopted direction with the copy of the former sample page still opens, without that copy', () => {
+  const [direction] = JSON.parse(fixture).directions;
+  const former = { ...direction.sample, headline: 'Zeile', subline: 'Satz', button: 'Los', nav: ['Eins'], cards: [] };
+  const adopted = adoptedDirectionOf(JSON.stringify({ round: 1, ...direction, sample: former }));
 
-  assert.deepEqual(round.directions[0].sample.nav, ['Zutaten', 'Verpackung', 'Geschichte']);
-  assert.deepEqual(round.directions[1].sample.nav, []);
-  assert.ok(!JSON.stringify(round).includes('Angebot'));
-});
-
-test('a direction without navigation words round-trips through the adopted file', () => {
-  const round = directionRoundOf(fixture, 1);
-  const direction = round.directions[1];
-  const written = JSON.stringify({ round: 1, ...direction });
-
-  assert.deepEqual(direction.sample.nav, []);
-  assert.deepEqual(adoptedDirectionOf(written), { round: 1, ...direction });
-});
-
-test('a sample with one or five navigation words is refused', () => {
-  const data = JSON.parse(fixture);
-  const withNav = (nav) =>
-    JSON.stringify({
-      ...data,
-      directions: [{ ...data.directions[0], sample: { ...data.directions[0].sample, nav } }, data.directions[1]],
-    });
-
-  assert.throws(() => directionRoundOf(withNav(['Eins']), 1), /zwei bis vier Wörter/);
-  assert.throws(() => directionRoundOf(withNav(['a', 'b', 'c', 'd', 'e']), 1), /zwei bis vier Wörter/);
-});
-
-test('the sample site draws no icon on its navigation links', () => {
-  const site = readFileSync(new URL('../src/app/direction-site.component.ts', import.meta.url), 'utf8');
-  const navigation = site.slice(
-    site.indexOf('etSiteSection="Navigation"'),
-    site.indexOf('etSiteSection="Kopfbereich"'),
-  );
-
-  assert.match(navigation, /sample\.nav/u);
-  assert.doesNotMatch(navigation, /icon|mask/iu);
+  assert.deepEqual(adopted, { round: 1, ...direction });
 });

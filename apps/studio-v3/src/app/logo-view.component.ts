@@ -1,5 +1,5 @@
 import { Component, computed, input, viewChildren, ViewEncapsulation } from '@angular/core';
-import { sectionNameAt, SiteSectionDirective } from './direction-site.component';
+import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
 import { darkerOf, siteStyleOf, toneStyleOf } from './direction-theme';
 import { FoundationView } from './canvas-layout';
 import { Direction, Pairing } from './studio-bridge';
