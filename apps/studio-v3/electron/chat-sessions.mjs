@@ -397,11 +397,10 @@ export const chatSessionsOf = ({
           for (const resolve of session.idleWaiters.splice(0)) resolve();
           const lost = session.waiting.flatMap(({ messageIds }) => messageIds);
           for (const id of lost) keptIds.delete(id);
-          emit({
-            key,
-            type: 'error',
-            text: `${event.error}${lost.length ? ' Wartende Nachrichten kamen nicht an.' : ''}`,
-          });
+          const waitingNote = session.productId
+            ? 'Wartende Nachrichten gehen mit deiner nächsten Nachricht mit.'
+            : 'Wartende Nachrichten kamen nicht an.';
+          emit({ key, type: 'error', text: lost.length ? `${event.error} ${waitingNote}` : event.error });
           const ending = startCheck(session);
           void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session, ending));
           return;

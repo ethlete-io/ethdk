@@ -159,21 +159,6 @@ for (const [name, step] of Object.entries(steps)) {
   });
 }
 
-test('a message that waited for an agent that died says that the agent did not get it', async (t) => {
-  const setup = await setUp(t);
-  const { studio, heard, lines } = setup;
-  await studio.call('chat:send', { text: 'Bitte so', step: 'farben' });
-  await setup.die();
-  await until(() => studio.events.some(({ type }) => type === 'error'));
-
-  assert.match(studio.events.find(({ type }) => type === 'error').text, /Wartende Nachrichten kamen nicht an/);
-  assert.equal((await heard()).includes('Bitte so'), false);
-  assert.deepEqual((await lines()).map(seen), [
-    ['Fang an', false, []],
-    ['Bitte so', true, []],
-  ]);
-});
-
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 for (const [name, step] of Object.entries(steps)) {
@@ -249,13 +234,22 @@ for (const [name, step] of Object.entries(steps)) {
   });
 }
 
-test('what waited for an agent that died reaches the next one once, before the next message', async (t) => {
+test('what waited for an agent that died goes out once with the next message, as the error line says', async (t) => {
   const setup = await setUp(t);
   const { studio, heard, lines } = setup;
   const id = await addPin(setup);
   await studio.call('chat:send', { text: 'Bitte so', step: 'farben', commentIds: [id] });
   await setup.die();
   await until(() => studio.events.some(({ type }) => type === 'error'));
+  assert.match(
+    studio.events.find(({ type }) => type === 'error').text,
+    / Wartende Nachrichten gehen mit deiner nächsten Nachricht mit\.$/,
+  );
+  assert.equal((await heard()).includes('Bitte so'), false);
+  assert.deepEqual((await lines()).map(seen), [
+    ['Fang an', false, []],
+    ['Bitte so', true, ['Hier mehr Luft']],
+  ]);
   await setup.end();
   const before = await heard();
   await studio.call('chat:send', { text: 'Weiter bitte', step: 'farben' });
@@ -272,6 +266,25 @@ test('what waited for an agent that died reaches the next one once, before the n
   await studio.call('chat:send', { text: 'Danke', step: 'farben' });
   await until(async () => (await heard()).includes('Danke'));
   assert.equal((await heard()).split('Hier mehr Luft').length, 2);
+});
+
+test('without a product the error line says that what waited did not arrive, and the next message goes alone', async (t) => {
+  const setup = await setUp(t);
+  const { dir, studio, heard } = setup;
+  const send = (text) => studio.call('chat:send', { key: 'neu', productId: null, text, step: 'farben' });
+  await setup.end();
+  await until(() => studio.events.some(({ type, busy }) => type === 'busy' && !busy));
+  await rm(join(dir, 'ending'));
+  await send('Etwas Neues');
+  await until(async () => (await heard()).includes('Etwas Neues'));
+  await send('Bitte so');
+  await setup.die();
+  await until(() => studio.events.some(({ type }) => type === 'error'));
+  assert.match(studio.events.find(({ type }) => type === 'error').text, / Wartende Nachrichten kamen nicht an\.$/);
+  await setup.end();
+  await send('Weiter bitte');
+  await until(async () => (await heard()).includes('Weiter bitte'));
+  assert.equal((await heard()).includes('Bitte so'), false);
 });
 
 test('a message that never arrived is not sent after a later one that did', async (t) => {
