@@ -1,3 +1,4 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -91,4 +92,27 @@ test('the canvas shows css that was written while its page was not open', { time
   await write(20);
   await page.getByText('Startseite', { exact: true }).first().click();
   await waitFor(async () => (await colorIn()) === 'rgb(0, 20, 0)', 'the page opened again shows the new css', 20_000);
+
+  await writeFile(
+    file,
+    `${css}\n@keyframes steigt { to { translate: 0 -8px; } }\n.marke { animation: steigt 3s infinite; transition: opacity 2s; }`,
+  );
+  const motionIn = async () =>
+    (await paintedCanvasOf(page))?.locator('[data-design-host="r1:variante-a:desktop"] .marke').evaluate((element) => ({
+      running: element.getAnimations().filter(({ playState }) => playState === 'running').length,
+      transition: getComputedStyle(element).transitionDuration,
+    }));
+  const motionIs = (running, transition, what) =>
+    waitFor(
+      async () => {
+        const motion = await motionIn();
+
+        return motion?.running === running && motion.transition === transition;
+      },
+      what,
+      20_000,
+    );
+  await motionIs(1, '2s', 'the animation of the css runs');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await motionIs(0, '1e-05s', 'nothing moves on for a person who wants less motion');
 });

@@ -202,9 +202,48 @@ const bausteinRefusalsOf = (nodes, bausteine) => {
   return [...lines];
 };
 
+const ANIMATION_UTILITY = /(?:^|:)!?(?:animate-\[|\[animation(?:-name)?:)(.+)\]!?$/u;
+const ANIMATION_WORDS = new Set(
+  `none normal reverse alternate alternate-reverse infinite forwards backwards both running paused linear ease ease-in
+  ease-out ease-in-out step-start step-end initial inherit unset revert revert-layer auto spin ping pulse bounce`.split(
+    /\s+/u,
+  ),
+);
+
+/** @param {string} value */
+const keyframesNamedIn = (value) =>
+  value
+    .replaceAll(/[\w-]+\([^()]*(?:\([^()]*\)[^()]*)*\)/gu, ' ')
+    .split(/[\s,]+/u)
+    .filter((word) => /^-{0,2}[a-z_][\w-]*$/iu.test(word) && !ANIMATION_WORDS.has(word));
+
+/** Angular renames the keyframes of a component's css, so only an `animation` in that css finds them. @param {unknown[]} nodes */
+const animationRefusalsOf = (nodes) => {
+  const lines = new Set();
+  walk(nodes, (element) => {
+    const classes = staticAttributeOf(element, 'class')?.value ?? '';
+    const bound = element.inputs.filter(({ type }) => type === BindingType.Class).map(({ name }) => name);
+    const style = staticAttributeOf(element, 'style')?.value ?? '';
+    const named = [
+      ...[...classes.split(/\s+/u), ...bound].flatMap((name) =>
+        keyframesNamedIn((ANIMATION_UTILITY.exec(name)?.[1] ?? '').replaceAll('_', ' ')),
+      ),
+      ...[...style.matchAll(/(?:^|;)\s*animation(?:-name)?\s*:([^;]*)/giu)].flatMap(([, value]) =>
+        keyframesNamedIn(value ?? ''),
+      ),
+    ];
+    for (const name of named)
+      lines.add(
+        `<${element.name}>: die Animation "${name}" läuft nur, wenn auch ihr "animation" in der css-Datei steht`,
+      );
+  });
+
+  return [...lines];
+};
+
 /**
  * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
- * selector matches, SDK directives and inputs the generated list does not hold, `studio-*` tags Studio does not handle; a picture without an asset or with an address on the web. With
+ * selector matches, SDK directives and inputs the generated list does not hold, `studio-*` tags Studio does not handle; a picture without an asset or with an address on the web, an animation of its own the html names. With
  * `bausteine` (see `bausteineIn`), a Baustein attribute without a folder or on another tag. Empty when `html` does
  * not parse: the parse error is its own line.
  */
@@ -229,7 +268,7 @@ export function designRefusalsOf(html, file, { bausteine = null } = {}) {
   }
   refusals.push(...sdkNameRefusalsOf(nodes));
   if (bausteine) refusals.push(...bausteinRefusalsOf(nodes, bausteine));
-  refusals.push(...pictureRefusalsOf(nodes), ...foreignPictureRefusalsOf(nodes));
+  refusals.push(...pictureRefusalsOf(nodes), ...foreignPictureRefusalsOf(nodes), ...animationRefusalsOf(nodes));
 
   return refusals;
 }

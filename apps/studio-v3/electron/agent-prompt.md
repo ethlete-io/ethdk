@@ -165,7 +165,7 @@ corner shape and controls side by side, never as a page. Each round is a new fil
     {
       "id": "a",
       "name": "Frisch und klar",
-      "why": "Ein Satz, warum diese Richtung zur Person passt.",
+      "why": "<warum sie passt, Material, Licht, Bewegung>",
       "recommended": true,
       "colors": { "primary": "#14a39a", "background": "#f7fbfa", "text": "#10201f" },
       "fonts": { "heading": "Jost", "body": "Inter" },
@@ -178,6 +178,7 @@ corner shape and controls side by side, never as a page. Each round is a new fil
 
 - Two to four directions per round, clearly different from each other; exactly one has `"recommended": true`.
 - `note`: a few words on what this round changes (round 1: "Erste Vorschläge").
+- `why` says in your own words why the direction fits, what its things are made of, how light falls on them and what moves; flat and still is as full an answer as any.
 - Colours are hex `#rrggbb`: `primary` for buttons and accents, `background` and `text` for the page. Keep text
   readable on the background and on the primary colour.
 - Fonts: only `Inter`, `Jost` or `Serif`. `radius` is the corner radius in pixels; 999 makes a full pill.
@@ -481,9 +482,9 @@ A page is these files, each named by its id:
 - In that html each component of your list carries `data-component="<German name>"` on its own plain tag (never on a part's tag
   or a `data-section`), also one that stands once. Every place of it has the same name and the same tag. The name says in the
   product's words what it is for the person; an existing component keeps the name in its `.json`.
-- `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`); otherwise write none.
+- `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
-Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
+What the direction's `why` says of material, light and motion shows in everything you draw. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
 `p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations. No preflight, browser defaults apply: set `font-sans` on every top-level part,
 `m-0` on headings and text, `no-underline text-inherit` on links, `box-border` on padded sized boxes.

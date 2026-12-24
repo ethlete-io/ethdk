@@ -43,6 +43,16 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   pointer-events: none !important;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  [data-design-host] *,
+  [data-design-host] *::before,
+  [data-design-host] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 [data-frame-scroll] {
   scrollbar-width: none;
 }

@@ -62,3 +62,25 @@ test('a loop that shows a field as a picture the set does not list under images 
     'Seite "Start", pages/start/page.html: zeigt das Feld "bild" als Bild, data/titel.json führt es nicht unter "images"',
   ]);
 });
+
+test('an animation of its own that the html names in a utility or a style is refused, one of Tailwind or in the css is not', () => {
+  const linesOf = (attributes) => refusalsOf(`<section data-section="a"><p ${attributes}>x</p></section>`);
+  for (const attributes of [
+    'class="animate-[steigt_3s_ease-in-out_infinite]"',
+    'class="max-md:hover:animate-[3s_cubic-bezier(0.2,0,0,1)_steigt]"',
+    'class="[animation:steigt_2s,spin_1s]"',
+    '[class.animate-[steigt_3s]]="true"',
+    'style="color: red; animation: steigt 3s linear"',
+  ])
+    assert.deepEqual(
+      linesOf(attributes),
+      ['<p>: die Animation "steigt" läuft nur, wenn auch ihr "animation" in der css-Datei steht'],
+      attributes,
+    );
+  for (const attributes of [
+    'class="animate-spin animate-[spin_3s_linear_infinite] animate-(--lauf) transition-transform"',
+    'class="steigt [animation-duration:3s]"',
+    'style="animation-delay: 200ms"',
+  ])
+    assert.deepEqual(linesOf(attributes), [], attributes);
+});
