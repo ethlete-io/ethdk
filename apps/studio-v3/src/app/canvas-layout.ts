@@ -144,7 +144,7 @@ export const roundRowIdOf = (round: { kind?: RoundKind; number: number }) =>
 
 export const labelScaleOf = (zoom: number) => Math.min(1, zoom / LABEL_MIN_ZOOM);
 
-const labelUnitOf = (zoom: number) => 1 / Math.max(zoom, LABEL_MIN_ZOOM);
+export const labelUnitOf = (zoom: number) => 1 / Math.max(zoom, LABEL_MIN_ZOOM);
 
 type UnitInput = {
   idBase: string;

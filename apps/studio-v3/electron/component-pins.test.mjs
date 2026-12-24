@@ -117,7 +117,7 @@ const sdkFrameOf = ({ pageId = 'start', sections = ['kopf'], at = 0 } = {}) => (
   places: sections.map((section) => ({ pageId, section, path: [{ file: 'pages/page.html', offset: at }] })),
   show: null,
 });
-const sdkLayout = (...frames) =>
+const sdkLayoutIn = (fields, ...frames) =>
   sdkLayoutOf({
     part: { id: 'teil', name: 'Teil' },
     frames,
@@ -125,7 +125,11 @@ const sdkLayout = (...frames) =>
     pageOf: (pageId) => ({ name: pageId, page }),
     heights: {},
     zoom: 1,
+    room: null,
+    labelWidthOf: () => 75,
+    ...fields,
   });
+const sdkLayout = (...frames) => sdkLayoutIn({}, ...frames);
 const sdkPinOf = (frame, fields = {}) =>
   pinOf({
     componentId: undefined,
@@ -204,4 +208,66 @@ test('the pin of an SDK component shows on its use only, whatever page is open',
   assert.deepEqual(shownOn(aloneOf({ id: 'teil', name: 'Teil' }), pins), []);
   assert.deepEqual(shownOn(layout, [pinOf({ option: first.optionId, componentId: 'teil' })]), []);
   assert.deepEqual(shownOn(sdkLayout(sdkFrameOf({ sections: ['fuss'] })), pins.slice(0, 1)), []);
+});
+
+const usesOf = (sizes) => sizes.map((_, at) => sdkFrameOf({ at, pageId: at % 2 ? 'zwei' : 'start' }));
+const sizesOf = (sizes) =>
+  Object.fromEntries(
+    sizes.flatMap(([w, h], at) => [
+      [`sdk-teil-${at}-0:desktop:width`, w],
+      [`sdk-teil-${at}-0:desktop`, h],
+    ]),
+  );
+const placedOf = (sizes, fields) => sdkLayoutIn({ heights: sizesOf(sizes), room: 750, ...fields }, ...usesOf(sizes));
+const small = [
+  [90, 44],
+  [70, 36],
+  [60, 28],
+  [75, 36],
+  [110, 36],
+];
+
+test('small uses of an SDK component stand close enough for the view to show them at full size', () => {
+  const { frames, bounds } = placedOf(small);
+
+  assert.ok(bounds.width <= 750, `${bounds.width}`);
+  assert.equal(new Set(frames.map(({ y }) => y)).size, 1);
+  assert.ok(frames.every(({ w, labelW }) => labelW === Math.max(w, 75)));
+});
+
+test('uses that do not fit in one row go on in the next one, below the titles', () => {
+  const { frames, bounds } = placedOf([...small, ...small]);
+  const tops = [...new Set(frames.map(({ y }) => y))];
+
+  assert.ok(bounds.width <= 750);
+  assert.equal(tops.length, 2);
+  assert.ok(tops[1] - 28 > tops[0] + 44);
+  assert.equal(bounds.height, tops[1] + 36);
+});
+
+test('uses too wide for the view stay in one row, as far apart as before', () => {
+  const { frames, bounds } = placedOf([
+    [1280, 300],
+    [1280, 200],
+    [390, 200],
+  ]);
+
+  assert.deepEqual(
+    frames.map(({ x, y }) => [x, y - frames[0].y]),
+    [
+      [0, 0],
+      [1400, 0],
+      [2800, 0],
+    ],
+  );
+  assert.equal(bounds.width, 3190);
+});
+
+test('a pin stands on its use in the second row', () => {
+  const layout = placedOf([...small, ...small]);
+  const last = layout.frames.at(-1);
+  const [pin] = pinsOnCanvasOf(layout, { pins: [sdkPinOf(last, { x: 5, y: 6 })] });
+
+  assert.equal(pin.frameId, last.id);
+  assert.ok(pin.x >= last.x && pin.x <= last.x + last.w && pin.y >= last.y && pin.y <= last.y + last.h);
 });

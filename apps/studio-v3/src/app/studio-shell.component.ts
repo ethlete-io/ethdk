@@ -1,7 +1,10 @@
 import {
   Component,
   computed,
+  DOCUMENT,
   effect,
+  ElementRef,
+  inject,
   linkedSignal,
   signal,
   untracked,
@@ -20,7 +23,7 @@ import {
   TreeNode,
 } from '@ethlete/components';
 import { ChatDesign, isSameDesign } from './chat-design';
-import { AutoSurfaceDirective } from '@ethlete/core';
+import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { AloneInputs } from './canvas-messages';
 import {
   changedInputValues,
@@ -155,6 +158,7 @@ import { RevealRowDirective } from './reveal-row.directive';
 import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
 import { SdkMarkComponent } from './sdk-mark.component';
+import { labelWidthMeterOf } from './label-width';
 import { drawnUsesWith, SdkDrawn, sdkFramesOf } from './sdk-screen';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
@@ -174,6 +178,8 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
   return page && section ? sectionLabelOf(page, section) : null;
 };
 
+/** The room a fit of the canvas leaves at each side: `FIT_PADDING` of canvas.component.ts. */
+const CANVAS_PADDING = 72;
 const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 
 @Component({
@@ -546,7 +552,10 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
 export class StudioShellComponent {
   protected bridge = injectStudioBridge();
   private canvas = viewChild(CanvasComponent);
+  private canvasElement = viewChild<unknown, ElementRef<HTMLElement>>(CanvasComponent, { read: ElementRef });
   private partBoard = viewChild(PartBoardComponent);
+  private canvasSize = signalElementDimensions(this.canvasElement);
+  private labelWidthOf = labelWidthMeterOf(inject(DOCUMENT));
 
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
@@ -1106,6 +1115,11 @@ export class StudioShellComponent {
   private heights = computed(() =>
     heightsOfPage(this.measuredHeights(), canvasScopeOf(this.viewTarget(), this.step())),
   );
+  private sdkRoom = computed(() => {
+    const width = this.canvasSize().client?.width;
+
+    return width ? width - CANVAS_PADDING * 2 : null;
+  });
   protected layoutAt = computed(() =>
     layoutAtOf({
       canvasState: this.canvasState,
@@ -1113,6 +1127,8 @@ export class StudioShellComponent {
       sdkFrames: this.sdkFrames,
       design: this.design,
       heights: this.heights,
+      sdkRoom: this.sdkRoom,
+      labelWidthOf: this.labelWidthOf,
       aloneComponent: this.aloneComponent,
       pageTrial: this.pageTrial,
       expanded: this.expanded,

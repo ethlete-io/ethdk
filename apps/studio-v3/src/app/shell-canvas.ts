@@ -151,6 +151,8 @@ type LayoutInput = Readonly<{
   sdkFrames: () => SdkFrame[] | null;
   design: () => ChatDesign | null;
   heights: () => PageHeights['heights'];
+  sdkRoom: () => number | null;
+  labelWidthOf: (label: string) => number;
   aloneComponent: () => {
     id: string;
     pickedId: string;
@@ -177,6 +179,8 @@ export const layoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout)
       inputs: inputNamesOf(sdkRow.uses ?? []),
       current,
       heights: input.heights(),
+      room: input.sdkRoom(),
+      labelWidthOf: input.labelWidthOf,
       pageOf: (pageId: string) => {
         const shown = pages.find(({ id }) => id === pageId);
 

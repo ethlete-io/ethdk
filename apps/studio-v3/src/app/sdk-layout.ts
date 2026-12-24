@@ -1,16 +1,46 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasFrame, CanvasLayout, CanvasOption } from './canvas-layout';
-import { pageLayoutOf } from './canvas-layout.ts';
+import { CHIP_H, labelUnitOf, pageLayoutOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SdkFrame } from './sdk-screen';
 import { alonePathsOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { StartPage } from './studio-bridge';
 
-const LABEL_W = 240;
-const FRAME_GAP = 120;
+const MIN_GAP = 40;
+const MAX_GAP = 120;
 
-/** The frames of an SDK part side by side, each with room for its title however narrow the part is; the title is the page, when they stand on more than one. */
+const gapOf = (size: number) => Math.round(Math.min(MAX_GAP, Math.max(MIN_GAP, size / 2)));
+
+const xsOf = (widths: readonly number[]) => {
+  let x = 0;
+
+  return widths.map((width, index) => {
+    if (index) x += gapOf(Math.max(width, widths[index - 1] ?? 0));
+    const at = x;
+    x += width;
+
+    return at;
+  });
+};
+
+const rowWidthOf = (widths: readonly number[]) => (xsOf(widths).at(-1) ?? 0) + (widths.at(-1) ?? 0);
+
+/** The indexes of `widths` in rows no wider than `room`; one row when one of them is wider than that alone, or without a `room`. */
+const rowsOf = (widths: readonly number[], room: number | null) => {
+  const all = widths.map((_, index) => index);
+  if (room === null || widths.some((width) => width > room)) return [all];
+  const rows: number[][] = [];
+  for (const index of all) {
+    const row = rows.at(-1);
+    if (row && rowWidthOf([...row, index].map((at) => widths[at] ?? 0)) <= room) row.push(index);
+    else rows.push([index]);
+  }
+
+  return rows;
+};
+
+/** The frames of an SDK part, as near to each other as their size and title need, in as many rows as let the view show them at full size; the title is the page, when they stand on more than one. */
 export const sdkLayoutOf = ({
   part,
   frames,
@@ -19,6 +49,8 @@ export const sdkLayoutOf = ({
   pageOf,
   heights,
   zoom,
+  room,
+  labelWidthOf,
 }: {
   part: { id: string; name: string };
   frames: readonly SdkFrame[];
@@ -28,6 +60,10 @@ export const sdkLayoutOf = ({
   pageOf: (pageId: string) => { name: string; page: StartPage } | null;
   heights: Readonly<Record<string, number>>;
   zoom: number;
+  /** The width the view has for the frames at full size, null when it is not known. */
+  room: number | null;
+  /** The width of a title at full size. */
+  labelWidthOf: (label: string) => number;
 }): CanvasLayout | null => {
   const isOnePage = new Set(frames.map(({ pageId }) => pageId)).size < 2;
   const layouts = frames.flatMap(({ id, pageId, device, places, key }) => {
@@ -54,27 +90,38 @@ export const sdkLayoutOf = ({
   });
   const [first] = layouts;
   if (!first) return null;
-  let x = 0;
-  const placed = layouts.flatMap(({ layout, idBase, note }) =>
-    layout.frames.map((frame): CanvasFrame => {
-      const labelW = Math.max(frame.w, LABEL_W);
-      const at = x;
-      x += labelW + FRAME_GAP;
-
-      return {
+  const labelGap = isOnePage ? 0 : CHIP_H * labelUnitOf(zoom);
+  const cells = layouts.flatMap(({ layout, idBase, note }) =>
+    layout.frames.map((frame) => ({
+      frame: {
         ...frame,
-        x: at,
-        labelW,
         optionId: idBase,
         label: note ?? '',
         selectLabel: [note, part.name].filter(Boolean).join(' · '),
-      };
-    }),
+      },
+      width: Math.max(frame.w, note ? Math.ceil(labelWidthOf(note)) : 0),
+    })),
   );
+  const rows = rowsOf(
+    cells.map(({ width }) => width),
+    room,
+  ).map((row) => row.flatMap((index) => cells[index] ?? []));
+  let y = cells[0]?.frame.y ?? 0;
+  const placed = rows.flatMap((row) => {
+    const top = y;
+    const height = Math.max(...row.map(({ frame }) => frame.h));
+    const xs = xsOf(row.map(({ width }) => width));
+    y += height + gapOf(height) + labelGap;
+
+    return row.map(({ frame, width }, index): CanvasFrame => ({ ...frame, x: xs[index] ?? 0, y: top, labelW: width }));
+  });
 
   return {
     ...first.layout,
     frames: placed,
-    bounds: { width: x - FRAME_GAP, height: Math.max(...layouts.map(({ layout }) => layout.bounds.height)) },
+    bounds: {
+      width: Math.max(...placed.map(({ x, labelW, w }) => x + (labelW ?? w))),
+      height: Math.max(...placed.map((frame) => frame.y + frame.h)),
+    },
   };
 };
