@@ -39,6 +39,26 @@ const pictureOf = {
     <studio-media kind="video" asset="offen" purpose="Noch offen" aspect="4:3" label="Noch offen"></studio-media>`,
 };
 
+/** One clip in two rows of a data set, and in a component that stands twice. */
+const CLIP_SECTIONS = ['reihe', 'stuecke'];
+const clipSections = `<section data-section="reihe" data-name="Reihe">@for (one of ablaeufe(); track one.titel) {<div class="zeile"><studio-media kind="video" [asset]="one.film" [label]="one.titel" aspect="4:3"></studio-media><p>{{ one.titel }}</p></div>}</section>
+  <section data-section="stuecke" data-name="Stücke">${['Links', 'Rechts']
+    .map(
+      (text) =>
+        `<article class="stueck" data-component="Stück"><studio-media kind="video" asset="clip" aspect="4:3" label="Ablauf"></studio-media><p>${text}</p></article>`,
+    )
+    .join('')}</section>`;
+const clipRows = {
+  sets: {
+    ablaeufe: {
+      name: 'Abläufe',
+      fields: { titel: 'Titel', film: 'Film' },
+      images: ['film'],
+      rows: ['Vorher', 'Nachher'].map((titel) => ({ titel, film: 'clip' })),
+    },
+  },
+};
+
 const clipOf = { tischlerei: 'clip.mp4', lagerleitstand: 'clip.webm' };
 
 /** Waits until the drawn pixels of `video` change, so a person sees it move. */
@@ -61,6 +81,16 @@ const seenMoving = async (video, what) => {
   assert.equal(await video.evaluate((element) => element.muted && element.loop), true, `${what} is silent and loops`);
 };
 
+/** Waits until the clip moves in every row of the data set and in every place of the component of `frame`. */
+const allSeenMoving = async (frame, what) => {
+  for (const section of CLIP_SECTIONS) {
+    const videos = frame.locator(`[data-section="${section}"] video[data-image="clip"]`);
+    await videos.nth(1).waitFor({ timeout: 60_000 });
+    assert.equal(await videos.count(), 2, `${what}: both clips of ${section}`);
+    for (const at of [0, 1]) await seenMoving(videos.nth(at), `clip ${at + 1} of ${section} ${what}`);
+  }
+};
+
 /** The turns of the two variant workers after the answer `answer`; both wait for the file `gate`. */
 const workersOf = (answer, gate) =>
   variants.map((id) => {
@@ -70,8 +100,10 @@ const workersOf = (answer, gate) =>
       when: [answer, `Your variant: id \`${id}\``],
       gate,
       files: {
-        [`${file}.html`]: `<header data-section="kopf" data-name="Kopf" data-shared><p>Kopf ${id}</p></header><main><section data-section="inhalt" data-name="Inhalt"><h1>Entwurf ${id}</h1>${pictureOf[answer]}</section></main>`,
-        [`${file}.css`]: 'main { padding: 2rem; } studio-media { display: block; width: 320px; }',
+        [`${file}.html`]: `<header data-section="kopf" data-name="Kopf" data-shared><p>Kopf ${id}</p></header><main><section data-section="inhalt" data-name="Inhalt"><h1>Entwurf ${id}</h1>${pictureOf[answer]}</section>${answer === add ? clipSections : ''}</main>`,
+        [`${file}.css`]:
+          'main { padding: 2rem; } studio-media { display: block; width: 320px; } [data-section="reihe"], [data-section="stuecke"] { display: flex; gap: 16px; } .zeile studio-media, .stueck studio-media { width: 140px; }',
+        ...(answer === add ? { [`pages/start/layouts-round-1/data/${id}.json`]: JSON.stringify(clipRows) } : {}),
       },
       say: 'Der Aufbau ist da.',
     };
@@ -230,12 +262,20 @@ for (const { id, from, way, name } of fixtures)
       await shot(studio, '6-runde-spaeter');
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await page.waitForTimeout(1_000);
+      for (const device of ['desktop', 'phone']) {
+        await allSeenMoving(canvas.locator(`[data-frame-box="r1:a:${device}"]`), `in the ${device} round`);
+      }
       const box = await canvas.locator('[data-frame-box="r1:a:desktop"]').boundingBox();
       await page.mouse.click(box.x + box.width / 2, box.y + 20);
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+      await waitFor(
+        () => readFile(join(folder, 'components/stueck/stueck.html'), 'utf8'),
+        'the pick makes one component of both places',
+      );
       for (const device of ['desktop', 'phone']) {
         const video = canvas.locator(`[data-frame-id="page:${device}"] video[data-image="clip"]`).first();
         await seenMoving(video, `the video on the ${device} page`);
+        await allSeenMoving(canvas.locator(`[data-frame-id="page:${device}"]`), `on the ${device} page`);
       }
       await shot(studio, '7-seite');
       await page.waitForTimeout(1_300);
