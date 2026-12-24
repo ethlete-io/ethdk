@@ -11,6 +11,7 @@ import { sdkHoldsContent, sdkMatcher } from './sdk-hosts.mjs';
 import { memberTypesOf } from './member-types.mjs';
 import { readClass } from './split-class.mjs';
 import { splitCssOf } from './split-css.mjs';
+import { movableMembersOf, withoutMembersOf } from './split-members.mjs';
 import { connectNames } from './split-names.mjs';
 import { editedOf, nullSafeTemplateOf, nullsOf } from './split-null-safe.mjs';
 
@@ -140,11 +141,19 @@ const documentOf = (nodes) => {
  * (also one on the tag of a section) or block variable that a section reads from outside itself is connected: `source` is the class of an element that takes or gives one. `crossing` names
  * what an element still reads or gives without a connection; its files are complete only when the list is empty. With `source`, the
  * page's component or null, an element also takes the members of its class it reads, so `crossing` stays empty. No id is one of `taken`.
+ * With `movesMembers` a member that one section alone uses goes into the class of that section, and `source` is the page's component without it.
  * `uncut` names the sections that stay as markup of the page or of the section around them, `reasons` says why. Throws on a template that does not parse.
  */
-export function splitSectionsOf({ html, css, source }, { taken: given = [], sets } = {}) {
+export function splitSectionsOf({ html, css, source }, { taken: given = [], sets, movesMembers = false } = {}) {
   const nodes = nodesOf(html);
-  const pageClass = source === undefined ? null : { ...readClass(source), types: memberTypesOf(source) };
+  const pageClass =
+    source === undefined
+      ? null
+      : {
+          ...readClass(source),
+          types: memberTypesOf(source),
+          own: movesMembers ? movableMembersOf(source) : null,
+        };
   const all = sectionsIn(nodes, html);
   const taken = new Set(given);
   for (const section of all) {
@@ -246,6 +255,7 @@ export function splitSectionsOf({ html, css, source }, { taken: given = [], sets
   return {
     html: markupOf(null, 0, html.length),
     css: sheetOf(null),
+    ...(names.moved.length ? { source: withoutMembersOf(source, pageClass.own, names.moved) } : {}),
     uncut: uncut.map(nameOf),
     reasons: uncut.map((section) => `${nameOf(section)}: ${reasons.get(section)}`),
     elements: found.map((section, index) => {

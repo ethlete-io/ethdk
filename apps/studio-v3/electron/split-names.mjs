@@ -14,6 +14,7 @@ import {
   TmplAstVariable,
 } from '@angular/compiler';
 import { dataMemberOf } from '../src/app/free-section.ts';
+import { ownersOf } from './split-members.mjs';
 
 const NOT_NAMES = new Set(['$event', '$any']);
 const VIEW_VISITS = [
@@ -66,6 +67,7 @@ const readNames = (nodes, sections) => {
       if (!section) return super.visitElement(element);
       this.visitAllTemplateNodes([...element.attributes, ...element.inputs, ...element.outputs]);
       section.parent = scope;
+      section.view = view;
       scope = section;
       for (const node of element.references)
         declarations.set(node, { node, name: node.name, scope, view, isBound: false, isHost: true });
@@ -223,6 +225,7 @@ const chainOf = (from, to) => {
  * without a connection (`crossing`). A section in `uncut` (with the reason) has to stay as markup: the page would show another value.
  * With `page`, what `readClass` says of its class, a section also takes the members it reads, under their own names,
  * except the member of a data set of `sets` the page does not declare itself (the one Studio writes does not count).
+ * A member of `page.own` (see `movableMembersOf`) that one section alone uses goes into its class: `moved` names those.
  */
 export function connectNames(nodes, html, sections, page = null, sets = []) {
   const { declarations, uses, handing } = readNames(nodes, sections);
@@ -250,14 +253,34 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
     else for (let scope = scopeOf(use); scope; scope = scope.parent) wires.get(scope).crossing.add(use.name);
   }
   const isTaken = (name) => declarations.some((declaration) => declaration.name === name);
+  // A section inside a block is made anew each time the block shows, and what it holds would start again.
+  const lastingOf = (scope) => {
+    let lasting = scope;
+    while (lasting?.view) lasting = lasting.parent;
+
+    return lasting;
+  };
+  const isHanding = handing.size > 0 || Boolean(page?.queries.length);
+  const owners =
+    page?.own && !isHanding
+      ? ownersOf(
+          page.own,
+          (name) => (isTaken(name) ? [null] : (own.get(name) ?? []).map((use) => use.scope)),
+          (scopes) => lastingOf(sharedScopeOf(scopes)),
+        )
+      : new Map();
+  for (const name of page?.own?.movable.keys() ?? [])
+    if (owners.has(name)) wires.get(owners.get(name)).members.push(page.own.movable.get(name).text);
   for (const [name, all] of own) {
     const member = page.members.get(name);
     const isNameTaken = (known) => isTaken(known) || (known !== name && (page.members.has(known) || own.has(known)));
     const taking = new Map();
+    const owner = owners.get(name) ?? null;
     for (const read of all) {
+      if (read.scope === owner) continue;
       const reason = read.scope ? refusalOf(name, member, read, isNameTaken) : null;
       if (reason) refuse(read.scope, reason);
-      for (let up = read.scope; up; up = up.parent)
+      for (let up = read.scope; up !== owner; up = up.parent)
         taking.set(up, taking.get(up) || (Boolean(read.write) && member?.kind !== 'signal'));
     }
     if (!member) continue;
@@ -358,6 +381,7 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
   return {
     edits,
     uncut,
+    moved: [...owners.keys()],
     wires: sections.map((section) => {
       const { attributes, members, crossing, mayBeUndefined } = wires.get(section);
 

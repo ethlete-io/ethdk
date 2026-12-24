@@ -114,9 +114,10 @@ const PAGE_SOURCE = 'pages/start/page.component.ts';
 
 /** The split with the class of the page beside it: its sections get their values from there. */
 const splitWithClassOf = (source, options) => {
-  const split = splitComponentFilesOf(source, options);
+  const split = splitComponentFilesOf(source, { ...options, movesMembers: true });
+  const code = split.source ?? source.source;
 
-  return source.source ? { ...split, files: { ...split.files, [PAGE_SOURCE]: source.source } } : split;
+  return code ? { ...split, files: { ...split.files, [PAGE_SOURCE]: code } } : split;
 };
 
 const MARKED = 'the agent named this component itself';

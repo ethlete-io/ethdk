@@ -520,6 +520,7 @@ function cutOf(
       elementClasses: more.elementClasses,
     })),
     refused,
+    ...(split.source ? { source: split.source } : {}),
     uncut: split.uncut,
     reasons: split.reasons,
   };
@@ -565,6 +566,7 @@ export function splitComponentFilesOf(source, { page = 'start', ...options } = {
 
   return {
     files,
+    ...(split.source ? { source: split.source } : {}),
     components: split.components,
     reused: split.reused,
     widened: split.widened,
