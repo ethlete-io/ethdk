@@ -27,7 +27,7 @@ const contentOf = ({ subject, title }) => {
 <div class="dunkel">${media('dunkel', `${subject} am Abend`)}</div>
 <div class="hell">${media('hell', `${subject} am Tag`)}${media('tausch', `${subject} im Detail`)}</div>
 <div class="kleine">${media('klein', subject, ' class="klein"')}${media('schmal', `${subject} mit einem sehr langen Namen`, ' class="schmal"')}</div>
-<studio-media kind="video" label="Film: ${subject}"></studio-media>`,
+<studio-media kind="video" asset="film" label="Film: ${subject}"></studio-media>`,
     css: '.kopfbild { position: relative; } .kopfbild h1 { position: absolute; left: 24px; bottom: 24px; margin: 0; color: white; font-size: 32px; } .dunkel { background: black; padding: 24px; } .hell { background: white; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .kleine { display: flex; align-items: flex-start; gap: 16px; padding: 24px; } .klein { width: 32px; } .schmal { width: 96px; }',
   };
 };
