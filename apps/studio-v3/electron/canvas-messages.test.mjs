@@ -489,6 +489,7 @@ const FRAME = {
   icons: null,
   view: null,
   logo: null,
+  logoInverse: null,
   page: { sections: [{ id: 's', name: 'S' }], replies: [] },
   kind: 'section',
   targetId: 's',
