@@ -100,6 +100,15 @@ test(
       for (const value of [...Object.values(colors), `${radius} px`])
         assert.ok(await view.getByText(value, { exact: true }).count(), value);
       for (const font of new Set(Object.values(fonts))) assert.ok(await view.getByText(font, { exact: true }).count());
+      const loaded = await view.evaluate(async (element) => {
+        await element.ownerDocument.fonts.ready;
+
+        return [...element.ownerDocument.fonts]
+          .filter(({ status }) => status === 'loaded')
+          .map(({ family }) => family.replaceAll(/["']/gu, ''));
+      });
+      for (const font of Object.values(fonts))
+        assert.ok(loaded.includes(font), `${font} is drawn, not one of ${loaded}`);
       const [field, text] = await view.evaluate((element) => [
         getComputedStyle(element.querySelector('input')).color,
         getComputedStyle(element.querySelector('[etSiteSection="Textfarbe"]')).color,

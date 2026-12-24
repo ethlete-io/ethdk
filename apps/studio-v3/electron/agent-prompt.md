@@ -181,7 +181,8 @@ corner shape and controls side by side, never as a page. Each round is a new fil
 - `why` says in your own words why the direction fits, what its things are made of, how light falls on them and what moves; flat and still is as full an answer as any.
 - Colours are hex `#rrggbb`: `primary` for buttons and accents, `background` and `text` for the page. Keep text
   readable on the background and on the primary colour.
-- Fonts: only `Inter`, `Jost` or `Serif`. `radius` is the corner radius in pixels; 999 makes a full pill.
+- `radius` is the corner radius in pixels; 999 makes a full pill.
+<!-- block:fonts -->
 
 The person picks a direction on the canvas. For a rejection or change wish see Chat in a step.
 When the person adopts a direction, Studio writes `start/direction.json` itself (do not write it) and sends you
@@ -226,8 +227,8 @@ dark colour, at header height and at favicon size.
   No links, gradients, `style` or `url(...)`.
 - `fill` and `stroke` are `none` or a hex colour (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`); take them from
   the direction's colours in `start/direction.json` unless the person asks for another.
-- Every `text` carries `font-family` with a font from the list under Fonts (fitting the direction's heading font, a serif for
-  `Serif`, unless the person asks for another), `font-size` and optionally `font-weight` and `letter-spacing`, all as plain numbers
+- Every `text` carries `font-family` with a font from the list under Fonts (the direction's heading font, unless
+  the person asks for another), `font-size` and optionally `font-weight` and `letter-spacing`, all as plain numbers
   without units, and optionally `text-anchor` as `start`, `middle` or `end`.
   Studio turns the text into outlines.
 - The `viewBox` fits the logo tightly with a small margin; the file stays below 20 kB.
@@ -308,13 +309,7 @@ itself: both fonts with name and weight and every text size step, in the adopted
   shape of the file.
 - `heading` is the font for headlines, `body` for running text. Heading and body may be the same font.
 - `heading.weight` is a number within the font's range below. Body text is always 400.
-- Use only these fonts (Studio ships them, they work offline; range = possible weights):
-  - Sans: `Inter` (100-900, neutral), `Jost` (100-900, geometric), `Figtree` (300-900, friendly),
-    `DM Sans` (100-1000, compact, modern), `Nunito` (200-1000, rounded, soft), `Space Grotesk` (300-700,
-    technical), `Source Sans 3` (200-900, calm, very readable).
-  - Serif: `Fraunces` (100-900, warm, characterful, for headlines), `Source Serif 4` (200-900, classic, readable
-    as body), `Lora` (400-700, soft, readable as body), `Playfair Display` (400-900, elegant, high contrast, only
-    for headlines).
+<!-- block:fonts -->
 
 When the person adopts a pairing, Studio writes it into `foundations/typography/` and the font files into
 `assets/fonts/` itself (do not write there) and sends you "Schrift „<name>“ übernommen.". That starts the step

@@ -29,7 +29,7 @@
       "why": "Warmes Schwarz mit Bernstein erinnert an gedimmtes Licht vor dem Film.",
       "recommended": false,
       "colors": { "primary": "#f0b44c", "background": "#120e0c", "text": "#f6efe6" },
-      "fonts": { "heading": "Serif", "body": "Inter" },
+      "fonts": { "heading": "Fraunces", "body": "Inter" },
       "radius": 10,
       "sample": {
         "brand": "tomflix",

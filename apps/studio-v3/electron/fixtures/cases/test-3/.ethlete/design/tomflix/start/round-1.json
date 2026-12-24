@@ -28,7 +28,7 @@
       "why": "Eine Serifenschrift und ein warmes Orange erinnern an Kinoplakate, der Grund bleibt dunkel und zurückhaltend.",
       "recommended": false,
       "colors": { "primary": "#c2410c", "background": "#121010", "text": "#f1ece6" },
-      "fonts": { "heading": "Serif", "body": "Inter" },
+      "fonts": { "heading": "Fraunces", "body": "Inter" },
       "radius": 8,
       "sample": {
         "brand": "Tomflix",

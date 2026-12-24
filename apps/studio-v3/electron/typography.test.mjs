@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { instructionsOf } from './agent-process.mjs';
 import { FONTS, fontFileOf, fontLicenseOf, FONTS_DIR } from './fonts.mjs';
 import { siteStyleOf, TYPE_SCALE } from '../src/app/direction-theme.ts';
 import { laterStepOf } from './questions.mjs';
@@ -16,7 +17,7 @@ import {
 } from './typography.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/typography-round-1.json', import.meta.url), 'utf8');
-const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+const prompts = ['richtung', 'schrift'].map((step) => instructionsOf(true, step));
 const styles = readFileSync(new URL('../src/styles/fonts.css', import.meta.url), 'utf8');
 
 test('a real font round keeps its pairings, recommendation and faces', () => {
@@ -40,7 +41,8 @@ test('every bundled font has its file, licence, font face in the app and line in
     assert.ok(existsSync(new URL(fontFileOf(font), FONTS_DIR)), fontFileOf(font));
     assert.ok(existsSync(new URL(fontLicenseOf(font), FONTS_DIR)), fontLicenseOf(font));
     assert.match(styles, new RegExp(`font-family: '${font.family}';[^}]*${fontFileOf(font)}`));
-    assert.ok(prompt.includes(`\`${font.family}\` (${font.weights[0]}-${font.weights[1]}`), font.family);
+    for (const prompt of prompts)
+      assert.ok(prompt.includes(`\`${font.family}\` (${font.weights[0]}-${font.weights[1]}`), font.family);
   }
 });
 

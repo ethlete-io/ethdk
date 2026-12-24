@@ -1,3 +1,4 @@
+import { FONTS } from './fonts.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type {
   Direction,
@@ -12,11 +13,9 @@ import type {
 
 export type Rgb = [number, number, number];
 
-const FONT_STACKS: Record<DirectionFont, string> = {
-  Inter: "'Inter', sans-serif",
-  Jost: "'Jost', sans-serif",
-  Serif: "ui-serif, Georgia, 'Times New Roman', serif",
-};
+const FONT_STACKS = Object.fromEntries(
+  FONTS.map(({ family, fallback }) => [family, `'${family}', ${fallback}`]),
+) as Record<DirectionFont, string>;
 
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];

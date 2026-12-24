@@ -28,7 +28,7 @@
       "why": "Eine feine Serifenschrift macht die Überschrift leicht und unterstreicht das Handwerkliche.",
       "recommended": false,
       "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
-      "fonts": { "heading": "Serif", "body": "Inter" },
+      "fonts": { "heading": "Fraunces", "body": "Inter" },
       "radius": 10,
       "sample": { "brand": "Minzwerk" }
     }

@@ -1,6 +1,5 @@
+import { fontNamed, FONTS } from './fonts.mjs';
 import { repliesOf } from './replies.mjs';
-
-const DIRECTION_FONTS = ['Inter', 'Jost', 'Serif'];
 
 const ROUND_FILE = /^round-(\d+)\.json$/;
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -20,7 +19,7 @@ const colourOf = (value, where) => {
 };
 
 const fontOf = (value, where) => {
-  if (!DIRECTION_FONTS.includes(value)) throw new Error(`${where} muss ${DIRECTION_FONTS.join(', ')} sein`);
+  if (!fontNamed(value)) throw new Error(`${where} muss ${FONTS.map(({ family }) => family).join(', ')} sein`);
 
   return value;
 };

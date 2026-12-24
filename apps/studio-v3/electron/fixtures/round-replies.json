@@ -18,7 +18,7 @@
       "why": "Olivgrün und warmes Papierweiß betonen die natürlichen Zutaten und wirken bodenständig.",
       "recommended": false,
       "colors": { "primary": "#5c6a2e", "background": "#f6f1e7", "text": "#2a2419" },
-      "fonts": { "heading": "Serif", "body": "Inter" },
+      "fonts": { "heading": "Fraunces", "body": "Inter" },
       "radius": 4,
       "sample": { "brand": "Minzwerk" }
     },

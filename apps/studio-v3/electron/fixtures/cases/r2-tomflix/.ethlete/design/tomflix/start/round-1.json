@@ -29,7 +29,7 @@
       "why": "Warmes Schwarz und ein goldener Akzent erinnern an einen Kinosaal kurz vor dem Film.",
       "recommended": false,
       "colors": { "primary": "#e3b862", "background": "#121110", "text": "#f1ece4" },
-      "fonts": { "heading": "Serif", "body": "Inter" },
+      "fonts": { "heading": "Fraunces", "body": "Inter" },
       "radius": 6,
       "sample": {
         "brand": "Tomflix",

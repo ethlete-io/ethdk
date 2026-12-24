@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
+import { directionStyleOf, headingFontOf } from '../src/app/direction-theme.ts';
+import { FONTS } from './fonts.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/round-1.json', import.meta.url), 'utf8');
 
@@ -37,6 +39,19 @@ test('an adopted direction keeps its round', () => {
   assert.equal(adopted.round, 1);
   assert.equal(adopted.id, 'b');
   assert.deepEqual(adopted.fonts, direction.fonts);
+});
+
+test('a direction takes every font Studio ships and is drawn in it', () => {
+  const data = JSON.parse(fixture);
+  for (const { family, fallback } of FONTS) {
+    const fonts = { heading: family, body: family };
+    const round = directionRoundOf(
+      JSON.stringify({ ...data, directions: [{ ...data.directions[0], fonts }, data.directions[1]] }),
+      1,
+    );
+    assert.equal(headingFontOf(round.directions[0]), `'${family}', ${fallback}`);
+    assert.equal(directionStyleOf(round.directions[0])['font-family'], `'${family}', ${fallback}`);
+  }
 });
 
 test('invalid rounds are refused with a readable reason', () => {

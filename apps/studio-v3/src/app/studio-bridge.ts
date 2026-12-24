@@ -1,3 +1,4 @@
+import { FONTS } from './fonts';
 import { SectionView } from './section-stack';
 import { InputDefinition, InputUse, InputValue } from './component-inputs';
 import { FreePageFiles } from './free-page';
@@ -86,7 +87,7 @@ type QuestionSet = { step: GuideStep; questions: Question[]; picturesFor?: strin
 
 export type Answers = Record<string, string[]>;
 
-export type DirectionFont = 'Inter' | 'Jost' | 'Serif';
+export type DirectionFont = (typeof FONTS)[number]['family'];
 
 export type Direction = {
   id: string;

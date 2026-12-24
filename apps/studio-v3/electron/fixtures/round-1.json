@@ -8,7 +8,7 @@
       "why": "Sanftes Salbeigrün mit viel Luft wirkt natürlich und ruhig, genau wie du es dir wünschst.",
       "recommended": true,
       "colors": { "primary": "#4f7a5c", "background": "#f5f7f2", "text": "#1f2a22" },
-      "fonts": { "heading": "Serif", "body": "Inter" },
+      "fonts": { "heading": "Fraunces", "body": "Inter" },
       "radius": 16,
       "sample": { "brand": "Frischling" }
     },
@@ -28,7 +28,7 @@
       "why": "Tiefes Moosgrün auf Sandton erzählt eine bodenständige Geschichte mit Haltung.",
       "recommended": false,
       "colors": { "primary": "#3d5a40", "background": "#f4efe6", "text": "#2a2620" },
-      "fonts": { "heading": "Jost", "body": "Serif" },
+      "fonts": { "heading": "Jost", "body": "Fraunces" },
       "radius": 0,
       "sample": { "brand": "Frischling" }
     }
