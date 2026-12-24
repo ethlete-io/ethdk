@@ -170,8 +170,12 @@ test('a template replaced together with its class while the file compiled is dra
   assert.match(`${code}${await load()}`, /second/u);
 });
 
-test('a class file emptied and then filled by one write draws its frames once', async (t) => {
-  const { server, file, html, loaded } = await studioOf(t, [designComponents()]);
+const SETTLED_MS = 250;
+const pauseOf = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const drawnStudioOf = async (t, morePlugins = []) => {
+  const studio = await studioOf(t, [...morePlugins, designComponents()]);
+  const { server, file } = studio;
   const drawn = [];
   const { hot } = server.environments.client;
   const send = hot.send.bind(hot);
@@ -179,35 +183,162 @@ test('a class file emptied and then filled by one write draws its frames once', 
     if (message?.event === 'studio:design-changed') drawn.push(message.data.file);
     send(message, ...rest);
   };
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 250));
-  const source = await readFile(file, 'utf8');
+
+  return {
+    ...studio,
+    drawn,
+    source: await readFile(file, 'utf8'),
+    changed: () => server.watcher.emit('change', file),
+    mount: () => server.transformRequest(`/@fs${file}`).catch(() => null),
+    told: async (count) => {
+      while (drawn.length < count) await pauseOf(1);
+    },
+  };
+};
+
+const ONE_WRITE = {
+  'compile between the two events': async ({ changed, mount, told, empty, fill }) => {
+    empty();
+    changed();
+    fill();
+    await told(1);
+    await mount();
+  },
+  'compile only after the second event': async ({ changed, mount, told, empty, fill }) => {
+    empty();
+    changed();
+    fill();
+    await told(1);
+    await pauseOf(SETTLED_MS);
+    await mount();
+  },
+  'get the first event only after an earlier request': async ({ changed, mount, told, empty, fill, hold }) => {
+    empty();
+    const release = hold();
+    changed();
+    fill();
+    await pauseOf(20);
+    await mount();
+    release();
+    await told(1);
+  },
+  'compile the whole file before a third event': async ({ changed, mount, told, empty, fill }) => {
+    empty();
+    changed();
+    fill();
+    await told(1);
+    await mount();
+    await pauseOf(SETTLED_MS);
+    changed();
+  },
+};
+for (const [order, write] of Object.entries(ONE_WRITE)) {
+  test(`a class file emptied and then filled by one write draws its frames once when they ${order}`, async (t) => {
+    let held = Promise.resolve();
+    const slow = { name: 'slow', hotUpdate: () => held };
+    const studio = await drawnStudioOf(t, [slow]);
+    const { file, source, drawn, mount } = studio;
+    const hold = () => {
+      let release;
+      held = new Promise((resolve) => (release = resolve));
+
+      return release;
+    };
+    for (const round of [1, 2]) {
+      drawn.length = 0;
+      const text = `${source}// round ${round}\n`;
+      await write({
+        ...studio,
+        hold,
+        empty: () => writeFileSync(file, ''),
+        fill: () => writeFileSync(file, text),
+      });
+      await pauseOf(SETTLED_MS);
+      assert.deepEqual(drawn, [file], `round ${round}`);
+      await mount();
+    }
+  });
+}
+
+test('frames that compiled the emptied class file draw the whole one', async (t) => {
+  const { file, source, drawn, changed, mount, told } = await drawnStudioOf(t);
   writeFileSync(file, '');
-  server.watcher.emit('change', file);
+  changed();
+  await told(1);
+  await mount();
   writeFileSync(file, `${source}// second\n`);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await loaded();
-  await settled();
-  assert.deepEqual(drawn, [file], 'the frames already compiled the whole file');
+  changed();
+  await pauseOf(SETTLED_MS);
+  assert.equal(drawn.length, 2);
+});
 
+test('frames whose compile read the emptied class file before the event of its filling draw the whole one', async (t) => {
+  let read = async () => undefined;
+  const reader = {
+    name: 'reader',
+    enforce: 'pre',
+    transform: (_code, id) => (id.endsWith('.ts') ? read() : undefined),
+  };
+  const { file, source, drawn, changed, mount, told } = await drawnStudioOf(t, [reader]);
   writeFileSync(file, '');
-  server.watcher.emit('change', file);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await server.transformRequest(`/@fs${file}`).catch(() => null);
-  writeFileSync(file, `${source}// third\n`);
-  await settled();
-  assert.equal(drawn.length, 3, 'frames that compiled the empty file draw the whole one');
-  await loaded();
+  changed();
+  await told(1);
+  read = async () => {
+    read = async () => undefined;
+    writeFileSync(file, `${source}// second\n`);
+    changed();
+    await pauseOf(SETTLED_MS);
+  };
+  await mount();
+  await pauseOf(SETTLED_MS);
+  assert.equal(drawn.length, 2);
+});
 
+test('a class file that did not compile and is repaired by one write draws its frames once', async (t) => {
+  const { server, file, source, drawn, changed, mount, told } = await drawnStudioOf(t);
+  writeFileSync(file, `${source}}`);
+  changed();
+  await told(1);
+  const { port } = server.httpServer.address();
+  const failure = await fetch(`http://127.0.0.1:${port}/@fs${file}?studio-failure`).then((answer) => answer.json());
+  assert.equal(failure?.file, file);
+  await pauseOf(SETTLED_MS);
+  drawn.length = 0;
+  writeFileSync(file, '');
+  changed();
+  writeFileSync(file, `${source}// repaired\n`);
+  await told(1);
+  await mount();
+  await pauseOf(SETTLED_MS);
+  assert.deepEqual(drawn, [file]);
+});
+
+test('every edit of a design helper that Angular does not compile is drawn', async (t) => {
+  const { server, file, drawn } = await drawnStudioOf(t);
+  const helper = join(file, '../helper.js');
+  for (const value of [1, 2, 3]) {
+    writeFileSync(helper, `export const value = ${value};\n`);
+    server.watcher.emit('change', helper);
+    await pauseOf(SETTLED_MS);
+    await server.transformRequest(`/@fs${helper}`);
+  }
+  assert.deepEqual(drawn, [helper, helper, helper]);
+});
+
+test('a template replaced together with its unchanged class is drawn', async (t) => {
+  const { server, file, html, drawn, changed, mount, told } = await drawnStudioOf(t);
+  changed();
+  await told(1);
+  await mount();
   const start = join(file, '../../../../start');
   mkdirSync(start);
   writeFileSync(join(start, 'replacing.json'), JSON.stringify({ writer: process.pid }));
   writeFileSync(html, '<p>second</p>');
   server.watcher.emit('change', html);
-  server.watcher.emit('change', file);
+  changed();
   rmSync(join(start, 'replacing.json'));
-  await settled();
-  await settled();
-  assert.equal(drawn.length, 4, 'a template replaced together with its unchanged class is drawn');
+  await pauseOf(2 * SETTLED_MS);
+  assert.equal(drawn.length, 2);
 });
 
 test('a class that loads after an edit saved while its file compiled draws that edit', async (t) => {

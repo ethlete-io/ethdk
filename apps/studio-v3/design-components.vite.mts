@@ -277,6 +277,7 @@ const watchDesignRoot = (server: ViteDevServer, root: string) => {
   };
 };
 
+let designWatcher: FSWatcher | null = null;
 let angularHotUpdate: ((context: HmrContext) => unknown) | null = null;
 let angularReadAgain: ((file: string, server: ViteDevServer) => Promise<unknown>) | null = null;
 
@@ -358,7 +359,7 @@ const withDesignInvalidations = (
   };
 };
 
-const compiledSources = new Map<string, { text: string; at: number }>();
+const compiledSources = new Map<string, string>();
 
 const sourceTextOf = (file: string) => {
   try {
@@ -379,7 +380,7 @@ const readChangedAgain = async (source: string, compiledAt: number) => {
 
 const isClassReplaced = (file: string) => {
   const source = sourceOf(file);
-  const compiled = source === file ? undefined : compiledSources.get(source)?.text;
+  const compiled = source === file ? undefined : compiledSources.get(source);
   const text = compiled === undefined ? null : sourceTextOf(source);
 
   return text !== null && text !== compiled;
@@ -387,20 +388,29 @@ const isClassReplaced = (file: string) => {
 
 const CLASS_EVENT_MS = 1_000;
 const awaitedClasses = new Set<string>();
-const announcedSources = new Map<string, { text: string | null; at: number }>();
+/** The texts compiled since the frames of a source were last told of a change; `null` stands for a failure. */
+const toldSources = new Map<string, { compiled: Set<string | null>; hasSkipped: boolean }>();
 
-/** The first of two change events can come between the emptying and the filling of a file. */
-const isAlreadyDrawn = (file: string) => {
-  const compiled = compiledSources.get(file);
-  const announced = announcedSources.get(file);
+/** Told frames that have not compiled yet read the file as it stands then. A source Angular never compiled has no noted text to compare. */
+const isDrawnOrAwaited = (file: string) => {
+  const told = toldSources.get(file);
+  if (!told || !compiledSources.has(file)) return false;
+  const text = sourceTextOf(file);
+  if ([...told.compiled].some((compiled) => compiled !== text)) return false;
+  told.hasSkipped = true;
 
-  return (
-    !!compiled &&
-    !!announced &&
-    !failedSources.has(file) &&
-    compiled.at >= announced.at &&
-    compiled.text === sourceTextOf(file)
-  );
+  return true;
+};
+
+/** A compile that read the file before a write starts after the event of that write was skipped for it. */
+const noteCompile = (file: string, code: string) => {
+  const told = toldSources.get(file);
+  if (!told) return;
+  told.compiled.add(code);
+  if (!told.hasSkipped) return;
+  told.hasSkipped = false;
+  const text = sourceTextOf(file);
+  if (text !== null && text !== code) designWatcher?.emit('change', file);
 };
 
 /** The event of a component source that changed while another project was open never comes. */
@@ -410,9 +420,7 @@ const awaitClassChange = (file: string, server: ViteDevServer) => {
   awaitedClasses.add(source);
   setTimeout(() => {
     awaitedClasses.delete(source);
-    if (isClassReplaced(file) && sourceTextOf(source) !== announcedSources.get(source)?.text) {
-      server.watcher?.emit('change', source);
-    }
+    if (isClassReplaced(file)) server.watcher?.emit('change', source);
   }, CLASS_EVENT_MS).unref();
 };
 
@@ -425,7 +433,10 @@ const withCompileTimes = (plugin: Plugin, classCompiles: (file: string) => void)
   const handler: Transform = async function (code, ...rest) {
     const compiledAt = Date.now();
     const file = String(rest[0]).split('?')[0] ?? '';
-    if (isDesignModule(file)) compiledSources.set(file, { text: code, at: compiledAt });
+    if (isDesignModule(file)) {
+      compiledSources.set(file, code);
+      noteCompile(file, code);
+    }
     classCompiles(file);
     const result = await compile.call(this, code, ...rest).finally(() => readChangedAgain(file, compiledAt));
     if (!result?.code) return result;
@@ -485,6 +496,7 @@ const failureOf = async (environment: DevEnvironment, file: string) => {
       await environment.transformRequest(module.url);
     } catch (error) {
       failedSources.add(module.file ?? file);
+      toldSources.get(module.file ?? file)?.compiled.add(null);
 
       return { file: module.file ?? file, message: error instanceof Error ? error.message : String(error) };
     }
@@ -620,12 +632,13 @@ export function designComponents(): Plugin {
       let allowed = project ? allowDesignRoot(server, project, null) : null;
       let endRootWait = allowed ? watchDesignRoot(server, allowed) : () => undefined;
       if (server.watcher) {
+        designWatcher = server.watcher;
         fenceDesignFiles(server.watcher);
         settleDesignChanges(server.watcher);
         holdDesignWrites(server.watcher, {
           replaced: async (file) => {
             resourceChanges.set(file, { at: Date.now(), server });
-            announcedSources.delete(sourceOf(file));
+            toldSources.delete(sourceOf(file));
             server.environments.client.moduleGraph.onFileChange(file);
             await angularReadAgain?.(file, server);
           },
@@ -696,8 +709,8 @@ export function designComponents(): Plugin {
           return reachable.filter(({ type }) => type === 'js');
         }
         if (!isDesignModule(file)) return;
-        if (type === 'update' && isAlreadyDrawn(file)) return [];
-        announcedSources.set(file, { text: sourceTextOf(file), at: Date.now() });
+        if (type === 'update' && isDrawnOrAwaited(file)) return [];
+        toldSources.set(file, { compiled: new Set(), hasSkipped: false });
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignModule)];
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);

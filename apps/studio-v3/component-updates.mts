@@ -101,7 +101,6 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
     updates.set(id, update);
   };
 
-  /** Takes the place of the server where no window may hear of a change; the class that compiles next draws it. */
   const silent = {
     ws: {
       send: ({ event, data }: UpdateMessage) => {
@@ -112,7 +111,6 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
     moduleGraph: { getModuleById: () => undefined, invalidateModule: () => undefined },
   };
 
-  /** Tells that a compile of the component source `file` starts: its new class draws every change until now. */
   const classCompiles = (file: string) => {
     for (const [id, update] of updates) {
       if (!update.isUnanswered || !id.startsWith(`${file}@`)) continue;
