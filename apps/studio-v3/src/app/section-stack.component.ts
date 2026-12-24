@@ -174,7 +174,9 @@ export class SectionStackComponent {
         const above = open[index];
         if (!above) return [];
         const now = heights[above.id] ?? 0;
-        const free = open.slice(index + 1).reduce((sum, below) => sum + (heights[below.id] ?? 0) - SECTION_MIN, 0);
+        const free = open
+          .slice(index + 1)
+          .reduce((sum, below) => sum + Math.max(0, (heights[below.id] ?? 0) - SECTION_MIN), 0);
 
         return [
           [
@@ -183,7 +185,7 @@ export class SectionStackComponent {
               name: above.name,
               now: Math.round(now),
               min: Math.min(SECTION_MIN, Math.round(now)),
-              max: Math.round(now + Math.max(0, free)),
+              max: Math.round(now + free),
             },
           ],
         ];

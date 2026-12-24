@@ -26,6 +26,39 @@ test('sections nobody resized take what they hold, the last open one takes the r
   });
 });
 
+test('no section scrolls while the contents of all fit, however little some of them hold', () => {
+  const stack = sections(['a', 196], ['b', 36], ['c', 132], ['d', 36], ['e', 100], ['f', 36]);
+
+  assert.deepEqual(sectionHeightsOf(stack, 784), { a: 228, b: 68, c: 164, d: 68, e: 132, f: 68 + 56 });
+});
+
+test('a section that holds less than two rows keeps the height a drag gave it', () => {
+  const stack = sections(['a', 196], ['b', 36], ['c', 300]);
+  const heights = sectionHeightsOf(stack, 700);
+  const moved = movedBorder(stack, { heights, below: 'b', by: -10 });
+  const views = keptViews(stack, { heights, moved, views: {} });
+  const resized = stack.map((section) => ({ ...section, ...views[section.id] }));
+
+  assert.deepEqual(moved, { a: 218, b: 78, c: 404 });
+  assert.deepEqual(sectionHeightsOf(resized, 700), moved);
+});
+
+test('a drag takes nothing from a section below the smallest height and goes on to the next', () => {
+  const stack = sections(['a', 196], ['b', 36], ['c', 300]);
+
+  assert.deepEqual(movedBorder(stack, { heights: { a: 228, b: 68, c: 404 }, below: 'b', by: 40 }), {
+    a: 268,
+    b: 68,
+    c: 364,
+  });
+});
+
+test('dragged sections fill the height when a small one holds more than before', () => {
+  const stack = sections(['a', 196, { height: SECTION_MIN }], ['b', 300, { height: 78 }], ['c', 300]);
+
+  assert.deepEqual(sectionHeightsOf(stack, 700), { a: SECTION_MIN, b: SECTION_MIN, c: 700 - 2 * SECTION_MIN });
+});
+
 test('long sections share the height evenly beside a short one', () => {
   const heights = sectionHeightsOf(sections(['a', 80], ['b', 3000], ['c', 3000]), 800);
 

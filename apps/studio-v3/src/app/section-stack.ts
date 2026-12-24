@@ -15,7 +15,7 @@ export const SECTION_HEAD = 32;
 
 const ROW = 32;
 
-/** The smallest open section: its head and two rows. */
+/** The smallest height of an open section that holds as much: its head and two rows. */
 export const SECTION_MIN = SECTION_HEAD + 2 * ROW;
 
 export const SECTION_STEP = ROW;
@@ -24,7 +24,7 @@ export const stackMinHeightOf = (count: number) => count * SECTION_HEAD;
 
 const totalOf = (heights: readonly number[]) => heights.reduce((total, height) => total + height, 0);
 
-const demandOf = ({ content }: StackSection) => Math.max(SECTION_MIN, SECTION_HEAD + content);
+const demandOf = ({ content }: StackSection) => SECTION_HEAD + content;
 
 /** The largest height every one of `demands` may take so that they fill `available` at most. */
 const levelOf = (demands: readonly number[], available: number) => {
@@ -39,15 +39,18 @@ const levelOf = (demands: readonly number[], available: number) => {
   return Infinity;
 };
 
-/** `targets` scaled to fill `available`, none below `min`. */
-const scaledTo = (targets: readonly number[], { available, min }: { available: number; min: number }) => {
+/** The heights of `targets` scaled to fill `available`, none below its `least`. */
+const scaledTo = (targets: readonly { height: number; least: number }[], available: number) => {
   const held = new Set<number>();
   for (;;) {
-    const free = targets.flatMap((target, index) => (held.has(index) ? [] : [target]));
-    const factor = (available - held.size * min) / totalOf(free);
-    const short = targets.flatMap((target, index) => (!held.has(index) && target * factor < min ? [index] : []));
+    const free = targets.filter((_, index) => !held.has(index));
+    const taken = totalOf(targets.map(({ least }, index) => (held.has(index) ? least : 0)));
+    const factor = (available - taken) / totalOf(free.map(({ height }) => height));
+    const short = targets.flatMap(({ height, least }, index) =>
+      !held.has(index) && height * factor < least ? [index] : [],
+    );
     if (!short.length || short.length === free.length)
-      return targets.map((target, index) => (held.has(index) ? min : Math.max(min, target * factor)));
+      return targets.map(({ height, least }, index) => (held.has(index) ? least : Math.max(least, height * factor)));
     for (const index of short) held.add(index);
   }
 };
@@ -58,7 +61,13 @@ export const sectionHeightsOf = (sections: readonly StackSection[], available: n
   const free = available - (sections.length - open.length) * SECTION_HEAD;
   const fair = free / open.length;
   const min = Math.max(SECTION_HEAD, Math.min(SECTION_MIN, fair));
-  const resized = open.flatMap(({ id, height }) => (height === undefined ? [] : [{ id, height }]));
+  const resized = open.flatMap((section) => {
+    const { id, height } = section;
+    if (height === undefined) return [];
+    const least = Math.min(min, demandOf(section));
+
+    return [{ id, least, height: Math.max(least, height) }];
+  });
   const loose = open.filter(({ height }) => height === undefined);
   const demands = loose.map(demandOf);
   const wanted = resized.map(({ height }) => height);
@@ -68,7 +77,7 @@ export const sectionHeightsOf = (sections: readonly StackSection[], available: n
   const level = Math.max(min, levelOf(demands, room));
   const looseHeights = demands.map((demand) => Math.min(demand, level));
   const rest = Math.max(0, room - totalOf(looseHeights));
-  const resizedHeights = scaledTo(wanted, { available: free - room, min });
+  const resizedHeights = scaledTo(resized, free - room);
 
   return Object.fromEntries([
     ...sections.map(({ id }) => [id, SECTION_HEAD]),
