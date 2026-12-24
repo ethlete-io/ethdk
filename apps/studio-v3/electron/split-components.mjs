@@ -666,6 +666,7 @@ const mergerOf = (
   const slots = [];
   const inner = new Set();
   let checkLook = false;
+  let fixedShape = false;
   let look;
   let hasOldState = false;
   const declare = (all) =>
@@ -948,7 +949,7 @@ const mergerOf = (
     return slot;
   };
   const lists = (all, at, scope, owner) =>
-    columnsOf(all.length > 1 ? withRuns(all) : all)
+    columnsOf(all.length > 1 && !fixedShape ? withRuns(all) : all)
       .map((column) => {
         const present = column.flatMap((node, index) => (node ? [index] : []));
         const from = slots.length;
@@ -1143,8 +1144,9 @@ const mergerOf = (
 
       return nodes(all, range(all), new Set(['$event', ...refsIn(all)]), null);
     },
-    mergeInside: (all, oneLook = false) => {
+    mergeInside: (all, { oneLook = false, keepShape = false } = {}) => {
       checkLook = oneLook;
+      fixedShape = keepShape;
       declare(all);
       trackLook(
         all.map(({ classes }) => classes.join(' ')),
@@ -1300,14 +1302,77 @@ const hasSameLook = (a, b) =>
   JSON.stringify(lookAttributesOf(a)) === JSON.stringify(lookAttributesOf(b)) &&
   columnsOf([a?.children ?? [], b?.children ?? []]).every(([one, two]) => hasSameLook(one, two));
 
-const oneLook = (places, known = null) => {
+const oneLook = (places, { known = null, strict = false } = {}) => {
   try {
-    mergerOf(places.length, '', false, known).mergeInside(places, true);
+    mergerOf(places.length, '', false, known).mergeInside(places, { oneLook: true, keepShape: strict });
     return true;
   } catch (error) {
-    if (error instanceof Refused) return !(error instanceof DifferentLooks);
+    if (error instanceof Refused) return !strict && !(error instanceof DifferentLooks);
     throw error;
   }
+};
+
+const onlyPieceOf = ({ places }, other) => {
+  const outers = places.map((node) => other.places.find((outer) => isInside(node, outer) && !isInLoopOf(node, outer)));
+
+  return outers.every(Boolean) && new Set(outers).size === outers.length;
+};
+
+const sharedKey = (places) =>
+  `shared ${places
+    .map(({ at }) => at)
+    .toSorted((a, b) => a - b)
+    .join(' ')}`;
+
+const sharedGroupsOf = (nodes, groups, marked, reused, isBarred) => {
+  const owners = new Map(reused.flatMap(({ places }) => places.map((node) => [node, null])));
+  for (const group of [...groups, ...marked]) for (const node of group.places) owners.set(node, group);
+  const ownerOf = (node) => {
+    let outer = node.parent;
+    while (outer && !owners.has(outer)) outer = outer.parent;
+
+    return owners.get(outer);
+  };
+  const shapes = new WeakMap();
+  const signatures = new Map();
+  const shapeOf = (node) => {
+    if (shapes.has(node)) return shapes.get(node);
+    const signature = JSON.stringify([node.kind, node.tag ?? node.shape, (node.children ?? []).map(shapeOf)]);
+    const id = signatures.get(signature) ?? signatures.set(signature, signatures.size).get(signature);
+    shapes.set(node, id);
+
+    return id;
+  };
+  const singles = nodes.filter((node) => !owners.has(node)).map((node) => ({ key: keyOf(node), places: [node] }));
+  const byShape = new Map();
+  for (const group of [...groups, ...singles]) {
+    const { places } = group;
+    const parents = places.map(ownerOf);
+    if (!parents.every(Boolean)) continue;
+    const shape = shapeOf(places[0]);
+    if (!places.every((node) => shapeOf(node) === shape)) continue;
+    const clusters = byShape.get(shape) ?? byShape.set(shape, []).get(shape);
+    const cluster = clusters.find((other) => {
+      const together = [...other.places, ...places];
+
+      return !isBarred(together) && oneLook(together, { strict: true });
+    });
+    if (cluster) {
+      cluster.places.push(...places);
+      cluster.parents.push(...parents);
+      cluster.groups.push(group);
+    } else clusters.push({ key: group.key, places: [...places], parents, groups: [group] });
+  }
+  const shared = [...byShape.values()]
+    .flat()
+    .filter(({ parents, groups }) => groups.length > 1 && new Set(parents).size > 1);
+  const kept = shared.filter((group) => !shared.some((other) => other !== group && onlyPieceOf(group, other)));
+  const replaced = new Set(kept.flatMap(({ groups }) => groups));
+
+  return [
+    ...groups.filter((group) => !replaced.has(group)),
+    ...kept.map(({ key, places }) => ({ key, places, isShared: true })),
+  ];
 };
 
 /**
@@ -1316,7 +1381,7 @@ const oneLook = (places, known = null) => {
  * `reused` are the groups of the known components: they are no groups again, nor is anything inside them. `claimed` are the
  * places that widen one.
  */
-const groupsOf = (tree, rules, joined, refused, reused, claimed, isBarred, paintsBox) => {
+const groupsOf = (tree, rules, joined, refused, reused, claimed, { isMarkedBarred, isSharedBarred }, paintsBox) => {
   const isReused = (node) => Boolean(node && (node.component || isReused(node.parent)));
   const marked = [];
   const nodes = [];
@@ -1348,7 +1413,7 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed, isBarred, paint
       ({ key: own, places }) =>
         own === key &&
         fits(node, places) &&
-        !isBarred(node, places[0]) &&
+        !isMarkedBarred(node, places[0]) &&
         places.filter((place) => place.mark).every((place) => hasSameLook(place, node)),
     );
     if (named) {
@@ -1390,14 +1455,7 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed, isBarred, paint
   groups = groups.filter((group) => !isWholeSection(group));
   // A piece that stands once in each place of another group repeats only because that one does.
   const isPiece = (group) =>
-    [...groups, ...sized, ...reused].some((other) => {
-      if (other === group) return false;
-      const outers = group.places.map((node) =>
-        other.places.find((outer) => isInside(node, outer) && !isInLoopOf(node, outer)),
-      );
-
-      return outers.every(Boolean) && new Set(outers).size === outers.length;
-    });
+    [...groups, ...sized, ...reused].some((other) => other !== group && onlyPieceOf(group, other));
   groups = groups.filter((group) => !isPiece(group));
   // A tag around nothing but rows of one component is a list, not a component.
   const isList = ({ places }) =>
@@ -1415,7 +1473,13 @@ const groupsOf = (tree, rules, joined, refused, reused, claimed, isBarred, paint
         ),
     );
 
-  return [...sized, ...groups.filter((group) => !isList(group))];
+  const own = groups.filter((group) => !isList(group));
+
+  const inside = nodes.filter(
+    (node) => hasComponentSize(node, node.repeated, paintsBox) && !isList({ places: [node] }),
+  );
+
+  return [...sized, ...sharedGroupsOf(inside, own, sized, reused, isSharedBarred)];
 };
 
 /**
@@ -2180,6 +2244,7 @@ function cutOf(
   const names = new Set([...known, ...planned.values()].map(({ name }) => name));
   const joins = [];
   const matchedMarks = new Map();
+  const sharedPlaces = new Set();
   const markedKey = (node, seed) => `${node.at} ${seed.at} marked`;
   let broken = null;
   const firsts = [];
@@ -2197,7 +2262,7 @@ function cutOf(
     }
     const [first] = /[\w-]+(?=>[^>]*$)|[\w-]+$/u.exec(key.replace(/^.*\./u, '')) ?? ['teil'];
     const named = namingClassOf(places[0]);
-    const own = named ?? (places[0].own.length || isUtility(first) ? places[0].tag : first);
+    const own = named ?? (group.isShared || places[0].own.length || isUtility(first) ? places[0].tag : first);
     const given = agent?.names?.[key];
     const before = planned.get(places[0].at);
     const isGiven = typeof given === 'string' && Boolean(given.trim());
@@ -2218,7 +2283,7 @@ function cutOf(
       id = `${wordOf(isFinal && said ? name : written) || 'teil'}-${number}`;
     const merger = mergerOf(places.length, own);
     try {
-      const markup = merger.mergeInside(places);
+      const markup = merger.mergeInside(places, { keepShape: group.isShared });
       ids.add(id);
       const component = {
         id,
@@ -2235,6 +2300,7 @@ function cutOf(
       places.forEach((node, index) => (node.component = { id, slots: merger.slots, inputs: merger.recordOf(index) }));
       kept.push({ ...component, places });
       if (group.isJoin) joins.push(places);
+      if (group.isShared) sharedPlaces.add(places);
       if (mark) {
         const [seed] = places;
         for (const node of places) if (!node.mark) matchedMarks.set(node, seed);
@@ -2243,6 +2309,7 @@ function cutOf(
       if (!(error instanceof Refused)) throw error;
       refused.push({ key, reason: error.message });
       if (group.isJoin) broken ??= error.message;
+      if (group.isShared) failed.push([sharedKey(places), error.message]);
     }
   };
   const fitting = reuseOf(tree, known, (node, id) => banned.has(node.at) || unlike.has(`${node.at} ${id}`));
@@ -2297,7 +2364,7 @@ function cutOf(
       const { place, types, names } = knownPlaceOf(old, current);
       const alike = [place, ...(reused.find((one) => one.id === id)?.places ?? [])];
       const other = places.filter(
-        (node) => !node.mark && !(oneLook([...alike, node], { types, names }) && alike.push(node)),
+        (node) => !node.mark && !(oneLook([...alike, node], { known: { types, names } }) && alike.push(node)),
       );
       if (other.length)
         return void failed.push(...other.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: another look`]));
@@ -2325,6 +2392,7 @@ function cutOf(
   };
   const claimed = new Set(wider.flatMap(({ places }) => places));
   const isMarkedBarred = (node, seed) => banned.has(node.at) || unlike.has(markedKey(node, seed));
+  const isSharedBarred = (places) => places.some(({ at }) => banned.has(at)) || unlike.has(sharedKey(places));
   const groups = [
     ...wider,
     ...groupsOf(
@@ -2334,7 +2402,7 @@ function cutOf(
       refused,
       [...reused, ...wider],
       claimed,
-      isMarkedBarred,
+      { isMarkedBarred, isSharedBarred },
       boxPaintOf({ html, css, source, utilityCssOf }),
     ),
   ];
@@ -2409,6 +2477,11 @@ function cutOf(
         'a rule of it is not on the new place';
     if (reason) others.push(...places.map(({ at }) => [`${at} ${id} +`, `not one with ${id}: ${reason}`]));
   }
+  for (const places of sharedPlaces) {
+    const look = joinedCssOf(places.map(cssOf), { isOnce: true });
+    if (places.some((node) => !hasLookOf(look, cssOf(node), node)))
+      others.push([sharedKey(places), 'a rule of one would change the other']);
+  }
   for (const places of joins) {
     const look = joinedCssOf(places.map(cssOf), { isOnce: true });
     if (places.some((node) => !hasLookOf(look, cssOf(node), node)))
@@ -2445,7 +2518,7 @@ function cutOf(
       ...component,
       inputs: slots.map(({ name }) => name),
       slots: slots.map(({ name, type }) => ({ name, type })),
-      css: joinedCssOf(places.map(cssOf), { isOnce: joins.includes(places) }),
+      css: joinedCssOf(places.map(cssOf), { isOnce: joins.includes(places) || sharedPlaces.has(places) }),
     })),
     reused: reused.map(({ id, places }) => ({ id, uses: places.length })),
     taken: [...reused, ...widened].flatMap(({ places }) => places.map(({ at }) => at)),

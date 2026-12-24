@@ -572,6 +572,117 @@ test('an inner group is built before every containing place of its outer group',
   assert.ok(elements[0].html.includes(`[${flag.name}]="false"`));
 });
 
+const insideDifferentParts = (left, right) =>
+  marked(`<article class="first"><h2>A</h2>${left}</article>`, 'Erster') +
+  marked(`<aside class="second"><b>B</b>${right}<p>C</p></aside>`, 'Zweiter');
+
+const expandPlaced = (html, components) =>
+  html.replace(/<([\w-]+) studio-component-([\w-]+)([^>]*)><\/\1>/gu, (_, tag, id, attrs) => {
+    const component = components.find((one) => one.id === id);
+    const inputs = new Set(component.slots.map(({ name }) => name));
+    const own = [];
+    const given = [];
+    for (const [attribute, name, value] of attrs.matchAll(/ ([^\s=]+)="([^"]*)"/gu)) {
+      if (inputs.has(name.replace(/^\[|\]$/gu, ''))) given.push([name, value]);
+      else if (name !== 'data-component') own.push(attribute);
+    }
+
+    return `<${tag}${own.join('')}>${expandPlaced(filledTemplateOf(component.html, given, component.source), components)}</${tag}>`;
+  });
+
+for (const [tag, body, classes] of [
+  ['div', (word, index) => `<h3 class="a ${index ? 'on' : 'off'}">${word}</h3><p class="b">=${word}</p>`, ['x', 'y']],
+  ['ul', (word) => `<li><b>${word}</b><p>=${word}</p></li><li>Z</li>`, ['', '']],
+]) {
+  test(`one ${tag} group is shared inside different parts, with the original rendered markup`, () => {
+    const place = (word, index) =>
+      `<${tag}${classes[index] ? ` class="${classes[index]}"` : ''}>${body(word, index)}</${tag}>`;
+    const html = pageOf(insideDifferentParts(place('C', 0), place('D', 1)));
+    const css = '.a { opacity: .8; } .x { margin: 0; } .y { margin: 1px; }';
+    const split = splitComponentsOf({ html, css });
+    const [shared, ...outer] = split.components;
+    assert.equal(split.components.length, 3);
+    assert.deepEqual([shared.tag, shared.uses], [tag, 2]);
+    assert.deepEqual(
+      outer.map(({ id }) => id),
+      ['erster', 'zweiter'],
+    );
+    for (const part of outer) assert.ok(part.html.includes(`studio-component-${shared.id}`), part.html);
+    if (tag === 'div') {
+      assert.match(shared.css, /\.a \{ opacity: \.8 \}/u);
+      assert.equal(shared.slots.filter(({ type }) => type === 'flag').length, 1);
+    }
+    assert.equal(
+      expandPlaced(split.elements[0].html, split.components),
+      html.replace(/^<section[^>]*>|<\/section>$| data-component="[^"]*"/gu, ''),
+    );
+
+    for (const part of [...split.elements, ...split.components])
+      assert.deepEqual(splitComponentsOf(part).components, [], part.html);
+  });
+}
+
+test('repeats nested in two inferred parts use a single shared component', () => {
+  const part = (outer, inner) =>
+    `<div class="${outer}"><h2>${outer}</h2><ul>${['A', 'B']
+      .map((word) => `<li class="${inner}"><h3>${word}</h3><p>=${word}</p></li>`)
+      .join('')}</ul></div>`;
+  const html = pageOf(part('first', 'x').repeat(2) + part('second', 'y').repeat(2));
+  const { components } = splitComponentsOf({ html, css: '' });
+  assert.deepEqual(
+    components.map(({ id, uses }) => [id, uses]),
+    [
+      ['x', 8],
+      ['first', 2],
+      ['second', 2],
+    ],
+  );
+  for (const { html } of components.slice(1)) assert.match(html, /<li studio-component-x\b/u);
+});
+
+test('a shared group below the size threshold stays inline inside each part', () => {
+  const pair = '<div><span>{{ a }}</span><span>{{ b }}</span></div>';
+  const { components } = splitComponentsOf({ html: pageOf(insideDifferentParts(pair, pair)), css: '' });
+  assert.deepEqual(
+    components.map(({ id }) => id),
+    ['erster', 'zweiter'],
+  );
+  for (const { html } of components)
+    assert.match(html, /<div><span>\{\{ a\(\) \}\}<\/span><span>\{\{ b\(\) \}\}<\/span><\/div>/u);
+});
+
+test('sharing inside different parts keeps independent class changes apart', () => {
+  const part = (word, a, b) => `<div><h3 class="a ${a}">${word}</h3><p class="b ${b}">=${word}</p></div>`;
+  const html = pageOf(
+    insideDifferentParts(part('D', 'x', 'y') + part('E', 'x', 'z'), part('F', 'w', 'y') + part('G', 'w', 'z')),
+  );
+  const { components } = splitComponentsOf({ html, css: '' });
+  const shared = components.filter(({ tag }) => tag === 'div');
+  assert.deepEqual(
+    shared.map(({ uses }) => uses),
+    [2, 2],
+  );
+  const outer = components.filter(({ tag }) => tag !== 'div');
+  assert.equal(outer.length, 2);
+  for (const [index, { html }] of outer.entries()) {
+    assert.ok(html.includes(`studio-component-${shared[index].id}`), html);
+    assert.ok(!html.includes(`studio-component-${shared[1 - index].id}`), html);
+  }
+});
+
+test('a contextual rule that would reach the other place prevents sharing', () => {
+  const pair = '<div><h3>A</h3><p>B</p></div>';
+  const html =
+    sectionOf('one', marked(`<article><h2>A</h2>${pair}</article>`, 'Erster')) +
+    sectionOf('two', marked(`<aside><b>B</b>${pair}<p>C</p></aside>`, 'Zweiter'));
+  const css = '[data-section="one"] h3 { opacity: .7; }';
+  const { components } = splitComponentsOf({ html, css });
+  assert.deepEqual(
+    components.map(({ id }) => id),
+    ['erster', 'zweiter'],
+  );
+});
+
 test('an @if inside a component keeps its branches, its condition is one input for all that read it', () => {
   const row =
     '<li class="cell"><b>{{ one.name }}</b>@if (one.isNew && one.kind === "a") {<i>New</i>} @else {<i>Since {{ one.year }}</i>}' +
@@ -1027,11 +1138,12 @@ test('components that cannot be one stay two: other tags, one in the other, too 
 });
 
 test('components inside of two that become one can become one before them', () => {
-  const block = (name, row) => `<div class="${name}"><h2>${name}</h2>${listOf(row)}</div>`;
+  const block = (name, row, extra = '') =>
+    `<div class="${name}"><h2>${name}</h2>${listOf(row).replaceAll('</li>', `${extra}</li>`)}</div>`;
   const page = {
     html:
       sectionOf('one', block('left', 'tile') + block('left', 'tile')) +
-      sectionOf('two', block('right', 'box') + block('right', 'box')),
+      sectionOf('two', block('right', 'box', '<i>Z</i>') + block('right', 'box', '<i>Z</i>')),
     css: '',
   };
   const split = joinedOf(page, ['components/left', 'components/right'], ['components/tile', 'components/box']);
