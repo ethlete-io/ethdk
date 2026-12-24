@@ -132,6 +132,8 @@ for (const one of CASES.slice(0, 1)) {
           });
         })()`,
       );
+      const work = chat.getByText(/^(?:Arbeitet …|.+ · (?:ca\. )?\d+ s(?: · .+)?)$/u);
+      await waitFor(async () => (await work.count()) === 0, 'the end of the turn before', 30_000);
       await dropOnChat(page, [join(dir, 'Nachschub')]);
       await picked('Dateien kommen an …');
       await shot('arriving');
@@ -140,6 +142,7 @@ for (const one of CASES.slice(0, 1)) {
       await chat.getByText('Geht raus, sobald die Dateien da sind', { exact: true }).waitFor({ timeout: 10_000 });
       assert.equal(await input.inputValue(), '');
       await shot('held');
+      assert.deepEqual(await work.allInnerTexts(), [], 'nothing has gone out, so nothing works');
       assert.equal((await turns()).includes('Kam das mit?'), false, 'the message waits for the files');
       await inMain(inspect, 'globalThis.letFilesIn()');
       await thumbnailsOf(page, ['Nachschub/drei.png', 'Nachschub/vier.png']);

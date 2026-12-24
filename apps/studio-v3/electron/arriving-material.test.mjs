@@ -162,7 +162,32 @@ test('an answer waits for the files too', async (t) => {
   studio.bridge.answer(studio.chat(), { itemId: studio.chat().items[0].id, answers: { f: ['a'] }, text: 'A' });
   await settle();
   assert.deepEqual(studio.sent(), []);
+  assert.equal(studio.chat().busy, false);
   studio.reads[0].resolve(read('eins.png'));
   await settle();
   assert.deepEqual(studio.sent(), [['A', 'eins.png']]);
+  assert.equal(studio.chat().busy, true);
+});
+
+test('a held message counts as work only once it leaves, a running turn goes on', async (t) => {
+  const studio = await studioOf(t);
+  const shown = () => [studio.chat().busy, studio.chat().status];
+  WAYS.drop(studio);
+  studio.send('Erst.');
+  studio.emit({ type: 'status', text: 'Schreibt die Antwort · 0 s' });
+  assert.deepEqual(shown(), [false, null], 'nothing has gone out');
+  studio.reads[0].resolve(read('eins.png'));
+  await settle();
+  assert.deepEqual(studio.sent(), [['Erst.', 'eins.png']]);
+  assert.deepEqual(shown(), [true, null]);
+
+  studio.emit({ type: 'status', text: 'Liest die Farben · 2 s' });
+  WAYS.drop(studio);
+  studio.send('Dann.');
+  assert.deepEqual(shown(), [true, 'Liest die Farben · 2 s'], 'the turn before it still runs');
+  studio.emit({ type: 'busy', busy: false });
+  assert.deepEqual(shown(), [false, null]);
+  studio.reads[1].resolve(read('zwei.png'));
+  await settle();
+  assert.deepEqual(shown(), [true, null]);
 });

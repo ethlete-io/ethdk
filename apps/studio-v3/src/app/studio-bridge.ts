@@ -672,7 +672,7 @@ type Action =
   | { key: string; type: 'pictures-dropped' }
   | { key: string; type: 'pasted-dropped'; path: string }
   | { key: string; type: 'pasted-shown'; urls: Record<string, string> }
-  | { key: string; type: 'answered'; itemId: string; answers: Answers }
+  | { key: string; type: 'answered'; itemId: string; answers: Answers; held: boolean }
   | { key: string; type: 'next-page-answered'; itemId: string; answers: Answers };
 
 type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
@@ -736,6 +736,8 @@ const withTakenPictures = (
 /** Whether a picked picture goes with the next message: one for the product waits until the chat has a product. */
 export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture) =>
   !!chat.productId || !!picture.pasted;
+
+const withWork = (chat: Chat): Chat => (chat.busy ? chat : { ...chat, busy: true, status: null, round: null });
 
 const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
@@ -825,7 +827,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return chat.arriving.includes(action.id) ? { ...chat, picked: withPicked(chat.picked, action.picked) } : chat;
     case 'pictures-taken':
       return {
-        ...chat,
+        ...(action.held ? withWork(chat) : chat),
         picked: {
           pictures: chat.picked.pictures.filter((picture) => !action.taken.includes(picture)),
           refused: action.taken.length && !action.held ? null : chat.picked.refused,
@@ -849,10 +851,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return { ...chat, items: withStoredPictures(chat.items, { id: action.messageId, pictures: action.pictures }) };
     case 'sent':
       return {
-        ...chat,
-        busy: true,
-        status: chat.busy ? chat.status : null,
-        round: chat.busy ? chat.round : null,
+        ...(action.held ? chat : withWork(chat)),
         items: [
           ...(action.settles
             ? withoutOpenQuestions(chat.items)
@@ -882,10 +881,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       };
     case 'answered':
       return {
-        ...chat,
-        busy: true,
-        status: null,
-        round: null,
+        ...(action.held ? chat : withWork(chat)),
         items: chat.items.map((item) =>
           item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
         ),
@@ -1269,7 +1265,7 @@ class StudioBridge {
     const pictureQuestion = item?.kind === 'questions' && item.set.picturesFor ? item.set.questions[0] : undefined;
     const skipsPictures = pictureQuestion && answers[pictureQuestion.id]?.[0] === 'skip';
     const held = this.isArriving(chat.key);
-    this.local$.next({ key: chat.key, type: 'answered', itemId, answers });
+    this.local$.next({ key: chat.key, type: 'answered', itemId, answers, held });
     this.sendWithPicked(chat.key, {
       messageId: itemId,
       held,
