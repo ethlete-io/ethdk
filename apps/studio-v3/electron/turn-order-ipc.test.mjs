@@ -67,15 +67,17 @@ const studioWith = async (t) => {
   for (const level of ['error', 'info']) t.mock.method(console, level, () => undefined);
   const handlers = new Map();
   const events = [];
-  const stop = registerStudioIpc({
-    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
-    dialog: {},
-    app: { getPath: () => project },
-    window: {
-      isDestroyed: () => false,
-      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
-    },
-  });
+  const open = () =>
+    registerStudioIpc({
+      ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+      dialog: {},
+      app: { getPath: () => project },
+      window: {
+        isDestroyed: () => false,
+        webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+      },
+    });
+  let stop = open();
   t.after(async () => {
     await stop();
     process.env = previous;
@@ -94,7 +96,13 @@ const studioWith = async (t) => {
     await rename(`${answer}.tmp`, answer);
   };
 
-  return { call, giveNames, folder, section: pick.section, messages, isIdle, shownUndoId };
+  const closeAndOpen = async () => {
+    await stop();
+    stop = open();
+    await call('product:watch');
+  };
+
+  return { call, closeAndOpen, giveNames, folder, section: pick.section, messages, isIdle, shownUndoId };
 };
 
 const orderIn = (messages, texts) =>
@@ -202,4 +210,34 @@ test('a message typed right after the undo of a pick reaches the agent after it'
   await until(() => order().length === 2, 'the undo and the message');
 
   assert.deepEqual(order(), [undone, TYPED]);
+});
+
+test('a pick that lands while Studio closes reaches the agent once, before the next message', async (t) => {
+  const { call, closeAndOpen, section, messages } = await studioWith(t);
+  const pick = call('option:adopt', pickOf(section));
+  await closeAndOpen();
+  await pick;
+  assert.deepEqual(orderIn(messages(), [PICKED]), []);
+
+  await call('chat:send', { text: TYPED });
+  await until(() => orderIn(messages(), [TYPED]).length, 'the message');
+  await call('chat:send', { text: 'Danke.' });
+  await until(() => orderIn(messages(), ['Danke.']).length, 'the second message');
+
+  assert.deepEqual(orderIn(messages(), [PICKED, TYPED]), [PICKED, TYPED]);
+});
+
+test('an undo of a pick that lands while Studio closes reaches the agent before the next message', async (t) => {
+  const { call, closeAndOpen, folder, section, messages, isIdle } = await studioWith(t);
+  await call('option:adopt', pickOf(section));
+  await until(() => messages().length && isIdle(), 'the turn of the pick');
+  const seen = messages().length;
+  const undone = `Rückgängig gemacht: ${PICKED}`;
+  const undo = call('change:undo', { id: await undoIdOf(folder, 'start') });
+  await closeAndOpen();
+  await undo;
+
+  await call('chat:send', { text: TYPED });
+  await until(() => orderIn(messages().slice(seen), [TYPED]).length, 'the message');
+  assert.deepEqual(orderIn(messages().slice(seen), [undone, TYPED]), [undone, TYPED]);
 });

@@ -397,7 +397,11 @@ export const chatSessionsOf = ({
           for (const resolve of session.idleWaiters.splice(0)) resolve();
           const lost = session.waiting.flatMap(({ messageIds }) => messageIds);
           for (const id of lost) keptIds.delete(id);
-          emit({ key, type: 'error', text: `${event.error}${lost.length ? ' Wartende Nachrichten kamen nicht an.' : ''}` });
+          emit({
+            key,
+            type: 'error',
+            text: `${event.error}${lost.length ? ' Wartende Nachrichten kamen nicht an.' : ''}`,
+          });
           const ending = startCheck(session);
           void Promise.allSettled([roundsShown, session.idSaved]).then(() => finishCheck(session, ending));
           return;
@@ -568,10 +572,15 @@ export const chatSessionsOf = ({
         emit({ key, type: 'busy', busy: true });
         const folder = productId && productFolderOf(productId);
         const left =
-          folder && (kept || answers)
-            ? leftMessagesOf(session.items, { known: keptIds, folder, cwd: session.cwd })
+          folder && (kept || answers || changeId)
+            ? leftMessagesOf(
+                session.items.slice(0, before).filter(({ kind }) => !changeId || kind !== 'user'),
+                { known: keptIds, folder, cwd: session.cwd },
+              )
             : [];
-        for (const { id } of left) keptIds.add(id);
+        const ownIds = ownAt < 0 ? [] : [session.items[ownAt].id];
+        const messageIds = [...left.map(({ id }) => id), ...ownIds];
+        for (const id of messageIds) keptIds.add(id);
         const component =
           productId && contextComponent
             ? idNow(productId, { id: contextComponent, seen: renamesSeen })
@@ -594,7 +603,7 @@ export const chatSessionsOf = ({
         const message = [lent, shown, instruction].filter(Boolean).join('\n\n');
         const turn = {
           message,
-          messageIds: [...left.map(({ id }) => id), ...(kept ? [kept.id] : [])],
+          messageIds,
           silent,
           quiet,
           event,

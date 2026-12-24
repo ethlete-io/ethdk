@@ -93,7 +93,7 @@ const writeChange = async (folder, change, { next, remove, isUndoable = true, dr
   });
 };
 
-const lineOf = (change) => (change ? { id: change.id, text: change.text } : null);
+const lineOf = (change) => (change ? { id: change.id, text: change.text, forAgent: change.forAgent } : null);
 
 const readPageOf = async (folder, id) => {
   const files = pageFilesOf(checkedPageIdOf(id));

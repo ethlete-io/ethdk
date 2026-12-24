@@ -47,7 +47,12 @@ export const leftMessagesOf = (items, { known, folder, cwd }) => {
       return {
         id,
         pasted,
-        text: agentTextOf({ ...forAgent, text, comments, pictures, pasted, root: relative(cwd, folder) }),
+        text: [
+          agentTextOf({ ...forAgent, text, comments, pictures, pasted, root: relative(cwd, folder) }),
+          forAgent?.instruction,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
       };
     });
 };

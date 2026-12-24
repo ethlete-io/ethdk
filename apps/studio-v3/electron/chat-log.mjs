@@ -68,20 +68,29 @@ export const withUserText = (
 export const withDelivered = (items, ids) =>
   items.map((item) => (ids.includes(item.id) ? { ...item, waits: undefined, forAgent: undefined } : item));
 
-/** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. `changeId` names the change of the page it reports; a second line of the same change is dropped. */
-export const withEventText = (items, text, changeId = null) =>
+/** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. `changeId` names the change of the page it reports; a second line of the same change is dropped. With `forAgent` it `waits` like a message. */
+export const withEventText = (items, text, changeId = null, forAgent = null) =>
   changeId && items.some((item) => item.changeId === changeId)
     ? items
-    : [...items, { kind: 'event', id: randomUUID(), text, ...(changeId ? { changeId } : {}) }];
+    : [
+        ...items,
+        {
+          kind: 'event',
+          id: randomUUID(),
+          text,
+          ...(changeId ? { changeId } : {}),
+          ...(forAgent ? { waits: true, forAgent } : {}),
+        },
+      ];
 
 const openChats = new Set();
 
 /** Registers `recordOf(folder)`: it returns what changes the items of the open chat of that product, or null without one. */
 export const useOpenChats = (recordOf) => openChats.add(recordOf);
 
-/** Puts the line of a change (`{ id, text }`) into the chat of the product, once; call it under `serialized(folder)`. */
-export const recordChange = async (folder, { id, text }) => {
-  const change = (items) => withEventText(items, text, id);
+/** Puts the line of a change (`{ id, text, forAgent }`) into the chat of the product, once; call it under `serialized(folder)`. */
+export const recordChange = async (folder, { id, text, forAgent }) => {
+  const change = (items) => withEventText(items, text, id, forAgent);
   for (const recordOf of openChats) {
     const record = recordOf(folder);
     if (record) return record(change);

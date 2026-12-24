@@ -506,7 +506,11 @@ export function registerStudioIpc({
       await refuseDuringTurn(productId, 'Rückgängig');
       const line = randomUUID();
       const undoneTextOf = (change) => `Rückgängig gemacht: ${change.text}`;
-      const change = await undoChange(folder, id, (undone) => ({ id: line, text: undoneTextOf(undone) }));
+      const change = await undoChange(folder, id, (undone) => ({
+        id: line,
+        text: undoneTextOf(undone),
+        forAgent: undone.pick ? { instruction: undoneInstructionOf(undone) } : null,
+      }));
       const { pageId, pick, direct } = change;
       const text = undoneTextOf(change);
       if (isCurrent(at)) emit({ key, type: 'noted', text });
@@ -553,7 +557,7 @@ export function registerStudioIpc({
       const shown = seenRounds
         ?.find((candidate) => isRoundOf(candidate, { section, number: round, component, after }))
         ?.alternatives.find((candidate) => candidate.id === id);
-      const change = { ...changeOf(text, pageId), pick: true };
+      const change = { ...changeOf(text, pageId), pick: true, forAgent: {} };
       const adopted = await adoptOption(folder, {
         change,
         step,
