@@ -60,7 +60,7 @@ test('with the SDK base a pick writes the themes as one file and no flat names',
   assert.deepEqual(JSON.parse(await textOf('colors.json')).colors, { material: first.colors.material });
 });
 
-test('a value changed in the file is what Studio draws, checks and tells the agent', async (t) => {
+test('a value or name changed in the file is what Studio draws, checks and tells the agent', async (t) => {
   const { root, folder, pick, edit } = await productOf(t, 'sdk');
   await pick(first.id);
   const before = (await startStateOf(folder)).colors.colors;
@@ -70,7 +70,9 @@ test('a value changed in the file is what Studio draws, checks and tells the age
   const { colors } = (await startStateOf(folder)).colors;
   assert.equal(colors.background, '#010203');
   assert.equal(productThemesOf(direction, colors).surfaceThemes[0].background, '1 2 3');
-  assert.match(stepFactsOf(folder, 'schrift').join('\n'), /"background":"#010203"/u);
+
+  await edit("name: 'level-1'", "name: 'eigene'");
+  assert.match(stepFactsOf(folder, 'schrift').join('\n'), /`eigene` \(dark, elevation 1\)/u);
 
   await edit(`color: '${before.themes.surfaceThemes[0].color}'`, "color: '1 2 3'");
   const findings = await sdkCheckOf({ root, productId: 'produkt', folder });

@@ -38,20 +38,15 @@ const themeTokensPrompt = () => {
   ].join('\n  ');
 };
 
-const hexOf = (triplet) =>
-  `#${triplet
-    .split(' ')
-    .map((channel) => Number(channel).toString(16).padStart(2, '0'))
-    .join('')}`;
-
-/** The surface levels of a product's own themes file, by the names `etProvideSurface` takes. */
-export const surfaceLevelsFactOf = (surfaceThemes) => {
+/** The levels and colours of a product's own themes file, by the names `etProvideSurface` and `etProvideColor` take. */
+export const themesFactOf = ({ surfaceThemes, colorThemes }) => {
   const levels = surfaceThemes.map(
-    ({ name, elevation, background, isDefault }) =>
-      `\`${name}\` (elevation ${elevation}, ${hexOf(background)}${isDefault ? ', the page itself' : ''})`,
+    ({ name, type, elevation, isDefault }) =>
+      `\`${name}\` (${type}, elevation ${elevation}${isDefault ? ', the page itself' : ''})`,
   );
+  const colors = colorThemes.map(({ name, isDefault }) => `\`${name}\`${isDefault ? ' (default)' : ''}`);
 
-  return `surface levels for \`etProvideSurface\`: ${levels.join(', ')}`;
+  return `surface levels for \`etProvideSurface\`: ${levels.join(', ')}; colours for \`etProvideColor\`: ${colors.join(', ')}`;
 };
 
 const studioElementsPrompt = () => {

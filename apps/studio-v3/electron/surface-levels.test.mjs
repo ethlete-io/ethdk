@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -39,11 +39,28 @@ for (const id of ['tischlerei', 'lagerleitstand'])
 
     for (const message of [freshStepTurnOf(folder, 'startseite', 'Los'), workerPromptOf(VARIANT, [VARIANT], folder)]) {
       const line = levelsLineOf(message);
-      assert.match(line, /`page` \(elevation 0, #[\da-f]{6}, the page itself\), `card` \(elevation 1, #[\da-f]{6}\)/u);
-      assert.match(line, /`oben` \(elevation 2, #[\da-f]{6}\), `ganz-oben` \(elevation 3, #010203\)$/u);
+      assert.match(line, /`page` \(light, elevation 0, the page itself\), `card` \(light, elevation 1\)/u);
+      assert.match(line, /`oben` \(light, elevation 2\), `ganz-oben` \(light, elevation 3\);/u);
+      assert.match(line, /`etProvideColor`: `primary` \(default\), `accent`, `success`, `warning`, `danger`$/u);
       assert.doesNotMatch(line, /`raised`/u);
     }
   });
+
+test('the first message of a product with the SDK base holds no colour value, the colour step keeps the direction', async (t) => {
+  const folder = await productOf(t, 'tischlerei', 'sdk');
+  await mkdir(join(folder, 'start'), { recursive: true });
+  const direction = { name: 'Ruhig', colors: { primary: '#123456' }, radius: 4 };
+  await writeFile(join(folder, 'start/direction.json'), JSON.stringify(direction));
+  const factsOf = (step) =>
+    freshStepTurnOf(folder, step, 'Los')
+      .split('\n')
+      .filter((line) => /^- (?:start\/direction|foundations\/colors)/u.test(line))
+      .join('\n');
+
+  assert.match(factsOf('startseite'), /"name":"Ruhig","radius":4/u);
+  assert.doesNotMatch(factsOf('startseite'), /#[\da-f]{6}/iu);
+  assert.match(factsOf('farben'), /"primary":"#123456"/u);
+});
 
 test('both prompts of a product with the SDK base say how an area gets a level, and no other level names', () => {
   for (const prompt of [instructionsOf(true), pageInstructionsOf(true)]) {

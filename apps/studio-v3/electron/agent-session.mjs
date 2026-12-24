@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
@@ -9,7 +9,7 @@ import { freePageOf, ownFilesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { principlesLineOf, principlesOf } from './principles.mjs';
 import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
 import { hasSdkBase } from './sdk-base.mjs';
-import { surfaceLevelsFactOf } from './vocabulary-prompt.mjs';
+import { themesFactOf } from './vocabulary-prompt.mjs';
 
 const STEP_NAMES = {
   richtung: 'Richtung',
@@ -171,9 +171,12 @@ const colorsFactOf = (folder, text) => {
   const themesText = textAt(folder, THEMES_FILE);
   if (themesText === null) return null;
   try {
-    const { data, themes } = withThemeColors(JSON.parse(text), themesText);
+    const picked = JSON.parse(text);
+    const { themes } = withThemeColors(picked, themesText);
+    const { material } = picked.colors ?? {};
+    const colors = material && { material };
 
-    return `${JSON.stringify(data)}\n- ${THEMES_FILE}: ${surfaceLevelsFactOf(themes.surfaceThemes)}`;
+    return `${JSON.stringify({ ...picked, colors })}\n- ${THEMES_FILE}: ${themesFactOf(themes)}`;
   } catch {
     return themesText.trim();
   }
@@ -182,27 +185,18 @@ const colorsFactOf = (folder, text) => {
 const BRIEF_FILE = 'start/brief.json';
 const DIRECTION_FILE = 'start/direction.json';
 
-const briefWithoutPrinciplesOf = (text) => {
+const jsonWithoutOf = (text, keys) => {
   try {
-    const brief = JSON.parse(text);
-    delete brief.principles;
+    const data = JSON.parse(text);
+    for (const key of keys) delete data[key];
 
-    return JSON.stringify(brief);
+    return JSON.stringify(data);
   } catch {
     return text.trim();
   }
 };
 
-const directionWithoutSampleOf = (text) => {
-  try {
-    const direction = JSON.parse(text);
-    delete direction.sample;
-
-    return JSON.stringify(direction);
-  } catch {
-    return text.trim();
-  }
-};
+const DIRECTION_COLOR_STEPS = ['richtung', 'logo', 'farben'];
 
 /** The prompt line of the person's principles in `start/brief.json`; null when there is none. */
 export const principlesFactOf = (folder) => principlesLineOf(principlesOf(jsonAt(folder, BRIEF_FILE)));
@@ -243,11 +237,13 @@ const splitSectionFactsOf = (folder, id) => {
 export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   const facts = [];
   const drafting = step === 'startseite' && !isSplitPage(folder, page.id);
+  const themed = !DIRECTION_COLOR_STEPS.includes(step) && hasSdkBase(folder) && existsSync(join(folder, THEMES_FILE));
   for (const file of ADOPTED_FILES) {
     const text = textAt(folder, file);
     if (text === null) continue;
-    if (file === DIRECTION_FILE && drafting) {
-      facts.push(`- ${file}: ${directionWithoutSampleOf(text)}`);
+    if (file === DIRECTION_FILE) {
+      const dropped = [...(drafting ? ['sample'] : []), ...(themed ? ['colors'] : [])];
+      facts.push(`- ${file}: ${jsonWithoutOf(text, dropped)}`);
       continue;
     }
     if (file === COLORS_FILE) {
@@ -255,7 +251,7 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
       if (colors !== null) facts.push(`- ${file}: ${colors}`);
       continue;
     }
-    facts.push(`- ${file}: ${file === BRIEF_FILE ? briefWithoutPrinciplesOf(text) : compactOf(file, text)}`);
+    facts.push(`- ${file}: ${file === BRIEF_FILE ? jsonWithoutOf(text, ['principles']) : compactOf(file, text)}`);
   }
   const icons = iconNamesIn(folder);
   if (icons.length) facts.push(`- Icons in ${ICONS_ASSETS}/ (studio-icon names): ${icons.join(', ')}`);
