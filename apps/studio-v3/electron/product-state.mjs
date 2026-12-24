@@ -824,7 +824,7 @@ export async function startStateOf(
     settled,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: newRoundsOf.has(pageId) ? { ...adoptedUpTo, startseite: 0 } : adoptedUpTo,
-    undoId: await undoIdOf(folder),
+    undoId: await undoIdOf(folder, requestedPageId ?? START_PAGE_ID),
     errors: [...new Set(errors)],
     quietErrors: [...new Set(quietErrors)],
   };

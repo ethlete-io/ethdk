@@ -19,7 +19,7 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
   const stop = (folder) => turns.get(folder)?.stop();
 
   const begin = (folder, { split, round = null, open }, request) => {
-    const { productId, handed, isTurnOpen, onWritten } = request;
+    const { productId, changeId, handed, isTurnOpen, onWritten } = request;
     const asked = namesTurnOf(split, { spawn: spawnOf() });
     let isStopped = false;
     const own = askedIn(split);
@@ -60,7 +60,7 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
       };
       try {
         const result = await tracked(() =>
-          serialized(folder, () => writeNames(folder, { split, round, answer, finished, isDropped })),
+          serialized(folder, () => writeNames(folder, { split, round, answer, finished, isDropped, changeId })),
         );
         state = result?.state ?? null;
         renamed = result?.renamed ?? {};

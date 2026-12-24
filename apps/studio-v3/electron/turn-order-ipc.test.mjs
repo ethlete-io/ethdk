@@ -100,7 +100,7 @@ test('a section is neither moved nor dropped while the turn of the agent is open
   );
   await assert.rejects(call('section:drop', { section, text: 'Weggelassen.' }), /sobald der Agent fertig ist/u);
   assert.equal(await readFile(page, 'utf8'), before);
-  assert.equal(await undoIdOf(folder), null);
+  assert.equal(await undoIdOf(folder, 'start'), null);
 });
 
 test('a message typed right after a pick reaches the agent after it', async (t) => {
@@ -117,7 +117,7 @@ test('a message typed right after the undo of a pick reaches the agent after it'
   await until(() => messages().length && isIdle(), 'the turn of the pick');
   const seen = messages().length;
   const undone = `Rückgängig gemacht: ${PICKED}`;
-  await Promise.all([call('change:undo', { id: await undoIdOf(folder) }), call('chat:send', { text: TYPED })]);
+  await Promise.all([call('change:undo', { id: await undoIdOf(folder, 'start') }), call('chat:send', { text: TYPED })]);
   const order = () => orderIn(messages().slice(seen), [undone, TYPED]);
   await until(() => order().length === 2, 'the undo and the message');
 

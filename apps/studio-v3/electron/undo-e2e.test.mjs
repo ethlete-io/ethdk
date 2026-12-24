@@ -61,6 +61,9 @@ const productOf = async (t, one) => {
   return {
     ...(await readAll(dir, /^(?:elements|components|data)\/|^pages\/start\/page\.|^parts\.json$/u)),
     ...(await readAll(sectionDir, /^pages\/start\/[^/]+-round-1\/(?!.*seite\.)/u)),
+    'pages/zweite/page.json': JSON.stringify({ free: true, split: true, name: 'Zweite' }),
+    'pages/zweite/content.html': '<section data-section="dort" data-name="Dort"><h1>Dort</h1></section>',
+    'pages/zweite/content.css': '',
   };
 };
 
@@ -151,6 +154,11 @@ for (const one of PICKS) {
       await namesWritten(1);
       const picked = await stand();
       await app.shot(`undo-${name}-1-button`);
+      await row('Zweite').first().click();
+      await waitFor(async () => (await undo.count()) === 0, 'the other page offers no undo');
+      await app.shot(`undo-${name}-1-other-page`);
+      await row('Startseite').first().click();
+      await waitFor(async () => (await undo.count()) === 1, 'the page of the pick offers it again');
 
       const down = page.getByRole('button', { name: /nach unten/iu });
       const up = page.getByRole('button', { name: /nach oben/iu });

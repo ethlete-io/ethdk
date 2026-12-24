@@ -1,30 +1,25 @@
-import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { DATA_DIR } from './data-sets.mjs';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
+import { writeAtomic } from './atomic-write.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 
 /** Where the kept changes stand; a change that cannot be undone removes it. */
 export const UNDO_DIR = join('start', 'undo');
-const PAGES_DIR = 'pages';
-const KEPT_DIRS = [PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR, DATA_DIR];
 const KEPT_CHANGES = 20;
-const ROUND = /(?:^|\/)[^/]+-round-[1-9]\d*\//u;
+const SOURCE = /\.component\.ts$/u;
 
 const readText = (path) => readFile(path, 'utf8').catch(() => null);
+const hashOf = (text) => (text === null ? null : createHash('sha1').update(text).digest('hex'));
 
-const filesIn = async (folder, also = []) => {
-  const paths = [...also];
-  const walk = async (dir) => {
-    for (const entry of await readdir(join(folder, dir), { withFileTypes: true }).catch(() => [])) {
-      const path = `${dir}/${entry.name}`;
-      if (entry.isDirectory() && entry.name !== 'previous') await walk(path);
-      else if (entry.isFile() && !entry.name.endsWith('.tmp')) paths.push(path);
-    }
-  };
-  await Promise.all(KEPT_DIRS.map(walk));
-  const texts = await Promise.all(paths.map(async (path) => [path, await readText(join(folder, path))]));
+const filesUnder = async (folder, path) => {
+  const info = await stat(join(folder, path)).catch(() => null);
+  if (!info?.isDirectory()) return info ? [path] : [];
 
-  return new Map(texts.filter(([, text]) => text !== null));
+  return (await readdir(join(folder, path), { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile() && !entry.name.endsWith('.tmp'))
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)));
 };
 
 const changesIn = async (folder) =>
@@ -36,54 +31,94 @@ const changesIn = async (folder) =>
     })
     .sort((a, b) => a.number - b.number);
 
-/** The id of the newest change `undoneFilesOf` can take back, or null. */
-export const undoIdOf = async (folder) => (await changesIn(folder)).at(-1)?.id ?? null;
+const newestIn = async (folder) => {
+  const newest = (await changesIn(folder)).at(-1);
 
-/** What keeps the undo of `change` (`{ id, text, pageId, pick }`), which writes `next` and deletes `remove`: the `next` and `remove` that belong into the same `replaceFiles`. A change that leaves every file as it is keeps none. */
+  return newest ? { ...newest, change: JSON.parse(await readFile(join(folder, newest.path), 'utf8')) } : null;
+};
+
+/** `change` with the files `next` and `remove` touch: the text `before` it and the hash `after` it, and the `folders` of the Bausteine it brings in. */
+const withFilesOf = async (folder, change, { next, remove }) => {
+  const files = { ...change.files };
+  const removed = (await Promise.all(remove.map((path) => filesUnder(folder, path)))).flat();
+  for (const path of new Set([...removed, ...Object.keys(next)])) {
+    const before = path in files ? files[path].before : await readText(join(folder, path));
+    const after = next[path] ?? null;
+    if (before === after) delete files[path];
+    else files[path] = { before, after: hashOf(after) };
+  }
+  const owners = Object.keys(next)
+    .map((path) => path.split('/').slice(0, 2).join('/'))
+    .filter((dir) => [ELEMENTS_DIR, COMPONENTS_DIR].includes(dirname(dir)) && !existsSync(join(folder, dir)));
+  const folders = [...new Set([...(change.folders ?? []).filter((dir) => !remove.includes(dir)), ...owners])];
+
+  return { ...change, files, folders };
+};
+
+/** Whether every file of `change` is as the change left it, and nothing else came into a folder it brought in. */
+const stands = async (folder, { files, folders }) => {
+  if (!folders) return false;
+  for (const [path, { after }] of Object.entries(files))
+    if (hashOf(await readText(join(folder, path))) !== after) return false;
+  const inside = await Promise.all(folders.map((dir) => filesUnder(folder, dir)));
+
+  return inside.flat().every((path) => path in files);
+};
+
+/** The id of the change `undoneFilesOf` can take back while page `pageId` is shown, or null: the newest one, made on this page, while its files are as it left them. */
+export const undoIdOf = async (folder, pageId) => {
+  const newest = await newestIn(folder);
+
+  return newest?.change.pageId === pageId && (await stands(folder, newest.change)) ? newest.id : null;
+};
+
+/** What keeps the undo of `change` (`{ id, text, pageId, pick, direct }`, `direct` being the folder of the round it takes over), which writes `next` and deletes `remove`: the `next` and `remove` that belong into the same `replaceFiles`. A change that leaves every file as it is keeps none. */
 export async function undoEntryOf(folder, change, { next, remove }) {
-  const isKept = (path) => KEPT_DIRS.includes(path.split('/')[0]);
-  const also = [...Object.keys(next), ...remove].filter((path) => !isKept(path));
-  const before = await filesIn(folder, also);
-  const isGone = (path) => !(path in next) && remove.some((own) => path === own || path.startsWith(`${own}/`));
-  const after = new Map([...[...before].filter(([path]) => !isGone(path)), ...Object.entries(next)]);
-  const isSame = before.size === after.size && [...before].every(([path, text]) => after.get(path) === text);
-  if (isSame) return { next: {}, remove: [] };
-  const files = Object.fromEntries([...before].filter(([path, text]) => !ROUND.test(path) || after.get(path) !== text));
-  const newSets = [...after.keys()].filter((path) => path.startsWith(`${DATA_DIR}/`) && !before.has(path));
-  const newFiles = also.filter((path) => after.has(path) && !before.has(path));
+  const entry = await withFilesOf(folder, change, { next, remove });
+  if (!Object.keys(entry.files).length) return { next: {}, remove: [] };
   const kept = await changesIn(folder);
   const path = join(UNDO_DIR, `${(kept.at(-1)?.number ?? 0) + 1}_${change.id}.json`);
 
   return {
-    next: { [path]: JSON.stringify({ ...change, files, newSets, newFiles }) },
+    next: { [path]: JSON.stringify(entry) },
     remove: kept.slice(0, Math.max(0, kept.length + 1 - KEPT_CHANGES)).map((old) => old.path),
   };
 }
 
-/** What takes back the newest change, which has to be `id`: the `change` and the `next` and `remove` for `replaceFiles`. Rounds and data sets that came after it stay. */
-export async function undoneFilesOf(folder, id) {
-  const newest = (await changesIn(folder)).at(-1);
-  if (newest?.id !== id) throw new Error('Das ist nicht mehr die letzte Änderung.');
-  const {
-    files,
-    newSets = [],
-    newFiles = [],
-    ...change
-  } = JSON.parse(await readFile(join(folder, newest.path), 'utf8'));
-  const now = await filesIn(folder);
-  const folderOf = (path) => path.split('/').slice(0, 2).join('/');
-  const known = new Set(Object.keys(files).map(folderOf));
-  const added = [...now.keys()].flatMap((path) => {
-    if (path in files) return [];
-    if (path.startsWith(`${DATA_DIR}/`)) return newSets.includes(path) ? [path] : [];
-    if (known.has(folderOf(path))) return ROUND.test(path) ? [] : [path];
+/** The `next` that puts a write of `next` and `remove` into the undo of the change `id`, for the same `replaceFiles`. Nothing once `id` is not the newest change or one of its files was written again: the write then stays when `id` is taken back. */
+export async function joinedUndoOf(folder, id, { next, remove }) {
+  const newest = id ? await newestIn(folder) : null;
+  if (!newest || newest.id !== id || !(await stands(folder, newest.change))) return {};
 
-    return path.startsWith(`${PAGES_DIR}/`) ? [] : [folderOf(path)];
-  });
+  return { [newest.path]: JSON.stringify(await withFilesOf(folder, newest.change, { next, remove })) };
+}
+
+/** Takes the component sources Studio generated from the change kept at `path` into it, as they stand now. */
+export async function sealUndo(folder, path) {
+  const change = JSON.parse(await readFile(join(folder, path), 'utf8'));
+  const inside = (await Promise.all(change.folders.map((dir) => filesUnder(folder, dir)))).flat();
+  const sources = [...new Set([...inside, ...Object.keys(change.files)])].filter((file) => SOURCE.test(file));
+  for (const file of sources) {
+    const after = hashOf(await readText(join(folder, file)));
+    change.files[file] = { before: change.files[file]?.before ?? null, after };
+  }
+  await writeAtomic(join(folder, path), JSON.stringify(change));
+}
+
+/** What takes back the newest change, which has to be `id`: the `change` and the `next` and `remove` for `replaceFiles`. Only files the change wrote or removed are in it, and the round of a direct change, which would be taken over again. */
+export async function undoneFilesOf(folder, id) {
+  const newest = await newestIn(folder);
+  if (newest?.id !== id) throw new Error('Das ist nicht mehr die letzte Änderung.');
+  if (!(await stands(folder, newest.change)))
+    throw new Error('Das geht nicht mehr zurück: Seitdem hat sich dort etwas geändert.');
+  const { files, folders, ...change } = newest.change;
+  const gone = [...folders, ...(change.direct ? [change.direct] : [])];
+  const isGone = (path) => gone.some((dir) => path.startsWith(`${dir}/`));
+  const entries = Object.entries(files).filter(([path]) => !isGone(path));
 
   return {
     change,
-    next: Object.fromEntries(Object.entries(files).filter(([path, text]) => now.get(path) !== text)),
-    remove: [...new Set(added), ...newFiles, newest.path],
+    next: Object.fromEntries(entries.flatMap(([path, { before }]) => (before === null ? [] : [[path, before]]))),
+    remove: [...gone, ...entries.flatMap(([path, { before }]) => (before === null ? [path] : [])), newest.path],
   };
 }

@@ -319,7 +319,7 @@ for (const one of PICKS) {
 
       const split = await standingSplitOf(folder, { open: new Map(), ...picked });
       const names = Object.fromEntries([...split.asked.keys()].map((key, at) => [key, `Name ${'ABCDEFGH'[at]}`]));
-      const { state, renamed } = await writeNames(folder, { split, answer: { names, same: [] } });
+      const { state, renamed } = await writeNames(folder, { split, answer: { names, same: [] }, changeId: 'wahl' });
       assert.equal(state, 'named');
 
       const html = await readFile(join(folder, `elements/${id}/${id}.html`), 'utf8');

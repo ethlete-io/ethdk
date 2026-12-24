@@ -450,16 +450,11 @@ async function adoptLayoutVariant(
   return { split, round: newest };
 }
 
-/** Takes back the newest change of the page, which has to be `id`, and puts the line `lineOf(change)` into the chat; the files stand as before it, without the round of a direct change, which would be taken over again. Resolves that `change`. */
+/** Takes back the newest change, which has to be `id`, and puts the line `lineOf(change)` into the chat: the files it wrote or removed stand as before it, what others wrote since stays. Refuses once one of its files was written again. Resolves that `change`. */
 export const undoChange = async (folder, id, lineOf = () => null) => {
   await finishReplaceFiles(folder);
   const { change, next, remove } = await undoneFilesOf(folder, id);
-  const { direct } = change;
-  await replaceFiles(folder, {
-    next: direct ? Object.fromEntries(Object.entries(next).filter(([path]) => !path.startsWith(`${direct}/`))) : next,
-    remove: direct ? [...remove.filter((path) => !path.startsWith(`${direct}/`)), direct] : remove,
-    line: lineOf(change),
-  });
+  await replaceFiles(folder, { next, remove, line: lineOf(change) });
 
   return change;
 };

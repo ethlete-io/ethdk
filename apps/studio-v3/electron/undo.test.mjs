@@ -9,6 +9,8 @@ import { adoptOption, dropSection, moveSection, undoChange } from './adopt.mjs';
 import { LOOKS, writeLook } from './fixtures/picked-look.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
+import { replaceFiles } from './start-page-replace.mjs';
+import { joinedUndoOf } from './undo.mjs';
 
 const element = (id, html) => ({
   [`elements/${id}/${id}.json`]: JSON.stringify({ name: id, page: 'start', tag: 'section' }),
@@ -143,26 +145,86 @@ for (const [name, ids] of Object.entries(PRODUCTS)) {
     assert.deepEqual(await openRoundsIn(folder), [first]);
   });
 
-  test(`${name}: a restarted Studio takes the change back, with what was written to the page since`, async (t) => {
+  test(`${name}: a restarted Studio takes a move back, and what was written since stays`, async (t) => {
     const folder = await folderOf(t, ids);
+    await writeFiles(folder, { 'data/liste.json': '{"rows":[]}' });
     const before = await filesOf(folder);
     await moveSection(folder, second, -1, 'start', changeOf('verschoben'));
-    await writeFile(join(folder, `elements/${second}/${second}.html`), '<h2>Später</h2>');
-    await writeFiles(folder, {
+    const since = {
+      'data/liste.json': '{"rows":["von Hand"]}',
+      'data/spaet.json': '{}',
+      [`elements/${second}/${second}.html`]: '<h2>Später</h2>',
       'components/spaet/spaet.json': '{}',
       [`pages/start/${second}-round-1/a.html`]: '<p>Später gezeichnet</p>',
-      'data/spaet.json': '{}',
-    });
+    };
+    await writeFiles(folder, since);
     await promisify(execFile)(process.execPath, [
       '--input-type=module',
       '-e',
       `const { undoChange } = await import(${JSON.stringify(new URL('./adopt.mjs', import.meta.url).href)}); await undoChange(${JSON.stringify(folder)}, 'verschoben');`,
     ]);
-    assert.deepEqual(await filesOf(folder), {
-      ...before,
-      [`pages/start/${second}-round-1/a.html`]: '<p>Später gezeichnet</p>',
-      'data/spaet.json': '{}',
+    assert.deepEqual(await filesOf(folder), { ...before, ...since });
+  });
+
+  test(`${name}: a change whose file was written again is not taken back, not even in part`, async (t) => {
+    const folder = await folderOf(t, ids);
+    await pick(folder, 'gewaehlt');
+    assert.equal(await undoIdIn(folder), 'gewaehlt');
+    await writeFile(join(folder, `elements/${first}/${first}.html`), '<h1>Von Hand</h1>');
+    const before = await filesOf(folder);
+    assert.equal(await undoIdIn(folder), null);
+    await assert.rejects(undoChange(folder, 'gewaehlt'), /geht nicht mehr zurück/u);
+    assert.deepEqual(await filesOf(folder), before);
+  });
+
+  test(`${name}: a change is offered on its own page only`, async (t) => {
+    const folder = await folderOf(t, ids);
+    await moveSection(folder, second, -1, 'start', changeOf('verschoben'));
+    assert.equal((await startStateOf(folder, { pageId: 'weitere' })).undoId, null);
+    assert.equal((await startStateOf(folder, { pageId: 'start' })).undoId, 'verschoben');
+  });
+
+  test(`${name}: a component source Studio generates belongs to the change, one written by hand since does not`, async (t) => {
+    const folder = await folderOf(t, ids);
+    const round = 'pages/start/new-sections-round-1';
+    const section = { id: 'dazu', name: 'Dazu', after: second };
+    await writeFiles(folder, {
+      [`${round}/a.json`]: JSON.stringify({ name: 'A', why: 'Weil.', section }),
+      [`${round}/a.html`]: '<section data-section="dazu" data-name="Dazu"><h2>Dazu</h2></section>',
     });
+    const taken = { step: 'startseite', section: 'new-sections', round: 1, id: 'a', after: true };
+    await adoptOption(folder, { ...taken, change: changeOf('neu') });
+    const source = Object.keys(await filesOf(folder)).find((path) => /^elements\/dazu\/.*\.component\.ts$/u.test(path));
+    assert.ok(source);
+    await startStateOf(folder);
+    assert.equal(await undoIdIn(folder), 'neu');
+    const text = await readFile(join(folder, source), 'utf8');
+    await writeFile(join(folder, source), `${text}\nexport const vonHand = 1;\n`);
+    assert.equal(await undoIdIn(folder), null);
+  });
+
+  test(`${name}: the names that follow a pick go with it, those after a later change stay`, async (t) => {
+    const folder = await folderOf(t, ids);
+    const before = await filesOf(folder);
+    const label = join(folder, `elements/${first}/${first}.json`);
+    const nameOf = (name) => JSON.stringify({ name, page: 'start', tag: 'section' });
+    const naming = async (name) => {
+      const write = { next: { [`elements/${first}/${first}.json`]: nameOf(name) }, remove: [] };
+      const joined = await joinedUndoOf(folder, 'gewaehlt', write);
+      await replaceFiles(folder, { ...write, next: { ...write.next, ...joined }, draws: false });
+    };
+    await pick(folder, 'gewaehlt');
+    await naming('Benannt');
+    assert.equal(await undoIdIn(folder), 'gewaehlt');
+    await moveSection(folder, first, 1, 'start', changeOf('verschoben'));
+    await naming('Spät benannt');
+    await undoChange(folder, 'verschoben');
+    assert.match(await readFile(label, 'utf8'), /Spät benannt/u);
+    assert.equal(await undoIdIn(folder), null);
+    await writeFile(label, nameOf('Benannt'));
+    await undoChange(folder, 'gewaehlt');
+    await startStateOf(folder);
+    assert.deepEqual(await filesOf(folder), before);
   });
 }
 

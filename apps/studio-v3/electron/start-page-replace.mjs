@@ -15,7 +15,7 @@ import {
 } from './page.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { readJson, readText, startStateOf } from './product-state.mjs';
-import { UNDO_DIR } from './undo.mjs';
+import { sealUndo, UNDO_DIR } from './undo.mjs';
 
 export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
 const JOURNAL = join('start', 'replacing.json');
@@ -52,6 +52,8 @@ const writeReplaced = async (folder, journal) => {
     [...Object.keys(journal.next), ...journal.remove].some((path) => DRAWN_DIRS.includes(path.split('/')[0]))
   )
     await startStateOf(folder).catch(() => undefined);
+  const undo = Object.keys(journal.next).find((path) => dirname(path) === UNDO_DIR);
+  if (undo) await sealUndo(folder, undo);
   if (journal.line) await recordChange(folder, journal.line);
   await rm(join(folder, JOURNAL), { force: true });
 };

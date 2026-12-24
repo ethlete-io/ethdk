@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withHistory } from '../src/app/chat-items.ts';
+import { withHistory, withNoted } from '../src/app/chat-items.ts';
 
 const set = { step: 'startseite', questions: [{ id: 'weiter', text: 'Was kommt jetzt?' }] };
 const history = [
@@ -33,4 +33,11 @@ test('a line the history already holds comes once', () => {
   ];
 
   assert.deepEqual(withHistory(live, history), history);
+});
+
+test('a new line leaves no undo button at the line of an older change', () => {
+  const line = { kind: 'event', id: 'local-2', text: 'Verschoben.', changeId: 'c2' };
+  const chat = withNoted({ items: history, undoId: 'c1', busy: false }, line);
+
+  assert.deepEqual(chat, { items: [...history, line], undoId: null, busy: false });
 });

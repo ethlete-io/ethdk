@@ -77,7 +77,7 @@ test('a section moved while a pick lands keeps its undo', async (t) => {
     await delay(index);
     await Promise.all([pick, call('section:move', productId, moved)]);
 
-    assert.ok(await undoIdOf(folderOf(productId)), `the undo of ${productId}`);
+    assert.ok(await undoIdOf(folderOf(productId), 'start'), `the undo of ${productId}`);
   }
 });
 

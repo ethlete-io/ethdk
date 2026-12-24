@@ -23,7 +23,7 @@ import {
 } from 'rxjs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameError } from './canvas-messages';
-import { withHistory, withoutActivityLines, withoutOpenQuestions } from './chat-items';
+import { withHistory, withNoted, withoutActivityLines, withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 import { zoomKeyOf } from './view-key';
 
@@ -822,10 +822,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ],
       };
     case 'noted':
-      return {
-        ...chat,
-        items: [...chat.items, { kind: 'event', id: nextId(), text: action.text, changeId: action.changeId }],
-      };
+      return withNoted(chat, { kind: 'event', id: nextId(), text: action.text, changeId: action.changeId });
     case 'next-page-answered':
       return {
         ...chat,

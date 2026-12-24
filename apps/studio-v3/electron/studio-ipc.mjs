@@ -263,10 +263,11 @@ export function registerStudioIpc({
   const changeOf = (text, pageId) => ({ id: randomUUID(), text, pageId });
 
   /** Asks for the names of what `picked` brought into `productId`; they are written once `handed` settled and no turn is open. */
-  const nameParts = (key, productId, picked, handed = Promise.resolve()) =>
+  const nameParts = (key, productId, picked, { changeId, handed = Promise.resolve() }) =>
     names.start(productFolderOf(productId), {
       productId,
       picked,
+      changeId,
       handed,
       isTurnOpen: () => isTurnOpenIn(productId),
       onWritten: () => emitStart(key, productId),
@@ -305,7 +306,7 @@ export function registerStudioIpc({
         const taken = await adoptDirect(folder, { pageId, round, change, isOpen });
         if (!isCurrent(at)) return;
         if (taken) {
-          nameParts(key, productId, taken.picked);
+          nameParts(key, productId, taken.picked, { changeId: change.id });
           emit({ key, type: 'noted', text: change.text, changeId: change.id });
         } else say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`);
       }
@@ -520,7 +521,7 @@ export function registerStudioIpc({
       const pickedStartPage = step === 'startseite' && !section && pageId === START_PAGE_ID;
       if (pickedStartPage) names.stop(folder);
       const handed = Promise.withResolvers();
-      if (picked && isCurrent(at)) nameParts(key, productId, picked, handed.promise);
+      if (picked && isCurrent(at)) nameParts(key, productId, picked, { changeId: change.id, handed: handed.promise });
 
       return async () => {
         try {
