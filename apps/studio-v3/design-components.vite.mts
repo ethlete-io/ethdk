@@ -378,9 +378,14 @@ const readChangedAgain = async (source: string, compiledAt: number) => {
   }
 };
 
-const isClassReplaced = (file: string) => {
+const compiledClassOf = (file: string) => {
   const source = sourceOf(file);
-  const compiled = source === file ? undefined : compiledSources.get(source);
+
+  return source === file ? undefined : compiledSources.get(source);
+};
+
+const isClassReplaced = (file: string, compiled = compiledClassOf(file)) => {
+  const source = sourceOf(file);
   const text = compiled === undefined ? null : sourceTextOf(source);
 
   return text !== null && text !== compiled;
@@ -416,6 +421,8 @@ const noteCompile = (file: string, code: string) => {
 /** The event of a component source that changed while another project was open never comes. */
 const awaitClassChange = (file: string, server: ViteDevServer) => {
   const source = sourceOf(file);
+  // The class file can get its compiled text back before its event, which must still draw the changed `file`.
+  if (toldSources.get(source)?.compiled.size) toldSources.delete(source);
   if (awaitedClasses.has(source)) return;
   awaitedClasses.add(source);
   setTimeout(() => {
@@ -453,8 +460,17 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
   for (const plugin of plugins.flat(5) as Plugin[]) {
     const hook = plugin?.handleHotUpdate;
     if (typeof hook !== 'function' || !plugin.name?.includes('angular')) continue;
-    const { hotUpdate, readAgain, classCompiles, middlewareOf } = componentUpdatesForEveryWindow((context) =>
-      (hook as (this: unknown, ctx: HmrContext) => unknown).call(plugin, context),
+    const { hotUpdate, readAgain, classCompiles, middlewareOf } = componentUpdatesForEveryWindow(
+      (context) => (hook as (this: unknown, ctx: HmrContext) => unknown).call(plugin, context),
+      (file, server) => {
+        const compiled = compiledClassOf(file);
+
+        return () => {
+          if (isClassReplaced(file)) awaitClassChange(file, server);
+
+          return isClassReplaced(file, compiled);
+        };
+      },
     );
     // Ordering: the old class cannot draw this template. The change of its class re-creates the frames.
     const update = (context: HmrContext) => {

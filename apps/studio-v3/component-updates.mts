@@ -76,8 +76,13 @@ const compiledAtOf = (stamp: string | null) => Number(stamp?.split('-')[1] ?? 0)
  * Lets every connected window get each component update of the Angular plugin, however late it asks, also a class that
  * was compiled before an update and loads after it. `hotUpdate`
  * replaces the plugin's `handleHotUpdate`; `middlewareOf` runs before the plugin's `@ng/component` endpoint.
+ * `replacementOf` returns a check whether the class of a template or stylesheet was written anew since that call: the
+ * old class then gets no update, its frames are created again with the new one.
  */
-export function componentUpdatesForEveryWindow(hook: HotUpdate) {
+export function componentUpdatesForEveryWindow(
+  hook: HotUpdate,
+  replacementOf: (file: string, server: ViteDevServer) => () => boolean = () => () => false,
+) {
   const updates = new Map<string, ComponentUpdate>();
 
   const record = (file: string, { event, data }: UpdateMessage) => {
@@ -165,11 +170,15 @@ export function componentUpdatesForEveryWindow(hook: HotUpdate) {
       const asked = params.get('t');
       const compiledAt = compiledAtOf(asked);
       if (compiledAt > Number(update.stamp)) return answer(response, '');
+      const isReplaced = compiledAt ? () => false : replacementOf(update.file, server);
       // One compile at a time per component: an older answer must not reach a window after a newer one.
       update.answering = update.answering
         .then(() => (update.answeredRevision === update.revision ? undefined : compile(server, update, response, next)))
         .catch((error: unknown) => server.config.logger.error(String(error)))
-        .then(() => answer(response, compiledAt || Number(asked) <= update.bodyStamp ? update.body : ''));
+        .then(() => {
+          const isNews = !!compiledAt || Number(asked) <= update.bodyStamp;
+          answer(response, !isReplaced() && isNews ? update.body : '');
+        });
     };
 
   return { hotUpdate, readAgain, classCompiles, middlewareOf: middlewareOf as (server: ViteDevServer) => Middleware };

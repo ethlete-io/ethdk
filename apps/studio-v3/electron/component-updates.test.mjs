@@ -341,6 +341,54 @@ test('a template replaced together with its unchanged class is drawn', async (t)
   assert.equal(drawn.length, 2);
 });
 
+test('a class written after its template was announced draws the new template itself, never the old class', async (t) => {
+  for (const isWrittenDuringCompile of [false, true]) {
+    const { server, file, html, sent, saved, ask, compile, loaded } = await studioOf(t);
+    const source = await readFile(file, 'utf8');
+    const writeClass = () => writeFileSync(file, source.replace('class A {}', `class A {\n  neu = 'neu';\n}`));
+    await writeFile(html, '<p>{{ neu }}</p>');
+    await saved(html);
+    if (isWrittenDuringCompile) compile.during = writeClass;
+    else writeClass();
+    assert.equal(await ask(sent.at(-1).timestamp), '', `written during the compile: ${isWrittenDuringCompile}`);
+    compile.during = () => undefined;
+    assert.equal(await ask(sent.at(-1).timestamp), '', 'a second window with the old class');
+
+    await pauseOf(5);
+    server.moduleGraph.onFileChange(file);
+    await loaded();
+    await pauseOf(5);
+    await saved(html);
+    assert.equal(await ask(sent.at(-1).timestamp), '', 'a second event for the template the new class drew');
+    await writeFile(html, '<p>later {{ neu }}</p>');
+    await saved(html);
+    assert.match(await ask(sent.at(-1).timestamp), /later/u);
+  }
+});
+
+test('a template edited while its class file is rewritten with the same text is drawn', async (t) => {
+  for (const isAnnouncedFirst of [false, true]) {
+    const { server, file, html, source, drawn, sent, ask, changed, mount, told } = await drawnStudioOf(t);
+    changed();
+    await told(1);
+    await mount();
+    await pauseOf(SETTLED_MS);
+    drawn.length = 0;
+    writeFileSync(html, '<p>second</p>');
+    if (!isAnnouncedFirst) writeFileSync(file, '');
+    server.watcher.emit('change', html);
+    await pauseOf(20);
+    if (isAnnouncedFirst) {
+      writeFileSync(file, '');
+      assert.equal(await ask(sent.at(-1).timestamp), '');
+    }
+    writeFileSync(file, source);
+    changed();
+    await pauseOf(SETTLED_MS);
+    assert.deepEqual(drawn, [file], `announced first: ${isAnnouncedFirst}`);
+  }
+});
+
 test('a class that loads after an edit saved while its file compiled draws that edit', async (t) => {
   const { server, file, html, saved, compile, loaded } = await studioOf(t);
   await saved(html);
