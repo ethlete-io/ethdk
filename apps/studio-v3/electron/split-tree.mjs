@@ -15,6 +15,7 @@ import {
 import { isSdkHost, sdkHostOf, sdkRowsOf } from './sdk-hosts.mjs';
 import { namesOf } from './split-mixed.mjs';
 import { elementsOf } from './tailwind-css.mjs';
+import { isTagName } from './tag-name.mjs';
 
 const FILE = 'page.html';
 const ALIKE = 0.5;
@@ -100,6 +101,8 @@ export const treeOf = (html) => {
         })),
       ].filter(({ name, source }) => source && name !== COMPONENT_MARK);
       const classes = classesOf(node.attributes.find(({ name }) => name === 'class')?.value);
+      const mark = node.attributes.find(({ name }) => name === COMPONENT_MARK)?.value.trim();
+      const isNamed = Boolean(mark) && !isTagName(mark);
       const element = {
         ...base,
         kind: 'element',
@@ -110,7 +113,8 @@ export const treeOf = (html) => {
         attributes,
         classes,
         own: classes,
-        mark: node.attributes.find(({ name }) => name === COMPONENT_MARK)?.value.trim(),
+        mark: isNamed ? mark : undefined,
+        isMarkedOnly: Boolean(mark) && !isNamed,
         isForeign: !isTemplate && node.name.startsWith(':'),
         isHost: isSdkHost(node),
         defaults: sdkHostOf(node)?.defaults,

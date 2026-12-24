@@ -68,7 +68,7 @@ const until = async (check, what) => {
   assert.fail(`timed out: ${what}`);
 };
 
-const studioWith = async (t, { id, component, section, answer }) => {
+const studioWith = async (t, { id, component, section, answer, prepare = () => undefined }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-names-turn-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-names-turn-project-');
   const folder = join(project, '.ethlete', 'design', 'tomflix');
@@ -118,6 +118,7 @@ const studioWith = async (t, { id, component, section, answer }) => {
   const call = (name, more = {}) => handlers.get(name)({}, { ...request, ...more });
   const lines = () => readFile(join(dir, 'log.jsonl'), 'utf8').then(completeJsonlLines, () => []);
   const ids = async (kind) => (await readdir(join(folder, kind)).catch(() => [])).sort();
+  await prepare(folder);
   await call('product:watch');
 
   return {
@@ -439,6 +440,106 @@ for (const one of CASES) {
     await studio.open('names');
     await until(async () => (await studio.inputs(id)).every((input) => !/\d$/u.test(input)), 'inputs without a number');
     await studio.settled();
+  });
+}
+
+const reopened = async (t, one, studio) => {
+  const kept = join(studio.folder, '..', 'kept');
+  await cp(studio.folder, kept, { recursive: true });
+  await studio.stop();
+
+  return studioWith(t, {
+    ...one,
+    prepare: async (folder) => {
+      await rm(folder, { recursive: true });
+      await cp(kept, folder, { recursive: true });
+    },
+  });
+};
+
+const FAILED = 'Das kann ich nicht.';
+const unnamedIn = async (folder) => {
+  const ids = await readdir(join(folder, 'components'));
+  const names = await Promise.all(
+    ids.map(async (id) => [id, JSON.parse(await readFile(join(folder, `components/${id}/${id}.json`), 'utf8')).name]),
+  );
+
+  return names.filter(([, name]) => /^Baustein/u.test(name)).map(([id]) => id);
+};
+
+for (const one of CASES) {
+  test(`${one.id}: what a failed names turn left is asked for once when the product opens`, async (t) => {
+    const first = await studioWith(t, { ...one, answer: FAILED });
+    await first.open('chat');
+    await first.open('names');
+    await first.pick(1);
+    await until(() => first.logged.some((line) => line.endsWith(': named')), 'the stand-ins');
+    await until(first.chatIdle, 'the chat idle');
+    await first.call('product:watch');
+    await delay(500);
+    assert.equal((await first.asked()).length, 1, 'the same opening asks nothing again');
+    const [id] = await unnamedIn(first.folder);
+    const again = await reopened(t, one, first);
+    await again.answer({ [`components/${id}`]: 'Ware' });
+    await again.open('names');
+    await until(async () => (await again.ids()).components.includes('ware'), 'the name');
+    await again.call('product:watch');
+    await delay(500);
+    assert.equal((await again.asked()).length, 1);
+    assert.equal((await again.chats()).length, 0);
+    assert.deepEqual(
+      again.events.filter(({ type }) => ['text', 'noted', 'error'].includes(type)),
+      [],
+    );
+  });
+}
+
+const stateWordsIn = async (folder) => {
+  const ids = await readdir(join(folder, 'components'));
+  const splits = await Promise.all(
+    ids.map(async (id) => [id, JSON.parse(await readFile(join(folder, `components/${id}/${id}.split.json`), 'utf8'))]),
+  );
+
+  return splits.flatMap(([id, { slots }]) =>
+    slots
+      .filter(({ type }) => type === 'state')
+      .flatMap(({ name, options }) => options.map((word) => ({ key: `components/${id}.${name}.${word}`, word }))),
+  );
+};
+
+for (const one of CASES) {
+  test(`${one.id}: a names turn cut off by closing Studio names once after the next opening`, async (t) => {
+    const first = await studioWith(t, one);
+    await first.open('chat');
+    await first.pick(1);
+    await until(async () => (await first.asked()).length === 1, 'the question');
+    await until(first.chatIdle, 'the chat idle');
+    const again = await reopened(t, one, first);
+    const unnamed = await unnamedIn(again.folder);
+    const before = (await again.ids()).components;
+    await until(async () => (await again.asked()).length === 1, 'the question of the next opening');
+    const words = ['Ware', 'Posten', 'Merkmal', 'Zusatz', 'Vorrat', 'Beleg'].slice(0, unnamed.length);
+    const states = await stateWordsIn(again.folder);
+    assert.equal(states.length > 0, one.id === 'lagerleitstand', 'one fixture has a state');
+    await again.answer({
+      ...Object.fromEntries(unnamed.map((id, at) => [`components/${id}`, words[at]])),
+      ...Object.fromEntries(states.map(({ key }, at) => [key, `Lage ${at + 1}`])),
+    });
+    await again.open('names');
+    await until(async () => (await again.ids()).components.includes('ware'), 'the name');
+    await until(() => !unnamed.some((id) => existsSync(join(again.folder, 'components', id))), 'the old ids are gone');
+    await again.call('product:watch');
+    await delay(500);
+
+    assert.equal((await again.asked()).length, 1);
+    const named = [...before.filter((id) => !unnamed.includes(id)), ...words.map((word) => word.toLowerCase())];
+    assert.deepEqual((await again.ids()).components, named.sort());
+    assert.equal(again.logged.filter((line) => line.endsWith(': named')).length, 1);
+    assert.deepEqual(await unnamedIn(again.folder), []);
+    assert.deepEqual(
+      (await stateWordsIn(again.folder)).map(({ word }) => word),
+      states.map((_state, at) => `Lage ${at + 1}`),
+    );
   });
 }
 

@@ -1454,6 +1454,16 @@ test('a component without a name of the agent has none until the names turn, aft
   ]);
 });
 
+test('a mark that is only an HTML tag places a component without a name', () => {
+  const card = (mark, word) =>
+    `<div class="m-0" data-component="${mark}"><h3>${word}</h3><p>${word} am Montag</p></div>`;
+  const namesOf = (mark) =>
+    splitComponentsOf({ html: pageOf(card(mark, 'Drehen')), css: '' }).components.map(({ name }) => name);
+  assert.deepEqual(namesOf('div'), ['Baustein']);
+  assert.deepEqual(namesOf('Div'), ['Baustein']);
+  assert.deepEqual(namesOf('Kurs'), ['Kurs']);
+});
+
 test('no class names a component; a final split gives no id of one either', async () => {
   const split = async (classes, css, options) => {
     const row = `<p class="${classes}"><span>{{ one.a }}</span><span>{{ one.b }}</span><span>{{ one.c }}</span></p>`;

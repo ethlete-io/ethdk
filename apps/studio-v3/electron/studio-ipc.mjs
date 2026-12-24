@@ -223,6 +223,7 @@ export function registerStudioIpc({
     looks.clear();
     starts.clear();
     for (const lift of [...lifts]) lift.stop();
+    names.closed();
     chat.stopAgents();
     let readsEnded;
     try {
@@ -273,15 +274,24 @@ export function registerStudioIpc({
   const changeOf = (text, pageId) => ({ id: randomUUID(), text, pageId });
 
   /** Asks for the names of what `picked` brought into `productId`; they are written once `handed` settled and no turn is open. */
-  const nameParts = (key, productId, picked, { changeId, handed = Promise.resolve() }) =>
-    names.start(productFolderOf(productId), {
+  const namesRequestOf = (key, productId, { changeId, handed = Promise.resolve() } = {}) => {
+    const at = run.generation;
+
+    return {
       productId,
-      picked,
       changeId,
       handed,
       isTurnOpen: () => isTurnOpenIn(productId),
+      isStale: () => !isCurrent(at),
       onWritten: () => emitStart(key, productId),
-    });
+    };
+  };
+  const nameParts = (key, productId, picked, more) =>
+    names.start(productFolderOf(productId), { ...namesRequestOf(key, productId, more), picked });
+  const nameLeft = (when, key, productId, more) =>
+    void names[when](productFolderOf(productId), namesRequestOf(key, productId, more)).catch((error) =>
+      console.error(`Studio v3: names of ${productId}: ${error.message}`),
+    );
 
   let turnEnds = 0;
   const hasTurnEndedAfter = (productId, turnEnd) =>
@@ -422,7 +432,11 @@ export function registerStudioIpc({
 
       return viewWrites;
     },
-    'product:watch': (_event, { key, productId }) => watchProduct(key, productId),
+    'product:watch': async (_event, { key, productId }) => {
+      const at = run.generation;
+      await watchProduct(key, productId);
+      if (isCurrent(at)) nameLeft('opened', key, productId);
+    },
     'page:show': async (_event, { key, productId, pageId }) => {
       const id = checkedPageIdOf(pageId);
       watch.showPage(key, productId, id);
@@ -559,6 +573,7 @@ export function registerStudioIpc({
             place,
             at,
           });
+          if (!picked && isCurrent(at)) nameLeft('left', key, productId, { changeId: change.id });
         } finally {
           handed.resolve();
         }

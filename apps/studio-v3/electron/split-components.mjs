@@ -25,6 +25,7 @@ import {
   withoutHosts,
 } from './split-look.mjs';
 import { canBeKnown, depth, groupsOf, hasCommonCore, reuseOf, sharedKey, widerOf } from './split-groups.mjs';
+import { isTagName } from './tag-name.mjs';
 
 export { pickedKnownOf } from './split-merge.mjs';
 export { joinedCssOf, slotsOfClass } from './split-look.mjs';
@@ -161,7 +162,7 @@ const plannedOf = (tree, groups, plan) => {
 
 /** What a component is called until the names turn says its role. */
 export const UNNAMED = 'Baustein';
-export const isUnnamed = (name) => new RegExp(`^${UNNAMED}(?: \\d+)?$`, 'u').test(name);
+export const isUnnamed = (name) => new RegExp(`^${UNNAMED}(?: \\d+)?$`, 'u').test(name) || isTagName(name);
 
 /**
  * One try: `unplaced` holds, by the offset of their tag, the places that cannot take a component, with the reason, and `others`

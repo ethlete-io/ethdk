@@ -127,6 +127,10 @@ export const isNumbered = (input) => NUMBERED.test(input);
 const letterOf = (number) =>
   (number > 26 ? letterOf(Math.floor((number - 1) / 26)) : '') + String.fromCodePoint(65 + ((number - 1) % 26));
 
+const LETTERED = /^(.*[^A-Z])([A-Z]+)$/u;
+/** True for an input of `inputs` that Studio numbered, or gave a letter in place of the number, as `standInsOf` does. */
+export const isStandIn = (input, inputs) => isNumbered(input) || inputs.includes(LETTERED.exec(input)?.[1]);
+
 /** What Studio calls the things in `files` that have no name of their own until an agent gives one: no class, no number on an input. */
 const standInsOf = (files) =>
   Object.fromEntries(
@@ -176,7 +180,9 @@ export function splitOf(page, options = {}) {
   const files = filledOf({ ...plain.files, ...knownFilesOf(recordsOf(plain)) });
 
   const names = markedNamesIn(source.html);
-  const marked = new Set(plain.components.filter(({ name }) => names.has(name)).map(({ id }) => `components/${id}`));
+  const marked = new Set(
+    plain.components.filter(({ name }) => names.has(name) && !isUnnamed(name)).map(({ id }) => `components/${id}`),
+  );
 
   return {
     source,

@@ -14,7 +14,7 @@ import {
 import { bausteineOf, editedOf, escaped } from './split-rename.mjs';
 import { isUnnamed } from './split-components.mjs';
 import { namesPromptOf } from './split-names-prompt.mjs';
-import { finishedSplitOf, isNumbered } from './split-start-page.mjs';
+import { finishedSplitOf, isStandIn } from './split-start-page.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { joinedUndoOf } from './undo.mjs';
 
@@ -62,6 +62,9 @@ const OWN_FILE =
 export const askedIn = ({ asked, plain, marked }) =>
   asked ?? new Map(bausteineOf(plain.files).map(({ key }) => [key, !marked.has(key)]));
 
+const wordsOf = (states, input) =>
+  states.filter((one) => one.input === input).flatMap(({ words }) => words.map((word) => `${input}.${word}`));
+
 /**
  * The `split` of the product as it stands, for `namesTurnOf`: asks for the components in the files `written`, for each one without
  * a name or with a numbered input, and for what is left `open` (see `askedIn`). Null when there is none, or when `live`, the split of
@@ -74,16 +77,24 @@ export const standingSplitOf = async (folder, { written, open, live = null }) =>
   );
   const plain = Object.fromEntries(Object.entries(files).filter(([path]) => !SPLIT_JSON.test(path)));
   const all = bausteineOf(plain);
+  const isWritten = (base) => written.some((path) => path.startsWith(`${base}.`));
   const isNew = ({ base, name, inputs, kind }) =>
-    kind === 'component' &&
-    (isUnnamed(name) || inputs.some(isNumbered) || written.some((path) => path.startsWith(`${base}.`)));
+    kind === 'component' && (isUnnamed(name) || inputs.some((input) => isStandIn(input, inputs)) || isWritten(base));
   const asked = new Map(
     all
       .filter((one) => open.has(one.key) || isNew(one))
       .map((one) => [one.key, open.get(one.key) || (one.kind === 'component' && isUnnamed(one.name))]),
   );
   if (live && [...asked.keys()].every((key) => askedIn(live).has(key)) && isStanding(texts, live)) return null;
-  const marked = new Set(all.filter(({ key }) => !asked.get(key)).map(({ key }) => key));
+  const named = all.filter(({ key }) => !asked.get(key));
+  const standing = named
+    .filter(({ key, base }) => !open.has(key) && !isWritten(base))
+    .flatMap(({ key, inputs, states }) =>
+      inputs
+        .filter((one) => !isStandIn(one, inputs))
+        .flatMap((one) => [one, ...wordsOf(states, one)].map((name) => `${key}.${name}`)),
+    );
+  const marked = new Set([...named.map(({ key }) => key), ...standing]);
   const prompt = asked.size ? namesPromptOf({ files: plain, marked, asked }) : null;
   if (!prompt) return null;
   const components = Object.entries(files).flatMap(([path, text]) => {
@@ -93,6 +104,22 @@ export const standingSplitOf = async (folder, { written, open, live = null }) =>
   });
 
   return { source: null, options: {}, plain: { files: plain, components, widened: [] }, files, marked, asked, prompt };
+};
+
+/** Whether a component of the product still waits for a name of its own or of an input, from its small files alone. */
+export const hasUnnamed = async (folder) => {
+  const jsonOf = async (path) => JSON.parse((await readIfPresent(join(folder, path)).catch(() => null)) ?? '{}');
+  const ids = await readdir(join(folder, 'components')).catch(() => []);
+  const all = await Promise.all(
+    ids.map(async (id) => {
+      const { name = '' } = await jsonOf(`components/${id}/${id}.json`);
+      const inputs = ((await jsonOf(`components/${id}/${id}.split.json`)).slots ?? []).map((slot) => slot.name);
+
+      return isUnnamed(name) || inputs.some((input) => isStandIn(input, inputs));
+    }),
+  );
+
+  return all.some(Boolean);
 };
 
 const isPageNew = async (folder, round) => {

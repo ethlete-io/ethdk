@@ -195,10 +195,13 @@ export const groupsOf = (
 
       return;
     }
-    if (!node.mark) return void nodes.push(node);
+    if (!node.mark && !node.isMarkedOnly) return void nodes.push(node);
     const group = marked.find(
-      ({ name, places }) =>
-        name === node.mark && places[0].tag === node.tag && !places.some((one) => isInside(node, one)),
+      ({ key, name, places }) =>
+        name === node.mark &&
+        (name || key === keyOf(node)) &&
+        places[0].tag === node.tag &&
+        !places.some((one) => isInside(node, one)),
     );
     if (group) group.places.push(node);
     else marked.push({ key: keyOf(node), name: node.mark, places: [node] });

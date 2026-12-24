@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
 import { pickedKnownOf, splitComponentsOf } from './split-components.mjs';
 import { knownOf } from './split-known.mjs';
+import { standingSplitOf } from './split-names-write.mjs';
 import { renamedSplitOf } from './split-rename.mjs';
 import { finishedSplitOf, splitOf } from './split-start-page.mjs';
 import { flaggedOf, packedPlacesOf, packedSlotsOf, packedTemplateOf, statesOf } from './named-states.mjs';
@@ -139,4 +140,27 @@ test('the words of a state get names wherever one is written, words that come fr
   );
   for (const content of [filesOf('[lage]="a.is"'), filesOf('lage="late"', '{{ lage() }}')])
     assert.deepEqual(renamedSplitOf(content, { names }).files, content);
+});
+
+test('a named component asked again for one input keeps the words of its state', async (t) => {
+  const product = await pickedFixture(t, 'lagerleitstand');
+  const rewrite = async (path, change) => {
+    const file = join(product, path);
+    await writeFile(file, change(await readFile(file, 'utf8')));
+  };
+  const base = 'components/tbody/tbody';
+  for (const end of ['html', 'component.ts', 'split.json'])
+    await rewrite(`${base}.${end}`, (text) => text.replaceAll(/\bstatus\b/gu, 'text2'));
+  await rewrite('elements/auftraege/auftraege.html', (text) => text.replaceAll('[status]=', '[text2]='));
+  await rewrite(`${base}.json`, (text) => JSON.stringify({ ...JSON.parse(text), name: 'Zeile' }));
+
+  const split = await standingSplitOf(product, { written: [], open: new Map() });
+  assert.equal(split.asked.get('components/tbody'), false);
+  const word = 'components/tbody.zustand.spaet';
+  const { renamed, skipped } = finishedSplitOf(split, {
+    names: { [word]: 'Anders', 'components/tbody.text2': 'Lage' },
+  });
+  assert.equal(renamed['components/tbody.text2'], 'lage');
+  assert.equal(renamed[word], undefined);
+  assert.ok(skipped.some(({ key }) => key === word));
 });

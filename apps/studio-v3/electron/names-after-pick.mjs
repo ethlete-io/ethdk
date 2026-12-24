@@ -3,7 +3,7 @@ import { serialized } from './queue.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { namesTurnOf } from './split-names-turn.mjs';
 import { finishedSplitOf } from './split-start-page.mjs';
-import { askedIn, standingSplitOf, writeNames } from './split-names-write.mjs';
+import { askedIn, hasUnnamed, standingSplitOf, writeNames } from './split-names-write.mjs';
 
 const POLL_MS = 200;
 
@@ -16,6 +16,7 @@ const POLL_MS = 200;
  */
 export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => undefined }) {
   const turns = new Map();
+  const opened = new Set();
   const stop = (folder) => turns.get(folder)?.stop();
 
   const begin = (folder, { split, round = null, open }, request) => {
@@ -115,8 +116,22 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
     begin(folder, { ...request.picked, open }, request);
   };
 
+  /** Asks for what is still without a name: `picked` is empty, so nothing else is asked for. */
+  const startLeft = async (folder, request) => {
+    if ((await request.isTurnOpen()) || !(await hasUnnamed(folder)) || request.isStale()) return;
+    startStanding(folder, { ...request, picked: { written: [] } });
+  };
+
   return {
     start,
+    left: startLeft,
+    /** `left`, once until `closed`. */
+    opened: async (folder, request) => {
+      if (opened.has(folder)) return;
+      opened.add(folder);
+      await startLeft(folder, request);
+    },
+    closed: () => opened.clear(),
     stop,
     seen: (folder, { pageId, layoutRounds }) => {
       const turn = turns.get(folder);

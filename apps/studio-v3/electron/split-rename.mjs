@@ -14,6 +14,7 @@ import { pageIdOf } from './page.mjs';
 import { sdkRowsOf } from './sdk-hosts.mjs';
 import { classOf } from './split-class.mjs';
 import { statesOfComponent, wordEditsIn } from './state-words.mjs';
+import { HTML_TAGS } from './tag-name.mjs';
 
 const BAUSTEIN_FILE = /^(elements|components)\/([^/]+)\/\2(\.[^/]+)$/u;
 const MARK = /studio-(element|component)-([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-])/gu;
@@ -22,7 +23,6 @@ const INPUT = /^[a-z][A-Za-z0-9]*$/u;
 const NO_WORD = /['"`\\<>{}&]/u;
 
 const schema = new DomElementSchemaRegistry();
-const HTML_TAGS = new Set(schema.allKnownElementNames().filter((name) => !name.includes(':')));
 // Angular writes a static input on its host too, and an output beside a DOM event of its name would answer both.
 const HOST_NAMES = new Set([
   ...[...HTML_TAGS]
