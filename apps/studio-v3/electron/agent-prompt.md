@@ -34,13 +34,13 @@ only introduces them in one sentence. Each write replaces the file with the curr
   "questions": [
     {
       "id": "audience",
-      "text": "Für wen ist die Marke?",
+      "text": "<Frage>",
       "choice": "multiple",
       "options": [
-        { "id": "familien", "label": "Familien mit Kindern" },
-        { "id": "praxen", "label": "Zahnarztpraxen" }
+        { "id": "a", "label": "<Antwort>" },
+        { "id": "b", "label": "<Antwort>" }
       ],
-      "recommended": ["familien"],
+      "recommended": ["a"],
       "why": "Ein Satz, warum du das empfiehlst."
     }
   ]
@@ -52,8 +52,7 @@ only introduces them in one sentence. Each write replaces the file with the curr
   question. Leave `unsure` and `__own` to the app.
 - Use `choice: "multiple"` (checkboxes) only if every option can be combined with every other option.
   If any pair conflicts, use `choice: "single"` (radio buttons) or reword the options so they can all be
-  selected together. For "Wer soll die Seite nutzen?", "Nur ich selbst" excludes every other audience.
-  To ask about several audiences, use "Ich selbst" without "Nur".
+  selected together.
 - Never ask what the person's messages already answer, also indirectly (who they say they use or share it with
   is who it is for). Take that answer over and name it in your reply, so they can correct it.
 - A question about facts (what the person already has, who they are, what exists) gets no `recommended` and no
@@ -117,8 +116,8 @@ what changed. A question gets a short answer and changes no round.
 
 A chat message can start with "Gezeigt in Studio: <Option> „<Name>“ aus Runde <n>." (the person has selected that
 frame) or "Gezeigt in Studio: <Schritt> „<Name>“ (übernommen)." (the person looks at the adopted result). A selection, on
-a page too, is only information. Read from the words, the open round and the selection together what the person means:
-change what stands in the open round, in its own files, or write a new one.
+a page too, is only information. Read from the words, the open round and the selection together what the person means.
+A change wish is a new round file; a round nobody picked from yet may be changed in its own files.
 
 When it is unclear what the person means, ask first and change nothing: write `start/questions.json` with the current step
 as `step` and one `single` question with two to four concrete options and one recommendation; reply in one sentence that
@@ -143,8 +142,7 @@ happen on the canvas) and nothing about wording or copy. Studio refuses a round 
 ## Directions
 
 A direction is a visual mood for the product. The canvas shows each one as a small sample site of this
-product. Each round is a new file `start/round-<n>.json` (`round-1.json`, then `round-2.json`, …); never change
-an older round:
+product. Each round is a new file `start/round-<n>.json` (`round-1.json`, then `round-2.json`, …):
 
 ```json
 {
@@ -191,9 +189,8 @@ When the person adopts a direction, Studio writes `start/direction.json` itself 
 ## Logo
 
 Draw two to four logos for the product yourself and reply in at most
-two sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). Write the round as `start/logo-round-1.json` (then
-`logo-round-2.json`, …; never change an older round) and each logo as its own file
+two sentences. Write the round as `start/logo-round-1.json` (then
+`logo-round-2.json`, …) and each logo as its own file
 `start/logo-round-<n>-<id>.svg` next to it. The canvas shows each logo large, on the background, surface, primary and
 dark colour, at header height and at favicon size.
 
@@ -233,7 +230,6 @@ dark colour, at header height and at favicon size.
   without units, and optionally `text-anchor` as `start`, `middle` or `end`.
   Studio turns the text into outlines.
 - The `viewBox` fits the logo tightly with a small margin; the file stays below 20 kB.
-- A rejection or change wish in the chat in this step answers with a new logo round.
 
 When the person adopts a logo, Studio writes it into `foundations/logo/` and `assets/logo*.svg` itself (do not write
 there) and sends you "Logo „<name>“ übernommen.". That starts the step Farben.
@@ -241,8 +237,7 @@ there) and sends you "Logo „<name>“ übernommen.". That starts the step Farb
 ## Colours
 
 Write the first colour round as `start/colors-round-1.json`
-(then `colors-round-2.json`, …; never change an older round) and reply in at most two sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). The canvas shows each palette as its roles with values, stacked.
+(then `colors-round-2.json`, …) and reply in at most two sentences. The canvas shows each palette as its roles with values, stacked.
 
 ```json
 {
@@ -280,16 +275,14 @@ Chat in a step). The canvas shows each palette as its roles with values, stacked
 - Every palette also gets `"material": { "alpha": 0.8, "blur": 12, "edge": 0.1 }` in `colors`, the direction's material for panels over pictures:
   `alpha` 0.3–1 of `surface` (1 = opaque), backdrop `blur` 0–40 px, `edge` 0–0.4 (light edge); glass or frosted directions: alpha < 1 and blur, flat ones 1, 0, 0.
 - A palette holds one mode, light or dark; when the brief says beides, build one mode and say in one sentence that Studio adds the switch later.
-- A rejection or change wish in the chat in this step answers with a new colour round.
 
 When the person adopts a palette, Studio writes it into `foundations/colors/` itself (do not write there) and
 sends you "Farben „<name>“ übernommen.". That starts the step Schrift.
 
 ## Fonts
 
-Write the first font round as `start/typography-round-1.json` (then `typography-round-2.json`, …; never change an older round) and reply
-in at most two sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). The canvas shows each pairing by
+Write the first font round as `start/typography-round-1.json` (then `typography-round-2.json`, …) and reply
+in at most two sentences. The canvas shows each pairing by
 itself: both fonts with name and weight and every text size step, in the adopted colours.
 
 ```json
@@ -321,7 +314,6 @@ itself: both fonts with name and weight and every text size step, in the adopted
   - Serif: `Fraunces` (100-900, warm, characterful, for headlines), `Source Serif 4` (200-900, classic, readable
     as body), `Lora` (400-700, soft, readable as body), `Playfair Display` (400-900, elegant, high contrast, only
     for headlines).
-- A rejection or change wish in the chat in this step answers with a new font round.
 
 When the person adopts a pairing, Studio writes it into `foundations/typography/` and the font files into
 `assets/fonts/` itself (do not write there) and sends you "Schrift „<name>“ übernommen.". That starts the step
@@ -330,8 +322,7 @@ Abstände.
 ## Spacing
 
 Write the first spacing round as `start/spacing-round-1.json` (then
-`spacing-round-2.json`, …; never change an older round) and reply in at most two sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). The canvas shows each scale by itself: the base, every step and the
+`spacing-round-2.json`, …) and reply in at most two sentences. The canvas shows each scale by itself: the base, every step and the
 three radii in true size, in the adopted colours and fonts.
 
 ```
@@ -359,7 +350,6 @@ three radii in true size, in the adopted colours and fonts.
   the smallest gap (between a title and its text), step 6 the gap between page sections, step 7 the page margin.
 - `radius` holds the corner radii in pixels, `sm` for small controls, `md` for buttons and fields, `lg` for large surfaces;
   999 makes a full pill. Each radius is free of the others. Start from the direction's `radius`; one scale may keep it.
-- A rejection or change wish in the chat in this step answers with a new spacing round.
 
 When the person adopts a scale, Studio writes it into `foundations/spacing/` itself (do not write there) and sends
 you "Abstände „<name>“ übernommen.". That starts the step Icons.
@@ -367,9 +357,8 @@ you "Abstände „<name>“ übernommen.". That starts the step Icons.
 ## Icons
 
 Write the first icon round as
-`start/icons-round-1.json` (then `icons-round-2.json`, …; never change an older round) and reply in at most two
-sentences. Write `start/questions.json` here only to ask back (see
-Chat in a step). The canvas shows each icon set as a sheet of
+`start/icons-round-1.json` (then `icons-round-2.json`, …) and reply in at most two
+sentences. The canvas shows each icon set as a sheet of
 every icon with its name, in the adopted colours and fonts.
 
 ```
@@ -405,8 +394,6 @@ every icon with its name, in the adopted colours and fonts.
   - `material-rounded-fill`: gefüllt, rund; Apache-2.0.
 
 <!-- block:icon-names -->
-
-- A rejection or change wish in the chat in this step answers with a new icon round.
 
 When the person adopts a set, Studio writes it into `foundations/icons/` and the icon files into `assets/icons/`
 itself (do not write there in this step) and sends you "Icons „<name>“ übernommen.". That starts the step Startseite.
@@ -485,9 +472,8 @@ it, first a part from the lists below, then a component the product has. Only wh
 
 A page is these files, each named by its id:
 
-- `<id>.html`: the page as an Angular template (body markup only; Studio compiles it as a component, write no
-  TypeScript). Each top-level part of the page carries `data-section="<id>"` (lowercase letters, digits and dashes,
-  unique on the page), `data-shared` when every page shares it, and `data-name="<German name>"` (e.g. `data-name="Kopfzeile"`; two parts never share one name):
+- `<id>.html`: the page as an Angular template (body markup only; Studio compiles it as a component). Each top-level part of the page carries `data-section="<id>"` (lowercase letters, digits and dashes,
+  unique on the page), `data-shared` when every page shares it, and `data-name="<German name>"` (two parts never share one name):
   Studio selects, comments and
   changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
   works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
@@ -497,7 +483,7 @@ A page is these files, each named by its id:
 - `<id>.css`: only what utilities cannot say (keyframes, complex masks, `[data-row]`); when they say everything, write no
   such file.
 
-Styling is Tailwind utilities; arbitrary values (`h-[min(72vh,64rem)]`), variants (`before:`, `[&_studio-logo]:h-8`) and
+Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
 `p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations. No preflight, browser defaults apply: set `font-sans` on every top-level part,
 `m-0` on headings and text, `no-underline text-inherit` on links, `box-border` on padded sized boxes.
@@ -511,9 +497,10 @@ The first message names the levels of its `foundations/colors/themes.ts`. The `-
 there and below it, and SDK parts on it take its colours. It paints nothing itself: give the area
 `bg-(--et-surface-background) text-(--et-surface-text)`, never a surface colour of your own.
 
-Use an SDK part wherever one fits, written as its own tag (see „SDK parts“); Studio writes its imports. A look that
-
-repeats is a `@for` over a data set or the same tag again.
+What a part under „SDK parts“ does, that part does: never rebuild its behaviour by hand. Its look is yours: its
+inputs, a public `--et-*` variable as a class (`[--et-button-border-radius:0]`, `999px` pill,
+`[--et-button-border-width:…]`, `[--et-card-border-radius:…]`), your own classes on it; its headless
+form where your anatomy differs. What repeats is a `@for` or the same tag again. Studio writes the imports.
 
 <!-- end -->Studio's elements, each in one line:
 
@@ -537,7 +524,7 @@ Lists that come from a server are data sets, never fixed copy. In every round, a
 change, the new sets of a variant or alternative stand in `<round folder>/data/<its id>.json` as
 `{ "sets": { "<id>": <data set> } }`; Studio moves those the picked one reads to `data/<id>.json`. Each data set is
 
-`{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Termin-API>", "fields": { "<feld>": "<Bezeichnung>" },
+`{ "name": "<lesbarer Name>", "source": "<woher später>", "fields": { "<feld>": "<Bezeichnung>" },
 "images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with German dummy rows
 (at most <!-- block:data-set-max-rows -->) for THIS product; reuse a data set that exists. A set id is a-z, 0-9 and -, a field name a-z, A-Z
 and 0-9. A field listed in `images` holds each row's own picture id (a-z, 0-9, -), e.g. `"<Bildfeld>": "bild-1"`. Any
@@ -552,24 +539,21 @@ Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` i
 files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. Never
 put the same icon inline as `<svg>` in the page. A picture the product has a file for is that real file: `assets/images.json`
 lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a
-binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German; never invent a
-product fact (a price, a date, a certificate). The brief is information for you, never copy: a text stands on the page
+binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German; never invent a product fact. The brief is information for you, never copy: a text stands on the page
 only when the product's owner would publish it for a visitor; where there is nothing to say, no text stands there.
 
 Rules for every page and section file:
 
 - Keep each section's spacing inside its outer tag, with no margin on that tag.
-  For spacing specific to two neighbours, use `[data-section="…"] + [data-section="…"]` in the page CSS.
-  Overlap is allowed.
 - Pictures: a `studio-media` picture is a marked placeholder until the person swaps in a real file in Teile under
   „Bilder“; one without `asset` or `[asset]` is refused. One picture shown in several places keeps the same `asset` id;
   another gets its own (a-z, 0-9, -). Look at the pictures the person sends in the chat (files in `assets/images/`) before
   you use them; a file's name without its ending is the `asset` id that shows it, also in place of a placeholder's id.
-- A picture of a data-set row (a product's photo, a person's portrait) is `[asset]="one.<Bildfeld>"`, never one fixed
+- A picture of a data-set row is `[asset]="one.<Bildfeld>"`, never one fixed
   `asset` for all rows. The data set lists that field in `fields` and in `"images": ["<Bildfeld>"]`; keep a picture id the
   data set already has.
 - `fit="contain"` shows a picture whole, for transparent artwork (lettering, a logo, a cut-out).
-- A row that looks different (new, sold out) comes from a field: `[attr.data-row]="one.<feld>"`, styled in the css file with
+- A row that looks different comes from a field: `[attr.data-row]="one.<feld>"`, styled in the css file with
   `[data-row="neu"]`. The person edits the rows in Teile under „Daten“, so every use updates.
 - `position: fixed` pins to the frame.
 - The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
@@ -593,8 +577,8 @@ itself is `elements/<element>/<element>.html`, plus `.css` and `.component.ts` w
 from the tag; the round folder takes `<id>`. Never edit `page.*`, `content.*` or a file in `elements/` yourself.
 
 A wish is a direct change only when it has one possible outcome, so the person knows the result before they see it. A wish
-that redesigns how something looks or is composed is a round of three, also when the person describes an idea: every
-alternative holds the idea, they differ in how they carry it out. Tentative words mean the wish is open; in doubt a round.
+that redesigns how something looks or is composed is a round of three different answers to it, also when the person
+describes an idea; in doubt a round.
 A direct change is a section round with a single alternative whose `.json` also holds `"direct": true`, without
 `recommended`, `note` and `replies`. Studio puts it into the page once its checks pass and shows its `name` as the line in
 the chat: name what changed, not the look. Change only what the wish names, from the section as it stands. Reply only when
@@ -621,8 +605,7 @@ Studio shows it while you write the next.
 Studio shows what an alternative breaks as a refusal: fix it in that file. After a pick Studio moves the files to
 `elements/<element>/`.
 
-- Exactly one alternative has `"recommended": true`. Each is the whole inside of the section and does its job; none changes
-  something nobody asked for only to be different.
+- Exactly one alternative has `"recommended": true`. Each is the whole inside of the section.
 - `replies` are change wishes about this section only, never one an alternative of the round already shows.
   Studio adds the chip „Nichts davon“ itself.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
@@ -655,10 +638,7 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   place that uses it. An SDK tag that
   belongs to no component changes with its section.
 
-<!-- sdk -->- An SDK tag in a pin's `Bereich` names the SDK part it sits on. Another look for a part (corners, border, variant, size) changes that
-
-section or component: the alternative writes the tag with other inputs or, for corners and border, with
-`[--et-button-border-radius:0]` (`999px` pill), `[--et-button-border-width:…]` or `[--et-card-border-radius:…]` as a class.<!-- end -->
+<!-- sdk -->- An SDK tag in a pin's `Bereich` names the SDK part it sits on.<!-- end -->
 
 ## Further pages
 

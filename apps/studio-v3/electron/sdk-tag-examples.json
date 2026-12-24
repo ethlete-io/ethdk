@@ -9,11 +9,11 @@
   },
   "scrollable": {
     "about": "A row wider than its place, moved by touch, drag or its buttons.",
-    "html": "<et-scrollable etScrollableButtons etScrollableSnap etScrollableDrag itemSize=\"half\" scrollableClass=\"gap-3\"><et-card>First</et-card><et-card>Second</et-card><et-card>Third</et-card></et-scrollable>"
+    "html": "<et-scrollable etScrollableButtons etScrollableSnap etScrollableDrag itemSize=\"half\" scrollableClass=\"gap-3\"><div>First</div><div>Second</div><div>Third</div></et-scrollable>"
   },
   "carousel": {
     "about": "Slides one after the other, with buttons and dots. The template gets the whole list and draws one slide per row, no `@for` around it.",
-    "html": "<et-carousel itemSize=\"full\"><ng-template [etCarouselSlide]=\"['First', 'Second']\" let-one><et-card>{{ one }}</et-card></ng-template></et-carousel>"
+    "html": "<et-carousel itemSize=\"full\"><ng-template [etCarouselSlide]=\"['First', 'Second']\" let-one><div>{{ one }}</div></ng-template></et-carousel>"
   },
   "carousel-headless": {
     "about": "The behaviour of a carousel with your own controls and anatomy.",

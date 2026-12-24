@@ -51,7 +51,7 @@ test('every rule for page files stands under „Start page“, and none contradi
     /The person edits the rows in Teile under „Daten“/u,
     /`position: fixed` pins to the frame/u,
     /`var\(--material-surface\)`, `var\(--material-blur\)`, `var\(--material-edge\)`/u,
-    /never invent a product fact \(a price, a date, a certificate\)/u,
+    /never invent a product fact/u,
     /write only files in `pages\/start\/`/u,
   ])
     assert.match(rules, rule);
@@ -103,12 +103,17 @@ test('a variant session may write its data sets, and no sentence prefers its own
   const brief = [{ id: 'a', name: 'A', direction: 'd', recommended: true }];
   const worker = workerPromptOf(brief[0], brief, '/nonexistent');
   assert.match(worker, /`pages\/start\/layouts-round-1\/data\/a\.json`/u);
+  assert.match(worker, /`pages\/start\/layouts-round-1\/a\.component\.ts`/u);
   const prompt = instructionsOf(false);
   assert.equal(prompt.split('"rows": [{ "<feld>": "<Text>" }]').length, 2, 'the data set format stands once');
   assert.match(prompt, /A field listed in `images` holds each row's own picture id/u);
   assert.match(prompt, /at most 100\) for THIS/u);
   assert.doesNotMatch(prompt, /plain markup is fine too|may build its own anatomy/u);
-  assert.equal(instructionsOf(true).split(/SDK part wherever one\s+fits/u).length, 2, 'the SDK part line stands once');
+  assert.equal(
+    instructionsOf(true).split(/never\s+rebuild\s+its\s+behaviour/u).length,
+    2,
+    'the SDK part line stands once',
+  );
 });
 
 test('the prompt names one page format, files: no section markup in JSON and no page.json to read sections from', () => {
