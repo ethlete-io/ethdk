@@ -145,8 +145,8 @@ test(
     );
     const picked = (file) => readFile(join(fixtures, 'tomflix-free-round', file), 'utf8');
     const drawn = (await picked('pille.html'))
-      .replace('class="pille"', 'class="fixed top-[16px] left-[50%] flex [translate:-50%] gap-[16px] rounded-[999px]"')
-      .replace('class="regale"', 'class="grid gap-[32px] pt-[96px]"')
+      .replace('class="pille"', 'class="fixed top-4 left-[50%] flex [translate:-50%] gap-4 rounded-[999px]"')
+      .replace('class="regale"', 'class="grid gap-8 pt-24"')
       .replaceAll(/ class="(?:regal|fuss)"/gu, '');
     assert.equal(
       unindented(await wholeMarkupOf(product, await readFile(join(start, 'page.html'), 'utf8'))),

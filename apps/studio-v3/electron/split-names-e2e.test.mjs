@@ -35,7 +35,7 @@ const CASES = {
       'elements/fragen': 'Gut zu wissen',
     },
     section: { id: 'fragen', name: 'Fragen', next: 'Gut zu wissen' },
-    component: { id: 'frage', name: 'Baustein 5', next: 'Häufige Frage' },
+    component: { id: 'frage', name: 'Baustein 6', next: 'Häufige Frage' },
   },
 };
 
@@ -296,6 +296,8 @@ for (const [id, { names, section, component }] of Object.entries(CASES)) {
       const dir = await mkdtemp(join(tmpdir(), 'studio-split-names-'));
       const { project, product } = await productOf(dir, id);
       const split = await splitIn(product);
+      // Studio asks for the missing names when it opens the product: without an answer it would write its own over the split.
+      await heldAgentOf(t, { dir, names });
       const studio = await studioOf(t, { dir, project });
       t.after(() => rm(dir, { recursive: true, force: true }));
       await waitFor(async () => (await studio.readyIds()).length >= 2, 'the split page paints');

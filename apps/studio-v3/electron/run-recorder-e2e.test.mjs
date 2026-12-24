@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
 const port = await appPort('STUDIO_V3_PORT');
@@ -57,6 +58,7 @@ test(
     timeout: 240_000,
   },
   async (t) => {
+    await mkdir(join(homedir(), '.cache'), { recursive: true });
     const dir = await mkdtemp(join(homedir(), '.cache', 'studio-record-e2e-'));
     const project = join(dir, 'project');
     const bin = join(dir, 'bin');
@@ -173,9 +175,13 @@ test(
     const meta = JSON.parse(await readFile(join(folder, 'meta.json'), 'utf8'));
     assert.equal(meta.cli, 'claude');
     assert.match(meta.studioHead, /^[0-9a-f]{40}$/);
-    assert.match(meta.promptSha256.agent, /^[0-9a-f]{64}$/);
-    assert.match(meta.promptSha256.sdk, /^[0-9a-f]{64}$/);
-    assert.notEqual(meta.promptSha256.agent, meta.promptSha256.sdk);
+    const steps = Object.keys(SECTIONS_OF_STEP);
+    assert.deepEqual(Object.keys(meta.promptSha256).sort(), steps.flatMap((step) => [step, `sdk-${step}`]).sort());
+    for (const step of steps) {
+      assert.match(meta.promptSha256[step], /^[0-9a-f]{64}$/);
+      assert.match(meta.promptSha256[`sdk-${step}`], /^[0-9a-f]{64}$/);
+      assert[step === 'names' ? 'equal' : 'notEqual'](meta.promptSha256[step], meta.promptSha256[`sdk-${step}`]);
+    }
     assert.ok(meta.node && 'cliVersion' in meta && meta.settings);
   },
 );
