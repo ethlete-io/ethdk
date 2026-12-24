@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const SOURCE = `
+  import '@angular/compiler';
+  import { createEnvironmentInjector, DOCUMENT, runInInjectionContext } from '@angular/core';
+  import { injectStudioBridge } from './studio-bridge';
+  export const open = (studioV3) => {
+    const injector = createEnvironmentInjector([{ provide: DOCUMENT, useValue: { defaultView: { studioV3 } } }], null);
+    return { bridge: runInInjectionContext(injector, () => injectStudioBridge()), close: () => injector.destroy() };
+  };`;
+
+const CORE = 'export const defineRootProvider = (make) => make; export const toInjectFn = (make) => make;';
+
+const { outputFiles } = await build({
+  stdin: { contents: SOURCE, loader: 'ts', resolveDir: fileURLToPath(new URL('../src/app', import.meta.url)) },
+  bundle: true,
+  write: false,
+  format: 'esm',
+  platform: 'node',
+  plugins: [
+    {
+      name: 'core',
+      setup: ({ onResolve, onLoad }) => {
+        onResolve({ filter: /^@ethlete\/core$/ }, () => ({ path: 'core', namespace: 'core' }));
+        onLoad({ filter: /.*/, namespace: 'core' }, () => ({ contents: CORE }));
+      },
+    },
+  ],
+});
+const { open } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+
+const settle = () => new Promise((done) => setImmediate(done));
+const read = (...names) => ({ pictures: names.map((name) => ({ path: `/${name}`, name })), refused: null });
+
+const studioOf = async (t) => {
+  const reads = [];
+  const calls = [];
+  const held = (what) => {
+    const { promise, resolve, reject } = Promise.withResolvers();
+    reads.push({ what, resolve, reject });
+
+    return promise;
+  };
+  let emit;
+  const { bridge, close } = open({
+    project: async () => ({ path: '/projekt', products: [] }),
+    watchProduct: async () => undefined,
+    onEvent: (listener) => {
+      emit = listener;
+
+      return () => undefined;
+    },
+    picturePath: ({ path }) => path ?? '',
+    pickPictures: async () => ['/dialog'],
+    readPictures: held,
+    holdPictures: held,
+    send: async (request) => void calls.push(request),
+    answer: async (request) => void calls.push(request),
+  });
+  t.after(close);
+  await settle();
+  bridge.openProduct({ id: 'a', name: 'A', step: 'startseite' });
+  const chat = () => bridge.chats().a;
+
+  return {
+    bridge,
+    chat,
+    emit: (event) => emit({ key: 'a', ...event }),
+    reads,
+    calls,
+    sent: () => calls.map(({ text, picked }) => [text, picked.map(({ name }) => name).join()]),
+    send: (text) => bridge.send(chat(), { text, step: 'startseite', context: null }),
+    lines: () => chat().items.map(({ text }) => text),
+  };
+};
+
+const FILE = new File(['x'], 'bild.png');
+const WAYS = {
+  drop: ({ bridge, chat }) => bridge.dropPictures(chat(), [{ path: '/ordner' }]),
+  paste: ({ bridge, chat }) => bridge.pastePictures(chat(), [FILE]),
+  dialog: ({ bridge, chat }) => bridge.pickPictures(chat()),
+};
+
+for (const [way, give] of Object.entries(WAYS)) {
+  test(`${way}: a message sent while the files arrive leaves once, with them`, async (t) => {
+    const studio = await studioOf(t);
+    give(studio);
+    await settle();
+    studio.send('Schau hier.');
+    await settle();
+    assert.deepEqual(studio.sent(), []);
+    assert.deepEqual(studio.lines(), ['Schau hier.'], 'the chat keeps what was typed');
+
+    studio.reads[0].resolve(read('eins.png'));
+    await settle();
+    assert.deepEqual(studio.sent(), [['Schau hier.', 'eins.png']]);
+    assert.deepEqual(studio.chat().picked.pictures, []);
+    assert.deepEqual(
+      studio.chat().items[0].pictures.map(({ name }) => name),
+      ['eins.png'],
+    );
+    await settle();
+    assert.equal(studio.calls.length, 1);
+  });
+}
+
+test('messages wait for every file and keep their order', async (t) => {
+  const studio = await studioOf(t);
+  WAYS.drop(studio);
+  WAYS.drop(studio);
+  studio.send('Erst.');
+  studio.send('Dann.');
+  studio.reads[1].resolve(read('zwei.png'));
+  await settle();
+  assert.deepEqual(studio.sent(), []);
+  studio.reads[0].resolve(read('eins.png'));
+  await settle();
+  assert.deepEqual(studio.sent(), [
+    ['Erst.', 'zwei.png,eins.png'],
+    ['Dann.', ''],
+  ]);
+});
+
+test('files that cannot be read are named and let the message go', async (t) => {
+  const studio = await studioOf(t);
+  WAYS.drop(studio);
+  studio.send('Ohne geht es auch.');
+  studio.reads[0].resolve({ pictures: [], refused: 'Nicht dabei: a.pdf (nicht lesbar).' });
+  await settle();
+  assert.deepEqual(studio.sent(), [['Ohne geht es auch.', '']]);
+  assert.equal(studio.chat().picked.refused, 'Nicht dabei: a.pdf (nicht lesbar).');
+
+  WAYS.drop(studio);
+  studio.send('Noch einmal.');
+  studio.reads[1].reject(new Error('Platte weg'));
+  await settle();
+  assert.deepEqual(studio.sent()[1], ['Noch einmal.', '']);
+  assert.ok(studio.lines().includes('Platte weg'));
+});
+
+test('files taken away while they arrive let the message go and stay away', async (t) => {
+  const studio = await studioOf(t);
+  WAYS.drop(studio);
+  studio.send('Dann ohne.');
+  studio.bridge.clearPictures(studio.chat());
+  await settle();
+  assert.deepEqual(studio.sent(), [['Dann ohne.', '']]);
+  studio.reads[0].resolve(read('eins.png'));
+  await settle();
+  assert.deepEqual(studio.chat().picked.pictures, []);
+  assert.equal(studio.calls.length, 1);
+});
+
+test('an answer waits for the files too', async (t) => {
+  const studio = await studioOf(t);
+  WAYS.drop(studio);
+  const question = { id: 'f', text: 'Wie?', choice: 'single', recommended: [], options: [{ id: 'a', label: 'A' }] };
+  studio.emit({ type: 'questions', set: { step: 'startseite', questions: [question] } });
+  studio.bridge.answer(studio.chat(), { itemId: studio.chat().items[0].id, answers: { f: ['a'] }, text: 'A' });
+  await settle();
+  assert.deepEqual(studio.sent(), []);
+  studio.reads[0].resolve(read('eins.png'));
+  await settle();
+  assert.deepEqual(studio.sent(), [['A', 'eins.png']]);
+});

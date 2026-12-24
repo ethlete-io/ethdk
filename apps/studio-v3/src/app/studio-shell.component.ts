@@ -139,6 +139,7 @@ import {
   Chat,
   GUIDE_STEPS,
   GuideStep,
+  heldCommentIdsOf,
   injectStudioBridge,
   Product,
   ViewZoom,
@@ -1300,7 +1301,11 @@ export class StudioShellComponent {
       pageId: this.chat()?.pageId ?? START_PAGE_ID,
     }),
   );
-  protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
+  protected drafts = computed(() => {
+    const held = heldCommentIdsOf(this.chat()?.items ?? []);
+
+    return this.openComments().filter((comment) => comment.sentAt === null && !held.has(comment.id));
+  });
   protected draftsOffCanvas = computed(() => pinsOffCanvasOf(this.layoutAt()(1), this.drafts()));
   private restoredProject: string | null = null;
 

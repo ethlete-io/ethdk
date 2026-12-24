@@ -126,6 +126,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
                     {{ comment.text }}
                   </span>
                 }
+                @if (item.held) {
+                  <span class="text-xs opacity-70">Geht raus, sobald die Dateien da sind</span>
+                }
                 @if (item.waits) {
                   <span class="text-xs opacity-70">Nicht beim Agenten angekommen</span>
                 }
@@ -389,9 +392,11 @@ const linesOf = (questions: Question[], answers: Answers) =>
           }
         </ul>
       }
-      @if (filePictures().length) {
+      @if (chat().arriving.length || filePictures().length) {
         <div class="flex items-start gap-2 text-xs text-et-surface-text-muted">
-          <span class="line-clamp-2 min-w-0 flex-1 wrap-break-word" role="status">{{ pickedLine() }}</span>
+          <span class="line-clamp-2 min-w-0 flex-1 wrap-break-word" role="status">{{
+            chat().arriving.length ? 'Dateien kommen an …' : pickedLine()
+          }}</span>
           <button
             (click)="picturesClear.emit()"
             et-button
@@ -536,7 +541,7 @@ export class ChatPanelComponent {
     const note = this.activeNote();
     if (note) return !!this.draft().trim();
 
-    return !!this.draft().trim() || this.drafts() > 0 || this.sendsPictures();
+    return !!this.draft().trim() || this.drafts() > 0 || this.sendsPictures() || this.chat().arriving.length > 0;
   });
   protected sendLabel = computed(() => sendLabelOf(this.drafts()));
   protected shownReplies = computed(() => {

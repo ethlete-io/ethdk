@@ -621,7 +621,7 @@ export function registerStudioIpc({
         defaultPath: dialogStartOf({ project: run.project, env: process.env, cwd: process.cwd() }),
       });
 
-      return readPictures(picked.canceled ? [] : picked.filePaths, { stillsOf });
+      return picked.canceled ? [] : picked.filePaths;
     },
     'pictures:read': (_event, paths) => readPictures(paths, { stillsOf }),
     'pictures:hold': (_event, files) => held.hold(files),
@@ -670,7 +670,7 @@ export function registerStudioIpc({
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       const { pictures, pasted, shown } = await picturesOf({ key, productId, messageId, folder }, picked);
       if (folder && contextComponent) await markComponentAsked(folder, contextComponent);
-      const isEmpty = picked.length && !pictures.length && !text.trim() && !commentIds.length;
+      const isEmpty = (picked.length || !lead) && !pictures.length && !text.trim() && !commentIds.length;
       let kept = null;
       const keep = async (comments) => {
         const forAgent = { lead, context, openRound, section: contextSection, component: contextComponent };

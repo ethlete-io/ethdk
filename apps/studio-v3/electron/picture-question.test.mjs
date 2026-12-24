@@ -120,7 +120,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     send: (text) => turn('chat:send', { text }),
     answer: (page, value, text, picked = []) =>
       turn('chat:answer', { answers: { [`pictures:${page}`]: [value] }, text, picked, messageId: 'answer' }),
-    pick: () => call('pictures:pick'),
+    pick: async () => call('pictures:read', await call('pictures:pick')),
     reopen: async () => {
       await stop();
       await open();

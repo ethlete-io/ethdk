@@ -6,7 +6,10 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ColorTheme, defineRootProvider, SurfaceTheme, toInjectFn } from '@ethlete/core';
 import {
   catchError,
+  concat,
+  defer,
   EMPTY,
+  filter,
   forkJoin,
   from,
   map,
@@ -19,6 +22,7 @@ import {
   share,
   Subject,
   switchMap,
+  take,
   tap,
 } from 'rxjs';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -468,6 +472,8 @@ export type ChatItem =
       about?: string;
       comments?: StudioComment[];
       pictures?: ChatPicture[];
+      /** Sent while given files still arrive; it leaves with them. */
+      held?: boolean;
     }
   | { kind: 'agent' | 'error' | 'thinking'; id: string; text: string }
   | { kind: 'event'; id: string; text: string; changeId?: string }
@@ -505,6 +511,8 @@ export type Chat = {
   items: ChatItem[];
   /** The pictures that go along with the next message, and the line that names what was left out. */
   picked: PickedPictures;
+  /** The reads of given files that still run; a message sent meanwhile waits for them. */
+  arriving: string[];
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
   typographyRounds: PairingRound[];
@@ -633,7 +641,8 @@ type StudioApi = {
   }) => Promise<void>;
   /** The path of a dropped file or folder; empty when it is not on this disk. */
   picturePath: (file: File) => string;
-  pickPictures: () => Promise<PickedPictures>;
+  /** The paths picked in the dialog; empty when it is cancelled. */
+  pickPictures: () => Promise<string[]>;
   readPictures: (paths: string[]) => Promise<PickedPictures>;
   /** Holds pictures that have no path of their own; `bytes` is null for one that cannot be read. */
   holdPictures: (files: { name: string; bytes: Uint8Array | null }[]) => Promise<PickedPictures>;
@@ -654,13 +663,16 @@ type Action =
       comments?: StudioComment[];
       settles?: boolean;
       id?: string;
-      pictures?: ChatPicture[];
+      held?: boolean;
     }
-  | { key: string; type: 'pictures-picked'; picked: PickedPictures }
+  | { key: string; type: 'pictures-arriving'; id: string }
+  | { key: string; type: 'pictures-arrived'; id: string }
+  | { key: string; type: 'pictures-picked'; id: string; picked: PickedPictures }
+  | { key: string; type: 'pictures-taken'; messageId: string; taken: PickedPicture[]; held: boolean }
   | { key: string; type: 'pictures-dropped' }
   | { key: string; type: 'pasted-dropped'; path: string }
   | { key: string; type: 'pasted-shown'; urls: Record<string, string> }
-  | { key: string; type: 'answered'; itemId: string; answers: Answers; picked: PickedPicture[] }
+  | { key: string; type: 'answered'; itemId: string; answers: Answers }
   | { key: string; type: 'next-page-answered'; itemId: string; answers: Answers };
 
 type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
@@ -698,6 +710,28 @@ const withStoredPictures = (items: ChatItem[], { id, pictures }: { id: string; p
 
     return pictures.length || item.text || item.comments?.length ? [{ ...item, pictures }] : [];
   });
+
+/** The comments that already belong to a message which waits for its files. */
+export const heldCommentIdsOf = (items: ChatItem[]) =>
+  new Set(
+    items.flatMap((item) => (item.kind === 'user' && item.held ? (item.comments ?? []).map(({ id }) => id) : [])),
+  );
+
+const withTakenPictures = (
+  items: ChatItem[],
+  { messageId, taken, held }: { messageId: string; taken: PickedPicture[]; held: boolean },
+) => {
+  const pictures = taken.map(({ name, pasted, isText }): ChatPicture =>
+    pasted ? { name, pasted, file: pastedFileOf(name) } : isText ? { name, isText } : { name },
+  );
+
+  return items.flatMap((item) => {
+    if (item.id !== messageId || item.kind !== 'user') return [item];
+    if (held && !pictures.length && !item.text && !item.comments?.length) return [];
+
+    return [{ ...item, held: false, ...(pictures.length ? { pictures } : {}) }];
+  });
+};
 
 /** Whether a picked picture goes with the next message: one for the product waits until the chat has a product. */
 export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture) =>
@@ -783,10 +817,27 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         adoptedUpTo: action.adoptedUpTo ?? {},
         undoId: action.undoId ?? null,
       };
+    case 'pictures-arriving':
+      return { ...chat, arriving: [...chat.arriving, action.id] };
+    case 'pictures-arrived':
+      return { ...chat, arriving: chat.arriving.filter((id) => id !== action.id) };
     case 'pictures-picked':
-      return { ...chat, picked: withPicked(chat.picked, action.picked) };
+      return chat.arriving.includes(action.id) ? { ...chat, picked: withPicked(chat.picked, action.picked) } : chat;
+    case 'pictures-taken':
+      return {
+        ...chat,
+        picked: {
+          pictures: chat.picked.pictures.filter((picture) => !action.taken.includes(picture)),
+          refused: action.taken.length && !action.held ? null : chat.picked.refused,
+        },
+        items: withTakenPictures(chat.items, action),
+      };
     case 'pictures-dropped':
-      return { ...chat, picked: { pictures: chat.picked.pictures.filter(({ pasted }) => pasted), refused: null } };
+      return {
+        ...chat,
+        arriving: [],
+        picked: { pictures: chat.picked.pictures.filter(({ pasted }) => pasted), refused: null },
+      };
     case 'pasted-dropped':
       return {
         ...chat,
@@ -800,9 +851,6 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return {
         ...chat,
         busy: true,
-        picked: action.pictures
-          ? { pictures: chat.picked.pictures.filter((picture) => !goesAlong(chat, picture)), refused: null }
-          : chat.picked,
         status: chat.busy ? chat.status : null,
         round: chat.busy ? chat.round : null,
         items: [
@@ -818,7 +866,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
                 text: action.text,
                 ...(action.about ? { about: action.about } : {}),
                 ...(action.comments?.length ? { comments: action.comments } : {}),
-                ...(action.pictures?.length ? { pictures: action.pictures } : {}),
+                ...(action.held ? { held: true } : {}),
               }
             : { kind: action.kind, id: nextId(), text: action.text },
         ],
@@ -838,12 +886,6 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         busy: true,
         status: null,
         round: null,
-        picked: action.picked.length
-          ? {
-              pictures: chat.picked.pictures.filter((picture) => !action.picked.includes(picture)),
-              refused: null,
-            }
-          : chat.picked,
         items: chat.items.map((item) =>
           item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
         ),
@@ -874,6 +916,7 @@ const reduce = (state: State, action: Action): State => {
       stateRead: action.productId === null,
       items: [],
       picked: NO_PICTURES,
+      arriving: [],
       rounds: [],
       colorRounds: [],
       typographyRounds: [],
@@ -916,6 +959,12 @@ const reduce = (state: State, action: Action): State => {
   return { ...state, chats: { ...state.chats, [action.key]: chatReduce(current, action) } };
 };
 
+const errorOf = (key: string, error: unknown): Action => ({
+  key,
+  type: 'error',
+  text: error instanceof Error ? error.message : String(error),
+});
+
 class StudioBridge {
   private document = inject(DOCUMENT);
   private api = (() => {
@@ -924,6 +973,7 @@ class StudioBridge {
   })();
   private requests$ = new Subject<Observable<Action>>();
   private local$ = new Subject<Action>();
+  private arrived$ = new Subject<string>();
   private view: ViewState | null = null;
 
   public readonly available = this.api !== null;
@@ -1088,7 +1138,18 @@ class StudioBridge {
 
   /** Opens the picture dialog; what the person picks goes along with the next message of `chat`. */
   public pickPictures(chat: Chat) {
-    if (this.api) this.pickedRequest(chat.key, this.api.pickPictures());
+    const api = this.api;
+    if (!api) return;
+
+    this.requests$.next(
+      from(api.pickPictures()).pipe(
+        tap((paths) => {
+          if (paths.length) this.pickedRequest(chat.key, api.readPictures(paths));
+        }),
+        mergeMap(() => EMPTY),
+        catchError((error: unknown) => of(errorOf(chat.key, error))),
+      ),
+    );
   }
 
   /** Puts dropped picture files and folders on the next message of `chat`. */
@@ -1139,8 +1200,10 @@ class StudioBridge {
     this.local$.next({ key: chat.key, type: 'pasted-dropped', path });
   }
 
+  /** Takes the picked files off the next message of `chat`, also those that still arrive. */
   public clearPictures(chat: Chat) {
     this.local$.next({ key: chat.key, type: 'pictures-dropped' });
+    this.arrived$.next(chat.key);
   }
 
   /** Sends the text, the picked pictures and the drafts `comments` as one message; the drafts become sent comments. The chat shows `about` above the text; `lead` goes before it for the agent only. */
@@ -1166,7 +1229,7 @@ class StudioBridge {
     const about = message.about ?? (contextSection || contextComponent ? context : null);
     const commentIds = comments.map((comment) => comment.id);
     const messageId = nextId();
-    const picked = chat.picked.pictures.filter((picture) => goesAlong(chat, picture));
+    const held = this.isArriving(chat.key);
     this.local$.next({
       key: chat.key,
       type: 'sent',
@@ -1175,32 +1238,29 @@ class StudioBridge {
       text,
       about,
       comments,
-      ...(picked.length
-        ? {
-            pictures: picked.map(({ name, pasted, isText }) =>
-              pasted ? { name, pasted, file: pastedFileOf(name) } : isText ? { name, isText } : { name },
-            ),
-          }
-        : {}),
+      held,
     });
-    this.call(chat.key, (api) =>
-      api.send({
-        key: chat.key,
-        productId: chat.productId,
-        text,
-        lead: message.lead ?? null,
-        about,
-        step,
-        context,
-        openRound: message.openRound ?? null,
-        contextSection,
-        contextComponent,
-        frameErrors,
-        commentIds,
-        picked,
-        messageId,
-      }),
-    );
+    this.sendWithPicked(chat.key, {
+      messageId,
+      held,
+      request: (api, { productId, picked }) =>
+        api.send({
+          key: chat.key,
+          productId,
+          text,
+          lead: message.lead ?? null,
+          about,
+          step,
+          context,
+          openRound: message.openRound ?? null,
+          contextSection,
+          contextComponent,
+          frameErrors,
+          commentIds,
+          picked,
+          messageId,
+        }),
+    });
   }
 
   public answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {
@@ -1208,13 +1268,15 @@ class StudioBridge {
     const item = chat.items.find(({ id }) => id === itemId);
     const pictureQuestion = item?.kind === 'questions' && item.set.picturesFor ? item.set.questions[0] : undefined;
     const skipsPictures = pictureQuestion && answers[pictureQuestion.id]?.[0] === 'skip';
-    const picked = chat.picked.pictures.filter(
-      (picture) => goesAlong(chat, picture) && (!skipsPictures || picture.isText),
-    );
-    this.local$.next({ key: chat.key, type: 'answered', itemId, answers, picked });
-    this.call(chat.key, (api) =>
-      api.answer({ key: chat.key, productId: chat.productId, answers, text, picked, messageId: itemId }),
-    );
+    const held = this.isArriving(chat.key);
+    this.local$.next({ key: chat.key, type: 'answered', itemId, answers });
+    this.sendWithPicked(chat.key, {
+      messageId: itemId,
+      held,
+      goes: (picture) => !skipsPictures || !!picture.isText,
+      request: (api, { productId, picked }) =>
+        api.answer({ key: chat.key, productId, answers, text, picked, messageId: itemId }),
+    });
   }
 
   public answerNextPage(chat: Chat, { itemId, answers }: { itemId: string; answers: Answers }) {
@@ -1225,13 +1287,62 @@ class StudioBridge {
     this.call(chat.key, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
   }
 
-  private pickedRequest(key: string, request: ObservableInput<PickedPictures>) {
+  private isArriving(key: string) {
+    return !!this.chats()[key]?.arriving.length;
+  }
+
+  /** Calls `request` with the picked files that go along with message `messageId`; a `held` one once all given files are there. */
+  private sendWithPicked(
+    key: string,
+    {
+      messageId,
+      held,
+      goes = () => true,
+      request,
+    }: {
+      messageId: string;
+      held: boolean;
+      goes?: (file: PickedPicture) => boolean;
+      request: (api: StudioApi, given: { productId: string | null; picked: PickedPicture[] }) => Promise<void>;
+    },
+  ) {
+    const deliver = () => {
+      const chat = this.chats()[key];
+      if (!chat?.items.some(({ id }) => id === messageId)) return;
+      const picked = chat.picked.pictures.filter((picture) => goesAlong(chat, picture) && goes(picture));
+      this.local$.next({ key, type: 'pictures-taken', messageId, taken: picked, held });
+      this.call(key, (api) => request(api, { productId: chat.productId, picked }));
+    };
+    if (!held) {
+      deliver();
+
+      return;
+    }
     this.requests$.next(
-      from(request).pipe(
-        map((picked): Action => ({ key, type: 'pictures-picked', picked })),
-        catchError((error: unknown) =>
-          of<Action>({ key, type: 'error', text: error instanceof Error ? error.message : String(error) }),
+      this.arrived$.pipe(
+        filter((arrived) => arrived === key && !this.isArriving(key)),
+        take(1),
+        tap(deliver),
+        mergeMap(() => EMPTY),
+      ),
+    );
+  }
+
+  private pickedRequest(key: string, request: ObservableInput<PickedPictures>) {
+    const id = nextId();
+    this.local$.next({ key, type: 'pictures-arriving', id });
+    this.requests$.next(
+      concat(
+        from(request).pipe(
+          map((picked): Action => ({ key, type: 'pictures-picked', id, picked })),
+          catchError((error: unknown) => of(errorOf(key, error))),
         ),
+        defer(() => {
+          this.local$.next({ key, type: 'pictures-arrived', id });
+          this.arrived$.next(key);
+
+          return EMPTY;
+        }),
       ),
     );
   }
@@ -1243,12 +1354,7 @@ class StudioBridge {
     this.requests$.next(
       from(request(api)).pipe(
         mergeMap(() => EMPTY as Observable<Action>),
-        catchError((error: unknown) =>
-          from<Action[]>([
-            { key, type: 'error', text: error instanceof Error ? error.message : String(error) },
-            { key, type: 'busy', busy: false },
-          ]),
-        ),
+        catchError((error: unknown) => from<Action[]>([errorOf(key, error), { key, type: 'busy', busy: false }])),
       ),
     );
   }

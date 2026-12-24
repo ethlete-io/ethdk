@@ -118,6 +118,36 @@ for (const one of CASES.slice(0, 1)) {
       await reaches('start/files/liste.csv');
       await reaches('assets/images/zwei.png');
 
+      await drawn('Nachschub/drei.png', [500, 300, 40]);
+      await drawn('Nachschub/vier.png', [300, 500, 160]);
+      await inMain(
+        inspect,
+        `(() => {
+          const handlers = require('electron').ipcMain._invokeHandlers;
+          const read = handlers.get('pictures:read');
+          handlers.set('pictures:read', async (...request) => {
+            await new Promise((resolve) => (globalThis.letFilesIn = resolve));
+            handlers.set('pictures:read', read);
+            return read(...request);
+          });
+        })()`,
+      );
+      await dropOnChat(page, [join(dir, 'Nachschub')]);
+      await picked('Dateien kommen an …');
+      await shot('arriving');
+      await input.fill('Kam das mit?');
+      await input.press('Enter');
+      await chat.getByText('Geht raus, sobald die Dateien da sind', { exact: true }).waitFor({ timeout: 10_000 });
+      assert.equal(await input.inputValue(), '');
+      await shot('held');
+      assert.equal((await turns()).includes('Kam das mit?'), false, 'the message waits for the files');
+      await inMain(inspect, 'globalThis.letFilesIn()');
+      await thumbnailsOf(page, ['Nachschub/drei.png', 'Nachschub/vier.png']);
+      await reaches('Kam das mit?');
+      await reaches('assets/images/vier.png');
+      assert.equal(await chat.getByText('Geht raus, sobald die Dateien da sind').count(), 0);
+      await shot('arrived');
+
       const many = [];
       for (const [at, shape] of [
         [500, 300],
@@ -153,7 +183,7 @@ for (const one of CASES.slice(0, 1)) {
         for (const { file } of pictures) assert.ok((await readFile(join(product, file))).length > 0, file);
       assert.deepEqual(
         (await people()).map(({ pictures }) => pictures.length),
-        [3, 3, 5],
+        [3, 3, 2, 5],
       );
 
       const again = await studio.restart();
@@ -164,7 +194,7 @@ for (const one of CASES.slice(0, 1)) {
         .first()
         .click();
       await thumbnailsOf(again, stack);
-      assert.equal(await again.locator('et-chat-panel ul[aria-label="Bilder"] img').count(), 10);
+      assert.equal(await again.locator('et-chat-panel ul[aria-label="Bilder"] img').count(), 12);
     },
   );
 }

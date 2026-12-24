@@ -182,7 +182,7 @@ setInterval(() => undefined, 1000);
     const request = { key: product, productId: product, step: 'startseite' };
     await call('product:watch', request);
     const { pictures } = await call('pictures:read', [join(dir, 'neu/eins.png')]);
-    const picked = await call('pictures:pick');
+    const picked = await call('pictures:read', await call('pictures:pick'));
     assert.deepEqual(opened, [project], 'the dialog opens in the folder of the project');
     assert.deepEqual(
       picked.pictures.map(({ name }) => name),
