@@ -34,7 +34,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
-import { CanvasHold, drawsRoundOn, middleHoldOf } from './canvas-hold';
+import { CanvasHold, drawsRoundOn, middleHoldOf, PlacedRow, placedRowOn } from './canvas-hold';
 import { ComponentPlace, MarkedComponent, MarkedElement } from './canvas-messages';
 import { FrameOutline } from './page-outline';
 import { AloneInputs } from './canvas-messages';
@@ -635,6 +635,7 @@ export class CanvasComponent {
   private shownLayoutAt: ((zoom: number) => CanvasLayout) | null = null;
   private drawnKey: string | null = null;
   private lastHold: CanvasHold | null = null;
+  private placedRow: PlacedRow | null = null;
   private restoredKey: string | null = null;
   private pageKey = '';
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
@@ -1005,7 +1006,7 @@ export class CanvasComponent {
     const focus = mode === 'width' ? layout.rows.find((row) => row.id === focusId) : undefined;
     this.scale.set(scale);
     this.tx.set((element.clientWidth - width * scale) / 2);
-    if (focus) this.ty.set(FIT_PADDING - focus.y * scale);
+    if (focus) this.placeRow(focus.id, FIT_PADDING - focus.y * scale);
     else this.ty.set(Math.max(FIT_PADDING, Math.min((element.clientHeight - height) / 2, bottom - height)));
   }
 
@@ -1451,6 +1452,7 @@ export class CanvasComponent {
     if (!shownAt) return;
     if (!id) {
       if (wasDrawn) this.holdMiddle(shownAt(scale), layoutAt(scale));
+      else this.holdPlacedRow(shownAt(scale), layoutAt(scale));
 
       return;
     }
@@ -1458,6 +1460,16 @@ export class CanvasComponent {
     const from = labelledYOf(shownAt(scale), id);
     const to = labelledYOf(layoutAt(scale), id);
     if (from !== null && to !== null) this.ty.update((ty) => ty + (from - to) * scale);
+  }
+
+  private holdPlacedRow(from: CanvasLayout, to: CanvasLayout) {
+    this.placedRow = placedRowOn(this.placedRow, { from, to, view: { ty: this.ty(), scale: this.scale() } });
+    if (this.placedRow) this.ty.set(this.placedRow.ty);
+  }
+
+  private placeRow(id: string, ty: number) {
+    this.placedRow = { id, ty, scale: this.scale() };
+    this.ty.set(ty);
   }
 
   private holdMiddle(from: CanvasLayout, to: CanvasLayout) {
@@ -1487,7 +1499,7 @@ export class CanvasComponent {
     if (ty === null) return;
 
     this.viewMoved = true;
-    this.ty.set(ty);
+    this.placeRow(rowId, ty);
   }
 
   private dropReveal() {

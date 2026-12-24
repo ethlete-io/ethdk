@@ -1,6 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasLayout } from './canvas-layout.ts';
-import { anchorYOf, zoomAnchorOf } from './canvas-layout.ts';
+import { anchorYOf, labelledYOf, zoomAnchorOf } from './canvas-layout.ts';
 
 type HoldView = { ty: number; scale: number; height: number };
 
@@ -32,4 +32,19 @@ export const middleHoldOf = ({
   const after = anchorYOf(to, { anchor, fallback: before });
 
   return { anchor, ty: ty + (before - after) * scale, scale };
+};
+
+/** A heading row Studio put in view, and the view that did it. */
+export type PlacedRow = { id: string; ty: number; scale: number };
+
+/** `row` with the view that keeps it in place when `from` becomes `to`; null once the view was moved or a layout lacks the row. */
+export const placedRowOn = (
+  row: PlacedRow | null,
+  { from, to, view }: { from: CanvasLayout; to: CanvasLayout; view: Pick<HoldView, 'ty' | 'scale'> },
+): PlacedRow | null => {
+  if (!row || row.ty !== view.ty || row.scale !== view.scale) return null;
+  const before = labelledYOf(from, row.id);
+  const after = labelledYOf(to, row.id);
+
+  return before === null || after === null ? null : { ...row, ty: row.ty + (before - after) * row.scale };
 };

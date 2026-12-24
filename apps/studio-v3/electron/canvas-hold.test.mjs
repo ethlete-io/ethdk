@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawsRoundOn, middleHoldOf } from '../src/app/canvas-hold.ts';
+import { drawsRoundOn, middleHoldOf, placedRowOn } from '../src/app/canvas-hold.ts';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
 
 const SCALE = 0.5;
@@ -84,4 +84,22 @@ test('a round counts as drawn once every other frame is measured', () => {
   assert.equal(drawsRoundOn(layoutOf(['a']), {}), false);
   assert.equal(drawsRoundOn(layoutOf(['a']), measured('a', 3000)), true);
   assert.equal(drawsRoundOn(layoutOf(KEYS), {}), false);
+});
+
+test('a row Studio put in view stays there when what stands above it is measured, until the view is moved', () => {
+  const layoutAt = (height) => {
+    const layout = layoutOf([], measured('a', height));
+    const row = { ...layout.rows[0], id: 'below', y: topOf(layout, 'c') };
+
+    return { ...layout, rows: [...layout.rows, row] };
+  };
+  const [from, to] = [layoutAt(3000), layoutAt(400)];
+  const view = { ty: 72 - topOf(from, 'c') * SCALE, scale: SCALE };
+  const row = { id: 'below', ...view };
+  const held = placedRowOn(row, { from, to, view });
+
+  assert.equal(screenY(to, { key: 'c', ty: held.ty }), 72);
+  assert.notEqual(held.ty, view.ty);
+  assert.equal(placedRowOn(row, { from, to, view: { ...view, ty: view.ty + 10 } }), null);
+  assert.equal(placedRowOn(row, { from, to: layoutOf(), view }), null);
 });

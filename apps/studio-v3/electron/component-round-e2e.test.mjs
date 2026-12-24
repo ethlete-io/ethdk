@@ -264,3 +264,47 @@ for (const one of PICKS.slice(1)) {
     },
   );
 }
+
+for (const [width, height] of [
+  [1600, 1000],
+  [1280, 720],
+]) {
+  const [one] = PICKS.slice(1);
+  test(
+    `${one.name}: a round keeps its heading in view when the component above it is measured only then, ${width} x ${height}`,
+    { timeout: 240_000 },
+    async (t) => {
+      const { files, from, openedId: piece } = await productOf(t, one);
+      await agentOf(t, { piece, from });
+      const gateDir = await mkdtemp(join(tmpdir(), 'studio-component-names-'));
+      t.after(() => rm(gateDir, { recursive: true, force: true }));
+      process.env.FAKE_AGENT_NAMES_GATE = join(gateDir, 'names');
+      const { page, product, canvas, shot } = await openProduct(t, files);
+      await page.setViewportSize({ width, height });
+      const label = JSON.parse(files[`components/${one.piece}/${one.piece}.json`]).name;
+      const settled = async (id) => {
+        await canvas().locator(`[data-frame-id="${id}"][data-ready]`).waitFor({ timeout: 60_000 });
+        await page.waitForTimeout(3_000);
+      };
+      const headingTop = async () => {
+        const view = await page.locator('iframe[title="Canvas"]').boundingBox();
+
+        return (await page.locator('[data-row="round-1"]').boundingBox()).y - view.y;
+      };
+      await componentRowsIn(page, label).first().click({ timeout: 60_000 });
+      await settled(`component-${one.piece}:desktop`);
+
+      await writeFile(process.env.FAKE_AGENT_NAMES_GATE, '');
+      await waitFor(
+        () => readFile(join(product, `components/${piece}/${piece}.html`), 'utf8').catch(() => null),
+        'the names land',
+      );
+      await page.getByLabel('Nachricht an den Agent').fill(WISHES[0]);
+      await page.getByLabel('Nachricht an den Agent').press('Enter');
+      await settled(`component:${piece}:r1:zweite:desktop`);
+      await shot(`component-${one.name}-heading-${width}`);
+      const top = await headingTop();
+      assert.ok(Math.abs(top - 72) <= 2, `the new round stands ${top} below the top of the canvas`);
+    },
+  );
+}
