@@ -87,10 +87,10 @@ for (const one of PICKS) {
           last = next;
         }
       };
-      const namesWritten = (count) =>
+      const namesWritten = (count, after) =>
         waitFor(
           async () => (app.output().match(/names of produkt-a after \d+ ms: \w+/gu) ?? []).length === count,
-          `Studio wrote the names after pick ${count}`,
+          `Studio wrote the names after ${after}`,
         );
       const labelOf = (path) => JSON.parse(files[path]).name;
       const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
@@ -141,6 +141,7 @@ for (const one of PICKS) {
           const chips = await page.locator('[data-chip]').evaluateAll((all) => all.map((chip) => chip.dataset.chip));
           throw new Error(`${error.message} chips: ${chips.join(', ')}`);
         });
+      await namesWritten(1, 'the opening');
       const before = await stand();
       const chip = await page
         .locator(`[data-chip^="section:${section}:"][data-chip$=":desktop"]`)
@@ -151,7 +152,7 @@ for (const one of PICKS) {
         .click();
       await take(chip);
       await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
-      await namesWritten(1);
+      await namesWritten(2, 'the section pick');
       const picked = await stand();
       await app.shot(`undo-${name}-1-button`);
       await row('Zweite').first().click();
@@ -178,7 +179,7 @@ for (const one of PICKS) {
         .first()
         .click();
       await take(`component:${piece}:r1:nested:desktop`);
-      await namesWritten(2);
+      await namesWritten(3, 'the component pick');
       await waitFor(
         async () => /marke/u.test((await stand())[`components/${piece}/${piece}.html`]),
         'the piece is new',
