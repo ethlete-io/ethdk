@@ -7,17 +7,20 @@
     position: relative;
   }
 
-  :where(.et-scrollable[item-size='auto'] > .et-scrollable-wrapper > .et-scrollable-container > *) {
-    flex-shrink: 0;
-  }
+  /* The layer keeps an item's own SDK size stronger whichever stylesheet loads first. Unlayered, the later one wins. */
+  @layer scrollable-items {
+    :where(.et-scrollable[item-size='auto'] > .et-scrollable-wrapper > .et-scrollable-container > *) {
+      flex-shrink: 0;
+    }
 
-  :where(
-    .et-scrollable[item-size='auto']:is([direction='horizontal'], :not([direction]))
-      > .et-scrollable-wrapper
-      > .et-scrollable-container
-      > *
-  ) {
-    inline-size: min-content;
+    :where(
+      .et-scrollable[item-size='auto']:is([direction='horizontal'], :not([direction]))
+        > .et-scrollable-wrapper
+        > .et-scrollable-container
+        > *
+    ) {
+      inline-size: min-content;
+    }
   }
 
   .et-scrollable {

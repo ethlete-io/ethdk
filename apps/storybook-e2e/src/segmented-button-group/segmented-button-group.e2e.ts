@@ -35,4 +35,28 @@ test.describe('segmented button group', () => {
     expect(style.spacing).not.toBe('normal');
     expect(style.weight).toBe('700');
   });
+
+  for (const first of ['segmented group', 'scrollable']) {
+    test(`keeps its content width in a scrollable when the ${first} styles load first`, async ({ page }) => {
+      const root = await openStory(page, IN_SCROLLABLE_STORY_ID);
+      const group = root.locator('et-scrollable et-segmented-button-group');
+
+      await expect(group).toBeVisible();
+      await page.evaluate((groupFirst) => {
+        const styleOf = (rule: string) => {
+          const found = [...document.querySelectorAll('style')].filter((style) => style.textContent?.includes(rule));
+          if (found.length !== 1) throw new Error(`${found.length} styles contain "${rule}"`);
+
+          return found[0] as HTMLStyleElement;
+        };
+        const groupStyle = styleOf('@property --et-segmented-button-group-track-padding');
+        const scrollableStyle = styleOf('--darken-non-intersecting-items-amount: 0.75');
+
+        if (groupFirst) scrollableStyle.before(groupStyle);
+        else scrollableStyle.after(groupStyle);
+      }, first === 'segmented group');
+
+      expect((await boxOf(group)).width).toBeGreaterThan(100);
+    });
+  }
 });
