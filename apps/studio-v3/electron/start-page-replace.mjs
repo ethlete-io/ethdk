@@ -15,6 +15,7 @@ import {
 } from './page.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { readJson, readText, startStateOf } from './product-state.mjs';
+import { withSetTypes } from './set-types.mjs';
 import { sealUndo, UNDO_DIR } from './undo.mjs';
 
 export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
@@ -172,7 +173,8 @@ const keptFilesOf = async (folder, { next, remove, previous }) => {
  * `previous` then holds what was deleted and what was overwritten beside it, and nothing older; without it nothing is
  * kept. `line` (`{ id, text }`) is the chat line of the change, which stands with the files; `draws: false` says that no page source changes with them. Every path is relative to the product `folder`; call it under `serialized(folder)`.
  */
-export async function replaceFiles(folder, { next, remove, previous = null, line = null, draws = true }) {
+export async function replaceFiles(folder, { previous = null, line = null, draws = true, ...change }) {
+  const { next, remove } = await withSetTypes(folder, change);
   const removed = (await Promise.all(remove.map((path) => removedFrom(folder, path, next)))).flat();
   const kept = previous ? await keptFilesOf(folder, { next, remove, previous }) : {};
   await mkdir(join(folder, dirname(JOURNAL)), { recursive: true });

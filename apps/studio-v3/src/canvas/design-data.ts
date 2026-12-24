@@ -1,6 +1,7 @@
 import { computed, inject, InjectionToken, Signal } from '@angular/core';
 import { FrameDevice } from '../app/canvas-layout';
 import { DataRow } from '../app/studio-bridge';
+import { StudioRow } from './design-sets';
 
 export type StudioData = Readonly<Partial<Record<string, readonly Readonly<DataRow>[]>>>;
 
@@ -16,10 +17,10 @@ export const STUDIO_FRAME = new InjectionToken<StudioFrame>('STUDIO_FRAME');
 export const injectStudioData = () => inject(STUDIO_DATA);
 
 /** Returns the live rows of the product's data set `id`; empty while the product has no such set. */
-export const injectStudioRows = (id: string) => {
+export const injectStudioRows = <TId extends string>(id: TId) => {
   const data = injectStudioData();
 
-  return computed(() => data()[id] ?? []);
+  return computed(() => (data()[id] ?? []) as unknown as readonly StudioRow<TId>[]);
 };
 
 /** Returns the device and width signals of the frame rendering this design. */

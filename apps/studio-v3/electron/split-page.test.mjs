@@ -123,7 +123,7 @@ test('a @let another section reads moves with what it reads to the start of its 
     stock.html,
     /^@let rows = rowsIn\(\);@for .*<p studio-element-row \[rowsIn\]="rows" data-section="row">/u,
   );
-  assert.equal(stock.source, 'export class Element {\n  rowsIn = input<any>();\n}\n');
+  assert.equal(stock.source, 'export class Element {\n  rowsIn = input.required<unknown>();\n}\n');
   assert.equal(row.html, '@let rows = rowsIn();{{ rows.length }}');
   assert.deepEqual([tools.crossing, stock.crossing, row.crossing], [[], [], []]);
 });
@@ -155,29 +155,26 @@ test('a #ref another section uses in a listener is given up through the sections
     `@let field = shopElement.field();<header studio-element-head [fieldIn]="field" data-section="head"></header>
 <main studio-element-shop #shopElement data-section="shop"></main>{{ field.value }}`,
   );
-  assert.equal(head.html, '@let field = fieldIn();<button (click)="field.focus()">x</button>');
+  assert.equal(head.html, '@let field = fieldIn();<button (click)="field?.focus()">x</button>');
   assert.match(shop.html, /^<form studio-element-shop-search #shopSearchElement data/u);
   assert.match(shop.source, /shopSearchElementQuery = viewChild<any>\('shopSearchElement'\);/u);
   assert.match(shop.source, /field = computed\(\(\) => this\.shopSearchElementQuery\(\)\?\.field\(\)\);/u);
-  assert.match(
-    search.source,
-    /field = computed\(\(\) => this\.fieldQuery\(\)\?\.nativeElement \?\? this\.fieldQuery\(\)\);/u,
-  );
+  assert.match(search.source, /field = computed\(\(\) => this\.fieldQuery\(\)\?\.nativeElement\);/u);
   assert.equal(search.html, '<input #field />');
   assert.deepEqual([head.crossing, shop.crossing, search.crossing], [[], [], []]);
 });
 
 test('a #ref whose value another section shows, writes or hands on is connected', () => {
-  for (const use of [
-    '{{ field.value }}',
-    `<button (click)="field.value = ''">x</button>`,
-    `<b (click)="[1].includes(field)"></b>`,
+  for (const [use, taken] of [
+    ['{{ field.value }}', '{{ field?.value }}'],
+    [`<button (click)="field.value = ''">x</button>`, `<button (click)="field && (field.value = '')">x</button>`],
+    [`<b (click)="[1].includes(field)"></b>`, `<b (click)="[1].includes(field)"></b>`],
   ]) {
     const { page, a, b } = partsOf(
       `<p data-section="a">${use}</p><p data-section="b"><input #field />{{ field.value }}</p>`,
     );
     assert.match(page, /^@let field = bElement\.field\(\);<p studio-element-a \[fieldIn\]="field"/u);
-    assert.equal(a.html, `@let field = fieldIn();${use}`);
+    assert.equal(a.html, `@let field = fieldIn();${taken}`);
     assert.deepEqual([a.crossing, b.crossing], [[], []]);
   }
 });
@@ -205,7 +202,7 @@ test('the variables of the blocks around a section are passed down to it, also t
     /<li studio-element-shelf (?=.*\[toolIn\]="tool")(?=.*\[\$indexIn\]="\$index").* \[title\]="tool"><\/li>\}$/u,
   );
   assert.match(shelf.html, /@let \$index = \$indexIn\(\);/u);
-  assert.match(shelf.source, /\$indexIn = input<any>\(\);/u);
+  assert.match(shelf.source, /\$indexIn = input\.required<unknown>\(\);/u);
   assert.deepEqual([aisle.crossing, shelf.crossing], [[], []]);
 });
 

@@ -146,7 +146,15 @@ const componentClassOf = (source, declarations, className) => {
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
 const GENERATED_SOURCES = new Set(['@angular/core', ...SDK_PACKAGES]);
 const ROWS_HELPER = 'injectStudioRows';
-const STUDIO_HELPERS = new Set([...STUDIO_HELPER_NAMES, 'AssetUrlPipe', 'StudioMediaComponent', ROWS_HELPER]);
+const ROW_TYPE = 'StudioRow';
+const CORE_TYPES = ['Signal', 'WritableSignal'];
+const STUDIO_HELPERS = new Set([
+  ...STUDIO_HELPER_NAMES,
+  'AssetUrlPipe',
+  'StudioMediaComponent',
+  ROWS_HELPER,
+  `type ${ROW_TYPE}`,
+]);
 
 /** @param {string} name */
 const localNameOf = (name) => name.split(/\s+/u).at(-1);
@@ -187,7 +195,7 @@ const usedNamesOf = (source, className, from, tail) => {
 
 /** `names` and each of `written` whose local name is not among them. */
 const withNamesOf = (names, written) => {
-  const known = new Set(names);
+  const known = new Set(names.map(localNameOf));
 
   return [...names, ...written.filter((name) => !known.has(localNameOf(name)))];
 };
@@ -250,18 +258,26 @@ export function designSourceOf({
   const tail = written.slice(0, at) + body;
   const above = codeAboveOf(source, className);
   const read = `${above}\n${tail}`;
-  const core = CORE_NAMES.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(body));
+  const isNamed = (name) => new RegExp(`\\b${name}\\b`, 'u').test(body);
+  const core = CORE_NAMES.filter(isNamed);
   const kept = keptImportsOf(source, className);
+  const isDeclaredAbove = (name) => new RegExp(`\\b${name}\\b`, 'u').test(`${above}\n${kept.join('\n')}`);
   const coreNames = withNamesOf(
-    [...(isCheckedWithPage ? ['ChangeDetectionStrategy'] : []), 'Component', ...core],
-    usedNamesOf(source, className, '@angular/core', read),
+    withNamesOf(
+      [...(isCheckedWithPage ? ['ChangeDetectionStrategy'] : []), 'Component', ...core],
+      usedNamesOf(source, className, '@angular/core', read),
+    ),
+    CORE_TYPES.filter((name) => isNamed(name) && !isDeclaredAbove(name)).map((name) => `type ${name}`),
   );
   const sdkImports = sdkImportStatementsOf(imports, (from, names) =>
     withNamesOf(names, usedNamesOf(source, className, from, read)),
   );
-  const authored = new Set(kept.flatMap(studioNamesOf));
-  const helpers = new RegExp(`\\b${ROWS_HELPER}\\(`, 'u').test(body) ? [ROWS_HELPER] : [];
-  const generated = [...studioImports, ...helpers].filter((name) => !authored.has(name));
+  const authored = new Set(kept.flatMap(studioNamesOf).map(localNameOf));
+  const helpers = [
+    ...(new RegExp(`\\b${ROWS_HELPER}\\(`, 'u').test(body) ? [ROWS_HELPER] : []),
+    ...(isNamed(ROW_TYPE) ? [`type ${ROW_TYPE}`] : []),
+  ];
+  const generated = [...studioImports, ...helpers].filter((name) => !authored.has(localNameOf(name)));
 
   return [
     `import { ${coreNames.join(', ')} } from '@angular/core';`,

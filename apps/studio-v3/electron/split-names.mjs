@@ -8,6 +8,7 @@ import {
   SelectorMatcher,
   ThisReceiver,
   tmplAstVisitAll,
+  TmplAstElement,
   TmplAstLetDeclaration,
   TmplAstReference,
   TmplAstVariable,
@@ -79,7 +80,9 @@ const readNames = (nodes, sections) => {
       view = outer;
     }
     visitReference(reference) {
-      const isBound = Boolean(bound.getReferenceTarget(reference)?.inputs?.length);
+      const target = bound.getReferenceTarget(reference);
+      const isBound = Boolean(target?.inputs?.length);
+      reference.element = target instanceof TmplAstElement ? target : null;
       declarations.set(reference, { node: reference, name: reference.name, scope, view, isBound });
     }
     visitVariable(variable) {
@@ -196,6 +199,16 @@ const argumentOf = (name, { kind, parameters }) => {
   return `(${names}) => ${name}(${names})`;
 };
 
+/** The type of the element a `#ref` names, or null where it names a component, a directive or no element. */
+const elementTypeOf = (node) => {
+  if (!(node instanceof TmplAstReference) || node.value) return null;
+  const { element } = node;
+  const isPlain =
+    element && !element.name.includes('-') && !element.attributes.some(({ name }) => /^et[A-Z-]/u.test(name));
+
+  return isPlain && !element.name.startsWith(':') ? `HTMLElementTagNameMap['${element.name}']` : null;
+};
+
 const chainOf = (from, to) => {
   const chain = [from];
   while (chain.at(-1) !== to) chain.push(chain.at(-1).parent);
@@ -206,7 +219,7 @@ const chainOf = (from, to) => {
 /**
  * Connects the `@let`, `#ref` and block variable names that one section of a cut page reads from another. `sections` are the cut
  * sections (`{ id, element, isPlace }`), in order; one that `isPlace` only marks where a component goes. Returns the `edits` of the page's text (`{ scope, from, to, text }`, `scope`
- * null for the page), and per section its `attributes`, the `members` of its class and the names it still reads
+ * null for the page), and per section its `attributes`, the `members` of its class, the inputs that `mayBeUndefined` and the names it still reads
  * without a connection (`crossing`). A section in `uncut` (with the reason) has to stay as markup: the page would show another value.
  * With `page`, what `readClass` says of its class, a section also takes the members it reads, under their own names,
  * except the member of a data set of `sets` the page does not declare itself (the one Studio writes does not count).
@@ -217,7 +230,12 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
   const refs = declarations.filter(({ node }) => node instanceof TmplAstReference);
   const variables = declarations.filter(({ node }) => node instanceof TmplAstVariable);
   const { homes, moved, scopeOf } = letHomesOf(lets, uses);
-  const wires = new Map(sections.map((section) => [section, { attributes: [], members: [], crossing: new Set() }]));
+  const wires = new Map(
+    sections.map((section) => [
+      section,
+      { attributes: [], members: [], crossing: new Set(), mayBeUndefined: new Set() },
+    ]),
+  );
   const uncut = new Map();
   const refuse = (scope, reason) => {
     for (let up = scope; up; up = up.parent) if (!uncut.has(up)) uncut.set(up, reason);
@@ -247,7 +265,7 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
       const { attributes, members } = wires.get(scope);
       attributes.push(isWriting ? `[(${name}In)]="${name}"` : `[${name}In]="${argumentOf(name, member)}"`);
       members.push(
-        `${name}In = ${isWriting ? 'model' : 'input'}<any>();`,
+        `${name}In = ${isWriting ? 'model' : 'input'}.required<${page.types?.get(name) ?? 'unknown'}>();`,
         `get ${name}() { return this.${name}In(); }`,
       );
       if (isWriting) members.push(`set ${name}(value) { this.${name}In.set(value); }`);
@@ -296,19 +314,24 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
         continue;
       }
       const query = index ? `${elementNameOf(chain[index - 1])}Query` : `${name}Query`;
-      const line = `${query} = viewChild<any>('${query.slice(0, -'Query'.length)}');`;
+      const own = index ? null : elementTypeOf(node);
+      const line = `${query} = viewChild<${own ? `ElementRef<${own}>` : 'any'}>('${query.slice(0, -'Query'.length)}');`;
       if (!members.includes(line)) members.push(line);
       members.push(
-        `${name} = computed(() => ${index ? `this.${query}()?.${name}()` : `this.${query}()?.nativeElement ?? this.${query}()`});`,
+        own
+          ? `${name} = computed(() => this.${query}()?.nativeElement);`
+          : `${name} = computed(() => ${index ? `this.${query}()?.${name}()` : `this.${query}()?.nativeElement ?? this.${query}()`});`,
       );
       if (reading.has(chain[index + 1])) headOf(chain[index + 1], view, `@let ${name} = ${element}.${name}();`);
     }
     if (declaration.isHost && reading.has(home)) headOf(home, 0, `@let ${name} = ${name}Host;`);
     for (const scope of reading) {
       if (chain.includes(scope)) continue;
-      const { attributes, members } = wires.get(scope);
+      const { attributes, members, mayBeUndefined } = wires.get(scope);
       attributes.push(`[${name}In]="${name}"`);
-      members.push(`${name}In = input<any>();`);
+      const type = elementTypeOf(node);
+      members.push(`${name}In = input.required<${type ? `${type} | undefined` : 'unknown'}>();`);
+      if (type) mayBeUndefined.add(`${name}In`);
       headOf(scope, 0, `@let ${name} = ${name}In();`);
     }
   }
@@ -336,9 +359,9 @@ export function connectNames(nodes, html, sections, page = null, sets = []) {
     edits,
     uncut,
     wires: sections.map((section) => {
-      const { attributes, members, crossing } = wires.get(section);
+      const { attributes, members, crossing, mayBeUndefined } = wires.get(section);
 
-      return { attributes, members, crossing: [...crossing] };
+      return { attributes, members, crossing: [...crossing], mayBeUndefined };
     }),
   };
 }

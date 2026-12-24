@@ -28,11 +28,11 @@ test('a section takes a signal, a computed and a field of the page under their o
   assert.match(elements[0].html, /<ul studio-element-shelf \[countIn\]="count" \[totalIn\]="total" \[unitIn\]="unit"/u);
   assert.equal(elements[1].html, '<li (click)="count.set(1)">{{ count() }} {{ total() }} {{ unit }}</li>');
   assert.deepEqual(linesOf(elements[1]), [
-    'countIn = input<any>();',
+    'countIn = input.required<WritableSignal<number>>();',
     'get count() { return this.countIn(); }',
-    'totalIn = input<any>();',
+    'totalIn = input.required<Signal<number>>();',
     'get total() { return this.totalIn(); }',
-    'unitIn = input<any>();',
+    'unitIn = input.required<string>();',
     'get unit() { return this.unitIn(); }',
   ]);
 });
@@ -55,7 +55,7 @@ test('a field a template writes is handed back to the page, through every sectio
   assert.match(html, /foot \[wordIn\]="word"/u);
   assert.match(elements[0].html, /shelf \[\(wordIn\)\]="word"/u);
   assert.deepEqual(linesOf(elements[1]).slice(0, 3), [
-    'wordIn = model<any>();',
+    'wordIn = model.required<string>();',
     'get word() { return this.wordIn(); }',
     'set word(value) { this.wordIn.set(value); }',
   ]);
@@ -116,5 +116,5 @@ test('the files of a split page hold the class of a section that takes a member'
     source: `import { x } from './x';\nconst y = class {};\nclass Row {}\n@Component({})\n${pageOf('unit = 1;')}`,
   });
   assert.deepEqual(crossing, []);
-  assert.match(files['elements/shelf/shelf.component.ts'], /unitIn = input<any>\(\);/u);
+  assert.match(files['elements/shelf/shelf.component.ts'], /unitIn = input\.required<number>\(\);/u);
 });

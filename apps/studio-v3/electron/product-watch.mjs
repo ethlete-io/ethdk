@@ -14,6 +14,7 @@ import { pickRefusalOf } from './adopt.mjs';
 import { roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
 import { minDeltaEOf, shownColorRoundsOf } from './sdk-rules.mjs';
+import { writeSetTypes } from './set-types.mjs';
 
 const isDirectory = (path) => {
   try {
@@ -144,6 +145,8 @@ export const productWatchOf = ({
     const latest = latestReads.get(shownKey);
     if (latest !== read) return latest?.shown.catch(() => undefined);
     const folder = productFolderOf(productId);
+    // Only here, after the check of the generation: a read that outlives its watch must not write into a folder that is being deleted.
+    if (state.dataRows) writeSetTypes(folder, Object.keys(state.dataRows));
     const fanOut = fanOutOf();
     let open = openRoundFindingsOf(productId, state);
     if (open.length && !isWorkedOn(productId)) {

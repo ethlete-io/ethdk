@@ -8,9 +8,11 @@ import {
 import { JSDOM } from 'jsdom';
 import { declaredClassesOf } from '../design-own-classes.mts';
 import { isSdkHost, sdkMatcher } from './sdk-hosts.mjs';
+import { memberTypesOf } from './member-types.mjs';
 import { readClass } from './split-class.mjs';
 import { splitCssOf } from './split-css.mjs';
 import { connectNames } from './split-names.mjs';
+import { editedOf, nullSafeTemplateOf, nullsOf } from './split-null-safe.mjs';
 
 const FILE = 'page.html';
 // `split-components.mjs` marks the place of each component with a section of this name.
@@ -142,7 +144,7 @@ const documentOf = (nodes) => {
  */
 export function splitSectionsOf({ html, css, source }, { taken: given = [], sets } = {}) {
   const nodes = nodesOf(html);
-  const pageClass = source === undefined ? null : readClass(source);
+  const pageClass = source === undefined ? null : { ...readClass(source), types: memberTypesOf(source) };
   const all = sectionsIn(nodes, html);
   const taken = new Set(given);
   for (const section of all) {
@@ -248,13 +250,17 @@ export function splitSectionsOf({ html, css, source }, { taken: given = [], sets
     reasons: uncut.map((section) => `${nameOf(section)}: ${reasons.get(section)}`),
     elements: found.map((section, index) => {
       const { element, id } = section;
-      const { members, crossing } = wires[index];
+      const { members, crossing, mayBeUndefined } = wires[index];
+      const markup = markupOf(section, element.startSourceSpan.end.offset, element.endSourceSpan.start.offset);
+      const isSafe = !mayBeUndefined.size;
 
       return {
         id,
         name: staticOf(element, 'data-name') || staticOf(element, 'data-section'),
         tag: element.name,
-        html: markupOf(section, element.startSourceSpan.end.offset, element.endSourceSpan.start.offset),
+        html: isSafe
+          ? markup
+          : editedOf(markup, nullSafeTemplateOf(markup, { ...nullsOf(), called: mayBeUndefined }).edits),
         css: sheetOf(id),
         ...(members.length
           ? { source: `export class Element {\n${members.map((line) => `  ${line}\n`).join('')}}\n` }
