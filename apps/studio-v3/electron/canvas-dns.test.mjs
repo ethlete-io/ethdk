@@ -7,9 +7,13 @@ import { canvasProductOf, launchCanvasApp, openCanvas } from './fixtures/canvas-
 
 const RESOLVING = /^(DNS_TRANSACTION|HOST_RESOLVER_DNS_TASK|HOST_RESOLVER_SYSTEM_TASK)/u;
 
+// Electron ends the log only when it shuts down by itself: after a kill the last bracket pair is missing.
 const netLogOf = (text) => {
-  const trimmed = text.trimEnd().replace(/,$/u, '');
-  return JSON.parse(trimmed.endsWith(']}') ? trimmed : `${trimmed}]}`);
+  try {
+    return JSON.parse(text);
+  } catch {
+    return JSON.parse(`${text.trimEnd().replace(/,$/u, '')}]}`);
+  }
 };
 
 /** Names of the resolver steps that ran for `host`: the event types of every net log source that mentions it. */
