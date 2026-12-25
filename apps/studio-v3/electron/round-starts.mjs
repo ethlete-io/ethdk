@@ -415,10 +415,10 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     [entry.planning ? PLANNING : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
 
   /** `state` with every pending round of its product that has not landed yet shown as placeholders. */
-  const marked = (productId, state, sessionOf = () => null) => {
+  const marked = (productId, state, sessionOf = () => null, { isHeldOnly = false } = {}) => {
     let shown = state;
     const direct = [];
-    for (const entry of entriesOf(productId)) {
+    for (const entry of entriesOf(productId).filter(({ held }) => held || !isHeldOnly)) {
       const session = sessionOf(entry.key);
       const steps = isOfRunningTurn(entry, session) ? (session?.roundSteps ?? null) : null;
       const drawing = stateTextOf(entry, steps);

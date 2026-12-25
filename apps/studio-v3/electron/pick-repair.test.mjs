@@ -251,19 +251,23 @@ for (const one of CASES) {
     );
   });
 
-  test(`${one.id}: the check after a turn holds a variant Studio cannot split until the agent repaired it`, async (t) => {
+  test(`${one.id}: a variant Studio cannot split changes nothing on the canvas until the agent repaired it, then it is free`, async (t) => {
     const studio = await studioWith(t, one);
     const repaired = await breakVariant(studio);
     await studio.open('chat');
     await studio.call('chat:send', { text: 'Wie weit bist du?', step: 'startseite' });
     await until(async () => (await studio.sent()).some(isRepair), 'the agent hears of the variant');
-    await until(() => studio.isHeld(), 'the variant is held');
+    const shownBefore = studio.events.filter(({ type }) => type === 'start').length;
+    await delay(500);
     const [asked] = (await studio.sent()).filter(isRepair);
     assert.match(asked, /pages\/start\/layouts-round-1\/seite\.html/u);
     assert.doesNotMatch(asked, /zweite\.html/u);
     assert.doesNotMatch(asked, /Die Person hat die Variante/u);
     await studio.repair(repaired);
-    await until(() => !studio.isHeld(), 'the variant is free');
+    await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the repair is over');
+    const lands = studio.events.filter(({ type }) => type === 'start').slice(shownBefore);
+    assert.equal(lands.length, 1, 'the repaired variant lands once');
+    assert.equal(studio.isHeld(), false);
     assert.equal((await studio.sent()).filter(isRepair).length, 1);
     assert.deepEqual(
       studio.said().filter((text) => text !== 'Gut.'),

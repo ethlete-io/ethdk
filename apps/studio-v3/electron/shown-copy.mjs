@@ -86,7 +86,7 @@ const syncConfig = async (from, to, isStopped) => {
   else if (!copied?.equals(content)) await replace(file, content, `${to}.config.tmp`);
 };
 
-const syncNow = async (from, to, { isStopped, onRead, isAgain = false }) => {
+const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAgain = false }) => {
   if (isStopped()) return [];
   const list = `${to}.copied.json`;
   const journal = join(to, JOURNAL);
@@ -94,7 +94,7 @@ const syncNow = async (from, to, { isStopped, onRead, isAgain = false }) => {
   if (!isAgain) await rm(journal, { force: true });
   const known = await orNull(readFile(list, 'utf8'));
   // The copy keeps the last whole state meanwhile; the end of the replacement is a change of the product and syncs again.
-  if (known && !isAgain && (await isReplacing(from))) return [];
+  if (known && !isAgain && (isHeld() || (await isReplacing(from)))) return [];
   await replaced(from);
   onRead();
   const before = JSON.parse(known ?? '{}');
@@ -161,15 +161,21 @@ const syncOf = (to) => {
  * keeps the stamp and the content hash each file had in the product, so sources that a state read generates in the
  * copy stay as they are. Calls for one copy run one after the other; those that wait share one run, which ends early once `isStopped` holds for all of them.
  * `onRead` runs right before the product is read: the copy gets every change made until then.
+ * While `isHeld` holds as the run begins, a copy that exists stays as it is; see `inCopyQueue` for what ends that.
  */
-export const syncShown = (from, to, { isStopped = () => false, onRead = () => undefined } = {}) => {
+export const syncShown = (
+  from,
+  to,
+  { isHeld = () => false, isStopped = () => false, onRead = () => undefined } = {},
+) => {
   const sync = syncOf(to);
-  sync.callers.push({ isStopped, onRead });
+  sync.callers.push({ isHeld, isStopped, onRead });
   sync.waiting ??= sync.queue.run(() => {
     const callers = sync.callers;
     Object.assign(sync, { waiting: null, callers: [] });
 
     return syncNow(from, to, {
+      isHeld: () => callers.some((caller) => caller.isHeld()),
       isStopped: () => callers.every((caller) => caller.isStopped()),
       onRead: () => callers.forEach((caller) => caller.onRead()),
     });
@@ -185,6 +191,24 @@ export const setShownCopyOf = (copyOf) => {
   shownCopyOf = copyOf;
 };
 
+/** Runs `task` between two syncs of the shown copy of `folder`: work that begins in it never writes into a product a sync still reads. `task` must not await `copyWritten`. */
+export const inCopyQueue = (folder, task) => {
+  const to = shownCopyOf(folder);
+
+  return to ? syncOf(to).queue.run(task) : task();
+};
+
+const landingLater = new Set();
+/** Keeps what `task` writes into the product `folder` out of its shown copy until the next sync. Call it under `serialized(folder)`, so no other write is kept out with it. */
+export const landsLater = async (folder, task) => {
+  landingLater.add(folder);
+  try {
+    return await task();
+  } finally {
+    landingLater.delete(folder);
+  }
+};
+
 const filesAt = async (root, path) => {
   const stats = await orNull(stat(join(root, path)));
   if (!stats?.isDirectory()) return stats ? [path] : [];
@@ -192,12 +216,14 @@ const filesAt = async (root, path) => {
   return (await treeOf(root, path)).files;
 };
 
-const copyNow = async (from, to, paths) => {
+const copyNow = async (from, to, named, newOutside) => {
   const list = `${to}.copied.json`;
   const known = await orNull(readFile(list, 'utf8'));
   // Without a list there is no copy yet: the first sync makes it whole.
   if (!known) return;
   const copied = JSON.parse(known);
+  const isNew = (path) => !(path in copied) && !path.startsWith(`${newOutside}/`);
+  const paths = [...named, ...(newOutside ? (await treeOf(from)).files.filter(isNew) : [])];
   const journal = join(to, JOURNAL);
   await replace(journal, JSON.stringify({ writer: process.pid }));
   try {
@@ -223,12 +249,12 @@ const copyNow = async (from, to, paths) => {
   }
 };
 
-/** Brings only `paths` of the product `folder` into its shown copy, so what others write there meanwhile stays out. A failure is left to the next `syncShown`. */
-export const copyWritten = async (folder, paths) => {
+/** Brings only `paths` of the product `folder` into its shown copy, so what others write there meanwhile stays out; `newOutside` names a folder and adds every file the copy lacks beside it. A failure is left to the next `syncShown`. */
+export const copyWritten = async (folder, paths, { newOutside = null } = {}) => {
   const to = shownCopyOf(folder);
-  if (!to) return;
+  if (!to || landingLater.has(folder)) return;
   await syncOf(to)
-    .queue.run(() => copyNow(folder, to, paths))
+    .queue.run(() => copyNow(folder, to, paths, newOutside))
     .catch((error) => console.error(`Studio v3: ${to} is behind: ${error.message}`));
 };
 

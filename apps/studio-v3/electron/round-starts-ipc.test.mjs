@@ -183,7 +183,7 @@ const variantFiles = (id, name) => [
 ];
 
 test(
-  'a layout round 2 shows a placeholder per variant before its files land, each replaced alone',
+  'a layout round 2 shows nothing while its files land one by one, then the whole round once',
   { timeout: 60_000 },
   async () => {
     const studio = await studioWith({
@@ -211,29 +211,16 @@ test(
       await studio.call('product:watch', studio.request);
       await until(() => layoutRoundOf(lastStart(studio.events), 1), 'round 1 shown');
       await studio.call('chat:send', { ...studio.request, text: 'Noch eine Runde.', step: 'startseite' });
-      await until(() => layoutRoundOf(lastStart(studio.events), 2), 'round 2 before any file lands');
-      assert.deepEqual(shownOf(layoutRoundOf(lastStart(studio.events), 2)), [
-        ['laut', 'Variante 2', 'Wird gezeichnet'],
-        ['ruhig', 'Variante 1', 'Wird gezeichnet'],
-      ]);
-      const since = starts(studio.events).length - 1;
+      await until(async () => (await studio.turns()).length === 1, 'the turn');
+      await delay(500);
+      const since = starts(studio.events).length;
       assert.equal((await studio.launches()).filter(({ role }) => role === 'worker').length, 0);
-
-      await studio.open('a1');
-      await until(
-        () => shownOf(layoutRoundOf(lastStart(studio.events), 2))[1]?.[2] === 'drawn',
-        'ruhig replaces its placeholder',
-      );
-      assert.deepEqual(shownOf(layoutRoundOf(lastStart(studio.events), 2)), [
-        ['laut', 'Variante 2', 'Wird gezeichnet'],
-        ['ruhig', 'Ruhiger Abend', 'drawn'],
-      ]);
-
-      await studio.open('a2');
-      await until(
-        () => shownOf(layoutRoundOf(lastStart(studio.events), 2)).every(([, , state]) => state === 'drawn'),
-        'laut replaces its placeholder',
-      );
+      for (const gate of ['a1', 'a2']) {
+        await studio.open(gate);
+        await delay(700);
+        assert.equal(starts(studio.events).length, since, 'nothing shows before the end of the turn');
+      }
+      assert.equal(layoutRoundOf(lastStart(studio.events), 2), null);
       const ends = busyEnds(studio.events);
       await studio.open('a3');
       await until(() => busyEnds(studio.events) > ends, 'turn end');
@@ -245,17 +232,7 @@ test(
           ['ruhig', 'drawn'],
         ],
       );
-      assert.ok(
-        starts(studio.events)
-          .slice(since)
-          .every(
-            (start) =>
-              layoutRoundOf(start, 2)
-                ?.variants.map(({ id }) => id)
-                .join() === 'laut,ruhig',
-          ),
-        'round 2 keeps its variants in one order while they land',
-      );
+      assert.equal(starts(studio.events).length, since + 1, 'the round lands once');
     } finally {
       await studio.close();
     }
@@ -311,7 +288,7 @@ test(
 );
 
 test(
-  'the direction step opened by the pick of a logo shows its round at turn start until the file lands',
+  'the direction step opened by the pick of a logo shows its round once the turn is over',
   { timeout: 60_000 },
   async () => {
     const studio = await studioWith({
@@ -352,27 +329,11 @@ test(
         text: 'Logo „a“.',
       });
       await until(async () => (await studio.turns()).length === 1, 'the adopt turn');
-      await until(() => lastStart(studio.events)?.rounds?.length, 'the direction round at turn start');
-      assert.deepEqual(shownOf(lastStart(studio.events).rounds[0], 'directions'), [
-        ['plant-1', 'Richtung 1', 'Wird geplant'],
-        ['plant-2', 'Richtung 2', 'Wird geplant'],
-        ['plant-3', 'Richtung 3', 'Wird geplant'],
-      ]);
-
-      await studio.open('c1');
-      await until(
-        () => /^Wird gezeichnet/u.test(lastStart(studio.events).rounds[0].directions[0].drawing ?? ''),
-        'the streamed write turns planning into drawing',
-      );
-      await studio.open('c2');
-      await until(
-        () => lastStart(studio.events).rounds[0].directions.every(({ drawing }) => !drawing),
-        'the landed file replaces the placeholder',
-      );
-      const directions = lastStart(studio.events).rounds[0].directions;
-      assert.ok(directions.length > 1);
-      assert.ok(!directions.some(({ id }) => id.startsWith('plant')));
-
+      for (const gate of ['c1', 'c2']) {
+        await studio.open(gate);
+        await delay(700);
+        assert.ok(!lastStart(studio.events)?.rounds?.length, 'no direction before the end of the turn');
+      }
       const ends = busyEnds(studio.events);
       await studio.open('c3');
       await until(() => busyEnds(studio.events) > ends, 'turn end');
@@ -389,7 +350,7 @@ for (const [name, last] of [
   ['its turn ends', { reply: 'Neue Highlights.' }],
   ['the agent process exits with an error', { exit: true }],
 ]) {
-  test(`a section round shows a placeholder until ${name}`, { timeout: 60_000 }, async () => {
+  test(`a section round shows nothing until ${name}`, { timeout: 60_000 }, async () => {
     const sectionRoundOf = (start) =>
       start?.sectionRounds?.find(({ section, number }) => section === 'hero' && number === 2) ?? null;
     const studio = await studioWith({
@@ -427,16 +388,10 @@ for (const [name, last] of [
       await until(() => lastStart(studio.events), 'the page shown');
       assert.equal(sectionRoundOf(lastStart(studio.events)), null);
       await studio.call('chat:send', { ...studio.request, text: 'Andere Highlights.', step: 'startseite' });
-      await until(() => sectionRoundOf(lastStart(studio.events)), 'the section round before its file lands');
-      assert.deepEqual(shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives'), [
-        ['a', '', 'Wird gezeichnet'],
-      ]);
-
+      await until(async () => (await studio.turns()).length === 1, 'the turn');
       await studio.open('s1');
-      await until(
-        () => shownOf(sectionRoundOf(lastStart(studio.events)), 'alternatives')[0]?.[2] === 'drawn',
-        'the landed alternative replaces its placeholder',
-      );
+      await delay(700);
+      assert.equal(sectionRoundOf(lastStart(studio.events)), null, 'nothing shows before the end of the turn');
       const ends = busyEnds(studio.events);
       await studio.open('s2');
       await until(() => busyEnds(studio.events) > ends, 'turn end');
@@ -449,7 +404,7 @@ for (const [name, last] of [
           state,
         ]),
         [['a', 'drawn']],
-        'no placeholder stands once the turn is over',
+        'the round is there once the turn is over',
       );
     } finally {
       await studio.close();
@@ -458,7 +413,7 @@ for (const [name, last] of [
 }
 
 test(
-  'a further page is shown from the message that asks for it, also behind a running turn, and goes when its turn draws nothing',
+  'a further page nobody draws in the end never shows, also when asked for behind a running turn',
   { timeout: 60_000 },
   async () => {
     const studio = await studioWith({
@@ -479,19 +434,15 @@ test(
         text: 'Bau die Seite „Öffnungszeiten“.',
         step: 'startseite',
       });
-      await until(listed, 'the page at once');
-      const start = lastStart(studio.events);
-      assert.equal(listed().name, 'Öffnungszeiten');
-      assert.equal(start.pageId, 'oeffnungszeiten');
-      assert.deepEqual(shownOf(layoutRoundOf(start, 1)), [['plant-1', 'Variante 1', 'Wird geplant']]);
-
       await studio.open('talk');
       await until(async () => (await studio.turns()).length === 2, 'the turn of the page');
       await delay(600);
-      assert.ok(listed(), 'the end of the turn before leaves the page');
+      assert.equal(listed(), null, 'no page before the end of its turn');
 
       await studio.open('page');
-      await until(() => !listed(), 'the page goes with its empty turn');
+      await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of its turn');
+      await delay(300);
+      assert.equal(listed(), null);
       assert.equal(lastStart(studio.events).pageId, 'start');
     } finally {
       await studio.close();

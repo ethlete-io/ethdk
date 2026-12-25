@@ -246,7 +246,7 @@ for (const direct of [true, false]) {
   });
 }
 
-const watchedNote = async (t, { shownCopyOf = undefined } = {}) => {
+const watchedNote = async (t, { shownCopyOf = undefined, isWorkedOn = undefined } = {}) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
   const note = join(root, 'tomflix', 'start', 'note.txt');
   await mkdir(join(root, 'tomflix', 'start'), { recursive: true });
@@ -266,6 +266,7 @@ const watchedNote = async (t, { shownCopyOf = undefined } = {}) => {
     emit: (event) => event.type === 'start' && shown.push(event.note),
     productFolderOf: (productId) => join(root, productId),
     shownCopyOf: shownCopyOf?.(root),
+    isWorkedOn,
     stateOf,
   });
   t.after(async () => {
@@ -300,7 +301,7 @@ test('a change reported before a read starts is not read a second time', async (
 const copyIn = (root) => () => ({ folder: join(root, 'shown', 'tomflix'), toProduct: (state) => state });
 
 test('a change reported after a read starts but before it copies the product is not read a second time', async (t) => {
-  const { watch, note, reading, shown } = await watchedNote(t, { shownCopyOf: copyIn });
+  const { watch, note, reading, shown } = await watchedNote(t, { shownCopyOf: copyIn, isWorkedOn: () => false });
 
   const read = watch.emitStart('chat', 'tomflix');
   writeFileSync(note, 'neu');
@@ -313,7 +314,7 @@ test('a change reported after a read starts but before it copies the product is 
 
 for (const shownCopyOf of [undefined, copyIn])
   test(`a file written while a state read ${shownCopyOf ? 'of the copy ' : ''}runs still reaches the window`, async (t) => {
-    const { watch, note, pending, reading, shown } = await watchedNote(t, { shownCopyOf });
+    const { watch, note, pending, reading, shown } = await watchedNote(t, { shownCopyOf, isWorkedOn: () => false });
 
     await writeFile(note, 'neu');
     await delay(REPORTED);
@@ -393,6 +394,7 @@ test('a state read of the copy leaves the generated class in the product, never 
     run: { project: root, generation: 0 },
     emit: () => undefined,
     productFolderOf: () => folder,
+    isWorkedOn: () => false,
     shownCopyOf: () => ({ folder: join(root, 'shown', 'verein'), toProduct: (state) => state }),
     stateOf: () => {
       reads += 1;
@@ -432,6 +434,7 @@ test('every replacement of a file by a rename reaches the shown copy, not only t
     run,
     emit: () => undefined,
     productFolderOf: () => folder,
+    isWorkedOn: () => false,
     shownCopyOf: () => ({ folder: copy, toProduct: (state) => state }),
     stateOf: () => Promise.resolve(stateOfPage('start')),
   });
@@ -449,4 +452,36 @@ test('every replacement of a file by a rename reaches the shown copy, not only t
     await delay(400);
     assert.equal(await readFile(join(copy, 'pages/start/helper.ts'), 'utf8'), text);
   }
+});
+
+test('a pasted picture has an address only once the window can load it from the copy, also while an agent works', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  const [folder, copy] = ['product', 'copy'].map((name) => join(root, name, 'werkstatt'));
+  const pasted = 'start/pictures/abstand.png';
+  await mkdir(join(folder, 'start'), { recursive: true });
+  await writeFile(join(folder, 'start/note.txt'), 'alt');
+  let isWorkedOn = false;
+  let urls = null;
+  const watch = productWatchOf({
+    run: { project: root, generation: 0 },
+    emit: (event) => event.type === 'start' && (urls = event.pastedUrls),
+    productFolderOf: () => folder,
+    shownCopyOf: () => ({ folder: copy, toProduct: (value) => value }),
+    isWorkedOn: () => isWorkedOn,
+    stateOf: async () => ({ ...stateOfPage('start') }),
+  });
+  t.after(async () => {
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  await watch.watchProduct('chat', 'werkstatt');
+  isWorkedOn = true;
+  await mkdir(join(folder, 'start/pictures'));
+  await writeFile(join(folder, pasted), 'PNG');
+  watch.windowOutdated('chat');
+  await watch.emitStart('chat', 'werkstatt');
+  assert.deepEqual(urls, {});
+  isWorkedOn = false;
+  await watch.emitStart('chat', 'werkstatt');
+  assert.deepEqual(Object.keys(urls), [pasted]);
 });

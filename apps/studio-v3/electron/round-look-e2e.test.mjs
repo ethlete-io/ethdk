@@ -20,7 +20,7 @@ const ROUNDS = [
 ];
 
 for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
-  test(`${one.id}: ${what} opens only after its agent saw and repaired it`, { timeout: 600_000 }, async (t) => {
+  test(`${one.id}: ${what} lands only after its agent saw and repaired it`, { timeout: 600_000 }, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-v3-round-look-'));
     const log = join(dir, 'turns.log');
     const gate = join(dir, 'repair');
@@ -46,11 +46,13 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
         },
       },
     ]);
-    if (wish) await studio.say(wish);
-    else {
+    if (!wish) {
       await studio.take('r1:seite');
-      await studio.build(name);
-    }
+      await shows('page:phone', '');
+    } else await shows('r1:seite:phone', '');
+    const before = await studio.boxes();
+    if (wish) await studio.say(wish);
+    else await studio.build(name);
 
     const looks = async () =>
       (await readFile(log, 'utf8'))
@@ -76,10 +78,9 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
       );
     }
 
-    const chip = page.locator(`[data-chip="r${number}:a:desktop"] [role="button"]`);
-    await shows(`r${number}:a:phone`, 'Werktags');
-    await studio.shot('1-faulty-in-work');
-    assert.equal(await chip.and(page.locator(':not([aria-disabled])')).count(), 0, 'no pick while the look runs');
+    await page.waitForTimeout(1_500);
+    assert.deepEqual(await studio.boxes(), before, 'nothing new on the canvas while the look runs');
+    await studio.shot('1-faulty-not-shown');
 
     await writeFile(gate, '');
     await studio.take(`r${number}:a`);
@@ -100,7 +101,7 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
 }
 
 test(
-  `${lager.id}: after a picked start page, its next round and round 2 of a further page open only after the look`,
+  `${lager.id}: after a picked start page, its next round and round 2 of a further page land only after the look`,
   { timeout: 900_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-v3-round-look-'));
@@ -140,32 +141,31 @@ test(
     ]);
     const looksAt = async (path) =>
       (await readFile(log, 'utf8')).split('\n').filter((line) => line.includes(LOOK) && line.includes(path)).length;
-    const pickable = () => page.locator('[data-chip="r2:a:desktop"] [role="button"]:not([aria-disabled])').count();
-    const opensAfterTheLook = async ({ path, gate }) => {
+    const landsAfterTheLook = async ({ path, gate }) => {
       await waitFor(() => looksAt(path), `the look at ${path}`, 90_000);
-      await studio.fit();
-      await page.locator('[data-chip="r2:a:desktop"]').waitFor();
-      assert.equal(await pickable(), 0, `no pick of ${path} while the look runs`);
+      await page.waitForTimeout(1_500);
+      const ids = await studio.boxes();
+      assert.ok(!ids.some((id) => id.startsWith('r2:')), `${path} is not shown while the look runs: ${ids}`);
       await writeFile(gate, '');
       await studio.take('r2:a');
     };
 
     await studio.take('r1:seite');
     await studio.say(startWish);
-    await opensAfterTheLook(gated[0]);
+    await landsAfterTheLook(gated[0]);
     await studio.shows('page:phone', 'Guten Morgen');
     await studio.build('Schichten');
     await studio.take('r1:a');
     await studio.shows('page:phone', 'Wer früh da ist');
     await studio.say(pageWish);
-    await opensAfterTheLook(gated[1]);
+    await landsAfterTheLook(gated[1]);
     await studio.shows('page:phone', 'Wer spät da ist');
   },
 );
 
 for (const one of CASES) {
   test(
-    `${one.id}: rewritten variants of the open round are in work, looked at and pickable again`,
+    `${one.id}: rewritten variants of the open round stand as they were until the look is through`,
     { timeout: 600_000 },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-v3-rewrite-'));
@@ -186,10 +186,14 @@ for (const one of CASES) {
         )
           .map((id) => id.split(':')[1])
           .sort();
-      const inWork = () => idsOf('[data-in-work]');
       const pickable = () => idsOf('[role="button"]:not([aria-disabled])');
       const looks = async () => (await readFile(log, 'utf8')).split('\n').filter((line) => line.includes(LOOK));
-      const isInWork = (ids, what) => waitFor(async () => (await inWork()).join() === ids.join(), what, 90_000);
+      const textsNow = () => Promise.all(STANDING.map((id) => studio.box(`r1:${id}:phone`).innerText()));
+      const standsStill = async (texts, what) => {
+        await page.waitForTimeout(1_500);
+        assert.deepEqual((await studio.boxes()).sort(), frames, `${what}: no further frame`);
+        assert.deepEqual(await textsNow(), texts, `${what}: every variant as it was`);
+      };
       const turnOf = (when, ids, title, css) => {
         const { starts, files } = rewrittenOf(ids, {
           html: (id) =>
@@ -215,41 +219,38 @@ for (const one of CASES) {
       await waitFor(async () => (await pickable()).join() === STANDING.join(), 'the open round of three', 60_000);
       await shows('r1:seite:phone', '');
       const frames = (await studio.boxes()).sort();
-      const old = await studio.box('r1:seite:phone').innerText();
-      assert.ok(old, 'the page is drawn before it is rewritten');
+      for (const id of STANDING) await shows(`r1:${id}:phone`, '');
+      const old = await textsNow();
+      assert.ok(old.every(Boolean), 'the pages are drawn before they are rewritten');
       await studio.fit();
       await page.locator('[data-chip="r1:seite:desktop"] [role="button"]').click();
       await studio.button('Übernehmen').waitFor();
 
       await studio.say(ALL);
-      await isInWork(STANDING, 'all three are in work');
-      assert.deepEqual(await pickable(), []);
-      assert.deepEqual((await studio.boxes()).sort(), frames, 'no placeholder and no further round');
-      assert.equal(await studio.box('r1:seite:phone').innerText(), old, 'the page stays visible');
+      await standsStill(old, 'while all three are drawn');
       await studio.shot('1-all-during');
       await writeFile(join(dir, ALL), '');
       await waitFor(async () => (await looks()).length, 'the look at the rewritten round', 90_000);
       const [look] = await looks();
       for (const id of STANDING) assert.ok(look.includes(`${id}-phone.png`), `${id} is looked at`);
-      assert.deepEqual(await pickable(), [], 'no pick while the look runs');
+      await standsStill(old, 'while the look at all three runs');
       await studio.shot('2-all-look');
       await writeFile(join(dir, 'repair'), '');
-      await waitFor(async () => (await pickable()).join() === STANDING.join(), 'the round opens again', 90_000);
       for (const id of STANDING) await shows(`r1:${id}:phone`, `Guten Morgen, Weg ${id}`);
+      await waitFor(async () => (await pickable()).join() === STANDING.join(), 'the round can be picked', 90_000);
       assert.deepEqual((await studio.boxes()).sort(), frames);
-      assert.deepEqual(await inWork(), []);
+      const landed = await textsNow();
       await studio.shot('3-all-after');
 
       const before = (await looks()).length;
       await studio.say(ONE);
-      await isInWork(['dritte'], 'only the third is in work');
-      assert.deepEqual(await pickable(), ['seite', 'zweite']);
+      await standsStill(landed, 'while the third is drawn');
       await studio.shot('4-one-during');
       await writeFile(join(dir, ONE), '');
       await waitFor(async () => (await looks()).length > before, 'the look at the third', 90_000);
       const last = (await looks()).at(-1);
       assert.ok(last.includes('dritte-phone.png') && !/(?:seite|zweite)-phone\.png/u.test(last));
-      await waitFor(async () => (await pickable()).join() === STANDING.join(), 'the third opens again', 90_000);
+      await shows('r1:dritte:phone', 'Guten Abend, Weg dritte');
       assert.deepEqual((await studio.boxes()).sort(), frames);
       await shows('r1:seite:phone', 'Guten Morgen, Weg seite');
       await studio.shot('5-one-after');

@@ -1,5 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -28,21 +29,20 @@ const viewOf = (page) =>
   });
 
 const cameraOf = ({ scale, tx, ty }) => ({ scale, tx, ty });
-const boxesOf = ({ frames }) => frames.map(({ x, y, w, h }) => ({ x, y, w, h }));
-const drawnIn = (page, count) =>
-  waitFor(
-    async () => {
-      const view = await viewOf(page);
-
-      return view.frames.filter(({ inWork }) => inWork).length === count && view;
-    },
-    `${count} placeholders`,
-    30_000,
-  );
 const settled = async (page) => {
   await page.waitForTimeout(1_500);
 
   return viewOf(page);
+};
+
+const written = (path) => waitFor(() => existsSync(path), `the agent wrote ${path}`, 60_000);
+const standsStill = async (page, before, what) => assert.deepEqual(await settled(page), before, what);
+const wholeInWidth = async (page, { scale, tx }, frames) => {
+  const room = await page.locator('et-canvas').boundingBox();
+  for (const { id, x, w } of frames) {
+    const left = tx + x * scale;
+    assert.ok(left >= 0 && left + w * scale <= room.width, `${id} stands whole in the width of the view`);
+  }
 };
 
 const logoSvg = (name, color) =>
@@ -115,6 +115,7 @@ const foundationStudioOf = async (t, { brand }) => {
 
   return {
     page,
+    product,
     answer,
     take,
     script: (entries) => writeFile(script, JSON.stringify(entries)),
@@ -125,10 +126,10 @@ const foundationStudioOf = async (t, { brand }) => {
 
 for (const one of PRODUCTS) {
   test(
-    `${one.id}: the logo round stands as placeholders, and the view stays when results land`,
+    `${one.id}: a logo and a colour round land whole, the first page round has its empty frames`,
     { timeout: 420_000 },
     async (t) => {
-      const { page, answer, take, script, gate, open } = await foundationStudioOf(t, one);
+      const { page, product, answer, take, script, gate, open } = await foundationStudioOf(t, one);
       const svgPathOf = (id) => `start/logo-round-1-${id}.svg`;
       const { logos } = JSON.parse(await readFile(fixture('logo-round-1.json'), 'utf8'));
       const round = one.logos.map((id, at) => ({
@@ -144,8 +145,6 @@ for (const one of PRODUCTS) {
           when: TONE,
           steps: [
             {
-              gate: gate('named'),
-              starts: one.logos.map(svgPathOf),
               files: { 'start/questions.json': JSON.stringify({ step: 'logo', questions: [] }) },
             },
             {
@@ -180,31 +179,26 @@ for (const one of PRODUCTS) {
           say: 'Drei Farbwelten gezeichnet.',
         },
       ]);
+      const chips = page.locator('[data-chip^="r1:"]');
       const aktuell = page.locator('[data-row="current"]');
       await answer();
-      await open('named');
-      await drawnIn(page, one.logos.length);
-      const drawing = await settled(page);
-      assert.equal(await aktuell.count(), 0, 'logo: no "Aktuell" while the first round is open');
-      await shot(page, `${one.id}-logo-1-drawing`);
+      await written(join(product, 'start/questions.json'));
       await open('first');
-      await drawnIn(page, one.logos.length - 1);
-      const partly = await settled(page);
-      await shot(page, `${one.id}-logo-2-first-landed`);
+      await written(join(product, svgPathOf(first)));
+      await page.waitForTimeout(1_500);
+      assert.equal(await chips.count(), 0, 'no logo on the canvas while the agent draws the others');
+      await shot(page, `${one.id}-logo-1-drawing`);
       await open('rest');
-      await drawnIn(page, 0);
-      const after = await settled(page);
-      await shot(page, `${one.id}-logo-3-after`);
-      t.diagnostic(JSON.stringify({ drawing, partly, after }));
-      for (const [step, view] of Object.entries({ partly, after })) {
-        assert.deepEqual(cameraOf(view), cameraOf(drawing), `${step}: zoom and position`);
-        assert.equal(view.frames.length, drawing.frames.length, `${step}: one frame per placeholder`);
-        assert.deepEqual(boxesOf(view), boxesOf(drawing), `${step}: every logo stands at its placeholder`);
-      }
+      await waitFor(async () => (await chips.count()) === one.logos.length, 'the whole logo round stands', 30_000);
+      assert.equal(await aktuell.count(), 0, 'logo: no "Aktuell" while the first round is open');
+      assert.ok((await settled(page)).frames.every(({ inWork }) => !inWork));
+      await shot(page, `${one.id}-logo-2-after`);
 
       await take();
-      await drawnIn(page, 3);
-      await shot(page, `${one.id}-direction-1-drawing`);
+      assert.ok(
+        (await settled(page)).frames.every(({ inWork }) => !inWork),
+        'no empty frame for the directions',
+      );
       await open('directions');
       await page.locator('et-chat-panel').getByText('Drei Richtungen gezeichnet.').waitFor({ timeout: 60_000 });
       await page.locator('et-tree').getByText('Logo', { exact: true }).first().click();
@@ -214,31 +208,34 @@ for (const one of PRODUCTS) {
 
       await page.locator('et-tree').getByText('Richtung', { exact: true }).first().click();
       await take();
+      await waitFor(
+        async () => (await viewOf(page)).frames.some(({ inWork }) => inWork),
+        'the first page round has its empty frames',
+        60_000,
+      );
+      await shot(page, `${one.id}-start-page-drawing`);
       await page.locator('et-chat-panel').getByText('Drei Aufbauten für die Startseite gezeichnet.').waitFor({
         timeout: 90_000,
       });
       await page.locator('et-tree').getByText('Farben', { exact: true }).first().click();
+      const before = await settled(page);
       const input = page.getByLabel('Nachricht an den Agent');
       await input.fill(WISH);
       await input.press('Enter');
-      await drawnIn(page, 1);
-      await settled(page);
+      await standsStill(page, before, 'the canvas stands still while the agent draws palettes');
       await shot(page, `${one.id}-colours-1-drawing`);
       await open('wished');
-      await drawnIn(page, 0);
-      await waitFor(
-        async () => (await page.locator('[data-chip^="r1:"]').count()) === 3,
-        'the three wished palettes stand',
-        30_000,
-      );
+      await waitFor(async () => (await chips.count()) === 3, 'the three wished palettes stand', 30_000);
       await shot(page, `${one.id}-colours-2-after`);
     },
   );
 }
 
+const firstOf = (files) => Object.fromEntries(Object.entries(files).filter(([path]) => /\/a\.[^/]+$/u.test(path)));
+
 for (const one of CASES) {
   test(
-    `${one.id}: a new page stands in the tree and on the canvas at its start, and the view stays when it lands`,
+    `${one.id}: a new page lands whole in the tree and on the canvas, and nothing moves before`,
     { timeout: 300_000 },
     async (t) => {
       const studio = await studioOf(t, one);
@@ -247,31 +244,28 @@ for (const one of CASES) {
       const gate = join(product, '..', 'page-gate');
       const turn = pageTurnOf(first);
       await studio.script([
-        { ...turn, steps: [{ gate, files: {} }] },
+        { ...turn, steps: [{ files: firstOf(turn.files) }], gate },
         { when: second.name, say: 'Doch nicht.', files: {} },
       ]);
       await shows('r1:seite:desktop', '');
       await studio.take('r1:seite');
-      const asked = Date.now();
+      await shows('page:desktop', '');
+      const before = await settled(page);
       await studio.build(first.name);
-      await row(first.name).first().waitFor({ timeout: 10_000 });
-      await drawnIn(page, 2);
-      t.diagnostic(`the page stands after ${Date.now() - asked} ms`);
-      const drawing = await settled(page);
-      assert.deepEqual(await studio.chosen(), [first.name]);
-      await shot(page, `${one.id}-page-1-start`);
-      const room = await page.locator('et-canvas').boundingBox();
-      for (const { id, x, w } of drawing.frames) {
-        const left = drawing.tx + x * drawing.scale;
-        assert.ok(left >= 0 && left + w * drawing.scale <= room.width, `${id} stands whole in the width of the view`);
-      }
-      for (const { id, w } of drawing.frames) assert.equal(w, id.endsWith(':phone') ? 390 : 1280, id);
+      await written(join(product, `pages/${first.id}/layouts-round-1/a.json`));
+      await standsStill(page, before, 'the canvas stands still while the agent draws the page');
+      assert.equal(await row(first.name).count(), 0, 'no row of the page before it lands');
+      await shot(page, `${one.id}-page-1-drawing`);
 
       await writeFile(gate, '');
-      for (const device of ['desktop', 'phone']) await shows(`r1:a:${device}`, first.text);
-      await drawnIn(page, 0);
+      for (const id of ['a', 'b']) for (const device of BOTH) await shows(`r1:${id}:${device}`, first.text);
+      await row(first.name).first().waitFor({ timeout: 10_000 });
+      assert.deepEqual(await studio.chosen(), [first.name]);
       const after = await settled(page);
       await shot(page, `${one.id}-page-2-after`);
+      assert.equal(after.frames.length, 4, 'both variants on both sizes');
+      await wholeInWidth(page, after, after.frames);
+      for (const { id, w } of after.frames) assert.equal(w, id.endsWith(':phone') ? 390 : 1280, id);
       if (shotDir) {
         await page.setViewportSize({ width: 1920, height: 1080 });
         await settled(page);
@@ -279,16 +273,13 @@ for (const one of CASES) {
         await page.setViewportSize({ width: 1280, height: 900 });
         await settled(page);
       }
-      t.diagnostic(JSON.stringify({ drawing, after }));
-      assert.deepEqual(cameraOf(after), cameraOf(drawing), 'zoom and position');
-      assert.deepEqual(boxesOf(after)[0], boxesOf(drawing)[0], 'the first frame keeps its place');
     },
   );
 }
 
 for (const one of CASES) {
   test(
-    `${one.id}: a new round of the start page stands pair below pair, and a landed variant shows`,
+    `${one.id}: a new round of the start page lands whole, pair below pair, and nothing moves before`,
     { timeout: 300_000 },
     async (t) => {
       const { page, product, script, say, shows } = await studioOf(t, one);
@@ -301,7 +292,7 @@ for (const one of CASES) {
       await script([
         {
           when: 'Zeichne neue Wege.',
-          steps: [{ starts: [`${dir}/a.html`, `${dir}/b.html`] }],
+          steps: [{ files: firstOf(files) }],
           gate,
           files,
           say: 'Gezeichnet.',
@@ -319,32 +310,27 @@ for (const one of CASES) {
         },
       ]);
       await shows('r1:seite:desktop', '');
+      const before = await settled(page);
       await say('Zeichne neue Wege.');
-      await drawnIn(page, 4);
-      const drawing = await settled(page);
+      await written(join(product, dir, 'a.json'));
+      await standsStill(page, before, 'the canvas stands still while the agent draws the second variant');
       await shot(page, `${one.id}-start-round-1-drawing`);
       const room = await page.locator('et-canvas').boundingBox();
       const pairs = ({ frames }) => frames.filter(({ id }) => id.startsWith('r2:'));
-      const assertStand = (view) => {
+      const assertStand = async (view) => {
         const [desktop, phone, nextDesktop, nextPhone] = pairs(view);
         assert.deepEqual([desktop.y, desktop.x], [phone.y, nextDesktop.x]);
         assert.equal(nextDesktop.y, nextPhone.y);
         assert.ok(nextDesktop.y > desktop.y + desktop.h, 'the second pair stands below the first');
-        for (const { id, x, w } of [desktop, phone]) {
-          const left = view.tx + x * view.scale;
-          assert.ok(left >= 0 && left + w * view.scale <= room.width, `${id} stands whole in the width of the view`);
-        }
+        await wholeInWidth(page, view, [desktop, phone]);
       };
-      assertStand(drawing);
-
       await writeFile(gate, '');
-      for (const device of BOTH) await shows(`r2:a:${device}`, 'Neuer Weg');
-      await drawnIn(page, 0);
+      for (const id of ['a', 'b']) for (const device of BOTH) await shows(`r2:${id}:${device}`, 'Neuer Weg');
       const after = await settled(page);
       await shot(page, `${one.id}-start-round-2-after`);
-      t.diagnostic(JSON.stringify({ drawing, after }));
-      assertStand(after);
-      assert.deepEqual(cameraOf(after), cameraOf(drawing), 'zoom and position');
+      t.diagnostic(JSON.stringify({ before, after }));
+      await assertStand(after);
+      assert.deepEqual(cameraOf(after), cameraOf(before), 'zoom and position');
       const top = after.ty + pairs(after)[0].y * after.scale;
       assert.ok(top >= 0 && top < room.height, 'the first landed variant starts in the view');
       const chips = page.locator('[data-chip^="r2:"] [role="button"]');
@@ -360,12 +346,10 @@ for (const one of CASES) {
 
       const onlyIds = async () => (await settled(page)).frames.map(({ id }) => id).filter((id) => id.startsWith('r3:'));
       await say('Zeichne eine Seite.');
-      await drawnIn(page, 2);
-      assert.deepEqual(await onlyIds(), ['r3:a:desktop', 'r3:a:phone']);
+      assert.deepEqual(await onlyIds(), []);
       await shot(page, `${one.id}-one-1-drawing`);
       await writeFile(onlyGate, '');
       for (const device of BOTH) await shows(`r3:a:${device}`, 'Eine Seite');
-      await drawnIn(page, 0);
       assert.deepEqual(await onlyIds(), ['r3:a:desktop', 'r3:a:phone']);
       assert.equal(await page.locator('[data-chip^="r3:"]').getByText('Empfehlung').count(), 0);
       await shot(page, `${one.id}-one-2-after`);
@@ -380,14 +364,14 @@ const SPLIT = [
 
 for (const { id, files, section, component } of SPLIT) {
   test(
-    `${id}: the placeholders of a section and a component are as tall as the page today`,
+    `${id}: a section and a component round land whole, and nothing moves before`,
     { timeout: 300_000 },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-v3-placeholders-'));
       t.after(() => rm(dir, { recursive: true, force: true }));
       const script = join(dir, 'script.json');
       await fakeAgentOf(t, { dir, project: dir, script });
-      const { page, pick, canvas } = await openProduct(t, files);
+      const { page, product, pick, canvas } = await openProduct(t, files);
       const titleOf = (name) => name[0].toUpperCase() + name.slice(1);
       const roundOf = (folder, name) => {
         const copy = Object.fromEntries(
@@ -409,38 +393,35 @@ for (const { id, files, section, component } of SPLIT) {
       ].map(([kind, when, alternatives]) => {
         const gate = join(dir, `${kind}-gate`);
         const all = Object.assign({}, ...alternatives);
-        const starts = Object.keys(all).filter((path) => path.endsWith('.html'));
+        const steps = [{ files: alternatives[0] }];
 
-        // The first `.json` says it is a round; until then Studio shows one frame only.
-        const [first] = Object.keys(all).filter((path) => path.endsWith('.json'));
-        const steps = [{ files: { [first]: all[first] }, starts }];
-
-        return { kind, when, gate, steps, files: all, say: 'Gezeichnet.' };
+        return { kind, when, gate, first: Object.keys(alternatives[0]).at(-1), steps, files: all, say: 'Gezeichnet.' };
       });
       await writeFile(script, JSON.stringify(turns));
       await waitFor(
         async () => (await canvas().locator('[data-frame-box="page:desktop"] [data-ready]').count()) > 0,
         'the page paints',
       );
-      for (const { kind, when, gate } of turns) {
+      for (const { kind, when, gate, first } of turns) {
         await pick(titleOf(kind === 'component' ? component : section));
         if (kind === 'component') {
           await canvas().locator(`[data-frame-box^="component-${component}:"]`).first().waitFor({ timeout: 30_000 });
         }
+        const before = await settled(page);
         const input = page.getByLabel('Nachricht an den Agent');
         await input.fill(when);
         await input.press('Enter');
-        await drawnIn(page, 6);
-        const drawing = await settled(page);
+        await written(join(product, first));
+        await standsStill(page, before, `${kind}: the canvas stands still while the agent draws`);
         await shot(page, `${id}-${kind}-1-drawing`);
         await writeFile(gate, '');
-        await drawnIn(page, 0);
+        const ofRound = ({ frames }) => frames.filter((frame) => frame.id.startsWith(`${kind}:`));
+        await waitFor(async () => ofRound(await viewOf(page)).length === 6, `${kind}: the whole round stands`, 60_000);
         const after = await settled(page);
         await shot(page, `${id}-${kind}-2-after`);
-        const ofRound = (view) => boxesOf({ frames: view.frames.filter((frame) => frame.id.startsWith(`${kind}:`)) });
-        t.diagnostic(`${kind} ${JSON.stringify([drawing, after].map((view) => ofRound(view).map(({ h }) => h)))}`);
-        assert.deepEqual(ofRound(after), ofRound(drawing), `${kind}: every alternative stands at its placeholder`);
-        assert.deepEqual(cameraOf(after), cameraOf(drawing), `${kind}: zoom and position`);
+        t.diagnostic(`${kind} ${JSON.stringify([before, after].map(cameraOf))}`);
+        assert.equal(ofRound(after).length, 6);
+        assert.deepEqual(cameraOf(after), cameraOf(before), `${kind}: zoom and position`);
       }
     },
   );
