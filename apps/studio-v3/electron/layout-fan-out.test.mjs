@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
+import { agentsEnded } from './fixtures/agents-ended.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { fixtureLooks } from './fixtures/looks.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
@@ -224,6 +225,7 @@ const studioWith = async ({
     published: (id) => existsSync(join(roundDir, `${id}.json`)),
     close: async () => {
       await stop();
+      await agentsEnded();
       process.env = previous;
       await rm(dir, { recursive: true, force: true });
       await rm(project, { recursive: true, force: true });

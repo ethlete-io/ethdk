@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openPinsOf } from '../src/app/canvas-layout.ts';
+import { agentsEnded } from './fixtures/agents-ended.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
@@ -165,6 +166,7 @@ const studioWith = async ({ plan = null, prepare, keepPage = false }) => {
     open: (name) => writeFile(join(dir, 'gates', name), ''),
     close: async () => {
       await stop();
+      await agentsEnded();
       process.env = previous;
       await rm(dir, { recursive: true, force: true });
       await rm(project, { recursive: true, force: true });
