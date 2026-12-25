@@ -40,7 +40,14 @@ const contentCutOf = (pageId, whole, { taken, takenNames, known, sets, placed = 
     ...(content.source ? { [own.source]: content.source } : {}),
   };
 
-  return { files, reasons: split.reasons, cutHtml: content.html, taken: split.taken, changes: split.changes };
+  return {
+    files,
+    reasons: split.reasons,
+    refused: split.refused,
+    cutHtml: content.html,
+    taken: split.taken,
+    changes: split.changes,
+  };
 };
 
 /**
@@ -56,7 +63,7 @@ export const contentSplitOf = (folder, pageId, whole, { taken, removed = [] }) =
     sets: dataSetIdsIn(folder),
   }).files;
 
-/** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `newSets` are the ids of the data sets it brings along, `placed` those of the elements it may place: such a section stays as it is; `kept` are the ids of the components that are never widened; `reasons` says why a section stays. */
+/** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `newSets` are the ids of the data sets it brings along, `placed` those of the elements it may place: such a section stays as it is; `kept` are the ids of the components that are never widened; `reasons` says why a section stays, `refused` which structures. */
 export const drawnContentSplitOf = async (
   folder,
   pageId,
@@ -68,11 +75,11 @@ export const drawnContentSplitOf = async (
   );
   const takenNames = componentNamesIn(folder, removed);
   const sets = [...dataSetIdsIn(folder), ...newSets];
-  const { files, reasons } = await cutWithKnownOf(drawn, {
+  const { files, reasons, refused } = await cutWithKnownOf(drawn, {
     known,
     convert: (page) => tailwindPageOf(folder, page),
     cut: (page) => contentCutOf(pageId, page, { taken, takenNames, known, sets, placed }),
   });
 
-  return { files, reasons };
+  return { files, reasons, refused };
 };

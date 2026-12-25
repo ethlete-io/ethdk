@@ -234,7 +234,7 @@ test('a piece that becomes no component takes no number from the ones that do', 
 test('a mark on a tag that cannot be a component is refused with the reason', () => {
   const html = `<section data-section="list" data-name="List" data-component="Liste">${marked(cell('One'), 'Eintrag')}</section>`;
   assert.deepEqual(splitComponentsOf({ html, css: '' }).refused, [
-    { key: 'section', reason: 'Liste: a component cannot stand on this tag' },
+    { key: 'section', mark: 'Liste', reason: 'Liste: a component cannot stand on this tag' },
   ]);
 });
 
@@ -318,7 +318,7 @@ test('a mark on a group below the size threshold is refused with its name', () =
   const html = pageOf(marked('<div class="pair"><span>{{ a }}</span><span>{{ b }}</span></div>', 'Teil'));
   const { components, refused } = splitComponentsOf({ html, css: '' });
   assert.deepEqual(components, []);
-  assert.deepEqual(refused, [{ key: 'div.pair', reason: 'Teil: a component is too small' }]);
+  assert.deepEqual(refused, [{ key: 'div.pair', mark: 'Teil', reason: 'Teil: a component is too small' }]);
 });
 
 const usesIn = (html, css = '', more = {}) =>

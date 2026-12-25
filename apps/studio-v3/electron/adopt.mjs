@@ -381,7 +381,7 @@ const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => 
   });
   await checkWhole(content.html, { ...split, placed });
 
-  return split.files;
+  return split;
 };
 
 /** Writes the picked variant of a round for a further page of a split product: its content alone, split; the frame stays with the start page. */
@@ -411,8 +411,10 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
   const stands = existsSync(join(folder, files.page));
   const settledRound = (await readJson(join(folder, files.page)))?.round ?? 0;
   const removed = stands ? await ownBausteineOf(folder, pageId, html, { settledRound }) : [];
-  const split = await refusingPick(() => furtherSplitOf(folder, pageId, { html, css, source }, { removed, newSets }));
-  if (dry) return null;
+  const { files: split, refused } = await refusingPick(() =>
+    furtherSplitOf(folder, pageId, { html, css, source }, { removed, newSets }),
+  );
+  if (dry) return { refused };
   const page = {
     free: true,
     split: true,
@@ -440,25 +442,27 @@ const nextOf = (folder, entries) => Object.fromEntries(entries.map(([path, text]
 
 const dryPickOf = async (folder, { round, id, pageId = START_PAGE_ID }) => {
   try {
-    await serialized(folder, async () => {
+    return await serialized(folder, async () => {
       await finishReplaceFiles(folder);
-      await adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true });
-    });
 
-    return null;
+      return adoptLayoutVariant(folder, await startStateOf(folder, { pageId }), { round, id, pageId }, { dry: true });
+    });
   } catch (error) {
-    return error;
+    return { error, refused: [] };
   }
 };
 
 /** The reason a pick of variant `id` would be refused now, or null; writes no page. */
-export const pickErrorOf = async (folder, pick) => (await dryPickOf(folder, pick))?.message ?? null;
+export const pickErrorOf = async (folder, pick) => (await dryPickOf(folder, pick)).error?.message ?? null;
 
 /** `pickErrorOf`, only for a variant Studio cannot split: the reason the agent can act on. */
-export const pickRefusalOf = async (folder, pick) => {
-  const error = await dryPickOf(folder, pick);
+export const pickRefusalOf = async (folder, pick) => (await splitCheckOf(folder, pick)).reason;
 
-  return error instanceof PickRefusal ? error.message : null;
+/** What the agent can act on before a pick of `pick`: `reason` as `pickRefusalOf` gives it, and `refused`, the components it marked that would stay plain markup, as `{ mark, reason }`. */
+export const splitCheckOf = async (folder, pick) => {
+  const { error, refused } = await dryPickOf(folder, pick);
+
+  return { reason: error instanceof PickRefusal ? error.message : null, refused: refused.filter(({ mark }) => mark) };
 };
 
 async function adoptLayoutVariant(
@@ -515,7 +519,7 @@ async function adoptLayoutVariant(
 
     return { split: await splitOfPick(folder, { html, css, source: pageSource }, { removed, newSets }), copies };
   });
-  if (dry) return null;
+  if (dry) return { refused: split.plain.refused };
   const look = variant.look ? await lookFilesOf(folder, state, variant.look) : { next: {}, remove: [] };
   const gone = stands ? [...removed, ...Object.values(ownFilesOf(pageId))] : [];
   const isGone = (path) => gone.some((own) => path === own || path.startsWith(`${own}/`));

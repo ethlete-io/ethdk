@@ -40,7 +40,7 @@ const PLACE_MARK = new RegExp(`^\\[studio-element-${PLACE}(\\d+)\\]$`, 'u');
  * Cuts a free page into its sections (`splitSectionsOf`) and makes every structure that stands on it at least twice, and every area
  * of a section with its own job, one component: `components` hold `{ id, key, name, tag, uses, html, css, source, inputs, slots }`, what differs between the places is an
  * input. `agent` is `{ names: { <key>: name }, same: [[key, key]] }`; what does not fit in it is ignored. `refused` names
- * the structures that stay copied, with the reason. `known` are components that stand already, `{ id, tag, html, css, slots }` as `components`
+ * the structures that stay copied, with the reason and the `mark` of the agent if they have one. `known` are components that stand already, `{ id, tag, html, css, slots }` as `components`
  * returns them: a place that one of them renders as it is, look included, takes it, and `reused` counts those as `{ id, uses }`; `taken` are the offsets of the tags of all places that a known one takes; as an option it holds the ids and `takenNames` the shown names that the product uses already. A known
  * component with its `key` also takes the places that would be one component with it on a page split at once: `widened` holds it as
  * `components` would (its `classes`, those its places give it, tell which rules may touch them, its `elementClasses` are the names each element had on the pages), with its old inputs and new ones whose `default` in `slots` is what it shows today. `source`, `uncut` and `reasons` are those of `splitSectionsOf`.
@@ -204,7 +204,7 @@ function cutOf(
     const { key, places, name: mark } = group;
     const barred = places.find(({ at }) => banned.has(at));
     if (barred) {
-      refused.push({ key, reason: banned.get(barred.at) });
+      refused.push({ key, ...(mark ? { mark } : {}), reason: banned.get(barred.at) });
 
       return;
     }
@@ -255,7 +255,7 @@ function cutOf(
       }
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
-      refused.push({ key, reason: error.message });
+      refused.push({ key, ...(mark ? { mark } : {}), reason: error.message });
       if (group.isJoin) broken ??= error.message;
       if (group.isShared) failed.push([sharedKey(places), error.message]);
     }

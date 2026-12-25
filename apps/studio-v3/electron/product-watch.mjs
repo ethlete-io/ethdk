@@ -12,8 +12,8 @@ import { queueOf, serialized } from './queue.mjs';
 import { isReplacing, pathsAheadOf, readWhole, syncShown } from './shown-copy.mjs';
 import { finishReplaceFiles } from './start-page-replace.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
-import { pickRefusalOf } from './adopt.mjs';
-import { roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
+import { splitCheckOf } from './adopt.mjs';
+import { markFindingsOf, roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
 import { shownColourRoundsOf } from './sdk-rules.mjs';
 import { writeSetTypes } from './set-types.mjs';
@@ -343,8 +343,13 @@ export const productWatchOf = ({
       for (const round of state.layoutRounds ?? []) {
         if (fanOutOf()?.owns(folder, `layout:${round.number}`)) continue;
         for (const variant of round.variants.filter(({ page }) => page.free)) {
-          const reason = await pickRefusalOf(folder, { pageId, round: round.number, id: variant.id });
+          const { reason, refused: marks } = await splitCheckOf(folder, {
+            pageId,
+            round: round.number,
+            id: variant.id,
+          });
           if (reason) findings.push(splitFindingOf({ pageId, round: round.number, variant, reason }));
+          findings.push(...markFindingsOf({ pageId, round: round.number, variant, refused: marks }));
         }
       }
       if (at !== run.generation) return false;

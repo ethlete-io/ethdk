@@ -61,6 +61,56 @@ export const splitFindingOf = ({ pageId, round, variant, reason }) => {
   };
 };
 
+const TOO_SMALL = / a component is too small$/u;
+/** Why a marked component stays plain markup, in words the agent can act on: `[<the reason of the split>, <the words>]`. */
+const MARK_REASONS = [
+  [
+    / a component cannot stand on this tag$/u,
+    'auf diesem Tag kann kein Baustein stehen. Setze die Marke auf ein schlichtes Element darum oder darin.',
+  ],
+  [
+    /^(?:texts of another build|blocks with other names of their own|a track that reads outer names or differs|a drawing next to a choice|.* in one place only.*)$/u,
+    'die Stellen mit diesem Namen sind verschieden gebaut. Baue sie gleich oder gib ihnen verschiedene Namen.',
+  ],
+  [
+    /^(?:an expression that reads inner and outer names|a class binding that needs a value from outside|a handler that needs a name .*)$/u,
+    'ein Ausdruck darin mischt Namen von innerhalb und außerhalb des Bausteins. Trenne sie.',
+  ],
+  [
+    /^(?:a block )?([\w-]+ \S+|@\w+)(?: inside a component)?$/u,
+    'darin steht `$1`, das ein Baustein nicht enthalten kann. Nimm es heraus oder setze die Marke enger.',
+  ],
+];
+
+const markReasonOf = (reason) => {
+  for (const [pattern, words] of MARK_REASONS) {
+    const found = pattern.exec(reason);
+    if (found) return words.replace('$1', () => found[1]);
+  }
+
+  return `Studio kann ihn nicht herauslösen (${reason}).`;
+};
+
+/** One finding per marked component that a pick leaves as plain markup, `refused` as `splitCheckOf` gives it: for the agent only, the person can pick the variant. One that is only too small gives none: it is right as markup. */
+export const markFindingsOf = ({ pageId, round, variant, refused }) => {
+  const file = `${pageFilesOf(pageId).dir}/layouts-round-${round}/${variant.id}.html`;
+  const lines = refused
+    .filter(({ reason }) => !TOO_SMALL.test(reason))
+    .map(
+      ({ mark, reason }) => `der Baustein „${mark}“ (data-component) bleibt einfaches Markup: ${markReasonOf(reason)}`,
+    );
+
+  return [...new Set(lines)].map((line) => ({
+    rule: 'mark-not-split',
+    unseen: true,
+    reason: 'ein markierter Baustein bleibt einfaches Markup',
+    key: `round:${file}:${variant.id}:mark:${line}`,
+    round: layoutRoundTagOf(round),
+    variant: variant.name,
+    text: `${file}, Variante „${variant.name}“: ${line}`,
+  }));
+};
+
 const hasSharedMark = (page) => new JSDOM(page.free.html).window.document.querySelector('[data-shared]') !== null;
 
 /** The findings of every round the person has not picked yet in a start state: each names its round file and variant, `round` tags the round. */

@@ -21,8 +21,8 @@ import { copyWritten } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
-import { pickRefusalOf } from './adopt.mjs';
-import { roundFindingsOf } from './round-check.mjs';
+import { splitCheckOf } from './adopt.mjs';
+import { markFindingsOf, roundFindingsOf } from './round-check.mjs';
 import { themesFactOf } from './vocabulary-prompt.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 
@@ -481,10 +481,14 @@ export function layoutFanOutOf({
     if (!active(round, worker)) return;
     const { refusals = [], blocksPick = false } = componentOf(round, worker, state);
     // A template that does not parse cannot be split either: the split would name the same error again.
-    const uncut = blocksPick ? null : await pickRefusalOf(round.folder, { round: round.number, id: worker.id });
+    const { reason: uncut, refused: marks } = blocksPick
+      ? { reason: null, refused: [] }
+      : await splitCheckOf(round.folder, { round: round.number, id: worker.id });
     if (!active(round, worker)) return;
     const lines = [...refusals, ...(uncut ? [`${round.dir}/${worker.id}.html: ${uncut}`] : [])];
-    const open = openLinesOf(round, worker, state);
+    const pageId = START_PAGE_ID;
+    const unsplit = markFindingsOf({ pageId, round: round.number, variant: worker, refused: marks });
+    const open = [...openLinesOf(round, worker, state), ...unsplit.map(({ text }) => text)];
     if (lines.length) return refuse(round, worker, [...lines, ...open], 'settled');
     // Read after `startStateOf`, which writes the head of the class: read before it, an unchanged page counts as a new version.
     const files = await versionFilesOf(round, worker);

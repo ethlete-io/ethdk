@@ -1115,6 +1115,23 @@ test(
   },
 );
 
+test(
+  'a marked component that would stay markup goes to its worker with the look, and the chat stays silent',
+  { timeout: 60_000 },
+  async () => {
+    const markedOf = (inner) => draftOf(`<div data-component="Pillenzeile">${inner}<b>Eins</b><i>Zwei</i></div>`);
+    const fixed = markedOf('<p>Drei</p>');
+    const { turns, final, errors } = await lookedRoundOf([markedOf('@let drei = 3; <p>{{ drei }}</p>'), fixed, fixed]);
+
+    assert.equal(turns.length, 3, 'no turn of its own');
+    assert.match(turns[1], /„Pillenzeile“ \(data-component\) bleibt einfaches Markup/u);
+    assert.match(turns[1], /pille-desktop\.png/u);
+    assert.doesNotMatch(turns[2], /bleibt einfaches Markup/u);
+    assert.equal(final, fixed);
+    assert.deepEqual(errors, []);
+  },
+);
+
 const LACKING = '<studio-icon name="gibtsnicht"></studio-icon>';
 
 test(

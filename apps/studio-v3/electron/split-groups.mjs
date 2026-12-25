@@ -191,7 +191,12 @@ export const groupsOf = (
   walk(tree, (node) => {
     if (claimed.has(node) || isReused(node)) return;
     if (!canBeComponent(node)) {
-      if (node.mark) refused.push({ key: keyOf(node), reason: `${node.mark}: a component cannot stand on this tag` });
+      if (node.mark)
+        refused.push({
+          key: keyOf(node),
+          mark: node.mark,
+          reason: `${node.mark}: a component cannot stand on this tag`,
+        });
 
       return;
     }
@@ -237,7 +242,8 @@ export const groupsOf = (
   const sized = marked.flatMap((group) => {
     const places = group.places.filter((node) => {
       if (hasComponentSize(node, group.places.length > 1 || node.repeated, paintsBox)) return true;
-      if (node.mark) refused.push({ key: keyOf(node), reason: `${node.mark}: a component is too small` });
+      if (node.mark)
+        refused.push({ key: keyOf(node), mark: node.mark, reason: `${node.mark}: a component is too small` });
 
       return false;
     });
