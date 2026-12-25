@@ -336,6 +336,30 @@ const withUnreadableOf = (round, broken, { section, number, after, component, pa
   };
 };
 
+/** The component `round` of the shown page, each alternative with the `component` that shows it on each of `others` that uses it too. */
+const withOtherPagesOf = (round, others) => {
+  const same = others.flatMap(({ id, sectionRounds }) =>
+    sectionRounds
+      .filter((one) => one.component && one.section === round.section && one.number === round.number)
+      .map(({ alternatives }) => ({ pageId: id, alternatives })),
+  );
+  if (!same.length) return round;
+
+  return {
+    ...round,
+    alternatives: round.alternatives.map((alternative) => ({
+      ...alternative,
+      elsewhere: Object.fromEntries(
+        same.flatMap(({ pageId, alternatives }) => {
+          const component = alternatives.find(({ id }) => id === alternative.id)?.component;
+
+          return component ? [[pageId, component]] : [];
+        }),
+      ),
+    })),
+  };
+};
+
 /** The alternatives of split pages in `sectionRounds` as `{ id, page }`, each page the alternative's own free html and data sets. */
 const splitAlternativesOf = (sectionRounds) =>
   sectionRounds.flatMap((round) =>
@@ -781,7 +805,14 @@ export async function startStateOf(
   const frameSectionIds = new Set(splitStartPage ? await splitFrameIdsOf(splitStartPage.free.html) : []);
   const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
   const sectionRounds = [
-    ...(shownPage?.sectionRounds ?? []),
+    ...(shownPage?.sectionRounds ?? []).map((round) =>
+      round.component
+        ? withOtherPagesOf(
+            round,
+            pages.filter((one) => one !== shownPage),
+          )
+        : round,
+    ),
     ...fromFrame
       .filter((round) => roundKindOf(round) === 'section' && frameSectionIds.has(round.section))
       .map((round) => roundOnPageOf(round, pageId)),

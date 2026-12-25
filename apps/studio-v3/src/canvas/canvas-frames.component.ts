@@ -664,10 +664,11 @@ export class CanvasFramesComponent {
   }
 
   private sendInputs() {
+    const variants = new Set(this.content().frames.flatMap(({ id, variant }) => (variant ? [id] : [])));
     for (const { site } of this.pageSites()) {
       const values = site.shownInputs();
       const alone = site.alone();
-      if (!values || typeof alone !== 'string') continue;
+      if (variants.has(site.frameId()) || !values || typeof alone !== 'string') continue;
       const inputs: AloneInputs = { alone, device: site.device(), values };
       const place = `${inputs.device}:${alone}`;
       const key = JSON.stringify(values);

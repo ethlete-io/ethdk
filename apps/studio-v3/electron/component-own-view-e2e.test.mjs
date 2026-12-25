@@ -55,6 +55,37 @@ const PRODUCTS = [
   },
 ];
 
+const [, orchard] = PRODUCTS;
+const COLORS = {
+  primary: '#355239',
+  accent: '#8a5a2c',
+  background: '#faf7f2',
+  surface: '#efe9df',
+  border: '#d6cdbd',
+  text: '#22261f',
+  textMuted: '#5f6459',
+  success: '#2f7d4f',
+  warning: '#a86a12',
+  danger: '#b3322b',
+  material: { alpha: 0.7, blur: 16, edge: 0.14 },
+};
+PRODUCTS.push({
+  ...orchard,
+  name: 'orchard without the SDK base',
+  files: {
+    ...orchard.files,
+    '../config.json': JSON.stringify({ products: { 'produkt-a': {} } }),
+    'foundations/colors/colors.json': JSON.stringify({
+      round: 1,
+      id: 'a',
+      name: 'Laub',
+      why: 'Ruhig.',
+      recommended: true,
+      colors: COLORS,
+    }),
+  },
+});
+
 const roundOf = ({ component: { id }, inside }, number) =>
   Object.fromEntries(
     VARIANTS.flatMap((variant, index) => {

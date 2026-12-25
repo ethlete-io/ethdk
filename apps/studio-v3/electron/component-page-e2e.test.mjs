@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
@@ -34,6 +34,7 @@ const PRODUCTS = [
     words: 'Dienstag um neun',
     page: 'kontakt',
     field: 'text',
+    own: '30 Minuten',
     files: {
       ...startPage(
         '<main data-section="zeiten" data-name="Zeiten"><h1>Zeiten</h1><div class="falte"><div class="innen"><p studio-component-termin text="Montag um acht"></p></div></div></main>',
@@ -44,7 +45,7 @@ const PRODUCTS = [
         tag: 'p',
         html: '<b>{{ text() }}</b>',
         css: 'b { color: rgb(20, 90, 60); }',
-        source: 'export class Termin { public text = input.required<string>(); }',
+        source: "export class Termin { public text = input.required<string>(); public dauer = input('30 Minuten'); }",
       }),
       ...secondPage('kontakt', {
         name: 'Kontakt',
@@ -59,6 +60,7 @@ const PRODUCTS = [
     words: 'Alt im Saal',
     page: 'stimmen',
     field: 'ort',
+    own: 'Zwei Stunden',
     files: {
       ...startPage(
         '<header data-section="kopf" data-name="Kopf"><h1>Chor am Fluss</h1><aside class="lade"><article studio-component-probe ort="Bass im Keller"></article></aside></header>',
@@ -69,7 +71,7 @@ const PRODUCTS = [
         tag: 'article',
         html: '<strong>{{ ort() }}</strong>',
         css: ':host { background: rgb(90, 40, 120); }',
-        source: 'export class Probe { public ort = input.required<string>(); }',
+        source: "export class Probe { public ort = input.required<string>(); public dauer = input('Zwei Stunden'); }",
       }),
       ...secondPage('stimmen', {
         name: 'Stimmen',
@@ -102,7 +104,7 @@ const expectFrames = async (canvas, expected) => {
   ).catch(() => assert.deepEqual(last, expected));
 };
 
-for (const { name, id, row, words, page: pageId, field, files } of PRODUCTS) {
+for (const { name, id, row, words, page: pageId, field, own, files } of PRODUCTS) {
   test(`${name}: the component comes from the page that shows it`, { timeout: 300_000 }, async (t) => {
     const { page, product, canvas, pick, shot } = await openProduct(t, files);
     const onSecond = (text) => BOTH.map((device) => ({ id: `component-${id}@${pageId}:${device}`, text, note: null }));
@@ -119,6 +121,70 @@ for (const { name, id, row, words, page: pageId, field, files } of PRODUCTS) {
     await writeFile(template, `${await readFile(template, 'utf8')}<i> neu</i>`);
     await expectFrames(canvas, onSecond(`${words} neu`));
   });
+
+  test(
+    `${name}: a round asked for in the component's own view shows it from that page and leaves its inputs alone`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { page, product, canvas, pick, shot } = await openProduct(t, files);
+      await pick(row);
+      await expectFrames(
+        canvas,
+        BOTH.map((device) => ({ id: `component-${id}@${pageId}:${device}`, text: words, note: null })),
+      );
+      const input = page.locator('[data-section-stack="eingaben"] [data-input-field="dauer"] input');
+      assert.equal(await input.inputValue(), own);
+      const part = join(product, 'components', id, id);
+      const dir = join(product, 'components', id, `${id}-round-1`);
+      await mkdir(dir, { recursive: true });
+      for (const variant of ['erste', 'zweite']) {
+        const source = (await readFile(`${part}.component.ts`, 'utf8')).replace(own, 'Anders');
+        await writeFile(join(dir, `${variant}.component.ts`), source);
+        await writeFile(join(dir, `${variant}.html`), `${await readFile(`${part}.html`, 'utf8')}<i> ${variant}</i>`);
+        await writeFile(join(dir, `${variant}.css`), await readFile(`${part}.css`, 'utf8'));
+      }
+      for (const variant of ['erste', 'zweite']) {
+        const meta = { name: variant, why: 'Weil.', recommended: variant === 'erste' };
+        await writeFile(join(dir, `${variant}.json`), JSON.stringify(meta));
+      }
+      const wanted = ['erste', 'zweite'].flatMap((variant) =>
+        BOTH.map((device) => ({
+          id: `component:${id}:r1:${variant}:${device}`,
+          text: `${words} ${variant}`,
+          note: null,
+        })),
+      );
+      let last = null;
+      await waitFor(
+        async () => {
+          last = (await framesShown(canvas)).filter((frame) => frame.id.includes(':r1:'));
+
+          return JSON.stringify(last) === JSON.stringify(wanted);
+        },
+        'the variants',
+        60_000,
+      ).catch(async () => {
+        await shot(`component-page-${id}-round-error`);
+        assert.deepEqual(last, wanted);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      assert.equal(await input.inputValue(), own);
+      await page.getByRole('button', { name: 'Einpassen' }).click();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await shot(`component-page-${id}-round-fitted`);
+      await page.evaluate((wantedId) => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        const frame = view
+          .layoutAt()(1)
+          .frames.find((one) => one.id === wantedId);
+        view.scale.set(1);
+        view.tx.set(40 - frame.x);
+        view.ty.set(60 - frame.y);
+      }, wanted[0].id);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await shot(`component-page-${id}-round-100`);
+    },
+  );
 
   test(`${name}: with every place closed the note stays`, { timeout: 300_000 }, async (t) => {
     const { canvas, pick, shot } = await openProduct(t, {

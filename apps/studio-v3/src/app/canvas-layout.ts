@@ -33,6 +33,8 @@ export type CanvasOption = {
   /** The id of the section on `page` that this alternative changes or adds. */
   section?: string;
   places?: ChangedPlaces;
+  /** The page each device shows the component of an `alone` round from, with the alternative in its place. */
+  alonePages?: Partial<Record<FrameDevice, StartPage>>;
   inWork?: boolean;
   drawing?: string | null;
   view?: FoundationView;
@@ -54,8 +56,8 @@ export type CanvasRound = {
   plural: string;
   replies: string[];
   options: CanvasOption[];
-  /** Set on a round asked for in the component's own view: its variants show only the component, on each device with an attribute that places it. */
-  alone?: { component: FrameComponent; attributes: Record<FrameDevice, string | null> };
+  /** Set on a round asked for in the component's own view: its variants show only this component, from their `alonePages`. */
+  alone?: FrameComponent;
 };
 
 /** The component a frame shows alone, without the page around it. */
@@ -498,18 +500,6 @@ export const scrollToSectionOf = (
   return Math.min(scrollMaxOf(frame), Math.max(0, Math.round(top - coverTop)));
 };
 
-const alonePairOf = (page: StartPage | undefined, { component, attributes }: NonNullable<CanvasRound['alone']>) => ({
-  fit: true,
-  component,
-  devicePages: Object.fromEntries(
-    (['desktop', 'phone'] as const).flatMap((device) => {
-      const alone = attributes[device];
-
-      return page && alone ? [[device, { ...page, alone, aloneUse: { key: alone, inputs: [] } }]] : [];
-    }),
-  ),
-});
-
 /** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (a pair for each alternative, every one the whole page; one screen high when the round changes a place on the page, or only the component when the round is `alone`) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
   option,
@@ -594,7 +584,7 @@ export const pageLayoutOf = ({
           heights,
           marked: null,
           only: round.only,
-          ...(round.alone ? alonePairOf(choice.page ?? undefined, round.alone) : {}),
+          ...(round.alone ? { fit: true, component: round.alone, devicePages: choice.alonePages } : {}),
         }),
       );
     });

@@ -20,20 +20,35 @@ import type { GuideStep, SectionAlternative, StartPage } from './studio-state';
 
 export type AskedPlace = { key: string; component: string; section: string };
 
+const alonePagesOf = (
+  { elsewhere }: SectionAlternative,
+  { ownView, page }: { ownView: ComponentFrames | null; page: StartPage },
+): CanvasOption['alonePages'] =>
+  Object.fromEntries(
+    (['desktop', 'phone'] as const).flatMap((device) => {
+      const frame = ownView?.[device];
+      if (!frame) return [];
+      const component = elsewhere?.[frame.pageId];
+      const from = component ? { ...frame.page, component } : page;
+
+      return [[device, { ...from, alone: frame.alone, aloneUse: { key: frame.key, inputs: [] } }]];
+    }),
+  );
+
 export const canvasOf = (
   chat: ChatDesign | null,
   {
     step,
     roundSection,
     roundComponent,
-    isOwnView = false,
+    ownView = null,
     askedAt,
   }: {
     step: GuideStep;
     roundSection: string | null;
     roundComponent: string | null;
-    /** Whether the person opened the component by itself, not from a place on the page. */
-    isOwnView?: boolean;
+    /** The frames of the component the person opened by itself; null when it was reached from a place on the page. */
+    ownView?: ComponentFrames | null;
     askedAt: AskedPlace | null;
   },
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
@@ -57,16 +72,18 @@ export const canvasOf = (
       const component = page.components?.find((candidate) => candidate.id === roundComponent);
       if (component) {
         const at = askedAt?.key === chat.key && askedAt.component === component.id ? askedAt.section : null;
-        const { id, name, alone } = component;
-        const isAlone = isOwnView && !!(alone.desktop || alone.phone);
+        const { id, name } = component;
+        const isAlone = !!(ownView?.desktop || ownView?.phone);
 
         return {
           rounds: componentRoundsOf(chat.sectionRounds, { component, page, at }).map(
             ({ alternatives, sectionId, ...round }) => ({
               ...round,
-              ...(isAlone ? { alone: { component: { id, name }, attributes: alone } } : {}),
+              ...(isAlone ? { alone: { id, name } } : {}),
               options: alternatives.map(({ alternative, page: shown }) => ({
-                ...(isAlone ? {} : { section: sectionId, places: alternative.places }),
+                ...(isAlone
+                  ? { alonePages: alonePagesOf(alternative, { ownView, page: shown }) }
+                  : { section: sectionId, places: alternative.places }),
                 id: alternative.id,
                 name: alternative.name,
                 recommended: alternative.recommended,

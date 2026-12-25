@@ -172,14 +172,17 @@ test('a round of a component shows only the component when it was asked for in i
       ]),
     ),
   };
-  const variantsOf = (isOwnView, alone = page.components[0].alone) => {
+  const further = { file: '/p/a.kontakt.page.component.ts', unknownElements: [] };
+  sectionRounds[0].alternatives[0].elsewhere = { kontakt: further };
+  const variantsOf = (isOwnView, { alone = page.components[0].alone, from = 'start' } = {}) => {
     const shown = { ...page, components: [{ ...page.components[0], alone }] };
     const state = { ...design, page: shown, sectionRounds };
+    const frameOf = (device) => alone[device] && { id: 'x', key: 'k', pageId: from, page: shown, alone: alone[device] };
     const canvasState = canvasOf(state, {
       step: 'startseite',
       roundSection: null,
       roundComponent: id,
-      isOwnView,
+      ownView: isOwnView ? Object.fromEntries(['desktop', 'phone'].map((device) => [device, frameOf(device)])) : null,
       askedAt: null,
     });
 
@@ -201,8 +204,12 @@ test('a round of a component shows only the component when it was asked for in i
     { id: ids[1], file, alone: 'k-p', w: 300, h: 1900, section: undefined, place: undefined },
   ]);
   assert.deepEqual(
-    variantsOf(true, { desktop: null, phone: 'k-p' }).map((frame) => frame.id),
+    variantsOf(true, { alone: { desktop: null, phone: 'k-p' } }).map((frame) => frame.id),
     [ids[1]],
+  );
+  assert.deepEqual(
+    variantsOf(true, { from: 'kontakt' }).map((frame) => frame.file),
+    [further.file, further.file],
   );
   assert.deepEqual(variantsOf(false), [
     { id: ids[0], file, alone: undefined, w: 1280, h: 800, section: 'liste', place: places.desktop },
