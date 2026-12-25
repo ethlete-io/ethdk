@@ -22,6 +22,7 @@ import {
   TreeDirective,
   TreeNode,
 } from '@ethlete/components';
+import { pickLineOf } from './chat-items';
 import { ChatDesign, isSameDesign } from './chat-design';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { AloneInputs } from './canvas-messages';
@@ -1742,12 +1743,14 @@ export class StudioShellComponent {
 
       return;
     }
-    const again = this.resultOf(step) ? ' erneut' : '';
     this.bridge.adopt(chat, {
       step,
       round: variant.round,
       id: variant.id,
-      text: `${step === 'startseite' ? this.shownPageName() : words.adopted} „${variant.label}“${again} übernommen.`,
+      text: pickLineOf(chat.items, {
+        what: step === 'startseite' ? this.shownPageName() : words.adopted,
+        name: variant.label,
+      }),
     });
     this.mark({ type: 'selectionCleared' });
   }

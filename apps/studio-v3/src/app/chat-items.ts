@@ -47,3 +47,11 @@ export const withNoted = <TChat extends { items: readonly Line[]; undoId: string
   chat: TChat,
   line: TChat['items'][number],
 ): TChat => ({ ...chat, items: [...chat.items, line], undoId: null });
+
+/** The chat line of a pick of the option `name` of `what`: "erneut" once `items` hold a pick of it. */
+export const pickLineOf = (items: readonly Line[], { what, name }: { what: string; name: string }) => {
+  const first = `${what} „${name}“ übernommen.`;
+  const isAgain = items.some(({ kind, text }) => kind === 'event' && text === first);
+
+  return isAgain ? `${what} „${name}“ erneut übernommen.` : first;
+};

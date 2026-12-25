@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withDeliveredLines, withHistory, withNoted } from '../src/app/chat-items.ts';
+import { pickLineOf, withDeliveredLines, withHistory, withNoted } from '../src/app/chat-items.ts';
 
 const set = { step: 'startseite', questions: [{ id: 'weiter', text: 'Was kommt jetzt?' }] };
 const history = [
@@ -51,3 +51,16 @@ test('a new line leaves no undo button at the line of an older change', () => {
 
   assert.deepEqual(chat, { items: [...history, line], undoId: null, busy: false });
 });
+
+for (const [what, one, other] of [
+  ['Farben', 'Eiche und Leinen', 'Kalk und Moos'],
+  ['Schrift', 'Klare Halle', 'Enge Zeile'],
+])
+  test(`${what}: a pick says "erneut" only for the option that was picked before`, () => {
+    const picked = [{ kind: 'event', id: 'e1', text: pickLineOf([], { what, name: one }) }];
+    const undone = [...picked, { kind: 'event', id: 'e2', text: `Rückgängig gemacht: ${what} „${other}“ übernommen.` }];
+
+    assert.equal(picked[0].text, `${what} „${one}“ übernommen.`);
+    assert.equal(pickLineOf(undone, { what, name: other }), `${what} „${other}“ übernommen.`);
+    assert.equal(pickLineOf(undone, { what, name: one }), `${what} „${one}“ erneut übernommen.`);
+  });

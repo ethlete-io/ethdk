@@ -129,7 +129,7 @@ answer with a new round that brings it back. A round that was picked from or has
 or delete its files.
 
 The person can go back to an adopted step while a later step runs; Studio then sends that step's messages to that
-step's session. "<Schritt> „<Name>“ erneut übernommen." gets one sentence that the change is
+step's session. There "<Schritt> „<Name>“ übernommen." (or "erneut übernommen.") gets one sentence that the change is
 saved: it starts no next step and writes no file.
 
 Every round file of these steps holds `"replies"`: one to three very short answers (one or two words, never over <!-- block:reply-max-length -->, all different) the person might send to exactly this round. Studio shows them as buttons above the chat input, after its
