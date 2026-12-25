@@ -16,6 +16,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { recordRootOf, runRecorderFromEnv, runRecorderOf } from './run-recorder.mjs';
 
+mkdirSync(join(homedir(), '.cache'), { recursive: true });
 const home = mkdtempSync(join(homedir(), '.cache', 'studio-recorder-test-'));
 after(() => rmSync(home, { recursive: true, force: true }));
 
