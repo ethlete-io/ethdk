@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFile } from 'node:fs/promises';
 import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
+import { endOf } from './process-end.mjs';
 import { lineSplitterOf } from './stream-json.mjs';
 
 const NOT_LOGGED_IN = /not logged in|unauthorized|\b401\b|log in again|sign in again/i;
@@ -152,6 +153,7 @@ export function codexAgentOf({
   const notLoggedIn = notLoggedInOf(settings);
   const log = process.env.STUDIO_V3_AGENT_LOG;
   const queue = [];
+  const ends = new Set();
   let thread = threadId;
   let child = null;
   let stopped = false;
@@ -171,8 +173,12 @@ export function codexAgentOf({
       cwd,
       env: launch.env,
       stdio: ['pipe', 'pipe', 'pipe'],
+      detached: true,
     });
     child = current;
+    const end = endOf(current);
+    ends.add(end);
+    current.once('exit', () => void end().then(() => ends.delete(end)));
     const split = lineSplitterOf();
     const parse = codexParserOf({ notLoggedIn });
     let ended = false;
@@ -180,6 +186,7 @@ export function codexAgentOf({
     let stderr = '';
     const handle = (line) => {
       for (const event of parse(line)) {
+        if (stopped) return;
         if (event.type === 'thread') {
           if (event.id !== thread) onThread(event.id);
           thread = event.id;
@@ -221,10 +228,11 @@ export function codexAgentOf({
       queue.push({ text, images });
       run();
     },
-    stop: () => {
+    stop: async () => {
       stopped = true;
       queue.length = 0;
-      child?.kill('SIGTERM');
+
+      return (await Promise.all([...ends].map((end) => end()))).every(Boolean);
     },
   };
 }

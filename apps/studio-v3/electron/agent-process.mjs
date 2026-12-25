@@ -4,6 +4,7 @@ import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
 import { codexAgentOf } from './codex-json.mjs';
+import { endOf } from './process-end.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
 import { PROMPT_BLOCKS } from './prompt-block-registry.mjs';
 import { lentSectionsOf, SECTIONS_OF_STEP, sectionsIn } from './prompt-sections.mjs';
@@ -47,7 +48,7 @@ export const pageInstructionsOf = (sdkBase) => instructionsOf(sdkBase, 'page');
 export const lentInstructionsOf = (sdkBase, step, asked) =>
   filledOf(sectionsIn(readFileSync(PROMPT_PATH, 'utf8'), lentSectionsOf(step, asked)), sdkBase);
 
-/** Starts the chat agent of the chosen CLI; both runners emit the same chat events. */
+/** Starts the chat agent of the chosen CLI; both runners emit the same chat events. `stop()` ends it: no event follows, and its promise is the one of `endOf`. */
 export function agentOf({
   settings,
   sessionId,
@@ -118,7 +119,9 @@ function claudeAgentOf({
     cwd,
     env: launch.env,
     stdio: ['pipe', 'pipe', 'pipe'],
+    detached: true,
   });
+  const end = endOf(child);
   const split = lineSplitterOf();
   const parse = chatParserOf({ notLoggedIn: notLoggedInOf(settings) });
   const log = process.env.STUDIO_V3_AGENT_LOG;
@@ -131,13 +134,17 @@ function claudeAgentOf({
     output = true;
     if (log) void appendFile(log, chunk);
     onChunk?.(chunk);
-    for (const line of split(chunk)) for (const event of parse(line)) onEvent(event);
+    for (const event of split(chunk).flatMap((line) => parse(line))) {
+      if (stopped) return;
+      onEvent(event);
+    }
   });
   child.stderr.setEncoding('utf8').on('data', (chunk) => {
     stderr = (stderr + chunk).slice(-2000);
   });
   child.stdin.on('error', () => undefined);
   child.once('error', (error) => {
+    if (stopped) return;
     stopped = true;
     onEvent({ type: 'exit', error: error.code === 'ENOENT' ? cliMissingOf(settings) : error.message });
   });
@@ -158,7 +165,8 @@ function claudeAgentOf({
       child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`),
     stop: () => {
       stopped = true;
-      child.kill('SIGTERM');
+
+      return end();
     },
   };
 }
