@@ -84,7 +84,12 @@ for (const { name, files, section, neighbours, alternative } of [OVER_PICTURE, T
         5_000,
       );
 
-      const box = await neighbour.boundingBox();
+      const box = await waitFor(async () => {
+        const before = await neighbour.boundingBox();
+        await page.waitForTimeout(400);
+
+        return before.y === (await neighbour.boundingBox()).y ? before : null;
+      }, 'the neighbour stands still after the scroll');
       const spot = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.4 };
       await page.getByRole('button', { name: 'Kommentar (C)' }).click();
       await page.mouse.click(spot.x, spot.y);
