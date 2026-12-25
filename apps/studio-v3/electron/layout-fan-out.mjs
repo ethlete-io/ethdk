@@ -572,6 +572,9 @@ export function layoutFanOutOf({
     worker.variant = variant;
   };
 
+  // Outside the queue of the product a `landsLater` of another task drops the copy, and the finished variant stays without its page.
+  const copyInTurn = (folder, paths, options) => serialized(folder, () => copyWritten(folder, paths, options));
+
   const finishWorker = async (round, worker, state) => {
     if (worker.ending) return;
     worker.ending = true;
@@ -583,7 +586,7 @@ export function layoutFanOutOf({
     if (state === 'settled' && worker.best && live(round)) await restoreBestOf(round, worker);
     if (state === 'settled' && live(round)) {
       const paths = ['json', ...VERSION_FILES].map((ext) => `${round.dir}/${worker.id}.${ext}`);
-      await copyWritten(round.folder, [...paths, setsFileOf(round.dir, worker.id)], { newOutside: round.dir });
+      await copyInTurn(round.folder, [...paths, setsFileOf(round.dir, worker.id)], { newOutside: round.dir });
     }
     worker.state = state;
     if (!live(round)) return;
@@ -640,7 +643,7 @@ export function layoutFanOutOf({
     clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);
-    await copyWritten(round.folder, [round.dir]);
+    await copyInTurn(round.folder, [round.dir]);
     await refresh(round);
     if (survivors.length >= 2) {
       const text = announcementOf(

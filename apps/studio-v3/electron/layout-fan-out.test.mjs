@@ -12,6 +12,8 @@ import { adoptOption } from './adopt.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { START_PAGE_ID } from './page.mjs';
+import { serialized } from './queue.mjs';
+import { landsLater } from './shown-copy.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { repairPromptOf } from './round-look.mjs';
 
@@ -480,6 +482,47 @@ test(
       assert.ok(
         lastStart(studio.events).layoutRounds[0].variants.every(({ inWork: marked }) => !marked),
         'every variant is ready',
+      );
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'a variant whose render failed while another task keeps its writes for later still shows its page',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      renderCheck: async (_state, _round, variantId) => {
+        if (variantId !== 'kopfleiste') return { frames: [], findings: [] };
+        const entered = Promise.withResolvers();
+        const held = Promise.withResolvers();
+        void serialized(studio.folder, () =>
+          landsLater(studio.folder, () => {
+            entered.resolve();
+
+            return held.promise;
+          }),
+        );
+        await entered.promise;
+        // The worker asks for its copy in the microtasks after the throw, so the other task still holds the product then.
+        setImmediate(held.resolve);
+        throw new Error('round render timed out after 30000 ms');
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+      await studio.open('kopfleiste-1');
+      await until(() => statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'), 'kopfleiste done');
+      await until(() => drawnOf(lastStart(studio.events)).some(({ inWork }) => !inWork), 'the state of kopfleiste');
+
+      assert.deepEqual(
+        drawnOf(lastStart(studio.events)).map(({ id, inWork: marked, page }) => [id, marked, !!page]),
+        [['kopfleiste', false, true]],
       );
     } finally {
       await studio.close();
