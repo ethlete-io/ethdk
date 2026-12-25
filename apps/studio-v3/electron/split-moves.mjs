@@ -95,22 +95,34 @@ const matchesOf = (document, selectors) =>
     }
   });
 
-const styleStays = (html, selectors, [upper, lower]) => {
-  if (!selectors.length) return true;
-  const document = documentOf(html);
-  const [first, second] = [upper, lower].map((id) => document.querySelector(`[data-section="${id}"]`));
-  if (!first || !second || first.parentNode !== second.parentNode) return false;
-  const before = matchesOf(document, selectors);
-  const mark = document.createComment('');
-  first.replaceWith(mark);
-  second.replaceWith(first);
-  mark.replaceWith(second);
-  const after = matchesOf(document, selectors);
+/** Whether two sections of the page `html` can trade places while every one of `selectors` matches the same elements; the page is parsed once for all pairs. */
+const styleStaysOf = (html, selectors) => {
+  let read = null;
 
-  return before.every(
-    (elements, at) =>
-      elements !== null && elements.length === after[at].length && elements.every((one) => after[at].includes(one)),
-  );
+  return ([upper, lower]) => {
+    if (!selectors.length) return true;
+    if (!read) {
+      const document = documentOf(html);
+      read = { document, before: matchesOf(document, selectors) };
+    }
+    const { document, before } = read;
+    const [first, second] = [upper, lower].map((id) => document.querySelector(`[data-section="${id}"]`));
+    if (!first || !second || first.parentNode !== second.parentNode) return false;
+    const mark = document.createComment('');
+    const trade = (one, other) => {
+      one.replaceWith(mark);
+      other.replaceWith(one);
+      mark.replaceWith(other);
+    };
+    trade(first, second);
+    const after = matchesOf(document, selectors);
+    trade(second, first);
+
+    return before.every(
+      (elements, at) =>
+        elements !== null && elements.length === after[at].length && elements.every((one) => after[at].includes(one)),
+    );
+  };
 };
 
 const readsAcross = (nodes) => {
@@ -133,7 +145,7 @@ const readsAcross = (nodes) => {
 
 const listOf = (lists, id) => lists.find((nodes) => nodes.some((node) => isSection(node, id)));
 
-const canSwap = ({ html, lists, selectors }, [upper, lower]) => {
+const canSwap = ({ lists, styleStays }, [upper, lower]) => {
   const list = listOf(lists, upper);
   const from = list?.findIndex((node) => isSection(node, upper)) ?? -1;
   const to = list?.findIndex((node) => isSection(node, lower)) ?? -1;
@@ -144,7 +156,7 @@ const canSwap = ({ html, lists, selectors }, [upper, lower]) => {
     node.attributes?.some(({ name, value }) => name === 'class' && SIBLING_VARIANT.test(value)),
   );
 
-  return !isTied && styleStays(html, selectors, [upper, lower]);
+  return !isTied && styleStays([upper, lower]);
 };
 
 const spansIn = (html, ids) => {
@@ -166,7 +178,7 @@ const readPage = (folder, pageId) => {
     html,
     ids: own.includes('data-section') ? freePageOf({ html: own }).sections.map(({ id }) => id) : [],
     lists: listsIn(nodesOf(html)),
-    selectors: siblingSelectorsOf(folder, pageId),
+    styleStays: styleStaysOf(html, siblingSelectorsOf(folder, pageId)),
   };
 };
 

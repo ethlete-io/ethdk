@@ -401,7 +401,7 @@ const parserInto =
     }
   };
 
-const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = false }) => {
+const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = false, readsMoves = true }) => {
   const parsed = parserInto(errors);
   /** The data sets a variant or alternative brings along, as written; an unreadable file is reported and counts as none. */
   const ownSetsOf = async (roundDir, id) => {
@@ -598,7 +598,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       if (page.split) page.components = components;
       if (sdkParts.length) page.sdkParts = sdkParts;
     }
-    if (page.split) {
+    if (page.split && readsMoves) {
       page.moves = isGenerated && !generated ? {} : (await import('./split-moves.mjs')).sectionMovesOf(folder, id);
     }
     const inFrame = isGenerated ? (await import('./further-page.mjs')).frameIdsOf(startPage?.free?.html ?? '') : [];
@@ -706,7 +706,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 /** An old layout round of the start page depends on its own folder and the ids of the data sets only: `setsChange` says that those ids may differ now. */
 export const writeSources = async (folder, { setsChange }) => {
   await takeUsedPasted(folder);
-  await writtenSourcesOf(folder, { errors: [], quietErrors: [], skipsOldRounds: !setsChange });
+  await writtenSourcesOf(folder, { errors: [], quietErrors: [], skipsOldRounds: !setsChange, readsMoves: false });
 };
 
 /** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. `startedPages` (`{ id, name }`) lists further pages being drawn that have no file yet. */
