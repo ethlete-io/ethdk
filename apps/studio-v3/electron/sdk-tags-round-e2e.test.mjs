@@ -82,10 +82,10 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
       const { page, product, canvas, shot, errors } = app;
       const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
       const frame = (id) => canvas().locator(`[data-frame-box="${id}"]`);
-      const opensMenu = async (box) => {
+      const opensMenu = async (box, heading = 'h2') => {
         const entries = canvas().locator('et-menu a');
         await showAll();
-        await box.locator('h2').first().dblclick();
+        await box.locator(heading).first().dblclick();
         await waitFor(async () => (await box.getAttribute('data-operating')) !== null, 'the frame is in use', 15_000);
         await box.locator('[etMenuTrigger]').first().click();
         await waitFor(async () => (await entries.count()) === rows.length, 'the menu lists its rows', 15_000).catch(
@@ -193,7 +193,7 @@ for (const [name, { section, one, list, rows, cards }] of Object.entries(PRODUCT
         await waitFor(async () => (await frame(id).locator('.neu').count()) === cards.length, `${id} is drawn`).catch(
           told('component round'),
         );
-      await opensMenu(frame(shown));
+      await opensMenu(frame(shown), 'h3');
       await showAll();
       await shot(`${name}-component-round`);
 
