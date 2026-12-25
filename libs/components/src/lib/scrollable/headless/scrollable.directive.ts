@@ -263,11 +263,13 @@ export class ScrollableDirective {
     return gap;
   });
 
+  private trackCount = computed(() => this.measureTrackCount());
+
   /** @internal */
   public hostStyleBindings = signalHostStyles({
     '--item-count': computed(() => this.scrollableChildren().length),
     '--item-gap': this.gapValue,
-    '--_et-scrollable-track-count': computed(() => Math.max(1, this.allScrollableChildren().length - SENTINEL_COUNT)),
+    '--_et-scrollable-track-count': this.trackCount,
     // `scrollMargin` has to reach the CSS snap positions too, or a snapped child would come to rest
     // somewhere a programmatic `scrollToElement` would not put it.
     '--_et-scrollable-scroll-margin': computed(() => `${this.scrollMargin()}px`),
@@ -539,6 +541,22 @@ export class ScrollableDirective {
     const offset = edge === 'start' ? 0 : isRtl ? -extent : extent;
 
     scrollElement.scrollTo({ [isHorizontal ? 'left' : 'top']: offset, behavior: 'smooth' });
+  }
+
+  private measureTrackCount() {
+    this.containerScrolls();
+    this.containerScrollState();
+
+    const childCount = Math.max(1, this.allScrollableChildren().length - SENTINEL_COUNT);
+    const scrollElement = this.scrollContainerRef()?.nativeElement;
+    const computedStyle = scrollElement?.ownerDocument.defaultView?.getComputedStyle?.(scrollElement);
+    if (!computedStyle) return childCount;
+
+    const tracks =
+      this.direction() === 'horizontal' ? computedStyle.gridTemplateColumns : computedStyle.gridTemplateRows;
+    const trackCount = tracks?.match(/[\d.]+px/g)?.length;
+
+    return trackCount || childCount;
   }
 
   private measureScrollEdges() {

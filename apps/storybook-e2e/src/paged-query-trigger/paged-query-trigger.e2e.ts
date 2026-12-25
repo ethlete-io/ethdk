@@ -130,21 +130,25 @@ test.describe('paged query trigger / first frame', () => {
     }
   });
 
-  test('reaches the end of a track that holds a hidden child', async ({ page }) => {
-    const root = await openStory(page, 'components-data-display-paged-query-trigger--full-size-items', {
-      args: { delay: 100, rootMargin: '0px' },
-    });
-    const host = root.getByTestId('rail');
+  for (const hiddenCount of [1, 2, 3]) {
+    test(`reaches the end of a track that holds ${hiddenCount} hidden children`, async ({ page }) => {
+      const root = await openStory(page, 'components-data-display-paged-query-trigger--full-size-items', {
+        args: { delay: 100, rootMargin: '0px' },
+      });
+      const host = root.getByTestId('rail');
 
-    await expect(root.getByTestId('rail-item')).toHaveCount(2);
-    await host.locator(TRACK).evaluate((el) => {
-      const child = el.ownerDocument.createElement('div');
-      child.style.display = 'none';
-      el.insertBefore(child, el.children[1] ?? null);
-    });
+      await expect(root.getByTestId('rail-item')).toHaveCount(2);
+      await host.locator(TRACK).evaluate((el, count) => {
+        for (let index = 0; index < count; index++) {
+          const child = el.ownerDocument.createElement('div');
+          child.style.display = 'none';
+          el.insertBefore(child, el.children[1] ?? null);
+        }
+      }, hiddenCount);
 
-    await expectScrollingReachesEnd(host, 'horizontal');
-  });
+      await expectScrollingReachesEnd(host, 'horizontal');
+    });
+  }
 });
 
 test.describe('paged query trigger / scrolling', () => {
