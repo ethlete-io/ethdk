@@ -24,7 +24,7 @@ test('the worker brief and the looks hold no list of taste rules, and a look nam
   assert.doesNotMatch(workerPromptOf(brief[0], brief, '/nonexistent'), /bottom bar|squeezed|first screen/u);
   assert.match(
     look,
-    /je als ganze Seite: was führt, wo sie ruht, was sich wiederholt\. Überarbeite die Seite, wenn du sie besser machen kannst, und behebe, was kaputt ist, sonst behalte sie\./u,
+    /je als ganze Seite: führt, was die Person laut Brief zuerst braucht, was trägt jede Fläche, wo ruht die Seite, was wiederholt sich\? Überarbeite sie, wenn du sie besser machen kannst, und behebe, was kaputt ist, sonst behalte sie\./u,
   );
   assert.doesNotMatch(look, /einhändig|Hierarchie|Verbessere das/u);
 });

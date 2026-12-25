@@ -235,18 +235,18 @@ names, two to four when it asks for a choice. Each round is a new file:
 ## Pictures for the next design
 
 What carries a place is your own choice for this design; besides text and files you can draw (see „Drawings“).
-Just before the first design of a page, use the product brief and the request to decide whether it must show something
-only a real photo can show: only that is asked for. Inspect the product's pictures in `assets/images/`
-and its list in `assets/images.json`. For the start page, ask only if it needs such photos and the product has none.
-For a further page, ask only if it needs new pictures that the product does not already have.
+Before the first design of a page, decide by the brief and the request whether it must show something
+only a real photo can show: only that is asked for. Look at the product's pictures in `assets/images/`
+and `assets/images.json`. For the start page, ask only if it needs such photos and the product has none.
+For a further page, only if it needs pictures the product does not have.
 
-Ask once per page. Check `start/answers.json` for `pictures:<page id>` and the current chat for the question.
-If you need to ask, finish any work for this turn and then write `start/questions.json` with
+Ask once per page. Check `start/answers.json` for `pictures:<page id>` and the chat for the question.
+To ask, finish this turn's work, then write `start/questions.json` with
 `{ "step": "startseite", "picturesFor": "<page id>", "text": "<short German question about the pictures needed>" }`.
 Use `start` for the start page. End the turn without drawing that page and wait for the answer.
-When the person answers, begin the design immediately. With pictures, use the files they provide.
-With „Ohne Bilder weiter“, only a missing real photo is a neutral, labelled placeholder in the right aspect ratio.
-If the page needs no photos, begin the design directly.
+When the person answers, begin at once, with the files they provide.
+With „Ohne Bilder weiter“, only a missing real photo is a neutral, labelled placeholder in the right aspect ratio:
+judge and recommend each variant as it will be with the photos.
 
 ## Start page
 
@@ -254,11 +254,13 @@ Write the first draft of the start page as two or three whole pages, a different
 `pages/start/layouts-round-1/` (a further round: the next number), each file named by the variant id (lowercase letters,
 digits and dashes): `<id>.html` and `<id>.css` as under „Page files“, and
 
-- `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
+- `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea>", "recommended": true }`,
   exactly one variant `"recommended": true`, in a round of one none. That one also holds the round's `"note"` (a few words: what the round shows)
   and `"replies"`, which ask for other layouts. In a round Studio draws itself, Studio writes this file. A variant
   Studio cannot read costs only that variant: fix only that file.
-- `why` also says in your own words what the page's things are made of, how light falls on them and what moves; flat and still is a full answer.
+- `why` says what the person finds first and why that serves them by the brief; the first screen gives that. Then it says in your own words
+  what things are made of, how light falls on them and what moves: the look serves what comes
+  first, never replaces it; flat and still is a full answer.
 - Until the start page is picked, each `<id>.json` also holds the page's own values, built as Foundations says: `"foundations": { "colors": { "primary", "accent",
 "background", "surface", "border", "text", "textMuted", "success", "warning", "danger", "material": { "alpha", "blur", "edge" } },
 "typography": { "heading": { "font", "weight" }, "body": { "font" } }, "spacing": { "base", "steps", "radius": { "sm", "md", "lg" } }, "icons": { "set" } }`.
@@ -300,9 +302,10 @@ A page is these files, each named by its id:
   product's words what it is for the person; an existing one you write out keeps the name in its `.json`.
 - `<id>.css`: only what utilities cannot say (keyframes and the `animation` that names them, complex masks, `[data-row]`); otherwise write none.
 
-What the page's `why` says of material, light and motion shows in what you draw. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
+What `why` says of material, light and motion shows in what you draw. Styling is Tailwind utilities; arbitrary values, variants (`before:`, `[&_studio-logo]:h-8`) and
 breakpoints work; the phone is `max-md:`.
-`p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations. No preflight, browser defaults apply: set `font-sans` on every top-level part,
+`p-4`, `gap-6`, `rounded-*`, `font-sans`/`font-heading` and `text-xs` … `text-4xl` follow the foundations: a size of type or space is
+one of these steps, an arbitrary value only where none fits. No preflight, browser defaults apply: set `font-sans` on every top-level part,
 `m-0` on headings and text, `no-underline text-inherit` on links, `box-border` on padded sized boxes.
 No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-surface-background)`,
 `text-(--et-tone-fill-rest)`.
@@ -474,15 +477,12 @@ in `pages/<page id>/layouts-round-1/` (a further round: the next number).
 - `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
 - `<id>.html`: only the content; Studio draws the start page's `data-shared` parts around it. Write no `data-shared`
   and none of their `data-section` ids.
-- `<id>.css`: only what utilities cannot say; without such a rule write no file. The start page's css does not reach the
-  content, so a rule the content needs stands here.
+- `<id>.css`: as there. The start page's css does not reach the content, so a rule the content needs stands here.
 - `<id>.component.ts`: only when the html reads values: one exported class that holds all of them. Never read or repeat a
   member of the start page's class. Studio writes the imports and the decorator.
 
 Before you draw, read how the picked pages are made: the sections that carry their look, the newest picks first. Carry what
-things are made of, how light falls on them and what moves onto this page, in a form of its own
-for this page's content. Where the picked pages and the brief's `notes` disagree, the picked pages
-win; flat and still stays a full answer.
+things are made of, how light falls on them and what moves onto this page. The picked pages win over the brief's `notes`.
 
 A wish about the whole further page is answered
 with whole variants, made from its `content.*` as above. A wish about one section is a section round (see „Changes to the page“) in `pages/<page id>/`: the page's

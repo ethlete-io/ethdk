@@ -29,7 +29,7 @@ const shotNameOf = ({ device, screen }) =>
   screen ? `${DEVICE_NAME[device] ?? device}, erster Bildschirm` : (DEVICE_NAME[device] ?? device);
 
 const SHOT_JUDGEMENT =
-  'Lies alle Bilder, Desktop und Mobil je als ganze Seite: was führt, wo sie ruht, was sich wiederholt. Überarbeite die Seite, wenn du sie besser machen kannst, und behebe, was kaputt ist, sonst behalte sie.';
+  'Lies alle Bilder, Desktop und Mobil je als ganze Seite: führt, was die Person laut Brief zuerst braucht, was trägt jede Fläche, wo ruht die Seite, was wiederholt sich? Überarbeite sie, wenn du sie besser machen kannst, und behebe, was kaputt ist, sonst behalte sie.';
 
 const SECOND_LOOK_JUDGEMENT =
   'Das ist die Seite nach deiner Änderung. Lies alle Bilder und behebe nur, was dabei kaputtgegangen ist oder nicht gewirkt hat, sonst behalte sie.';
