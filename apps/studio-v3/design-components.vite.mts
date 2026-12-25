@@ -32,9 +32,9 @@ const isDesignStyle = (file: string | undefined): file is string =>
 const TAILWIND_ENTRY = '/src/canvas/design-tailwind.css';
 const isTailwindEntry = (file: string | undefined): file is string => !!file?.endsWith(TAILWIND_ENTRY);
 
-let designRoot: string | null = process.env['STUDIO_V3_PROJECT']
-  ? resolve(process.env['STUDIO_V3_PROJECT'], '.ethlete/design')
-  : null;
+const designRootOf = (project: string) => resolve(project, '.ethlete/design');
+
+let designRoots: string[] = process.env['STUDIO_V3_PROJECT'] ? [designRootOf(process.env['STUDIO_V3_PROJECT'])] : [];
 
 const productDirOf = (file: string) => {
   const at = file.indexOf(DESIGN_DIR) + DESIGN_DIR.length;
@@ -132,15 +132,19 @@ export function designStyles() {
 
 let designSourceRevision = 0;
 
-/** Gives the design Tailwind entry the open project's design folder as its `@source`, in the css text itself: Tailwind reuses its compiler and scanner, and so keeps removed utilities, while the input css is unchanged: a revision comment changes it after each design file change. */
+/** Gives the design Tailwind entry the design folders of the open project as its `@source`, in the css text itself: Tailwind reuses its compiler and scanner, and so keeps removed utilities, while the input css is unchanged: a revision comment changes it after each design file change. */
 export function designTailwindSources(): Plugin {
   return {
     name: 'studio-design-tailwind-sources',
     enforce: 'pre',
     transform(code, id) {
-      if (!isTailwindEntry(id.split('?')[0]) || !designRoot) return;
+      if (!isTailwindEntry(id.split('?')[0]) || !designRoots.length) return;
+      const sources = designRoots.map(
+        (root) =>
+          `@source ${JSON.stringify(`${root}/**/*.{html,ts,mts,cts,tsx,js,mjs,cjs,jsx}`)};\n@source not ${JSON.stringify(`${root}/*/{pages,elements,components}/*/previous`)};\n`,
+      );
 
-      return `${code}\n@source ${JSON.stringify(`${designRoot}/**/*.{html,ts,mts,cts,tsx,js,mjs,cjs,jsx}`)};\n@source not ${JSON.stringify(`${designRoot}/*/{pages,elements,components}/*/previous`)};\n/* design sources ${designSourceRevision} */\n`;
+      return `${code}\n${sources.join('')}/* design sources ${designSourceRevision} */\n`;
     },
   };
 }
@@ -186,7 +190,7 @@ const settleDesignChanges = (watcher: FSWatcher) => {
   });
 };
 
-type DesignRootMessage = { type?: string; root?: string };
+type DesignRootMessage = { type?: string; root?: string; shown?: string };
 
 const closedRoots = new Set<string>();
 const WATCHER_FILE_EVENTS = new Set(['change', 'add', 'unlink', 'addDir', 'unlinkDir']);
@@ -210,24 +214,27 @@ const fenceDesignFiles = (watcher: FSWatcher) => {
   }) as typeof watcher.emit;
 };
 
-const allowDesignRoot = (server: ViteDevServer, project: string, previous: string | null) => {
-  const root = resolve(project, '.ethlete/design');
+const allowDesignRoots = (server: ViteDevServer, projects: string[], previous: string[]) => {
+  const roots = projects.map(designRootOf);
+  const closed = previous.filter((root) => !roots.includes(root));
   for (const config of [server.config, server.environments.client?.config]) {
     const allow = config?.server.fs.allow;
     if (!allow) continue;
-    const old = previous && previous !== root ? allow.indexOf(previous) : -1;
-    if (old !== -1) allow.splice(old, 1);
-    if (!allow.includes(root)) allow.push(root);
+    for (const root of closed) {
+      const old = allow.indexOf(root);
+      if (old !== -1) allow.splice(old, 1);
+    }
+    for (const root of roots) if (!allow.includes(root)) allow.push(root);
   }
 
-  closedRoots.delete(root);
-  if (previous && previous !== root) {
-    closedRoots.add(previous);
-    server.watcher?.unwatch(previous);
+  for (const root of roots) closedRoots.delete(root);
+  for (const root of closed) {
+    closedRoots.add(root);
+    server.watcher?.unwatch(root);
   }
-  designRoot = root;
+  designRoots = roots;
 
-  return root;
+  return roots;
 };
 
 const refreshDesignTailwind = (environment: DevEnvironment, timestamp = Date.now()) => {
@@ -725,8 +732,9 @@ export function designComponents(): Plugin {
       serveErrorPlaces(server);
       listenForFailedFrames(server.environments.client);
       const project = process.env['STUDIO_V3_PROJECT'];
-      let allowed = project ? allowDesignRoot(server, project, null) : null;
-      let endRootWait = allowed ? watchDesignRoot(server, allowed) : () => undefined;
+      let allowed = project ? allowDesignRoots(server, [project], []) : [];
+      let rootWaits = allowed.map((root) => watchDesignRoot(server, root));
+      const endRootWaits = () => rootWaits.forEach((end) => end());
       if (server.watcher) {
         designServer = server;
         fenceDesignFiles(server.watcher);
@@ -742,16 +750,16 @@ export function designComponents(): Plugin {
       }
       const onMessage = (message: DesignRootMessage) => {
         if (message?.type !== 'studio:design-root' || !message.root) return;
-        allowed = allowDesignRoot(server, message.root, allowed);
-        endRootWait();
-        endRootWait = watchDesignRoot(server, allowed);
+        allowed = allowDesignRoots(server, [message.root, ...(message.shown ? [message.shown] : [])], allowed);
+        endRootWaits();
+        rootWaits = allowed.map((root) => watchDesignRoot(server, root));
         refreshDesignTailwind(server.environments.client);
         process.send?.({ type: 'studio:design-root-ready', root: message.root });
       };
       process.on('message', onMessage);
       server.httpServer?.once('close', () => {
         process.off('message', onMessage);
-        endRootWait();
+        endRootWaits();
       });
     },
     hotUpdate: {

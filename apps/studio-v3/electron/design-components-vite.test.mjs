@@ -111,13 +111,13 @@ test('the design root of a project switch replaces the old one and is acknowledg
   process.send = (message) => messages.push(message);
   try {
     designComponents().configureServer(server);
-    handlers[0]({ type: 'studio:design-root', root: '/a' });
-    handlers[0]({ type: 'studio:design-root', root: '/b' });
+    handlers[0]({ type: 'studio:design-root', root: '/a', shown: '/shown/a' });
+    handlers[0]({ type: 'studio:design-root', root: '/b', shown: '/shown/b' });
   } finally {
     process.on = onProcess;
     process.send = send;
   }
-  assert.deepEqual(allow, ['/workspace', '/b/.ethlete/design']);
+  assert.deepEqual(allow, ['/workspace', '/b/.ethlete/design', '/shown/b/.ethlete/design']);
   assert.deepEqual(messages, [
     { type: 'studio:design-root-ready', root: '/a' },
     { type: 'studio:design-root-ready', root: '/b' },

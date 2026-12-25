@@ -39,11 +39,11 @@ const SDK_SOURCES = [
   'libs/types/src',
 ];
 
-/** The folders a canvas `/@fs` request may read: the workspace packages, the SDK sources a design imports, the design folder. */
-export const canvasRootsOf = (workspaceRoot, designRoot) => [
+/** The folders a canvas `/@fs` request may read: the workspace packages, the SDK sources a design imports, the design folders. */
+export const canvasRootsOf = (workspaceRoot, ...designRoots) => [
   join(workspaceRoot, 'node_modules'),
   ...SDK_SOURCES.map((source) => join(workspaceRoot, source)),
-  designRoot,
+  ...designRoots,
 ];
 
 const RELATIVE_IMPORT =
