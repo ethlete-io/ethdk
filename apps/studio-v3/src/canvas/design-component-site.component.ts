@@ -303,7 +303,7 @@ export class DesignComponentSiteComponent {
 
     return { ...withoutThemeVars(style), ...(palette && { '--accent': palette.accent }) };
   });
-  private frameCss = computed(() => frameCssOf(this.frameId(), { themes: this.themes(), style: this.hostStyle() }));
+  private frameCss = computed(() => frameCssOf(this.frameId(), this.themes()));
   private press = computed(() => this.page()?.component?.press ?? [], {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
@@ -834,7 +834,7 @@ export class DesignComponentSiteComponent {
     const elementInjector = Injector.create({
       providers: [
         ...(hasThemes ? provideFrameThemes(this.themes) : []),
-        this.overlays.provide(() => this.ref?.injector),
+        this.overlays.provide(() => this.ref),
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_DATA, useValue: rows },
         { provide: STUDIO_ASSETS, useValue: studioAssetsOf(this.file, this.imageUrls) },
@@ -846,7 +846,7 @@ export class DesignComponentSiteComponent {
             icons: this.icons,
             logo: this.logo,
             logoInverse: this.logoInverse,
-            groundChanges: () => [this.frameCss(), this.groundChanges()],
+            groundChanges: () => [this.frameCss(), this.hostStyle(), this.groundChanges()],
           }),
         },
         { provide: STUDIO_FRAME, useValue: { device: this.device, width: this.width } },

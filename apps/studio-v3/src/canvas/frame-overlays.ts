@@ -1,4 +1,5 @@
 import {
+  ComponentRef,
   createEnvironmentInjector,
   DestroyRef,
   EnvironmentInjector,
@@ -12,6 +13,7 @@ import { injectBreakpointObserver, injectRenderer, OverlayRuntime, provideOverla
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { placeFrameScreen } from './frame-screen';
 
+type FramePage = Pick<ComponentRef<unknown>, 'injector' | 'location'>;
 type RootProvider<T> = { provide: InjectionToken<T>; useFactory: () => T };
 
 const OVERLAY_MANAGER_PROVIDERS = provideOverlayManager() as [RootProvider<OverlayManager>];
@@ -93,8 +95,8 @@ export const createFrameOverlays = (host: Element) => {
 
   return {
     openOverlays: manager.openOverlays,
-    /** Gives the design code these overlays, with the themes of the page `pageInjector` returns. */
-    provide: (pageInjector: () => Injector | undefined): Provider => ({
+    /** Gives the design code these overlays; they open in the body of the page `pageOf` returns, with its themes. */
+    provide: (pageOf: () => FramePage | null): Provider => ({
       provide: OVERLAY_MANAGER_PROVIDERS[0].provide,
       useFactory: (): OverlayManager => {
         const frameInjector = inject(Injector);
@@ -105,15 +107,17 @@ export const createFrameOverlays = (host: Element) => {
           ...manager,
           open: (component, config) => {
             const strategies = config?.strategies;
-            const container = config?.container ?? frameBoxOf(host);
-            const box = container && frameBoxOf(container);
+            const page = pageOf();
+            const asked = config?.container ?? frameBoxOf(host);
+            const box = asked && frameBoxOf(asked);
+            const container = asked === box ? (page?.location.nativeElement ?? box) : asked;
             if (box) placeFrameScreen(renderer, box);
 
             return manager.open(component, {
               ...config,
               ...(strategies && breakpoints ? { strategies: () => frameStrategyOf(strategies(), breakpoints) } : {}),
               container,
-              injector: config?.injector ?? config?.viewContainerRef?.injector ?? pageInjector() ?? frameInjector,
+              injector: config?.injector ?? config?.viewContainerRef?.injector ?? page?.injector ?? frameInjector,
             });
           },
         };

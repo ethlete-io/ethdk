@@ -286,7 +286,13 @@ for (const [name, palette] of Object.entries({ light: LIGHT, dark: DARK })) {
         'color-scheme': name,
       };
       const boxed = { ...overlay, surface: rgbOf(palette.surface) };
-      assert.deepEqual(seen, { menu: boxed, select: boxed, tooltip: boxed, dialog: overlay });
+      const inherited = await styleOf(box.locator('[data-design-host] > *').first(), ['font-family', 'color']);
+      assert.deepEqual(seen, {
+        menu: boxed,
+        select: { ...boxed, 'font-family': inherited['font-family'] },
+        tooltip: boxed,
+        dialog: { ...overlay, ...inherited },
+      });
     },
   );
 }

@@ -12,6 +12,9 @@ import { splitComponentFilesOf } from './split-components.mjs';
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const trace = process.env['STUDIO_V3_SHEET_TRACE'];
 
+const MAGENTA = 'rgb(255, 0, 170)';
+const DIALOG = `<div etOverlay mode="modal" role="dialog"><button class="oeffner" et-button type="button" etOverlayTrigger>Los</button><ng-template etOverlaySurface><p class="inhalt" style="color: var(--accent)">Offen <i class="et-color--accent" style="color: var(--et-tone-fill)">Ton</i></p></ng-template></div>`;
+
 const projectOf = async (dir, id) => {
   const product = join(dir, 'project/.ethlete/design', id);
   const file = join(PAGES, id, 'pages/start/layouts-round-1/seite');
@@ -20,6 +23,7 @@ const projectOf = async (dir, id) => {
   );
   const { files } = splitComponentFilesOf({ html, css, source });
   await cp(join(PAGES, id), product, { recursive: true });
+  files['pages/start/page.html'] += DIALOG;
   for (const shared of ['start', 'assets/fonts']) {
     await cp(join(checkedInCase, '.ethlete/design/tomflix', shared), join(product, shared), { recursive: true });
   }
@@ -51,11 +55,20 @@ const send = (canvas, change) =>
     }
     if (change.accent) {
       for (const frame of content.frames)
-        if (frame.palette) frame.palette = { ...frame.palette, accent: change.accent };
+        if (frame.palette) {
+          const { themes, ...palette } = frame.palette;
+          const colorThemes = themes?.colorThemes.map((theme) =>
+            theme.name === 'accent'
+              ? { ...theme, primary: { ...theme.primary, color: { ...theme.primary.color, default: '255 0 170' } } }
+              : theme,
+          );
+          frame.palette = { ...palette, accent: change.accent, ...(themes && { themes: { ...themes, colorThemes } }) };
+        }
     }
     const started = performance.now();
     host.bridge.setContent(content);
     const ms = performance.now() - started;
+    const inks = [...document.querySelectorAll('.inhalt, .inhalt i')].map((element) => getComputedStyle(element).color);
     const kept = (window.keptSheets ??= []);
     const sheets = document.adoptedStyleSheets
       .filter((sheet) => sheet.cssRules[0]?.selectorText?.startsWith('[data-frame-box='))
@@ -66,7 +79,7 @@ const send = (canvas, change) =>
       });
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
-    return { ms, sheets };
+    return { ms, sheets, inks };
   }, change);
 
 const measure = async (browser, page, canvas) => {
@@ -125,20 +138,26 @@ for (const id of ['tischlerei']) {
       }, 'the frames on the canvas');
       await new Promise((done) => setTimeout(done, 3000));
       if (trace) console.log(`TRACE ${id} ${JSON.stringify(await measure(page.context().browser(), page, canvas))}`);
-      const { sheets: before } = await send(canvas, { mark: false });
+      const opener = canvas.locator('[data-frame-box="page:desktop"] .oeffner');
+      await opener.evaluate((button) => button.click());
+      await waitFor(() => canvas.locator('.inhalt').isVisible(), 'the open overlay');
+      const { sheets: before, inks: old } = await send(canvas, { mark: false });
+      assert.equal(old.length, 2);
+      assert.ok(!old.includes(MAGENTA), `the old palette in the overlay: ${old}`);
       assert.ok(before.length >= 2, `a sheet per frame: ${before.length}`);
       const { sheets: marked } = await send(canvas, { mark: true });
       assert.deepEqual(marked, before, 'another mark leaves every frame its sheet');
-      const { sheets: after } = await send(canvas, { accent: '#ff00aa' });
+      const { sheets: after, inks } = await send(canvas, { accent: '#ff00aa' });
       assert.deepEqual(
         after.map(({ sheet }) => sheet).toSorted(),
         before.map(({ sheet }) => sheet).toSorted(),
         'a changed palette arrives in the sheet the frame has',
       );
       for (const { sheet, text } of after) {
-        const old = before.find((entry) => entry.sheet === sheet);
-        assert.notEqual(text, old.text, 'the sheet holds the new palette');
+        const entry = before.find((candidate) => candidate.sheet === sheet);
+        assert.notEqual(text, entry.text, 'the sheet holds the new palette');
       }
+      assert.deepEqual(inks, [MAGENTA, MAGENTA], 'the open overlay shows the new palette');
     },
   );
 }

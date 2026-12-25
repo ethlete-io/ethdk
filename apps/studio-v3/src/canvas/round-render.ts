@@ -115,6 +115,10 @@ const isShown = (element: Element, site: Element) => {
 const clips = (value: string) => value === 'hidden' || value === 'clip';
 const scrolls = (value: string) => value === 'auto' || value === 'scroll';
 
+/** The elements of the page itself, without what an SDK overlay lays over it. */
+const pageElementsOf = (site: Element) =>
+  [...site.querySelectorAll('*')].filter((element) => !element.closest('.et-overlay-runtime-root'));
+
 const textRectsOf = (node: Text) => {
   const range = node.ownerDocument.createRange();
   range.selectNodeContents(node);
@@ -149,7 +153,7 @@ const textNodesOf = (root: Element) => {
     if (
       node.textContent?.trim() &&
       parent &&
-      !parent.closest('[data-placeholder-label]') &&
+      !parent.closest('[data-placeholder-label], .et-overlay-runtime-root') &&
       isShown(parent, root) &&
       !isVisuallyHidden(parent, root)
     ) {
@@ -286,7 +290,7 @@ const findingsOfFrame = (
     if (!findings.has(key))
       findings.set(key, { device, ...finding, selector: finding.selector || selectorOf(element, site) });
   };
-  const elements = [...site.querySelectorAll('*')].filter((element) => isShown(element, site));
+  const elements = pageElementsOf(site).filter((element) => isShown(element, site));
   const shown = new Set(elements);
   const texts = textNodesOf(site);
 
@@ -473,7 +477,7 @@ const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null
   if (!placed) return null;
   const { site } = placed;
   const presence: Presence = { device, declared: [], hidden: [], shown: new Set(), only: { phone: [], desktop: [] } };
-  for (const element of site.querySelectorAll('*')) {
+  for (const element of pageElementsOf(site)) {
     const visible = isShown(element, site);
     const selector = selectorOf(element, site);
     if (visible) presence.shown.add(selector);

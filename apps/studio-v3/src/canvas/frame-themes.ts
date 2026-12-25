@@ -10,18 +10,9 @@ import {
 import { themeCss } from '@ethlete/core/design/theme-css';
 import { ProductThemes } from '../app/studio-state';
 
-/** The CSS of one frame: the product's SDK themes, with the frame's content and its overlays standing for the document root, and the page's own `style` for the overlays, which open beside the page. */
-export const frameCssOf = (
-  frameId: string,
-  { themes, style }: { themes: ProductThemes | null; style: Record<string, string> },
-) => {
-  const declarations = Object.entries(style).map(([name, value]) => `${name}: ${value};`);
-
-  return `[data-frame-box="${CSS.escape(frameId)}"] {
-${themes ? themeCss(themes).replaceAll(':root', '> *') : ''}
-> .et-overlay-runtime-root { color: var(--et-surface-text); ${declarations.join(' ')} }
-}`;
-};
+/** The CSS of one frame: the product's SDK themes, with the frame's content standing for the document root. */
+export const frameCssOf = (frameId: string, themes: ProductThemes | null) =>
+  themes ? `[data-frame-box="${CSS.escape(frameId)}"] {\n${themeCss(themes).replaceAll(':root', '> *')}\n}` : '';
 
 const liveThemesOf = <T extends object>(themes: () => T[] | undefined): T[] =>
   (themes() ?? []).map((theme, index) =>
