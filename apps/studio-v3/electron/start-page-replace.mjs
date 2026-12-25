@@ -59,7 +59,6 @@ const putLarge = async (folder, { next }) => {
   }
 };
 
-/** The time of the last write of each component source beside the drawn files `paths`, by its path. */
 const sourceTimesOf = async (folder, paths) => {
   const dirs = new Set(paths.filter((path) => isDrawn(path)).map((path) => dirname(path)));
   const times = new Map();

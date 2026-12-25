@@ -760,7 +760,7 @@ export function designComponents(): Plugin {
       serveDesignFailures(server);
       serveErrorPlaces(server);
       listenForFailedFrames(server.environments.client);
-      // Before the first design folder is watched.
+      // Ordering: in a design folder watched before this, a file made right after its new subfolder never reaches the page.
       if (server.watcher)
         closeWatchGaps(server.watcher, (folder) => designRoots.some((root) => isInsideRoot(folder, root)));
       const project = process.env['STUDIO_V3_PROJECT'];

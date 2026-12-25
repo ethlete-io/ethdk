@@ -24,6 +24,7 @@ import {
   designTemplateTransform,
   isDesignModule,
 } from '../design-source-fence.mts';
+import { replaceFiles } from './start-page-replace.mjs';
 
 const environmentOf = (byFile) => {
   const invalidated = [];
@@ -667,7 +668,9 @@ const angularServerOf = async (dir, { evaluate = false } = {}) => {
     css: { postcss: { plugins: [designStyles()] } },
     plugins: [
       designSourceFence(),
-      angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot, templateTransform: designTemplateTransform }),
+      ...withoutDesignReloads([
+        angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot, templateTransform: designTemplateTransform }),
+      ]),
       designComponentIds(),
       designComponents(),
     ],
@@ -759,6 +762,61 @@ ${body}\nexport const version = ${version};`,
     const core = await server.ssrLoadModule(`/@fs${createRequire(import.meta.url).resolve('@angular/core')}`);
     const rebuilt = core.ɵɵdefineComponent({ ...after, styles: before.styles });
     assert.equal(rebuilt.id, after.id, 'an in-place style update keeps the scope for the mounted class');
+  });
+}
+
+for (const { fixture, helper, second } of [
+  { fixture: 'tischlerei', helper: 'holz', second: 'seite.css' },
+  { fixture: 'lagerleitstand', helper: 'zonen', second: 'zahlen.json' },
+]) {
+  test(`${fixture}: a helper file that changes in one write with ${second} reaches the open page`, async (t) => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-helper-')));
+    const product = join(dir, '.ethlete/design', fixture);
+    const round = 'pages/start/layouts-round-1';
+    const folder = join(product, round);
+    await mkdir(folder, { recursive: true });
+    const source = new URL(`./fixtures/split-pages/${fixture}/${round}/`, import.meta.url);
+    for (const name of ['seite.html', 'seite.css']) await cp(new URL(name, source), join(folder, name));
+    if (second === 'zahlen.json') await writeFile(join(folder, second), '[1]');
+    const [page, helperFile] = [join(folder, 'seite.component.ts'), join(folder, `${helper}.ts`)];
+    await writeFile(helperFile, "export const stand = 'alt';");
+    await writeFile(
+      page,
+      `import { Component, computed, signal } from '@angular/core';
+import { stand } from './${helper}';
+@Component({ selector: 'studio-design-${fixture}', templateUrl: './seite.html', styleUrl: './seite.css' })
+${await readFile(new URL('seite.component.ts', source), 'utf8')}
+export const gezeigt = stand;`,
+    );
+    const { server, served } = await angularServerOf(dir);
+    t.after(async () => {
+      await server.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    const sent = [];
+    t.mock.method(server.environments.client.hot, 'send', (payload) => void sent.push(payload));
+    await served(page);
+    assert.match(await served(helperFile), /alt/u);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    await replaceFiles(product, {
+      next: {
+        [`${round}/${helper}.ts`]: "export const stand = 'neu';",
+        [`${round}/${second}`]: second.endsWith('.css') ? ':host { display: grid; }' : '[2]',
+      },
+      remove: [],
+    });
+
+    await settle(
+      () =>
+        sent.some(
+          ({ event, data }) =>
+            event === 'studio:design-changed' && data.file === helperFile && data.importers.includes(page),
+        ),
+      'the open page hears of its helper',
+    );
+    assert.match(await served(helperFile), /neu/u);
+    assert.ok(!sent.some(({ type }) => type === 'full-reload'), 'the window stays');
   });
 }
 

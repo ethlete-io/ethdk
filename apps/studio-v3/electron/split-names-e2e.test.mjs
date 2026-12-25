@@ -105,7 +105,6 @@ const recorderOf = async (canvas) => {
   };
 };
 
-/** What differs from one entry of `recorderOf` to the next, one line per field. */
 const changesOf = (entries) =>
   entries.slice(1).flatMap(({ ms, frames }, index) => {
     const before = new Map(entries[index].frames.map((frame) => [frame.id, frame]));
@@ -169,7 +168,6 @@ const studioOf = async (t, { dir, project }) => {
   return { page, canvas, readyIds };
 };
 
-/** Studio on a page that was picked from a round in it; the names of its parts are asked for and held back until `answer()`. */
 const pickedStudioOf = async (t, { id, names }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-split-names-'));
   const { project, product } = await productOf(dir, id);

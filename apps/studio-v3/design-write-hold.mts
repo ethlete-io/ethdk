@@ -44,9 +44,10 @@ export const holdDesignWrites = (
     products.delete(product);
     const isWritten = (file: string) => events.has(file) && events.get(file) !== 'unlink';
     const isSource = (file: string) => file.endsWith(COMPONENT);
+    const isReplaced = (file: string) => sourceOf(file) !== file && isWritten(file) && isWritten(sourceOf(file));
     const [own, others] = [[] as string[], [] as string[]];
     for (const file of events.keys()) {
-      (!isSource(file) && isWritten(file) && isWritten(sourceOf(file)) ? own : others).push(file);
+      (isReplaced(file) ? own : others).push(file);
     }
     await Promise.allSettled(own.map(replaced));
     for (const file of others.sort((a, b) => Number(isSource(b)) - Number(isSource(a)))) {
