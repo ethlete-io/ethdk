@@ -1,9 +1,7 @@
-import { adoptedPaletteOf } from './colors.mjs';
 import { fontNamed, FONTS } from './fonts.mjs';
-import { adoptedIconsOf, DRAWN_SET } from './icons.mjs';
+import { DRAWN_SET } from './icons.mjs';
+import { foundationsOf, smallFormOf } from './page-look.mjs';
 import { repliesOf } from './replies.mjs';
-import { adoptedScaleOf } from './spacing.mjs';
-import { adoptedPairingOf } from './typography.mjs';
 
 const ROUND_FILE = /^round-(\d+)\.json$/;
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -64,46 +62,15 @@ const directionOf = (direction, index) => {
   };
 };
 
-/** The `round` of a foundation file whose values came with a direction, not from a round of its own. */
-export const DIRECTION_ROUND = 0;
-
-const partOf = (where, read, data) => {
-  try {
-    const part = read(JSON.stringify({ ...data, round: DIRECTION_ROUND }));
-    delete part.round;
-
-    return part;
-  } catch (error) {
-    throw new Error(`${where}: ${error.message}`, { cause: error });
-  }
-};
-
-const foundationsOf = (foundations, head, where) => {
-  if (!foundations) throw new Error(`${where} fehlt`);
-  const { colors, typography, spacing, icons } = foundations;
-  const set = partOf(`${where}.icons`, adoptedIconsOf, { ...icons, id: head.id });
-  if (set.set === DRAWN_SET && !FOLDER_NAME.test(head.id))
-    throw new Error(`${where}.icons braucht eine Richtung mit einer "id" aus a-z, 0-9 und -`);
-
-  return {
-    farben: partOf(`${where}.colors`, adoptedPaletteOf, { ...head, colors }),
-    schrift: partOf(`${where}.typography`, adoptedPairingOf, { ...typography, ...head }),
-    abstaende: partOf(`${where}.spacing`, adoptedScaleOf, { ...spacing, ...head }),
-    icons: set,
-  };
-};
-
 /** The direction with its `foundations` by step. */
 const directionInRoundOf = (direction, index) => {
   const where = `Richtung ${index + 1}`;
   const foundations = foundationsOf(direction?.foundations, headOf(direction, where), `${where}.foundations`);
-  const { farben, schrift, abstaende } = foundations;
-  const fonts = { heading: schrift.heading.font, body: schrift.body.font };
+  if (foundations.icons.set === DRAWN_SET && !FOLDER_NAME.test(direction.id.trim())) {
+    throw new Error(`${where}.foundations.icons braucht eine Richtung mit einer "id" aus a-z, 0-9 und -`);
+  }
 
-  return {
-    ...directionOf({ ...direction, colors: farben.colors, fonts, radius: abstaende.radius.md }, index),
-    foundations,
-  };
+  return { ...directionOf({ ...direction, ...smallFormOf(foundations) }, index), foundations };
 };
 
 /** The drawn icon sets of the directions of `round`, as the icon round `iconSvgsOf` reads: they lie in `start/icons-round-direction-<n>/<id>/`. */

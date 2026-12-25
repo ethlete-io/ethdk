@@ -1,5 +1,6 @@
 import { lackingFieldsOf } from './data-sets.mjs';
 import { JSDOM } from 'jsdom';
+import { lookIconsDirOf } from './page-look.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { componentRoundsOf, pageFilesOf, roundKindOf, START_PAGE_ID } from './page.mjs';
 
@@ -27,8 +28,8 @@ const iconsOfPage = (page) => [
   ),
 ];
 
-/** The findings of every `<studio-icon>` in `page` whose name the adopted set (`known`) lacks: Studio would show a filled square. */
-const unknownIconFindingsOf = (page, known, file) =>
+/** The findings of every `<studio-icon>` in `page` whose name its set (`known`) lacks; `dir` is where a missing one is drawn: Studio would show a filled square. */
+const unknownIconFindingsOf = (page, known, file, dir = 'assets/icons') =>
   iconsOfPage(page)
     .filter((name) => !known.includes(name))
     .map((name) => ({
@@ -37,7 +38,7 @@ const unknownIconFindingsOf = (page, known, file) =>
       key: `unknown-icon:${name}`,
       agentText:
         `<studio-icon name="${name}"> gibt es im Iconset nicht; nächste Namen: ${nearestNamesOf(name, known).join(', ')}. ` +
-        `Nimm einen davon oder zeichne assets/icons/${name}.svg im Stil des Sets.`,
+        `Nimm einen davon oder zeichne ${dir}/${name}.svg im Stil des Sets.`,
       file,
     }));
 
@@ -88,7 +89,12 @@ export const roundFindingsOf = ({ state }) => {
       }
       for (const variant of round.variants) {
         if (!variant.page.free) continue;
-        drawnFree.push({ tag, file: `${dir}/${variant.id}.html`, variant });
+        drawnFree.push({
+          tag,
+          file: `${dir}/${variant.id}.html`,
+          variant,
+          iconsDir: variant.look ? lookIconsDirOf(round.number, variant.id) : undefined,
+        });
         if (pageId === START_PAGE_ID && plansPages && !hasSharedMark(variant.page)) {
           unshared.push({ tag, file: `${dir}/${variant.id}.html`, variant });
         }
@@ -163,7 +169,11 @@ export const roundFindingsOf = ({ state }) => {
       text: `${file}, Variante „${variant.name}“: ${line}`,
     }));
   });
-  const knownIcons = state.icons ? Object.keys(state.iconSvgs?.[state.icons.svgKey] ?? {}) : null;
+  const knownIconsOf = ({ look }) => {
+    const icons = look?.foundations.icons ?? state.icons;
+
+    return icons ? Object.keys(state.iconSvgs?.[icons.svgKey] ?? {}) : null;
+  };
 
   return [
     ...roundFindings.map(({ rule, tag, dir, direct, text }) => ({
@@ -197,19 +207,19 @@ export const roundFindingsOf = ({ state }) => {
       })),
     ),
     ...lacking,
-    ...(knownIcons
-      ? drawnFree.flatMap(({ tag, file, variant, direct, page = variant.page }) =>
-          unknownIconFindingsOf(page, knownIcons, file).map((finding) => ({
-            ...(direct ? { direct } : {}),
-            rule: finding.rule,
-            reason: finding.reason,
-            key: `round:${file}:${variant.id}:${finding.key}`,
-            round: tag,
-            variant: variant.name,
-            text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
-          })),
-        )
-      : []),
+    ...drawnFree.flatMap(({ tag, file, variant, direct, iconsDir, page = variant.page }) => {
+      const known = knownIconsOf(variant);
+
+      return (known ? unknownIconFindingsOf(page, known, file, iconsDir) : []).map((finding) => ({
+        ...(direct ? { direct } : {}),
+        rule: finding.rule,
+        reason: finding.reason,
+        key: `round:${file}:${variant.id}:${finding.key}`,
+        round: tag,
+        variant: variant.name,
+        text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
+      }));
+    }),
   ];
 };
 

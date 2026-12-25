@@ -11,6 +11,7 @@ import {
 import { JSDOM } from 'jsdom';
 import { isDroppedTag, keptAttributesOf, studioNodeOf } from '../src/app/free-section.ts';
 import { freeSectionsOf, outermostSectionsOf } from '../src/canvas/free-page-frame.ts';
+import { bringsLook, lookInRoundOf, lookOf } from './page-look.mjs';
 import { repliesOf } from './replies.mjs';
 import { sdkRowsOf } from './sdk-hosts.mjs';
 
@@ -421,7 +422,7 @@ const ROUND_FILE = /^([a-z0-9][a-z0-9-]*)\.json$/u;
 /** The variant or alternative id of a file in a round folder such as `seitenleiste.json`, else null. */
 export const roundFileIdOf = (file) => ROUND_FILE.exec(file)?.[1] ?? null;
 
-/** Parses one variant of a layout round from its `<id>.json` (`name`, `why`, `recommended`, and `place` in a round Studio planned) and its `html` and `css`. With `content` (its own `{ html, css }`) it is one of a further page: `html` and `css` are the whole page around it, `error` says why it cannot stand there. */
+/** Parses one variant of a layout round from its `<id>.json` (`name`, `why`, `recommended`, and `place` in a round Studio planned) and its `html` and `css`. With `content` (its own `{ html, css }`) it is one of a further page: `html` and `css` are the whole page around it, `error` says why it cannot stand there. `look` holds the `foundations` a start page variant brings, null means the product's own. */
 export function layoutVariantOf(text, id, { html, css, content, error: refused } = {}) {
   const data = JSON.parse(text);
   if (!data || !isText(data.name)) throw new Error('Die Variante braucht "name"');
@@ -435,12 +436,11 @@ export function layoutVariantOf(text, id, { html, css, content, error: refused }
   }
   if (refused) throw new Error(refused);
   if (content) page = { ...freePageOf({ html, css }), name: data.page.name.trim() };
+  const head = { id, name: data.name.trim(), why: data.why.trim(), recommended: data.recommended === true };
 
   return {
-    id,
-    name: data.name.trim(),
-    why: data.why.trim(),
-    recommended: data.recommended === true,
+    ...head,
+    look: content || data.foundations === undefined ? null : lookOf(data.foundations, head),
     note: isText(data.note) ? data.note.trim() : '',
     replies: data.replies === undefined ? [] : repliesOf(data.replies),
     place: Number.isInteger(data.place) ? data.place : Infinity,
@@ -450,13 +450,16 @@ export function layoutVariantOf(text, id, { html, css, content, error: refused }
   };
 }
 
-/** Parses one layout round from its variant files (`[{ id, text, html, css }]`, one per variant, see `layoutVariantOf`). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. The variants stand by their `place`, those without one after them in the order of the files. `round` is null while no variant is valid; an only variant is not `recommended`; `files` counts the variant files. */
-export function layoutRoundOf(files, number) {
+/** Parses one layout round from its variant files (`[{ id, text, html, css }]`, one per variant, see `layoutVariantOf`). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. The variants stand by their `place`, those without one after them in the order of the files. `round` is null while no variant is valid; an only variant is not `recommended`; `files` counts the variant files. Without `hasFoundations` (the product has none of its own) every variant needs a look once one brings it. */
+export function layoutRoundOf(files, number, { hasFoundations = true } = {}) {
+  const needsLook = !hasFoundations && files.some(({ text, content }) => !content && bringsLook(text));
   const errors = [];
   const variants = [];
   for (const { id, text, html, css, content, error: refused } of files) {
     try {
       const variant = layoutVariantOf(text, id, { html, css, content, error: refused });
+      if (needsLook && !variant.look)
+        throw new Error(`Variante „${variant.name}“: "foundations" fehlt, das Produkt hat noch keine eigenen`);
       const twin = variant.key === undefined ? null : variants.find((candidate) => candidate.key === variant.key);
       if (twin) {
         throw new Error(
@@ -479,13 +482,14 @@ export function layoutRoundOf(files, number) {
       note: named.note || (variants.find((variant) => variant.note)?.note ?? ''),
       replies: [...new Set(variants.flatMap((variant) => variant.replies))],
       ...(files.some(({ content }) => content) ? { name: named.page.name } : {}),
-      variants: variants.map(({ id, name, why, recommended, layout, page }) => ({
+      variants: variants.map(({ id, name, why, recommended, layout, page, look }) => ({
         id,
         name,
         why,
         recommended: recommended && variants.length > 1,
         layout,
         page,
+        look: look && lookInRoundOf(look, number, id),
       })),
     },
     errors,

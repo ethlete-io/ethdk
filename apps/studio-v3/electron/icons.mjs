@@ -247,7 +247,7 @@ const svgFilesIn = (dir) =>
 /**
  * The SVG text of every icon the canvas shows, by `svgKey` and icon name, in `ICON_NAMES` order: all of them for each
  * library set of a round, every valid file of a drawn set, and every valid file of the adopted set in `assets/icons/`
- * (the copied set plus the icons a layout variant drew). A drawn file that breaks the drawing rules is left out with an
+ * (the copied set plus the icons a layout variant drew). A set with a `dir` of its own has its drawn files there. A drawn file that breaks the drawing rules is left out with an
  * error. A drawn set names its icons itself: only what is there is measured.
  */
 export async function iconSvgsOf(folder, iconRounds, adopted, errors = []) {
@@ -266,7 +266,7 @@ export async function iconSvgsOf(folder, iconRounds, adopted, errors = []) {
   for (const round of iconRounds) {
     for (const choice of round.sets) {
       if (choice.set === DRAWN_SET) {
-        const dir = drawnFolderOf(round.number, choice.id);
+        const dir = choice.dir ?? drawnFolderOf(round.number, choice.id);
         await readValid(dir, dir, choice.svgKey);
         const drawn = Object.values(svgs[choice.svgKey]);
         if (!drawn.length) errors.push(`${dir}/ hat keine gültigen Icons`);
@@ -277,6 +277,7 @@ export async function iconSvgsOf(folder, iconRounds, adopted, errors = []) {
       for (const name of ICON_NAMES) {
         svgs[choice.svgKey][name] ??= await readFile(new URL(iconFileOf(choice.set, name), ICONS_DIR), 'utf8');
       }
+      if (choice.dir) await readValid(choice.dir, choice.dir, choice.svgKey);
     }
   }
   if (adopted) await readValid('assets/icons', 'assets/icons', adopted.svgKey);

@@ -35,6 +35,7 @@ import {
   missingPagesOf,
   NOT_SPLIT_REFUSAL,
 } from './page.mjs';
+import { lookIconsOf } from './page-look.mjs';
 import { principlesOf } from './principles.mjs';
 import { THEMES_FILE } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -93,6 +94,18 @@ const isStartPageDrawn = (folder) => {
   return existsSync(dir) && readdirSync(dir, { recursive: true, withFileTypes: true }).some((entry) => entry.isFile());
 };
 
+/** Which of the four foundations stand in a product folder. */
+const standingFoundationsOf = async (folder) => ({
+  colors: existsSync(
+    (await baseOf(dirname(folder), basename(folder))) === 'sdk'
+      ? join(folder, THEMES_FILE)
+      : join(colorsFolderOf(folder), 'colors.json'),
+  ),
+  typography: existsSync(join(typographyFolderOf(folder), 'typography.json')),
+  spacing: existsSync(join(spacingFolderOf(folder), 'spacing.json')),
+  icons: existsSync(join(iconsFolderOf(folder), 'icons.json')),
+});
+
 /** The guide step a product folder is at, from its question round and adopted foundations. */
 export async function stepOf(folder) {
   const questions = await readJson(join(folder, 'start', 'questions.json'));
@@ -102,14 +115,7 @@ export async function stepOf(folder) {
     hasRounds: !!start?.some((file) => roundNumberOf(file) !== null || logoRoundNumberOf(file) !== null),
     adopted: existsSync(join(folder, 'start', 'direction.json')),
     logo: existsSync(join(logoFolderOf(folder), 'logo.json')),
-    colors: existsSync(
-      (await baseOf(dirname(folder), basename(folder))) === 'sdk'
-        ? join(folder, THEMES_FILE)
-        : join(colorsFolderOf(folder), 'colors.json'),
-    ),
-    typography: existsSync(join(typographyFolderOf(folder), 'typography.json')),
-    spacing: existsSync(join(spacingFolderOf(folder), 'spacing.json')),
-    icons: existsSync(join(iconsFolderOf(folder), 'icons.json')),
+    ...(await standingFoundationsOf(folder)),
   });
 
   // The questions file still names a later step once a pick is taken back.
@@ -640,6 +646,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
   const skippedUpTo = skipsOldRounds
     ? (adoptedUpToOf(await readJson(join(folder, 'start', 'adopted.json'))).startseite ?? 0)
     : 0;
+  const hasFoundations = Object.values(await standingFoundationsOf(folder)).every(Boolean);
   const layoutRoundsOf = async (id, start = null) => {
     const files = pageFilesOf(id);
     const rounds = [];
@@ -652,7 +659,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         continue;
       }
       const roundFiles = await roundFilesOf(roundDir, { start });
-      const read = layoutRoundOf(roundFiles, number);
+      const read = layoutRoundOf(roundFiles, number, { hasFoundations });
       variantErrorsOf(roundDir, read);
       if (read.round) rounds.push(withDesignComponentsOf(read.round, roundFiles));
     }
@@ -788,7 +795,12 @@ export async function startStateOf(
   const dataSets = await readDataSets(folder, errors);
   const { pagesWithBausteine } = await import('./bausteine.mjs');
   const readPages = pagesWithBausteine(folder, pages);
-  const iconSvgs = await iconSvgsOf(folder, [...iconRounds, ...rounds.map(drawnIconsOf)], icons, errors);
+  const iconSvgs = await iconSvgsOf(
+    folder,
+    [...iconRounds, ...rounds.map(drawnIconsOf), ...startRounds.map(lookIconsOf)],
+    icons,
+    errors,
+  );
   const byNumber = (a, b) => a.number - b.number;
   const logoSvgs = {};
   const drawn = async (path, label, key, required = true) => {
