@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { declaredIn } from './baustein-inputs.mjs';
+import { bausteineIn } from './bausteine.mjs';
 
 const textOf = (path) => {
   try {
@@ -17,24 +18,17 @@ const inputsOf = (source) => {
   return listed.length ? `, Eingaben ${listed.join(', ')}` : '';
 };
 
-/** One line per component of the product in `folder`: its name, its folder and the inputs its class declares. */
-export const componentFactsOf = (folder) => {
-  const root = join(folder, 'components');
-  let ids;
-  try {
-    ids = readdirSync(root).sort();
-  } catch {
-    return [];
-  }
-
-  return ids.flatMap((id) => {
+/** One line per component of the product in `folder`: its name, its folder, the tag that places it and the inputs its class declares. */
+export const componentFactsOf = (folder) =>
+  bausteineIn(folder, basename(folder)).flatMap(({ kind, id, dir, tag, attribute }) => {
+    if (kind !== 'component') return [];
     try {
-      const { name } = JSON.parse(textOf(join(root, id, `${id}.json`)));
-      const inputs = inputsOf(textOf(join(root, id, `${id}.component.ts`)));
+      const { name } = JSON.parse(textOf(join(dir, `${id}.json`)));
+      const placed = tag ? `Tag <${tag} ${attribute}>` : `Attribut ${attribute}`;
+      const inputs = inputsOf(textOf(join(dir, `${id}.component.ts`)));
 
-      return name ? [`- Komponente „${name}“ (components/${id}/)${inputs}`] : [];
+      return name ? [`- Komponente „${name}“ (components/${id}/), ${placed}${inputs}`] : [];
     } catch {
       return [];
     }
   });
-};
