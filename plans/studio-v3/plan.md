@@ -1293,3 +1293,14 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - Later, not now: devices, for example one that folds.
 - Order: (1) the view with button, sizes and one working page; (2) links to other pages, variants; (3) the interactive mode and
   hover on the canvas go.
+
+## A page in several states (Tom 26.12. 00:32, Q1 and Q2 ok; test 14, H53)
+
+- A page has any number of named states ("Zustände"). Each is the same real page drawn under other conditions, never a copy, so a
+  change to the page shows in all of them. Modals, signed in or out and roles are Tom's examples, not a list.
+- One format with the drawings of a component (above): Studio knows only names and order, the condition is the markup.
+- A state comes only from what was designed or wished. When the agent designs something the normal page does not show, it adds the
+  state that shows it. Studio proposes no list and draws no combinations.
+- All states of a page stand together on the canvas: the normal page on top, below it each state with its name, desktop and phone.
+  On the left they unfold under the page; a click goes there. "Prototyp" starts in the marked state.
+- "What opens belongs to the part that opens it" stays; its row in "Aufbau" leads to the state that shows it.
