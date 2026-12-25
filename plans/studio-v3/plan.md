@@ -1315,3 +1315,12 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - A page gets a state for it only when the page as a whole looks different.
 - Exception to "A state comes only from what was designed or wished" in "A page in several states": it holds for all but these cases.
 - Order: after the drawings of a component (B2041 slice 2) and the states of a page (H53); the prompt sentence after sm32 and r1-prompt.
+
+## One entry, many places (Tom 26.12., Q1 and Q2 ok; test 14, H56)
+
+- The model belongs to the data, never to a component: a component keeps plain single inputs and fits everywhere.
+- "Eingaben" has a choice "Eintrag" on top. It fills every input that the place binds to the same row; single fields stay free, so
+  mixed values can be tried on purpose. Studio reads what belongs together from the markup of the place. Comes after h55.
+- The agent writes each entry once with all its fields; a list holds only which entries it shows, their order and what belongs to
+  the list itself (a rank, for example). A change to an entry shows in every list. Holds for any product and any kind of entry.
+- Order: the second point after the drawings of a component (B2041). Studio v3 has no users: no migration, no second old format.
