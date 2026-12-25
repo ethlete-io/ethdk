@@ -1253,3 +1253,19 @@ Built with B2032, after the slice on the number of variants.
   typing the page again. The rule against rebuilt SDK parts already stands and failed; no further sentence of that kind.
   Doc session (B2036): a component changed inside a page variant changes only on that page; opened alone, it changes everywhere. An
   old draft that was not picked shows today's parts.
+
+## A view appears when it is finished (Tom 26.12. 00:05, Q1 ok; test 14, H20, H49, H50)
+
+- The next view is prepared unseen in the same canvas and takes the place of the old one in one step: frames, names, zoom and
+  place together. Until then the old view stays and the clicked row shows that something loads.
+- The same holds after that for a change by the agent: the last good version stays until the new one is finished.
+- It replaces the single holds and waits that each covered one finding; they are deleted, not kept beside it.
+
+## A component is drawn itself (Tom 26.12. 00:05, Q2 ok with a change; test 14, H51; B2041)
+
+- An opened component is drawn on its own, no longer as a crop of a page that uses it. Its places stay under "Verwendet". This
+  replaces "each different use once" in "Explorer" rule 5.
+- What its screen shows is open. All variants and colours in every state, cases with other content and several widths are Tom's
+  examples, not the list ("das ist nur ein beispiel. wir können es daher nicht auf immer diese 3 punkte fest machen"). So Studio
+  has no fixed sections, tabs or kinds for it: it knows only drawings of the component, each with its own conditions, and the order
+  and names they were given. What is worth showing follows from the component and from what the person asks for in the chat.
