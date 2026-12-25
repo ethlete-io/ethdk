@@ -54,6 +54,7 @@ export const keepModalsInFrames = () => {
   const native = prototype.showModal;
   let open: FrameModal[] = [];
   let undo: (() => void)[] = [];
+  const namedTargets = new WeakMap<HTMLButtonElement, string>();
 
   const release = () => {
     for (const step of undo) step();
@@ -188,11 +189,15 @@ export const keepModalsInFrames = () => {
 
           return;
         }
-        const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('button[commandfor]');
-        const id = button && button.getAttribute('commandfor');
-        const page = id && button.closest('[data-design-host]');
+        const button = event.target instanceof Element && event.target.closest('button');
+        const page = button && button.closest('[data-design-host]');
+        if (!page) return;
+        const id = button.getAttribute('commandfor') || namedTargets.get(button);
+        if (!id) return;
+        // Setting `commandForElement` empties or removes the attribute, so the next click would find no id.
+        namedTargets.set(button, id);
         // Every frame shares one document: the browser would take the first element with this id in any of them.
-        if (page) button.commandForElement = page.querySelector(`#${CSS.escape(id)}`);
+        button.commandForElement = page.querySelector(`#${CSS.escape(id)}`);
       }),
       takeUntilDestroyed(destroyRef),
     )

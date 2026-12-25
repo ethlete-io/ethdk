@@ -4,8 +4,10 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { BOTH, openProduct } from './fixtures/split-canvas.mjs';
+import { quietBrowser } from './headless-electron.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const SCALE = 0.65;
@@ -91,6 +93,84 @@ const placeOf = (locator) =>
     };
   });
 
+const handOf = (page) => {
+  const panBy = async (x, y) => {
+    await page.evaluate(
+      ([dx, dy]) => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        view.tx.update((tx) => tx + dx);
+        view.ty.update((ty) => ty + dy);
+      },
+      [x, y],
+    );
+    await page.waitForTimeout(400);
+  };
+  const panTo = async (box, { frameY, below }) => {
+    const at = await box.evaluate((node) => {
+      const { left, top, width } = node.getBoundingClientRect();
+
+      return { left, top, zoom: width / node.offsetWidth };
+    });
+    await panBy(20 - at.left, below - frameY * at.zoom - at.top);
+  };
+  const zoomTo = async (wanted) => {
+    await page.evaluate((scale) => {
+      const view = window.ng.getComponent(document.querySelector('et-canvas'));
+      view.zoomBy(scale / view.scale());
+    }, wanted);
+    await page.waitForTimeout(800);
+  };
+  const pressAt = async (x, y) => {
+    // Order: after a screenshot Chromium can give the next press to the iframe element, not to the page in it.
+    await page.mouse.move(x, y, { steps: 12 });
+    await page.waitForTimeout(200);
+    await page.mouse.click(x, y);
+  };
+  const click = async (locator) => {
+    const { x, y, width, height } = await locator.boundingBox();
+    await pressAt(x + width / 2, y + height / 2);
+  };
+
+  return { panBy, panTo, zoomTo, pressAt, click };
+};
+
+const COMMANDS = `<p><button type="button" class="befehl-frueh" command="show-modal" commandfor="auftrag">Früh</button>
+<button type="button" class="befehl-spaet" command="show-modal" commandfor="auftrag">Spät</button>`;
+const DRAWN = `<dialog id="auftrag" class="fenster auftrag"><button type="button" class="befehl-weg" command="close" commandfor="auftrag">Zu</button></dialog>`;
+const DESIGNED = `${COMMANDS} <button type="button" class="befehl-schalter" (click)="steht.set(!steht())">Umschalten</button></p>@if (steht()) {${DRAWN}}`;
+const PLAIN = `<!doctype html>${COMMANDS} <button type="button" class="befehl-schalter">Umschalten</button></p><div class="befehl-ort"></div><script>
+const ort = document.querySelector('.befehl-ort');
+document.querySelector('.befehl-schalter').onclick = () => (ort.innerHTML = ort.innerHTML ? '' : ${JSON.stringify(DRAWN)});
+</script>`;
+
+const commandsIn = async (page, root) => {
+  const { click } = handOf(page);
+  const dialog = root.locator('.auftrag');
+  const press = async (name) => {
+    await click(root.locator(name));
+    await page.waitForTimeout(600);
+  };
+  const opens = async (name) => {
+    await press(name);
+    const isOpen = (await dialog.count()) > 0 && (await dialog.evaluate((element) => element.open));
+    if (isOpen) await press('.befehl-weg');
+    const isClosed = !(await dialog.count()) || !(await dialog.evaluate((element) => element.open));
+
+    return { isOpen, isClosed };
+  };
+  const seen = { 'no dialog yet': await opens('.befehl-frueh') };
+  await press('.befehl-schalter');
+  seen['first click with the dialog'] = await opens('.befehl-spaet');
+  seen['first click came before the dialog'] = await opens('.befehl-frueh');
+  await press('.befehl-schalter');
+  seen['dialog removed'] = await opens('.befehl-spaet');
+  await press('.befehl-schalter');
+  assert.equal(await dialog.count(), 1, 'the dialog is drawn anew');
+  seen['dialog drawn anew'] = await opens('.befehl-spaet');
+
+  return seen;
+};
+
 for (const product of PRODUCTS)
   test(`${product.id}: a native modal stands and closes inside its own frame`, { timeout: 300_000 }, async (t) => {
     const { page, canvas, shot, errors } = await openProduct(t, await filesOf(product));
@@ -100,40 +180,8 @@ for (const product of PRODUCTS)
         throw new Error([error.message, ...errors].join('\n'));
       });
     await page.waitForTimeout(2000);
-    const panBy = async (x, y) => {
-      await page.evaluate(
-        ([dx, dy]) => {
-          const view = window.ng.getComponent(document.querySelector('et-canvas'));
-          view.tx.update((tx) => tx + dx);
-          view.ty.update((ty) => ty + dy);
-        },
-        [x, y],
-      );
-      await page.waitForTimeout(400);
-    };
-    const panTo = async (box, { frameY, below }) => {
-      const at = await box.evaluate((node) => {
-        const { left, top, width } = node.getBoundingClientRect();
-
-        return { left, top, zoom: width / node.offsetWidth };
-      });
-      await panBy(20 - at.left, below - frameY * at.zoom - at.top);
-    };
-    await page.evaluate((scale) => {
-      const view = window.ng.getComponent(document.querySelector('et-canvas'));
-      view.zoomBy(scale / view.scale());
-    }, SCALE);
-    await page.waitForTimeout(800);
-    const pressAt = async (x, y) => {
-      // Order: after a screenshot Chromium can give the next press to the iframe element, not to the page in it.
-      await page.mouse.move(x, y, { steps: 12 });
-      await page.waitForTimeout(200);
-      await page.mouse.click(x, y);
-    };
-    const click = async (locator) => {
-      const { x, y, width, height } = await locator.boundingBox();
-      await pressAt(x + width / 2, y + height / 2);
-    };
+    const { panBy, panTo, zoomTo, pressAt, click } = handOf(page);
+    await zoomTo(SCALE);
     const neighbourOf = async (box, neighbour) => {
       const view = await page.locator('et-canvas').boundingBox();
       const [own, before] = [await box.boundingBox(), await neighbour.boundingBox()];
@@ -247,3 +295,49 @@ for (const product of PRODUCTS)
     }
     assert.deepEqual(errors, []);
   });
+
+for (const product of PRODUCTS)
+  test(
+    `${product.id}: a button opens the dialog that stands now, as in a browser tab`,
+    { timeout: 300_000 },
+    async (t) => {
+      const browser = await chromium.launch(quietBrowser);
+      t.after(() => browser.close());
+      const tab = await browser.newPage();
+      await tab.setContent(PLAIN);
+      const wanted = await commandsIn(tab, tab);
+      t.diagnostic(`tab: ${JSON.stringify(wanted)}`);
+      assert.equal(wanted['dialog drawn anew'].isOpen, true, 'the browser opens the new dialog');
+
+      const files = await filesOf(product);
+      const { page, canvas, shot, errors } = await openProduct(t, {
+        ...files,
+        'pages/start/page.html': `${DESIGNED}${files['pages/start/page.html']}`,
+        'pages/start/page.component.ts': files['pages/start/page.component.ts'].replace(
+          'export class Seite {',
+          'export class Seite {\n  protected steht = signal(false);',
+        ),
+      });
+      const { panTo, zoomTo } = handOf(page);
+      const boxOf = (device) => canvas().locator(`[data-frame-box="page:${device}"]`);
+      for (const device of BOTH)
+        await waitFor(() => boxOf(device).locator('.befehl-frueh').count(), `the ${device} page`, 60_000);
+      await page.waitForTimeout(2000);
+      await zoomTo(SCALE);
+      const seen = {};
+      for (const device of BOTH) {
+        const box = boxOf(device);
+        await panTo(box, { frameY: 0, below: 60 });
+        const title = await box.locator('h1').first().boundingBox();
+        await page.mouse.dblclick(title.x + 3, title.y + 3);
+        await waitFor(async () => (await box.getAttribute('data-operating')) !== null, `the ${device} frame in use`);
+        seen[device] = await commandsIn(page, box);
+        await shot(`${product.id}-${device}-commands`);
+        const others = canvas().locator('.auftrag[open]');
+        assert.equal(await others.count(), 0, `${device}: no dialog of another frame opens`);
+      }
+      t.diagnostic(`frame: ${JSON.stringify(seen)}`);
+      assert.deepEqual(seen, Object.fromEntries(BOTH.map((device) => [device, wanted])));
+      assert.deepEqual(errors, []);
+    },
+  );
