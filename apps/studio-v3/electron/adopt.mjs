@@ -317,10 +317,17 @@ const refusingPick = async (task) => {
   }
 };
 
-/** Throws unless every section of the drawn `html` is an element of its own in `files`. */
-const checkWhole = (html, { files, reasons }) => {
+/** Throws unless every section of the drawn `html` is an element of its own in `files` or places one of the elements `placed`. */
+const checkWhole = async (html, { files, reasons, placed = [] }) => {
   const elements = Object.keys(files).filter((path) => path.startsWith(`${ELEMENTS_DIR}/`) && path.endsWith('.json'));
-  if (elements.length < freePageOf({ html }).sections.length) {
+  const { elementsOf } = await import('./tailwind-css.mjs');
+  const standing = placed.length
+    ? elementsOf(html).filter(
+        ({ attributes }) =>
+          attributes.has('data-section') && placed.some((id) => attributes.has(`studio-element-${id}`)),
+      )
+    : [];
+  if (elements.length + standing.length < freePageOf({ html }).sections.length) {
     throw new Error(`Diese Bereiche lassen sich nicht herauslösen: ${reasons.join('; ')}`);
   }
 };
@@ -330,13 +337,18 @@ const splitOfPick = async (folder, page, { removed, newSets }) => {
   const { tailwindPageOf } = await import('./split-tailwind.mjs');
   const { dataSetIdsIn } = await import('./data-loops.mjs');
   const { componentNamesIn, standingIn } = await import('./split-known.mjs');
+  const { bausteineIn } = await import('./bausteine.mjs');
+  const placed = bausteineIn(folder, basename(folder)).flatMap(({ id, kind, dir }) =>
+    kind === 'element' && !removed.includes(relative(folder, dir)) ? [id] : [],
+  );
   const split = splitOf(await tailwindPageOf(folder, page), {
+    placed,
     known: standingIn(folder, removed),
     sets: [...dataSetIdsIn(folder), ...newSets],
     taken: await takenIdsOf(folder, removed),
     takenNames: componentNamesIn(folder, removed),
   });
-  checkWhole(page.html, { files: split.files, reasons: split.plain.reasons });
+  await checkWhole(page.html, { files: split.files, reasons: split.plain.reasons, placed });
 
   return split;
 };
@@ -350,7 +362,7 @@ const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => 
     removed,
     newSets,
   });
-  checkWhole(content.html, split);
+  await checkWhole(content.html, split);
 
   return split.files;
 };
@@ -466,7 +478,8 @@ async function adoptLayoutVariant(
       source: await readText(join(roundDir, freeDesignFilesOf(id).source)),
     }),
   );
-  const removed = stands ? await ownBausteineOf(folder, pageId) : [];
+  const settledRound = (await readJson(adoptedPath))?.startseite ?? 0;
+  const removed = stands ? await ownBausteineOf(folder, pageId, html, { settledRound }) : [];
   const { split, copies } = await refusingPick(async () => {
     const { source, copies } =
       variantSource === null

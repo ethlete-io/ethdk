@@ -5,6 +5,7 @@ import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import { recordChange } from './chat-log.mjs';
 import {
   isSettledProposal,
+  layoutRoundNumberOf,
   newSectionRoundDirOf,
   ownFilesOf,
   pageFilesOf,
@@ -259,18 +260,25 @@ const reachedFrom = async (folder, markups, bausteine, textOf = (path) => readTe
   return reached;
 };
 
-/** The folders of the Bausteine that only page `pageId` reaches: they go when it is replaced. Those the markup `next` of its new version places itself stay. */
-export const ownBausteineOf = async (folder, pageId, next = '') => {
+/** The folders of the Bausteine that only page `pageId` reaches: they go when it is replaced. Those the markup `next` of its new version places itself stay, and with `settledRound` those a layout round of the page after that one places. */
+export const ownBausteineOf = async (folder, pageId, next = '', { settledRound = null } = {}) => {
   const bausteine = bausteineIn(folder, basename(folder));
   const pages = (await readdir(join(folder, PAGES_DIR))).filter((id) => id !== pageId);
   const others = (await Promise.all(pages.map((id) => filesUnder(folder, join(PAGES_DIR, id))))).flat();
   const markupsOf = (paths) => Promise.all(paths.map(async (path) => (await readText(join(folder, path))) ?? ''));
+  const { dir } = pageFilesOf(pageId);
+  const drafts = settledRound === null ? [] : await filesUnder(folder, dir);
+  const roundOf = (path) => layoutRoundNumberOf(basename(dirname(path)));
+  const isDrawnHtml = (path) => path.endsWith('.html') && !isGeneratedPage(folder, path);
+  const open = drafts.filter((path) => roundOf(path) > settledRound);
+  const settled = drafts.filter((path) => roundOf(path) !== null && roundOf(path) <= settledRound);
   const kept = await reachedFrom(
     folder,
-    [next, ...(await markupsOf(others.filter((path) => path.endsWith('.html') && !isGeneratedPage(folder, path))))],
+    [next, ...(await markupsOf([...others, ...open].filter(isDrawnHtml)))],
     bausteine,
   );
-  const reached = await reachedFrom(folder, await markupsOf([ownFilesOf(pageId).html]), bausteine);
+  const own = [ownFilesOf(pageId).html, ...settled.filter(isDrawnHtml)];
+  const reached = await reachedFrom(folder, await markupsOf(own), bausteine);
 
   return [...reached].filter((baustein) => !kept.has(baustein)).map(({ dir }) => relative(folder, dir));
 };

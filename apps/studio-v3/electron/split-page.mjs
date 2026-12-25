@@ -36,6 +36,8 @@ const staticOf = (element, name) => element.attributes.find((attribute) => attri
 
 const isSection = (element) => Boolean(staticOf(element, 'data-section'));
 
+const isPlaced = (element, placed) => placed.some((id) => staticOf(element, markOf(id)) !== undefined);
+
 const slugOf = (text) =>
   text
     .toLowerCase()
@@ -142,11 +144,12 @@ const documentOf = (nodes) => {
  * what an element still reads or gives without a connection; its files are complete only when the list is empty. With `source`, the
  * page's component or null, an element also takes the members of its class it reads, so `crossing` stays empty. No id is one of `taken`.
  * With `movesMembers` a member that one section alone uses goes into the class of that section, and `source` is the page's component without it.
+ * A section whose tag places one of the elements `placed` stays as it is.
  * `uncut` names the sections that stay as markup of the page or of the section around them, `reasons` says why. Throws on a template that does not parse.
  */
 export function splitSectionsOf(
   { html, css, source, utilityCssOf = () => '' },
-  { taken: given = [], sets, movesMembers = false } = {},
+  { taken: given = [], placed = [], sets, movesMembers = false } = {},
 ) {
   const nodes = nodesOf(html);
   let types = null;
@@ -159,7 +162,8 @@ export function splitSectionsOf(
           typeOf: (name) => (types ??= memberTypesOf(source)).get(name),
           own: movesMembers ? movableMembersOf(source) : null,
         };
-  const all = sectionsIn(nodes, html);
+  const sections = sectionsIn(nodes, html);
+  const all = sections.filter(({ element }) => !isPlaced(element, placed));
   const taken = new Set(given);
   for (const section of all) {
     const base = slugOf(staticOf(section.element, 'data-section'));
@@ -236,7 +240,7 @@ export function splitSectionsOf(
     ownerOf,
     hostOf,
     canMatch: rendered.canMatch,
-    ...(found.length < all.length ? { hostMark: found.map(({ id }) => `[${markOf(id)}]`).join(', ') } : {}),
+    ...(found.length < sections.length ? { hostMark: found.map(({ id }) => `[${markOf(id)}]`).join(', ') } : {}),
   });
   const declared = declaredClassesOf(css);
   // Tailwind stays off an element only while the sheet beside its template declares the class (`withoutOwnClasses`).
