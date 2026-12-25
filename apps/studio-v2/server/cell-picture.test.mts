@@ -1565,7 +1565,7 @@ const HOERBAR_AXIS_ROUND = `<!doctype html><body style="margin:0"><section data-
       option.style.cssText = 'height:20px;width:120px';
       option.textContent = choice;
       option.addEventListener('click', () => {
-        fetch('/api/axes', { method: 'POST', body: JSON.stringify({ rows: choice }) });
+        setTimeout(() => fetch('/api/axes', { method: 'POST', body: JSON.stringify({ rows: choice }) }), 100);
         show(choice);
         close();
       });

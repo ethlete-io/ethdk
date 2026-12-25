@@ -670,6 +670,8 @@ type AxisPicture = { file: string; switchCase: string; widthName: string | null 
  * Pictures the values of each input an axis grid can fan out, as the grid draws them, under the record budget of
  * switchCasePicturesOf: an axis grid cell has no switches, its values are reached only by picking the input as the axis.
  * The pick is held back from Studio's server, so it never lands in sketch.json, and the start axis is picked again.
+ * The route stays until the page closes: the page can post the last pick after the click returned, and an unroute lets
+ * that post through.
  */
 const axisCasePicturesOf = async ({
   page,
@@ -767,7 +769,6 @@ const axisCasePicturesOf = async ({
     );
   } finally {
     if (home && input) await pickOption(page, trigger, AXIS_LABEL, home).catch(() => undefined);
-    await page.unroute(AXIS_ROUTE);
     await grid.evaluate((element, mark) => element.removeAttribute(mark), AXIS_GRID_MARK).catch(() => undefined);
     await cell
       .locator(DRAWN)
