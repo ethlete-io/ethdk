@@ -279,6 +279,9 @@ Built after test 14, in two steps. A plain click stays as it is: it marks the wh
 2. **Values, read only.** A small field at the marked element shows type, colour and spacing by the names of the product's
    foundations, not raw numbers. Changes still go through the chat.
 
+Doc decisions (25.12., told to Tom): a page being operated keeps every click; a value without a foundation name shows
+"eigener Wert" without a number; Ctrl + click on a draft picks the draft as today.
+
 ## Agent choice (B1836, Tom 18.12.)
 
 - Today the agent is fixed to `claude` with `CLAUDE_CONFIG_DIR=~/.claude-second` (studio-ipc.mjs:618). That folder is a
@@ -1208,6 +1211,7 @@ Built with B2032, after the slice on the number of variants.
   history is the chat, no list of its own: each message of the person offers "Zurück zu diesem Stand". Going back and then
   working on differently loses nothing: the later states stay reachable from the chat. Stop is the same mechanism.
   Today undo.mjs keeps 20 changes, only on the page of the change, only while its files are untouched, and has no redo.
+  Tom 25.12. (Q2 ok): the old "Rückgängig" in the chat line goes once "Zurück zu diesem Stand" stands; two ways for one job is one too many.
   Doc session, told to Tom: "Zurück zu diesem Stand" means what came out of that message, not what stood before it; undone messages
   stay in the chat, paler, with the button. An edit from outside becomes a state of its own. No limit on the number (about
   16 MB for 200 states of test-14, estimated).
