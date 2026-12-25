@@ -361,16 +361,20 @@ test(
         30_000,
       );
       const toggle = root.locator(`${host(id)} .schalter`);
-      const held = await toggle.evaluate((element) => {
-        let reached = false;
-        element.addEventListener('click', () => (reached = true), { once: true });
-        const allowed = element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-
-        return { reached, prevented: !allowed, checked: element.checked };
+      await toggle.evaluate((element) => {
+        window.toggleClicks = [];
+        element.addEventListener('click', (event) => window.toggleClicks.push(event.isTrusted));
       });
+      const clickToggle = async () => {
+        await dragIntoView(page, () => toggle.boundingBox());
+        const at = await toggle.boundingBox();
+        await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+
+        return toggle.evaluate((element) => ({ clicks: window.toggleClicks, checked: element.checked }));
+      };
       assert.deepEqual(
-        held,
-        { reached: false, prevented: true, checked: false },
+        await clickToggle(),
+        { clicks: [], checked: false },
         `outside the mode the canvas holds a click before the page sees it (${id})`,
       );
       assert.equal(await root.locator(`${host(id)} .offen`).count(), 0, `@if starts closed (${id})`);
@@ -383,7 +387,11 @@ test(
         `a double click operates the free frame (${id})`,
         10_000,
       );
-      await toggle.evaluate((element) => element.click());
+      assert.deepEqual(
+        await clickToggle(),
+        { clicks: [true], checked: true },
+        `in the mode the same click reaches the page (${id})`,
+      );
       await waitFor(
         async () => (await root.locator(`${host(id)} .offen`).count()) === 1,
         `in the mode a (click) binding re-renders the @if block (${id})`,
