@@ -289,6 +289,26 @@ test('missingPagesOf lists the brief pages without a folder, without the start p
   assert.deepEqual(missingPagesOf(null, []), []);
 });
 
+for (const [product, { pages, folder, left }] of Object.entries({
+  collection: {
+    pages: ['Ganze Sammlung mit Filtern', 'Seite zu einem Titel', 'Suche'],
+    folder: 'ganze-sammlung',
+    left: ['Seite zu einem Titel', 'Suche'],
+  },
+  workshop: { pages: ['Team und Ausbildung', 'Anfahrt'], folder: 'team', left: ['Anfahrt'] },
+}))
+  test(`${product}: a page built under a shorter name than the brief's is not missing`, () => {
+    assert.deepEqual(missingPagesOf({ pages }, ['start', folder]), left);
+  });
+
+test('a page folder stands for one page of the brief only, and for none when two fit', () => {
+  const pages = ['Kurse', 'Kurse buchen', 'Kurse absagen'];
+
+  assert.deepEqual(missingPagesOf({ pages }, ['kurse']), ['Kurse buchen', 'Kurse absagen']);
+  assert.deepEqual(missingPagesOf({ pages: pages.slice(1) }, ['kurse']), ['Kurse buchen', 'Kurse absagen']);
+  assert.deepEqual(missingPagesOf({ pages: ['Kurse'] }, ['kurse-archiv']), ['Kurse']);
+});
+
 test('startStateOf reports the brief pages that have no folder yet', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'brief-pages-'));
   try {

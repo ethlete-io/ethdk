@@ -156,21 +156,32 @@ export const pageIdOf = (name) =>
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-+|-+$/gu, '');
 
+/** The page ids of `ids` that `folders` stand for: the same id, else the one id that holds every word of a folder none is named after (the agent may shorten a name). */
+const builtIdsOf = (ids, folders) => {
+  const shortened = folders
+    .filter((folder) => folder !== START_PAGE_ID && !ids.includes(folder))
+    .flatMap((folder) => {
+      const fitting = ids.filter((id) => folder.split('-').every((word) => id.split('-').includes(word)));
+
+      return fitting.length === 1 ? fitting : [];
+    });
+
+  return [...folders, ...shortened];
+};
+
 /** The names of the further pages a brief lists (`start/brief.json`, `pages`), without a page that has a folder under `pages/` yet. */
 export const missingPagesOf = (brief, folderNames) => {
   const names = Array.isArray(brief?.pages) ? brief.pages : [];
-  const seen = new Set([START_PAGE_ID, ...folderNames]);
+  const planned = names.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim());
+  const seen = new Set([START_PAGE_ID, ...builtIdsOf([...new Set(planned.map(pageIdOf))], folderNames)]);
 
-  return names
-    .filter((name) => typeof name === 'string' && name.trim())
-    .map((name) => name.trim())
-    .filter((name) => {
-      const id = pageIdOf(name);
-      if (!id || seen.has(id)) return false;
-      seen.add(id);
+  return planned.filter((name) => {
+    const id = pageIdOf(name);
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
 
-      return true;
-    });
+    return true;
+  });
 };
 
 /** The page ids among the folder names under `pages/`: the start page first, every other one by id. */

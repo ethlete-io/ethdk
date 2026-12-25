@@ -67,5 +67,19 @@ for (const [product, files] of Object.entries({ club: CLUB, shop: SHOP }))
       await waitFor(async () => (await lines()).length === 2, 'the chat names the second pick');
       await app.shot(`pick-again-${product}-2-again`);
       assert.deepEqual(await lines(), [`Schrift „${NAME}“ übernommen.`, `Schrift „${NAME}“ erneut übernommen.`]);
+
+      await waitFor(
+        async () => (await undo.count()) === 1 && (await undo.isEnabled()),
+        'the second pick can be undone',
+      );
+      await undo.click();
+      const undone = chat.getByText('Rückgängig gemacht:');
+      await waitFor(async () => (await undone.count()) === 2, 'the chat names the second undo');
+      await app.shot(`pick-again-${product}-3-undone`);
+      const line = `Rückgängig gemacht: Schrift „${NAME}“ übernommen.`;
+      assert.deepEqual(
+        (await undone.allInnerTexts()).map((text) => text.trim()),
+        [line, line],
+      );
     },
   );

@@ -13,6 +13,8 @@ export const UNDO_DIR = join('start', 'undo');
 export const ADOPTED_JSON = join('start', 'adopted.json');
 const ICONS = join('assets', 'icons');
 const KEPT_CHANGES = 20;
+/** "Again" in the line of a pick, which a line that takes the pick back does not repeat. */
+const PICKED_AGAIN = / erneut(?= übernommen\.$)/u;
 const SOURCE = /\.component\.ts$/u;
 
 const readText = (path) => readFile(path, 'utf8').catch(() => null);
@@ -195,5 +197,11 @@ export async function undoneFilesOf(folder, id) {
     next[ADOPTED_JSON] = `${JSON.stringify(numbers, null, 2)}\n`;
   }
 
-  return { change, next, remove: [...gone, ...brought.filter((path) => !inUse.includes(path)), newest.path] };
+  const text = change.pick ? change.text.replace(PICKED_AGAIN, '') : change.text;
+
+  return {
+    change: { ...change, text },
+    next,
+    remove: [...gone, ...brought.filter((path) => !inUse.includes(path)), newest.path],
+  };
 }
