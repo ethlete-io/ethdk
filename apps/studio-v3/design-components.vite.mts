@@ -498,13 +498,40 @@ const isClassReplaced = (file: string, compiled = compiledClassOf(file)) => {
 
 const CLASS_EVENT_MS = 1_000;
 const awaitedClasses = new Set<string>();
-/** The texts compiled since the frames of a source were last told of a change; `null` stands for a failure. */
-const toldSources = new Map<string, { compiled: Set<string | null>; hasSkipped: boolean }>();
+const componentHashOf = (source: string) =>
+  filesIn(dirname(source))
+    .filter((file) => sourceOf(file) === source)
+    .sort()
+    .map((file) => `${file}:${contentHashOf(file)}`)
+    .join('\n');
+
+type ToldSource = {
+  /** The texts compiled since the frames were told; `null` stands for a failure. */
+  compiled: Set<string | null>;
+  hasSkipped: boolean;
+  /** The component as the frames were told of it; `null` once it held anything else. */
+  hash: string | null;
+};
+
+const toldSources = new Map<string, ToldSource>();
+
+const noteHash = (source: string) => {
+  const told = toldSources.get(source);
+  if (told && told.hash !== componentHashOf(source)) told.hash = null;
+};
+
+/** One landing can write a file twice and report one write twice; the frames told of this content have nothing new to draw. */
+const isTold = (source: string) => {
+  const told = toldSources.get(source);
+  noteHash(source);
+
+  return !!told?.hash && !told.compiled.has(null);
+};
 
 /** Told frames that have not compiled yet read the file as it stands then. A source Angular never compiled has no noted text to compare. */
 const isDrawnOrAwaited = (file: string) => {
   const told = toldSources.get(file);
-  if (!told || !compiledSources.has(file)) return false;
+  if (!told || (!isTold(file) && !compiledSources.has(file))) return false;
   const text = sourceTextOf(file);
   if ([...told.compiled].some((compiled) => compiled !== text)) return false;
   told.hasSkipped = true;
@@ -517,6 +544,7 @@ const noteCompile = (file: string, code: string) => {
   const told = toldSources.get(file);
   if (!told) return;
   told.compiled.add(code);
+  noteHash(file);
   if (!told.hasSkipped) return;
   told.hasSkipped = false;
   const text = sourceTextOf(file);
@@ -774,7 +802,7 @@ export function designComponents(): Plugin {
         holdDesignWrites(server.watcher, {
           replaced: async (file) => {
             resourceChanges.set(file, { at: Date.now(), server });
-            toldSources.delete(sourceOf(file));
+            if (!isTold(sourceOf(file))) toldSources.delete(sourceOf(file));
             server.environments.client.moduleGraph.onFileChange(file);
             await angularReadAgain?.(file, server);
           },
@@ -806,6 +834,7 @@ export function designComponents(): Plugin {
         }
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template) designSourceRevision += 1;
+        if (file.includes(DESIGN_DIR) && !isDesignModule(file)) noteHash(sourceOf(file));
         if (!isDesignModule(file)) remountFailed(this.environment, { file, at: Date.now() });
         if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, file);
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
@@ -845,7 +874,7 @@ export function designComponents(): Plugin {
           return reachable.filter(({ type }) => type === 'js');
         }
         if (!isDesignModule(file)) return;
-        if (type === 'update' && isDrawnOrAwaited(file)) {
+        if ((type === 'update' || (type === 'create' && isTold(file))) && isDrawnOrAwaited(file)) {
           // A variant the canvas took out never compiles, so only this event lets it in again.
           if (!toldSources.get(file)?.compiled.size) {
             this.environment.hot.send({ type: 'custom', event: 'studio:design-awaited', data: { file } });
@@ -853,7 +882,7 @@ export function designComponents(): Plugin {
 
           return [];
         }
-        toldSources.set(file, { compiled: new Set(), hasSkipped: false });
+        toldSources.set(file, { compiled: new Set(), hasSkipped: false, hash: componentHashOf(file) });
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignModule)];
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);

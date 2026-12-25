@@ -516,6 +516,44 @@ const settle = async (check, what, ms = 3000) => {
   }
 };
 
+test('a landing whose files are written twice tells the frames of a component once', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-landing-')));
+  const product = join(dir, '.ethlete/design/produkt');
+  const journal = join(product, 'start/replacing.json');
+  const [kept, changed] = ['a', 'b'].map((id) => join(product, `elements/${id}/${id}.component.ts`));
+  for (const file of [journal, kept, changed]) await mkdir(join(file, '..'), { recursive: true });
+  const { server } = await designServerOf(dir);
+  t.after(async () => {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const sent = [];
+  t.mock.method(server.environments.client.hot, 'send', ({ event, data }) => {
+    if (event === 'studio:design-changed') sent.push(data.file);
+  });
+  process.emit('message', { type: 'studio:design-root', root: dir });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const land = async (htmlOfChanged) => {
+    await writeFile(journal, JSON.stringify({ writer: process.pid }));
+    for (const [file, html] of [
+      [kept, '<p>eins</p>'],
+      [changed, htmlOfChanged],
+    ]) {
+      await writeFile(file, 'export class X {}\n');
+      await writeFile(file.replace('.component.ts', '.html'), html);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await rm(journal);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  };
+  await land('<p>eins</p>');
+  assert.deepEqual([...sent].sort(), [kept, changed]);
+  await land('<p>eins</p>');
+  assert.deepEqual([...sent].sort(), [kept, changed], 'the same content again is no change');
+  await land('<p>zwei</p>');
+  assert.deepEqual([...sent].sort(), [kept, changed, changed], 'only the changed template draws again');
+});
+
 test('a second save of a design file right after the first one still reaches the served module', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-save-'));
   const file = join(dir, '.ethlete/design/produkt/pages/start/v/page.component.ts');

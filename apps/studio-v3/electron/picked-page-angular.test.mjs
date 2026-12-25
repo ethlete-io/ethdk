@@ -173,6 +173,16 @@ for (const { title, roundNumber, variant, write } of CASES) {
         return events.length && !events.at(-1).busy;
       }, 'the turns after the pick to end');
 
+      if (title !== 'liste')
+        for (const device of DEVICES)
+          await waitFor(
+            () =>
+              canvas()
+                .locator(`html:not([data-frames-loading]) [data-frame-id="page:${device}"] [studio-component-baustein]`)
+                .count(),
+            `the named Bausteine on the page (${device})`,
+          );
+
       const after = {};
       for (const device of DEVICES) after[device] = await shotOf(`page:${device}`, `after-${title}-${device}`);
       const diffs = Object.fromEntries(
