@@ -18,6 +18,8 @@ import {
   roundsLayoutOf,
   rowPanOf,
   viewShowsFrame,
+  zoomByHandOf,
+  zoomToFitHeight,
 } from '../src/app/canvas-layout.ts';
 import { scaleRoundOf } from './spacing.mjs';
 
@@ -494,4 +496,52 @@ test('the round that waits for a pick is told with every option, no round tells 
   assert.equal(openRoundTextOf({ number: 2, options }), 'Runde 2 mit „Ufer“, „Steg“');
   assert.equal(openRoundTextOf({ number: 2, options: [] }), null);
   assert.equal(openRoundTextOf(undefined), null);
+});
+
+for (const { name, heights, room } of [
+  { name: 'three whole pages', heights: [5_200, 6_400, 4_800], room: 760 },
+  {
+    name: 'seven whole pages of very unlike heights',
+    heights: [900, 21_000, 3_000, 14_500, 700, 9_000, 12_000],
+    room: 640,
+  },
+]) {
+  const tallAt = (zoom) =>
+    roundsLayoutOf({
+      rounds: heights.map((_, index) => ({
+        number: index + 1,
+        note: '',
+        title: 'Seite',
+        plural: 'Seiten',
+        replies: {},
+        options: [optionOf({ ...spacingRound.scales[0], id: 'a' })],
+      })),
+      current: null,
+      expanded: new Set(heights.map((_, index) => index + 1)),
+      heights: Object.fromEntries(heights.map((height, index) => [`r${index + 1}:a`, height])),
+      zoom,
+    });
+
+  test(`a fit over ${name} ends inside the room it has`, () => {
+    const layout = tallAt(1);
+    assert.deepEqual(layout.frames.map(({ h }) => h).sort(), [...heights].sort());
+
+    const scale = zoomToFitHeight(tallAt, { height: room, max: 0.6 });
+    const shown = tallAt(scale).bounds.height * scale;
+
+    assert.ok(shown <= room, `the lowest row ends at ${shown}, the room at ${room}`);
+    assert.ok(shown > room - 1, `the fit leaves ${room - shown} of the room empty`);
+  });
+
+  test(`zooming by hand goes on smoothly from a fit over ${name}`, () => {
+    const fitted = zoomToFitHeight(tallAt, { height: room, max: 0.6 });
+
+    assert.equal(zoomByHandOf({ scale: fitted, factor: 1.25 }), fitted * 1.25);
+    assert.equal(zoomByHandOf({ scale: fitted, factor: 1 / 1.25 }), fitted);
+  });
+}
+
+test('zooming out by hand still ends at 10 %, zooming in at 400 %', () => {
+  assert.equal(zoomByHandOf({ scale: 0.11, factor: 0.5 }), 0.1);
+  assert.equal(zoomByHandOf({ scale: 3.9, factor: 2 }), 4);
 });

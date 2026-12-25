@@ -91,17 +91,25 @@ const splitFilesOf = async (t, one) => {
   );
 };
 
-/** Per device the shown sections of the page in document order, with their boxes. */
+/** Per device the shown sections of the page in document order, with their boxes on the screen and their heights in page px. */
 const pagesOf = (canvas) =>
   canvas.locator('body').evaluate((body, devices) => {
-    const sectionsIn = (frame) =>
-      [...(frame?.querySelectorAll('[data-section]') ?? [])]
+    const sectionsIn = (frame) => {
+      const zoom = frame ? frame.getBoundingClientRect().width / frame.offsetWidth : 1;
+
+      return [...(frame?.querySelectorAll('[data-section]') ?? [])]
         .filter((element) => element.getClientRects().length && getComputedStyle(element).visibility === 'visible')
-        .map((element) => ({
-          id: element.dataset.section,
-          shared: element.hasAttribute('data-shared'),
-          box: element.getBoundingClientRect().toJSON(),
-        }));
+        .map((element) => {
+          const box = element.getBoundingClientRect().toJSON();
+
+          return {
+            id: element.dataset.section,
+            shared: element.hasAttribute('data-shared'),
+            box,
+            pageHeight: box.height / zoom,
+          };
+        });
+    };
 
     return Object.fromEntries(
       devices.map((device) => [device, sectionsIn(body.querySelector(`[data-frame-box="page:${device}"]`))]),
@@ -194,7 +202,7 @@ for (const one of PICKS) {
         for (const device of BOTH) {
           for (const key of taken) {
             const its = pages[device].find(({ id }) => id === sectionIdOf(key));
-            assert.ok(its.box.height > 40, `${sectionIdOf(key)} has a height on ${device}`);
+            assert.ok(its.pageHeight > 40, `${sectionIdOf(key)} has a height on ${device}: ${its.pageHeight}`);
             for (const other of pages[device]) {
               if (other === its || other.shared) continue;
               assert.ok(!overlapOf(its.box, other.box), `${sectionIdOf(key)} overlaps ${other.id} on ${device}`);

@@ -644,13 +644,17 @@ export const anchorYOf = (layout: CanvasLayout, { anchor, fallback }: { anchor: 
   return anchor.inFrame ? frame.y + anchor.offset : frame.y - anchor.offset / layout.zoom;
 };
 
+const MIN_SCALE = 0.1;
+const MAX_SCALE = 4;
+export const MIN_FIT_SCALE = 0.001;
+
 export const zoomToFitHeight = (
   layoutAt: (zoom: number) => CanvasLayout,
-  { height, max, min }: { height: number; max: number; min: number },
+  { height, max }: { height: number; max: number },
 ) => {
   if (layoutAt(max).bounds.height * max <= height) return max;
 
-  let low = min;
+  let low = MIN_FIT_SCALE;
   let high = max;
   for (let step = 0; step < 24; step++) {
     const middle = (low + high) / 2;
@@ -660,6 +664,9 @@ export const zoomToFitHeight = (
 
   return low;
 };
+
+export const zoomByHandOf = ({ scale, factor }: { scale: number; factor: number }) =>
+  Math.min(MAX_SCALE, Math.max(Math.min(MIN_SCALE, scale), scale * factor));
 
 export type CanvasSelection = {
   id: string;

@@ -77,8 +77,10 @@ import {
   editDraftAtOf,
   scrollToSectionOf,
   viewShowsFrame,
+  MIN_FIT_SCALE,
   zoomAnchorOf,
   anchorYOf,
+  zoomByHandOf,
   zoomToFitHeight,
   draftAtOf,
   draftHeldBy,
@@ -157,8 +159,6 @@ const FIT_ICON: IconDefinition = {
   data: `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`,
 };
 
-const MIN_SCALE = 0.1;
-const MAX_SCALE = 4;
 const FIT_PADDING = 72;
 const FIT_TOOLS_GAP = 10;
 const CLICK_SLOP = 3;
@@ -1024,9 +1024,8 @@ export class CanvasComponent {
 
     const bottom = element.clientHeight - Math.max(FIT_PADDING, this.bottomToolsHeight() + FIT_TOOLS_GAP);
     const room = bottom - FIT_PADDING;
-    const widthScale = Math.max(MIN_SCALE, Math.min((element.clientWidth - FIT_PADDING * 2) / width, 1));
-    const scale =
-      mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale, min: MIN_SCALE });
+    const widthScale = Math.max(MIN_FIT_SCALE, Math.min((element.clientWidth - FIT_PADDING * 2) / width, 1));
+    const scale = mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale });
     const layout = layoutAt(scale);
     const height = layout.bounds.height * scale;
     const focus = mode === 'width' ? layout.rows.find((row) => row.id === focusId) : undefined;
@@ -1050,7 +1049,7 @@ export class CanvasComponent {
     const element = this.viewport().nativeElement;
     this.viewMovedByHand();
     this.viewMoved = true;
-    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.scale() * factor));
+    const next = zoomByHandOf({ scale: this.scale(), factor });
     const ratio = next / this.scale();
     const x = origin?.x ?? element.clientWidth / 2;
     const y = origin?.y ?? element.clientHeight / 2;
