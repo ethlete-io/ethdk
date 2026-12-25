@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from 'child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'fs';
 import { basename, dirname, join } from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BUILDER_RULE, DENIED_TOOLS, SCRIPT, hasTmux, useAgentSessionsSpec } from './agent-sessions.fixtures';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { BUILDER_RULE, DENIED_TOOLS, SCRIPT, hasTmux, isAlive, useAgentSessionsSpec } from './agent-sessions.fixtures';
 
 describe('agent-sessions', () => {
   let dir: string;
@@ -65,10 +65,29 @@ describe('agent-sessions', () => {
     30_000,
   );
 
+  it.skipIf(!hasTmux)('ends a restart that still waits before the directory of the case is removed', () => {
+    const agent = `claude-left-${process.pid}`;
+    const scoped = `${agent}@${basename(dir)}`;
+
+    spawnSync('tmux', ['new-session', '-d', '-s', scoped, 'cat > /dev/null']);
+    run(['restart', agent, '--after', '60', 'resume'], undefined, { TMUX_PANE: paneOf(scoped) });
+
+    const { pid } = JSON.parse(readFileSync(join(dir, `restart.lock.${scoped}`), 'utf8'));
+
+    expect(isAlive(pid)).toBe(true);
+
+    onTestFinished(() => {
+      const left = isAlive(pid);
+
+      spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
+      if (left) process.kill(pid);
+      expect(left).toBe(false);
+    });
+  });
+
   it.skipIf(!hasTmux)('refuses a second restart while one of the same session is pending', () => {
     const agent = `claude-twice-${process.pid}`;
     const scoped = `${agent}@${basename(dir)}`;
-    const lock = join(dir, `restart.lock.${scoped}`);
 
     spawnSync('tmux', ['new-session', '-d', '-s', scoped, 'cat > /dev/null']);
 
@@ -82,7 +101,6 @@ describe('agent-sessions', () => {
       expect(second.status).toBe(1);
       expect(second.stderr).toContain(`a restart of ${scoped} is already pending`);
     } finally {
-      if (existsSync(lock)) process.kill(JSON.parse(readFileSync(lock, 'utf8')).pid);
       spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
     }
   });

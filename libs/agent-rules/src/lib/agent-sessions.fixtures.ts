@@ -1,5 +1,5 @@
 import { spawnSync } from 'child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
@@ -17,6 +17,18 @@ export const DENIED_TOOLS =
 
 export const BUILDER_RULE =
   'The user does not read this chat. Write no text between tool calls; end each turn with at most one line. Reports go to the grill session via SendMessage.';
+
+const signal = (pid: number, name: NodeJS.Signals | 0) => {
+  try {
+    process.kill(pid, name);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const isAlive = (pid: number) => signal(pid, 0);
 
 export const useAgentSessionsSpec = (onDir: (dir: string) => void) => {
   let dir: string;
@@ -79,13 +91,28 @@ export const useAgentSessionsSpec = (onDir: (dir: string) => void) => {
     onDir(dir);
   });
 
-  const isAlive = (pid: number) => {
+  const restartPidOf = (lock: string): number | null => {
     try {
-      process.kill(pid, 0);
-
-      return true;
+      return JSON.parse(readFileSync(join(dir, lock), 'utf8')).pid;
     } catch {
-      return false;
+      return null;
+    }
+  };
+
+  // `restart` leaves a detached process that outlives the session it restarts and writes restart.log in `dir`. It can
+  // start the dispatcher too, so it must be gone before the dispatcher is stopped. The process removes its lock after
+  // its last write; a lock that cannot be read is being written or removed, so the next round looks again.
+  const stopRestarts = () => {
+    const end = Date.now() + 5_000;
+    const stopPending = () =>
+      readdirSync(dir)
+        .filter((name) => name.startsWith('restart.lock.'))
+        .map(restartPidOf)
+        .filter((pid) => pid !== process.pid && (pid === null || signal(pid, 'SIGTERM')));
+
+    for (let pending = stopPending(); pending.length; pending = stopPending()) {
+      if (Date.now() > end) throw new Error(`restart processes still run after the case: ${pending.join(', ')}`);
+      spawnSync('sleep', ['0.05']);
     }
   };
 
@@ -106,6 +133,7 @@ export const useAgentSessionsSpec = (onDir: (dir: string) => void) => {
   };
 
   afterEach(() => {
+    stopRestarts();
     if (hasTmux) stopDispatcher();
     rmSync(dir, { recursive: true, force: true });
   });
