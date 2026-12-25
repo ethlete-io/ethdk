@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { PNG } from 'pngjs';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { alternativeOf, BOTH, CASES, pageTurnOf, studioOf } from './fixtures/further-studio.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
@@ -452,11 +453,34 @@ const reopen = async ({ page, pick, canvas }, { component, title }) => {
   return settled(page);
 };
 
-const WIDER = ':host { min-width: 1240px; }';
+/** A width that reaches beyond the page from where the page places the component. */
+const WIDER = {
+  kaffeeladen: ':host { min-width: 1240px; }',
+  sportverein: ':host { min-width: 1600px; }',
+};
+
+/** What the frame `id` shows of the component alone: its edges on the screen, and the share of its middle row in the colour of the empty frame. */
+const drawnIn = async ({ page, canvas }, { id, component }) => {
+  const frame = canvas().locator(`[data-frame-box="${id}"]`);
+  const box = await frame.boundingBox();
+  const drawing = await frame.locator(`[studio-component-${component}][data-studio-alone]`).boundingBox();
+  const last = await frame.locator(`[studio-component-${component}][data-studio-alone] > :last-child`).boundingBox();
+  const empty = await frame.evaluate((element) => getComputedStyle(element).backgroundColor.match(/\d+/gu).map(Number));
+  const { width, height, data } = PNG.sync.read(await page.screenshot({ clip: box }));
+  const row = Array.from({ length: width - 4 }, (_, x) => [
+    ...data.subarray((Math.floor(height / 2) * width + x + 2) * 4).subarray(0, 3),
+  ]);
+
+  return {
+    box,
+    drawing,
+    last,
+    emptyShare: row.filter((rgb) => rgb.every((value, at) => value === empty[at])).length / row.length,
+  };
+};
 
 for (const { id, files, component } of SPLIT) {
-  // The component of `sportverein` is as wide as the page already: no round of it is wider than the view.
-  for (const isWider of id === 'kaffeeladen' ? [false, true] : [false]) {
+  for (const isWider of [false, true]) {
     test(
       `${id}: a component round ${isWider ? 'wider than the view fits it' : 'as wide as its component keeps the zoom'} when it lands`,
       { timeout: 300_000 },
@@ -474,7 +498,7 @@ for (const { id, files, component } of SPLIT) {
           ...['a', 'b', 'c'].map((key) =>
             alternativeOf(`components/${component}/${component}-round-1`, key, {
               html,
-              css: isWider && key === 'b' ? `${css}\n${WIDER}` : css,
+              css: isWider && key === 'b' ? `${css}\n${WIDER[id]}` : css,
               source,
             }),
           ),
@@ -505,6 +529,13 @@ for (const { id, files, component } of SPLIT) {
         await wholeInWidth(page, after, ofRound(after));
         const top = after.ty + ofRound(after)[0].y * after.scale;
         assert.ok(top >= 0 && top < height / 2, `the round starts in the upper half of the view, at ${top}`);
+        for (const { id: frameId } of ofRound(after)) {
+          const { box, drawing, last, emptyShare } = await drawnIn({ page, canvas }, { id: frameId, component });
+          t.diagnostic(JSON.stringify({ frameId, box, drawing, last, emptyShare }));
+          assert.equal(emptyShare, 0, `${frameId}: the drawing fills its frame`);
+          assert.ok(drawing.x + drawing.width <= box.x + box.width + 1, `${frameId}: its right end is in the frame`);
+          assert.ok(last.x + last.width <= box.x + box.width + 1, `${frameId}: its last element is in the frame`);
+        }
       },
     );
   }

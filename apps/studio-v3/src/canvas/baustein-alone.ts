@@ -195,3 +195,29 @@ export const aloneBoxOf = (
 
   return width > 0 && height > 0 ? { left, top, width, height } : null;
 };
+
+/** The backgrounds of the page under `host`, continued to where `box` reaches beyond the page's sides, the lowest first; none while it stays within them. */
+export const groundsBeyondPageOf = (host: HTMLElement, box: AloneBox): Record<string, string>[] => {
+  const width = host.offsetWidth;
+  const left = Math.max(0, -box.left);
+  const right = Math.max(0, box.left + box.width - width);
+  if (!width || (!left && !right)) return [];
+  const body = host.querySelector<HTMLElement>(':scope > [data-free-body]');
+
+  return [host, ...(body && body.offsetWidth >= width ? [body] : [])].map((element) => {
+    const style = getComputedStyle(element);
+
+    return {
+      left: `${-box.left - left}px`,
+      top: `${(element === host ? 0 : element.offsetTop) - box.top}px`,
+      width: `${width}px`,
+      height: `${element.offsetHeight}px`,
+      'border-width': `0 ${right}px 0 ${left}px`,
+      'background-color': style.backgroundColor,
+      'background-image': style.backgroundImage,
+      'background-size': style.backgroundSize,
+      'background-position': style.backgroundPosition,
+      'background-repeat': style.backgroundRepeat,
+    };
+  });
+};

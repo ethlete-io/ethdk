@@ -61,7 +61,15 @@ import { SdkDrawn } from '../app/sdk-screen';
 import { aloneElementAt, aloneElementPathAt } from './alone-outline-dom';
 import { componentTrial, placeElementOf } from './component-trial';
 import { ShownInputs } from '../app/component-inputs';
-import { AloneBox, AloneTarget, aloneBoxOf, aloneBoxPartsOf, isSameBox, showBausteinAlone } from './baustein-alone';
+import {
+  AloneBox,
+  AloneTarget,
+  aloneBoxOf,
+  aloneBoxPartsOf,
+  groundsBeyondPageOf,
+  isSameBox,
+  showBausteinAlone,
+} from './baustein-alone';
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
@@ -164,9 +172,13 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
     <div
       [class.contents]="!alone()"
       [class.overflow-clip]="alone()"
+      [class.relative]="alone()"
       [style.width.px]="alone() ? (aloneBox()?.width ?? 0) : null"
       [style.height.px]="alone() ? (aloneBox()?.height ?? 0) : null"
     >
+      @for (ground of grounds(); track $index) {
+        <div [style]="ground" class="absolute box-content border-solid border-transparent"></div>
+      }
       <div
         #host
         [attr.data-design-host]="frameId()"
@@ -360,6 +372,9 @@ export class DesignComponentSiteComponent {
       height: Math.max(box.height, DESIGN_DEVICES[this.device()].height),
     };
   });
+  protected grounds = signal<Record<string, string>[]>([], {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
   /** The width of the Baustein shown alone, or the page's width for a note in its place; null while neither is known. */
   public aloneWidth = computed(() => {
     if (!this.alone()) return null;
@@ -437,6 +452,15 @@ export class DesignComponentSiteComponent {
             this.setBadges().map(({ nativeElement: badge }) => [badge.dataset['setBadge'] ?? '', badge.offsetWidth]),
           ),
         );
+      },
+    });
+    afterRenderEffect({
+      read: () => {
+        this.frameCss();
+        this.hostStyle();
+        this.groundChanges();
+        const box = this.aloneBox();
+        this.grounds.set(box ? groundsBeyondPageOf(this.host().nativeElement, box) : []);
       },
     });
     afterRenderEffect({

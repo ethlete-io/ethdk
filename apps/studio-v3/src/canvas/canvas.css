@@ -140,6 +140,11 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   overflow: clip visible !important;
 }
 
+/* A Baustein shown alone is cropped to its own box, which may reach beyond the page. */
+[data-free-root][data-studio-page-width] {
+  overflow: visible !important;
+}
+
 div:where([data-free-body]) {
   all: initial;
   color-scheme: inherit;
