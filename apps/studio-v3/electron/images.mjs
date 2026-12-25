@@ -1,13 +1,13 @@
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, relative, sep } from 'node:path';
-import { writeAtomic } from './atomic-write.mjs';
 import { freeImagesOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { isAssetId, isVideoFile } from '../src/app/studio-image.ts';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { freePageTreeOf } from './page.mjs';
 import { splitBodiesOf } from './page-bodies.mjs';
-import { writeStills } from './video-stills.mjs';
+import { jsonTextOf, writeProduct } from './product-write.mjs';
+import { stillsChangeOf } from './video-stills.mjs';
 
 export const IMAGES_FILE = 'assets/images.json';
 
@@ -73,8 +73,7 @@ export async function readImageRecord(folder) {
   return text === null ? {} : imageRecordOf(text);
 }
 
-export const writeImageRecord = (folder, record) =>
-  writeAtomic(join(folder, IMAGES_FILE), `${JSON.stringify({ images: record }, null, 2)}\n`);
+export const imageRecordTextOf = (record) => jsonTextOf({ images: record });
 
 /** Every image with an asset id the pages use (each `{ id, name, page }`), an image of a repeated row with the row's id from `data` (rows by data set id) or from the sets its variant brings along, one entry per id in first-use order: its purpose, aspect and label from the first use, its uses per section and its real file from `record` (null while it is a placeholder). */
 export function imagesOf(pages, record = {}, data = {}) {
@@ -203,18 +202,13 @@ export async function swapImage(folder, { id, name, bytes, pages, data: rows = {
   if (!stills) throw new Error(`"${name}" ${UNPLAYABLE}`);
   const record = await readImageRecord(folder);
   const file = imageFileOf(id, name);
-  await mkdir(join(folder, 'assets', IMAGES_DIR), { recursive: true });
-  await writeAtomic(join(folder, 'assets', file), data);
   const before = record[id]?.file;
   record[id] = { file };
-  try {
-    await writeImageRecord(folder, record);
-  } catch (error) {
-    if (before !== file) await rm(join(folder, 'assets', file), { force: true });
-    throw error;
-  }
-  await writeStills(folder, id, stills);
-  if (before && before !== file) await rm(join(folder, 'assets', before), { force: true });
+  const change = stillsChangeOf(folder, id, stills);
+  await writeProduct(folder, {
+    next: { ...change.next, [`assets/${file}`]: data, [IMAGES_FILE]: imageRecordTextOf(record) },
+    remove: [...change.remove, ...(before && before !== file ? [`assets/${before}`] : [])],
+  });
 
   return file;
 }

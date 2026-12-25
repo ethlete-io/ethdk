@@ -150,6 +150,11 @@ const syncNow = async (from, to, { isStopped, onRead, isAgain = false }) => {
 };
 
 const syncs = new Map();
+const syncOf = (to) => {
+  if (!syncs.has(to)) syncs.set(to, { queue: queueOf(), waiting: null, callers: [] });
+
+  return syncs.get(to);
+};
 
 /**
  * Brings the copy `to` of the product folder `from` in step and resolves with the paths it changed. `<to>.copied.json`
@@ -158,8 +163,7 @@ const syncs = new Map();
  * `onRead` runs right before the product is read: the copy gets every change made until then.
  */
 export const syncShown = (from, to, { isStopped = () => false, onRead = () => undefined } = {}) => {
-  if (!syncs.has(to)) syncs.set(to, { queue: queueOf(), waiting: null, callers: [] });
-  const sync = syncs.get(to);
+  const sync = syncOf(to);
   sync.callers.push({ isStopped, onRead });
   sync.waiting ??= sync.queue.run(() => {
     const callers = sync.callers;
@@ -172,6 +176,60 @@ export const syncShown = (from, to, { isStopped = () => false, onRead = () => un
   });
 
   return sync.waiting;
+};
+
+let shownCopyOf = () => null;
+
+/** `copyOf(folder)` names the shown copy of the product `folder`, or null when none is shown. */
+export const setShownCopyOf = (copyOf) => {
+  shownCopyOf = copyOf;
+};
+
+const filesAt = async (root, path) => {
+  const stats = await orNull(stat(join(root, path)));
+  if (!stats?.isDirectory()) return stats ? [path] : [];
+
+  return (await treeOf(root, path)).files;
+};
+
+const copyNow = async (from, to, paths) => {
+  const list = `${to}.copied.json`;
+  const known = await orNull(readFile(list, 'utf8'));
+  // Without a list there is no copy yet: the first sync makes it whole.
+  if (!known) return;
+  const copied = JSON.parse(known);
+  const journal = join(to, JOURNAL);
+  await replace(journal, JSON.stringify({ writer: process.pid }));
+  try {
+    for (const path of paths.map((one) => one.split(sep).join('/'))) {
+      const standing = new Set(await filesAt(from, path));
+      for (const file of standing) {
+        const stamp = await stampOf(join(from, file));
+        const content = stamp && (await orNull(readFile(join(from, file))));
+        if (!content) continue;
+        await replace(join(to, file), content);
+        copied[file] = { stamp, hash: hashOf(content) };
+      }
+      if (!standing.size) await rm(join(to, path), { recursive: true, force: true });
+      for (const file of Object.keys(copied))
+        if (!standing.has(file) && (file === path || file.startsWith(`${path}/`))) {
+          await rm(join(to, file), { force: true });
+          delete copied[file];
+        }
+    }
+    await replace(list, JSON.stringify(copied));
+  } finally {
+    await rm(journal, { force: true });
+  }
+};
+
+/** Brings only `paths` of the product `folder` into its shown copy, so what others write there meanwhile stays out. A failure is left to the next `syncShown`. */
+export const copyWritten = async (folder, paths) => {
+  const to = shownCopyOf(folder);
+  if (!to) return;
+  await syncOf(to)
+    .queue.run(() => copyNow(folder, to, paths))
+    .catch((error) => console.error(`Studio v3: ${to} is behind: ${error.message}`));
 };
 
 const mapped = (value, textOf) => {

@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,7 @@ import { useTextWriter } from './atomic-write.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { ownFilesOf } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
+import { shownProjectOf } from './shown-copy.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { UNDO_DIR, undoIdOf } from './undo.mjs';
 
@@ -102,7 +103,7 @@ const studioWith = async (t) => {
     await call('product:watch');
   };
 
-  return { call, closeAndOpen, giveNames, folder, section: pick.section, messages, isIdle, shownUndoId };
+  return { call, closeAndOpen, giveNames, project, folder, section: pick.section, messages, isIdle, shownUndoId };
 };
 
 const orderIn = (messages, texts) =>
@@ -134,6 +135,34 @@ test('a message typed right after a pick reaches the agent after it', async (t) 
   await until(() => orderIn(messages(), [PICKED, TYPED]).length === 2, 'the pick and the message');
 
   assert.deepEqual(orderIn(messages(), [PICKED, TYPED]), [PICKED, TYPED]);
+});
+
+test('a path of the shown copy reaches neither the agent nor a stored file', async (t) => {
+  const { call, project, folder, section, messages, isIdle } = await studioWith(t);
+  const shown = shownProjectOf(project, project);
+  const file = join('.ethlete', 'design', 'a', ownFilesOf('start').html);
+  const place = { step: 'startseite', pageId: 'start', round: 1, option: 'fresh', optionName: 'Neu', x: 1, y: 1 };
+  assert.ok(existsSync(join(shown, file)));
+  await call('comment:add', { comment: { ...place, text: `Kommentar zu ${join(shown, file)}` } });
+  const [{ id }] = (await startStateOf(folder)).comments;
+  await call('chat:send', {
+    text: `${TYPED} ${join(shown, file)}`,
+    commentIds: [id],
+    contextSection: section,
+    frameErrors: [{ file: join(shown, file), text: `Fehler in http://localhost/@fs${join(shown, file)}:1:2` }],
+  });
+  const typed = () => messages().find((message) => message.includes(TYPED));
+  await until(() => typed() && isIdle(), 'the turn');
+
+  const message = typed();
+  for (const mark of [`Kommentar zu ${project}`, `${TYPED} ${project}`, `Fehler in http://localhost/@fs${project}`])
+    assert.ok(message.includes(mark), mark);
+  const stored = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
+  const texts = await Promise.all(stored.map(({ parentPath, name }) => readFile(join(parentPath, name), 'utf8')));
+  assert.deepEqual(
+    [...messages(), ...texts].filter((text) => text.includes(shown)),
+    [],
+  );
 });
 
 const NOTED = 'Vorher getippt.';

@@ -1,8 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { writeAtomic } from './atomic-write.mjs';
 
 const STILLS_DIR = 'assets/stills';
 const STILLS = 4;
@@ -75,11 +73,8 @@ export const stillsIn = (folder, id) =>
         .map((name) => `${STILLS_DIR}/${name}`)
     : [];
 
-/** Makes `stills` the still pictures of the asset `id`; the page shows the first one until the video runs. */
-export async function writeStills(folder, id, stills) {
-  await Promise.all(stillsIn(folder, id).map((file) => rm(join(folder, file), { force: true })));
-  if (!stills.length) return;
-  await mkdir(join(folder, STILLS_DIR), { recursive: true });
-  for (const [index, bytes] of stills.entries())
-    await writeAtomic(join(folder, STILLS_DIR, `${id}-${index + 1}.jpg`), bytes);
-}
+/** The `next` and `remove` that make `stills` the still pictures of the asset `id`; the page shows the first one until the video runs. */
+export const stillsChangeOf = (folder, id, stills) => ({
+  next: Object.fromEntries(stills.map((bytes, index) => [`${STILLS_DIR}/${id}-${index + 1}.jpg`, bytes])),
+  remove: stillsIn(folder, id),
+});

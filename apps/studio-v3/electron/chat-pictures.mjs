@@ -1,16 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, relative, sep } from 'node:path';
 import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 import { isVideoFile } from '../src/app/studio-image.ts';
-import { writeAtomic } from './atomic-write.mjs';
+import { writeProduct } from './product-write.mjs';
 import { isSecretName, isUnmentioned, MAX_FILES, readTextFile } from './chat-files.mjs';
-import { IMAGES_DIR, imageFaultOf, imageFileOf, readImageRecord, UNPLAYABLE, writeImageRecord } from './images.mjs';
+import {
+  IMAGES_DIR,
+  IMAGES_FILE,
+  imageFaultOf,
+  imageFileOf,
+  readImageRecord,
+  UNPLAYABLE,
+  imageRecordTextOf,
+} from './images.mjs';
 import { pageIdOf } from './page.mjs';
 import { PASTED_DIR } from './pasted-use.mjs';
-import { stillsIn, writeStills } from './video-stills.mjs';
+import { stillsIn, stillsChangeOf } from './video-stills.mjs';
 
 const NAMED_REFUSALS = 3;
 const MAX_ID_CHARS = 60;
@@ -178,6 +186,7 @@ export async function keepPasted(folder, files) {
   const pictures = [];
   const paths = [];
   const refusals = [];
+  const next = {};
   for (const { path, name } of files) {
     const file = `${PASTED_DIR}/${basename(name)}`;
     const bytes = await readFile(path).catch(() => null);
@@ -186,12 +195,12 @@ export async function keepPasted(folder, files) {
       continue;
     }
     if (folder) {
-      await mkdir(join(folder, PASTED_DIR), { recursive: true });
-      await writeAtomic(join(folder, file), bytes);
+      next[file] = bytes;
     }
     pictures.push({ file, name, pasted: true });
     paths.push(folder ? join(folder, file) : path);
   }
+  if (Object.keys(next).length) await writeProduct(folder, { next });
 
   return { pictures, paths, refused: refusedLineOf(refusals) };
 }
@@ -249,44 +258,49 @@ const sameAs = async (assets, stored, bytes) => {
 export async function storePictures(folder, files, { taken = [], stillsOf = noStills } = {}) {
   const assets = join(folder, 'assets');
   const record = await readImageRecord(folder);
-  await mkdir(join(assets, IMAGES_DIR), { recursive: true });
-  const present = (await readdir(join(assets, IMAGES_DIR))).map((file) => basename(file, extname(file)));
+  const present = (await readdir(join(assets, IMAGES_DIR)).catch(() => [])).map((file) =>
+    basename(file, extname(file)),
+  );
   const ids = new Set([...taken, ...Object.keys(record), ...present]);
   const stored = await storedOf(assets, record);
   const { pictures, refusals } = await readFiles(files, noStills);
   const result = new Map();
-  const written = [];
-  try {
-    for (const { path, name } of pictures) {
-      const bytes = await readFile(path).catch(() => null);
-      if (!bytes) {
-        refusals.push({ name, fault: UNREADABLE });
+  const stillsOfNew = new Map();
+  const next = {};
+  const remove = [];
+  for (const { path, name } of pictures) {
+    const bytes = await readFile(path).catch(() => null);
+    if (!bytes) {
+      refusals.push({ name, fault: UNREADABLE });
+      continue;
+    }
+    const added = Object.keys(next).find(
+      (path) => path.startsWith(`assets/${IMAGES_DIR}/`) && next[path].equals(bytes),
+    );
+    let file = added?.slice('assets/'.length) ?? (await sameAs(assets, stored, bytes));
+    if (!file) {
+      const stills = isVideoFile(name) ? await stillsOf(path) : [];
+      if (!stills) {
+        refusals.push({ name, fault: UNPLAYABLE });
         continue;
       }
-      let file = await sameAs(assets, stored, bytes);
-      if (!file) {
-        const stills = isVideoFile(name) ? await stillsOf(path) : [];
-        if (!stills) {
-          refusals.push({ name, fault: UNPLAYABLE });
-          continue;
-        }
-        const id = freeIdOf(name, ids);
-        file = imageFileOf(id, name);
-        written.push(file);
-        await writeAtomic(join(assets, file), bytes);
-        if (stills.length) await writeStills(folder, id, stills);
-        ids.add(id);
-        record[id] = { file };
-        stored.push({ file, size: bytes.length });
+      const id = freeIdOf(name, ids);
+      file = imageFileOf(id, name);
+      next[`assets/${file}`] = bytes;
+      const change = stillsChangeOf(folder, id, stills);
+      Object.assign(next, change.next);
+      if (stills.length) {
+        remove.push(...change.remove);
+        stillsOfNew.set(file, Object.keys(change.next));
       }
-      const stills = isVideoFile(file) ? stillsIn(folder, basename(file, extname(file))) : [];
-      if (!result.has(file)) result.set(file, { file: `assets/${file}`, name, ...(stills.length ? { stills } : {}) });
+      ids.add(id);
+      record[id] = { file };
     }
-    if (written.length) await writeImageRecord(folder, record);
-  } catch (error) {
-    await Promise.all(written.map((file) => rm(join(assets, file), { force: true })));
-    throw error;
+    const stills = isVideoFile(file) ? (stillsOfNew.get(file) ?? stillsIn(folder, basename(file, extname(file)))) : [];
+    if (!result.has(file)) result.set(file, { file: `assets/${file}`, name, ...(stills.length ? { stills } : {}) });
   }
+  if (Object.keys(next).length)
+    await writeProduct(folder, { next: { ...next, [IMAGES_FILE]: imageRecordTextOf(record) }, remove });
 
   return { pictures: [...result.values()], refused: refusedLineOf(refusals) };
 }

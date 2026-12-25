@@ -1,9 +1,9 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { writeAtomic } from './atomic-write.mjs';
 import { isAssetId } from '../src/app/studio-image.ts';
 import { dataReadsOf, dataSetsOfClass } from './data-loops.mjs';
 import { splitBodiesOf } from './page-bodies.mjs';
+import { jsonTextOf, writeProduct } from './product-write.mjs';
 
 export const DATA_DIR = 'data';
 
@@ -167,8 +167,8 @@ export const dataRowsOf = (sets) => Object.fromEntries(Object.values(sets).map((
 /** Replaces the rows of data set `id` with `rows` (checked against its fields); name, source and fields stay. */
 export async function writeDataRows(folder, { id, rows }) {
   if (!SET_ID.test(id)) throw new Error(`"${id}" ist keine Datensatz-id`);
-  const path = join(folder, DATA_DIR, `${id}.json`);
-  const set = dataSetOf(await readFile(path, 'utf8'), id);
+  const file = join(DATA_DIR, `${id}.json`);
+  const set = dataSetOf(await readFile(join(folder, file), 'utf8'), id);
   const next = rowsOf(rows, set.fields, 'rows', set.images);
   const record = {
     name: set.name,
@@ -177,7 +177,7 @@ export async function writeDataRows(folder, { id, rows }) {
     ...(set.images.length ? { images: set.images } : {}),
     rows: next,
   };
-  await writeAtomic(path, `${JSON.stringify(record, null, 2)}\n`);
+  await writeProduct(folder, { next: { [file]: jsonTextOf(record) } });
 
   return next;
 }

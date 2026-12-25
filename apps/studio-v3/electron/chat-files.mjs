@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, extname, join, sep } from 'node:path';
-import { writeAtomic } from './atomic-write.mjs';
+import { writeProduct } from './product-write.mjs';
 import { pageIdOf } from './page.mjs';
 
 export const FILES_DIR = 'start/files';
@@ -96,7 +96,6 @@ export async function storeFiles(folder, files) {
       continue;
     }
     const { id, ending } = storedNameOf(name);
-    await mkdir(join(folder, FILES_DIR), { recursive: true });
     for (let number = 1; ; number++) {
       const file = `${FILES_DIR}/${id}${number > 1 ? `-${number}` : ''}${ending}`;
       const known = await readFile(join(folder, file), 'utf8').catch((error) => {
@@ -104,7 +103,7 @@ export async function storeFiles(folder, files) {
         throw error;
       });
       if (known !== null && known !== text) continue;
-      if (known === null) await writeAtomic(join(folder, file), text);
+      if (known === null) await writeProduct(folder, { next: { [file]: text } });
       stored.push({ file, name, isText: true });
       break;
     }

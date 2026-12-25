@@ -18,7 +18,7 @@ import {
   withUserText,
   writeChatLog,
 } from './chat-log.mjs';
-import { writeAtomic } from './atomic-write.mjs';
+import { writeProduct } from './product-write.mjs';
 import { claimedByOthersOf, reservedByOthersOf, reservedWriteOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
@@ -220,7 +220,8 @@ export const chatSessionsOf = ({
       session.pendingQuestions.delete(false);
       record(session, withoutOpenQuestions);
     }
-    if (text !== null) await writeAtomic(settledQuestionsPathOf(folder), text);
+    if (text !== null)
+      await writeProduct(folder, { next: { [relative(folder, settledQuestionsPathOf(folder))]: text } });
     emit({ key, type: 'settled' });
   };
 

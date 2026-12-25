@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
-import { writeAtomic } from './atomic-write.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { colorsCssOf } from './colors.mjs';
 import { DIRECTION_ROUND, drawnIconsKeyOf } from './directions.mjs';
@@ -31,6 +30,7 @@ import {
   NOT_SPLIT_REFUSAL,
 } from './page.mjs';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
+import { jsonTextOf, writeProduct } from './product-write.mjs';
 import { spacingCssOf } from './spacing.mjs';
 import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage, unusedAfterOf } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
@@ -491,13 +491,14 @@ export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => 
   }
 };
 
-const briefPathOf = (folder) => join(folder, 'start', 'brief.json');
+const BRIEF_JSON = join('start', 'brief.json');
 
 const writePrinciples = async (folder, change) => {
-  const path = briefPathOf(folder);
-  const brief = await readJson(path);
+  const brief = await readJson(join(folder, BRIEF_JSON));
   if (!brief) throw new Error('start/brief.json fehlt: Grundsätze gibt es erst nach dem Briefing');
-  await writeAtomic(path, `${JSON.stringify({ ...brief, principles: change(principlesOf(brief)) }, null, 2)}\n`);
+  await writeProduct(folder, {
+    next: { [BRIEF_JSON]: jsonTextOf({ ...brief, principles: change(principlesOf(brief)) }) },
+  });
 };
 
 /** Writes a principle the person confirmed into `start/brief.json` (`{ text, replaces }`, see `checkedProposalOf`); refuses an ill-formed item and an 8th. */
@@ -516,10 +517,10 @@ export const markComponentAsked = async (folder, id) => {
   const { bausteineIn } = await import('./bausteine.mjs');
   const isKnown = bausteineIn(folder, basename(folder)).some((one) => one.kind === 'component' && one.id === id);
   if (!isKnown) return;
-  const path = join(folder, componentRoundsOf(id).changes);
-  const stored = await readJson(path);
+  const { changes } = componentRoundsOf(id);
+  const stored = await readJson(join(folder, changes));
   if (askedOf(stored).includes(id)) return;
-  await writeAtomic(path, `${JSON.stringify({ settledAt: settledAtOf(stored), asked: [id] }, null, 2)}\n`);
+  await writeProduct(folder, { next: { [changes]: jsonTextOf({ settledAt: settledAtOf(stored), asked: [id] }) } });
 };
 
 /** Ends the open rounds of new sections that a later one of the same page replaces: those before the first round of new sections of the page among `drawn`, the rounds (`{ pageId, number, after }`) of the turn that just ended. */
@@ -535,10 +536,9 @@ export const settleNewSections = async (folder, drawn) => {
     const stored = await readJson(join(folder, files.changes));
     const settledAt = settledAtOf(stored);
     if (last <= (settledAt[key] ?? 0)) continue;
-    await writeAtomic(
-      join(folder, files.changes),
-      `${JSON.stringify({ ...stored, settledAt: { ...settledAt, [key]: last } }, null, 2)}\n`,
-    );
+    await writeProduct(folder, {
+      next: { [files.changes]: jsonTextOf({ ...stored, settledAt: { ...settledAt, [key]: last } }) },
+    });
   }
 };
 

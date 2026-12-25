@@ -16,10 +16,13 @@ import {
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { readJson, readText, writeSources } from './product-state.mjs';
 import { SET_TYPES_FILE, withSetTypes } from './set-types.mjs';
+import { copyWritten } from './shown-copy.mjs';
 import { sealUndo, UNDO_DIR } from './undo.mjs';
 
 export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
 export const JOURNAL = join('start', 'replacing.json');
+/** A larger file stands beside the journal: the text of a journal has a length limit, a video has none. */
+const JOURNAL_LIMIT = 8 * 1024 * 1024;
 const UNREADABLE_JOURNAL = join('start', 'replacing.unreadable.json');
 const PREVIOUS = 'previous';
 const DRAWN_DIRS = [PAGES_DIR, ELEMENTS_DIR, COMPONENTS_DIR];
@@ -45,8 +48,21 @@ export const setLoadsEnded = (wait) => {
   loadsEnded = wait;
 };
 
+const putLarge = async (folder, { next }) => {
+  for (const [path, { file }] of Object.entries(next)) {
+    if (!file) continue;
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await rename(join(folder, file), join(folder, path)).catch(async (error) => {
+      // A stop after this rename: the file is in its place already.
+      if (error.code !== 'ENOENT' || !(await stat(join(folder, path)).catch(() => null))) throw error;
+    });
+  }
+};
+
 const writeReplaced = async (folder, journal) => {
-  await writeAll(Object.entries(journal.next).map(([path, stored]) => [join(folder, path), contentOf(stored)]));
+  await putLarge(folder, journal);
+  const small = Object.entries(journal.next).filter(([, { file }]) => !file);
+  await writeAll(small.map(([path, stored]) => [join(folder, path), contentOf(stored)]));
   const removesDrawn = journal.remove.some((path) => isDrawn(path));
   const setsChange = [...Object.keys(journal.next), ...journal.remove].includes(SET_TYPES_FILE);
   const generateSources = () => writeSources(folder, { setsChange }).catch(() => undefined);
@@ -82,6 +98,8 @@ const finishJournal = async (folder, journal) => {
     await utimes(join(folder, JOURNAL), 0, 0).catch(() => undefined);
     throw error;
   }
+  const { next, remove, previous } = journal;
+  await copyWritten(folder, [...Object.keys(next), ...remove, ...(previous ? [previous] : [])]);
 };
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -94,7 +112,8 @@ export const isInside = (path, { isAbsolute, posix, sep } = nodePath) => {
     posix.normalize(plain) === plain && !/^\.\.?(?:\/|$)/u.test(plain) && !(sep === '\\' && /^[a-z]:/iu.test(plain))
   );
 };
-const isContent = (stored) => typeof stored === 'string' || typeof stored?.base64 === 'string';
+const isContent = (stored) =>
+  typeof stored === 'string' || typeof stored?.base64 === 'string' || isInside(stored?.file);
 
 /** The journal in `text`, or null when it is not whole or names a path outside of the product. */
 const journalOf = (text) => {
@@ -194,7 +213,14 @@ export async function replaceFiles(folder, { previous = null, line = null, draws
   const kept = previous ? await keptFilesOf(folder, { next, remove, previous }) : {};
   await mkdir(join(folder, dirname(JOURNAL)), { recursive: true });
   // The journal is the commit point: before it the old files stand whole, after it `finishReplaceFiles` completes the new ones.
-  const stored = Object.fromEntries(Object.entries(next).map(([path, content]) => [path, storedOf(content)]));
+  const stored = {};
+  for (const [path, content] of Object.entries(next)) {
+    if (typeof content === 'string' || content.length <= JOURNAL_LIMIT) stored[path] = storedOf(content);
+    else {
+      stored[path] = { file: join(dirname(JOURNAL), `replacing-${Object.keys(stored).length}.part`) };
+      await writeAtomic(join(folder, stored[path].file), content);
+    }
+  }
   const journal = { next: stored, remove: removed, previous, kept, line, draws };
   await writeJournal(folder, journal);
   await finishJournal(folder, journal);

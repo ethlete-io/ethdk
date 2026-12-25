@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { writeAtomic } from './atomic-write.mjs';
+import { jsonTextOf, writeProduct } from './product-write.mjs';
 import { isPageId, roundKindOf, START_PAGE_ID } from './page.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 
@@ -15,7 +15,9 @@ const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const DEVICES = ['desktop', 'phone'];
 const WIDTHS = [1280, 390];
 
-const commentsFolderOf = (folder) => join(folder, 'comments');
+const COMMENTS_DIR = 'comments';
+const commentsFolderOf = (folder) => join(folder, COMMENTS_DIR);
+const commentFileOf = (id) => join(COMMENTS_DIR, `${id}.json`);
 
 /**
  * A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option; on "Aktuell"
@@ -88,9 +90,13 @@ export const targetOf = (comment) => {
 export const commentIdOf = (now, suffix = randomBytes(2).toString('hex')) =>
   `${now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-${suffix}`;
 
+const writeComments = (folder, comments) =>
+  writeProduct(folder, {
+    next: Object.fromEntries(comments.map((comment) => [commentFileOf(comment.id), jsonTextOf(comment)])),
+  });
+
 const writeComment = async (folder, comment) => {
-  await mkdir(commentsFolderOf(folder), { recursive: true });
-  await writeAtomic(join(commentsFolderOf(folder), `${comment.id}.json`), `${JSON.stringify(comment, null, 2)}\n`);
+  await writeComments(folder, [comment]);
 
   return comment;
 };
@@ -115,7 +121,7 @@ export const updateDraft = async (folder, { id, text }) =>
 
 export const deleteDraft = async (folder, id) => {
   await draftOf(folder, id);
-  await rm(join(commentsFolderOf(folder), `${id}.json`));
+  await writeProduct(folder, { remove: [commentFileOf(id)] });
 };
 
 /** Marks the drafts `ids` as sent, with the newest round of their target from `newestRoundOf(step, target, pageId)` (`target` from `targetOf`); returns them in pin order. `record` gets them before the first one is marked: when it fails, all stay drafts. */
@@ -137,7 +143,7 @@ export const sendDrafts = async (folder, ids, { newestRoundOf, record = () => un
     drafts.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '')).map(sentOf),
   );
   await record(sent);
-  for (const comment of sent) await writeComment(folder, comment);
+  if (sent.length) await writeComments(folder, sent);
 
   return sent;
 };

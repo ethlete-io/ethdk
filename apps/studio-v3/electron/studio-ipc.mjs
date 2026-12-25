@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
-import { writeAtomic } from './atomic-write.mjs';
+import { jsonTextOf, writeProduct } from './product-write.mjs';
 import { storeFiles } from './chat-files.mjs';
 import {
   heldPicturesOf,
@@ -38,7 +38,7 @@ import {
 import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
-import { shownPathsOf, shownProjectOf } from './shown-copy.mjs';
+import { setShownCopyOf, shownPathsOf, shownProjectOf } from './shown-copy.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
@@ -115,6 +115,11 @@ export function registerStudioIpc({
   const productFolderOf = (productId) => join(designRootOf(run.project), productId);
   const shownProject = () => shownProjectOf(app.getPath('userData'), run.project);
   const shownPaths = () => shownPathsOf(run.project, shownProject());
+  setShownCopyOf((folder) =>
+    run.project && dirname(folder) === designRootOf(run.project)
+      ? join(designRootOf(shownProject()), basename(folder))
+      : null,
+  );
   const watch = productWatchOf({
     run,
     emit,
@@ -822,9 +827,10 @@ export function registerStudioIpc({
       );
       if (!isCurrent(at)) return shown;
       if (start) {
-        const path = join(start, 'answers.json');
-        await mkdir(start, { recursive: true });
-        await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
+        const stored = await readJson(join(start, 'answers.json'));
+        await writeProduct(folder, {
+          next: { [join('start', 'answers.json')]: jsonTextOf({ ...stored, ...answers }) },
+        });
         for (const principle of set ? confirmedPrinciplesOf(set, answers) : []) {
           await adoptPrinciple(folder, principle);
         }
