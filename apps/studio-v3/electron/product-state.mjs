@@ -1,5 +1,5 @@
 import { parseTemplate } from '@angular/compiler';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { readComments } from './comments.mjs';
@@ -93,7 +93,12 @@ const stepAfter = ({ isDrawn, adopted, logo, colors, typography, spacing, icons 
   return null;
 };
 
-const isStartPageDrawn = (folder) => existsSync(join(folder, pageFilesOf(START_PAGE_ID).dir));
+/** Only a file counts: the watch creates the folder of the start page before anything is drawn. */
+const isStartPageDrawn = (folder) => {
+  const dir = join(folder, pageFilesOf(START_PAGE_ID).dir);
+
+  return existsSync(dir) && readdirSync(dir, { recursive: true, withFileTypes: true }).some((entry) => entry.isFile());
+};
 
 /** The guide step a product folder is at, from its question round and adopted foundations. */
 export async function stepOf(folder) {

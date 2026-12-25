@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -135,6 +135,7 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
       'start/logo-round-1-a.svg': LOGO,
       'start/logo-round-1-a-small.svg': LOGO_SMALL,
     });
+    await mkdir(join(folder, 'pages/start'), { recursive: true });
     const steps = async () => [await stepOf(folder), (await startStateOf(folder)).step];
     await pick(folder, 'richtung');
     assert.deepEqual(await steps(), ['logo', 'logo']);
