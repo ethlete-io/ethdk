@@ -63,12 +63,15 @@ const adoptedBefore = async (folder, next) => {
 };
 
 /** `change` with the files `next` and `remove` touch: the content `before` it and the hash `after` it, and the `folders` of the Bausteine it brings in. */
-const withFilesOf = async (folder, change, { next, remove }) => {
+const withFilesOf = async (folder, change, { into = folder, next, remove }) => {
   const files = { ...change.files };
   const removed = (await Promise.all(remove.map((path) => filesUnder(folder, path)))).flat();
   for (const path of new Set([...removed, ...Object.keys(next)])) {
     if (path === ADOPTED_JSON) continue;
-    const before = path in files ? contentIn(files[path]) : await readContent(join(folder, path));
+    const before =
+      path in files
+        ? contentIn(files[path])
+        : await readContent(join(basename(path) === 'changes.json' ? into : folder, path));
     const after = hashOf(next[path] ?? null);
     if (hashOf(before) === after) delete files[path];
     else files[path] = { before: before === null ? null : storedOf(before), after };
@@ -119,10 +122,10 @@ export const undoIdOf = async (folder, pageId) => {
 };
 
 /** What keeps the undo of `change` (`{ id, text, pageId, pick, direct }`, `direct` being the folder of the round it takes over), which writes `next` and deletes `remove`: the `next` and `remove` that belong into the same `replaceFiles`. A change that leaves every file as it is keeps none. */
-export async function undoEntryOf(folder, change, { next, remove }) {
-  const entry = await withFilesOf(folder, change, { next, remove });
+export async function undoEntryOf(folder, change, { into = folder, next, remove }) {
+  const entry = await withFilesOf(folder, change, { into, next, remove });
   if (!Object.keys(entry.files).length && !entry.adopted.length) return { next: {}, remove: [] };
-  const kept = await changesIn(folder);
+  const kept = await changesIn(into);
   const path = join(UNDO_DIR, `${(kept.at(-1)?.number ?? 0) + 1}_${change.id}.json`);
 
   return {

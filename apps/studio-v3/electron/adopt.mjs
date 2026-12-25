@@ -86,7 +86,8 @@ const adoptedJsonOf = async (folder, state, step) => {
 
 /** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a further page, there is no undo of it. */
 const writeChange = async (folder, change, { into, next, remove, keepsUndo = true, draws = true }) => {
-  const undo = change && keepsUndo ? await undoEntryOf(folder, change, { next, remove }) : { next: {}, remove: [] };
+  const undo =
+    change && keepsUndo ? await undoEntryOf(folder, change, { into, next, remove }) : { next: {}, remove: [] };
   await replaceFiles(folder, {
     into,
     next: { ...next, ...undo.next },
@@ -211,7 +212,6 @@ async function adoptSectionAlternative(
   if (seen && JSON.stringify(asStored(seen)) !== JSON.stringify(toProduct(alternative))) {
     throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
   }
-  const changesPath = join(folder, files.changes);
   const ownerRounds =
     ownerId === pageId ? rounds : sectionRoundsOn(await startStateOf(folder, { pageId: ownerId }), ownerId);
   const newest = Math.max(
@@ -221,7 +221,8 @@ async function adoptSectionAlternative(
       .map((candidate) => candidate.number),
   );
   const settleKey = settleKeyOf(after ? alternative.section.id : section, after);
-  const storedChanges = await readJson(changesPath);
+  // The shown copy may be behind the product: a mark that only the product has would be lost.
+  const storedChanges = await readJson(join(into, files.changes));
   const settledAt = settledAtOf(storedChanges);
   const asked = component ? askedOf(storedChanges).filter((askedId) => askedId !== section) : [];
   const changesOf = (older = {}) => ({
