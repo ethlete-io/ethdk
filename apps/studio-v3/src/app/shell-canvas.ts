@@ -49,31 +49,35 @@ export const canvasOf = (
         const at = askedAt?.key === chat.key && askedAt.component === component.id ? askedAt.section : null;
 
         return {
-          rounds: componentRoundsOf(chat.sectionRounds, { component, page, at }).map(({ alternatives, ...round }) => ({
-            ...round,
-            options: alternatives.map(({ alternative, page: shown }) => ({
-              id: alternative.id,
-              name: alternative.name,
-              recommended: alternative.recommended,
-              inWork: alternative.inWork,
-              drawing: alternative.drawing,
-              ...site,
-              page: shown,
-            })),
-          })),
+          rounds: componentRoundsOf(chat.sectionRounds, { component, page, at }).map(
+            ({ alternatives, sectionId, ...round }) => ({
+              ...round,
+              options: alternatives.map(({ alternative, page: shown }) => ({
+                section: sectionId,
+                id: alternative.id,
+                name: alternative.name,
+                recommended: alternative.recommended,
+                inWork: alternative.inWork,
+                drawing: alternative.drawing,
+                ...site,
+                page: shown,
+              })),
+            }),
+          ),
           current: startPage,
           adoptedRound: null,
         };
       }
 
-      const optionOf = (alternative: SectionAlternative, crop: string) => ({
+      const optionOf = (alternative: SectionAlternative, changed: string) => ({
+        section: changed,
         id: alternative.id,
         name: alternative.name,
         recommended: alternative.recommended,
         inWork: alternative.inWork,
         drawing: alternative.drawing,
         ...site,
-        page: { ...page, component: alternative.component, crop },
+        page: { ...page, component: alternative.component },
       });
       const added = (page.split ? newSectionRoundsOf(chat.sectionRounds) : []).map(({ alternatives, ...round }) => ({
         ...round,
@@ -91,7 +95,8 @@ export const canvasOf = (
                   ...round,
                   kind: 'section' as const,
                   targetId: section.id,
-                  options: alternatives.map(({ alternative, section: shown }) => optionOf(alternative, shown.id)),
+                  only: section.only,
+                  options: alternatives.map(({ alternative }) => optionOf(alternative, section.id)),
                 })),
               ].sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
             : [

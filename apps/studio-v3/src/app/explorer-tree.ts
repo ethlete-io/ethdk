@@ -434,19 +434,21 @@ export const roundKindOf = ({ component, after }: Omit<RoundOwner, 'section'>) =
 
 type PageComponent = NonNullable<StartPage['components']>[number];
 
-/** The rounds of `component`, each alternative on the page, cropped to the section `at`, or else the first that uses it. */
+/** The rounds of `component`, each alternative on the whole page, on the devices that show the section `at`, or else the first that uses it. */
 export const componentRoundsOf = (
   rounds: readonly SectionRound[],
   { component, page, at }: { component: PageComponent; page: StartPage; at?: string | null },
 ) => {
-  const crop =
-    at && component.elements.includes(at) ? at : page.sections.find(({ id }) => component.elements.includes(id))?.id;
+  const using = page.sections.filter(({ id }) => component.elements.includes(id));
+  const shownIn = using.find(({ id }) => id === at) ?? using[0];
 
   return rounds
     .filter((round) => isRoundsOf(round, { section: component.id, component: true }))
     .map((round) => ({
       kind: 'component' as const,
       targetId: component.id,
+      only: shownIn?.only,
+      sectionId: shownIn?.id,
       number: round.number,
       note: '',
       replies: round.replies,
@@ -455,7 +457,7 @@ export const componentRoundsOf = (
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative) => ({
         alternative,
-        page: { ...page, component: alternative.component, ...(crop ? { crop } : {}) },
+        page: { ...page, component: alternative.component },
       })),
     }));
 };

@@ -1,6 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasFrame, CanvasLayout, FrameDevice, SectionReach } from './canvas-layout.ts';
-import { measuredHeightsOf } from './canvas-layout.ts';
+import { measuredHeightsOf, roundRowIdOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasMeasure } from './canvas-messages.ts';
 
@@ -55,63 +55,100 @@ export const spanBoxOf = <T extends { top: number; bottom: number }>(box: T, spa
   return { ...box, top: box.top + span.from * height, bottom: box.top + span.to * height };
 };
 
-/** A section the view is to show, or only its `span`. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round, `nearest` moves by the shortest way that shows all of it. */
-export type RevealRequest = {
+/** A section the view is to show, or only its `span`. `onlyIfHidden` leaves a view alone that shows it already, `roundOnly` moves only for an open round, `nearest` moves by the shortest way that shows all of it, `readable` fits the width first where the zoom is too small to read. */
+export type SectionReveal = {
   section: string;
   span?: SectionSpan;
   device: FrameDevice;
   onlyIfHidden?: boolean;
   roundOnly?: boolean;
   nearest?: boolean;
+  readable?: boolean;
 };
+
+/** The round of a heading row that Studio has put in view. */
+export type RoundReveal = { row: string; device: FrameDevice };
+
+export type RevealRequest = SectionReveal | RoundReveal;
 
 type Box = { left: number; right: number; top: number; bottom: number };
 type View = { left: number; top: number; tx: number; ty: number; scale: number };
 
-const roundFramesOf = (layout: CanvasLayout, section: string) => {
-  const open = layout.frames.filter((frame) => frame.variant && frame.targetId === section && frame.kind === 'section');
+const roundFramesOf = (layout: CanvasLayout, request: RevealRequest) => {
+  const variants = layout.frames.filter((frame) => frame.variant);
+  if ('row' in request) {
+    return variants.filter(
+      ({ kind, round }) => round !== null && roundRowIdOf({ kind: kind ?? undefined, number: round }) === request.row,
+    );
+  }
+  const open = variants.filter((frame) => frame.kind === 'section' && frame.targetId === request.section);
   const newest = Math.max(...open.map((frame) => frame.round ?? 0));
 
   return open.filter((frame) => (frame.round ?? 0) === newest);
 };
 
-/** What to reveal on `layout`: the newest open round of the section, else the section itself; null while the canvas has not measured the frames it takes. */
+/** Section tops can arrive before the height of the same drawing: until then the height is the one of the placeholder. */
+const isDrawn = (tops: Readonly<Record<string, number>> = {}, height = 0) => {
+  const starts = Object.values(tops);
+
+  return starts.length > 0 && starts.every((top) => top <= height);
+};
+
+export type RevealPlan =
+  | { kind: 'none' }
+  /** `settled` is false while the first alternative is in work or not drawn yet: its section comes into view once it is drawn. */
+  | { kind: 'round'; frames: CanvasFrame[]; settled: boolean }
+  | { kind: 'section'; section: string; frames: CanvasFrame[]; round: CanvasFrame[] };
+
+/** What to reveal on `layout`: what the first alternative of the round changes, else the section on the page; null while the canvas has not measured the frames it takes. */
 export const revealPlanOf = (
   layout: CanvasLayout,
   {
-    section,
-    roundOnly = false,
+    request,
     heights,
     sectionTops,
     reach,
     scrolls,
-  }: Omit<RevealRequest, 'device'> & {
+  }: {
+    request: RevealRequest;
     heights: Readonly<Record<string, number>>;
     sectionTops: Readonly<Record<string, Readonly<Record<string, number>>>>;
     reach: Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
     scrolls: (frame: CanvasFrame) => boolean;
   },
-) => {
-  const round = roundFramesOf(layout, section);
-  if (!round.length && roundOnly) return { kind: 'none' as const };
+): RevealPlan | null => {
+  const round = roundFramesOf(layout, request);
+  const asked = 'row' in request ? null : request;
+  if (!round.length && (!asked || asked.roundOnly)) return { kind: 'none' };
 
   const pages = layout.frames.filter((frame) => !frame.variant && !frame.inWork);
   const measured = pages.every(
     (frame) =>
       heights[frame.id] !== undefined &&
-      Object.keys(sectionTops[frame.id] ?? {}).length > 0 &&
+      (!asked || Object.keys(sectionTops[frame.id] ?? {}).length > 0) &&
       (!scrolls(frame) || reach[frame.id] !== undefined),
   );
   if (!pages.length || !measured) return null;
+  const holding = (frames: readonly CanvasFrame[], section: string | undefined) =>
+    section === undefined ? [] : frames.filter((frame) => sectionTops[frame.id]?.[section] !== undefined);
+
   if (round.length) {
-    return round.every(
-      (frame) => frame.inWork || (heights[frame.id] !== undefined && sectionTops[frame.id] !== undefined),
-    )
-      ? { kind: 'round' as const, frames: round }
-      : null;
+    const first = round.filter(({ optionId }) => optionId === round[0]?.optionId);
+    if (first.some(({ inWork }) => inWork)) return { kind: 'round', frames: round, settled: false };
+    if (first.some(({ id }) => heights[id] === undefined || sectionTops[id] === undefined)) return null;
+    const section = first[0]?.section;
+    if (section !== undefined && !first.every(({ id }) => isDrawn(sectionTops[id], heights[id])))
+      return { kind: 'round', frames: round, settled: false };
+    const frames = holding(first, section);
+
+    return section !== undefined && frames.length
+      ? { kind: 'section', section, frames, round }
+      : { kind: 'round', frames: round, settled: true };
   }
 
-  return pages.some((frame) => sectionTops[frame.id]?.[section] !== undefined) ? { kind: 'section' as const } : null;
+  const frames = holding(pages, asked?.section);
+
+  return asked && frames.length ? { kind: 'section', section: asked.section, frames, round } : null;
 };
 
 const screenSpanOf = (frame: CanvasFrame, { left, tx, scale }: View) => ({
@@ -144,19 +181,13 @@ export const roundBoxOf = (
   };
 };
 
-/** The `boxes` of a section that stand on a page frame of `device`, or all of them where no such page shows it. */
-export const deviceBoxesOf = (
-  boxes: readonly Box[],
-  { layout, view, device }: { layout: CanvasLayout; view: View; device: FrameDevice },
+/** The `boxes` of a section on those `frames` that are of `device`, or on all of them where none of that device shows it. */
+export const deviceBoxesOf = <T extends { frameId: string }>(
+  boxes: readonly T[],
+  { frames, device }: { frames: readonly CanvasFrame[]; device: FrameDevice },
 ) => {
-  const spans = layout.frames
-    .filter((frame) => !frame.variant && frame.device === device)
-    .map((frame) => screenSpanOf(frame, view));
-  const onDevice = boxes.filter((box) => {
-    const middle = (box.left + box.right) / 2;
+  const shown = frames.filter(({ id }) => boxes.some(({ frameId }) => frameId === id));
+  const ids = new Set(onDeviceOrAll(shown, device).map(({ id }) => id));
 
-    return spans.some((span) => middle >= span.left && middle <= span.right);
-  });
-
-  return onDevice.length ? onDevice : boxes;
+  return boxes.filter(({ frameId }) => ids.has(frameId));
 };

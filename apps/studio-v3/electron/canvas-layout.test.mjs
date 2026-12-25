@@ -362,7 +362,7 @@ test('a section round lays out below the marked page as one desktop and phone pa
   assert.ok(a.y > desktop.y + desktop.h);
   assert.equal(aPhone.y, a.y);
   assert.ok(b.y > a.y + a.h);
-  assert.deepEqual([desktop.h, a.h, aPhone.h], [FRAME_MIN_H, 120, 180]);
+  assert.deepEqual([desktop.h, a.h, aPhone.h], [FRAME_MIN_H, 120, 120]);
   assert.deepEqual([desktop.minH, a.minH], [FRAME_MIN_H, 0]);
 });
 
@@ -451,15 +451,11 @@ test('a collapsed round with one option names it, never "1 Seiten"', () => {
 });
 
 test('the first frame of an alternative names and recommends it, also when its section exists only on the phone', () => {
-  const alternative = (only) => {
-    const sections = [{ id: 'leiste', name: 'Leiste', ...(only ? { only } : {}) }];
-
-    return { ...directionOf('a'), name: 'A', recommended: true, page: { ...page, sections, crop: 'leiste' } };
-  };
+  const alternative = { ...directionOf('a'), name: 'A', recommended: true, page };
   const framesOf = (only) =>
     pageLayoutOf({
       option: { ...directionOf('page'), page },
-      rounds: [{ number: 1, title: 'Leiste', plural: 'Alternativen', replies: [], options: [alternative(only)] }],
+      rounds: [{ number: 1, title: 'Leiste', plural: 'Alternativen', replies: [], only, options: [alternative] }],
     })
       .frames.filter(({ round }) => round === 1)
       .map((frame) => [frame.device, frame.label, frame.recommended]);
@@ -472,13 +468,33 @@ test('the first frame of an alternative names and recommends it, also when its s
   ]);
 });
 
+test('an alternative not measured yet is as tall as the page it changes', () => {
+  const round = {
+    number: 1,
+    kind: 'section',
+    targetId: 'leiste',
+    title: 'Leiste',
+    plural: 'Alternativen',
+    replies: [],
+  };
+  const { frames } = pageLayoutOf({
+    option: { ...directionOf('page'), page },
+    heights: { 'page:desktop': 2400, 'page:phone': 1700 },
+    rounds: [{ ...round, options: [{ ...directionOf('a'), inWork: true, page }] }],
+  });
+
+  assert.deepEqual(
+    frames.filter((frame) => frame.round === 1).map(({ h }) => h),
+    [2400, 1700],
+  );
+});
+
 test('the label of a phone frame alone in its row has the room of a desktop frame, beside another frame only its own', () => {
   const labelsOf = (only) => {
-    const sections = [{ id: 'leiste', name: 'Leiste', ...(only ? { only } : {}) }];
-    const alternative = { ...directionOf('a'), page: { ...page, sections, crop: 'leiste' } };
+    const alternative = { ...directionOf('a'), page };
     const layout = pageLayoutOf({
       option: { ...directionOf('page'), page },
-      rounds: [{ number: 1, title: 'Leiste', plural: 'Alternativen', replies: [], options: [alternative] }],
+      rounds: [{ number: 1, title: 'Leiste', plural: 'Alternativen', replies: [], only, options: [alternative] }],
     });
     const round = layout.frames.filter((frame) => frame.round === 1).map(({ id }) => id);
 

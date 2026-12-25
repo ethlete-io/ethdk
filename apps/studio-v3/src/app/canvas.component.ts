@@ -35,7 +35,7 @@ import { debounceTime, filter, fromEvent, merge, of, Subject, switchMap, takeUnt
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import { CanvasHold, drawsRoundOn, middleHoldOf, PlacedRow, placedRowOn } from './canvas-hold';
-import { ComponentPlace, MarkedComponent, MarkedElement } from './canvas-messages';
+import { ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
 import { FrameOutline } from './page-outline';
 import { AloneInputs } from './canvas-messages';
 import { framePickOf, renderedSectionsByFileOf, SectionTools } from './explorer-tree';
@@ -88,6 +88,7 @@ import {
   layoutGeometryKey,
   revealShiftOf,
   rowPanOf,
+  LABEL_MIN_ZOOM,
   newRoundPanOf,
   layoutChangeNeedsFit,
   resizeNeedsFit,
@@ -97,7 +98,10 @@ import {
   deviceBoxesOf,
   PageHeights,
   pageMeasureWith,
+  RevealPlan,
   RevealRequest,
+  RoundReveal,
+  SectionReveal,
   revealPlanOf,
   spanBoxOf,
   roundBoxOf,
@@ -178,6 +182,7 @@ type ClientPoint = Pick<MouseEvent, 'clientX' | 'clientY'>;
 
 type PressedOn = { frameId: string | null; at: { x: number; y: number } | null };
 
+type SectionPlan = Extract<RevealPlan, { kind: 'section' }>;
 type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' };
 
 @Component({
@@ -547,8 +552,8 @@ export class CanvasComponent {
   public step = input.required<string>();
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
-  public newRound = input<{ count: number; row: string | null } | null>(null);
-  public reveal = input<RevealRequest | null>(null);
+  public newRound = input<{ count: number; row: string | null; device: FrameDevice } | null>(null);
+  public reveal = input<SectionReveal | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
   public tool = model<'move' | 'comment'>('move');
@@ -634,7 +639,10 @@ export class CanvasComponent {
   protected pointerOnShell = false;
   private fitRun = 0;
   private fittedKey = signal('');
+  private wantedReveal = linkedSignal<RevealRequest | null>(this.reveal);
   private settledReveal: RevealRequest | null = null;
+  /** The request whose round heading is in view already. */
+  private headedReveal: RevealRequest | null = null;
   private fitGeometry = '';
   private shownLayoutAt: ((zoom: number) => CanvasLayout) | null = null;
   private drawnKey: string | null = null;
@@ -840,6 +848,7 @@ export class CanvasComponent {
         this.cancelComment();
         this.flushView();
         this.pageKey = key;
+        this.wantedReveal.update((wanted) => (wanted && 'row' in wanted ? null : wanted));
         this.viewMoved = false;
         const target = this.viewTarget();
         if (!target || this.restoredKey !== zoomKeyOf(target)) this.restoredKey = null;
@@ -887,7 +896,9 @@ export class CanvasComponent {
       untracked(() => {
         const row = newRoundPanOf({ previous: this.seenRounds, count: next.count, rowId: next.row });
         this.seenRounds = next.count;
-        if (row && !this.heldId()) requestAnimationFrame(() => requestAnimationFrame(() => this.panToRow(row)));
+        if (row && !this.heldId()) {
+          requestAnimationFrame(() => requestAnimationFrame(() => this.revealRound({ row, device: next.device })));
+        }
       });
     });
 
@@ -1024,7 +1035,7 @@ export class CanvasComponent {
 
     const bottom = element.clientHeight - Math.max(FIT_PADDING, this.bottomToolsHeight() + FIT_TOOLS_GAP);
     const room = bottom - FIT_PADDING;
-    const widthScale = Math.max(MIN_FIT_SCALE, Math.min((element.clientWidth - FIT_PADDING * 2) / width, 1));
+    const widthScale = this.widthScale();
     const scale = mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale });
     const layout = layoutAt(scale);
     const height = layout.bounds.height * scale;
@@ -1421,7 +1432,7 @@ export class CanvasComponent {
     return current?.frame.id === made.frame.id && !current.frame.inWork ? current : null;
   }
 
-  private scrollPhonesTo(section: string, { span, device }: Partial<Pick<RevealRequest, 'span' | 'device'>> = {}) {
+  private scrollPhonesTo(section: string, { span, device }: Partial<Pick<SectionReveal, 'span' | 'device'>> = {}) {
     const { reach, pinned } = this.measure();
     this.scrollStore.update((store) =>
       scrollStoreWith(store, {
@@ -1532,11 +1543,17 @@ export class CanvasComponent {
     this.ty.set(this.lastHold.ty);
   }
 
+  private revealRound(request: RoundReveal) {
+    this.panToRow(request.row);
+    this.headedReveal = request;
+    this.wantedReveal.set(request);
+  }
+
   private panToRow(rowId: string) {
     this.pointerOnShell = false;
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
-    if (layoutAt(1).bounds.width * this.scale() > element.clientWidth) {
+    if (layoutAt(1).bounds.width * this.scale() > element.clientWidth || this.widthShowsMore()) {
       this.fit('width', rowId);
 
       return;
@@ -1550,33 +1567,62 @@ export class CanvasComponent {
   }
 
   private viewMovedByHand() {
-    this.settledReveal = untracked(this.reveal);
+    this.settledReveal = untracked(this.wantedReveal);
     this.dropClick();
   }
 
   private revealWhenShown() {
-    const request = this.reveal();
+    const request = this.wantedReveal();
     const bridge = this.bridge();
     if (!request || request === this.settledReveal || !bridge || this.fittedKey() !== this.fitKey()) return;
 
     const layout = this.layout();
     const plan = revealPlanOf(layout, {
-      ...request,
+      request,
       ...this.measure(),
       scrolls: (frame) => scrollMaxOf(frame) > 0,
     });
     if (!plan) return;
 
     untracked(() => {
-      if (plan.kind === 'section') this.revealSection(request);
-      else {
+      if ('row' in request && this.heldId()) {
         this.settledReveal = request;
-        if (plan.kind === 'round') {
-          const box = roundBoxOf(layout, { frames: plan.frames, view: this.viewOnScreen(), device: request.device });
-          this.panToBoxes([box], { ...request, onlyIfHidden: request.roundOnly });
-        }
+
+        return;
       }
+      if (plan.kind === 'none') {
+        this.settledReveal = request;
+
+        return;
+      }
+      if ('section' in request && request.readable && this.widthShowsMore()) {
+        this.fit('width');
+
+        return;
+      }
+      const round = plan.kind === 'round' ? plan.frames : plan.round;
+      const roundOnly = 'section' in request && !!request.roundOnly;
+      if (round.length && this.headedReveal !== request && (plan.kind === 'round' || !roundOnly)) {
+        this.headedReveal = request;
+        this.panToBoxes([roundBoxOf(layout, { frames: round, view: this.viewOnScreen(), device: request.device })], {
+          onlyIfHidden: roundOnly,
+        });
+      }
+      if (plan.kind === 'section') this.revealSection(request, plan);
+      else if (plan.settled) this.settledReveal = request;
     });
+  }
+
+  private widthShowsMore() {
+    const scale = this.scale();
+
+    return scale < LABEL_MIN_ZOOM && this.widthScale() > scale;
+  }
+
+  private widthScale() {
+    const room = this.viewport().nativeElement.clientWidth - FIT_PADDING * 2;
+
+    return Math.max(MIN_FIT_SCALE, Math.min(room / this.layoutAt()(1).bounds.width, 1));
   }
 
   private viewOnScreen() {
@@ -1585,36 +1631,38 @@ export class CanvasComponent {
     return { left, top, tx: this.tx(), ty: this.ty(), scale: this.scale() };
   }
 
-  private revealSection(request: RevealRequest) {
-    this.scrollPhonesTo(request.section, request);
+  private revealSection(request: RevealRequest, plan: SectionPlan) {
+    const { section } = plan;
+    this.scrollPhonesTo(section, plan.round.length ? {} : request);
     this.bridge()
-      ?.sectionRectsOf$(request.section, {
-        retryStale: () => request === this.reveal() && request !== this.settledReveal,
+      ?.sectionRectsOf$(section, {
+        retryStale: () => request === this.wantedReveal() && request !== this.settledReveal,
       })
       .pipe(
-        tap((rects) => this.revealRects(rects, request)),
+        tap((rects) => this.revealRects(rects, { request, plan })),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
   }
 
-  private revealRects(rects: CanvasRect[], request: RevealRequest) {
-    if (!rects.length || request !== this.reveal() || request === this.settledReveal) return;
+  private revealRects(rects: SectionRect[], { request, plan }: { request: RevealRequest; plan: SectionPlan }) {
+    if (request !== this.wantedReveal() || request === this.settledReveal) return;
+    const shown = deviceBoxesOf(rects, { frames: plan.frames, device: request.device });
+    if (!shown.length) return;
 
     this.settledReveal = request;
     const offset = this.canvasOffset();
-    const boxes = rects.map((rect) => studioRectOf(rect, offset));
+    const asked = 'section' in request ? request : null;
+    const isRound = plan.round.length > 0;
     this.panToBoxes(
-      deviceBoxesOf(boxes, { layout: this.layout(), view: this.viewOnScreen(), device: request.device }).map((box) =>
-        spanBoxOf(box, request.span),
-      ),
-      request,
+      shown.map((rect) => spanBoxOf(studioRectOf(rect, offset), isRound ? undefined : asked?.span)),
+      isRound ? { onlyIfHidden: true, nearest: !asked?.roundOnly } : (asked ?? {}),
     );
   }
 
   private panToBoxes(
     boxes: readonly CanvasRect[],
-    { onlyIfHidden = false, nearest = false }: Pick<RevealRequest, 'onlyIfHidden' | 'nearest'>,
+    { onlyIfHidden = false, nearest = false }: Pick<SectionReveal, 'onlyIfHidden' | 'nearest'>,
   ) {
     const { left, right, top, bottom } = this.viewport().nativeElement.getBoundingClientRect();
     const shift = revealShiftOf({

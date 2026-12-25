@@ -17,6 +17,9 @@ export type CanvasPoint = { x: number; y: number };
 
 export type CanvasRect = { left: number; right: number; top: number; bottom: number };
 
+/** The box of a section on the frame `frameId`. */
+export type SectionRect = CanvasRect & { frameId: string };
+
 export type CanvasMeasure = {
   heights: Record<string, number> | null;
   sectionTops: Record<string, Record<string, number>>;
@@ -735,7 +738,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
 };
 
 /** The canvas's answer to a section rects query, or null when it does not have that shape. */
-export const sectionRectsOf = (value: unknown): CanvasRect[] | null =>
+export const sectionRectsOf = (value: unknown): SectionRect[] | null =>
   listOf(value, (item) => {
     const rect = plainOf(item);
     if (!rect) return null;
@@ -743,9 +746,10 @@ export const sectionRectsOf = (value: unknown): CanvasRect[] | null =>
     const right = extentOf(rect['right']);
     const top = extentOf(rect['top']);
     const bottom = extentOf(rect['bottom']);
-    if (left === null || right === null || top === null || bottom === null) return null;
+    const frameId = stringOf(rect['frameId']);
+    if (frameId === null || left === null || right === null || top === null || bottom === null) return null;
 
-    return left <= right && top <= bottom ? { left, right, top, bottom } : null;
+    return left <= right && top <= bottom ? { frameId, left, right, top, bottom } : null;
   });
 
 /** The canvas document `data` names when it is the handshake message `step` (the canvas's hello, or the shell's connect); else null. */

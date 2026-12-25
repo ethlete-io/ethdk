@@ -22,6 +22,8 @@ export type CanvasOption = {
   logo?: string | null;
   logoInverse?: string | null;
   page?: StartPage | null;
+  /** The id of the section on `page` that this alternative changes or adds. */
+  section?: string;
   inWork?: boolean;
   drawing?: string | null;
   view?: FoundationView;
@@ -33,6 +35,8 @@ type RoundKind = 'section' | 'new' | 'component';
 export type CanvasRound = {
   kind?: RoundKind;
   targetId?: string;
+  /** The only device that shows what the round is about. */
+  only?: FrameDevice;
   number: number;
   note: string;
   title: string;
@@ -67,6 +71,8 @@ export type CanvasFrame = {
   page: StartPage | null;
   kind: RoundKind | null;
   targetId: string | null;
+  /** The id of the section on `page` that an alternative changes or adds. */
+  section?: string;
   component?: FrameComponent;
   marked: string | null;
   variant: boolean;
@@ -117,7 +123,7 @@ const COMMENT_BOX_GAP = 4;
 const ROW_LABEL_GAP = 8;
 const FRAME_LABEL_GAP = 16;
 const ROUND_LABEL_GAP = 40;
-const LABEL_MIN_ZOOM = 0.25;
+export const LABEL_MIN_ZOOM = 0.25;
 
 const FRAME_W = 960;
 export const FRAME_MIN_H = 600;
@@ -194,6 +200,7 @@ const frameOf = (
     page: option.page ?? null,
     kind,
     targetId,
+    ...(variant && option.section ? { section: option.section } : {}),
     marked: null,
     variant,
     inWork: variant && option.inWork === true,
@@ -321,9 +328,6 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
 export { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W };
 const PAGE_PHONE_GAP = 160;
 
-/** The key in the measured heights of section `sectionId` as it stands on the page frame `frameId`. */
-export const sectionHeightKeyOf = (frameId: string, sectionId: string) => `${frameId}/${encodeURIComponent(sectionId)}`;
-
 /** The key in the measured heights of the width of the component that the frame `frameId` shows alone. */
 export const aloneWidthKeyOf = (frameId: string) => `${frameId}:width`;
 
@@ -338,7 +342,7 @@ type PairInput = {
   x?: number;
   heights: Readonly<Record<string, number>>;
   marked: string | null;
-  shows: 'page' | 'section';
+  only?: FrameDevice;
   capPhone?: boolean;
   fit?: boolean;
   devicePages?: Partial<Record<FrameDevice, StartPage>>;
@@ -356,7 +360,7 @@ const pairOf = ({
   marked,
   kind,
   targetId,
-  shows,
+  only,
   capPhone = true,
   fit = false,
   devicePages,
@@ -364,21 +368,16 @@ const pairOf = ({
 }: PairInput): CanvasFrame[] => {
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const screenH = { desktop: PAGE_SCREEN_H, phone: PAGE_PHONE_H };
-  const crop = option.page?.crop;
-  const expectedOf = (suffix: 'desktop' | 'phone') => {
-    if (shows === 'page') return option.inWork ? screenH[suffix] : FRAME_MIN_H;
-
-    return (crop && heights[sectionHeightKeyOf(`page:${suffix}`, crop)]) || FRAME_MIN_H;
-  };
+  const expectedOf = (suffix: 'desktop' | 'phone') =>
+    (kind && heights[`page:${suffix}`]) || (option.inWork ? screenH[suffix] : FRAME_MIN_H);
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? expectedOf(suffix)));
-  const only = option.page?.crop && option.page.sections.find(({ id }) => id === option.page?.crop)?.only;
   const shown = [
     { suffix: 'desktop' as const, label: 'Desktop', w: PAGE_DESKTOP_W },
     { suffix: 'phone' as const, label: 'Mobil', w: PAGE_PHONE_W },
   ].filter(({ suffix }) => (devicePages ? devicePages[suffix] : !only || only === suffix));
   let x = left;
-  const phoneMaxH = capPhone && shows === 'page' && shown.length > 1 ? contentOf('desktop') : Infinity;
+  const phoneMaxH = capPhone && !fit && shown.length > 1 ? contentOf('desktop') : Infinity;
 
   return shown.map(({ suffix, label, w: pageW }, index) => {
     const id = `${idBase}:${suffix}`;
@@ -477,7 +476,7 @@ export const scrollToSectionOf = (
   return Math.min(scrollMaxOf(frame), Math.max(0, Math.round(top - coverTop)));
 };
 
-/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (one section's alternatives, a pair each, as tall as the section alone) follow below, newest first, older ones collapsed unless `expanded`. */
+/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (one section's alternatives, a pair each, every one the whole page) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
   option,
   heights = {},
@@ -520,7 +519,6 @@ export const pageLayoutOf = ({
       y,
       heights,
       marked,
-      shows: fit ? 'section' : 'page',
       fit,
       devicePages,
       component,
@@ -558,7 +556,7 @@ export const pageLayoutOf = ({
           y,
           heights,
           marked: null,
-          shows: 'section',
+          only: round.only,
         }),
       );
     });
@@ -615,7 +613,6 @@ export const pageVariantsLayoutOf = ({
         y,
         heights,
         marked: null,
-        shows: 'page',
         capPhone,
       });
       frames.push(...pair);

@@ -45,6 +45,7 @@ import type {
   CanvasPointInfo,
   CanvasQuery,
   CanvasRect,
+  SectionRect,
   CanvasView,
   ShellMessage,
 } from './canvas-messages.ts';
@@ -74,7 +75,7 @@ export type CanvasBridge = {
   /** Calls `callback` with the values a component shown alone gets from its page, each time they changed. */
   onInputs(callback: (inputs: AloneInputs) => void): () => void;
   pointInfoAt(frameId: string, point: CanvasPoint): CanvasPointInfo;
-  sectionRectsOf(sectionId: string): CanvasRect[];
+  sectionRectsOf(sectionId: string): SectionRect[];
   /** The frames whose design code is loading or running and has not painted yet. */
   unsettled(): string[];
   /** Calls `callback` synchronously each time `unsettled()` changes, before the changed frame runs any design code. */
@@ -92,7 +93,7 @@ export type CanvasRemote = {
   setContent(content: CanvasContent, scrollScope?: string): void;
   setInputMode(mode: CanvasInputMode): void;
   pointInfoAt$(frameId: string, point: CanvasPoint & { retryStale?: () => boolean }): Observable<CanvasPointInfo>;
-  sectionRectsOf$(sectionId: string, options?: { retryStale?: () => boolean }): Observable<CanvasRect[]>;
+  sectionRectsOf$(sectionId: string, options?: { retryStale?: () => boolean }): Observable<SectionRect[]>;
 };
 
 export const NO_POINT_INFO: CanvasPointInfo = {

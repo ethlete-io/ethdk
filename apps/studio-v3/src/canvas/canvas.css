@@ -84,11 +84,6 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   container: studio-free-page / inline-size;
 }
 
-[data-studio-crop-hidden],
-[data-studio-crop-hidden] * {
-  visibility: hidden !important;
-}
-
 [data-free-root] {
   all: initial;
   color-scheme: inherit;

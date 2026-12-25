@@ -127,10 +127,10 @@ test('an answer needs a whole id; its payload is checked by the query that asked
   assert.equal(pointInfoOf({ ...info, sectionTop: '12' }), null);
   assert.equal(pointInfoOf({ ...info, sectionName: undefined }), null);
   assert.equal(pointInfoOf({ ...info, components: [{ id: 'c' }] }), null);
-  assert.deepEqual(sectionRectsOf([{ left: 1, right: 2, top: 3, bottom: 4 }]), [
-    { left: 1, right: 2, top: 3, bottom: 4 },
+  assert.deepEqual(sectionRectsOf([{ frameId: 'f', left: 1, right: 2, top: 3, bottom: 4 }]), [
+    { frameId: 'f', left: 1, right: 2, top: 3, bottom: 4 },
   ]);
-  assert.equal(sectionRectsOf([{ left: 1, right: 2, top: 3 }]), null);
+  assert.equal(sectionRectsOf([{ frameId: 'f', left: 1, right: 2, top: 3 }]), null);
   assert.equal(sectionRectsOf({ length: 1 }), null);
 });
 
@@ -633,8 +633,16 @@ test('a malformed reply does not take the request; the valid reply with its id d
   const { id } = asks[0];
   canvasPort.postMessage({ kind: 'answer', revision: 0, id, answer: [{ left: 'x' }] });
   await settle();
-  canvasPort.postMessage({ kind: 'answer', revision: 0, id, answer: [{ left: 1, right: 2, top: 3, bottom: 4 }] });
-  assert.deepEqual(await outcome, { values: [[{ left: 1, right: 2, top: 3, bottom: 4 }]], complete: true });
+  canvasPort.postMessage({
+    kind: 'answer',
+    revision: 0,
+    id,
+    answer: [{ frameId: 'f', left: 1, right: 2, top: 3, bottom: 4 }],
+  });
+  assert.deepEqual(await outcome, {
+    values: [[{ frameId: 'f', left: 1, right: 2, top: 3, bottom: 4 }]],
+    complete: true,
+  });
 });
 
 test('a valid empty answer is a result, and an answer of a canvas busy for more than a second still arrives', async (t) => {
@@ -647,7 +655,7 @@ test('a valid empty answer is a result, and an answer of a canvas busy for more 
   const point = outcomeOf(remote.pointInfoAt$('f', { x: 1, y: 2 }));
   const rects = outcomeOf(remote.sectionRectsOf$('s'));
   await new Promise((resolve) => setTimeout(resolve, 1_200));
-  const late = { point: INFO, 'section-rects': [{ left: 1, right: 2, top: 3, bottom: 4 }] };
+  const late = { point: INFO, 'section-rects': [{ frameId: 'f', left: 1, right: 2, top: 3, bottom: 4 }] };
   for (const { id, query } of asks.filter(({ kind }) => kind === 'ask').slice(1)) {
     canvasPort.postMessage({ kind: 'answer', revision: 0, id, answer: late[query.kind] });
   }
@@ -717,13 +725,14 @@ test('the shell refuses canvas geometry out of range: negative sizes and huge of
   assert.equal(measure({ sectionTops: { f: { s: 1e12 } } }), null, 'a huge section top');
 
   assert.equal(pointInfoOf({ ...INFO, sectionTop: -1e12 }), null, 'a huge point section top');
-  assert.deepEqual(sectionRectsOf([{ left: -20, right: 40, top: -300, bottom: 10 }]), [
-    { left: -20, right: 40, top: -300, bottom: 10 },
+  assert.deepEqual(sectionRectsOf([{ frameId: 'f', left: -20, right: 40, top: -300, bottom: 10 }]), [
+    { frameId: 'f', left: -20, right: 40, top: -300, bottom: 10 },
   ]);
   for (const rect of [
-    { left: 0, right: 1e9, top: 0, bottom: 10 },
-    { left: 50, right: 40, top: 0, bottom: 10 },
-    { left: 0, right: 40, top: 20, bottom: 10 },
+    { frameId: 'f', left: 0, right: 1e9, top: 0, bottom: 10 },
+    { frameId: 'f', left: 50, right: 40, top: 0, bottom: 10 },
+    { frameId: 'f', left: 0, right: 40, top: 20, bottom: 10 },
+    { left: 0, right: 40, top: 0, bottom: 10 },
   ]) {
     assert.equal(sectionRectsOf([rect]), null, JSON.stringify(rect));
   }

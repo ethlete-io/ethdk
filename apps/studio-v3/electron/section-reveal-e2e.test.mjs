@@ -280,7 +280,10 @@ for (const { name, files, set, round, plain, component } of CASES.slice(0, 1)) {
       await clickOnCanvas(round);
       const moved = await viewOf();
       assert.notDeepEqual([moved.tx, moved.ty], [close.tx, close.ty], 'c: the round was off screen');
-      await atTop(roundFrame, 'c: a canvas click brings a round that is off screen into view');
+      await atTop(
+        `${roundFrame} [data-section="${round}"]`,
+        'c: a canvas click brings the changed section of a round that is off screen into view',
+      );
 
       await putAway();
       const row = await pageTreesIn(page)

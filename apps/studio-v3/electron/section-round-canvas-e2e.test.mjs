@@ -51,7 +51,10 @@ const seenIn = (canvas, id) =>
     const pages = [...body.querySelectorAll('[data-frame-box^="page:"]')].map((frame) => {
       const real = frame.querySelector(`[studio-element-${section}]`);
 
-      return [frame.dataset.frameBox.slice('page:'.length), { bottom: boxOf(frame).bottom, real: boxOf(real) }];
+      return [
+        frame.dataset.frameBox.slice('page:'.length),
+        { box: boxOf(frame), real: boxOf(real), shown: shownIn(frame) },
+      ];
     });
     const frames = [...body.querySelectorAll('[data-frame-box^="section:"]')].map((frame) => [
       frame.dataset.frameBox,
@@ -172,7 +175,7 @@ for (const product of SPACING_PAGES) {
 
 for (const [name, files, sections] of CHECKED) {
   test(
-    `the alternatives of a split page's section stand below the page, cropped to the section (${name})`,
+    `the alternatives of a split page's section stand below the page, each as the whole page (${name})`,
     { timeout: 300_000 },
     async (t) => {
       const app = await openProduct(t, files);
@@ -189,23 +192,22 @@ for (const [name, files, sections] of CHECKED) {
           const read = await seenIn(app.canvas(), id);
           const settled = devices.every(
             (device) =>
-              Math.abs(read.frames[`section:${id}:r1:a:${device}`].box.height - read.pages[device].real.height) <= 1,
+              Math.abs(read.frames[`section:${id}:r1:a:${device}`].box.height - read.pages[device].box.height) <= 1,
           );
 
           return settled ? read : null;
-        }, `the copy of ${id} is as tall as the section on the page`);
+        }, `the page with the copy of ${id} is as tall as the page`);
         await app.shot(`${name}-${id}`);
 
         assert.deepEqual(Object.keys(seen.frames).sort(), roundIds(id, ['a', 'b', 'c'], devices).sort());
-        const lowestPage = Math.max(...Object.values(seen.pages).map(({ bottom }) => bottom));
+        const lowestPage = Math.max(...Object.values(seen.pages).map(({ box }) => box.bottom));
         for (const [frameId, { box }] of Object.entries(seen.frames)) {
           assert.ok(box.top >= lowestPage, `${frameId} stands below the page`);
         }
         for (const device of devices) {
           const [a, b, c] = ['a', 'b', 'c'].map((option) => seen.frames[`section:${id}:r1:${option}:${device}`]);
-          near(a.box.height, seen.pages[device].real.height, `height of ${id} on ${device}`);
-          assert.deepEqual(a.shown, [id], `only ${id} shows on ${device}`);
-          assert.deepEqual(b.shown, [id]);
+          assert.deepEqual(a.shown, seen.pages[device].shown, `the whole page shows around ${id} on ${device}`);
+          assert.deepEqual(b.shown, a.shown);
           assert.match(b.text, /Andere Fassung/u);
           assert.doesNotMatch(a.text, /Andere Fassung/u);
           assert.equal(squeezed(c.text), BROKEN_FRAME_SENTENCE);
@@ -293,15 +295,11 @@ for (const [name, files, id] of EDITED) {
         const [a, b, c] = ['a', 'b', 'c'].map((option) =>
           frames.find((frame) => frame.id.endsWith(`:r1:${option}:${device}`)),
         );
-        assert.equal(squeezed(a.text), 'Dazu schmal');
-        assert.equal(squeezed(b.text), 'Dazu breit Mit Text');
-        // Timing: a frame is ready before the canvas reports its height; until then its box has the placeholder's.
-        await waitFor(async () => {
-          const drawn = await app.framesOf();
-          const [aNow, bNow] = [a, b].map(({ id }) => drawn.find((frame) => frame.id === id));
-
-          return bNow.box.height > aNow.box.height * 1.5;
-        }, `b has its own css on ${device}`);
+        const sectionOf = (frame) => app.canvas().locator(`[data-frame-box="${frame.id}"] [data-section="dazu"]`);
+        assert.equal(squeezed(await sectionOf(a).innerText()), 'Dazu schmal');
+        assert.equal(squeezed(await sectionOf(b).innerText()), 'Dazu breit Mit Text');
+        const [narrow, wide] = await Promise.all([a, b].map((frame) => sectionOf(frame).boundingBox()));
+        assert.ok(wide.height > narrow.height * 1.5, `b has its own css on ${device}`);
         assert.equal(squeezed(c.text), BROKEN_FRAME_SENTENCE);
         assert.equal(
           squeezed(await app.canvas().locator(`[data-design-error="${c.id}"]`).textContent()),
@@ -340,21 +338,25 @@ for (const [name, files, id] of EDITED) {
       const textOf = (locator) => locator.textContent({ timeout: 500 });
       const colorOf = (locator) =>
         locator.evaluate((element) => getComputedStyle(element).backgroundColor, null, { timeout: 500 });
-      const frameHeight = async () =>
-        (await app.framesOf()).find((frame) => frame.id === `section:${id}:r1:a:desktop`).box.height;
+      const sectionHeight = async () => {
+        const boxes = await sectionBoxes(app, `section:${id}:r1:a:desktop`);
+        const at = boxes.find((box) => box.id === id);
+
+        return (at.bottom - at.top) / at.scale;
+      };
       await arrives(textOf, 'Zuerst', 'the note paints');
 
       await writeFile(join(folder, 'a.component.ts'), first['component.ts'].replace('Zuerst', 'Danach'));
       await arrives(textOf, 'Danach', 'the edit of a.component.ts arrives');
       await writeFile(join(folder, 'a.html'), first.html.replace('{{ hinweis }}', '{{ hinweis }} neu'));
       await arrives(textOf, 'Danach neu', 'the edit of a.html arrives');
-      const before = await frameHeight();
+      const before = await sectionHeight();
       await writeFile(
         join(folder, 'a.css'),
         first.css.replace('line-height: 40px;', 'line-height: 240px; background: rgb(1, 2, 3);'),
       );
       await arrives(colorOf, 'rgb(1, 2, 3)', 'the edit of a.css arrives');
-      await waitFor(async () => (await frameHeight()) > before * 1.2, 'the frame grows with its section', 30_000);
+      await waitFor(async () => (await sectionHeight()) > before + 100, 'the section grows', 30_000);
       await app.shot(`edit-${name}-${id}`);
 
       await writeRound(app.product, 'new-sections-round-1', {
@@ -379,11 +381,10 @@ for (const [name, files, id] of EDITED) {
               };
             }),
           );
-        const settled =
-          read.length === 2 && read.every(({ section, height }) => section && Math.abs(section - height) <= 1);
+        const settled = read.length === 2 && read.every(({ section, height }) => section && height > section);
 
         return settled ? read : null;
-      }, 'the new section is drawn on desktop and phone, its frames as tall as it');
+      }, 'the new section is drawn on desktop and phone, in the page around it');
       await app.shot(`new-${name}-${id}`);
       assert.deepEqual(
         placed.map(({ after }) => after),

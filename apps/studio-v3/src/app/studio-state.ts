@@ -246,8 +246,6 @@ export type StartPage = {
     use: Pick<InputUse, 'sectionId' | 'component'> | null;
     values: Record<string, InputValue>;
   };
-  /** Set on the page of a section alternative of a split page: the id of the section its frame is cropped to. */
-  crop?: string;
   /** The components of a split page's product: how often each is used, on which pages and in which elements. */
   components?: {
     id: string;

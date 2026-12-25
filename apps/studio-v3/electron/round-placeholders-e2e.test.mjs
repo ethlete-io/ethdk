@@ -370,7 +370,7 @@ const SPLIT = [
 
 for (const { id, files, section, component } of SPLIT) {
   test(
-    `${id}: the placeholders of a section and a component are as tall as the section on the page today`,
+    `${id}: the placeholders of a section and a component are as tall as the page today`,
     { timeout: 300_000 },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-v3-placeholders-'));

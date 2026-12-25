@@ -93,7 +93,7 @@ import {
   openRoundTextOf,
   shownRoundsOf,
 } from './canvas-layout';
-import { heightsOfPage, PageHeights, pageHeightsWith, RevealRequest } from './canvas-reveal';
+import { heightsOfPage, PageHeights, pageHeightsWith, SectionReveal } from './canvas-reveal';
 import {
   buildPageMessageOf,
   CanvasMark,
@@ -686,7 +686,7 @@ export class StudioShellComponent {
       ? this.shownPageName()
       : (GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? ''),
   );
-  private pendingReveal = signal<(RevealRequest & { key: string; pageId: string }) | null>(null);
+  private pendingReveal = signal<(SectionReveal & { key: string; pageId: string }) | null>(null);
   protected reveal = computed(() => {
     const request = this.pendingReveal();
     const chat = this.chat();
@@ -1206,6 +1206,7 @@ export class StudioShellComponent {
     return {
       count: chat.sectionRounds.length,
       row: newest ? roundRowIdOf(newest) : null,
+      device: this.outlineDevice(),
     };
   });
   protected chatContext = computed(() => this.contextOf(true));
@@ -1659,7 +1660,7 @@ export class StudioShellComponent {
         place: { key, pageId: target.pageId ?? chat.pageId ?? START_PAGE_ID, section: target.section },
         node: { key, current: this.reached(), step: 'startseite' },
       });
-      this.requestReveal({ section: target.section, onlyIfHidden: true }, target.pageId);
+      this.requestReveal({ section: target.section, onlyIfHidden: true, readable: true }, target.pageId);
 
       return;
     }
@@ -2030,7 +2031,7 @@ export class StudioShellComponent {
       this.showDevice(target.device);
       if (!set) this.pickSection({ section, components: target.components, used });
     }
-    this.requestReveal({ section, span: target?.span, onlyIfHidden: true, nearest: !!target });
+    this.requestReveal({ section, span: target?.span, onlyIfHidden: true, nearest: !!target, readable: true });
   }
 
   private pickOutlineRow(value: string) {
@@ -2164,7 +2165,7 @@ export class StudioShellComponent {
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   }
 
-  private requestReveal(request: Omit<RevealRequest, 'device'>, pageId?: string | null) {
+  private requestReveal(request: Omit<SectionReveal, 'device'>, pageId?: string | null) {
     const chat = this.chat();
     if (!chat) return;
 

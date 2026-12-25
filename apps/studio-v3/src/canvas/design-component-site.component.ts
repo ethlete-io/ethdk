@@ -74,7 +74,6 @@ import { soughtElementsOf } from './sought-places-dom';
 import { freeSectionDomOf, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
 import { provideFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
-import { cropOf, croppedSectionOf, SectionCrop } from './section-crop';
 import { watchMoves } from './marked-motion';
 import { runtimeErrorText$ } from './runtime-error-text';
 import { sdkSettingsOf } from './sdk-settings';
@@ -160,10 +159,10 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
       <pre [attr.data-design-error]="frameId()" hidden>{{ error }}</pre>
     }
     <div
-      [class.contents]="!crop() && !alone()"
-      [class.overflow-clip]="crop() || alone()"
+      [class.contents]="!alone()"
+      [class.overflow-clip]="alone()"
       [style.width.px]="alone() ? (aloneBox()?.width ?? 0) : null"
-      [style.height.px]="alone() ? (aloneBox()?.height ?? 0) : crop() ? (cropBox()?.height ?? 0) : null"
+      [style.height.px]="alone() ? (aloneBox()?.height ?? 0) : null"
     >
       <div
         #host
@@ -177,7 +176,7 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         (animationend)="measureAfterMotion()"
       ></div>
     </div>
-    @if (aloneMissing() || cropMissing()) {
+    @if (aloneMissing()) {
       <p [attr.data-alone-missing]="frameId()" class="m-0 p-4 text-sm text-et-surface-text-muted">
         Die Seite zeigt diesen Baustein auf diesem Gerät gerade nicht.
       </p>
@@ -254,8 +253,6 @@ export class DesignComponentSiteComponent {
   public alone = input<AloneTarget | null>(null);
   public aloneUse = input<StartPage['aloneUse'] | null>(null);
   public trial = input<NonNullable<StartPage['trial']> | null>(null);
-  /** The id of the section to crop the page to: the page stays laid out as a whole, only that section's box shows. */
-  public crop = input<string | null>(null);
   public dataSets = input<readonly ProductDataSet[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public icons = input<SiteIcons | null>(null);
@@ -312,19 +309,14 @@ export class DesignComponentSiteComponent {
   protected ready = signal(false);
   protected freePage = signal(false);
   protected aloneMissing = signal(false);
-  private cropped = signal<SectionCrop | null>(null);
-  protected cropMissing = computed(() => !!this.crop() && this.ready() && !this.error() && !this.cropped());
-  protected cropBox = computed(() => (this.crop() && !this.error() ? this.cropped() : null));
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
   /** The Baustein shown alone, as the page draws it; null while the frame shows none. */
   public aloneBox = computed(() => (this.alone() && !this.error() ? this.measuredAlone() : null));
   protected pageShift = computed(() => {
     const alone = this.aloneBox();
-    if (alone) return `translate(${-alone.left}px, ${-alone.top}px)`;
 
-    return this.crop() ? `translateY(${-(this.cropBox()?.top ?? 0)}px)` : null;
+    return alone ? `translate(${-alone.left}px, ${-alone.top}px)` : null;
   });
-  private stopCropWatch: (() => void) | null = null;
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
   private shownAlone: AloneTarget | null = null;
@@ -344,9 +336,7 @@ export class DesignComponentSiteComponent {
   protected sectionError = computed(() => {
     this.layoutCount();
 
-    return this.ready() && !this.error() && !this.alone() && !this.crop()
-      ? (this.sectionDom.read()?.error ?? null)
-      : null;
+    return this.ready() && !this.error() && !this.alone() ? (this.sectionDom.read()?.error ?? null) : null;
   });
   protected markedRects = computed(() => {
     this.layoutCount();
@@ -471,11 +461,9 @@ export class DesignComponentSiteComponent {
       mutations();
       this.alone();
       this.trial();
-      this.crop();
       untracked(() => {
         this.showCurrentPage();
         this.showAlone();
-        this.showCrop();
       });
     });
     const linkStates = signalElementMutations(this.elementRef.nativeElement, {
@@ -574,7 +562,6 @@ export class DesignComponentSiteComponent {
     );
     this.destroyRef.onDestroy(() => {
       stopObserving();
-      this.stopCropWatch?.();
       this.stopAloneWatch?.();
       this.frames.settle(this.frameId());
       unregister();
@@ -703,18 +690,6 @@ export class DesignComponentSiteComponent {
     return isWaiting && !this.isAloneWaitOver;
   }
 
-  private showCrop() {
-    const section = this.crop();
-    const host = this.host().nativeElement;
-    this.stopCropWatch?.();
-    this.stopCropWatch = null;
-    if (!section || !this.ref) return;
-    const target = croppedSectionOf(host, { section, renderer: this.renderer });
-    const measure = () => this.cropped.set(target && cropOf(host, target));
-    measure();
-    this.stopCropWatch = observeBorderBoxes(target ? [host, target] : [host], measure);
-  }
-
   private folders() {
     return [folderOf(this.file()), ...this.bausteinFolders()];
   }
@@ -733,9 +708,6 @@ export class DesignComponentSiteComponent {
     this.stopAloneWatch?.();
     this.stopAloneWatch = null;
     this.measuredAlone.set(null);
-    this.stopCropWatch?.();
-    this.stopCropWatch = null;
-    this.cropped.set(null);
     if (!this.ref) return;
     const ref = this.ref;
     this.ref = null;
@@ -835,7 +807,6 @@ export class DesignComponentSiteComponent {
     this.appRef.attachView(ref.hostView);
     this.showCurrentPage();
     this.showAlone();
-    this.showCrop();
     this.shownFile.set(file);
   }
 }

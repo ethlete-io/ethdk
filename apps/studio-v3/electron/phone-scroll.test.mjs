@@ -57,17 +57,6 @@ test('a phone page shorter than its desktop frame keeps its own height and does 
   assert.equal(scrollMaxOf(phone), 0);
 });
 
-test('a round pair is as tall as its own content, the phone is not capped to the desktop', () => {
-  const layout = pageLayoutOf({
-    option: optionOf('page'),
-    heights: { ...TEETIME_MEASURED, 'r1:a:desktop': 300, 'r1:a:phone': 700 },
-    rounds: [{ number: 1, note: '', title: 'Kopf', plural: 'Alternativen', replies: [], options: [optionOf('a')] }],
-  });
-  const [, , desktop, phone] = layout.frames;
-
-  assert.deepEqual([desktop.h, phone.h], [300, 700]);
-});
-
 const TEST4_LAYOUTS_MEASURED = {
   'r1:kinosaal:desktop': 3131,
   'r1:kinosaal:phone': 2548,

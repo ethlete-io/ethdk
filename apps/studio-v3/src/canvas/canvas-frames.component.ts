@@ -34,7 +34,6 @@ import {
   aloneWidthKeyOf,
   FRAME_MIN_H,
   observeBorderBoxes,
-  sectionHeightKeyOf,
   sectionTopInFrameOf,
 } from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
@@ -53,7 +52,6 @@ import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
 import { decorativeImagesIn, outlineOf } from './page-outline-dom';
 import { publishRoundRender } from './round-render';
-import { cropOf } from './section-crop';
 import { foundPlaceOf } from './sought-places-dom';
 import { sectionReachIn } from './section-reach-dom';
 
@@ -180,7 +178,6 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [alone]="frame.page.alone ?? null"
                 [trial]="frame.page.trial ?? null"
                 [aloneUse]="frame.page.aloneUse ?? null"
-                [crop]="frame.page.crop ?? null"
                 [dataSets]="content().dataSets"
                 [sdkBase]="content().sdkBase"
                 [imageUrls]="content().designImageUrls"
@@ -381,8 +378,14 @@ export class CanvasFramesComponent {
       };
     },
     sectionRectsOf: (sectionId) =>
-      this.pageSites().flatMap(({ site }) =>
-        site.sectionDom.sectionRectOf(sectionId).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })),
+      this.pageSites().flatMap(({ site, element }) =>
+        site.sectionDom.sectionRectOf(sectionId).map(({ left, right, top, bottom }) => ({
+          frameId: element.dataset['frameId'] ?? '',
+          left,
+          right,
+          top,
+          bottom,
+        })),
       ),
     unsettled: () => this.designFrames.unsettled(),
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
@@ -665,7 +668,7 @@ export class CanvasFramesComponent {
       const frameId = element.dataset['frameId'] ?? '';
       const frame = frames.get(frameId);
       const file = site.mountedFile;
-      if (!this.outlined || !file || !frame || frame.page?.crop) continue;
+      if (!this.outlined || !file || !frame || frame.variant) continue;
       const attribute = frame.page?.alone;
       if (attribute) {
         if (typeof attribute !== 'string') continue;
@@ -716,7 +719,6 @@ export class CanvasFramesComponent {
               element.dataset['frameId'] ?? '',
               Math.max(element.offsetHeight, element.scrollHeight),
             ]),
-            ...this.sectionHeights(),
             ...this.aloneWidths(),
           ])
         : null,
@@ -740,17 +742,6 @@ export class CanvasFramesComponent {
 
       return drawn ? [[site.frameId(), drawn] as const] : [];
     });
-  }
-
-  private sectionHeights() {
-    return this.pageSites().flatMap(({ site, element }) =>
-      site.sectionDom
-        .sectionEntriesOf()
-        .map(([id, section]) => [
-          sectionHeightKeyOf(element.dataset['frameId'] ?? '', id),
-          cropOf(element, section)?.height ?? 0,
-        ]),
-    );
   }
 
   /** The page's width while the frame shows no component: its note needs the room. */
