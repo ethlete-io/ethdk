@@ -18,6 +18,30 @@ const write = (folder, file, from) => {
   cpSync(fixture(from), join(folder, file), { recursive: true });
 };
 
+const jsonOf = (name) => JSON.parse(readFileSync(fixture(name), 'utf8'));
+
+/** Every direction of the fixture round brings the foundations at its place in the four fixture rounds. */
+const writeDirections = (folder) => {
+  const round = jsonOf('round-1.json');
+  const { palettes } = jsonOf('colors-round-1.json');
+  const { pairings } = jsonOf('typography-round-1.json');
+  const { scales } = jsonOf('spacing-round-1.json');
+  const { sets } = jsonOf('icons-round-1.json');
+  const directions = round.directions.map(({ id, name, why, recommended, sample }, at) => {
+    const { heading, body } = pairings[at];
+    const { base, steps, radius } = scales[at];
+    const foundations = {
+      colors: palettes[at].colors,
+      typography: { heading, body },
+      spacing: { base, steps, radius },
+      icons: { set: sets[at].set },
+    };
+
+    return { id, name, why, recommended, sample, foundations };
+  });
+  writeFileSync(join(folder, 'start', 'round-1.json'), JSON.stringify({ ...round, directions }));
+};
+
 const NEXT = [
   {
     ready: (folder) => existsSync(join(folder, 'start', 'answers.json')),
@@ -25,7 +49,7 @@ const NEXT = [
     run: (folder) => {
       writeFileSync(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'richtung', questions: [] }));
       writeFileSync(join(folder, 'start', 'brief.json'), JSON.stringify({ idea: 'Fake', pages: ['Kontakt'] }));
-      write(folder, 'start/round-1.json', 'round-1.json');
+      writeDirections(folder);
     },
     say: 'Drei Richtungen gezeichnet.',
   },
@@ -43,25 +67,33 @@ const NEXT = [
   },
   {
     ready: (folder) => existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
-    done: (folder) => existsSync(join(folder, 'start', 'colors-round-1.json')),
+    done: (folder) =>
+      existsSync(join(folder, 'start', 'colors-round-1.json')) ||
+      existsSync(join(folder, 'foundations', 'colors', 'colors.json')),
     run: (folder) => write(folder, 'start/colors-round-1.json', 'colors-round-glass.json'),
     say: 'Drei Farbwelten gezeichnet.',
   },
   {
     ready: (folder) => existsSync(join(folder, 'foundations', 'colors', 'colors.json')),
-    done: (folder) => existsSync(join(folder, 'start', 'typography-round-1.json')),
+    done: (folder) =>
+      existsSync(join(folder, 'start', 'typography-round-1.json')) ||
+      existsSync(join(folder, 'foundations', 'typography', 'typography.json')),
     run: (folder) => write(folder, 'start/typography-round-1.json', 'typography-round-1.json'),
     say: 'Drei Schriftpaare gezeichnet.',
   },
   {
     ready: (folder) => existsSync(join(folder, 'foundations', 'typography', 'typography.json')),
-    done: (folder) => existsSync(join(folder, 'start', 'spacing-round-1.json')),
+    done: (folder) =>
+      existsSync(join(folder, 'start', 'spacing-round-1.json')) ||
+      existsSync(join(folder, 'foundations', 'spacing', 'spacing.json')),
     run: (folder) => write(folder, 'start/spacing-round-1.json', 'spacing-round-1.json'),
     say: 'Drei Abstandsskalen gezeichnet.',
   },
   {
     ready: (folder) => existsSync(join(folder, 'foundations', 'spacing', 'spacing.json')),
-    done: (folder) => existsSync(join(folder, 'start', 'icons-round-1.json')),
+    done: (folder) =>
+      existsSync(join(folder, 'start', 'icons-round-1.json')) ||
+      existsSync(join(folder, 'foundations', 'icons', 'icons.json')),
     run: (folder) => write(folder, 'start/icons-round-1.json', 'icons-round-1.json'),
     say: 'Drei Icon-Sets gezeigt.',
   },

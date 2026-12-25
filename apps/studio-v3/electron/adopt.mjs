@@ -4,6 +4,7 @@ import { basename, join, relative } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { colorsCssOf } from './colors.mjs';
+import { DIRECTION_ROUND, drawnIconsKeyOf } from './directions.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { COMPONENTS_DIR, drawnCssOf, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
@@ -58,12 +59,12 @@ export async function adoptOption(folder, request) {
     return { replyRepeatsEvent: false, ...(picked ? { picked } : {}) };
   }
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
-  const { next, remove = [] } = await adoptedFilesOf(folder, state, request);
+  const { next, remove = [], setsFoundations = false } = await adoptedFilesOf(folder, state, request);
   const adopted = await adoptedJsonOf(folder, state, request.step);
   await writeChange(folder, request.change ?? null, {
     next: { ...next, [ADOPTED_JSON]: adopted },
     remove,
-    keepsUndo: request.step !== (state.step ?? 'richtung'),
+    keepsUndo: setsFoundations || request.step !== (state.step ?? 'richtung'),
   });
 
   return { replyRepeatsEvent: false };
@@ -80,7 +81,7 @@ const adoptedJsonOf = async (folder, state, step) => {
   return jsonOf({ ...(await readJson(join(folder, ADOPTED_JSON))), [step]: newest });
 };
 
-/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a step or a page, there is no undo of it. */
+/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a page or of a step that sets nothing of later steps, there is no undo of it. */
 const writeChange = async (folder, change, { next, remove, keepsUndo = true, draws = true }) => {
   const undo = change && keepsUndo ? await undoEntryOf(folder, change, { next, remove }) : { next: {}, remove: [] };
   await replaceFiles(folder, {
@@ -562,96 +563,124 @@ export const dropSection = async (folder, section, pageId = START_PAGE_ID, chang
   return broken;
 };
 
-/** The files `{ next, remove }` that make option `id` of a foundation step the adopted one. */
+const colorFilesOf = async (folder, state, { round, direction, values }) => {
+  if (state.base !== 'sdk')
+    return { next: { [COLORS_JSON]: jsonOf({ round, ...values }), [COLORS_CSS]: colorsCssOf(values) } };
+  const { material } = values.colors;
+  const themes = productThemesOf(direction, values.colors);
+  const { renamedSurfacesOf } = await import('./surface-names.mjs');
+  const renamed = state.adopted
+    ? await renamedSurfacesOf(folder, {
+        before: productThemesOf(state.adopted, state.colors?.colors ?? null).surfaceThemes,
+        after: themes.surfaceThemes,
+      })
+    : {};
+
+  return {
+    next: {
+      ...renamed,
+      [THEMES_FILE]: themesTextOf(themes),
+      [COLORS_JSON]: jsonOf({ round, ...values, colors: material ? { material } : {} }),
+    },
+    remove: [COLORS_CSS],
+  };
+};
+
+const typographyFilesOf = async (folder, state, { round, values }) => {
+  const typography = relative(folder, typographyFolderOf(folder));
+  const fonts = await Promise.all(
+    fontFilesOf(values).map(async (file) => [join('assets', 'fonts', file), await readFile(new URL(file, FONTS_DIR))]),
+  );
+
+  return {
+    next: {
+      ...Object.fromEntries(fonts),
+      [join(typography, 'typography.json')]: jsonOf({ round, ...values }),
+      [join(typography, 'typography.css')]: typographyCssOf(values),
+    },
+  };
+};
+
+const spacingFilesOf = (folder, state, { round, values }) => {
+  const spacing = relative(folder, spacingFolderOf(folder));
+
+  return {
+    next: {
+      [join(spacing, 'spacing.json')]: jsonOf({ round, ...values }),
+      [join(spacing, 'spacing.css')]: spacingCssOf(values),
+    },
+  };
+};
+
+const iconSetFilesOf = async (folder, state, { round, values, svgKey }) => {
+  const isDrawn = values.set === DRAWN_SET;
+  const svgs = isDrawn ? Object.entries(state.iconSvgs?.[svgKey] ?? {}) : [];
+  if (isDrawn && !svgs.length) throw new Error(`Iconset ${values.id} hat keine gültigen Icons`);
+  const files = isDrawn
+    ? svgs.map(([name, svg]) => [`${name}.svg`, svg])
+    : await Promise.all(
+        iconFilesOf(values.set).map(async ({ from, to }) => [to, await readFile(new URL(from, ICONS_DIR))]),
+      );
+  const names = isDrawn ? svgs.map(([name]) => name) : undefined;
+
+  return {
+    next: {
+      ...Object.fromEntries(files.map(([file, content]) => [join('assets', 'icons', file), content])),
+      [join(relative(folder, iconsFolderOf(folder)), 'icons.json')]: jsonOf(
+        adoptedIconsJsonOf({ number: round }, values, names),
+      ),
+    },
+  };
+};
+
+/** By step, the files `{ next, remove }` that make `values` the foundation; `direction` is the one that stands with them. */
+const FILES_OF_FOUNDATION = {
+  farben: colorFilesOf,
+  schrift: typographyFilesOf,
+  abstaende: spacingFilesOf,
+  icons: iconSetFilesOf,
+};
+
+const directionFilesOf = async (folder, state, { round, id }) => {
+  const picked = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
+  if (!picked) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
+  const { foundations, ...direction } = picked;
+  const parts = await Promise.all(
+    Object.entries(foundations).map(([step, values]) =>
+      FILES_OF_FOUNDATION[step](folder, state, {
+        round: DIRECTION_ROUND,
+        direction,
+        values,
+        svgKey: drawnIconsKeyOf(round, id),
+      }),
+    ),
+  );
+
+  return {
+    next: Object.assign(
+      { [join('start', 'direction.json')]: jsonOf({ round, ...direction }) },
+      ...parts.map(({ next }) => next),
+    ),
+    remove: parts.flatMap(({ remove = [] }) => remove),
+    setsFoundations: parts.length > 0,
+  };
+};
+
+/** The files `{ next, remove }` that make option `id` of a foundation step the adopted one; `setsFoundations` when it is a direction that brings the foundations of the steps after it. */
 async function adoptedFilesOf(folder, state, { step, round, id }) {
-  if (step === 'richtung') {
-    const direction = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
-    if (!direction) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
+  if (step === 'richtung') return directionFilesOf(folder, state, { round, id });
+  const optionIn = (rounds, key, label) => {
+    const option = rounds.find(({ number }) => number === round)?.[key].find((candidate) => candidate.id === id);
+    if (!option) throw new Error(`${label} ${id} aus Runde ${round} nicht gefunden`);
 
-    return { next: { [join('start', 'direction.json')]: jsonOf({ round, ...direction }) } };
-  }
-  if (step === 'farben') {
-    const palette = state.colorRounds
-      .find((candidate) => candidate.number === round)
-      ?.palettes.find((p) => p.id === id);
-    if (!palette) throw new Error(`Palette ${id} aus Runde ${round} nicht gefunden`);
-    if (state.base === 'sdk') {
-      const { material } = palette.colors;
-      const picked = { round, ...palette, colors: material ? { material } : {} };
-      const themes = productThemesOf(state.adopted, palette.colors);
-      const { renamedSurfacesOf } = await import('./surface-names.mjs');
-
-      return {
-        next: {
-          ...(await renamedSurfacesOf(folder, {
-            before: productThemesOf(state.adopted, state.colors?.colors ?? null).surfaceThemes,
-            after: themes.surfaceThemes,
-          })),
-          [THEMES_FILE]: themesTextOf(themes),
-          [COLORS_JSON]: jsonOf(picked),
-        },
-        remove: [COLORS_CSS],
-      };
-    }
-
-    return { next: { [COLORS_JSON]: jsonOf({ round, ...palette }), [COLORS_CSS]: colorsCssOf(palette) } };
-  }
-  if (step === 'schrift') {
-    const pairing = state.typographyRounds
-      .find((candidate) => candidate.number === round)
-      ?.pairings.find((p) => p.id === id);
-    if (!pairing) throw new Error(`Schriftpaar ${id} aus Runde ${round} nicht gefunden`);
-    const typography = relative(folder, typographyFolderOf(folder));
-    const fonts = await Promise.all(
-      fontFilesOf(pairing).map(async (file) => [
-        join('assets', 'fonts', file),
-        await readFile(new URL(file, FONTS_DIR)),
-      ]),
-    );
-
-    return {
-      next: {
-        ...Object.fromEntries(fonts),
-        [join(typography, 'typography.json')]: jsonOf({ round, ...pairing }),
-        [join(typography, 'typography.css')]: typographyCssOf(pairing),
-      },
-    };
-  }
-  if (step === 'abstaende') {
-    const scale = state.spacingRounds.find((candidate) => candidate.number === round)?.scales.find((s) => s.id === id);
-    if (!scale) throw new Error(`Abstandsskala ${id} aus Runde ${round} nicht gefunden`);
-    const spacing = relative(folder, spacingFolderOf(folder));
-
-    return {
-      next: {
-        [join(spacing, 'spacing.json')]: jsonOf({ round, ...scale }),
-        [join(spacing, 'spacing.css')]: spacingCssOf(scale),
-      },
-    };
-  }
-  if (step === 'icons') {
-    const iconRound = state.iconRounds.find((candidate) => candidate.number === round);
-    const choice = iconRound?.sets.find((candidate) => candidate.id === id);
-    if (!choice) throw new Error(`Iconset ${id} aus Runde ${round} nicht gefunden`);
-    const isDrawn = choice.set === DRAWN_SET;
-    const svgs = isDrawn ? Object.entries(state.iconSvgs?.[choice.svgKey] ?? {}) : [];
-    if (isDrawn && !svgs.length) throw new Error(`Iconset ${id} aus Runde ${round} hat keine gültigen Icons`);
-    const files = isDrawn
-      ? svgs.map(([name, svg]) => [`${name}.svg`, svg])
-      : await Promise.all(
-          iconFilesOf(choice.set).map(async ({ from, to }) => [to, await readFile(new URL(from, ICONS_DIR))]),
-        );
-    const names = isDrawn ? svgs.map(([name]) => name) : undefined;
-
-    return {
-      next: {
-        ...Object.fromEntries(files.map(([file, content]) => [join('assets', 'icons', file), content])),
-        [join(relative(folder, iconsFolderOf(folder)), 'icons.json')]: jsonOf(
-          adoptedIconsJsonOf(iconRound, choice, names),
-        ),
-      },
-    };
-  }
+    return option;
+  };
+  const filesOf = (values) =>
+    FILES_OF_FOUNDATION[step](folder, state, { round, direction: state.adopted, values, svgKey: values.svgKey });
+  if (step === 'farben') return filesOf(optionIn(state.colorRounds, 'palettes', 'Palette'));
+  if (step === 'schrift') return filesOf(optionIn(state.typographyRounds, 'pairings', 'Schriftpaar'));
+  if (step === 'abstaende') return filesOf(optionIn(state.spacingRounds, 'scales', 'Abstandsskala'));
+  if (step === 'icons') return filesOf(optionIn(state.iconRounds, 'sets', 'Iconset'));
   if (step === 'logo') {
     const logoRound = state.logoRounds.find((candidate) => candidate.number === round);
     const choice = logoRound?.logos.find((candidate) => candidate.id === id);

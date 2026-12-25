@@ -4,7 +4,7 @@ import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
-import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
+import { adoptedDirectionOf, directionRoundOf, drawnIconsOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetOf, dataSetsOf, readDataSets, roundSetsOf } from './data-sets.mjs';
 import { drawnCssOf, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
@@ -80,28 +80,39 @@ export async function productsOf(project) {
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
+/** The guide step after what stands: `adopted` is the direction, `isDrawn` whether the start page has been drawn, which a product can have without a logo. */
+const stepAfter = ({ isDrawn, adopted, logo, colors, typography, spacing, icons }) => {
+  if (adopted && !logo && !isDrawn) return 'logo';
+  if (icons) return 'startseite';
+  if (spacing) return 'icons';
+  if (typography) return 'abstaende';
+  if (colors) return 'schrift';
+
+  if (adopted) return logo ? 'farben' : 'logo';
+
+  return null;
+};
+
+const isStartPageDrawn = (folder) => existsSync(join(folder, pageFilesOf(START_PAGE_ID).dir));
+
 /** The guide step a product folder is at, from its question round and adopted foundations. */
 export async function stepOf(folder) {
   const questions = await readJson(join(folder, 'start', 'questions.json'));
   return laterStepOf(
     questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-    existsSync(join(iconsFolderOf(folder), 'icons.json'))
-      ? 'startseite'
-      : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
-        ? 'icons'
-        : existsSync(join(typographyFolderOf(folder), 'typography.json'))
-          ? 'abstaende'
-          : existsSync(
-                (await baseOf(dirname(folder), basename(folder))) === 'sdk'
-                  ? join(folder, THEMES_FILE)
-                  : join(colorsFolderOf(folder), 'colors.json'),
-              )
-            ? 'schrift'
-            : existsSync(join(logoFolderOf(folder), 'logo.json'))
-              ? 'farben'
-              : existsSync(join(folder, 'start', 'direction.json'))
-                ? 'logo'
-                : null,
+    stepAfter({
+      isDrawn: isStartPageDrawn(folder),
+      adopted: existsSync(join(folder, 'start', 'direction.json')),
+      logo: existsSync(join(logoFolderOf(folder), 'logo.json')),
+      colors: existsSync(
+        (await baseOf(dirname(folder), basename(folder))) === 'sdk'
+          ? join(folder, THEMES_FILE)
+          : join(colorsFolderOf(folder), 'colors.json'),
+      ),
+      typography: existsSync(join(typographyFolderOf(folder), 'typography.json')),
+      spacing: existsSync(join(spacingFolderOf(folder), 'spacing.json')),
+      icons: existsSync(join(iconsFolderOf(folder), 'icons.json')),
+    }),
   );
 }
 
@@ -746,7 +757,7 @@ export async function startStateOf(
   const dataSets = await readDataSets(folder, errors);
   const { pagesWithBausteine } = await import('./bausteine.mjs');
   const readPages = pagesWithBausteine(folder, pages);
-  const iconSvgs = await iconSvgsOf(folder, iconRounds, icons, errors);
+  const iconSvgs = await iconSvgsOf(folder, [...iconRounds, ...rounds.map(drawnIconsOf)], icons, errors);
   const byNumber = (a, b) => a.number - b.number;
   const adoptedUpTo = adoptedUpToOf(await readJson(join(start, 'adopted.json')));
   const logoSvgs = {};
@@ -806,19 +817,7 @@ export async function startStateOf(
   );
 
   return {
-    step: icons
-      ? 'startseite'
-      : spacing
-        ? 'icons'
-        : typography
-          ? 'abstaende'
-          : colors
-            ? 'schrift'
-            : logo
-              ? 'farben'
-              : adopted
-                ? 'logo'
-                : null,
+    step: stepAfter({ isDrawn: isStartPageDrawn(folder), adopted, logo, colors, typography, spacing, icons }),
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),
     typographyRounds: typographyRounds.sort(byNumber),

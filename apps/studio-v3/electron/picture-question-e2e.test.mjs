@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { adoptOption } from './adopt.mjs';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { drawnPng, inMain } from './fixtures/in-main.mjs';
@@ -142,6 +143,10 @@ for (const { id, from, way, name } of fixtures)
       await writeFile(join(folder, 'product.json'), JSON.stringify({ name }));
       await mkdir(join(folder, 'start'));
       await writeFile(join(folder, 'start/direction.json'), JSON.stringify({ round: 1, ...direction }));
+      const logoRound = ['logo-round-1.json', 'logo-round-1-a.svg', 'logo-round-1-a-small.svg'];
+      for (const file of logoRound) await cp(join(here, 'fixtures', file), join(folder, 'start', file));
+      await adoptOption(folder, { step: 'logo', round: 1, id: 'a' });
+      for (const file of logoRound) await rm(join(folder, 'start', file));
       await mkdir(bin);
       await writeFile(
         join(bin, 'claude'),

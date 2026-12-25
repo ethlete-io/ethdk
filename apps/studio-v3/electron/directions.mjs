@@ -1,8 +1,13 @@
+import { adoptedPaletteOf } from './colors.mjs';
 import { fontNamed, FONTS } from './fonts.mjs';
+import { adoptedIconsOf, DRAWN_SET } from './icons.mjs';
 import { repliesOf } from './replies.mjs';
+import { adoptedScaleOf } from './spacing.mjs';
+import { adoptedPairingOf } from './typography.mjs';
 
 const ROUND_FILE = /^round-(\d+)\.json$/;
 const HEX = /^#[0-9a-f]{6}$/i;
+const FOLDER_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
@@ -24,19 +29,27 @@ const fontOf = (value, where) => {
   return value;
 };
 
-const directionOf = (direction, index) => {
-  const where = `Richtung ${index + 1}`;
+const headOf = (direction, where) => {
   if (!direction || !isText(direction.id)) throw new Error(`${where} braucht "id"`);
-  const radius = direction.radius;
-  if (typeof radius !== 'number' || !Number.isFinite(radius) || radius < 0) {
-    throw new Error(`${where}.radius muss eine Zahl ab 0 sein`);
-  }
 
   return {
     id: direction.id.trim(),
     name: textOf(direction.name, `${where}.name`),
     why: textOf(direction.why, `${where}.why`),
     recommended: direction.recommended === true,
+  };
+};
+
+const directionOf = (direction, index) => {
+  const where = `Richtung ${index + 1}`;
+  const head = headOf(direction, where);
+  const radius = direction.radius;
+  if (typeof radius !== 'number' || !Number.isFinite(radius) || radius < 0) {
+    throw new Error(`${where}.radius muss eine Zahl ab 0 sein`);
+  }
+
+  return {
+    ...head,
     colors: {
       primary: colourOf(direction.colors?.primary, `${where}.colors.primary`),
       background: colourOf(direction.colors?.background, `${where}.colors.background`),
@@ -50,6 +63,59 @@ const directionOf = (direction, index) => {
     sample: { brand: textOf(direction.sample?.brand, `${where}.sample.brand`) },
   };
 };
+
+/** The `round` of a foundation file whose values came with a direction, not from a round of its own. */
+export const DIRECTION_ROUND = 0;
+
+const partOf = (where, read, data) => {
+  try {
+    const part = read(JSON.stringify({ ...data, round: DIRECTION_ROUND }));
+    delete part.round;
+
+    return part;
+  } catch (error) {
+    throw new Error(`${where}: ${error.message}`, { cause: error });
+  }
+};
+
+const foundationsOf = (foundations, head, where) => {
+  const { colors, typography, spacing, icons } = foundations ?? {};
+  const set = partOf(`${where}.icons`, adoptedIconsOf, { ...icons, id: head.id });
+  if (set.set === DRAWN_SET && !FOLDER_NAME.test(head.id))
+    throw new Error(`${where}.icons braucht eine Richtung mit einer "id" aus a-z, 0-9 und -`);
+
+  return {
+    farben: partOf(`${where}.colors`, adoptedPaletteOf, { ...head, colors }),
+    schrift: partOf(`${where}.typography`, adoptedPairingOf, { ...typography, ...head }),
+    abstaende: partOf(`${where}.spacing`, adoptedScaleOf, { ...spacing, ...head }),
+    icons: set,
+  };
+};
+
+/** The direction with its `foundations` by step; one that brings none has an empty object there and is picked alone. */
+const directionInRoundOf = (direction, index) => {
+  if (direction?.foundations === undefined) return { ...directionOf(direction, index), foundations: {} };
+  const where = `Richtung ${index + 1}`;
+  const foundations = foundationsOf(direction.foundations, headOf(direction, where), `${where}.foundations`);
+  const { farben, schrift, abstaende } = foundations;
+  const fonts = { heading: schrift.heading.font, body: schrift.body.font };
+
+  return {
+    ...directionOf({ ...direction, colors: farben.colors, fonts, radius: abstaende.radius.md }, index),
+    foundations,
+  };
+};
+
+/** The drawn icon sets of the directions of `round`, as the icon round `iconSvgsOf` reads: they lie in `start/icons-round-direction-<n>/<id>/`. */
+export const drawnIconsOf = (round) => {
+  const number = `direction-${round.number}`;
+  const drawn = round.directions.filter(({ foundations }) => foundations.icons?.set === DRAWN_SET);
+
+  return { number, sets: drawn.map(({ id }) => ({ id, set: DRAWN_SET, svgKey: drawnIconsKeyOf(round.number, id) })) };
+};
+
+/** The `iconSvgs` key of the drawn icons of direction `id` of round `number`. */
+export const drawnIconsKeyOf = (number, id) => `${DRAWN_SET}:direction-${number}:${id}`;
 
 /** The round number of a `start/round-<n>.json` file name, or null for any other file. */
 export function roundNumberOf(fileName) {
@@ -65,7 +131,7 @@ export function directionRoundOf(text, number) {
     throw new Error('"directions" braucht zwei bis vier Richtungen');
   }
 
-  const directions = data.directions.map(directionOf);
+  const directions = data.directions.map(directionInRoundOf);
   if (new Set(directions.map((direction) => direction.id)).size !== directions.length) {
     throw new Error('Jede Richtung braucht eine eigene "id"');
   }
