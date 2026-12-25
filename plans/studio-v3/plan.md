@@ -1216,6 +1216,10 @@ Built with B2032, after the slice on the number of variants.
   stay in the chat, paler, with the button. An edit from outside becomes a state of its own. No limit on the number (about
   16 MB for 200 states of test-14, estimated).
   Files Studio writes by itself (names, for example) are no undo step.
+  Tom 25.12., after his test of undo and redo ("scheint zu klappen auf jeden fall"): also a list of the states that he can show
+  when he needs it, like the history in Photoshop. This replaces "no list of its own" above. Doc defaults: hidden until opened, one
+  line per state in the words of the chat line, the current one marked, undone ones paler, a click goes there. It reads the
+  same states as the two buttons and "Zurück zu diesem Stand", no second store. Built after "Zurück zu diesem Stand".
 
 ## Order after the Fable check (25.12., doc session; agent-results/fable-order.md)
 
