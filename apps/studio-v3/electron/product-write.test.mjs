@@ -45,6 +45,7 @@ const OWN_WRITES = {
   'electron/sdk-part-hosts.mjs': 'writeFile 1',
   'electron/seed-test.mjs': 'cp 4, mkdir 2, writeFile 1',
   'electron/split-names-turn.mjs': 'rm 1',
+  'electron/states.mjs': 'mkdir 1, rename 1, writeAllAtomic 1, writeAtomic 2',
   'electron/studio-ipc.mjs': 'writeFile 1',
   'electron/view-state.mjs': 'mkdir 1, rename 1, writeFile 1',
 };

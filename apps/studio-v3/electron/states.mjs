@@ -1,0 +1,362 @@
+import { isUtf8 } from 'node:buffer';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, realpath, rename, stat } from 'node:fs/promises';
+import { basename, dirname, join, sep } from 'node:path';
+import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
+import { isGeneratedPage } from './bausteine.mjs';
+import { FILES_DIR } from './chat-files.mjs';
+import { readComments } from './comments.mjs';
+import { withoutDataMembers } from './data-loops.mjs';
+import { PASTED_DIR } from './pasted-use.mjs';
+import { queueOf } from './queue.mjs';
+import { SDK_PACKAGES } from './sdk-hosts.mjs';
+import { SET_TYPES_FILE } from './set-types.mjs';
+import { shownProjectOf } from './shown-copy.mjs';
+
+const HISTORY = 'history.json';
+const UNREADABLE_HISTORY = 'history.unreadable.json';
+const STAMPS = 'stamps.json';
+const CONTENTS = 'contents';
+const BROKEN_HISTORY = 'Der Verlauf ist nicht lesbar. Mit der nächsten Änderung beginnt er neu.';
+const BROKEN_STATE = 'Dieser Stand ist nicht mehr vollständig und lässt sich nicht öffnen.';
+const UNKNOWN_STATE = 'Diesen Stand gibt es im Verlauf nicht.';
+
+/** What of a product folder never belongs to a state: the chat, the comments and the notes of a write under way. */
+const LEFT_OUT = new Set([
+  'comments',
+  FILES_DIR,
+  PASTED_DIR,
+  'start/undo',
+  'start/chat.json',
+  'start/agent-sessions.json',
+  'start/questions.json',
+  'start/questions.settled',
+  'start/answers.json',
+  SET_TYPES_FILE,
+]);
+const PASSING = /^start\/replacing[^/]*$|\.(?:tmp|part)$/u;
+const isLeftOut = (path) => LEFT_OUT.has(path) || PASSING.test(path);
+
+const FRAMED_ROUND = /-round-\d+\/[^/]+\.page\.(?:html|css|component\.ts)$/u;
+const PAGE_FILE = /^(pages\/[^/]+\/page)\.(?:html|css|component\.ts)$/u;
+const isGenerated = (folder, path) => {
+  const page = PAGE_FILE.exec(path)?.[1];
+
+  return FRAMED_ROUND.test(path) || (!!page && isGeneratedPage(folder, `${page}.html`));
+};
+/** The start of the paths a generated file is written from: without one of them it goes. */
+const originOf = (path) =>
+  PAGE_FILE.test(path) ? `${dirname(path)}/content.` : `${dirname(path)}/${basename(path).split('.')[0]}.`;
+
+const GENERATED_IMPORT = new RegExp(
+  `^import\\s+(?:type\\s+)?\\{[^}]*\\}\\s+from\\s+['"](?:@angular/core|${SDK_PACKAGES.join('|')}|studio:design|\\.[^']*/([a-z0-9-]+)/\\1\\.component)['"];?\\n?`,
+  'gmu',
+);
+const GENERATED_HEAD =
+  /^@Component\(\{\n(?: {2}.*\n)*? {2}templateUrl: '\.\/.*\n(?: {2}.*\n)*?\}\)\nexport class [\w$]+/mu;
+
+/** The part of a component source that Studio does not write anew with every read of the product. */
+const ownSourceOf = (source) => {
+  const own = withoutDataMembers(source).replace(GENERATED_IMPORT, '');
+
+  return own
+    .replace(GENERATED_HEAD.test(own) ? GENERATED_HEAD : /^export class [\w$]+/mu, 'export class')
+    .replace(/\n\s*\n/gu, '\n')
+    .trim();
+};
+
+const hashOf = (content) => createHash('sha256').update(content).digest('hex');
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const orNull = (read) =>
+  read.catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+
+const parsedOf = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+/** The folder that keeps the states of one product, beside the shown copies and not in the product. */
+export const statesDirOf = (userData, project, productId) =>
+  join(userData, 'states', basename(shownProjectOf(userData, project)), productId);
+
+const contentPathOf = (dir, hash) => join(dir, CONTENTS, hash);
+
+const contentOf = async (dir, hash) => {
+  const content = await orNull(readFile(contentPathOf(dir, hash)));
+  if (!content || hashOf(content) !== hash) throw new Error(BROKEN_STATE);
+
+  return content;
+};
+
+const isHistory = (value) => {
+  if (!isObject(value) || !Array.isArray(value.states) || !isObject(value.redo) || !isObject(value.extra)) return false;
+  const known = new Set();
+  const isKnown = (id) => known.has(id);
+  const areWhole = value.states.every((state) => {
+    // A parent stands before its child, so no way up the tree is a circle.
+    const isWhole =
+      typeof state?.id === 'string' &&
+      typeof state.list === 'string' &&
+      Array.isArray(state.ids) &&
+      (state.parent === null || isKnown(state.parent));
+    known.add(state?.id);
+
+    return isWhole;
+  });
+
+  return (
+    areWhole && Object.entries(value.redo).flat().every(isKnown) && (value.current === null || isKnown(value.current))
+  );
+};
+
+const emptyHistory = () => ({ current: null, redo: {}, extra: {}, states: [] });
+
+/** The stored history, an empty one before the first state, or null when it cannot be read. */
+const readHistory = async (dir) => {
+  const text = await orNull(readFile(join(dir, HISTORY), 'utf8'));
+  if (text === null) return emptyHistory();
+  const history = parsedOf(text);
+
+  return isHistory(history) ? history : null;
+};
+
+const writeHistory = (dir, history) => writeAtomic(join(dir, HISTORY), JSON.stringify(history));
+
+const stateIn = (history, id) => {
+  const state = history?.states.find((one) => one.id === id);
+  if (!state) throw new Error(history ? UNKNOWN_STATE : BROKEN_HISTORY);
+
+  return state;
+};
+
+const listOf = async (dir, state) => JSON.parse((await contentOf(dir, state.list)).toString('utf8'));
+
+const isFileInside = async (root, path) => {
+  const target = await orNull(realpath(join(root, path)));
+
+  return !!target && target.startsWith((await realpath(root)) + sep) && (await stat(target)).isFile();
+};
+
+const pathsIn = async (root, folder = '') => {
+  const entries = (await orNull(readdir(join(root, folder), { withFileTypes: true }))) ?? [];
+  const paths = await Promise.all(
+    entries.map(async (entry) => {
+      const path = folder ? `${folder}/${entry.name}` : entry.name;
+      if (isLeftOut(path)) return [];
+      if (entry.isDirectory()) return pathsIn(root, path);
+
+      return entry.isFile() || (entry.isSymbolicLink() && (await isFileInside(root, path))) ? [path] : [];
+    }),
+  );
+
+  return paths.flat();
+};
+
+const STAMP_AGE = 2000;
+
+/** The stamp of a file, and whether it proves the content: a second write within one tick of the file system's clock leaves the same times. */
+const stampOf = async (file) => {
+  const now = Date.now();
+  const stats = await orNull(stat(file, { bigint: true }));
+
+  return (
+    stats && {
+      stamp: [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].join(':'),
+      isProof: Number(stats.ctimeMs) < now - STAMP_AGE,
+    }
+  );
+};
+
+/** The files of `folder` as a list, and the `contents` the store `dir` lacks. */
+const readFolder = async (dir, folder) => {
+  const [paths, known, stored] = await Promise.all([
+    pathsIn(folder),
+    orNull(readFile(join(dir, STAMPS), 'utf8')).then((text) => parsedOf(text ?? '{}')),
+    orNull(readdir(join(dir, CONTENTS))).then((names) => new Set(names)),
+  ]);
+  const stamps = {};
+  const entries = {};
+  const contents = new Map();
+  const read = async (path) => {
+    // Before the read: a write during it leaves an older stamp, and the next call reads again.
+    const taken = await stampOf(join(folder, path));
+    if (!taken) return;
+    let entry = known?.[path];
+    if (entry?.stamp !== taken.stamp || !stored.has(entry.hash)) {
+      const content = await orNull(readFile(join(folder, path)));
+      if (!content) return;
+      const hash = hashOf(content);
+      entry = { stamp: taken.stamp, hash };
+      if (path.endsWith('.component.ts')) entry.own = hashOf(ownSourceOf(content.toString('utf8')));
+      if (!stored.has(hash)) contents.set(hash, content);
+    }
+    entries[path] = entry;
+    if (taken.isProof) stamps[path] = entry;
+  };
+  const generated = paths.filter((path) => isGenerated(folder, path)).sort();
+  const derived = new Set(generated);
+  await Promise.all(paths.filter((path) => !derived.has(path)).map(read));
+  const files = {};
+  const own = {};
+  for (const path of Object.keys(entries).sort()) {
+    files[path] = entries[path].hash;
+    if (entries[path].own) own[path] = entries[path].own;
+  }
+  const isStamped =
+    JSON.stringify(Object.entries(stamps).sort()) === JSON.stringify(Object.entries(known ?? {}).sort());
+
+  return { list: { files, own, generated }, contents, stamps: isStamped ? null : stamps };
+};
+
+const isSameFile = (a, b, path) =>
+  path in a.files && path in b.files && (a.own[path] ?? a.files[path]) === (b.own[path] ?? b.files[path]);
+
+const isSameList = (stored, now, extra) => {
+  const paths = Object.keys(now.files).filter((path) => path in stored.files || extra[path] !== now.files[path]);
+
+  return paths.length === Object.keys(stored.files).length && paths.every((path) => isSameFile(stored, now, path));
+};
+
+const marksOf = async (folder) =>
+  Object.fromEntries(
+    (await readComments(folder)).comments.map(({ id, afterRound, afterPageRound }) => [
+      id,
+      { afterRound, ...(afterPageRound === undefined ? {} : { afterPageRound }) },
+    ]),
+  );
+
+const queues = new Map();
+const queued = (dir, task) => {
+  if (!queues.has(dir)) queues.set(dir, queueOf());
+
+  return queues.get(dir).run(task);
+};
+
+const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOutside = false }) => {
+  await mkdir(join(dir, CONTENTS), { recursive: true });
+  const [stored, { list, contents, stamps }] = await Promise.all([readHistory(dir), readFolder(dir, folder)]);
+  if (!stored) {
+    await rename(join(dir, HISTORY), join(dir, UNREADABLE_HISTORY));
+    console.error(`Studio v3: ${join(dir, HISTORY)} cannot be read; it is now ${UNREADABLE_HISTORY}`);
+  }
+  const history = stored ?? emptyHistory();
+  const current = history.states.find(({ id }) => id === history.current);
+  const before = current && (await listOf(dir, current).catch(() => null));
+  const isSame = !!before && isSameList(before, list, history.extra);
+  const joins = !!current && current.id === into && history.states.at(-1) === current;
+  if (isSame) {
+    const known = current.ids.length;
+    current.ids = [...new Set([...current.ids, ...ids])];
+    if (current.ids.length > known) await writeHistory(dir, history);
+  } else {
+    const text = JSON.stringify({ ...list, marks: await marksOf(folder) });
+    const hash = hashOf(text);
+    await writeAllAtomic([...contents, [hash, text]].map(([name, content]) => [contentPathOf(dir, name), content]));
+    if (joins) Object.assign(current, { list: hash, ids: [...new Set([...current.ids, ...ids])] });
+    else {
+      const state = { id: randomUUID(), parent: current?.id ?? null, at: Date.now(), page, ids, isOutside, list: hash };
+      history.states.push(state);
+      history.current = state.id;
+    }
+    history.extra = {};
+    // The history is the commit point: before it the contents and the list belong to no state.
+    await writeHistory(dir, history);
+  }
+  if (stamps) await writeAtomic(join(dir, STAMPS), JSON.stringify(stamps));
+
+  return { id: history.current, isNew: !isSame && !joins };
+};
+
+/**
+ * Keeps the files of the product `folder` as a state in `dir` (`statesDirOf`), as the child of the current one, and resolves with its `id`.
+ * Equal files make no new state (`isNew` is false); the message or change `ids` then go to the current one. With `into` the files go into
+ * that state, unless another one came after it. `isOutside` marks an edit that neither the agent nor Studio made.
+ */
+export const keepState = (dir, folder, options = {}) => queued(dir, () => keepNow(dir, folder, options));
+
+/** The history in `dir`: every state (`{ id, parent, at, page, ids, isOutside }`, oldest first), the `current` one and the targets `undo` and `redo`, each an id or null. `error` says that it cannot be read. */
+export const historyOf = (dir) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir).catch(() => null);
+    const { current, redo, states } = history ?? emptyHistory();
+
+    return {
+      states: states.map(({ id, parent, at, page, ids, isOutside }) => ({ id, parent, at, page, ids, isOutside })),
+      current,
+      undo: states.find(({ id }) => id === current)?.parent ?? null,
+      redo: redo[current] ?? null,
+      error: history ? null : BROKEN_HISTORY,
+    };
+  });
+
+const parentsOf = (paths) => {
+  const folders = new Set();
+  for (const path of paths)
+    for (let folder = dirname(path); folder !== '.' && !folders.has(folder); folder = dirname(folder))
+      folders.add(folder);
+
+  return folders;
+};
+
+/** `path`, or the highest folder over it that holds nothing of `standing`; a folder at the top of the product stays. */
+const goneAt = (path, standing) => {
+  const parts = path.split('/');
+  for (let depth = 2; depth < parts.length; depth++) {
+    const folder = parts.slice(0, depth).join('/');
+    if (!standing.has(folder)) return folder;
+  }
+
+  return path;
+};
+
+/**
+ * What turns the files of the current state into those of the state `id`: `next` and `remove` for `replaceFiles`, and the comment `marks` of that state.
+ * The files `keeps` are not deleted; name the same ones to `enterState`. A state with a missing or broken file throws and changes nothing.
+ */
+export const changeTo = (dir, id, { keeps = [] } = {}) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    const [from, to] = await Promise.all([history?.current, id].map(async (one) => listOf(dir, stateIn(history, one))));
+    const next = {};
+    await Promise.all(
+      Object.keys(to.files)
+        .filter((path) => !isSameFile(from, to, path))
+        .map(async (path) => {
+          const content = await contentOf(dir, to.files[path]);
+          next[path] = isUtf8(content) ? content.toString('utf8') : content;
+        }),
+    );
+    const kept = new Set(keeps);
+    const targets = Object.keys(to.files);
+    const hasOrigin = (path) => targets.some((target) => target.startsWith(originOf(path)));
+    const gone = [
+      ...Object.keys({ ...from.files, ...history.extra }),
+      ...from.generated.filter((path) => !hasOrigin(path)),
+    ].filter((path) => !(path in to.files) && !kept.has(path));
+    const standing = parentsOf([...targets, ...kept]);
+
+    return { next, remove: [...new Set(gone.map((path) => goneAt(path, standing)))].sort(), marks: to.marks };
+  });
+
+/** Makes the state `id` the current one, once its files are written. Every state on the way up from the one left names the child it was left by, so `redo` leads back. */
+export const enterState = (dir, id, { keeps = [] } = {}) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    const [from, to] = [history?.current, id].map((one) => stateIn(history, one));
+    const lists = await Promise.all([from, to].map((state) => listOf(dir, state)));
+    const byId = new Map(history.states.map((state) => [state.id, state]));
+    for (let state = from; state.parent !== null; state = byId.get(state.parent)) history.redo[state.parent] = state.id;
+    const standing = { ...lists[0].files, ...history.extra };
+    history.extra = Object.fromEntries(
+      keeps.filter((path) => path in standing && !(path in lists[1].files)).map((path) => [path, standing[path]]),
+    );
+    history.current = id;
+    await writeHistory(dir, history);
+  });
