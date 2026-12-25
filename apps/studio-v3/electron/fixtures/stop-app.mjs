@@ -20,7 +20,11 @@ export const stopApp = async (app, { termMs = 15_000, killMs = 5_000 } = {}) => 
     // Not to the group: that also ends the Xvfb, and Electron dies with its display before its shutdown is done.
     process.kill(app.pid, 'SIGTERM');
   } catch {
-    return;
+    try {
+      process.kill(-app.pid, 'SIGTERM');
+    } catch {
+      return;
+    }
   }
   for (const [signal, budget] of [
     [null, termMs],
