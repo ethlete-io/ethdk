@@ -255,6 +255,7 @@ export function chatLooksOf({
   isFanOutRound = () => false,
 }) {
   const looks = new Map();
+  const measuredPlaces = new Map();
   let pageDrawn = { key: null, shots: new Map() };
 
   const pageNowOf = (folder, state) => {
@@ -344,6 +345,37 @@ export function chatLooksOf({
         begun: false,
       });
     }
+  };
+
+  const placeKeyOf = (folder, pageId, round) => `${folder}|${pageId ?? START_PAGE_ID}|${sectionRoundTagOf(round)}`;
+
+  const withPlaces = (folder, state) => {
+    if (!measuredPlaces.size || !state.sectionRounds?.length) return state;
+
+    return {
+      ...state,
+      sectionRounds: state.sectionRounds.map((round) => {
+        const measured = measuredPlaces.get(placeKeyOf(folder, state.pageId, round));
+        if (!measured) return round;
+
+        return {
+          ...round,
+          alternatives: round.alternatives.map((one) =>
+            measured.has(one.id) ? { ...one, places: measured.get(one.id) } : one,
+          ),
+        };
+      }),
+    };
+  };
+
+  const placeMeasured = (look, { state, round, id, places }) => {
+    const key = placeKeyOf(look.folder, state.pageId, round);
+    const measured = measuredPlaces.get(key) ?? new Map();
+    const isKnown = measured.delete(id);
+    if (Object.keys(places).length) measured.set(id, places);
+    else if (!isKnown) return;
+    measuredPlaces.set(key, measured);
+    void watch.refresh(look.session.key, look.session.productId);
   };
 
   const personWrote = (session) => {
@@ -464,7 +496,7 @@ export function chatLooksOf({
     const steps = [];
     for (const { id, name, component, unreadable } of round.alternatives) {
       if (!isLookedAt(look, id) || unreadable || !component || component.error || component.refusals?.length) continue;
-      const { shots, findings } = await changeShotsOf({
+      const { shots, findings, places } = await changeShotsOf({
         state,
         id: `${look.place.section}-${look.number}-${id}`,
         section: look.place.section,
@@ -478,9 +510,10 @@ export function chatLooksOf({
         console.error(`Studio v3: round render of ${look.place.section} ${id}: ${error.message}`);
         recorder?.verdict({ key: look.session.key, type: 'round-render-failed', variant: id, text: error.message });
 
-        return { shots: [], findings: [] };
+        return { shots: [], findings: [], places: {} };
       });
       if (!isLive(look)) return [];
+      placeMeasured(look, { state, round, id, places });
       if (!shots.length) continue;
       const files = namesIn(look.dir)
         .filter((file) => file.startsWith(`${id}.`) && /\.(?:html|css|component\.ts)$/u.test(file))
@@ -563,11 +596,13 @@ export function chatLooksOf({
     run,
     openOf: (folder, state) =>
       openOf(folder, state.pageId ?? START_PAGE_ID).map(({ number, only }) => ({ round: `layout:${number}`, only })),
+    withPlaces,
     blocks: (folder, { pageId, round, id, section = null }) =>
       !section && openOf(folder, pageId ?? START_PAGE_ID).some((look) => look.number === round && isLookedAt(look, id)),
     addDirs: async () => (renderCheck ? [await shotRoot.dir()] : []),
     clear: () => {
       looks.clear();
+      measuredPlaces.clear();
       shotRoot.clear();
     },
   };

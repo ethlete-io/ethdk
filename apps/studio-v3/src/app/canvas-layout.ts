@@ -1,5 +1,13 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale, StartPage } from './studio-state';
+import type {
+  ChangedPlaces,
+  Direction,
+  Pairing,
+  PaletteColors,
+  SiteIcons,
+  SpacingScale,
+  StartPage,
+} from './studio-state';
 import { PAGE_DESKTOP_W, PAGE_PHONE_H, PAGE_PHONE_W } from './design-devices.ts';
 
 /** The view a foundation step draws in place of the sample site, on `ground`, the palette adopted now. */
@@ -24,6 +32,7 @@ export type CanvasOption = {
   page?: StartPage | null;
   /** The id of the section on `page` that this alternative changes or adds. */
   section?: string;
+  places?: ChangedPlaces;
   inWork?: boolean;
   drawing?: string | null;
   view?: FoundationView;
@@ -73,6 +82,7 @@ export type CanvasFrame = {
   targetId: string | null;
   /** The id of the section on `page` that an alternative changes or adds. */
   section?: string;
+  place?: { top: number; bottom: number };
   component?: FrameComponent;
   marked: string | null;
   variant: boolean;
@@ -411,6 +421,7 @@ const pairOf = ({
       selectLabel: round === null ? label : option.name,
       recommended: frame.recommended && index === 0,
       device: suffix,
+      ...(round !== null && option.places?.[suffix] ? { place: option.places[suffix] } : {}),
       marked,
       w,
       ...(component ? { component, pageW } : {}),

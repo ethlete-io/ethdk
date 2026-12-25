@@ -102,6 +102,8 @@ import {
   RevealRequest,
   RoundReveal,
   SectionReveal,
+  placeBoxesOf,
+  placeScrollsOf,
   revealPlanOf,
   spanBoxOf,
   roundBoxOf,
@@ -183,6 +185,7 @@ type ClientPoint = Pick<MouseEvent, 'clientX' | 'clientY'>;
 type PressedOn = { frameId: string | null; at: { x: number; y: number } | null };
 
 type SectionPlan = Extract<RevealPlan, { kind: 'section' }>;
+type PlacePlan = Extract<RevealPlan, { kind: 'place' }>;
 type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: string; tool: 'move' | 'comment' };
 
 @Component({
@@ -641,6 +644,8 @@ export class CanvasComponent {
   private fittedKey = signal('');
   private wantedReveal = linkedSignal<RevealRequest | null>(this.reveal);
   private settledReveal: RevealRequest | null = null;
+  /** The settled request whose measured place may still arrive; null once the person moved the view. */
+  private placeAwaited: RevealRequest | null = null;
   /** The request whose round heading is in view already. */
   private headedReveal: RevealRequest | null = null;
   private fitGeometry = '';
@@ -1224,6 +1229,7 @@ export class CanvasComponent {
   }
 
   protected scrollFrame(frameId: string, top: number) {
+    this.placeAwaited = null;
     this.scrollStore.update((store) =>
       scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [frameId]: top } }),
     );
@@ -1568,21 +1574,24 @@ export class CanvasComponent {
 
   private viewMovedByHand() {
     this.settledReveal = untracked(this.wantedReveal);
+    this.placeAwaited = null;
     this.dropClick();
   }
 
   private revealWhenShown() {
     const request = this.wantedReveal();
     const bridge = this.bridge();
-    if (!request || request === this.settledReveal || !bridge || this.fittedKey() !== this.fitKey()) return;
-
+    // Read before the return below: a settled request still has to see the layout its measured place arrives with.
     const layout = this.layout();
+    const isSettled = request === this.settledReveal && request !== this.placeAwaited;
+    if (!request || isSettled || !bridge || this.fittedKey() !== this.fitKey()) return;
+
     const plan = revealPlanOf(layout, {
       request,
       ...this.measure(),
       scrolls: (frame) => scrollMaxOf(frame) > 0,
     });
-    if (!plan) return;
+    if (!plan || (request === this.settledReveal && plan.kind !== 'place')) return;
 
     untracked(() => {
       if ('row' in request && this.heldId()) {
@@ -1602,13 +1611,19 @@ export class CanvasComponent {
       }
       const round = plan.kind === 'round' ? plan.frames : plan.round;
       const roundOnly = 'section' in request && !!request.roundOnly;
-      if (round.length && this.headedReveal !== request && (plan.kind === 'round' || !roundOnly)) {
+      if (
+        round.length &&
+        this.settledReveal !== request &&
+        this.headedReveal !== request &&
+        (plan.kind === 'round' || !roundOnly)
+      ) {
         this.headedReveal = request;
         this.panToBoxes([roundBoxOf(layout, { frames: round, view: this.viewOnScreen(), device: request.device })], {
           onlyIfHidden: roundOnly,
         });
       }
-      if (plan.kind === 'section') this.revealSection(request, plan);
+      if (plan.kind === 'place') this.revealPlace(request, plan);
+      else if (plan.kind === 'section') this.revealSection(request, plan);
       else if (plan.settled) this.settledReveal = request;
     });
   }
@@ -1629,6 +1644,18 @@ export class CanvasComponent {
     const { left, top } = this.viewport().nativeElement.getBoundingClientRect();
 
     return { left, top, tx: this.tx(), ty: this.ty(), scale: this.scale() };
+  }
+
+  private revealPlace(request: RevealRequest, { frames }: PlacePlan) {
+    this.settledReveal = request;
+    this.placeAwaited = null;
+    const offsetOf = (frame: CanvasFrame) => this.scrollOf(frame);
+    const offsets = placeScrollsOf(frames, offsetOf);
+    this.scrollStore.update((store) => scrollStoreWith(store, { scope: this.scrollScope(), offsets }));
+    this.panToBoxes(placeBoxesOf(frames, { view: this.viewOnScreen(), device: request.device, offsetOf }), {
+      onlyIfHidden: true,
+      nearest: true,
+    });
   }
 
   private revealSection(request: RevealRequest, plan: SectionPlan) {
@@ -1654,6 +1681,7 @@ export class CanvasComponent {
     const offset = this.canvasOffset();
     const asked = 'section' in request ? request : null;
     const isRound = plan.round.length > 0;
+    this.placeAwaited = isRound ? request : null;
     this.panToBoxes(
       shown.map((rect) => spanBoxOf(studioRectOf(rect, offset), isRound ? undefined : asked?.span)),
       isRound ? { onlyIfHidden: true, nearest: !asked?.roundOnly } : (asked ?? {}),

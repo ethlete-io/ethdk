@@ -54,6 +54,7 @@ export const canvasOf = (
               ...round,
               options: alternatives.map(({ alternative, page: shown }) => ({
                 section: sectionId,
+                places: alternative.places,
                 id: alternative.id,
                 name: alternative.name,
                 recommended: alternative.recommended,
@@ -71,6 +72,7 @@ export const canvasOf = (
 
       const optionOf = (alternative: SectionAlternative, changed: string) => ({
         section: changed,
+        places: alternative.places,
         id: alternative.id,
         name: alternative.name,
         recommended: alternative.recommended,

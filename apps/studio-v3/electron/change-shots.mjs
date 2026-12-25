@@ -108,7 +108,7 @@ const pageShotOf = ({ state, device, pageNow, renderBitmaps, id = PAGE_NOW }) =>
 export const drawPageNow = (input) => Promise.all(DEVICES.map((device) => pageShotOf({ ...input, device })));
 
 /**
- * `shots`, the pictures of the changed place of each device where a page with `component` in place of its own looks different, `findings`, what is broken there and was not before, and `unchanged`, the devices where it looks the same.
+ * `shots`, the pictures of the changed place of each device where a page with `component` in place of its own looks different, `findings`, what is broken there and was not before, `unchanged`, the devices where it looks the same, and `places`, the changed rows of every other device, empty while each of them is in the section itself.
  * The place is `section` when its own box changed, else the rows that changed: these need a second picture of the page as it is, to leave out what it does not draw the same way twice.
  * `pageNow` keeps the pictures of the page as it is between the alternatives of one round. A new section (`isNew`) is shown whole, in several pictures when it is tall.
  */
@@ -126,6 +126,8 @@ export const changeShotsOf = async ({
   const shots = [];
   const findings = [];
   const unchanged = [];
+  const places = {};
+  let isElsewhere = false;
   for (const device of DEVICES) {
     const before = await pageShotOf({ state, device, pageNow, renderBitmaps });
     const after = await shotOf({ state, id, component, device, renderBitmaps });
@@ -141,6 +143,8 @@ export const changeShotsOf = async ({
       continue;
     }
     findings.push(...newFindingsOf(before, after));
+    places[device] = { top: changed.top, bottom: changed.bottom };
+    isElsewhere ||= !changedSection;
     const place = placeOf(after.height, changed, isNew);
     const { width } = after;
     for (let { top } = place, part = 1; top < place.bottom; top += MAX_HEIGHT, part++) {
@@ -151,5 +155,5 @@ export const changeShotsOf = async ({
     }
   }
 
-  return { shots, findings, unchanged };
+  return { shots, findings, unchanged, places: isElsewhere ? places : {} };
 };

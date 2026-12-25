@@ -5,6 +5,8 @@ import {
   heightsOfPage,
   pageHeightsWith,
   pageMeasureWith,
+  placeBoxesOf,
+  placeScrollsOf,
   revealPlanOf,
   roundBoxOf,
   unmeasuredPage,
@@ -131,4 +133,25 @@ test('the layout reads only heights measured on its own page', () => {
     scope: 'team',
     heights: { 'page:desktop': 2857 },
   });
+});
+
+test('the measured place of the first alternative wins over its section, on the asked device or the one that has it', () => {
+  const desktop = variant('new', 2, { y: 2000, place: { top: 700, bottom: 780 } });
+  const phone = variant('new-phone', 2, { y: 2000, x: 1100, w: 390, h: 800, contentH: 1700, device: 'phone' });
+  const placed = { ...phone, place: { top: 1600, bottom: 1700 } };
+  const all = {
+    ...asked,
+    heights: { ...heights, 'new-phone': 1700 },
+    sectionTops: { ...tops, 'new-phone': { regal: 0 } },
+  };
+  const planOf = (frames) => revealPlanOf(layoutOf([...PAGES, ...frames]), all);
+  assert.equal(planOf([{ ...desktop, place: undefined }, phone]).kind, 'section');
+  assert.deepEqual(planOf([desktop, phone]), { kind: 'place', frames: [desktop], round: [desktop, phone] });
+
+  const view = { left: 10, top: 20, tx: 0, ty: 0, scale: 0.5 };
+  const scrolls = placeScrollsOf([desktop, placed], () => 0);
+  assert.deepEqual(scrolls, { 'new-phone': 900 });
+  const boxesOf = (frames, device) => placeBoxesOf(frames, { view, device, offsetOf: ({ id }) => scrolls[id] ?? 0 });
+  assert.deepEqual(boxesOf([desktop, placed], 'phone'), [{ left: 560, right: 755, top: 1370, bottom: 1420 }]);
+  assert.deepEqual(boxesOf([desktop], 'phone'), [{ left: 10, right: 510, top: 1370, bottom: 1410 }]);
 });

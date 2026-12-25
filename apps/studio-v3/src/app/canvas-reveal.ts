@@ -1,6 +1,6 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasFrame, CanvasLayout, FrameDevice, SectionReach } from './canvas-layout.ts';
-import { measuredHeightsOf, roundRowIdOf } from './canvas-layout.ts';
+import { measuredHeightsOf, roundRowIdOf, scrollMaxOf, scrollToSectionOf } from './canvas-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasMeasure } from './canvas-messages.ts';
 
@@ -98,7 +98,8 @@ export type RevealPlan =
   | { kind: 'none' }
   /** `settled` is false while the first alternative is in work or not drawn yet: its section comes into view once it is drawn. */
   | { kind: 'round'; frames: CanvasFrame[]; settled: boolean }
-  | { kind: 'section'; section: string; frames: CanvasFrame[]; round: CanvasFrame[] };
+  | { kind: 'section'; section: string; frames: CanvasFrame[]; round: CanvasFrame[] }
+  | { kind: 'place'; frames: CanvasFrame[]; round: CanvasFrame[] };
 
 /** What to reveal on `layout`: what the first alternative of the round changes, else the section on the page; null while the canvas has not measured the frames it takes. */
 export const revealPlanOf = (
@@ -139,6 +140,8 @@ export const revealPlanOf = (
     const section = first[0]?.section;
     if (section !== undefined && !first.every(({ id }) => isDrawn(sectionTops[id], heights[id])))
       return { kind: 'round', frames: round, settled: false };
+    const placed = first.filter(({ place }) => place);
+    if (placed.length) return { kind: 'place', frames: placed, round };
     const frames = holding(first, section);
 
     return section !== undefined && frames.length
@@ -161,6 +164,29 @@ const onDeviceOrAll = (frames: readonly CanvasFrame[], device: FrameDevice) => {
 
   return shown.length ? shown : frames;
 };
+
+export const placeScrollsOf = (frames: readonly CanvasFrame[], offsetOf: (frame: CanvasFrame) => number) =>
+  Object.fromEntries(
+    frames.flatMap((frame) => {
+      if (!frame.place || !scrollMaxOf(frame)) return [];
+      const { top, bottom } = frame.place;
+      const reach = { top, height: bottom - top, coverTop: 0, coverBottom: 0 };
+
+      return [[frame.id, scrollToSectionOf(frame, { ...reach, offset: offsetOf(frame) })]];
+    }),
+  );
+
+export const placeBoxesOf = (
+  frames: readonly CanvasFrame[],
+  { view, device, offsetOf }: { view: View; device: FrameDevice; offsetOf: (frame: CanvasFrame) => number },
+): Box[] =>
+  onDeviceOrAll(frames, device).flatMap((frame) => {
+    if (!frame.place) return [];
+    const onScreen = (row: number) =>
+      view.top + view.ty + (frame.y + Math.min(frame.h, Math.max(0, row - offsetOf(frame)))) * view.scale;
+
+    return [{ ...screenSpanOf(frame, view), top: onScreen(frame.place.top), bottom: onScreen(frame.place.bottom) }];
+  });
 
 /** The box on screen of a round: its alternatives on `device`, from the top of their heading row. */
 export const roundBoxOf = (

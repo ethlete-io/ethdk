@@ -227,8 +227,9 @@ export const productWatchOf = ({
     if (open.length) lockedProducts.add(productId);
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;
+    const placed = looksOf()?.withPlaces?.(folder, marked) ?? marked;
     const pastedUrls = await pastedUrlsOf(folder);
-    const checked = { ...marked, ...(renames.has(folder) ? { renames: renames.get(folder) } : {}), pastedUrls };
+    const checked = { ...placed, ...(renames.has(folder) ? { renames: renames.get(folder) } : {}), pastedUrls };
     const shown = JSON.stringify(checked);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;

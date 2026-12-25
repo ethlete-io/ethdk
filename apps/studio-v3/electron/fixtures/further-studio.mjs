@@ -204,6 +204,7 @@ export const studioOf = async (t, one, { args } = {}) => {
     fit,
     shows,
     read: (path) => readFile(join(product, path), 'utf8'),
+    file,
     script: (entries) => writeFile(script, JSON.stringify(entries)),
     titles: () =>
       tree.locator('.et-tree-node-label [title]').evaluateAll((all) => all.map((label) => label.getAttribute('title'))),

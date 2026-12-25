@@ -284,6 +284,9 @@ type LayoutVariant = {
 
 type LayoutRound = { number: number; note: string; replies: string[]; name?: string; variants: LayoutVariant[] };
 
+/** The rows of the page an alternative changes on each device, set once Studio measured a change outside its section. */
+export type ChangedPlaces = Partial<Record<'desktop' | 'phone', { top: number; bottom: number }>>;
+
 export type SectionAlternative = {
   id: string;
   name: string;
@@ -305,6 +308,7 @@ export type SectionAlternative = {
   inWork?: boolean;
   /** Set while the alternative is still being drawn: its frame shows this state text in place of the page. */
   drawing?: string;
+  places?: ChangedPlaces;
 };
 
 export type SectionRound = {

@@ -96,7 +96,9 @@ for (const layout of LAYOUTS) {
   });
 
   test(`${layout.product}: a change outside the section of its round is shown where it is`, async () => {
-    const { shots, saved, unchanged } = await looksOf(layout, [{ x: 2, y: 1540, width: 6, height: 60 }]);
+    const { shots, saved, unchanged, places } = await looksOf(layout, [{ x: 2, y: 1540, width: 6, height: 60 }]);
+    const place = { top: 1540, bottom: 1600 };
+    assert.deepEqual(places, { desktop: place, phone: place });
     assert.deepEqual(
       shots.map(({ device, height }) => [device, height]),
       [
@@ -151,8 +153,14 @@ test('a device whose picture stays the same is left out, and the page as it is r
     shots: [{ device: 'phone', width: WIDTH, height: 200, path: '/shots/a-phone.png' }],
     findings: [],
     unchanged: ['desktop'],
+    places: {},
   });
-  assert.deepEqual(await shotsOf('b', 'gleich'), { shots: [], findings: [], unchanged: ['desktop', 'phone'] });
+  assert.deepEqual(await shotsOf('b', 'gleich'), {
+    shots: [],
+    findings: [],
+    unchanged: ['desktop', 'phone'],
+    places: {},
+  });
   assert.deepEqual(saved, ['/shots/a-phone.png']);
   assert.equal(drawn.filter((one) => one.endsWith(':jetzt')).length, 2);
 });
