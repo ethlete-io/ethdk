@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { realpathSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -38,7 +38,7 @@ const environmentOf = (byFile) => {
       config: { root: '/studio' },
       moduleGraph: {
         getModulesByFile: (file) => byFile.get(file),
-        invalidateModule: (module) => invalidated.push(module),
+        invalidateModule: (module) => invalidated.includes(module) || invalidated.push(module),
       },
       hot: { send: (message) => sent.push(message) },
     },
@@ -554,6 +554,30 @@ test('a landing whose files are written twice tells the frames of a component on
   assert.deepEqual([...sent].sort(), [kept, changed, changed], 'only the changed template draws again');
 });
 
+test('a component deleted and written again with other content before its hot update tells the frames', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-again-')));
+  const file = join(dir, '.ethlete/design/produkt/elements/a/a.component.ts');
+  await mkdir(dirname(file), { recursive: true });
+  const { server } = await designServerOf(dir);
+  t.after(async () => {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  let told = 0;
+  t.mock.method(server.environments.client.hot, 'send', ({ event, data }) => {
+    if (event === 'studio:design-changed' && data.file === file) told += 1;
+  });
+  process.emit('message', { type: 'studio:design-root', root: dir });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await writeFile(file, 'export class X { a = 1 }\n');
+  await settle(() => told === 1, 'the frames hear of the component');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  server.watcher.once('unlink', () => writeFileSync(file, 'export class X { a = 2 }\n'));
+  await rm(file);
+  await settle(() => told === 2, 'the frames hear of the new content');
+});
+
 test('a second save of a design file right after the first one still reaches the served module', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-save-'));
   const file = join(dir, '.ethlete/design/produkt/pages/start/v/page.component.ts');
@@ -693,7 +717,7 @@ test('an allowed package a project shadows still resolves from the workspace, a 
   }
 });
 
-const angularServerOf = async (dir, { evaluate = false } = {}) => {
+const angularServerOf = async (dir, { evaluate = false, plugins = [] } = {}) => {
   const { angular } = await import('@oxc-angular/vite');
   const require = createRequire(import.meta.url);
   const root = fileURLToPath(new URL('..', import.meta.url));
@@ -705,6 +729,7 @@ const angularServerOf = async (dir, { evaluate = false } = {}) => {
     appType: 'custom',
     css: { postcss: { plugins: [designStyles()] } },
     plugins: [
+      ...plugins,
       designSourceFence(),
       ...withoutDesignReloads([
         angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot, templateTransform: designTemplateTransform }),
@@ -737,6 +762,64 @@ const componentOf = (resources) => `import { Component } from '@angular/core';
 @Component({ selector: 'studio-design-x', ${resources} })
 export class X {}
 `;
+
+test('a compile that starts between a change and its message does not keep the next text from the frame', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-late-')));
+  const file = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1/seite.component.ts');
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, componentOf("template: '<p>eins</p>'"));
+  const held = Promise.withResolvers();
+  const reached = Promise.withResolvers();
+  let events = 0;
+  let compiling;
+  const early = {
+    name: 'early-compile',
+    enforce: 'post',
+    async transform(_code, id) {
+      if (events !== 1 || !id.startsWith(file)) return;
+      reached.resolve();
+      await held.promise;
+    },
+    hotUpdate: {
+      order: 'pre',
+      async handler(change) {
+        if (this.environment.name !== 'client' || change.file !== file) return;
+        events += 1;
+        if (events > 1) return;
+        compiling = served(file);
+        await reached.promise;
+        events += 1;
+      },
+    },
+  };
+  const { server, served } = await angularServerOf(dir, { plugins: [early] });
+  t.after(async () => {
+    held.resolve();
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await served(file);
+  let drawn = '';
+  let told = 0;
+  t.mock.method(server.environments.client.hot, 'send', ({ event }) => {
+    if (event !== 'studio:design-changed') return;
+    const turn = (told += 1);
+    void served(file).then((code) => {
+      if (turn === told) drawn = code;
+    });
+  });
+  process.emit('message', { type: 'studio:design-root', root: dir });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  await writeFile(file, componentOf("template: '<p>zwei</p>'"));
+  await settle(() => told === 1, 'the frame hears of the first change');
+  await writeFile(file, componentOf("template: '<p>drei</p>'"));
+  await settle(() => events > 2, 'the second change arrives');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  held.resolve();
+  await compiling;
+  await settle(() => /drei/u.test(drawn), 'the frame draws the last text');
+});
 
 for (const fixture of ['tischlerei', 'lagerleitstand']) {
   test(`${fixture}: reloading the component gives its CSS a fresh scope without NG0912`, async (t) => {

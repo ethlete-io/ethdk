@@ -882,9 +882,14 @@ export function designComponents(): Plugin {
 
           return [];
         }
-        toldSources.set(file, { compiled: new Set(), hasSkipped: false, hash: componentHashOf(file) });
+        // Ordering: the file can be back with other content by now, and its own event must still tell the frames.
+        const hash = type === 'delete' ? null : componentHashOf(file);
+        toldSources.set(file, { compiled: new Set(), hasSkipped: false, hash });
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignModule)];
+        // Ordering: Vite counts a change from before its hooks ran, and `isHmr` leaves that time alone. Without a second
+        // invalidation the told frames join a compile that read the older text, and every later event counts as awaited.
+        for (const module of changed) this.environment.moduleGraph.invalidateModule(module);
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
         // The frames of a deleted component keep their picture until the canvas takes them away.
         const [first = null, ...others] = type === 'delete' ? importers : [file, ...importers];
