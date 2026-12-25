@@ -13,6 +13,7 @@ import {
   readAgentSettingsSync,
   writeAgentSettings,
 } from './agent-settings.mjs';
+import { chatLogPathOf } from './chat-log.mjs';
 import { chatParserOf } from './stream-json.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
@@ -296,6 +297,8 @@ test('a saved setting applies to the next send in the same step, after the runni
   const bin = join(dir, 'bin');
   const project = join(dir, 'project');
   const seen = join(dir, 'seen.jsonl');
+  const bothSent = join(dir, 'both-sent');
+  const chatLog = chatLogPathOf(join(project, '.ethlete', 'design', 'frischling'));
   await mkdir(bin);
   await mkdir(join(project, '.ethlete', 'design', 'frischling'), { recursive: true });
   await writeFile(join(project, '.ethlete', 'design', 'frischling', 'product.json'), '{ "name": "Frischling" }');
@@ -310,7 +313,11 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
   const lines = rest.split('\\n');
   rest = lines.pop();
   for (const line of lines.filter(Boolean)) {
-    setTimeout(() => process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok' }) + '\\n'), 200);
+    const held = setInterval(() => {
+      if (!fs.existsSync(${JSON.stringify(bothSent)})) return;
+      clearInterval(held);
+      process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok' }) + '\\n');
+    }, 10);
   }
 });
 setInterval(() => undefined, 1000);
@@ -338,7 +345,10 @@ setInterval(() => undefined, 1000);
   try {
     await call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Eins' });
     await call('agent-settings:set', { cli: 'claude', model: 'haiku' });
-    await call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Zwei' });
+    const secondSend = call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Zwei' });
+    await until(async () => (await readFile(chatLog, 'utf8')).includes('Zwei'));
+    await writeFile(bothSent, '');
+    await secondSend;
     await until(async () => (await runs()).length === 2);
     await until(() => ended());
     const [first, second] = await runs();
