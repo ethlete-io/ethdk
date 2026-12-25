@@ -31,7 +31,7 @@ import {
 } from '@ethlete/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
-import { debounceTime, filter, fromEvent, of, Subject, takeUntil, tap } from 'rxjs';
+import { debounceTime, filter, fromEvent, merge, of, Subject, switchMap, takeUntil, takeWhile, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
 import { CanvasHold, drawsRoundOn, middleHoldOf, PlacedRow, placedRowOn } from './canvas-hold';
@@ -188,9 +188,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
       [class.cursor-grabbing]="dragging()"
       [class.cursor-crosshair]="tool() === 'comment'"
       (pointerdown)="startPan($event)"
-      (pointermove)="pan($event)"
-      (pointerup)="endPan($event)"
-      (pointercancel)="endPan($event)"
+      (pointermove)="pointerOnShell = $event.isTrusted"
       (wheel)="zoomWheel($event)"
       (dblclick)="operateAt($event)"
       (scroll)="resetScroll()"
@@ -628,11 +626,12 @@ export class CanvasComponent {
     source: this.operatingReset,
     computation: () => null,
   });
+  private press$ = new Subject<void>();
   private pressed = false;
   private pressedOn: PressedOn | null = null;
   private viewMoved = false;
   /** False once the pointer went into the canvas frame, whose moves arrive untrusted: Chromium keeps `:hover` on the label it left. */
-  private pointerOnShell = false;
+  protected pointerOnShell = false;
   private fitRun = 0;
   private fittedKey = signal('');
   private settledReveal: RevealRequest | null = null;
@@ -808,6 +807,20 @@ export class CanvasComponent {
     fromEvent(this.host.nativeElement, 'pointerdown', { capture: true })
       .pipe(
         tap(() => this.dropClick()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
+    const heldOn = (type: 'pointermove' | 'pointerup' | 'pointercancel') =>
+      fromEvent<PointerEvent>(this.document, type, { capture: true });
+    this.press$
+      .pipe(
+        switchMap(() =>
+          merge(
+            heldOn('pointermove').pipe(tap((event) => this.pan(event))),
+            merge(heldOn('pointerup'), heldOn('pointercancel')).pipe(tap((event) => this.endPan(event))),
+          ).pipe(takeWhile(() => this.pressed)),
+        ),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -1197,14 +1210,24 @@ export class CanvasComponent {
     this.pressedOn = this.pressedOnOf(event);
     this.start = { x: event.clientX, y: event.clientY };
     this.last = this.start;
+    this.press$.next();
   }
 
-  protected pan(event: PointerEvent) {
-    this.pointerOnShell = event.isTrusted;
-    if (!this.pressed) return;
+  protected scrollFrame(frameId: string, top: number) {
+    this.scrollStore.update((store) =>
+      scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [frameId]: top } }),
+    );
+  }
+
+  private pan(event: PointerEvent) {
+    if (!event.buttons) {
+      this.endPress();
+
+      return;
+    }
 
     if (!this.dragging()) {
-      if (Math.hypot(event.clientX - this.start.x, event.clientY - this.start.y) <= CLICK_SLOP) return;
+      if (this.isAtPress(event)) return;
 
       this.dragging.set(true);
       this.viewMovedByHand();
@@ -1217,10 +1240,18 @@ export class CanvasComponent {
     this.last = { x: event.clientX, y: event.clientY };
   }
 
-  protected endPan(event: PointerEvent) {
-    const wasClick = this.pressed && !this.dragging();
+  private endPress() {
     this.pressed = false;
     this.dragging.set(false);
+  }
+
+  private isAtPress(event: PointerEvent) {
+    return Math.hypot(event.clientX - this.start.x, event.clientY - this.start.y) <= CLICK_SLOP;
+  }
+
+  private endPan(event: PointerEvent) {
+    const wasClick = !this.dragging() && this.isAtPress(event);
+    this.endPress();
     if (!wasClick || event.type === 'pointercancel') return;
 
     this.operating.set(null);
@@ -1229,12 +1260,6 @@ export class CanvasComponent {
     } else {
       this.choosePressed();
     }
-  }
-
-  protected scrollFrame(frameId: string, top: number) {
-    this.scrollStore.update((store) =>
-      scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [frameId]: top } }),
-    );
   }
 
   private pressedOnOf(event: PointerEvent): PressedOn | null {
