@@ -341,6 +341,9 @@ const pickCaseOf = (section) => {
     'components/marke/marke.css': ':host { color: red; }',
     ...alternative(`${section}-round-1`, '<h1>{{ titel }}</h1>', sourceOf('Gezeigt')),
     ...alternative(`${other}-round-1`, '<h2>Drei</h2><p studio-component-marke></p>'),
+    'components/marke/marke-round-1/a.html': 'Marke gewählt',
+    'components/marke/marke-round-1/a.css': ':host { color: red; }',
+    'components/marke/marke-round-1/a.json': JSON.stringify({ name: 'Anders', why: 'Weil.' }),
   };
 };
 const sourceOf = (text) => `export class Alternative {\n  titel = '${text}';\n}\n`;
@@ -419,4 +422,80 @@ for (const [product, section] of [
         assert.match(await studio.element(section, 'html'), /titel/u);
       }
     });
+
+  for (const { what, id, rounds, part, taken, more } of [
+    { what: 'section', id: section, rounds: 'pages/start', part: `elements/${section}/${section}`, taken: /titel/u },
+    {
+      what: 'component',
+      id: 'marke',
+      rounds: 'components/marke',
+      part: 'components/marke/marke',
+      taken: /Marke gewählt/u,
+      more: { component: true },
+    },
+  ]) {
+    const pick = (round) => ({ ...pickOf(id), ...more, round });
+    const drawDirect = async (studio, round, html, padding) => {
+      const drawn = (ext) => studio.at(`${rounds}/${id}-round-${round}/a.${ext}`);
+      await studio.write(drawn('html'), html);
+      await studio.write(drawn('css'), `:host { display: block; padding-bottom: ${padding}px; }\n`);
+      await studio.write(drawn('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true }));
+    };
+    const read = (studio, ext) => readFile(studio.at(`${part}.${ext}`), 'utf8');
+    const pickedThenChanged = async (t) => {
+      const studio = await begun(t);
+      const before = await read(studio, 'html');
+      await studio.call('option:adopt', pick(1));
+      const picked = await read(studio, 'html');
+      assert.match(picked, taken);
+      await drawDirect(studio, 2, before, 92);
+
+      return { studio, before, picked };
+    };
+    const isOffered = (studio) =>
+      studio
+        .starts()
+        .at(-1)
+        ?.sectionRounds.some((round) => round.section === id && round.number === 2 && !round.direct);
+
+    for (const how of ['reply', 'exit'])
+      test(`${product}: a ${what} picked in a turn stands, the change that turn began from the old text is offered (${how})`, async (t) => {
+        const { studio, before, picked } = await pickedThenChanged(t);
+        await studio.end(how);
+        assert.equal(await read(studio, 'html'), picked);
+        await until(() => isOffered(studio), 'the change is offered');
+        assert.deepEqual(
+          studio.events.filter(({ type, text }) => type === 'text' && text?.includes('hat nicht geklappt')),
+          [],
+        );
+        if (how === 'exit') return;
+
+        await studio.call('option:adopt', pick(2));
+        assert.equal((await read(studio, 'html')).trim(), before.trim());
+        assert.match(await read(studio, 'css'), /92px/u);
+      });
+
+    test(`${product}: a ${what} picked in a turn stands after Studio ended in that turn`, async (t) => {
+      const { studio, picked } = await pickedThenChanged(t);
+      await studio.restart();
+      await until(() => isOffered(studio), 'the change is offered');
+      await studio.mark('reply');
+      await studio.send();
+      await delay(1500);
+      assert.equal(await read(studio, 'html'), picked);
+    });
+
+    test(`${product}: a later turn changes the ${what} picked before it`, async (t) => {
+      const studio = await begun(t);
+      await studio.call('option:adopt', pick(1));
+      const picked = await read(studio, 'html');
+      await studio.end('reply');
+      await delay(500);
+      if (id === section) await studio.write(studio.at(`${rounds}/${id}-round-2/a.component.ts`), sourceOf('Gezeigt'));
+      await drawDirect(studio, 2, picked, 94);
+      await studio.send();
+      await until(async () => (await read(studio, 'css')).includes('94px'), 'the change is taken over');
+      assert.equal(await read(studio, 'html'), picked);
+    });
+  }
 }

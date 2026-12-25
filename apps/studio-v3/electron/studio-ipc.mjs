@@ -26,6 +26,8 @@ import {
   adoptDirect,
   adoptOption,
   isPlaceRewritten,
+  offerDirect,
+  roundPathOf,
   PickRefusal,
   adoptPrinciple,
   checkedPageIdOf,
@@ -50,6 +52,7 @@ import { askedPageOf, openedFoundationOf, roundStartsOf } from './round-starts.m
 import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
+import { openDirectPathsOf, picksInTurnOf } from './picks-in-turn.mjs';
 import { namesAgentOf } from './split-names-turn.mjs';
 import { productWritesSettled, queueOf, serialized } from './queue.mjs';
 import { randomUUID } from 'node:crypto';
@@ -188,6 +191,7 @@ export function registerStudioIpc({
     onPersonWrote: (session) => looks.personWrote(session),
     addDirsOf: async (productId) => [...(await looks.addDirs()), ...(productId ? [] : [await held.dir()])],
     onTurnEnd: (session, ended) => {
+      picksInTurn.turnEnded(session.key);
       looks.turnEnded(session);
       const drawn = starts.drawnIn(session, ended);
       const shown = starts.turnEnded(session, ended);
@@ -210,6 +214,7 @@ export function registerStudioIpc({
     onCheckTimedOut: (session) => checkTimedOut(session),
     checkLimitMs,
   });
+  const picksInTurn = picksInTurnOf();
   const starts = roundStartsOf({ refresh: watch.refresh });
   const fanOut = layoutFanOutOf({
     emit,
@@ -257,6 +262,7 @@ export function registerStudioIpc({
     fanOut.stop();
     looks.clear();
     starts.clear();
+    picksInTurn.clear();
     for (const lift of [...lifts]) lift.stop();
     names.closed();
     chat.stopAgents();
@@ -350,6 +356,15 @@ export function registerStudioIpc({
     linesAtLanding.delete(productId);
     for (const tell of lines) tell();
   };
+  const offerAll = (productId, dirs) =>
+    watch.tracked(() => {
+      const folder = productFolderOf(productId);
+
+      return serialized(folder, async () => {
+        if (isWorkedOn(productId)) return;
+        for (const dir of dirs) await offerDirect(folder, dir);
+      });
+    });
   const land = async (productId) => {
     const { generation } = run;
     await watch.workEnded(productId);
@@ -358,7 +373,12 @@ export function registerStudioIpc({
   const workEnded = (session) => {
     const productId = session.productId ?? session.written;
     if (!productId || !isCurrent(session.generation) || isWorkedOn(productId)) return;
-    if (!leftToLaterTurn.has(productFolderOf(productId))) return land(productId);
+    const folder = productFolderOf(productId);
+    if (!leftToLaterTurn.has(folder)) {
+      const outdated = openDirectPathsOf(folder).filter((dir) => picksInTurn.isOutdated(folder, dir));
+
+      return outdated.length ? offerAll(productId, outdated).then(() => land(productId)) : land(productId);
+    }
     // As a check of its own: an undo between the last check and this would be overwritten.
     void chat.checking(session, (check) => watch.tracked(() => takeLeft(session.key, productId, turnEnds, check)));
   };
@@ -407,10 +427,15 @@ export function registerStudioIpc({
 
           return;
         }
-        const { name } = round.alternatives[0];
+        const { name, unreadable } = round.alternatives[0];
+        const dir = roundPathOf(folder, { pageId, round });
+        const isOpen = open.some((finding) => finding.round === sectionRoundTagOf(round));
+        if (dir && picksInTurn.isOutdated(folder, dir) && !isOpen && !unreadable) {
+          await offerDirect(folder, dir);
+          continue;
+        }
         const target = targets.find(({ id }) => id === round.section)?.name ?? round.section;
         const change = { ...changeOf(`${target}: ${name.replace(/\.$/u, '')}.`, pageId), pick: true };
-        const isOpen = open.some((finding) => finding.round === sectionRoundTagOf(round));
         const taken = await adoptDirect(folder, { pageId, round, change, isOpen });
         if (!isCurrent(at)) return;
         if (taken) {
@@ -422,6 +447,14 @@ export function registerStudioIpc({
           );
       }
     }
+  };
+  const watchedRuns = new Map();
+  /** Offers the direct changes a Studio that ended left behind: the picks made in their turn are forgotten. */
+  const offerLeftDirect = async (productId) => {
+    const folder = productFolderOf(productId);
+    if (watchedRuns.get(folder) === run.generation) return;
+    watchedRuns.set(folder, run.generation);
+    await offerAll(productId, openDirectPathsOf(folder));
   };
   /** Checks and takes over the direct rounds no later turn took: its agent is gone, or its own checks were cut off. */
   const takeLeft = async (key, productId, turnEnd, check) => {
@@ -545,6 +578,7 @@ export function registerStudioIpc({
     },
     'product:watch': async (_event, { key, productId }) => {
       const at = run.generation;
+      await offerLeftDirect(productId);
       await watchProduct(key, productId);
       if (isCurrent(at)) nameLeft('opened', key, productId);
     },
@@ -650,6 +684,13 @@ export function registerStudioIpc({
         ?.find((candidate) => isRoundOf(candidate, { section, number: round, component, after }))
         ?.alternatives.find((candidate) => candidate.id === id);
       const change = { ...changeOf(text, pageId), pick: true, forAgent: {} };
+      const isPlace = step === 'startseite' && !after;
+      const turnsOnPick = isPlace ? sessionsOn(productId).filter(({ openTurns }) => openTurns.open) : [];
+      const pickSettled = picksInTurn.begun(
+        turnsOnPick.map((session) => session.key),
+        folder,
+        { pageId, section, component },
+      );
       const adopted = await adoptOption(shownFolder, {
         into: folder,
         toProduct: shownPaths().toProduct,
@@ -663,6 +704,7 @@ export function registerStudioIpc({
         component,
         pageId,
       }).catch((error) => {
+        pickSettled(null);
         if (error instanceof PickRefusal) return { refusal: error.message };
         throw error;
       });
@@ -676,6 +718,7 @@ export function registerStudioIpc({
           );
       }
       const { replyRepeatsEvent, picked } = adopted;
+      pickSettled(picked?.written ?? true);
       if (isCurrent(at)) {
         chat.holdLine(change.id);
         emit({ key, type: 'noted', text, changeId: change.id });

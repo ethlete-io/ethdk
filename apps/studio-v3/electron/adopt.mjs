@@ -511,6 +511,22 @@ export const undoChange = async (folder, id, lineOf = () => null) => {
   return change;
 };
 
+/** The folder of the section or component round `round` shown on page `pageId`. */
+export const roundPathOf = (folder, { pageId, round: { section, number, component = false } }) =>
+  (component ? [componentRoundsOf(section)] : [pageFilesOf(pageId), pageFilesOf(START_PAGE_ID)])
+    .map((files) => `${files.dir}/${section}-round-${number}`)
+    .find((dir) => existsSync(join(folder, dir)));
+
+/** Leaves the direct change in `dir` to the person as an open round instead of taking it over. */
+export const offerDirect = async (folder, dir) => {
+  const next = {};
+  for (const name of await readdir(join(folder, dir))) {
+    const stored = name.endsWith('.json') ? await readJson(join(folder, dir, name)) : null;
+    if (stored?.direct === true) next[`${dir}/${name}`] = jsonTextOf({ ...stored, direct: undefined });
+  }
+  await writeProduct(folder, { next });
+};
+
 /** Takes the direct round `round` of page `pageId` over; the page stays as it was and the round goes when Studio cannot. Resolves `{ picked }` as `adoptOption` does, or null when it is not in the page. */
 export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => {
   const { section, number, component = false } = round;
@@ -530,10 +546,7 @@ export const adoptDirect = async (folder, { pageId, round, change, isOpen }) => 
     return { picked };
   } catch (error) {
     console.error(`Studio v3: the direct change ${section} ${number} is dropped: ${error.message}`);
-    const owners = component ? [componentRoundsOf(section)] : [pageFilesOf(pageId), pageFilesOf(START_PAGE_ID)];
-    const dir = owners
-      .map((files) => `${files.dir}/${section}-round-${number}`)
-      .find((one) => existsSync(join(folder, one)));
+    const dir = roundPathOf(folder, { pageId, round });
     if (dir) await replaceFiles(folder, { next: {}, remove: [dir] });
 
     return null;
