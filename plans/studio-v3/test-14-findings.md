@@ -83,3 +83,7 @@ Order, decided by Tom 25.12. (Q1 ok), replaces the order of 25.12. 01:10; row ID
 5. "Direction sets the foundations", then the inspector (H25).
 
 Further, no group yet: one data set per thing with typed fields; links between pages (17 `href="#"`); `studio-media` fills a sized box; type variants carry their size steps; round folders and `content.*` copies stay behind; three lines say the same after each pick.
+
+## Second round, on the undo build (25.12., from 23:03)
+
+- **H42, moving a section takes long until the design updates (Tom, 25.12. about 23:15, test-14-undo; his words: "ich schiebe gerade eine section auf der startseite hin und her und man das dauert echt lange bis das design updated"):** not measured yet. Suspect: since B2033 every direct change also writes the shown copy before the canvas follows (`section:move` in studio-ipc.mjs waits for `keepShown`), on top of reading the whole product. The machine also ran other jobs at that time (load 13 of 32). To hold for every direct change (move, leave out, undo, redo), not only for the move.
