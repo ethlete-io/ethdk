@@ -36,7 +36,10 @@ const projectOf = async (dir, id) => {
   return join(dir, 'project');
 };
 
-/** Hands the canvas the content it shows now, changed by `change`, and waits for two frames. */
+/**
+ * Hands the canvas the content it shows now, changed by `change`, and waits for two frames. The sheets are read before
+ * that wait: Studio may send its own content at any time, which takes the change back.
+ */
 const send = (canvas, change) =>
   canvas.evaluate(async (change) => {
     const host = window.ng.getComponent(document.querySelector('et-canvas-frames'));
@@ -53,31 +56,25 @@ const send = (canvas, change) =>
     const started = performance.now();
     host.bridge.setContent(content);
     const ms = performance.now() - started;
+    const kept = (window.keptSheets ??= []);
+    const sheets = document.adoptedStyleSheets
+      .filter((sheet) => sheet.cssRules[0]?.selectorText?.startsWith('[data-frame-box='))
+      .map((sheet) => {
+        if (!kept.includes(sheet)) kept.push(sheet);
+
+        return { sheet: kept.indexOf(sheet), text: [...sheet.cssRules].map((rule) => rule.cssText).join('\n') };
+      });
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
-    return ms;
+    return { ms, sheets };
   }, change);
-
-const sheetsOf = (canvas) =>
-  canvas.evaluate(() => {
-    const sheets = document.adoptedStyleSheets.filter((sheet) =>
-      sheet.cssRules[0]?.selectorText?.startsWith('[data-frame-box='),
-    );
-    const kept = (window.keptSheets ??= []);
-
-    return sheets.map((sheet) => {
-      if (!kept.includes(sheet)) kept.push(sheet);
-
-      return { sheet: kept.indexOf(sheet), text: [...sheet.cssRules].map((rule) => rule.cssText).join('\n') };
-    });
-  });
 
 const measure = async (browser, page, canvas) => {
   await browser.startTracing(page, {
     categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink.user_timing'],
   });
   const calls = [];
-  for (let step = 0; step < 6; step++) calls.push(await send(canvas, { mark: step % 2 === 0 }));
+  for (let step = 0; step < 6; step++) calls.push((await send(canvas, { mark: step % 2 === 0 })).ms);
   const { traceEvents } = JSON.parse((await browser.stopTracing()).toString());
   const open = new Map();
   const layouts = [];
@@ -128,13 +125,11 @@ for (const id of ['tischlerei']) {
       }, 'the frames on the canvas');
       await new Promise((done) => setTimeout(done, 3000));
       if (trace) console.log(`TRACE ${id} ${JSON.stringify(await measure(page.context().browser(), page, canvas))}`);
-      await send(canvas, { mark: false });
-      const before = await sheetsOf(canvas);
+      const { sheets: before } = await send(canvas, { mark: false });
       assert.ok(before.length >= 2, `a sheet per frame: ${before.length}`);
-      await send(canvas, { mark: true });
-      assert.deepEqual(await sheetsOf(canvas), before, 'another mark leaves every frame its sheet');
-      await send(canvas, { accent: '#ff00aa' });
-      const after = await sheetsOf(canvas);
+      const { sheets: marked } = await send(canvas, { mark: true });
+      assert.deepEqual(marked, before, 'another mark leaves every frame its sheet');
+      const { sheets: after } = await send(canvas, { accent: '#ff00aa' });
       assert.deepEqual(
         after.map(({ sheet }) => sheet).toSorted(),
         before.map(({ sheet }) => sheet).toSorted(),
