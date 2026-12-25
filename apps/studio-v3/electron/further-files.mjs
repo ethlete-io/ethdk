@@ -33,11 +33,12 @@ export function generatedPageOf(folder, id, start) {
   });
 }
 
-const writeGenerated = (dir, base, { html, css }) => {
+export const writeGenerated = (dir, base, { html = null, css }) => {
   for (const [name, text] of [
     [`${base}.html`, html],
     [`${base}.css`, css],
   ]) {
+    if (text === null) continue;
     const file = join(dir, name);
     if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${name} ist ein Symlink`);
     const known = textOf(file);
@@ -82,13 +83,13 @@ const framedVariantOf = (id, { start, content, bausteine }) => {
 };
 
 /**
- * The variant `id` (`html`, `css` and its `<id>.component.ts`) of a round for a further page, `roundDir` in the product
+ * The variant `id` (`html`, `css` and the class `variantSource`) of a round for a further page, `roundDir` in the product
  * `folder`, inside the frame of the start page `start`: writes `<id>.page.html` and `<id>.page.css` and returns
  * `{ html, css, source }` of that whole page. Throws where the variant cannot stand there.
  */
-export function writeFramedVariant(folder, { roundDir, id, html, css, start }) {
+export function writeFramedVariant(folder, { roundDir, id, html, css, source: variantSource, start }) {
   const dir = join(folder, roundDir);
-  const content = { html, css, source: textOf(join(dir, `${id}.component.ts`)) };
+  const content = { html, css, source: variantSource };
   const source = textOf(join(folder, pageFilesOf(START_PAGE_ID).dir, 'page.component.ts'));
   const input = { start: { ...start, source }, content, bausteine: bausteineIn(folder, basename(folder)) };
   const framed = framedOnce(join(dir, id), input, () => framedVariantOf(id, input));

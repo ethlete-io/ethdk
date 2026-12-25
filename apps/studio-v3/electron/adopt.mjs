@@ -5,7 +5,7 @@ import { productThemesOf } from '../src/app/direction-theme.ts';
 import { colorsCssOf } from './colors.mjs';
 import { drawnIconsKeyOf } from './directions.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
-import { COMPONENTS_DIR, drawnCssOf, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
+import { COMPONENTS_DIR, ELEMENTS_DIR, startPageFilesIn } from './page-files.mjs';
 import { DIRECTION_ROUND } from './page-look.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { FONTS_DIR } from './fonts.mjs';
@@ -57,6 +57,7 @@ import {
   pageFolderNamesOf,
 } from './product-state.mjs';
 import { isAheadOfCopy } from './shown-copy.mjs';
+import { variantFilesOf } from './variant-page-files.mjs';
 
 /** What a pick that Studio does not take now throws; the window reads its name and shows the sentence beside the button. */
 export const pickNotTaken = (text) => Object.assign(new Error(text), { name: 'PickNotTakenError' });
@@ -391,10 +392,10 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
   const files = pageFilesOf(pageId);
   const toDir = join(folder, files.dir);
   const roundDir = join(toDir, `layouts-round-${round}`);
-  const [json, drawnHtml, writtenSource] = await Promise.all(
-    ['json', 'html', 'component.ts'].map((ending) => readText(join(roundDir, `${id}.${ending}`))),
+  const [json, drawnHtml] = await Promise.all(
+    ['json', 'html'].map((ending) => readText(join(roundDir, `${id}.${ending}`))),
   );
-  const css = await drawnCssOf(roundDir, id);
+  const { css, source: writtenSource } = await variantFilesOf(folder, { pageId, round, id, html: drawnHtml });
   const {
     html,
     source: drawnSource,
@@ -480,9 +481,9 @@ async function adoptLayoutVariant(
   const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
   const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
   const drawnHtml = await readText(join(roundDir, `${id}.html`));
-  const css = await drawnCssOf(roundDir, id);
+  const { css, source: writtenSource } = await variantFilesOf(folder, { pageId, round, id, html: drawnHtml });
   layoutVariantOf(text, id, { html: drawnHtml ?? undefined, css });
-  const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
+  const { adoptedFreePageSourceOf, freePageNamesOf } = await import('./design-component.mjs');
   const {
     html,
     source: variantSource,
@@ -492,7 +493,7 @@ async function adoptLayoutVariant(
     pickedSetsOf(folder, {
       file: join(roundDir, `${id}.html`),
       html: drawnHtml,
-      source: await readText(join(roundDir, freeDesignFilesOf(id).source)),
+      source: writtenSource,
     }),
   );
   const settledRound = (await readJson(adoptedPath))?.startseite ?? 0;

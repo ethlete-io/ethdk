@@ -45,7 +45,7 @@ export const frameIdsOf = (html) => {
 };
 
 /** The names the template `html` reads from its class. */
-const classReadsOf = (html, file) => {
+export const classReadsOf = (html, file) => {
   const template = nodesOf(html, file);
   const target = new R3TargetBinder(new SelectorMatcher()).bind({ template });
   const names = new Set();

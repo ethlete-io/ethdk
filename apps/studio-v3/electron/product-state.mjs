@@ -42,6 +42,7 @@ import { baseOf } from './sdk-base.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingRoundNumberOf } from './spacing.mjs';
 import { adoptedPairingOf, pairingRoundOf, typographyRoundNumberOf } from './typography.mjs';
 import { undoIdOf } from './undo.mjs';
+import { variantFilesOf } from './variant-page-files.mjs';
 
 export const readJson = (path) =>
   readFile(path, 'utf8').then(
@@ -194,14 +195,14 @@ const freeDesignComponentOf = async (
   html,
   names,
   root,
-  { split = false, body = null, inRound = false, parsed = parseTemplate(html, `${id}.html`) } = {},
+  { split = false, body = null, inRound = false, files: given = {}, parsed = parseTemplate(html, `${id}.html`) } = {},
 ) => {
   const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
   const { bausteineIn, scaffoldBausteine } = await import('./bausteine.mjs');
   const { sourceRefusalsIn } = await import('./source-refusals.mjs');
   const bausteine = split ? bausteineIn(root, basename(root)) : [];
-  const files = freeDesignFilesOf(id);
+  const files = { ...freeDesignFilesOf(id), ...given };
   const sourceRefusals = () => (inRound ? sourceRefusalsIn(join(dir, files.source), root) : []);
   if (parsed.errors?.length) {
     const broken = brokenComponentOf(
@@ -450,11 +451,11 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 
     return { ...round, alternatives };
   };
-  const framedVariantOf = async (roundDir, { id, html, css, start: framedBy, names }) => {
+  const framedVariantOf = async (roundDir, { id, html, css, source, start: framedBy, names }) => {
     const { writeFramedVariant } = await import('./further-files.mjs');
     const content = { html, css };
     try {
-      const page = writeFramedVariant(folder, { roundDir, id, html, css, start: framedBy });
+      const page = writeFramedVariant(folder, { roundDir, id, html, css, source, start: framedBy });
       const component = await freeDesignComponentOf(
         join(folder, roundDir),
         `${id}.page`,
@@ -491,7 +492,10 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 
     return null;
   };
-  const roundFilesOf = async (roundDir, { split = false, incomplete = [], start: framedBy = null } = {}) => {
+  const roundFilesOf = async (
+    roundDir,
+    { split = false, incomplete = [], start: framedBy = null, layout = null } = {},
+  ) => {
     const roundFiles = [];
     for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
       const id = roundFileIdOf(file);
@@ -506,7 +510,8 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       const text = id === null ? null : await readText(join(folder, roundDir, file));
       if (text === null) continue;
       const html = await readText(join(folder, roundDir, `${id}.html`));
-      const css = await drawnCssOf(join(folder, roundDir), id);
+      const drawn = layout ? await variantFilesOf(folder, { ...layout, id, html }) : null;
+      const css = drawn?.css ?? (await drawnCssOf(join(folder, roundDir), id));
       const mayBeEmpty = split && isDirectRound([{ text }]);
       if (html === null || (html.trim() === '' && !mayBeEmpty)) {
         const missing = `${id}.html ist ungültig: Die HTML-Datei fehlt oder ist leer`;
@@ -521,10 +526,32 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       }
       const names = [basename(folder), basename(dirname(roundDir)), basename(roundDir), id];
       if (framedBy) {
-        roundFiles.push({ id, text, ...(await framedVariantOf(roundDir, { id, html, css, start: framedBy, names })) });
+        roundFiles.push({
+          id,
+          text,
+          ...(await framedVariantOf(roundDir, {
+            id,
+            html,
+            css,
+            source: drawn?.source ?? null,
+            start: framedBy,
+            names,
+          })),
+        });
         continue;
       }
-      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder, { inRound: true });
+      const { isCut = false, isPageCss = false, isPageClass = false, source = null } = drawn ?? {};
+      if (isPageCss)
+        (await import('./further-files.mjs')).writeGenerated(join(folder, roundDir), `${id}.page`, { css });
+      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder, {
+        inRound: !isPageClass,
+        split: isCut,
+        body: isPageClass ? source : null,
+        files: {
+          ...(isPageCss ? { style: `${id}.page.css` } : {}),
+          ...(isPageClass ? { source: `${id}.page.component.ts` } : {}),
+        },
+      });
       roundFiles.push({
         id,
         text,
@@ -686,7 +713,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         errors.push(`${roundDir} ist ungültig: ${NOT_SPLIT_REFUSAL}`);
         continue;
       }
-      const roundFiles = await roundFilesOf(roundDir, { start });
+      const roundFiles = await roundFilesOf(roundDir, { start, layout: { pageId: id, round: number } });
       const read = layoutRoundOf(roundFiles, number, { hasFoundations });
       variantErrorsOf(roundDir, read);
       if (read.round) rounds.push(withDesignComponentsOf(read.round, roundFiles));
