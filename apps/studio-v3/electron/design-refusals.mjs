@@ -7,6 +7,7 @@ import {
 } from '@angular/compiler';
 import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
+import { onceByContent } from './by-content.mjs';
 import { isSdkHost, sdkClasses, sdkHostOf, sdkRowTemplateOf } from './sdk-hosts.mjs';
 
 const ANGULAR_TAGS = new Set(['ng-template', 'ng-container', 'ng-content']);
@@ -241,13 +242,7 @@ const animationRefusalsOf = (nodes) => {
   return [...lines];
 };
 
-/**
- * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
- * selector matches, SDK directives and inputs the generated list does not hold, `studio-*` tags Studio does not handle; a picture without an asset or with an address on the web, an animation of its own the html names. With
- * `bausteine` (see `bausteineIn`), a Baustein attribute without a folder or on another tag. Empty when `html` does
- * not parse: the parse error is its own line.
- */
-export function designRefusalsOf(html, file, { bausteine = null } = {}) {
+const refusalsIn = onceByContent((html, file, bausteine) => {
   const nodes = nodesOf(html, file);
   if (!nodes) return [];
   const refusals = [];
@@ -271,4 +266,14 @@ export function designRefusalsOf(html, file, { bausteine = null } = {}) {
   refusals.push(...pictureRefusalsOf(nodes), ...foreignPictureRefusalsOf(nodes), ...animationRefusalsOf(nodes));
 
   return refusals;
+});
+
+/**
+ * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
+ * selector matches, SDK directives and inputs the generated list does not hold, `studio-*` tags Studio does not handle; a picture without an asset or with an address on the web, an animation of its own the html names. With
+ * `bausteine` (see `bausteineIn`), a Baustein attribute without a folder or on another tag. Empty when `html` does
+ * not parse: the parse error is its own line.
+ */
+export function designRefusalsOf(html, file, { bausteine = null } = {}) {
+  return refusalsIn(html, file, bausteine && bausteine.map(({ attribute, tag }) => ({ attribute, tag })));
 }

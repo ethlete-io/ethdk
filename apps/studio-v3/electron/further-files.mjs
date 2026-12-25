@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { bausteineIn } from './bausteine.mjs';
+import { onceByContent } from './by-content.mjs';
 import { writeIfUnchanged } from './design-component.mjs';
 import { checkContentOf, furtherPageFilesOf } from './further-page.mjs';
 import { pageFilesOf, START_PAGE_ID } from './page.mjs';
@@ -15,13 +16,22 @@ const isReplacedPage = (folder, id) => {
   }
 };
 
+const framedOnce = onceByContent(furtherPageFilesOf);
+/** @param {{ bausteine: { attribute: string; className: string; isReplaced: boolean }[] }} input */
+const framedOf = ({ bausteine, ...input }) => ({
+  ...framedOnce({
+    ...input,
+    bausteine: bausteine.map(({ attribute, className, isReplaced }) => ({ attribute, className, isReplaced })),
+  }),
+});
+
 /** The page files `{ html, css, source }` of the further page `id`: its `content.*` in the frame of the start page `start` (`{ html, css }`). Writes nothing. */
 export function generatedPageOf(folder, id, start) {
   const dir = join(folder, pageFilesOf(id).dir);
   const html = textOf(join(dir, 'content.html'));
   if (!html?.trim()) throw new Error('content.html fehlt oder ist leer');
 
-  return furtherPageFilesOf({
+  return framedOf({
     start: { ...start, source: textOf(join(folder, pageFilesOf(START_PAGE_ID).dir, 'page.component.ts')) },
     content: {
       html,
@@ -50,18 +60,6 @@ export const writeGenerated = (dir, base, { html = null, css }) => {
 export const writeGeneratedPage = (folder, id, files) =>
   writeGenerated(join(folder, pageFilesOf(id).dir), 'page', files);
 
-const framedVariants = new Map();
-
-const framedOnce = (path, input, frame) => {
-  const key = JSON.stringify(input);
-  const known = framedVariants.get(path);
-  if (known?.key === key) return { ...known.framed };
-  const framed = frame();
-  framedVariants.set(path, { key, framed });
-
-  return { ...framed };
-};
-
 const START_IMPORT = /(\b(?:from|import)\s*\(?\s*['"])(\.{1,2})\//gu;
 
 const framedVariantOf = (id, { start, content, bausteine }) => {
@@ -71,7 +69,7 @@ const framedVariantOf = (id, { start, content, bausteine }) => {
     (_, head, dots) => `${head}../../${dots === '.' ? 'start/' : ''}`,
   );
   try {
-    return furtherPageFilesOf({
+    return framedOf({
       start: { ...start, source: fromRound ?? null },
       content,
       bausteine,
@@ -92,7 +90,7 @@ export function writeFramedVariant(folder, { roundDir, id, html, css, source: va
   const content = { html, css, source: variantSource };
   const source = textOf(join(folder, pageFilesOf(START_PAGE_ID).dir, 'page.component.ts'));
   const input = { start: { ...start, source }, content, bausteine: bausteineIn(folder, basename(folder)) };
-  const framed = framedOnce(join(dir, id), input, () => framedVariantOf(id, input));
+  const framed = framedVariantOf(id, input);
   writeGenerated(dir, `${id}.page`, framed);
 
   return framed;

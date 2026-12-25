@@ -9,6 +9,7 @@ import {
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { dataMemberOf } from '../src/app/free-section.ts';
+import { onceByContent } from './by-content.mjs';
 import { sdkRowsOf } from './sdk-hosts.mjs';
 
 /** @import { AST, ASTWithSource, SafePropertyRead, TmplAstForLoopBlock, TmplAstLetDeclaration, TmplAstNode, TmplAstReference, TmplAstTemplate, TmplAstVariable } from '@angular/compiler' */
@@ -115,7 +116,7 @@ const givesRows = (expression, setOf) => {
  * @param {string} html
  * @param {string[]} ids
  */
-export function dataReadsOf(html, ids) {
+export const dataReadsOf = onceByContent((/** @type {string} */ html, /** @type {string[]} */ ids) => {
   const byMember = new Map(ids.map((id) => [dataMemberOf(id), id]));
   /** @type {Set<string>} */
   const sets = new Set();
@@ -292,7 +293,7 @@ export function dataReadsOf(html, ids) {
     foreign: new Set([...foreign].filter((name) => !lets.has(name))),
     loops: loops.map((loop) => ({ ...loop, fields: [...loop.fields], imageFields: [...loop.imageFields] })),
   };
-}
+});
 
 const GENERATED_MEMBER = /^ {2}protected readonly ([\w$]+) = injectStudioRows\('([a-z0-9-]+)'\);\n/gmu;
 

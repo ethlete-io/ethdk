@@ -11,6 +11,7 @@ import {
 import { JSDOM } from 'jsdom';
 import { isDroppedTag, keptAttributesOf, studioNodeOf } from '../src/app/free-section.ts';
 import { freeSectionsOf, outermostSectionsOf } from '../src/canvas/free-page-frame.ts';
+import { onceByContent } from './by-content.mjs';
 import { bringsLook, lookInRoundOf, lookOf, missingLookOf } from './page-look.mjs';
 import { repliesOf } from './replies.mjs';
 import { sdkRowsOf } from './sdk-hosts.mjs';
@@ -90,20 +91,25 @@ const bindsSectionIdIn = (source) =>
     element.getAttributeNames().some((name) => BOUND_SECTION_ATTRIBUTES.has(name)),
   );
 
-/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`, the name from `data-name`, else the id, plus `only` when the section declares `data-only`). Throws when the html is missing, has no section (unless its template binds a section id, which only the render can see), an invalid or repeated section id, or a `data-only` other than `phone` or `desktop`. */
-export function freePageOf({ html, css = '' }) {
-  if (typeof html !== 'string') throw new Error('Die HTML-Datei fehlt');
-  if (!html.trim()) throw new Error('Die HTML-Datei ist leer');
+const freeSectionsIn = onceByContent((html) => {
   const source = new JSDOM(html).window.document;
   const read = freeSectionsOf(source);
   if (read.error && !(outermostSectionsOf(source).length === 0 && bindsSectionIdIn(source))) {
     throw new Error(read.error);
   }
 
+  return read.sections;
+});
+
+/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`, the name from `data-name`, else the id, plus `only` when the section declares `data-only`). Throws when the html is missing, has no section (unless its template binds a section id, which only the render can see), an invalid or repeated section id, or a `data-only` other than `phone` or `desktop`. */
+export function freePageOf({ html, css = '' }) {
+  if (typeof html !== 'string') throw new Error('Die HTML-Datei fehlt');
+  if (!html.trim()) throw new Error('Die HTML-Datei ist leer');
+
   return {
     name: START_PAGE_NAME,
     free: { html, css: typeof css === 'string' ? css : '' },
-    sections: read.sections,
+    sections: freeSectionsIn(html).map((section) => ({ ...section })),
     replies: [],
   };
 }

@@ -8,6 +8,7 @@ import {
 } from '@angular/compiler';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { onceByContent } from './by-content.mjs';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { dataMemberOf } from '../src/app/free-section.ts';
 import { dataReadsOf, dataSetIdsIn, ownSetsFileOf, withDataMembersOf, withoutDataMembers } from './data-loops.mjs';
@@ -62,20 +63,16 @@ export function designClassOf(parts) {
   };
 }
 
-/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. `studioImports` names the `studio:design` helpers it uses; `used` holds the `bausteine` (see `bausteineIn`) the template places. */
-export function templateImportsOf(html, file = 'page.html', { bausteine = [] } = {}) {
+const importsReadIn = onceByContent((html, file) => {
   const { nodes, errors } = parseTemplate(html, file, { preserveWhitespaces: false });
   if (errors?.length) return { error: errors.map(String).join('\n'), imports: [], unknownElements: [] };
   const matcher = sdkMatcher();
   const sdkNames = new Set();
   const unknown = new Set();
   const elements = new Set();
-  const used = new Set();
+  const attributes = new Set();
   const visit = (node, name) => {
-    for (const { name: attribute } of node.attributes) {
-      const baustein = bausteine.find((candidate) => candidate.attribute === attribute);
-      if (baustein) used.add(baustein);
-    }
+    for (const { name: attribute } of node.attributes) attributes.add(attribute);
     if (Object.hasOwn(STUDIO_ELEMENT_HELPERS, name)) {
       elements.add(STUDIO_ELEMENT_HELPERS[name]);
 
@@ -122,8 +119,17 @@ export function templateImportsOf(html, file = 'page.html', { bausteine = [] } =
     imports: sdkImportsOf(sdkNames),
     unknownElements: [...unknown].sort(),
     studioImports,
-    ...(bausteine.length ? { used: [...used] } : {}),
+    attributes: [...attributes],
   };
+});
+
+/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. `studioImports` names the `studio:design` helpers it uses; `used` holds the `bausteine` (see `bausteineIn`) the template places. */
+export function templateImportsOf(html, file = 'page.html', { bausteine = [] } = {}) {
+  const { attributes, ...read } = importsReadIn(html, file);
+  if (read.error || !bausteine.length) return read;
+  const byAttribute = new Map(bausteine.map((baustein) => [baustein.attribute, baustein]));
+
+  return { ...read, used: attributes.flatMap((attribute) => byAttribute.get(attribute) ?? []) };
 }
 
 const CLASS_DECLARATION =

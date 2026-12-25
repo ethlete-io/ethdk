@@ -27,6 +27,7 @@ import {
   TmplAstReference,
 } from '@angular/compiler';
 import ts from 'typescript';
+import { onceByContent } from './by-content.mjs';
 import { classOf, readClass } from './split-class.mjs';
 
 const MUTATORS = new Set('push pop shift unshift splice sort reverse fill copyWithin add delete clear'.split(' '));
@@ -530,28 +531,26 @@ const isFromSection = (name, value) =>
 const isInput = (name, value) =>
   value instanceof Call && isOwnRead(value.receiver) && value.receiver.name === `${name}In`;
 
+/** Of one file: `isPlain` when it holds such state itself, the names it has as `given` from its section and those `taken` as inputs. */
+const plainStateIn = onceByContent((html, source) => {
+  const template = readTemplate(html);
+  if (!template) return { isPlain: true, given: [], taken: [] };
+  const own = readSource(source);
+
+  return {
+    isPlain: template.isFixed || own.isFixed || plainWritesOf(source ?? '', own, template).size > 0,
+    given: [...template.lets].filter(([name, value]) => isFromSection(name, value)).map(([name]) => name),
+    taken: [...template.parts].filter((name) => isInput(name, template.lets.get(name))),
+  };
+});
+
 /**
  * True when the `files` (`{ html, source }`) of a split page, its own and those of its Bausteine, hold state that is no signal, so a
  * Baustein only shows a change when it is checked with the page around it. That is also a `#ref` whose property another section shows.
  */
 export function hasPlainState(files) {
-  const templates = files.map(({ html }) => readTemplate(html));
-  const given = new Set(
-    templates.flatMap((read) =>
-      [...(read?.lets ?? [])].filter(([name, value]) => isFromSection(name, value)).map(([name]) => name),
-    ),
-  );
+  const read = files.map(({ html, source }) => plainStateIn(html, source));
+  const given = new Set(read.flatMap((one) => one.given));
 
-  return files.some(({ source }, index) => {
-    const template = templates[index];
-    if (!template) return true;
-    const own = readSource(source);
-
-    return (
-      template.isFixed ||
-      own.isFixed ||
-      plainWritesOf(source ?? '', own, template).size > 0 ||
-      [...template.parts].some((name) => given.has(name) && isInput(name, template.lets.get(name)))
-    );
-  });
+  return read.some(({ isPlain, taken }) => isPlain || taken.some((name) => given.has(name)));
 }
