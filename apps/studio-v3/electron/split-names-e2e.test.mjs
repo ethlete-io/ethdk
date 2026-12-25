@@ -139,6 +139,22 @@ const recorderOf = async (canvas) => {
   };
 };
 
+/** What differs from one entry of `recorderOf` to the next, one line per field. */
+const changesOf = (entries) =>
+  entries.slice(1).flatMap(({ ms, frames }, index) => {
+    const before = new Map(entries[index].frames.map((frame) => [frame.id, frame]));
+    const after = new Map(frames.map((frame) => [frame.id, frame]));
+
+    return [...new Set([...before.keys(), ...after.keys()])].flatMap((id) => {
+      const [from, to] = [before.get(id), after.get(id)];
+      if (!from || !to) return [`${ms} ms ${id}: ${to ? 'appears' : 'goes'}`];
+
+      return Object.keys(to)
+        .filter((field) => from[field] !== to[field])
+        .map((field) => `${ms} ms ${id} ${field}: ${from[field]} -> ${to[field]}`);
+    });
+  });
+
 /** Takes pictures of `clip` one after the other until `stop`; resolves with them. */
 const picturesOf = (page, clip) => {
   let isRunning = true;
@@ -201,7 +217,9 @@ const assertStays = async ({ page, canvas }, { shot, chosen, land }) => {
   const rowBefore = await selectedRowOf(page);
   const recorder = await recorderOf(canvas);
   const pictures = picturesOf(page, clip);
+  const from = performance.now();
   await land();
+  const landedMs = Math.round(performance.now() - from);
   await page.locator(`nav[aria-label="Explorer"] [title="${chosen.next}"]`).first().waitFor({ timeout: 30_000 });
   await page.waitForTimeout(4_000);
   const shots = await pictures.stop();
@@ -230,7 +248,11 @@ const assertStays = async ({ page, canvas }, { shot, chosen, land }) => {
   assert.deepEqual(rowBefore, [chosen.name]);
   assert.deepEqual(rowAfter, [chosen.next]);
   assert.deepEqual(loads, [], 'the canvas keeps its document');
-  assert.equal(entries.length, 1, 'every painted frame has the same place, scroll, text and styles');
+  assert.equal(
+    entries.length,
+    1,
+    `every painted frame has the same place, scroll, text and styles; land() was done at ${landedMs} ms:\n${changesOf(entries).join('\n')}`,
+  );
   for (const frame of entries[0].frames) {
     assert.equal(frame.error, null);
     assert.ok(frame.ready && frame.page > 0 && frame.text > 0, 'the page is painted');
