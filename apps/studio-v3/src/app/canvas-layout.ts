@@ -54,6 +54,8 @@ export type CanvasRound = {
   plural: string;
   replies: string[];
   options: CanvasOption[];
+  /** Set on a round asked for in the component's own view: its variants show only the component, on each device with an attribute that places it. */
+  alone?: { component: FrameComponent; attributes: Record<FrameDevice, string | null> };
 };
 
 /** The component a frame shows alone, without the page around it. */
@@ -383,7 +385,7 @@ const pairOf = ({
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const screenH = { desktop: PAGE_SCREEN_H, phone: PAGE_PHONE_H };
   const expectedOf = (suffix: 'desktop' | 'phone') =>
-    (kind && heights[`page:${suffix}`]) || (option.inWork ? screenH[suffix] : FRAME_MIN_H);
+    (kind && !fit && heights[`page:${suffix}`]) || (option.inWork ? screenH[suffix] : FRAME_MIN_H);
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[idOf(suffix)] ?? expectedOf(suffix)));
   const shown = [
@@ -393,7 +395,7 @@ const pairOf = ({
   let x = left;
   const phoneMaxH = capPhone && !fit && shown.length > 1 ? contentOf('desktop') : Infinity;
   const maxHOf = (suffix: 'desktop' | 'phone') => {
-    if (round !== null && kind) return screenH[suffix];
+    if (round !== null && kind && !fit) return screenH[suffix];
 
     return suffix === 'phone' ? phoneMaxH : Infinity;
   };
@@ -496,7 +498,19 @@ export const scrollToSectionOf = (
   return Math.min(scrollMaxOf(frame), Math.max(0, Math.round(top - coverTop)));
 };
 
-/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (a pair for each alternative, every one the whole page; one screen high when the round changes a place on the page) follow below, newest first, older ones collapsed unless `expanded`. */
+const alonePairOf = (page: StartPage | undefined, { component, attributes }: NonNullable<CanvasRound['alone']>) => ({
+  fit: true,
+  component,
+  devicePages: Object.fromEntries(
+    (['desktop', 'phone'] as const).flatMap((device) => {
+      const alone = attributes[device];
+
+      return page && alone ? [[device, { ...page, alone, aloneUse: { key: alone, inputs: [] } }]] : [];
+    }),
+  ),
+});
+
+/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (a pair for each alternative, every one the whole page; one screen high when the round changes a place on the page, or only the component when the round is `alone`) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
   option,
   heights = {},
@@ -580,6 +594,7 @@ export const pageLayoutOf = ({
           heights,
           marked: null,
           only: round.only,
+          ...(round.alone ? alonePairOf(choice.page ?? undefined, round.alone) : {}),
         }),
       );
     });

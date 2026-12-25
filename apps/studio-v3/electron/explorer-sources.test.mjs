@@ -147,3 +147,65 @@ test('the canvas shows the page, the open component alone, or the rounds of a st
     'r1:b:phone',
   ]);
 });
+
+test('a round of a component shows only the component when it was asked for in its own view, else the whole page', () => {
+  const [{ id }] = page.components;
+  const file = '/p/a.page.component.ts';
+  const places = { desktop: { top: 900, bottom: 1000 }, phone: { top: 900, bottom: 1000 } };
+  const sectionRounds = [
+    {
+      section: id,
+      component: true,
+      number: 1,
+      replies: [],
+      alternatives: [{ id: 'a', name: 'A', recommended: true, places, component: { file, unknownElements: [] } }],
+    },
+  ];
+  const ids = ['desktop', 'phone'].map((device) => `component:${id}:r1:a:${device}`);
+  const heights = {
+    'page:desktop': 4000,
+    'page:phone': 5000,
+    ...Object.fromEntries(
+      ids.flatMap((frame, index) => [
+        [frame, [1200, 1900][index]],
+        [`${frame}:width`, 300],
+      ]),
+    ),
+  };
+  const variantsOf = (isOwnView, alone = page.components[0].alone) => {
+    const shown = { ...page, components: [{ ...page.components[0], alone }] };
+    const state = { ...design, page: shown, sectionRounds };
+    const canvasState = canvasOf(state, {
+      step: 'startseite',
+      roundSection: null,
+      roundComponent: id,
+      isOwnView,
+      askedAt: null,
+    });
+
+    return layoutAtOf(layoutInput({ canvasState, heights }))(1)
+      .frames.filter(({ round }) => round === 1)
+      .map((frame) => ({
+        id: frame.id,
+        file: frame.page.component.file,
+        alone: frame.page.alone,
+        w: frame.w,
+        h: frame.h,
+        section: frame.section,
+        place: frame.place,
+      }));
+  };
+
+  assert.deepEqual(variantsOf(true), [
+    { id: ids[0], file, alone: 'k-d', w: 300, h: 1200, section: undefined, place: undefined },
+    { id: ids[1], file, alone: 'k-p', w: 300, h: 1900, section: undefined, place: undefined },
+  ]);
+  assert.deepEqual(
+    variantsOf(true, { desktop: null, phone: 'k-p' }).map((frame) => frame.id),
+    [ids[1]],
+  );
+  assert.deepEqual(variantsOf(false), [
+    { id: ids[0], file, alone: undefined, w: 1280, h: 800, section: 'liste', place: places.desktop },
+    { id: ids[1], file, alone: undefined, w: 390, h: 844, section: 'liste', place: places.phone },
+  ]);
+});

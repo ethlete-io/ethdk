@@ -1169,6 +1169,7 @@ export class StudioShellComponent {
       step: this.step(),
       roundSection: this.markedSection(),
       roundComponent: this.aloneComponent()?.id ?? null,
+      isOwnView: this.componentPick()?.from === undefined,
       askedAt: this.askedAt(),
     }),
   );

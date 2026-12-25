@@ -26,8 +26,16 @@ export const canvasOf = (
     step,
     roundSection,
     roundComponent,
+    isOwnView = false,
     askedAt,
-  }: { step: GuideStep; roundSection: string | null; roundComponent: string | null; askedAt: AskedPlace | null },
+  }: {
+    step: GuideStep;
+    roundSection: string | null;
+    roundComponent: string | null;
+    /** Whether the person opened the component by itself, not from a place on the page. */
+    isOwnView?: boolean;
+    askedAt: AskedPlace | null;
+  },
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
@@ -49,14 +57,16 @@ export const canvasOf = (
       const component = page.components?.find((candidate) => candidate.id === roundComponent);
       if (component) {
         const at = askedAt?.key === chat.key && askedAt.component === component.id ? askedAt.section : null;
+        const { id, name, alone } = component;
+        const isAlone = isOwnView && !!(alone.desktop || alone.phone);
 
         return {
           rounds: componentRoundsOf(chat.sectionRounds, { component, page, at }).map(
             ({ alternatives, sectionId, ...round }) => ({
               ...round,
+              ...(isAlone ? { alone: { component: { id, name }, attributes: alone } } : {}),
               options: alternatives.map(({ alternative, page: shown }) => ({
-                section: sectionId,
-                places: alternative.places,
+                ...(isAlone ? {} : { section: sectionId, places: alternative.places }),
                 id: alternative.id,
                 name: alternative.name,
                 recommended: alternative.recommended,

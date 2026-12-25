@@ -523,7 +523,12 @@ export type SectionPick = PageScope & {
   components?: readonly ComponentPlace[];
   used?: MarkedUse | null;
 };
-type ComponentPick = PageScope & { id: string; renamesBefore: number; from?: SectionPick | null };
+type ComponentPick = PageScope & {
+  id: string;
+  renamesBefore: number;
+  /** The place on the page the component was reached from, null for the page itself; not set when the person opened the component by itself. */
+  from?: SectionPick | null;
+};
 type SdkPick = PageScope & { sdkRow: string };
 export type CanvasMark = {
   place: SectionPick | ComponentPick | SdkPick | null;
