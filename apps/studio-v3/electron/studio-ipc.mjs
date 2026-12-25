@@ -286,10 +286,8 @@ export function registerStudioIpc({
     const dir = statesDirOf(app.getPath('userData'), run.project, productId);
     const keep = async (source) => {
       if (!existsSync(source)) return;
-      const { id, isNew } = await keepState(dir, source, { ...options, ids });
-      const known = lastKept.get(productId);
-      const before = !isNew && known?.id === id ? known.ids : [];
-      if (isCurrent(generation)) lastKept.set(productId, { id, ids: [...before, ...ids], isFollowed });
+      const { id } = await keepState(dir, source, { ...options, ids });
+      if (isCurrent(generation)) lastKept.set(productId, { id, isFollowed });
     };
     try {
       if (isWorkedOn(productId)) await inCopyQueue(folder, () => keep(join(designRootOf(shownProject()), productId)));
@@ -407,11 +405,7 @@ export function registerStudioIpc({
       isStale: () => !isCurrent(at),
       onWritten: () => emitStart(key, productId),
       keepBefore: () => keepOutside(key, productId),
-      keep: (named) => {
-        const { id, ids, isFollowed } = lastKept.get(productId) ?? {};
-
-        return keepShown(productId, { into: named && ids?.includes(named) ? id : null, isFollowed });
-      },
+      keep: () => keepShown(productId, { isDerived: true, isFollowed: lastKept.get(productId)?.isFollowed }),
     };
   };
   const nameParts = (key, productId, picked, more) =>
@@ -640,7 +634,7 @@ export function registerStudioIpc({
         const stateOf = (one) => before.states.find((state) => state.id === one);
         names.stop(folder);
         await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
-        lastKept.set(productId, { id, ids: stateOf(id).ids, isFollowed: false });
+        lastKept.set(productId, { id, isFollowed: false });
         const { page } = stateOf(direction === 'undo' ? before.current : id);
         const pageId = page ?? shownPageIdFor(key, productId);
         const isThere = pageId && existsSync(join(folder, pageFilesOf(pageId).dir));

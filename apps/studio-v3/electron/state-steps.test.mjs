@@ -396,17 +396,20 @@ for (const one of CASES) {
     await editOutside(studio.folder);
     await studio.open('names');
     await until(studio.isNamed, 'the names');
-    await studio.settled();
+    const edited = await studio.settled();
     const { states } = await studio.history();
     const after = states.slice(states.findIndex(({ id }) => id === picked) + 1);
     assert.deepEqual(
       after.map(({ isOutside }) => isOutside),
-      [true, false],
+      [true],
     );
-    await studio.call('state:undo');
     await studio.call('state:undo');
     assert.equal('assets/images/fremd.svg' in (await studio.settled()), false);
     assert.equal((await studio.history()).current, picked);
+    await studio.call('state:redo');
+    assert.deepEqual(await studio.settled(), edited, 'the edit and the names are back');
+    assert.ok('assets/images/fremd.svg' in edited);
+    assert.ok(await studio.isNamed());
   });
 
   test(`${one.id}: an edit from outside before a redo is a state of its own, and nothing is left to redo`, async (t) => {

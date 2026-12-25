@@ -269,7 +269,7 @@ const settleAim = async (dir, history, list) => {
   delete history.aim;
 };
 
-const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOutside = false }) => {
+const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOutside = false, isDerived = false }) => {
   await mkdir(join(dir, CONTENTS), { recursive: true });
   const [stored, { list, contents, stamps }] = await Promise.all([readHistory(dir), readFolder(dir, folder)]);
   if (!stored) {
@@ -282,7 +282,7 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
   const current = history.states.find(({ id }) => id === history.current);
   const before = current && (await listOf(dir, current).catch(() => null));
   const isSame = !!before && isSameList(before, list, history.extra);
-  const joins = !!current && current.id === into && history.states.at(-1) === current;
+  const joins = !!current && (isDerived || (current.id === into && history.states.at(-1) === current));
   if (isSame) {
     const known = current.ids.length;
     current.ids = [...new Set([...current.ids, ...ids])];
@@ -318,7 +318,7 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
 /**
  * Keeps the files of the product `folder` as a state in `dir` (`statesDirOf`), as the child of the current one, and resolves with its `id`.
  * Equal files make no new state (`isNew` is false); the message or change `ids` then go to the current one. With `into` the files go into
- * that state, unless another one came after it. `isOutside` marks an edit that neither the agent nor Studio made.
+ * that state, unless another one came after it; `isDerived` files, which Studio wrote by itself, always go into the current one, so its `redo` stays. `isOutside` marks an edit that neither the agent nor Studio made.
  */
 export const keepState = (dir, folder, options = {}) => queued(dir, () => keepNow(dir, folder, options));
 

@@ -79,7 +79,7 @@ export function namesAfterPickOf({ spawnOf, running, tracked, onRenamed = () => 
             if (Object.keys(result?.renamed ?? {}).length) onRenamed(productId, result.renamed);
           }
         }
-        if (result?.state !== 'dropped') await keep(turn.changeId);
+        if (result?.state !== 'dropped') await keep();
 
         return result;
       };

@@ -117,6 +117,44 @@ for (const one of CASES) {
     assert.equal((await studio.states()).length, 3);
   });
 
+  test(`${one.id}: names written later, also after a restart, are in the state that is open and leave its undo and redo`, async (t) => {
+    const { id: name, section, component: piece } = one;
+    const prepare = (folder) => writeSectionPick(folder, { name, section, piece }, { replaces: true });
+    const studio = await begun(t, { ...one, answer: 'Das kann ich nicht.', prepare });
+    const stepsOf = async () => {
+      const { states, current, undo, redo } = await studio.history();
+
+      return { count: states.length, current, undo, redo };
+    };
+    const named = async (before) => {
+      await until(() => studio.logged.some((line) => line.endsWith(': named')), 'the names');
+      await productWritesSettled();
+      assert.deepEqual(await stepsOf(), before);
+    };
+    await studio.open('chat');
+    await studio.pick(1, { id: 'fresh', section });
+    await studio.idle();
+    await studio.call('section:move', { section, delta: -1, text: 'Nach oben.' });
+    await studio.call('state:undo');
+    const undone = await stepsOf();
+    assert.equal(undone.count, 3);
+    assert.ok(undone.undo && undone.redo);
+    await studio.stop();
+    await studio.open('names');
+    studio.logged.length = 0;
+    await studio.restart();
+    await named(undone);
+
+    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+    await studio.call('state:undo');
+    await studio.call('state:undo');
+    const first = await stepsOf();
+    assert.equal(first.undo, null);
+    studio.logged.length = 0;
+    await studio.restart();
+    await named(first);
+  });
+
   test(`${one.id}: a change that is refused right after a pick leaves the quiet turn in the state of the pick`, async (t) => {
     const { id: name, section, component: piece } = one;
     const prepare = (folder) => writeSectionPick(folder, { name, section, piece }, { replaces: true });
