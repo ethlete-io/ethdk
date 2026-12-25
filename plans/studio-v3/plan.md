@@ -1211,6 +1211,7 @@ Built with B2032, after the slice on the number of variants.
   Doc session, told to Tom: "Zurück zu diesem Stand" means what came out of that message, not what stood before it; undone messages
   stay in the chat, paler, with the button. An edit from outside becomes a state of its own. No limit on the number (about
   16 MB for 200 states of test-14, estimated).
+  Files Studio writes by itself (names, for example) are no undo step.
 
 ## Order after the Fable check (25.12., doc session; agent-results/fable-order.md)
 
@@ -1222,3 +1223,5 @@ Built with B2032, after the slice on the number of variants.
   foundations", small independent repairs.
 - B2036 is a deletion first: a later page round uses the product's own sections and components and writes only what is new, instead of
   typing the page again. The rule against rebuilt SDK parts already stands and failed; no further sentence of that kind.
+  Doc session (B2036): a component changed inside a page variant changes only on that page; opened alone, it changes everywhere. An
+  old draft that was not picked shows today's parts.
