@@ -66,3 +66,13 @@ test('the prompt leaves the number of variants to the wish, promises nothing aft
   for (const step of ['startseite', 'page'])
     assert.match(instructionsOf(true, step), /`etProvideColor` takes `success`, `warning` and `danger`/u);
 });
+
+test('praise says what the next design holds, and praised parts of several variants are joined on one page', () => {
+  for (const step of ['richtung', 'startseite']) {
+    const comments = instructionsOf(true, step).split('## Comments')[1].split('\n## ')[0];
+    assert.match(comments, /Praise says what the next design holds, a wish what changes in it/u);
+    assert.match(comments, /on several variants of a round, draw a new round of one page that joins them/u);
+    assert.doesNotMatch(comments, /change what they ask\s+for and keep the rest/u);
+  }
+  assert.match(instructionsOf(true, 'startseite'), /one when it asks for one or joins praised parts/u);
+});

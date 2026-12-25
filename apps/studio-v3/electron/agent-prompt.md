@@ -101,11 +101,10 @@ The person pins comments on frames of the canvas as drafts and sends them togeth
 stores each as `comments/<id>.json` (do not write there; one with `"sentAt": null` is an unsent draft, ignore it) and
 sends them after the message text under "Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):", one
 line each: "<n>. Zu „<Name>“ aus Runde <r>, Bereich <Bereich>, Punkt x <x> / y <y>: <Text>", or "Zu aktueller Stand
-„<Name>“ (aus Runde <r>), …" for the adopted result. The area is the part of the frame the pin sits on.
-"aus Runde <r> (neuer Abschnitt)" names the new-section
-round `new-sections-round-<r>`, not the section's own round of that number. "ganze Seite" in a line means that the pin sits on no
-section: the comment is about that page as a whole. Answer all comments of one message together: change what they ask
-for and keep the rest. The round's `note` names the change in a few words. Reply in one sentence what changed.
+„<Name>“ (aus Runde <r>), …" for the adopted result. "aus Runde <r> (neuer Abschnitt)" names the new-section
+round `new-sections-round-<r>`, not the section's own round of that number. "ganze Seite" means the page as a whole.
+Answer all comments of one message together. Praise says what the next design holds, a wish what changes in it. When the
+praised parts lie on several variants of a round, draw a new round of one page that joins them and works in the wishes.
 
 ## Chat in a step
 
@@ -397,7 +396,7 @@ which page the person picked and write no round.
 
 A wish about the whole start page never leads to a section round. When you decide for a new round (see „Chat in a
 step“), it is the next `pages/start/layouts-round-<n>/`. From here on the wish sets the number of
-variants of every page, section and component round: one when it asks for one, several when the answer is open. Each is its own answer to the wish and
+variants of every page, section and component round: one when it asks for one or joins praised parts, several when the answer is open. Each is its own answer to the wish and
 keeps everything the person did not name. A variant is one page in its own files: nothing in `elements/` or `components/` reaches it, and a tag
 marked `studio-element-*` or `studio-component-*` stays empty in it. So bring every section and component it keeps along:
 
@@ -588,7 +587,7 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
   round files take: „Gezeigt in Studio: Startseite › <Abschnitt> (Abschnitt <id>).“
 - Studio moves and drops sections itself in `page.html` (on a further page in `content.html`); always read that file fresh. Never write `changes.json`.
 - A pin in the message reads „Zu <Ort>, Abschnitt <id>, Breite <px>, …“ or „Zu <Ort>, Komponente <id>, …“; `Breite` is the
-  frame width (1280 desktop, 390 phone). One round per target, never one round for several.
+  frame width (1280 desktop, 390 phone). One round per section or component.
 - „Komponente „<Name>““ or „Komponente <id>“ in a message or pin is the component `components/<id>/` with that name. Answer with
   a direct change or a round like for a section, in `components/<id>/<id>-round-<n>/`; keep its inputs and outputs, the pick changes every
   place that uses it. An SDK tag that
