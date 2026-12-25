@@ -14,12 +14,15 @@ const NOTE = 'Der zweite Weg ist zu eng.';
 test('a pick made while a message waits for its files shows at once and reaches the agent after it', async (t) => {
   const [one] = CASES;
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-held-order-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const log = join(dir, 'turns.log');
   process.env.FAKE_AGENT_TURN_LOG = log;
-  t.after(() => delete process.env.FAKE_AGENT_TURN_LOG);
   const inspect = await freePort();
-  const studio = await studioOf(t, one, { args: [`--inspect=${inspect}`] });
+  const studio = await studioOf(t, one, { args: [`--inspect=${inspect}`] }).finally(() =>
+    t.after(async () => {
+      delete process.env.FAKE_AGENT_TURN_LOG;
+      await rm(dir, { recursive: true, force: true });
+    }),
+  );
   const { page } = studio;
   const chat = page.locator('et-chat-panel');
   const turns = async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean);

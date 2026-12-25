@@ -75,7 +75,7 @@ setInterval(() => undefined, 1000);
       text: 'Zielgruppe: Erwachsene',
     });
   } finally {
-    first.stop();
+    await first.stop();
   }
 
   const second = openStudio(dir);
@@ -99,7 +99,7 @@ setInterval(() => undefined, 1000);
     });
     assert.equal((await readFile(join(start, 'chat.json'), 'utf8')).includes(REPLY), true);
   } finally {
-    second.stop();
+    await second.stop();
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;
@@ -157,7 +157,7 @@ setInterval(() => undefined, 1000);
       false,
     );
   } finally {
-    studio.stop();
+    await studio.stop();
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;

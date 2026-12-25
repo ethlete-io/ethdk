@@ -115,7 +115,7 @@ setInterval(() => undefined, 1000);
       await first.call('chat:send', { ...request, text: 'Noch etwas ruhiger' });
       await until(async () => (await turns()).length === 2);
     } finally {
-      first.stop();
+      await first.stop();
     }
 
     const second = openStudio(dir);
@@ -148,7 +148,7 @@ setInterval(() => undefined, 1000);
       });
       await until(async () => (await turns()).length === 7);
     } finally {
-      second.stop();
+      await second.stop();
     }
 
     const [logo, sameStep, reopened, richtung, back, ahead, readopted] = await turns();
@@ -296,7 +296,7 @@ setInterval(() => undefined, 1000);
   } finally {
     reads.stop();
     restoreWriter();
-    studio.stop();
+    await studio.stop();
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;

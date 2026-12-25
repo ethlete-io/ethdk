@@ -17,7 +17,6 @@ const ORDERS = [['html', 'css'], ['css', 'html'], ['css']];
 
 const pictureRunOf = async (t, looks) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-round-fresh-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   await cp(project, dir, { recursive: true });
   const spec = join(dir, 'spec.json');
   await writeFile(spec, JSON.stringify({ looks, ids: ['eins', 'zwei'] }));
@@ -25,13 +24,16 @@ const pictureRunOf = async (t, looks) => {
     [run, join(dir, '.ethlete/design/tomflix'), join(dir, 'shots'), spec],
     { env: { STUDIO_V3_PORT: String(await freePort()), XDG_CONFIG_HOME: join(dir, 'config') } },
   );
-  t.after(() => {
+  const closed = once(child, 'close');
+  t.after(async () => {
     child.kill('SIGKILL');
     server.kill();
+    await closed;
+    await rm(dir, { recursive: true, force: true });
   });
   let out = '';
   child.stdout.on('data', (chunk) => (out += chunk));
-  await once(child, 'close');
+  await closed;
   const line = out.split('\n').find((text) => text.startsWith('RESULT '));
   assert.ok(line, `the run reports a result: ${out}`);
   const result = JSON.parse(line.slice('RESULT '.length));

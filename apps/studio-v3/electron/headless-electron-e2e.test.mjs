@@ -40,11 +40,7 @@ const stillRunning = async (processes) => {
   return processes.filter(({ startedAt }, at) => now[at].command && now[at].startedAt === startedAt);
 };
 
-const tempDir = async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-headless-'));
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
-  return dir;
-};
+const newDir = () => mkdtemp(join(tmpdir(), 'studio-headless-'));
 
 /** An Electron that only writes down how it was started. */
 const recordingElectron = async (dir) => {
@@ -69,7 +65,8 @@ for (const [name, start] of [
   ['startHeadlessElectron', () => ['--input-type=module', '-e', helperScript(['script.mjs'])]],
 ])
   test(`${name} starts Electron without sound and away from the session bus`, { timeout: 60_000 }, async (t) => {
-    const dir = await tempDir(t);
+    const dir = await newDir();
+    t.after(() => rm(dir, { recursive: true, force: true }));
     const { dist, record } = await recordingElectron(dir);
     const run = spawn(process.execPath, start(), {
       env: {
@@ -113,7 +110,7 @@ for (const { name, args, kill, up } of [
   },
 ])
   test(name, { timeout: 120_000 }, async (t) => {
-    const dir = await tempDir(t);
+    const dir = await newDir();
     const script = join(dir, 'idle.cjs');
     await writeFile(script, 'setInterval(() => {}, 1000);');
     const parent = spawn(process.execPath, args(script), {
@@ -126,16 +123,18 @@ for (const { name, args, kill, up } of [
       stdio: 'ignore',
     });
     let running = [];
+    const ended = async () => !(await stillRunning(running)).length;
     t.after(async () => {
       parent.kill('SIGKILL');
       for (const { pid } of await stillRunning(running)) process.kill(pid, 'SIGKILL');
+      await waitFor(ended, 'every process ended before its folder goes');
+      await rm(dir, { recursive: true, force: true });
     });
     await waitFor(async () => {
       running = await childrenOf(parent.pid);
       return up.every((is) => running.some(is));
     }, 'Electron and Xvfb run');
     process.kill(kill(parent, running), 'SIGKILL');
-    const ended = async () => !(await stillRunning(running)).length;
     await waitFor(ended, 'every process ended', 20_000).catch(() => undefined);
 
     assert.deepEqual(

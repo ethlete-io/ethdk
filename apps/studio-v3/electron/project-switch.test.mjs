@@ -111,7 +111,7 @@ setInterval(() => undefined, 1000);
       false,
     );
   } finally {
-    studio.stop();
+    await studio.stop();
     await setup.restore();
   }
 });
@@ -154,7 +154,7 @@ test('an action of the old project UI during a pending switch never applies to t
     );
   } finally {
     release();
-    studio.stop();
+    await studio.stop();
     await wait(200);
     await setup.restore();
   }

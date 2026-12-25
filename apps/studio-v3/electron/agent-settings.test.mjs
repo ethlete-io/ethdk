@@ -107,7 +107,7 @@ setInterval(() => undefined, 1000);
 
     return JSON.parse(await readFile(seen, 'utf8'));
   } finally {
-    studio.stop();
+    await studio.stop();
     process.env = previous;
   }
 };
@@ -254,7 +254,7 @@ test('the settings file round-trips over IPC and a bad write is refused', async 
     await assert.rejects(() => studio.call('agent-settings:set', { model: 7 }));
     assert.deepEqual((await studio.call('agent-settings:get')).settings, settings);
   } finally {
-    studio.stop();
+    await studio.stop();
     process.env = previous;
   }
 });

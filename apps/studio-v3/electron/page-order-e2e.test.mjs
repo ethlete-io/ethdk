@@ -16,7 +16,6 @@ for (const one of CASES)
     { timeout: 300_000 },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-v3-page-order-'));
-      t.after(() => rm(dir, { recursive: true, force: true }));
       const log = join(dir, 'turns.jsonl');
       const previousLog = process.env.FAKE_AGENT_TURN_LOG;
       const restoreLog = () => {
@@ -24,7 +23,12 @@ for (const one of CASES)
         else process.env.FAKE_AGENT_TURN_LOG = previousLog;
       };
       process.env.FAKE_AGENT_TURN_LOG = log;
-      const studio = await studioOf(t, one).finally(() => t.after(restoreLog));
+      const studio = await studioOf(t, one).finally(() =>
+        t.after(async () => {
+          restoreLog();
+          await rm(dir, { recursive: true, force: true });
+        }),
+      );
       const [first, second] = one.pages;
       const planned = ({ name }) => `${name} im Überblick`;
       const chip = (page) => studio.button(`${planned(page)} bauen`);
