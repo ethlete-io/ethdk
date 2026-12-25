@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -142,6 +142,21 @@ test('a replacement in the product is copied once it is whole', async (t) => {
   await write('start/replacing.json', JSON.stringify({ writer: process.pid }));
   await write('a.html', 'zweites');
   assert.deepEqual(await syncShown(product, shown), []);
+  assert.equal(await read('a.html'), 'eins');
+  await write('b.html', 'zweites');
+  await rm(join(product, 'start/replacing.json'));
+  assert.deepEqual(await syncShown(product, shown), ['a.html', 'b.html']);
+});
+
+test('a replacement that begins while the product is read leaves the copy as it was', async (t) => {
+  const { product, shown, write, read } = await foldersOf(t, { 'a.html': 'eins', 'b.html': 'eins' });
+  await syncShown(product, shown);
+  const onRead = () => {
+    writeFileSync(join(product, 'start/replacing.json'), JSON.stringify({ writer: process.pid }));
+    writeFileSync(join(product, 'a.html'), 'zweites');
+  };
+  await mkdir(join(product, 'start'));
+  assert.deepEqual(await syncShown(product, shown, { onRead }), []);
   assert.equal(await read('a.html'), 'eins');
   await write('b.html', 'zweites');
   await rm(join(product, 'start/replacing.json'));

@@ -93,8 +93,9 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
   await syncConfig(from, to, isStopped);
   if (!isAgain) await rm(journal, { force: true });
   const known = await orNull(readFile(list, 'utf8'));
+  const hasWholeCopy = known && !isAgain;
   // The copy keeps the last whole state meanwhile; the end of the replacement is a change of the product and syncs again.
-  if (known && !isAgain && (isHeld() || (await isReplacing(from)))) return [];
+  if (hasWholeCopy && (isHeld() || (await isReplacing(from)))) return [];
   await replaced(from);
   onRead();
   const before = JSON.parse(known ?? '{}');
@@ -118,6 +119,8 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
   };
   const reads = await Promise.allSettled(product.files.map(read));
   if (isStopped()) return [];
+  // A replacement that began during the reads may have been read by half.
+  if (hasWholeCopy && (await isReplacing(from))) return [];
   const removed = Object.keys(before).filter((path) => !files.has(path) && standing.has(path));
   const isGone = (path) => !folders.has(path);
   if (writes.length + removed.length) writeBegins(to);
@@ -142,8 +145,8 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
     throw failed.reason;
   }
   const changed = [...writes.map(({ path }) => path), ...removed];
-  // A replacement that began meanwhile may be copied by half: the journal stays until the second pass has the rest.
-  if (changed.length && (await isReplacing(from)))
+  // A first copy may have taken a replacement by half: the journal stays until the second pass has the rest.
+  if (!hasWholeCopy && changed.length && (await isReplacing(from)))
     changed.push(...(await syncNow(from, to, { isStopped, onRead, isAgain: true })));
   await rm(journal, { force: true });
 
