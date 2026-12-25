@@ -24,8 +24,10 @@ const PNG = Buffer.from(
 );
 const pngOf = (mark) => Buffer.concat([PNG, Buffer.from(String(mark))]);
 
+const newDir = () => mkdtemp(join(tmpdir(), 'studio-v3-pictures-'));
+
 const dirOf = async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-pictures-'));
+  const dir = await newDir();
   t.after(() => rm(dir, { recursive: true, force: true }));
 
   return dir;
@@ -124,7 +126,7 @@ test('the agent gets the paths as seen from its folder, also without text', () =
 
 for (const product of ['tischlerei', 'lagerleitstand']) {
   test(`${product}: pictures reach the agent and the chat, a clash with a placeholder leaves the placeholder`, async (t) => {
-    const dir = await dirOf(t);
+    const dir = await newDir();
     const project = join(dir, 'project');
     const folder = join(project, '.ethlete/design', product);
     const log = join(dir, 'stdin.log');
@@ -177,6 +179,7 @@ setInterval(() => undefined, 1000);
       process.env.PATH = before.PATH;
       if (before.STUDIO_V3_PROJECT === undefined) delete process.env.STUDIO_V3_PROJECT;
       else process.env.STUDIO_V3_PROJECT = before.STUDIO_V3_PROJECT;
+      await rm(dir, { recursive: true, force: true });
     });
     const call = (name, request) => handlers.get(name)({}, request);
     const request = { key: product, productId: product, step: 'startseite' };
@@ -299,7 +302,7 @@ test('a picture without a file is held, kept with the chat and never becomes one
 
 /** A Studio whose agent makes the product `neu` when it hears „Leg es an“; `onEvent` sees each event as the window gets it. */
 const draftStudio = async (t, onEvent = () => undefined) => {
-  const dir = await dirOf(t);
+  const dir = await newDir();
   const project = join(dir, 'project');
   const root = join(project, '.ethlete/design');
   const log = join(dir, 'stdin.log');
@@ -349,6 +352,7 @@ setInterval(() => undefined, 1000);
     process.env.PATH = before.PATH;
     if (before.STUDIO_V3_PROJECT === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = before.STUDIO_V3_PROJECT;
+    await rm(dir, { recursive: true, force: true });
   });
   const until = async (found, what) => {
     for (let tries = 0; tries < 400; tries++) {

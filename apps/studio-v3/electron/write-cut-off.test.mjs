@@ -23,9 +23,9 @@ const OLD_PAGE = {
   'start/adopted.json': '{ "startseite": 1 }',
 };
 
-const productWith = async (t, old) => {
+/** A product in a project folder of its own, which `openIn` deletes. */
+const productWith = async (old) => {
   const project = await mkdtemp(join(tmpdir(), 'studio-v3-cut-off-'));
-  t.after(() => rm(project, { recursive: true, force: true, maxRetries: 5 }));
   await cp(checkedInCase, project, { recursive: true });
   const design = join(project, '.ethlete/design');
   const [productId] = Object.keys(JSON.parse(await readFile(join(design, 'config.json'), 'utf8')).products);
@@ -88,6 +88,7 @@ const openIn = async (t, { project, productId }) => {
   t.after(async () => {
     await stop();
     process.env = previous;
+    await rm(project, { recursive: true, force: true });
   });
   const call = (channel, more) => handlers.get(channel)({}, { key: productId, productId, ...more });
   await call('product:watch');
@@ -103,7 +104,7 @@ for (const [name, old] of [
   ['a start page that replaces one', OLD_PAGE],
 ])
   test(`the pick of ${name}, killed between two files, is whole once the product is open, with its chat line once`, async (t) => {
-    const product = await productWith(t, old);
+    const product = await productWith(old);
     const { folder } = product;
     const { signal, stderr } = pickKilledAfter(folder, 2);
     assert.equal(signal, 'SIGKILL', stderr);
@@ -130,7 +131,7 @@ for (const [name, journal] of [
 ])
   test(`a journal that ${name} changes no file and is set aside`, async (t) => {
     t.mock.method(console, 'error', () => undefined);
-    const product = await productWith(t, OLD_PAGE);
+    const product = await productWith(OLD_PAGE);
     const { folder } = product;
     await writeFile(join(folder, 'start/replacing.json'), journal);
     await openIn(t, product);
@@ -143,7 +144,7 @@ for (const [name, journal] of [
   });
 
 test('a closing Studio is done only once the open pick stands with its chat line', async (t) => {
-  const product = await productWith(t, OLD_PAGE);
+  const product = await productWith(OLD_PAGE);
   const { folder } = product;
   const { call, stop } = await openIn(t, product);
   const pick = call('option:adopt', { step: 'startseite', round: 2, id: 'neu', text: CHANGE.text });
