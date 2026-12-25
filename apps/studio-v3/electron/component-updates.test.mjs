@@ -369,28 +369,67 @@ test('a class written after its template was announced draws the new template it
   }
 });
 
-test('a template edited while its class file is rewritten with the same text is drawn', async (t) => {
-  for (const isAnnouncedFirst of [false, true]) {
-    const { server, file, html, source, drawn, sent, ask, changed, mount, told } = await drawnStudioOf(t);
+const REWRITTEN_CLASS = {
+  'taken while the class file is empty': async ({ file, html, source, sent, changed, templateChanged, taken }) => {
+    writeFileSync(file, '');
+    templateChanged();
+    await taken(html);
+    assert.deepEqual(sent, [], 'no update for the class that is gone');
+    writeFileSync(file, source);
+    changed();
+  },
+  'taken before the class file is emptied': async ({
+    file,
+    html,
+    source,
+    sent,
+    ask,
+    changed,
+    templateChanged,
+    taken,
+  }) => {
+    templateChanged();
+    await taken(html);
+    writeFileSync(file, '');
+    assert.equal(await ask(sent.at(-1).timestamp), '');
+    writeFileSync(file, source);
+    changed();
+  },
+  'taken only after the class file is whole again': async ({ file, source, changed, templateChanged }) => {
+    writeFileSync(file, '');
+    writeFileSync(file, source);
+    templateChanged();
+    changed();
+  },
+};
+for (const [order, rewrite] of Object.entries(REWRITTEN_CLASS)) {
+  test(`a template edited while its class file is rewritten with the same text is drawn when its event is ${order}`, async (t) => {
+    const events = [];
+    const taking = { name: 'taking', hotUpdate: ({ file }) => void events.push(file) };
+    const studio = await drawnStudioOf(t, [taking]);
+    const { server, file, html, drawn, sent, ask, changed, mount, told } = studio;
+    const taken = async (path) => {
+      while (!events.includes(path)) await pauseOf(1);
+    };
     changed();
     await told(1);
     await mount();
     await pauseOf(SETTLED_MS);
     drawn.length = 0;
+    events.length = 0;
     writeFileSync(html, '<p>second</p>');
-    if (!isAnnouncedFirst) writeFileSync(file, '');
-    server.watcher.emit('change', html);
-    await pauseOf(20);
-    if (isAnnouncedFirst) {
-      writeFileSync(file, '');
-      assert.equal(await ask(sent.at(-1).timestamp), '');
-    }
-    writeFileSync(file, source);
-    changed();
+    await rewrite({ ...studio, taken, templateChanged: () => server.watcher.emit('change', html) });
+    await taken(html);
+    await taken(file);
     await pauseOf(SETTLED_MS);
-    assert.deepEqual(drawn, [file], `announced first: ${isAnnouncedFirst}`);
-  }
-});
+    if (order === 'taken only after the class file is whole again') {
+      assert.deepEqual(drawn, [], 'the update in place is enough');
+      assert.match(await ask(sent.at(-1).timestamp), /second/u);
+    } else {
+      assert.deepEqual(drawn, [file]);
+    }
+  });
+}
 
 test('a class that loads after an edit saved while its file compiled draws that edit', async (t) => {
   const { server, file, html, saved, compile, loaded } = await studioOf(t);
