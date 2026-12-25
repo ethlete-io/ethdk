@@ -16,7 +16,8 @@ Bausteine change compare against them and against the reference list below.
    navigation) first; tier 2 (headless: SDK behaviour, product markup and CSS) only when the anatomy differs. The
    tier-3 default look is never enforced. Never rebuilt: a hand-built button, badge or scroll code is a defect. A
    product composition the SDK has no counterpart for is a product component, built from SDK pieces inside.
-5. **Sensible size:** no component that only wraps one image or one text; no giant component that is really a
+5. **Sensible size:** no component that only wraps one image or one text, or two short texts in a line without a painted
+   box, also when repeated (doc decision 23.12.); no giant component that is really a
    section. Nesting is allowed. A section made of clearly separate areas with their own job is split into those
    areas, also when each occurs once (Tom 21.12., Q4 ok); single texts, links and buttons stay unsplit, except a
    repeated navigation item, which is a component (Tom 22.12.).
