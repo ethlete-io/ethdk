@@ -29,7 +29,7 @@ test('a page the person shows stays shown when an update read before the switch 
     stateOf,
   });
   t.after(async () => {
-    watch.clear();
+    await watch.clear();
     await rm(root, { recursive: true, force: true });
   });
   await watch.watchProduct('chat', 'tomflix');
@@ -233,7 +233,7 @@ for (const direct of [true, false]) {
       isWorkedOn: () => isWorkedOn,
     });
     t.after(async () => {
-      watch.clear();
+      await watch.clear();
       await rm(root, { recursive: true, force: true });
     });
     await watch.watchProduct('chat', 'werkstatt');
