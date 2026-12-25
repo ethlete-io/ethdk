@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -26,6 +26,17 @@ const rulesOf = (input) => sdkFindingsOf(input).map((finding) => finding.rule);
 
 test('the prompt lines name the rules the agent can break', () => {
   for (const rule of ['sdk-theming', 'SURFACE-LEVELS', 'CONTRAST']) assert.ok(SDK_PROMPT.includes(rule), rule);
+});
+
+test('the palettes the fake agent draws follow the rules, in their round and once picked', async () => {
+  for (const file of ['colors-round-1.json', 'colors-round-glass.json']) {
+    const { palettes } = JSON.parse(await readFile(new URL(`./fixtures/${file}`, import.meta.url), 'utf8'));
+    for (const { id, colors } of palettes) {
+      const picked = { colors: { colors }, productThemes: productThemesOf(null, colors) };
+      const keys = [{ colors: { colors } }, picked].flatMap(sdkFindingsOf).map(({ key }) => key);
+      assert.deepEqual(keys, [], `${file} ${id}`);
+    }
+  }
 });
 
 test('a palette that follows the rules has no finding', () => {
