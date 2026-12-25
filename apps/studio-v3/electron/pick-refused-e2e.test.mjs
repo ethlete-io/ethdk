@@ -17,7 +17,9 @@ const chatOf = async (studio) => {
   const lines = await studio.page
     .locator('et-chat-panel')
     .evaluate((panel) =>
-      [...panel.querySelectorAll('div.self-center, div.mr-4')].map((line) => line.textContent.trim()),
+      [...panel.querySelectorAll('div.self-center, div.mr-4')].map((line) =>
+        line.textContent.replace(/\s*Rückgängig\s*$/u, '').trim(),
+      ),
     );
 
   return lines.filter((line) => PICKED.test(line) || line.startsWith('Studio ') || line.startsWith('Die Variante'));

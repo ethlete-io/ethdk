@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { adoptedPaletteOf } from './colors.mjs';
 import { adoptedIconsOf } from './icons.mjs';
 import { adoptedScaleOf } from './spacing.mjs';
@@ -51,6 +53,18 @@ export const bringsLook = (text) => {
   } catch {
     return false;
   }
+};
+
+/** Whether the file at `path` of the product `folder` belongs to a page round and draws with the look its variant brings, not with the foundations of the product. */
+export const drawsOwnLook = async (folder, path) => {
+  const dir = dirname(path);
+  if (!/^layouts-round-\d+$/u.test(basename(dir))) return false;
+  const textOf = (file) => readFile(join(folder, dir, file), 'utf8').catch(() => null);
+  const own = await textOf(`${basename(path).split('.')[0]}.json`);
+  if (own !== null) return bringsLook(own);
+  const variants = (await readdir(join(folder, dir))).filter((file) => file.endsWith('.json'));
+
+  return (await Promise.all(variants.map(textOf))).some(bringsLook);
 };
 
 export const lookIconsDirOf = (number, id) => `pages/start/layouts-round-${number}/icons/${id}`;

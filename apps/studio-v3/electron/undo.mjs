@@ -3,11 +3,12 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
+import { drawsOwnLook } from './page-look.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { THEMES_FILE, themesIn } from './product-themes.mjs';
 import { contentOf, JOURNAL, storedOf } from './start-page-replace.mjs';
 
-/** Where the kept changes stand; a pick that replaces a page or adds a further one removes it. */
+/** Where the kept changes stand; the pick of a further page removes it. */
 export const UNDO_DIR = join('start', 'undo');
 /** The newest round of each step the person took a pick of. */
 export const ADOPTED_JSON = join('start', 'adopted.json');
@@ -150,7 +151,7 @@ export async function sealUndo(folder, path) {
   await writeAtomic(join(folder, path), JSON.stringify(change));
 }
 
-/** The icons among the files `brought` in that anything of the product but `gone` names: work drawn since shows them. */
+/** The icons among the files `brought` in that anything of the product but `gone` names: work drawn since shows them. A page that brings its own look draws the icons of its round. */
 const iconsInUse = async (folder, brought, isGone) => {
   const icons = brought.filter((path) => dirname(path) === ICONS && path.endsWith('.svg'));
   if (!icons.length) return [];
@@ -159,7 +160,9 @@ const iconsInUse = async (folder, brought, isGone) => {
   )
     .flat()
     .filter((path) => /\.(?:html|json|ts)$/u.test(path) && !isGone(path));
-  const texts = await Promise.all(paths.map((path) => readText(join(folder, path))));
+  const texts = await Promise.all(
+    paths.map(async (path) => ((await drawsOwnLook(folder, path)) ? null : readText(join(folder, path)))),
+  );
 
   return icons.filter((path) => {
     const named = new RegExp(`(["'\`])${basename(path, '.svg')}\\1`, 'u');

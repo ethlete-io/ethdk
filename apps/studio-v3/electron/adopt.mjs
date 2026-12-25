@@ -81,7 +81,7 @@ const adoptedJsonOf = async (folder, state, step) => {
   return jsonOf({ ...(await readJson(join(folder, ADOPTED_JSON))), [step]: newest });
 };
 
-/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a page, there is no undo of it. */
+/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a further page, there is no undo of it. */
 const writeChange = async (folder, change, { next, remove, keepsUndo = true, draws = true }) => {
   const undo = change && keepsUndo ? await undoEntryOf(folder, change, { next, remove }) : { next: {}, remove: [] };
   await replaceFiles(folder, {
@@ -354,7 +354,7 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change }, dry) =
     ...copies,
   ];
   await (stands
-    ? replacePage(folder, pageId, entries, removed, lineOf(change))
+    ? replacePage(folder, pageId, entries, removed, { line: lineOf(change) })
     : // The new page may use a component or a data set that an undo of an earlier pick would take away.
       writeChange(folder, change, { next: nextOf(folder, entries), remove: [UNDO_DIR], keepsUndo: false }));
 
@@ -393,7 +393,8 @@ async function adoptLayoutVariant(
   { dry = false } = {},
 ) {
   if (pageId !== START_PAGE_ID) await splitStartPageOf(folder);
-  if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
+  const variant = state.layoutRounds.find((candidate) => candidate.number === round)?.variants.find((v) => v.id === id);
+  if (!variant) {
     throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
   }
   const files = pageFilesOf(pageId);
@@ -439,7 +440,13 @@ async function adoptLayoutVariant(
     return { split: await splitOfPick(folder, { html, css, source: pageSource }, { removed, newSets }), copies };
   });
   if (dry) return null;
+  const look = variant.look ? await lookFilesOf(folder, state, variant.look) : { next: {}, remove: [] };
+  const gone = stands ? [...removed, ...Object.values(ownFilesOf(pageId))] : [];
+  const isGone = (path) => gone.some((own) => path === own || path.startsWith(`${own}/`));
   const entries = [
+    ...Object.entries(look.next)
+      .filter(([path]) => !isGone(path))
+      .map(([path, content]) => [join(folder, path), content]),
     ...setFiles,
     ...Object.entries(split.files)
       .map(([path, text]) => [join(folder, path), text])
@@ -448,8 +455,8 @@ async function adoptLayoutVariant(
     [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
   ];
   await (stands
-    ? replacePage(folder, pageId, entries, removed, lineOf(change))
-    : writeChange(folder, change, { next: nextOf(folder, entries), remove: [], keepsUndo: false }));
+    ? replacePage(folder, pageId, entries, [...removed, ...look.remove], { line: lineOf(change), undoOf: change })
+    : writeChange(folder, change, { next: nextOf(folder, entries), remove: look.remove }));
 
   return { split, round: newest };
 }
@@ -615,13 +622,16 @@ const spacingFilesOf = (folder, state, { round, values }) => {
 
 const iconSetFilesOf = async (folder, state, { round, values, svgKey }) => {
   const isDrawn = values.set === DRAWN_SET;
-  const svgs = isDrawn ? Object.entries(state.iconSvgs?.[svgKey] ?? {}) : [];
+  const svgs = svgKey === values.set ? [] : Object.entries(state.iconSvgs?.[svgKey] ?? {});
   if (isDrawn && !svgs.length) throw new Error(`Iconset ${values.id} hat keine gültigen Icons`);
   const files = isDrawn
     ? svgs.map(([name, svg]) => [`${name}.svg`, svg])
-    : await Promise.all(
-        iconFilesOf(values.set).map(async ({ from, to }) => [to, await readFile(new URL(from, ICONS_DIR))]),
-      );
+    : [
+        ...(await Promise.all(
+          iconFilesOf(values.set).map(async ({ from, to }) => [to, await readFile(new URL(from, ICONS_DIR))]),
+        )),
+        ...svgs.map(([name, svg]) => [`${name}.svg`, svg]),
+      ];
   const names = isDrawn ? svgs.map(([name]) => name) : undefined;
 
   return {
@@ -646,22 +656,40 @@ const directionFilesOf = async (folder, state, { round, id }) => {
   const picked = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
   if (!picked) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
   const { foundations, ...direction } = picked;
+
+  return foundationFilesOf(folder, state, {
+    direction: { round, ...direction },
+    foundations,
+    svgKey: drawnIconsKeyOf(round, id),
+  });
+};
+
+/** The files `{ next, remove }` that make the `look` a page brings the direction and the foundations of the product. */
+const lookFilesOf = async (folder, state, { direction, foundations }) => {
+  const brand =
+    state.adopted?.sample.brand ?? state.logo?.name ?? (await readJson(join(folder, 'product.json')))?.name?.trim();
+
+  return foundationFilesOf(folder, state, {
+    direction: { round: DIRECTION_ROUND, ...direction, sample: { brand: brand || basename(folder) } },
+    foundations,
+    svgKey: foundations.icons.svgKey,
+  });
+};
+
+const foundationFilesOf = async (folder, state, { direction, foundations, svgKey }) => {
   const parts = await Promise.all(
     Object.entries(foundations).map(([step, values]) =>
       FILES_OF_FOUNDATION[step](folder, state, {
         round: DIRECTION_ROUND,
         direction,
         values,
-        svgKey: drawnIconsKeyOf(round, id),
+        svgKey,
       }),
     ),
   );
 
   return {
-    next: Object.assign(
-      { [join('start', 'direction.json')]: jsonOf({ round, ...direction }) },
-      ...parts.map(({ next }) => next),
-    ),
+    next: Object.assign({ [join('start', 'direction.json')]: jsonOf(direction) }, ...parts.map(({ next }) => next)),
     remove: parts.flatMap(({ remove = [] }) => remove),
   };
 };

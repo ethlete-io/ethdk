@@ -17,7 +17,7 @@ import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { readJson, readText, writeSources } from './product-state.mjs';
 import { SET_TYPES_FILE, withSetTypes } from './set-types.mjs';
 import { copyWritten } from './shown-copy.mjs';
-import { sealUndo, UNDO_DIR } from './undo.mjs';
+import { sealUndo, UNDO_DIR, undoEntryOf } from './undo.mjs';
 
 export const PAGES_DIR = dirname(pageFilesOf(START_PAGE_ID).dir);
 export const JOURNAL = join('start', 'replacing.json');
@@ -325,15 +325,18 @@ const settledChangesOf = async (folder, pageId) => {
   return Object.keys(settledAt).length ? { [changes]: `${JSON.stringify({ settledAt }, null, 2)}\n` } : {};
 };
 
-/** Replaces page `pageId` by `entries` (`[absolute path, text]`): the Bausteine `removed` (see `ownBausteineOf`) go with it, and every section round drawn for it is settled. The old files stay in `pages/<pageId>/previous/`; call it under `serialized(folder)`. */
-export async function replacePage(folder, pageId, entries, removed, line = null) {
+/** Replaces page `pageId` by `entries` (`[absolute path, text]`): the Bausteine `removed` (see `ownBausteineOf`) go with it, and every section round drawn for it is settled. The old files stay in `pages/<pageId>/previous/`. The change `undoOf` can be taken back; without it no older change can either; call it under `serialized(folder)`. */
+export async function replacePage(folder, pageId, entries, removed, { line = null, undoOf = null } = {}) {
   const { dir, page, changes } = pageFilesOf(pageId);
+  const next = {
+    ...Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text])),
+    ...(await settledChangesOf(folder, pageId)),
+  };
+  const remove = [page, ...Object.values(ownFilesOf(pageId)), changes, ...removed];
+  const undo = undoOf ? await undoEntryOf(folder, undoOf, { next, remove }) : { next: {}, remove: [UNDO_DIR] };
   await replaceFiles(folder, {
-    next: {
-      ...Object.fromEntries(entries.map(([path, text]) => [relative(folder, path), text])),
-      ...(await settledChangesOf(folder, pageId)),
-    },
-    remove: [page, ...Object.values(ownFilesOf(pageId)), changes, UNDO_DIR, ...removed],
+    next: { ...next, ...undo.next },
+    remove: [...remove, ...undo.remove],
     previous: join(dir, PREVIOUS),
     line,
   });

@@ -169,9 +169,10 @@ export const newestRoundIn = (state, of, target) =>
 
 const lastValidPages = new Map();
 
-/** The page to show for a page folder (the product folder for the start page): the parsed page, else the last valid one Studio saw there (null when none). */
-export const shownPageOf = (folder, page) => {
+/** The page to show for a page folder (the product folder for the start page): the parsed page, else the last valid one Studio saw there while its file stands (null when none). */
+export const shownPageOf = (folder, page, isThere) => {
   if (page) lastValidPages.set(folder, page);
+  else if (!isThere) lastValidPages.delete(folder);
 
   return page ?? lastValidPages.get(folder) ?? null;
 };
@@ -537,6 +538,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
       await parsed(join(folder, files.page), isGenerated ? files.dir : files.page, pageText, (text) =>
         generator ? furtherOf(text) : pageOf(text, { id, html: html ?? undefined, css: css ?? '' }),
       ),
+      existsSync(join(folder, files.page)),
     );
     if (!page) continue;
     const drawnHtml = generated?.html ?? html;

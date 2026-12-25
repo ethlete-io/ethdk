@@ -7,6 +7,7 @@ import {
 } from '@angular/compiler';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { drawsOwnLook } from './page-look.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
 import { editedOf } from './split-rename.mjs';
 import { filesUnder, PAGES_DIR } from './start-page-replace.mjs';
@@ -79,7 +80,7 @@ export const renamedTemplateOf = (html, names) => {
   return editedOf(html, edits);
 };
 
-/** The templates of the product, open rounds included, that change when its surface levels `before` become `after`, as `next` of `replaceFiles`. Every frame draws with the live themes, so a round has to follow too. */
+/** The templates of the product, open rounds included, that change when its surface levels `before` become `after`, as `next` of `replaceFiles`. A frame draws with the live themes, so a round has to follow too, but for a page that brings its own look. */
 export const renamedSurfacesOf = async (folder, { before, after }) => {
   const names = renamedLevelsOf(before, after);
   if (!names.size) return {};
@@ -90,7 +91,7 @@ export const renamedSurfacesOf = async (folder, { before, after }) => {
   for (const path of paths) {
     const html = await readFile(join(folder, path), 'utf8');
     const renamed = renamedTemplateOf(html, names);
-    if (renamed !== html) next[path] = renamed;
+    if (renamed !== html && !(await drawsOwnLook(folder, path))) next[path] = renamed;
   }
 
   return next;
