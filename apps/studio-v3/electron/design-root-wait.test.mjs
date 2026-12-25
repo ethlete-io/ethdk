@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync } from 'node:fs';
+import fs, { mkdirSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -44,6 +45,45 @@ test('a stopped wait reports nothing', async (t) => {
   await mkdir(root, { recursive: true });
   await pause(100);
   assert.deepEqual(seen, []);
+});
+
+const withoutWatches = (t, onWatch = () => undefined) => {
+  const watch = t.mock.method(fs, 'watch', (folder) => {
+    onWatch(folder);
+    throw Object.assign(new Error('System limit for number of file watchers reached'), { code: 'ENOSPC' });
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    watch.mock.restore();
+    syncBuiltinESMExports();
+  });
+};
+
+test('without a free watch the standing design folder is still reported', async (t) => {
+  const project = await mkdtemp(join(tmpdir(), 'studio-root-wait-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  withoutWatches(t);
+  const seen = [];
+  const events = { appeared: () => seen.push('appeared'), gone: () => seen.push('gone') };
+  followFolder(join(project, 'design'), events)();
+  assert.deepEqual(seen, []);
+  mkdirSync(join(project, 'design'));
+  followFolder(join(project, 'design'), events)();
+  assert.deepEqual(seen, ['appeared']);
+});
+
+test('a parent deleted just before its watch starts leads to the next parent', async (t) => {
+  const project = await mkdtemp(join(tmpdir(), 'studio-root-wait-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const parent = join(project, '.ethlete');
+  mkdirSync(parent);
+  const asked = [];
+  withoutWatches(t, (folder) => {
+    asked.push(folder);
+    rmSync(parent, { recursive: true, force: true });
+  });
+  followFolder(join(parent, 'design'), { appeared: () => undefined, gone: () => undefined })();
+  assert.deepEqual(asked, [parent, project]);
 });
 
 for (const [name, deletedOf] of [

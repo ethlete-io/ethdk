@@ -30,7 +30,7 @@ export const followFolder = (folder: string, { appeared, gone }: { appeared: () 
       try {
         watcher = watch(parent, { persistent: false }, look).on('error', look);
       } catch {
-        watched = null;
+        watcher = null;
       }
 
       // A folder made between the check above and the start of the watch sends no event.
