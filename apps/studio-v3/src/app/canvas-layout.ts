@@ -392,6 +392,11 @@ const pairOf = ({
   ].filter(({ suffix }) => (devicePages ? devicePages[suffix] : !only || only === suffix));
   let x = left;
   const phoneMaxH = capPhone && !fit && shown.length > 1 ? contentOf('desktop') : Infinity;
+  const maxHOf = (suffix: 'desktop' | 'phone') => {
+    if (round !== null && kind) return screenH[suffix];
+
+    return suffix === 'phone' ? phoneMaxH : Infinity;
+  };
 
   return shown.map(({ suffix, label, w: pageW }, index) => {
     const id = idOf(suffix);
@@ -407,7 +412,7 @@ const pairOf = ({
       targetId,
       x,
       y,
-      h: suffix === 'phone' ? Math.min(contentH, phoneMaxH) : contentH,
+      h: Math.min(contentH, maxHOf(suffix)),
     });
     x += w + PAGE_PHONE_GAP;
 
@@ -491,7 +496,7 @@ export const scrollToSectionOf = (
   return Math.min(scrollMaxOf(frame), Math.max(0, Math.round(top - coverTop)));
 };
 
-/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (one section's alternatives, a pair each, every one the whole page) follow below, newest first, older ones collapsed unless `expanded`. */
+/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured (with `devicePages`, only the frames of the devices given, each with its own page); `rounds` (a pair for each alternative, every one the whole page; one screen high when the round changes a place on the page) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
   option,
   heights = {},

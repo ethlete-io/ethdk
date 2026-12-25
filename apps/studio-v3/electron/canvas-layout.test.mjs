@@ -469,7 +469,7 @@ test('the first frame of an alternative names and recommends it, also when its s
   ]);
 });
 
-test('an alternative not measured yet is as tall as the page it changes', () => {
+test('an alternative of a place on the page is one device screen high, also before it is measured', () => {
   const round = {
     number: 1,
     kind: 'section',
@@ -486,8 +486,47 @@ test('an alternative not measured yet is as tall as the page it changes', () => 
 
   assert.deepEqual(
     frames.filter((frame) => frame.round === 1).map(({ h }) => h),
-    [2400, 1700],
+    [800, 844],
   );
+});
+
+test('a page shorter than one screen keeps its height, and a round for the whole page stays full height', () => {
+  const heightsOf = (kind, measured) => {
+    const { frames } = pageLayoutOf({
+      option: { ...directionOf('page'), page },
+      heights: Object.fromEntries(
+        ['desktop', 'phone'].flatMap((device) =>
+          ['r1:a', 'section:leiste:r1:a'].map((id) => [`${id}:${device}`, measured]),
+        ),
+      ),
+      rounds: [
+        {
+          number: 1,
+          kind,
+          targetId: kind && 'leiste',
+          title: 'Leiste',
+          plural: 'Alternativen',
+          replies: [],
+          options: [{ ...directionOf('a'), page }],
+        },
+      ],
+    });
+
+    return frames.filter((frame) => frame.round === 1).map(({ h, contentH }) => [h, contentH]);
+  };
+
+  assert.deepEqual(heightsOf('section', 500), [
+    [500, 500],
+    [500, 500],
+  ]);
+  assert.deepEqual(heightsOf('section', 3000), [
+    [800, 3000],
+    [844, 3000],
+  ]);
+  assert.deepEqual(heightsOf(undefined, 3000), [
+    [3000, 3000],
+    [3000, 3000],
+  ]);
 });
 
 test('the label of a phone frame alone in its row has the room of a desktop frame, beside another frame only its own', () => {

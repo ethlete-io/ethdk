@@ -165,25 +165,90 @@ const onDeviceOrAll = (frames: readonly CanvasFrame[], device: FrameDevice) => {
   return shown.length ? shown : frames;
 };
 
-export const placeScrollsOf = (frames: readonly CanvasFrame[], offsetOf: (frame: CanvasFrame) => number) =>
+type Reaches = Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
+
+/** The scroll offsets that bring the changed section into view on every drawn alternative whose frame has no offset yet. */
+export const standScrollsOf = (
+  frames: readonly CanvasFrame[],
+  {
+    heights,
+    sectionTops,
+    reach,
+    scrolls,
+  }: {
+    heights: Readonly<Record<string, number>>;
+    sectionTops: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    reach: Reaches;
+    scrolls: Readonly<Record<string, number>>;
+  },
+) =>
+  Object.fromEntries(
+    frames.flatMap((frame) => {
+      const { id, section, variant, inWork } = frame;
+      const at = section === undefined ? undefined : reach[id]?.[section];
+      if (!variant || inWork || !at || scrolls[id] !== undefined || !scrollMaxOf(frame)) return [];
+
+      return isDrawn(sectionTops[id], heights[id]) ? [[id, scrollToSectionOf(frame, { ...at, offset: 0 })]] : [];
+    }),
+  );
+
+const pageCoversOf = (frame: CanvasFrame, reach: Reaches) => {
+  const covers = Object.values(reach[frame.id] ?? {});
+
+  return {
+    coverTop: Math.max(0, ...covers.map(({ coverTop }) => coverTop)),
+    coverBottom: Math.max(0, ...covers.map(({ coverBottom }) => coverBottom)),
+  };
+};
+
+const BAR_ROWS_GAP = 8;
+
+/** The offset at which the changed place was measured when it is a bar fixed to an edge of the screen, which every offset shows; else null. */
+const barOffsetOf = (frame: CanvasFrame, reach: Reaches) => {
+  if (!frame.place) return null;
+  const { coverTop, coverBottom } = pageCoversOf(frame, reach);
+  if (coverTop && frame.place.bottom <= coverTop + BAR_ROWS_GAP) return 0;
+
+  return coverBottom && frame.place.top >= frame.contentH - coverBottom - BAR_ROWS_GAP ? scrollMaxOf(frame) : null;
+};
+
+/** The scroll offsets that show the changed place of `frames`; every frame of `round` on the same device gets the same one. */
+export const placeScrollsOf = (
+  frames: readonly CanvasFrame[],
+  {
+    offsetOf,
+    reach = {},
+    round = frames,
+  }: { offsetOf: (frame: CanvasFrame) => number; reach?: Reaches; round?: readonly CanvasFrame[] },
+) =>
   Object.fromEntries(
     frames.flatMap((frame) => {
       if (!frame.place || !scrollMaxOf(frame)) return [];
       const { top, bottom } = frame.place;
-      const reach = { top, height: bottom - top, coverTop: 0, coverBottom: 0 };
+      if (barOffsetOf(frame, reach) !== null) return [];
+      const covers = pageCoversOf(frame, reach);
+      const offset = scrollToSectionOf(frame, { top, height: bottom - top, ...covers, offset: offsetOf(frame) });
 
-      return [[frame.id, scrollToSectionOf(frame, { ...reach, offset: offsetOf(frame) })]];
+      return round
+        .filter((one) => one.device === frame.device && scrollMaxOf(one))
+        .map((one) => [one.id, Math.min(offset, scrollMaxOf(one))]);
     }),
   );
 
 export const placeBoxesOf = (
   frames: readonly CanvasFrame[],
-  { view, device, offsetOf }: { view: View; device: FrameDevice; offsetOf: (frame: CanvasFrame) => number },
+  {
+    view,
+    device,
+    offsetOf,
+    reach = {},
+  }: { view: View; device: FrameDevice; offsetOf: (frame: CanvasFrame) => number; reach?: Reaches },
 ): Box[] =>
   onDeviceOrAll(frames, device).flatMap((frame) => {
     if (!frame.place) return [];
+    const offset = barOffsetOf(frame, reach) ?? offsetOf(frame);
     const onScreen = (row: number) =>
-      view.top + view.ty + (frame.y + Math.min(frame.h, Math.max(0, row - offsetOf(frame)))) * view.scale;
+      view.top + view.ty + (frame.y + Math.min(frame.h, Math.max(0, row - offset))) * view.scale;
 
     return [{ ...screenSpanOf(frame, view), top: onScreen(frame.place.top), bottom: onScreen(frame.place.bottom) }];
   });

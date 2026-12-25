@@ -115,6 +115,7 @@ import {
   SectionReveal,
   placeBoxesOf,
   placeScrollsOf,
+  standScrollsOf,
   revealPlanOf,
   spanBoxOf,
   roundBoxOf,
@@ -1036,6 +1037,14 @@ export class CanvasComponent {
       );
     });
 
+    effect(() => {
+      const offsets = standScrollsOf(this.layout().frames, { ...this.measure(), scrolls: this.scrolls() });
+      if (!Object.keys(offsets).length) return;
+      untracked(() =>
+        this.scrollStore.update((store) => scrollStoreWith(store, { scope: this.scrollScope(), offsets })),
+      );
+    });
+
     effect(() => this.revealWhenShown());
   }
 
@@ -1664,13 +1673,14 @@ export class CanvasComponent {
     return { left, top, tx: this.tx(), ty: this.ty(), scale: this.scale() };
   }
 
-  private revealPlace(request: RevealRequest, { frames }: PlacePlan) {
+  private revealPlace(request: RevealRequest, { frames, round }: PlacePlan) {
     this.settledReveal = request;
     this.placeAwaited = null;
+    const { reach } = this.measure();
     const offsetOf = (frame: CanvasFrame) => this.scrollOf(frame);
-    const offsets = placeScrollsOf(frames, offsetOf);
+    const offsets = placeScrollsOf(frames, { offsetOf, reach, round });
     this.scrollStore.update((store) => scrollStoreWith(store, { scope: this.scrollScope(), offsets }));
-    this.panToBoxes(placeBoxesOf(frames, { view: this.viewOnScreen(), device: request.device, offsetOf }), {
+    this.panToBoxes(placeBoxesOf(frames, { view: this.viewOnScreen(), device: request.device, offsetOf, reach }), {
       onlyIfHidden: true,
       nearest: true,
     });

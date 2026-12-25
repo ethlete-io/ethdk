@@ -7,6 +7,7 @@ import {
   pageMeasureWith,
   placeBoxesOf,
   placeScrollsOf,
+  standScrollsOf,
   revealPlanOf,
   roundBoxOf,
   unmeasuredPage,
@@ -149,9 +150,53 @@ test('the measured place of the first alternative wins over its section, on the 
   assert.deepEqual(planOf([desktop, phone]), { kind: 'place', frames: [desktop], round: [desktop, phone] });
 
   const view = { left: 10, top: 20, tx: 0, ty: 0, scale: 0.5 };
-  const scrolls = placeScrollsOf([desktop, placed], () => 0);
+  const scrolls = placeScrollsOf([desktop, placed], { offsetOf: () => 0 });
   assert.deepEqual(scrolls, { 'new-phone': 900 });
   const boxesOf = (frames, device) => placeBoxesOf(frames, { view, device, offsetOf: ({ id }) => scrolls[id] ?? 0 });
   assert.deepEqual(boxesOf([desktop, placed], 'phone'), [{ left: 560, right: 755, top: 1370, bottom: 1420 }]);
   assert.deepEqual(boxesOf([desktop], 'phone'), [{ left: 10, right: 510, top: 1370, bottom: 1410 }]);
+});
+
+const covered = { top: 2000, height: 300, coverTop: 60, coverBottom: 90 };
+
+test('a changed place comes clear of the bars fixed to the edges, on every alternative at the same offset', () => {
+  const placed = variant('a', 1, { contentH: 3000, place: { top: 730, bottom: 790 } });
+  const other = variant('b', 1, { contentH: 2900, optionId: 'b', place: { top: 1500, bottom: 1600 } });
+  const short = variant('c', 1, { contentH: 1300, optionId: 'c' });
+
+  assert.deepEqual(
+    placeScrollsOf([placed], { offsetOf: () => 0, reach: { a: { regal: covered } }, round: [placed, other, short] }),
+    { a: 670, b: 670, c: 500 },
+  );
+});
+
+test('every drawn alternative stands at the changed section until someone scrolls it', () => {
+  const frames = [
+    variant('a', 1, { contentH: 3000 }),
+    variant('b', 1, { contentH: 3000, optionId: 'b' }),
+    variant('undrawn', 1, { contentH: 3000 }),
+    frame('page', 'desktop', { contentH: 3000, section: 'regal' }),
+  ];
+  const each = (value) => Object.fromEntries(frames.map(({ id }) => [id, value]));
+
+  assert.deepEqual(
+    standScrollsOf(frames, {
+      heights: { ...each(3000), undrawn: 600 },
+      sectionTops: each({ regal: 2000 }),
+      reach: each({ regal: covered }),
+      scrolls: { b: 40 },
+    }),
+    { a: 1940 },
+  );
+});
+
+test('a changed bar at the edge of the screen leaves the frame where it stands and is looked for at that edge', () => {
+  const bar = variant('a', 1, { contentH: 3000, place: { top: 2910, bottom: 3000 } });
+  const reach = { a: { regal: covered } };
+  const view = { left: 0, top: 0, tx: 0, ty: 0, scale: 1 };
+
+  assert.deepEqual(placeScrollsOf([bar], { offsetOf: () => 1940, reach }), {});
+  assert.deepEqual(placeBoxesOf([bar], { view, device: 'desktop', offsetOf: () => 1940, reach }), [
+    { left: 0, right: 1000, top: 710, bottom: 800 },
+  ]);
 });

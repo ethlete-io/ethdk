@@ -262,7 +262,7 @@ for (const one of CASES.slice(1)) {
   );
 
   test(
-    `${id}: an older round stays under the pointer while the rounds above it are measured, so a press opens it`,
+    `${id}: an older round stays under the pointer while the page above it is measured, so a press opens it`,
     { timeout: 300_000 },
     async (t) => {
       const { page, product, sectionRow, painted, boxOf, dragIntoView, shot, pickVariant } = await studioOf(t, one);
@@ -280,13 +280,12 @@ for (const one of CASES.slice(1)) {
       await page.waitForTimeout(1_000);
 
       const older = page.locator('[data-row="round-1"] button');
+      const pageCss = join(product, 'pages/start/page.css');
+      const pageStyles = await readFile(pageCss, 'utf8');
       const growAbove = async (padding) => {
-        const { height } = await boxOf(above);
-        await writeFile(
-          join(product, 'pages/start/new-sections-round-1/b.css'),
-          `:host { display: block; padding: 24px 24px ${padding}px; }`,
-        );
-        await waitFor(async () => (await boxOf(above)).height > height + 50, 'the round above grows', 30_000);
+        const { height } = await boxOf('page:desktop');
+        await writeFile(pageCss, `${pageStyles}\nbody { padding-bottom: ${padding}px; }`);
+        await waitFor(async () => (await boxOf('page:desktop')).height > height + 50, 'the page above grows', 30_000);
         await page.waitForTimeout(500);
       };
       const isOpen = (open) =>
@@ -456,7 +455,7 @@ for (const one of CASES.slice(1)) {
   );
 
   test(
-    `${id}: a label the pointer left for the canvas is no longer held when an alternative above it changes its height`,
+    `${id}: a label the pointer left for the canvas is no longer held when the page above it changes its height`,
     { timeout: 300_000 },
     async (t) => {
       const { page, product, sectionRow, painted, boxOf, pickVariant } = await studioOf(t, one);
@@ -479,15 +478,10 @@ for (const one of CASES.slice(1)) {
 
       await page.locator('[data-chip="new:new-sections:r1:b:desktop"] [role="button"]').hover();
       await page.mouse.move(view.x + 20, view.y + view.height / 2);
-      const { height } = await boxOf('new:new-sections:r1:a:desktop');
-      await writeFile(
-        join(product, 'pages/start/new-sections-round-1/a.css'),
-        ':host { display: block; padding: 224px 24px; }',
-      );
-      await waitFor(
-        async () => (await boxOf('new:new-sections:r1:a:desktop')).height > height + 100,
-        'the alternative above grows',
-      );
+      const { height } = await boxOf('page:desktop');
+      const pageCss = join(product, 'pages/start/page.css');
+      await writeFile(pageCss, `${await readFile(pageCss, 'utf8')}\nbody { padding-bottom: 600px; }`);
+      await waitFor(async () => (await boxOf('page:desktop')).height > height + 100, 'the page above grows');
       await page.waitForTimeout(1_000);
       assert.ok(Math.abs((await top()) - 72) <= 2, `the new round stands ${await top()} below the top of the canvas`);
     },

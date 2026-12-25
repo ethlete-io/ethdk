@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { DESIGN_DEVICES } from '../src/app/design-devices.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { OVERLAP, SECTION_CSS, SPACING_PAGES, spacingPageOf } from './fixtures/section-spacing.mjs';
 import {
@@ -190,13 +191,15 @@ for (const [name, files, sections] of CHECKED) {
         await roundShown(app, { id, alternatives: ['a', 'b', 'c'], devices });
         const seen = await waitFor(async () => {
           const read = await seenIn(app.canvas(), id);
-          const settled = devices.every(
-            (device) =>
-              Math.abs(read.frames[`section:${id}:r1:a:${device}`].box.height - read.pages[device].box.height) <= 1,
-          );
+          const settled = devices.every((device) => {
+            const { width, height } = read.pages[device].box;
+            const screen = (width * DESIGN_DEVICES[device].height) / DESIGN_DEVICES[device].width;
+
+            return Math.abs(read.frames[`section:${id}:r1:a:${device}`].box.height - Math.min(height, screen)) <= 3;
+          });
 
           return settled ? read : null;
-        }, `the page with the copy of ${id} is as tall as the page`);
+        }, `the page with the copy of ${id} is one screen high, or as tall as a shorter page`);
         await app.shot(`${name}-${id}`);
 
         assert.deepEqual(Object.keys(seen.frames).sort(), roundIds(id, ['a', 'b', 'c'], devices).sort());
