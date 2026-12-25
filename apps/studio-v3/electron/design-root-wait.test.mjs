@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { whenFolderAppears } from '../design-root-wait.mts';
+import { followFolder } from '../design-root-wait.mts';
 
 const waitingIn = async (t) => {
   const project = await mkdtemp(join(tmpdir(), 'studio-root-wait-'));
   const root = join(project, '.ethlete', 'design');
   const seen = [];
-  const stop = whenFolderAppears(root, () => seen.push(root));
+  const stop = followFolder(root, { appeared: () => seen.push(root), gone: () => seen.push('gone') });
   t.after(async () => {
     stop();
     await rm(project, { recursive: true, force: true });
@@ -44,3 +45,21 @@ test('a stopped wait reports nothing', async (t) => {
   await pause(100);
   assert.deepEqual(seen, []);
 });
+
+for (const [name, deletedOf] of [
+  ['the design folder', (root) => root],
+  ['its parent', (root) => join(root, '..')],
+]) {
+  test(`a design folder is reported again when ${name} was deleted and made again before anyone looked`, async (t) => {
+    const { root, seen } = await waitingIn(t);
+    await mkdir(root, { recursive: true });
+    await pause(100);
+    rmSync(deletedOf(root), { recursive: true });
+    mkdirSync(root, { recursive: true });
+    await pause(100);
+    assert.deepEqual(seen, [root, 'gone', root]);
+    rmSync(deletedOf(root), { recursive: true });
+    await pause(100);
+    assert.deepEqual(seen, [root, 'gone', root, 'gone']);
+  });
+}

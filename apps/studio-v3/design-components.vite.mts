@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
 import { isClassBehind } from './electron/data-loops.mjs';
@@ -13,7 +13,7 @@ import {
 } from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
 import { reachFrameModals } from './design-modals.mts';
-import { whenFolderAppears } from './design-root-wait.mts';
+import { followFolder } from './design-root-wait.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
 import { holdDesignWrites, sourceOf } from './design-write-hold.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
@@ -196,6 +196,8 @@ const settleDesignChanges = (watcher: FSWatcher) => {
 type DesignRootMessage = { type?: string; root?: string; shown?: string };
 
 const closedRoots = new Set<string>();
+/** The files that stood in a design folder when its watch began, with their stamps: the first `add` of each is no news. */
+const listedFiles = new Map<string, string | null>();
 const WATCHER_FILE_EVENTS = new Set(['change', 'add', 'unlink', 'addDir', 'unlinkDir']);
 
 const isTemporaryFile = (file: string) => file.includes(DESIGN_DIR) && file.endsWith('.tmp');
@@ -203,8 +205,21 @@ const isTemporaryFile = (file: string) => file.includes(DESIGN_DIR) && file.ends
 const isInsideRoot = (file: string, root: string) => file === root || file.startsWith(`${root}/`);
 
 const fenceDesignFiles = (watcher: FSWatcher) => {
+  // Vite adds each file its css depends on. chokidar takes such a file as known, so one that is new would never be
+  // reported by the watch of its design folder.
+  const add = watcher.add.bind(watcher) as (paths: string | readonly string[], ...rest: unknown[]) => FSWatcher;
+  watcher.add = ((paths: string | readonly string[], ...rest: unknown[]) =>
+    add(
+      [paths].flat().filter((path) => !designRoots.some((root) => path !== root && isInsideRoot(path, root))),
+      ...rest,
+    )) as typeof watcher.add;
   const emit = watcher.emit.bind(watcher);
   watcher.emit = ((event: string, file?: unknown, ...rest: unknown[]) => {
+    if (typeof file === 'string' && listedFiles.has(file) && WATCHER_FILE_EVENTS.has(event)) {
+      const listed = listedFiles.get(file);
+      listedFiles.delete(file);
+      if (event === 'add' && listed === stampOf(file)) return false;
+    }
     if (
       WATCHER_FILE_EVENTS.has(event) &&
       typeof file === 'string' &&
@@ -259,34 +274,38 @@ const refreshDesignTailwind = (environment: DevEnvironment, timestamp = Date.now
   }
 };
 
-/**
- * Watches `root` whenever it exists, also when it is made after the project opened or deleted and made again:
- * chokidar never reports a folder that was missing when it was added.
- */
+const listFiles = (root: string) => {
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) continue;
+    const file = join(entry.parentPath, entry.name);
+    listedFiles.set(file, stampOf(file));
+  }
+};
+
+/** Watches the folder that stands at `root`, also one made after the project opened or in the place of a deleted one. */
 const watchDesignRoot = (server: ViteDevServer, root: string) => {
-  const { watcher } = server;
+  // Workaround: chokidar 3 never reports a file that is written while it reads an added folder for the first time, and
+  // keeps the watches of a folder that was deleted and made again before it looked. Its internal `add` and `_remove`
+  // report both.
+  const watcher = server.watcher as unknown as {
+    add: (path: string, origin: undefined, isInternal: true) => void;
+    _remove?: (folder: string, name: string) => void;
+  };
   if (!watcher) return () => undefined;
-  let endWait: () => void = () => undefined;
-  const wait = () => {
-    endWait = whenFolderAppears(root, () => {
-      watcher.add(root);
+
+  return followFolder(root, {
+    appeared: () => {
+      try {
+        listFiles(root);
+      } catch {
+        // A folder deleted during the read: chokidar reports what still stands.
+      }
+      watcher.add(root, undefined, true);
       designSourceRevision += 1;
       refreshDesignTailwind(server.environments.client);
-    });
-  };
-  const gone = (folder: string) => {
-    if (folder !== root) return;
-    watcher.unwatch(root);
-    endWait();
-    wait();
-  };
-  wait();
-  watcher.on('unlinkDir', gone);
-
-  return () => {
-    watcher.off('unlinkDir', gone);
-    endWait();
-  };
+    },
+    gone: () => watcher._remove?.(dirname(root), basename(root)),
+  });
 };
 
 let designServer: ViteDevServer | null = null;
