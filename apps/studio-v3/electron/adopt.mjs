@@ -33,7 +33,14 @@ import {
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { jsonTextOf, writeProduct } from './product-write.mjs';
 import { spacingCssOf } from './spacing.mjs';
-import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage, unusedAfterOf } from './start-page-replace.mjs';
+import {
+  finishReplaceFiles,
+  ownBausteineOf,
+  placedComponentsOf,
+  replaceFiles,
+  replacePage,
+  unusedAfterOf,
+} from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { serialized } from './queue.mjs';
 import { ADOPTED_JSON, UNDO_DIR, undoEntryOf, undoneFilesOf } from './undo.mjs';
@@ -332,15 +339,21 @@ const checkWhole = async (html, { files, reasons, placed = [] }) => {
   }
 };
 
+/** The ids of the elements of the product that stay beside `removed`: a variant can place them. */
+const placedIn = async (folder, removed) => {
+  const { bausteineIn } = await import('./bausteine.mjs');
+
+  return bausteineIn(folder, basename(folder)).flatMap(({ id, kind, dir }) =>
+    kind === 'element' && !removed.includes(relative(folder, dir)) ? [id] : [],
+  );
+};
+
 const splitOfPick = async (folder, page, { removed, newSets }) => {
   const { splitOf } = await import('./split-start-page.mjs');
   const { tailwindPageOf } = await import('./split-tailwind.mjs');
   const { dataSetIdsIn } = await import('./data-loops.mjs');
   const { componentNamesIn, standingIn } = await import('./split-known.mjs');
-  const { bausteineIn } = await import('./bausteine.mjs');
-  const placed = bausteineIn(folder, basename(folder)).flatMap(({ id, kind, dir }) =>
-    kind === 'element' && !removed.includes(relative(folder, dir)) ? [id] : [],
-  );
+  const placed = await placedIn(folder, removed);
   const split = splitOf(await tailwindPageOf(folder, page), {
     placed,
     known: standingIn(folder, removed),
@@ -357,12 +370,15 @@ const pickedSetsOf = async (folder, page) => (await import('./round-sets.mjs')).
 
 const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => {
   const { drawnContentSplitOf } = await import('./split-content.mjs');
+  const placed = await placedIn(folder, removed);
   const split = await drawnContentSplitOf(folder, pageId, content, {
     taken: await takenIdsOf(folder, removed),
+    placed,
+    kept: await placedComponentsOf(folder, content.html),
     removed,
     newSets,
   });
-  await checkWhole(content.html, split);
+  await checkWhole(content.html, { ...split, placed });
 
   return split.files;
 };
@@ -392,7 +408,8 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, 
       ? { source: null, copies: [] }
       : await refusingPick(() => relocatedSourceOf({ source: drawnSource, fromDir: roundDir, toDir, roundDir }));
   const stands = existsSync(join(folder, files.page));
-  const removed = stands ? await ownBausteineOf(folder, pageId, html) : [];
+  const settledRound = (await readJson(join(folder, files.page)))?.round ?? 0;
+  const removed = stands ? await ownBausteineOf(folder, pageId, html, { settledRound }) : [];
   const split = await refusingPick(() => furtherSplitOf(folder, pageId, { html, css, source }, { removed, newSets }));
   if (dry) return null;
   const page = {

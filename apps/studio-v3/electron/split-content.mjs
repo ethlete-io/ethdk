@@ -14,14 +14,25 @@ const knownFor = (folder, pageId, { html }, removed) =>
     { next: { [ownFilesOf(pageId).html]: html }, removed },
   );
 
-const contentCutOf = (pageId, whole, { taken, takenNames, known, sets }) => {
+const contentCutOf = (pageId, whole, { taken, takenNames, known, sets, placed = [] }) => {
   const content = signalStateOf(whole);
-  const split = splitComponentFilesOf(content, { page: pageId, known, taken, takenNames, sets, isFinal: true });
+  const split = splitComponentFilesOf(content, {
+    page: pageId,
+    known,
+    taken,
+    takenNames,
+    sets,
+    placed,
+    isFinal: true,
+  });
   const { page, html, css } = pageFilesOf(pageId);
   const own = ownFilesOf(pageId);
   const { [html]: contentHtml, [css]: contentCss, ...bausteine } = split.files;
   delete bausteine[page];
-  if (!Object.keys(bausteine).some((path) => path.startsWith('elements/'))) throw new Error('no section to split');
+  const hasSection =
+    Object.keys(bausteine).some((path) => path.startsWith('elements/')) ||
+    placed.some((id) => whole.html.includes(` studio-element-${id}`));
+  if (!hasSection) throw new Error('no section to split');
   const files = {
     ...filledOf({ ...bausteine, [own.html]: contentHtml }),
     ...knownFilesOf([...split.components, ...split.widened]),
@@ -45,15 +56,22 @@ export const contentSplitOf = (folder, pageId, whole, { taken, removed = [] }) =
     sets: dataSetIdsIn(folder),
   }).files;
 
-/** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `newSets` are the ids of the data sets it brings along; `reasons` says why a section stays. */
-export const drawnContentSplitOf = async (folder, pageId, drawn, { taken, removed = [], newSets = [] }) => {
-  const known = knownFor(folder, pageId, drawn, removed);
+/** `contentSplitOf` for a page as it was drawn: its simple css becomes Tailwind utilities. `newSets` are the ids of the data sets it brings along, `placed` those of the elements it may place: such a section stays as it is; `kept` are the ids of the components that are never widened; `reasons` says why a section stays. */
+export const drawnContentSplitOf = async (
+  folder,
+  pageId,
+  drawn,
+  { taken, removed = [], newSets = [], placed = [], kept = [] },
+) => {
+  const known = knownFor(folder, pageId, drawn, removed).map((one) =>
+    kept.includes(one.id) ? { ...one, key: null } : one,
+  );
   const takenNames = componentNamesIn(folder, removed);
   const sets = [...dataSetIdsIn(folder), ...newSets];
   const { files, reasons } = await cutWithKnownOf(drawn, {
     known,
     convert: (page) => tailwindPageOf(folder, page),
-    cut: (page) => contentCutOf(pageId, page, { taken, takenNames, known, sets }),
+    cut: (page) => contentCutOf(pageId, page, { taken, takenNames, known, sets, placed }),
   });
 
   return { files, reasons };

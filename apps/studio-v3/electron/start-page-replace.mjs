@@ -4,6 +4,7 @@ import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { bausteineIn, isGeneratedPage } from './bausteine.mjs';
 import { recordChange } from './chat-log.mjs';
 import {
+  componentRoundsOf,
   isSettledProposal,
   layoutRoundNumberOf,
   newSectionRoundDirOf,
@@ -245,7 +246,25 @@ export async function replaceFiles(folder, { into = folder, previous = null, lin
   await finishJournal(into, journal);
 }
 
-const reachedFrom = async (folder, markups, bausteine, textOf = (path) => readText(join(folder, path))) => {
+/** The markup of the rounds of the component `id`; with `isOpen` only of those that are not settled. */
+const componentDraftsOf = async (folder, id, { isOpen }) => {
+  const { dir, changes } = componentRoundsOf(id);
+  const settled = settledAtOf(await readJson(join(folder, changes)))[settleKeyOf(id)] ?? 0;
+  const paths = (await filesUnder(folder, dir)).filter((path) => {
+    const round = sectionRoundDirOf(basename(dirname(path)));
+
+    return path.endsWith('.html') && !isGeneratedPage(folder, path) && round && (!isOpen || round.number > settled);
+  });
+
+  return Promise.all(paths.map(async (path) => (await readText(join(folder, path))) ?? ''));
+};
+
+const reachedFrom = async (
+  folder,
+  markups,
+  bausteine,
+  { textOf = (path) => readText(join(folder, path)), draftsOf = () => [] } = {},
+) => {
   const reached = new Set();
   const open = [...markups];
   while (open.length) {
@@ -254,13 +273,20 @@ const reachedFrom = async (folder, markups, bausteine, textOf = (path) => readTe
       if (reached.has(baustein) || !new RegExp(`\\s${baustein.attribute}(?=[\\s=/>])`, 'u').test(markup)) continue;
       reached.add(baustein);
       open.push((await textOf(relative(folder, join(baustein.dir, `${baustein.id}.html`)))) ?? '');
+      if (baustein.kind === 'component') open.push(...(await draftsOf(baustein.id)));
     }
   }
 
   return reached;
 };
 
-/** The folders of the Bausteine that only page `pageId` reaches: they go when it is replaced. Those the markup `next` of its new version places itself stay, and with `settledRound` those a layout round of the page after that one places. */
+/** The ids of the components that `markup` places, itself or through the Bausteine it places. */
+export const placedComponentsOf = async (folder, markup) =>
+  [...(await reachedFrom(folder, [markup], bausteineIn(folder, basename(folder))))].flatMap(({ id, kind }) =>
+    kind === 'component' ? [id] : [],
+  );
+
+/** The folders of the Bausteine that only page `pageId` reaches: they go when it is replaced. Those the markup `next` of its new version places itself stay, and with `settledRound` those a layout round of the page after that one places; so do those an open round of a component that stays places. */
 export const ownBausteineOf = async (folder, pageId, next = '', { settledRound = null } = {}) => {
   const bausteine = bausteineIn(folder, basename(folder));
   const pages = (await readdir(join(folder, PAGES_DIR))).filter((id) => id !== pageId);
@@ -276,9 +302,12 @@ export const ownBausteineOf = async (folder, pageId, next = '', { settledRound =
     folder,
     [next, ...(await markupsOf([...others, ...open].filter(isDrawnHtml)))],
     bausteine,
+    { draftsOf: (id) => componentDraftsOf(folder, id, { isOpen: true }) },
   );
   const own = [ownFilesOf(pageId).html, ...settled.filter(isDrawnHtml)];
-  const reached = await reachedFrom(folder, await markupsOf(own), bausteine);
+  const reached = await reachedFrom(folder, await markupsOf(own), bausteine, {
+    draftsOf: (id) => componentDraftsOf(folder, id, { isOpen: false }),
+  });
 
   return [...reached].filter((baustein) => !kept.has(baustein)).map(({ dir }) => relative(folder, dir));
 };
@@ -309,7 +338,7 @@ export const unusedAfterOf = async (folder, { next, remove = [] }) => {
       if (!(await isSettledRound(path, textOf))) markups.push((await textOf(path)) ?? '');
     }
 
-    return reachedFrom(folder, markups, components, textOf);
+    return reachedFrom(folder, markups, components, { textOf });
   };
   const isGone = (path) => remove.some((own) => path === own || path.startsWith(`${own}/`));
   const stored = (path) => readText(join(folder, path));
