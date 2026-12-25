@@ -119,7 +119,7 @@ const until = async (check) => {
   assert.fail('timed out');
 };
 
-test('a fake agent run goes Richtung → Logo → Startseite and reads the adopted logo for the page', async () => {
+test('a fake agent run goes Logo → Startseite and reads the adopted logo for the page', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-logo-run-'));
   const bin = join(dir, 'bin');
   const runProject = join(dir, 'project');
@@ -161,11 +161,15 @@ setInterval(() => undefined, 1000);
   process.env.STUDIO_V3_PROJECT = runProject;
   const turns = async () => completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => ''));
   const handlers = new Map();
+  const events = [];
   const stop = registerStudioIpc({
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     dialog: {},
     app: { getPath: () => dir },
-    window: { isDestroyed: () => false, webContents: { on: () => undefined, send: () => undefined } },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+    },
   });
   const call = (name, request) => handlers.get(name)({}, request);
   const request = { key: 'frischling', productId: 'frischling' };
@@ -181,6 +185,7 @@ setInterval(() => undefined, 1000);
     await until(async () => (await turns()).length === 1);
     assert.equal(await stepOf(folder), 'logo');
     await until(async () => (await startStateOf(folder)).logoRounds.length === 1);
+    await until(() => events.some(({ type, busy }) => type === 'busy' && !busy));
     const atLogo = await startStateOf(folder);
     assert.deepEqual(atLogo.errors, []);
     assert.match(atLogo.logoSvgs['1:a'], /^<svg /);
