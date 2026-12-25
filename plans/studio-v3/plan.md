@@ -275,6 +275,12 @@ shown: when it lands at another place than the one on the canvas, the canvas goe
 - In "Seiten" a page shows that variants are open on it, also while another page is open.
 - The row and the sign go when the variants are picked or discarded. The link in the chat (above) comes as well.
 
+When the page changes while variants are open (Tom 25.12. 23:52, Q4 ok; H48), without a question or a warning:
+
+- Something else on the page: the variants show it at once.
+- The same part: the agent works the change into each open variant too, so a pick loses nothing.
+- The part is gone: its open variants go with it; undo brings both back.
+
 ## Inspector (Tom 25.12., Q1 and Q2 ok; test 14, H25)
 
 Built after test 14, in two steps. A plain click stays as it is: it marks the whole component.
