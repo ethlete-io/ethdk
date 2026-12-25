@@ -87,7 +87,7 @@ test('Studio v3 replays r1 through IPC', { timeout: 30_000 }, async (t) => {
   let stop = () => undefined;
   t.after(async () => {
     try {
-      stop();
+      await stop();
     } finally {
       process.env = previous;
       await rm(dir, { recursive: true, force: true });

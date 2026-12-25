@@ -220,7 +220,7 @@ test('page:show switches the shown page, a new page becomes the shown one, and a
 
     await assert.rejects(call('page:show', { pageId: '../start' }), /keine Seiten-id/);
   } finally {
-    stop();
+    await stop();
     if (previous === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous;
   }

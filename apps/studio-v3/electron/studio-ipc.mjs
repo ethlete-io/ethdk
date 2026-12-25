@@ -38,6 +38,7 @@ import {
 import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
+import { shownPathsOf, shownProjectOf } from './shown-copy.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
@@ -93,7 +94,8 @@ export function registerStudioIpc({
         if (productId) recorder.snapshot('after-turn', productFolderOf(productId));
       }
     }
-    if (!window.isDestroyed()) window.webContents.send('studio:event', event);
+    if (!window.isDestroyed())
+      window.webContents.send('studio:event', event.type === 'start' ? shownPaths().toShown(event) : event);
   };
   const viewPath = join(app.getPath('userData'), 'studio-v3-view.json');
   const agentSettingsPath = join(app.getPath('userData'), 'studio-v3-agent.json');
@@ -111,10 +113,16 @@ export function registerStudioIpc({
     return { path: current, name: basename(current), products, view };
   };
   const productFolderOf = (productId) => join(designRootOf(run.project), productId);
+  const shownProject = () => shownProjectOf(app.getPath('userData'), run.project);
+  const shownPaths = () => shownPathsOf(run.project, shownProject());
   const watch = productWatchOf({
     run,
     emit,
     productFolderOf,
+    shownCopyOf: (productId) => ({
+      folder: join(designRootOf(shownProject()), productId),
+      toProduct: shownPaths().toProduct,
+    }),
     fanOutOf: () => fanOut,
     looksOf: () => looks,
     startedPagesOf: (productId) => starts.pagesOf(productId),
@@ -905,8 +913,9 @@ export function registerStudioIpc({
   for (const [channel, bare] of Object.entries(queued)) {
     const handler = duringSwitch.has(channel)
       ? bare
-      : async (...args) => {
+      : async (event, ...sent) => {
           if (run.switching) throw new Error('Das Projekt wird gerade gewechselt.');
+          const args = [event, ...(run.project ? shownPaths().toProduct(sent) : sent)];
           if (changesProduct.has(channel)) repairs.changed(args[1].productId);
 
           return bare(...args);

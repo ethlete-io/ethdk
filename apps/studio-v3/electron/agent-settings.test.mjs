@@ -351,7 +351,7 @@ setInterval(() => undefined, 1000);
       [true, true, false],
     );
   } finally {
-    stop();
+    await stop();
     process.env = previous;
   }
 });

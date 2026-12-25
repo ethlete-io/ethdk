@@ -1,13 +1,14 @@
-import { existsSync, statSync, watch } from 'node:fs';
+import { existsSync, readdirSync, statSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { chatLogPathOf, readChatLog, settledQuestionsPathOf } from './chat-log.mjs';
 import { pastedUrlsOf } from './chat-pictures.mjs';
 import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
-import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
+import { designRootOf, readJson, readText, startStateOf, writeSources } from './product-state.mjs';
 import { questionSetOf } from './questions.mjs';
 import { pictureQuestionAvailable } from './picture-question.mjs';
 import { queueOf, serialized } from './queue.mjs';
+import { isReplacing, syncShown } from './shown-copy.mjs';
 import { finishReplaceFiles } from './start-page-replace.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
 import { pickRefusalOf } from './adopt.mjs';
@@ -26,7 +27,7 @@ const isDirectory = (path) => {
 
 const WATCH_DEBOUNCE = 150;
 
-/** Watches the folders the agent writes rounds into (`start`, `pages/start`), creating them first, with one recursive watch on the product folder that reports every changed file; a folder that appears or moves re-opens the watch once per burst, so a replaced subfolder stays watched, and a re-open that fails calls `onFail`. Returns a closer. */
+/** Watches the folders the agent writes rounds into (`start`, `pages/start`), creating them first, with a watch on every folder of the product that reports every changed file; a folder that appears or moves re-opens the watch once per burst, so a replaced subfolder stays watched, and a re-open that fails calls `onFail`. Returns a closer. */
 async function watchRoundFolders(folder, onChange, onFail = () => undefined) {
   for (const path of [join(folder, 'start'), join(folder, PAGE_DIR)]) {
     await mkdir(path, { recursive: true });
@@ -34,11 +35,35 @@ async function watchRoundFolders(folder, onChange, onFail = () => undefined) {
   let watcher = null;
   let reopenTimer = null;
   let closed = false;
-  const open = () =>
-    watch(folder, { recursive: true }, (_type, name) => {
-      if (!name || isDirectory(join(folder, String(name)))) reopenTimer ??= setTimeout(reopen, WATCH_DEBOUNCE);
-      else onChange();
-    }).on('error', () => undefined);
+  // Workaround: on Linux a `recursive` watch of Node follows each file by its inode and reports no change of a file
+  // after it was replaced by a rename once, so every folder has a watch of its own.
+  const open = () => {
+    const opened = [];
+    const close = () => opened.forEach((one) => one.close());
+    const add = (path) => {
+      const changed = (_type, name) => {
+        if (!name || isDirectory(join(path, String(name)))) reopenTimer ??= setTimeout(reopen, WATCH_DEBOUNCE);
+        else onChange();
+      };
+      opened.push(watch(path, changed).on('error', () => undefined));
+      for (const entry of readdirSync(path, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        try {
+          add(join(path, entry.name));
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+    };
+    try {
+      add(folder);
+    } catch (error) {
+      close();
+      throw error;
+    }
+
+    return { close };
+  };
   const reopen = () => {
     reopenTimer = null;
     watcher?.close();
@@ -68,6 +93,7 @@ export const productWatchOf = ({
   run,
   emit,
   productFolderOf,
+  shownCopyOf = () => null,
   fanOutOf = () => null,
   looksOf = () => null,
   stateOf = startStateOf,
@@ -138,15 +164,36 @@ export const productWatchOf = ({
   /** `emitStart` for a caller that does not await it: a failure shows in the chat of `key`. */
   const refresh = (key, productId) =>
     emitStart(key, productId).catch((error) => emit({ key, type: 'error', text: error.message }));
+  /** Gives the product the sources and the used pictures a state read made in the copy only. Queued before the window gets the state, so an action on that state finds them. */
+  const writeProductSources = (key, folder) => {
+    const at = run.generation;
+
+    return tracked(() =>
+      serialized(folder, async () => {
+        if (at === run.generation && !(await isReplacing(folder))) await writeSources(folder, { setsChange: true });
+      }),
+    ).catch((error) => emit({ key, type: 'error', text: error.message }));
+  };
   const readAndEmit = async (key, productId, read) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
     const shownBefore = shownPages.get(shownKey);
-    const state = await stateOf(productFolderOf(productId), {
+    const folder = productFolderOf(productId);
+    const copy = shownCopyOf(productId);
+    if (copy) {
+      const onRead = () => {
+        // The end of a replacement is reported only after the read that follows it began.
+        if (latestReads.get(shownKey) === read && watchers.get(folder)?.due.delete(key)) read.tookChange = true;
+      };
+      await syncShown(folder, copy.folder, { isStopped: () => at !== run.generation, onRead });
+      if (at !== run.generation) return;
+    }
+    const drawn = await stateOf(copy?.folder ?? folder, {
       pageId: shownBefore?.id ?? null,
       knownPageIds: shownBefore?.known ?? null,
       startedPages: startedPagesOf(productId),
     });
+    const state = copy ? copy.toProduct(drawn) : drawn;
     if (at !== run.generation) return;
     if (state.base === 'sdk') {
       const minDeltaE = await minDeltaEOf(designRootOf(run.project), productId);
@@ -162,9 +209,11 @@ export const productWatchOf = ({
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
     const latest = latestReads.get(shownKey);
     if (latest !== read) return latest?.shown.catch(() => undefined);
-    const folder = productFolderOf(productId);
+    if (copy) void writeProductSources(key, folder);
     // Only here, after the check of the generation: a read that outlives its watch must not write into a folder that is being deleted.
-    if (state.dataRows) writeSetTypes(folder, Object.keys(state.dataRows));
+    if (state.dataRows) {
+      for (const one of [folder, copy?.folder ?? folder]) writeSetTypes(one, Object.keys(state.dataRows));
+    }
     const fanOut = fanOutOf();
     let open = openRoundFindingsOf(productId, state);
     if (open.length && !isWorkedOn(productId)) {
@@ -375,7 +424,13 @@ export const productWatchOf = ({
       };
       const fsWatcher = await watchRoundFolders(
         folder,
-        () => changed(watchers.get(folder)?.shown.keys() ?? []),
+        () => {
+          const copy = shownCopyOf(productId);
+          // Ahead of the debounced state read, so a frame shows an edit at once; a failure shows with that read.
+          if (copy && !stale())
+            void tracked(() => syncShown(folder, copy.folder, { isStopped: stale })).catch(() => undefined);
+          changed(watchers.get(folder)?.shown.keys() ?? []);
+        },
         () => {
           const failed = watchers.get(folder);
           if (!failed) return;

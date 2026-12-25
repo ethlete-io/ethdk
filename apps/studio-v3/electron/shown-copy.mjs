@@ -1,8 +1,13 @@
 import { createHash } from 'node:crypto';
-import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
+import { designRootOf } from './product-state.mjs';
+import { queueOf } from './queue.mjs';
 
-const UNCOPIED = /(?:^start\/replacing\.json|\.tmp)$/u;
+const JOURNAL = 'start/replacing.json';
+const UNCOPIED = /(?:^start\/replacing\.json|\.tmp|\.part)$/u;
+const WRITE_POLL = 10;
+const WRITE_LIMIT = 5000;
 
 export const shownProjectOf = (userData, project) =>
   join(userData, 'shown', createHash('sha256').update(resolve(project)).digest('hex').slice(0, 16));
@@ -13,70 +18,181 @@ const orNull = (read) =>
     throw error;
   });
 
-const filesIn = async (root, folder = '') => {
-  const entries = (await orNull(readdir(join(root, folder), { withFileTypes: true }))) ?? [];
-  const found = await Promise.all(
-    entries.map((entry) => {
-      const path = folder ? `${folder}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) return filesIn(root, path);
+const isFileInside = async (root, path) => {
+  const target = await orNull(realpath(join(root, path)));
 
-      return entry.isFile() && !UNCOPIED.test(path) ? [path] : [];
+  return !!target && target.startsWith((await realpath(root)) + sep) && (await stat(target)).isFile();
+};
+
+const treeOf = async (root, folder = '', tree = { files: [], folders: [] }) => {
+  const entries = (await orNull(readdir(join(root, folder), { withFileTypes: true }))) ?? [];
+  await Promise.all(
+    entries.map(async (entry) => {
+      const path = folder ? `${folder}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        tree.folders.push(path);
+        await treeOf(root, path, tree);
+      } else if (
+        !UNCOPIED.test(path) &&
+        (entry.isFile() || (entry.isSymbolicLink() && (await isFileInside(root, path))))
+      )
+        tree.files.push(path);
     }),
   );
 
-  return found.flat();
+  return tree;
 };
 
 const stampOf = async (file) => {
-  const stats = await orNull(lstat(file, { bigint: true }));
+  const stats = await orNull(stat(file, { bigint: true }));
 
   return stats && `${stats.size}:${stats.mtimeNs}`;
 };
 
-const isEqual = async (one, other) => {
-  const [a, b] = await Promise.all([orNull(readFile(one)), orNull(readFile(other))]);
+const hashOf = (content) => createHash('sha256').update(content).digest('hex');
 
-  return !!a && !!b && a.equals(b);
-};
-
-const replace = async (file, write) => {
+const replace = async (file, content, next = `${file}.shown.tmp`) => {
   await mkdir(dirname(file), { recursive: true });
-  const next = `${file}.shown.tmp`;
-  await write(next);
+  await writeFile(next, content);
   await rename(next, file);
 };
 
-/**
- * Brings the copy `to` of the product folder `from` in step and resolves with the paths it changed. `<to>.copied.json`
- * keeps the stamp each file had in the product, so sources that a state read generates in the copy stay as they are.
- */
-export const syncShown = async (from, to) => {
+/** Whether this process is replacing files of the product `folder` right now; the journal of a failed or ended write does not count. */
+export const isReplacing = async (folder) => {
+  const journal = join(folder, JOURNAL);
+  try {
+    if ((await stat(journal)).mtimeMs === 0) return false;
+
+    return JSON.parse(await readFile(journal, 'utf8')).writer === process.pid;
+  } catch {
+    return false;
+  }
+};
+
+const replaced = async (folder) => {
+  const end = Date.now() + WRITE_LIMIT;
+  while (Date.now() < end && (await isReplacing(folder))) await new Promise((done) => setTimeout(done, WRITE_POLL));
+};
+
+/** Mirrors `config.json` next to the product folder: a state read of the copy takes the base of the product from it. */
+const syncConfig = async (from, to, isStopped) => {
+  const file = join(dirname(to), 'config.json');
+  const [content, copied] = await Promise.all(
+    [join(dirname(from), 'config.json'), file].map((path) => orNull(readFile(path))),
+  );
+  if (isStopped()) return;
+  if (!content) await rm(file, { force: true });
+  // The copies of two products share this file, so each writes it through a name of its own.
+  else if (!copied?.equals(content)) await replace(file, content, `${to}.config.tmp`);
+};
+
+const syncNow = async (from, to, { isStopped, onRead, isAgain = false }) => {
+  if (isStopped()) return [];
   const list = `${to}.copied.json`;
-  const before = new Map(Object.entries(JSON.parse((await orNull(readFile(list, 'utf8'))) ?? '{}')));
-  const [files, standing] = await Promise.all([filesIn(from), filesIn(to).then((paths) => new Set(paths))]);
+  const journal = join(to, JOURNAL);
+  await syncConfig(from, to, isStopped);
+  if (!isAgain) await rm(journal, { force: true });
+  const known = await orNull(readFile(list, 'utf8'));
+  // The copy keeps the last whole state meanwhile; the end of the replacement is a change of the product and syncs again.
+  if (known && !isAgain && (await isReplacing(from))) return [];
+  await replaced(from);
+  onRead();
+  const before = JSON.parse(known ?? '{}');
+  const [product, copy] = await Promise.all([treeOf(from), treeOf(to)]);
+  const [files, folders, standing] = [new Set(product.files), new Set(product.folders), new Set(copy.files)];
   const after = {};
-  const changed = [];
-  await Promise.all(
-    files.map(async (path) => {
-      const [source, target] = [join(from, path), join(to, path)];
-      // Before the copy: a write during it leaves an older stamp, and the next call copies again.
-      const stamp = await stampOf(source);
-      if (!stamp) return;
-      if (!standing.has(path) || (before.get(path) !== stamp && !(await isEqual(source, target)))) {
-        if ((await orNull(replace(target, (next) => copyFile(source, next)).then(() => true))) === null) return;
-        changed.push(path);
-      }
-      after[path] = stamp;
+  const writes = [];
+  const read = async (path) => {
+    if (isStopped()) return;
+    if (before[path]) after[path] = before[path];
+    // Before the read: a write during it leaves an older stamp, and the next call copies again.
+    const stamp = await stampOf(join(from, path));
+    if (!stamp || (standing.has(path) && before[path]?.stamp === stamp)) return;
+    const content = await orNull(readFile(join(from, path)));
+    if (!content) return;
+    const entry = { stamp, hash: hashOf(content) };
+    const isKnown = standing.has(path) && before[path]?.hash === entry.hash;
+    if (isKnown || (standing.has(path) && (await orNull(readFile(join(to, path))))?.equals(content)))
+      after[path] = entry;
+    else writes.push({ path, content, entry });
+  };
+  const reads = await Promise.allSettled(product.files.map(read));
+  if (isStopped()) return [];
+  const removed = Object.keys(before).filter((path) => !files.has(path) && standing.has(path));
+  const isGone = (path) => !folders.has(path);
+  if (writes.length + removed.length > 1) await replace(journal, JSON.stringify({ writer: process.pid }));
+  await Promise.all(removed.map((path) => rm(join(to, path), { force: true })));
+  for (const path of copy.folders.filter(isGone)) await rm(join(to, path), { recursive: true, force: true });
+  const standingFolders = new Set(copy.folders);
+  for (const path of product.folders.filter((one) => !standingFolders.has(one)))
+    await mkdir(join(to, path), { recursive: true });
+  const written = await Promise.allSettled(
+    writes.map(async ({ path, content, entry }) => {
+      if (isStopped()) return;
+      await replace(join(to, path), content);
+      after[path] = entry;
     }),
   );
-  for (const path of before.keys()) {
-    if (path in after || !standing.has(path)) continue;
-    await rm(join(to, path), { force: true });
-    changed.push(path);
+  if (JSON.stringify(Object.entries(after).sort()) !== JSON.stringify(Object.entries(before).sort()))
+    await replace(list, JSON.stringify(after));
+  const failed = [...reads, ...written].find(({ status }) => status === 'rejected');
+  if (failed) {
+    await rm(journal, { force: true });
+    throw failed.reason;
   }
-  if (JSON.stringify(Object.entries(after).sort()) !== JSON.stringify([...before].sort())) {
-    await replace(list, (next) => writeFile(next, JSON.stringify(after)));
-  }
+  const changed = [...writes.map(({ path }) => path), ...removed];
+  // A replacement that began meanwhile may be copied by half: the journal stays until the second pass has the rest.
+  if (changed.length && (await isReplacing(from)))
+    changed.push(...(await syncNow(from, to, { isStopped, onRead, isAgain: true })));
+  await rm(journal, { force: true });
 
-  return changed.sort();
+  return [...new Set(changed)].sort();
+};
+
+const syncs = new Map();
+
+/**
+ * Brings the copy `to` of the product folder `from` in step and resolves with the paths it changed. `<to>.copied.json`
+ * keeps the stamp and the content hash each file had in the product, so sources that a state read generates in the
+ * copy stay as they are. Calls for one copy run one after the other; those that wait share one run, which ends early once `isStopped` holds for all of them.
+ * `onRead` runs right before the product is read: the copy gets every change made until then.
+ */
+export const syncShown = (from, to, { isStopped = () => false, onRead = () => undefined } = {}) => {
+  if (!syncs.has(to)) syncs.set(to, { queue: queueOf(), waiting: null, callers: [] });
+  const sync = syncs.get(to);
+  sync.callers.push({ isStopped, onRead });
+  sync.waiting ??= sync.queue.run(() => {
+    const callers = sync.callers;
+    Object.assign(sync, { waiting: null, callers: [] });
+
+    return syncNow(from, to, {
+      isStopped: () => callers.every((caller) => caller.isStopped()),
+      onRead: () => callers.forEach((caller) => caller.onRead()),
+    });
+  });
+
+  return sync.waiting;
+};
+
+const mapped = (value, textOf) => {
+  if (typeof value === 'string') return textOf(value);
+  if (Array.isArray(value)) return value.map((one) => mapped(one, textOf));
+  if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
+
+  return Object.fromEntries(Object.entries(value).map(([key, one]) => [textOf(key), mapped(one, textOf)]));
+};
+
+/** Turns the file paths in a message between `project` and its copy `shown`: `toShown` only a text that is a path or `/@fs` address, `toProduct` every mention. */
+export const shownPathsOf = (project, shown) => {
+  const [own, copy] = [project, shown].map((root) => designRootOf(root) + sep);
+  const shownOf = (text) => {
+    const prefix = ['', '/@fs'].find((start) => text.startsWith(start + own));
+
+    return prefix === undefined ? text : prefix + copy + text.slice(prefix.length + own.length);
+  };
+
+  return {
+    toShown: (value) => mapped(value, shownOf),
+    toProduct: (value) => mapped(value, (text) => text.replaceAll(copy, () => own)),
+  };
 };

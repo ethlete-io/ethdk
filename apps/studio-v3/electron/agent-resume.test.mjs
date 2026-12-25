@@ -212,7 +212,7 @@ const studioWith = async ({ product = true, dialog = {} } = {}) => {
     useSettings: (settings) => writeAgentSettings(join(dir, 'studio-v3-agent.json'), settings),
     stored: () => storedSessionIdsOf(join(design, 'frischling')),
     close: async () => {
-      stop();
+      await stop();
       process.env = previous;
       await rm(dir, { recursive: true, force: true });
     },

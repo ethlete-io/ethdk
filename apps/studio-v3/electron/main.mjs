@@ -1,4 +1,5 @@
 import { allowDesignRoot } from './design-root.mjs';
+import { shownProjectOf } from './shown-copy.mjs';
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, webContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -48,6 +49,7 @@ const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const stopping = new AbortController();
 let vite;
 const designRootOf = (project) => join(resolve(project), '.ethlete', 'design');
+const shownOf = (path) => shownProjectOf(app.getPath('userData'), path);
 let project = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
 let viteExited;
 let viteUrl;
@@ -128,7 +130,7 @@ async function restartVite(url) {
   const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(60_000)]);
   if (!(await waitForViteListen({ child, url, signal }))) return;
   await waitUntilReady(url, { signal });
-  if (project && child.connected) await allowDesignRoot(child, project);
+  if (project && child.connected) await allowDesignRoot(child, project, { shown: shownOf(project) });
 }
 
 async function waitForViteListen({ child, url, signal }) {
@@ -178,7 +180,7 @@ async function openWindow(url) {
       project = root;
       if (!vite?.connected) return undefined;
 
-      return allowDesignRoot(vite, root);
+      return allowDesignRoot(vite, root, { shown: shownOf(root) });
     },
   });
   stopAgents = () => {
@@ -238,7 +240,8 @@ async function start() {
     hmr,
     shellOrigin: new URL(url).origin,
     appRoot: fileURLToPath(new URL('..', import.meta.url)),
-    roots: () => canvasRootsOf(workspaceRoot, project && designRootOf(project)),
+    roots: () =>
+      canvasRootsOf(workspaceRoot, ...(project ? [designRootOf(project), designRootOf(shownOf(project))] : [])),
   });
   blockCanvasEgress({ session: session.defaultSession, hmr });
   // The canvas stores as a third-party frame of the shell. Clearing by CANVAS_ORIGIN (clearStorageData and clearData

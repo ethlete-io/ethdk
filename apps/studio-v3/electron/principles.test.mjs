@@ -170,7 +170,7 @@ setInterval(() => undefined, 1000);
     assert.match(logo.text, /- start\/brief\.json: \{"idea":"Filme streamen"\}\n/, 'the brief line carries it once');
     assert.equal(principlesFactOf(folder), logo.text.match(/- (Grundsätze der Person.*)\n/)[1]);
   } finally {
-    stop();
+    await stop();
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;

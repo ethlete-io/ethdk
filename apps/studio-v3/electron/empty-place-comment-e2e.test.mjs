@@ -205,7 +205,7 @@ for (const one of CASES.slice(0, 1)) {
       await studio.commentOnGap('page', 'Seite wirkt leer');
       await shot('4-page-draft');
       await send('5-page-sent');
-      await isTold(', ganze Seite, Breite 1280, Punkt');
+      await isTold('Seite wirkt leer');
       assert.match(
         await studio.turns(),
         /Zu aktueller Stand „[^“]+“[^,]*, ganze Seite, Breite 1280, Punkt[^"]*Seite wirkt leer/u,

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { shownProjectOf, syncShown } from './shown-copy.mjs';
+import { shownPathsOf, shownProjectOf, syncShown } from './shown-copy.mjs';
 
 const foldersOf = async (t, files) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-shown-copy-'));
@@ -30,6 +32,18 @@ test('only what changed in the product is copied, and what is deleted there goes
   assert.deepEqual(await readdir(join(shown, 'assets')), []);
 });
 
+test('the copy follows the config.json that names the base of its product', async (t) => {
+  const { product, shown, write, read } = await foldersOf(t, { 'page.html': 'eins', '../config.json': '{"a":1}' });
+  await syncShown(product, shown);
+  assert.equal(await read('../config.json'), '{"a":1}');
+  await write('../config.json', '{"a":2}');
+  await syncShown(product, shown);
+  assert.equal(await read('../config.json'), '{"a":2}');
+  await rm(join(product, '../config.json'));
+  await syncShown(product, shown);
+  assert.equal(existsSync(join(shown, '../config.json')), false);
+});
+
 test('a file written again with the same text is not copied', async (t) => {
   const { product, shown, write } = await foldersOf(t, { 'page.html': 'eins' });
   await syncShown(product, shown);
@@ -38,7 +52,10 @@ test('a file written again with the same text is not copied', async (t) => {
 });
 
 test('a source generated in the copy stays until the product changes it', async (t) => {
-  const { product, shown, write, read } = await foldersOf(t, { 'page.component.ts': 'vom Agenten' });
+  const { product, shown, write, read } = await foldersOf(t, {
+    'page.component.ts': 'vom Agenten',
+    'weitere/page.json': '{}',
+  });
   await syncShown(product, shown);
   await write('page.component.ts', 'erzeugt', shown);
   await write('weitere/page.html', 'erzeugt', shown);
@@ -48,7 +65,7 @@ test('a source generated in the copy stays until the product changes it', async 
 
   await write('page.component.ts', 'neu vom Agenten');
   assert.deepEqual(await syncShown(product, shown), ['page.component.ts']);
-  assert.deepEqual(await readdir(product), ['page.component.ts']);
+  assert.deepEqual(await readdir(join(product, 'weitere')), ['page.json']);
 });
 
 test('the journal of a write and files still being written are not copied', async (t) => {
@@ -59,4 +76,73 @@ test('the journal of a write and files still being written are not copied', asyn
 test('each project has a copy of its own', () => {
   assert.equal(shownProjectOf('/u', '/p/a'), shownProjectOf('/u', '/p/a/'));
   assert.notEqual(shownProjectOf('/u', '/p/a'), shownProjectOf('/u', '/p/b'));
+});
+
+test('calls that overlap never take a file out of the copy that stands in the product', async (t) => {
+  const paths = Array.from({ length: 60 }, (_, index) => `pages/start/${index}.html`);
+  const { product, shown, write, read } = await foldersOf(t, Object.fromEntries(paths.map((path) => [path, 'eins'])));
+  for (const text of ['zwei', 'drittens', 'viertes Mal']) {
+    for (const path of paths) await write(path, text);
+    await Promise.all([1, 2, 3].map(() => syncShown(product, shown)));
+    for (const path of paths) assert.equal(await read(path), text);
+  }
+});
+
+test('a call sees what was written while an earlier one ran', async (t) => {
+  const { product, shown, write, read } = await foldersOf(t, { 'a.html': 'eins' });
+  const first = syncShown(product, shown);
+  await write('b.html', 'zwei');
+  await Promise.all([first, syncShown(product, shown)]);
+  assert.equal(await read('b.html'), 'zwei');
+});
+
+test('a journal an ended Studio left in the copy goes when the next sync starts', async (t) => {
+  const { product, shown, write } = await foldersOf(t, { 'a.html': 'eins' });
+  await syncShown(product, shown);
+  await write('start/replacing.json', '{"writer":1}', shown);
+  await syncShown(product, shown);
+  assert.equal(existsSync(join(shown, 'start/replacing.json')), false);
+});
+
+test('a replacement in the product is copied once it is whole', async (t) => {
+  const { product, shown, write, read } = await foldersOf(t, { 'a.html': 'eins', 'b.html': 'eins' });
+  await syncShown(product, shown);
+  await write('start/replacing.json', JSON.stringify({ writer: process.pid }));
+  await write('a.html', 'zweites');
+  assert.deepEqual(await syncShown(product, shown), []);
+  assert.equal(await read('a.html'), 'eins');
+  await write('b.html', 'zweites');
+  await rm(join(product, 'start/replacing.json'));
+  assert.deepEqual(await syncShown(product, shown), ['a.html', 'b.html']);
+});
+
+test('a folder that went goes with what was generated in it, an empty one comes along', async (t) => {
+  const { product, shown, write } = await foldersOf(t, { 'pages/start/round-1/a.html': 'eins' });
+  await mkdir(join(product, 'start'));
+  await syncShown(product, shown);
+  await write('pages/start/round-1/a.page.component.ts', 'erzeugt', shown);
+  await rm(join(product, 'pages/start/round-1'), { recursive: true });
+  await syncShown(product, shown);
+  assert.deepEqual(await readdir(join(shown, 'pages/start')), []);
+  assert.deepEqual(await readdir(join(shown, 'start')), []);
+});
+
+test('the list carries the content hash of each file', async (t) => {
+  const { product, shown } = await foldersOf(t, { 'a.html': 'eins' });
+  await syncShown(product, shown);
+  const list = JSON.parse(await readFile(`${shown}.copied.json`, 'utf8'));
+  assert.equal(list['a.html'].hash, createHash('sha256').update('eins').digest('hex'));
+});
+
+test('a message names the copy to the window and the product to Studio', () => {
+  const { toShown, toProduct } = shownPathsOf('/p', '/u/shown/1');
+  const [own, copy] = ['/p/.ethlete/design/x/a.ts', '/u/shown/1/.ethlete/design/x/a.ts'];
+  const bytes = new Uint8Array(2);
+  assert.deepEqual(toShown({ page: { file: own }, urls: [`/@fs${own}`], text: `in ${own}`, bytes }), {
+    page: { file: copy },
+    urls: [`/@fs${copy}`],
+    text: `in ${own}`,
+    bytes,
+  });
+  assert.deepEqual(toProduct({ [copy]: `Fehler in ${copy}: ${copy}` }), { [own]: `Fehler in ${own}: ${own}` });
 });

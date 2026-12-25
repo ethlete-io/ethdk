@@ -58,7 +58,7 @@ async function studioRun(prepare, body) {
     await handlers.get('product:watch')({}, { key: 'a', productId: 'sdk' });
     await body({ productDir, events, handlers });
   } finally {
-    stop();
+    await stop();
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;

@@ -214,7 +214,7 @@ setInterval(() => undefined, 1000);
     assert.match(page.text, /^- assets\/logo\.svg: <svg/m);
     assert.match(page.text, /^- assets\/logo-small\.svg: <svg/m);
   } finally {
-    stop();
+    await stop();
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;
     await rm(dir, { recursive: true, force: true });

@@ -813,7 +813,14 @@ export function designComponents(): Plugin {
           return reachable.filter(({ type }) => type === 'js');
         }
         if (!isDesignModule(file)) return;
-        if (type === 'update' && isDrawnOrAwaited(file)) return [];
+        if (type === 'update' && isDrawnOrAwaited(file)) {
+          // A variant the canvas took out never compiles, so only this event lets it in again.
+          if (!toldSources.get(file)?.compiled.size) {
+            this.environment.hot.send({ type: 'custom', event: 'studio:design-awaited', data: { file } });
+          }
+
+          return [];
+        }
         toldSources.set(file, { compiled: new Set(), hasSkipped: false });
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignModule)];

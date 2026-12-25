@@ -143,7 +143,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   };
   t.after(async () => {
     checkGate.resolve();
-    stop();
+    await stop();
     process.env = previous;
     await rm(project, { recursive: true, force: true });
   });

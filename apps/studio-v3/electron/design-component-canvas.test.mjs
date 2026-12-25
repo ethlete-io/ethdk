@@ -99,6 +99,8 @@ test(
 
     const host = (frameId) => `[data-frame-id="${frameId}"] [data-design-host="${frameId}"]`;
     const angularFrames = ['variante-a', 'variante-b'].flatMap((id) => [`r1:${id}:desktop`, `r1:${id}:phone`]);
+    const loaded = [];
+    page.on('request', (request) => loaded.push(decodeURIComponent(new URL(request.url()).pathname)));
     const root = await waitFor(async () => {
       const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
       if (!frame) return null;
@@ -626,13 +628,12 @@ test(
       'a throwing DestroyRef callback does not block the replacement mount',
     );
 
+    const loadedFile = loaded.findLast((path) => path.endsWith('/layouts-round-1/variante-a.component.ts'));
+    assert.ok(loadedFile, 'the canvas loaded the variant');
     await root.locator(host('r1:variante-a:desktop')).dispatchEvent('pointerdown');
-    await root.evaluate(
-      (file) => {
-        void Promise.reject(new Error(`Fehler in ${file}`));
-      },
-      join(roundDir, 'variante-a.component.ts'),
-    );
+    await root.evaluate((file) => {
+      void Promise.reject(new Error(`Fehler in ${file}`));
+    }, loadedFile);
     await waitFor(
       async () => (await root.locator('[data-design-error="r1:variante-a:desktop"]').count()) === 1,
       'an error after an interaction marks the frame that was used',

@@ -102,7 +102,7 @@ test('an adopt is logged as a Studio event, a typed message as the person’s', 
     assert.deepEqual(kinds[0], ['event', 'Richtung „Ruhiger Salbei“ übernommen.']);
     assert.deepEqual(kinds.at(-1), ['user', 'Wärmer']);
   } finally {
-    studio.stop();
+    await studio.stop();
   }
 });
 
@@ -131,7 +131,7 @@ test('the words Studio puts before a wish reach the agent only; the chat keeps t
     assert.equal(asked.text, 'ein Terminkalender');
     assert.equal(asked.about, 'Startseite › Vorteile');
   } finally {
-    studio.stop();
+    await studio.stop();
   }
 });
 
@@ -156,7 +156,7 @@ test('a send carries the state Studio shows to the agent, the chat log keeps onl
     );
     assert.deepEqual((await kindsOf(folder)).at(-1), ['user', 'weiter']);
   } finally {
-    studio.stop();
+    await studio.stop();
   }
 });
 
@@ -196,7 +196,7 @@ test('comment drafts reach the agent only with the send, as one message with eve
       assert.match(await readFile(join(folder, 'comments', `${id}.json`), 'utf8'), /"sentAt": "\d{4}-/);
     }
   } finally {
-    studio.stop();
+    await studio.stop();
   }
 });
 
@@ -218,6 +218,6 @@ test('a send about a section hands the agent its id beside the readable label, t
     assert.match(log, /Gezeigt in Studio: Startseite › Fragen 2 \(Abschnitt fragen-2\)\.\\n\\nAbschnitt lockern/);
     assert.deepEqual((await kindsOf(folder)).at(-1), ['user', 'Abschnitt lockern']);
   } finally {
-    studio.stop();
+    await studio.stop();
   }
 });

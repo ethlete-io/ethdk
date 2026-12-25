@@ -161,7 +161,7 @@ const studioWith = async ({ plan = null, prepare, keepPage = false }) => {
     turns: () => jsonl('turns.jsonl'),
     open: (name) => writeFile(join(dir, 'gates', name), ''),
     close: async () => {
-      stop();
+      await stop();
       process.env = previous;
       await rm(dir, { recursive: true, force: true });
       await rm(project, { recursive: true, force: true });

@@ -1,11 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { renameSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { productWatchOf } from './product-watch.mjs';
+import { serialized } from './queue.mjs';
 
 const stateOfPage = (pageId) => ({ pageId, page: { name: pageId, sections: [] }, pages: [{ id: pageId }] });
 
@@ -244,16 +246,16 @@ for (const direct of [true, false]) {
   });
 }
 
-const watchedNote = async (t) => {
+const watchedNote = async (t, { shownCopyOf = undefined } = {}) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
   const note = join(root, 'tomflix', 'start', 'note.txt');
   await mkdir(join(root, 'tomflix', 'start'), { recursive: true });
   await writeFile(note, 'alt');
   const pending = [];
   const reading = { held: false, count: 0 };
-  const stateOf = async () => {
+  const stateOf = async (folder) => {
     reading.count++;
-    const state = { ...stateOfPage('start'), note: await readFile(note, 'utf8') };
+    const state = { ...stateOfPage('start'), note: await readFile(join(folder, 'start', 'note.txt'), 'utf8') };
     if (reading.held) await new Promise((end, fail) => pending.push({ end, fail }));
 
     return state;
@@ -263,6 +265,7 @@ const watchedNote = async (t) => {
     run: { project: root, generation: 0 },
     emit: (event) => event.type === 'start' && shown.push(event.note),
     productFolderOf: (productId) => join(root, productId),
+    shownCopyOf: shownCopyOf?.(root),
     stateOf,
   });
   t.after(async () => {
@@ -294,23 +297,38 @@ test('a change reported before a read starts is not read a second time', async (
   assert.equal(reading.count, 1);
 });
 
-test('a file written while a state read runs still reaches the window', async (t) => {
-  const { watch, note, pending, reading, shown } = await watchedNote(t);
+const copyIn = (root) => () => ({ folder: join(root, 'shown', 'tomflix'), toProduct: (state) => state });
 
-  await writeFile(note, 'neu');
-  await delay(REPORTED);
-  reading.held = true;
+test('a change reported after a read starts but before it copies the product is not read a second time', async (t) => {
+  const { watch, note, reading, shown } = await watchedNote(t, { shownCopyOf: copyIn });
+
   const read = watch.emitStart('chat', 'tomflix');
-  await until(() => pending.length === 1);
-  await writeFile(note, 'neuer');
-  await delay(REPORTED);
-  reading.held = false;
-  pending[0].end();
+  writeFileSync(note, 'neu');
   await read;
-  await until(() => shown.at(-1) === 'neuer');
+  await delay(400);
 
-  assert.equal(shown.at(-1), 'neuer');
+  assert.deepEqual(shown, ['alt', 'neu']);
+  assert.equal(reading.count, 1);
 });
+
+for (const shownCopyOf of [undefined, copyIn])
+  test(`a file written while a state read ${shownCopyOf ? 'of the copy ' : ''}runs still reaches the window`, async (t) => {
+    const { watch, note, pending, reading, shown } = await watchedNote(t, { shownCopyOf });
+
+    await writeFile(note, 'neu');
+    await delay(REPORTED);
+    reading.held = true;
+    const read = watch.emitStart('chat', 'tomflix');
+    await until(() => pending.length === 1);
+    await writeFile(note, 'neuer');
+    await delay(REPORTED);
+    reading.held = false;
+    pending[0].end();
+    await read;
+    await until(() => shown.at(-1) === 'neuer');
+
+    assert.equal(shown.at(-1), 'neuer');
+  });
 
 test('a change whose read failed is read again', async (t) => {
   const { watch, note, pending, reading, shown } = await watchedNote(t);
@@ -361,4 +379,74 @@ test('a change whose read was overtaken by a failed one is read again', async (t
   await until(() => shown.at(-1) === 'neu');
 
   assert.equal(shown.at(-1), 'neu');
+});
+
+test('a state read of the copy leaves the generated class in the product, never during a replacement, and settles', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  const folder = join(root, 'project', 'verein');
+  const round = join(folder, 'pages', 'start', 'layouts-round-1');
+  await mkdir(round, { recursive: true });
+  await mkdir(join(folder, 'start'), { recursive: true });
+  const journal = join(folder, 'start', 'replacing.json');
+  let reads = 0;
+  const watch = productWatchOf({
+    run: { project: root, generation: 0 },
+    emit: () => undefined,
+    productFolderOf: () => folder,
+    shownCopyOf: () => ({ folder: join(root, 'shown', 'verein'), toProduct: (state) => state }),
+    stateOf: () => {
+      reads += 1;
+
+      return Promise.resolve(stateOfPage('start'));
+    },
+  });
+  t.after(async () => {
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  const classOf = () => readFile(join(round, 'a.component.ts'), 'utf8').catch(() => null);
+  await watch.watchProduct('chat', 'verein');
+  await serialized(folder, () => writeFile(journal, JSON.stringify({ writer: process.pid })));
+  await writeFile(join(round, 'a.json'), JSON.stringify({ name: 'A' }));
+  await writeFile(join(round, 'a.html'), '<section data-section="kopf">Kopf</section>');
+  await watch.emitStart('chat', 'verein');
+  await serialized(folder, () => undefined);
+  assert.equal(await classOf(), null);
+
+  await rm(journal);
+  for (let tries = 0; tries < 100 && !(await classOf()); tries += 1) await delay(50);
+  assert.match(await classOf(), /export class /u);
+  const copied = join(root, 'shown', 'verein', 'pages', 'start', 'layouts-round-1', 'a.component.ts');
+  await delay(800);
+  assert.equal(await readFile(copied, 'utf8'), await classOf());
+  const settled = reads;
+  await delay(800);
+  assert.equal(reads, settled);
+});
+
+test('every replacement of a file by a rename reaches the shown copy, not only the first', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  const [folder, copy] = [join(root, 'product'), join(root, 'shown', 'product')];
+  const run = { project: root, generation: 0 };
+  const watch = productWatchOf({
+    run,
+    emit: () => undefined,
+    productFolderOf: () => folder,
+    shownCopyOf: () => ({ folder: copy, toProduct: (state) => state }),
+    stateOf: () => Promise.resolve(stateOfPage('start')),
+  });
+  t.after(async () => {
+    run.generation++;
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  await mkdir(join(folder, 'pages/start'), { recursive: true });
+  await writeFile(join(folder, 'pages/start/helper.ts'), 'null');
+  await watch.watchProduct('chat', 'product');
+  for (const text of ['one', 'two', 'three']) {
+    writeFileSync(join(root, 'next'), text);
+    renameSync(join(root, 'next'), join(folder, 'pages/start/helper.ts'));
+    await delay(400);
+    assert.equal(await readFile(join(copy, 'pages/start/helper.ts'), 'utf8'), text);
+  }
 });

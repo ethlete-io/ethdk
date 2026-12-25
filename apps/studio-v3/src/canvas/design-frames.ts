@@ -62,6 +62,9 @@ class DesignFrames {
         for (const listener of this.changeListeners) listener(changed);
       },
     );
+    import.meta.hot?.on('studio:design-awaited', ({ file }: { file: string }) => {
+      for (const listener of this.changeListeners) listener([file]);
+    });
     const win = this.document.defaultView;
     if (!win) return;
     merge(...INTERACTION_EVENTS.map((type) => fromEvent(win, type, { capture: true })))

@@ -162,8 +162,8 @@ const studioWith = async (settings, { product = true } = {}) => {
     codexRuns: () => lines(seen.codex),
     claudeRuns: () => lines(seen.claude),
     call: (name, request) => handlers.get(name)({}, request),
-    close: () => {
-      stop();
+    close: async () => {
+      await stop();
       process.env = previous;
     },
   };
@@ -202,7 +202,7 @@ test('cli codex runs codex exec with the Studio instructions, then resumes its t
     assert.equal(texts.length, 4);
     assert.equal(new Set(texts.map((event) => event.id)).size, 4);
   } finally {
-    studio.close();
+    await studio.close();
   }
 });
 
@@ -225,7 +225,7 @@ test('cli claude runs claude, never codex', async () => {
 
     assert.deepEqual(await studio.codexRuns(), []);
   } finally {
-    studio.close();
+    await studio.close();
   }
 });
 
@@ -237,7 +237,7 @@ test('a Codex draft binds the product its file change creates', async () => {
 
     assert.equal(studio.events.find((event) => event.type === 'product').productId, 'frischling');
   } finally {
-    studio.close();
+    await studio.close();
   }
 });
 
@@ -251,7 +251,7 @@ test('a logged-out Codex ends the send with the codex login hint', async () => {
     assert.match(studio.events.find((event) => event.type === 'error').text, /`codex login`/);
     assert.ok(studio.events.some((event) => event.type === 'busy' && !event.busy));
   } finally {
-    studio.close();
+    await studio.close();
   }
 });
 
@@ -264,7 +264,7 @@ test('a missing codex executable says so and names codex', async () => {
 
     assert.match(studio.events.find((event) => event.type === 'error').text, /Der Befehl `codex` wurde nicht gefunden/);
   } finally {
-    studio.close();
+    await studio.close();
   }
 });
 
@@ -280,6 +280,6 @@ test('a new chat is bound to its product before the project list shows that prod
     );
     assert.ok(listed === -1 || bound < listed);
   } finally {
-    studio.close();
+    await studio.close();
   }
 });
