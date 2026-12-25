@@ -261,7 +261,15 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
     await writeAllAtomic([...contents, [hash, text]].map(([name, content]) => [contentPathOf(dir, name), content]));
     if (joins) Object.assign(current, { list: hash, ids: [...new Set([...current.ids, ...ids])] });
     else {
-      const state = { id: randomUUID(), parent: current?.id ?? null, at: Date.now(), page, ids, isOutside, list: hash };
+      const state = {
+        id: randomUUID(),
+        parent: current?.id ?? null,
+        at: Date.now(),
+        page,
+        ids,
+        isOutside: isOutside && !!current,
+        list: hash,
+      };
       history.states.push(state);
       history.current = state.id;
     }

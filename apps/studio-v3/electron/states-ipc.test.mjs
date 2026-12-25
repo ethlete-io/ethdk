@@ -1,0 +1,173 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { writeSectionPick } from './fixtures/section-pick.mjs';
+import { productWritesSettled } from './queue.mjs';
+import { historyOf, statesDirOf } from './states.mjs';
+
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>\n';
+const pictureOf = (name) => `assets/images/${name}.svg`;
+
+const begun = async (t, one) => {
+  const studio = await studioWith(t, one);
+  const dir = statesDirOf(studio.userData, studio.project, 'tomflix');
+  const states = async () => {
+    await productWritesSettled();
+
+    return (await historyOf(dir)).states;
+  };
+  await until(async () => (await states()).length === 1, 'the first state');
+  await studio.untilShown('start', 1);
+  let turns = 0;
+
+  return {
+    ...studio,
+    dir,
+    states,
+    history: async () => ({ ...(await historyOf(dir)) }),
+    filesOf: async ({ id }) => {
+      const { states: stored } = JSON.parse(await readFile(join(dir, 'history.json'), 'utf8'));
+      const { list } = stored.find((state) => state.id === id);
+
+      return Object.keys(JSON.parse(await readFile(join(dir, 'contents', list), 'utf8')).files);
+    },
+    draw: async (name) => {
+      await mkdir(join(studio.folder, 'assets/images'), { recursive: true });
+      await writeFile(join(studio.folder, pictureOf(name)), PICTURE);
+    },
+    send: async () => {
+      turns = (await studio.chats()).length;
+      studio.events.length = 0;
+      await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite' });
+      await until(async () => (await studio.chats()).length > turns, 'the turn');
+    },
+    idle: async () => {
+      await until(studio.chatIdle, 'the end of the work');
+      await productWritesSettled();
+    },
+  };
+};
+
+for (const one of CASES) {
+  test(`${one.id}: a message, a pick and a message are three states, the names are in the one of the pick, also after a restart`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.send();
+    await studio.draw('eins');
+    await studio.open('chat');
+    await studio.idle();
+    assert.equal((await studio.states()).length, 2);
+
+    studio.events.length = 0;
+    await studio.pick(1);
+    await studio.idle();
+    assert.equal((await studio.states()).length, 3);
+    await studio.open('names');
+    await until(studio.isNamed, 'the names');
+    await delay(500);
+    const named = await studio.states();
+    assert.equal(named.length, 3);
+    assert.ok((await studio.filesOf(named[2])).includes('components/neuer-name/neuer-name.html'));
+
+    await studio.close('chat');
+    await studio.send();
+    await studio.draw('zwei');
+    await studio.open('chat');
+    await studio.idle();
+    const states = await studio.states();
+    assert.deepEqual(
+      states.map(({ isOutside, ids }) => [isOutside, ids.length]),
+      [
+        [false, 0],
+        [false, 1],
+        [false, 1],
+        [false, 1],
+      ],
+    );
+    const before = await studio.history();
+    await studio.restart();
+    await delay(800);
+    await productWritesSettled();
+    assert.deepEqual(await studio.history(), before);
+  });
+
+  test(`${one.id}: what the quiet turn after a pick writes is in the state of the pick, the next message is one of its own`, async (t) => {
+    const { id: name, section, component: piece } = one;
+    const prepare = (folder) => writeSectionPick(folder, { name, section, piece }, { replaces: true });
+    const studio = await begun(t, { ...one, prepare });
+    await studio.pick(1, { id: 'like', section });
+    await until(async () => (await studio.chats()).length === 1, 'the quiet turn');
+    assert.equal((await studio.states()).length, 2);
+    studio.events.length = 0;
+    await studio.draw('leise');
+    await studio.open('chat');
+    await studio.idle();
+    const states = await studio.states();
+    assert.equal(states.length, 2);
+    assert.ok((await studio.filesOf(states[1])).includes(pictureOf('leise')));
+
+    await studio.close('chat');
+    await studio.send();
+    await studio.draw('laut');
+    await studio.open('chat');
+    await studio.idle();
+    assert.equal((await studio.states()).length, 3);
+  });
+
+  test(`${one.id}: an edit from outside between two messages is a state of its own`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.open('chat');
+    await studio.send();
+    await studio.idle();
+    await studio.draw('fremd');
+    await studio.close('chat');
+    await studio.send();
+    await studio.draw('eigen');
+    await studio.open('chat');
+    await studio.idle();
+    const states = await studio.states();
+    assert.deepEqual(
+      states.map(({ isOutside }) => isOutside),
+      [false, true, false],
+    );
+    const files = await studio.filesOf(states[1]);
+    assert.deepEqual([files.includes(pictureOf('fremd')), files.includes(pictureOf('eigen'))], [true, false]);
+  });
+
+  test(`${one.id}: a pick in a turn is a state without what the agent has written so far`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.send();
+    await studio.draw('halb');
+    await studio.pick(1);
+    const states = await studio.states();
+    assert.equal(states.length, 2);
+    const files = await studio.filesOf(states[1]);
+    assert.ok(files.some((path) => path.startsWith(`elements/${one.section}/`)));
+    assert.equal(files.includes(pictureOf('halb')), false);
+    await studio.open('chat');
+    await studio.idle();
+    const landed = await studio.states();
+    assert.equal(landed.length, 3);
+    assert.ok((await studio.filesOf(landed[2])).includes(pictureOf('halb')));
+  });
+
+  test(`${one.id}: a pick stands when its state cannot be kept, and so does the close of a deleted product`, async (t) => {
+    const studio = await begun(t, one);
+    await rm(studio.dir, { recursive: true });
+    await writeFile(studio.dir, '');
+    await studio.open('chat');
+    await studio.pick(1);
+    await studio.idle();
+    assert.ok((await studio.ids()).elements.includes(one.section));
+    assert.ok(studio.logged.some((line) => line.includes('is not kept')));
+    await rm(studio.folder, { recursive: true });
+    await studio.closed();
+    assert.deepEqual(
+      studio.events.filter(({ type }) => type === 'error'),
+      [],
+    );
+  });
+}

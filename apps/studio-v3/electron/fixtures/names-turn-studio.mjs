@@ -100,7 +100,7 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
   const events = [];
   const logged = [];
   for (const level of ['error', 'info']) t.mock.method(console, level, (line) => logged.push(String(line)));
-  const stop = registerStudioIpc({
+  const host = {
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     dialog: {},
     app: { getPath: () => dir },
@@ -108,7 +108,9 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
       isDestroyed: () => false,
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
-  });
+  };
+  let end = registerStudioIpc(host);
+  const stop = () => end();
   const closed = async () => {
     await stop();
     await agentsEnded();
@@ -128,11 +130,18 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
 
   return {
     folder,
+    project,
+    userData: dir,
     events,
     logged,
     stop,
     /** Closes Studio and resolves once its agents have ended too. */
     closed,
+    restart: async () => {
+      await closed();
+      end = registerStudioIpc(host);
+      await call('product:watch');
+    },
     open: (name) => writeFile(join(dir, name), ''),
     close: (name) => rm(join(dir, name)),
     answerWith: (answer) => writeFile(join(dir, 'answer.txt'), JSON.stringify(answer)),
