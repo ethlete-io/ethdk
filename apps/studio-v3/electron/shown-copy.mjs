@@ -238,25 +238,31 @@ const copyNow = async (from, to, named, newOutside) => {
   const copied = JSON.parse(known);
   const isNew = (path) => !(path in copied) && !path.startsWith(`${newOutside}/`);
   const paths = [...named, ...(newOutside ? (await treeOf(from)).files.filter(isNew) : [])];
-  const journal = join(to, JOURNAL);
-  await replace(journal, JSON.stringify({ writer: process.pid }));
-  try {
-    for (const path of paths.map((one) => one.split(sep).join('/'))) {
-      const standing = new Set(await filesAt(from, path));
-      for (const file of standing) {
-        const stamp = await stampOf(join(from, file));
-        const content = stamp && (await orNull(readFile(join(from, file))));
-        if (!content) continue;
-        await replace(join(to, file), content);
-        copied[file] = { stamp, hash: hashOf(content) };
-      }
-      if (!standing.size) await rm(join(to, path), { recursive: true, force: true });
-      for (const file of Object.keys(copied))
-        if (!standing.has(file) && (file === path || file.startsWith(`${path}/`))) {
-          await rm(join(to, file), { force: true });
-          delete copied[file];
-        }
+  const writes = new Map();
+  const removed = [];
+  for (const path of paths.map((one) => one.split(sep).join('/'))) {
+    const standing = new Set(await filesAt(from, path));
+    for (const file of standing) {
+      const stamp = await stampOf(join(from, file));
+      const content = stamp && (await orNull(readFile(join(from, file))));
+      if (!content) continue;
+      // A sync that ran since the landing has copied it: written again, the window would draw it a second time.
+      if (!(await orNull(readFile(join(to, file))))?.equals(content)) writes.set(file, content);
+      copied[file] = { stamp, hash: hashOf(content) };
     }
+    if (!standing.size) removed.push(path);
+    for (const file of Object.keys(copied))
+      if (!standing.has(file) && (file === path || file.startsWith(`${path}/`))) {
+        removed.push(file);
+        delete copied[file];
+      }
+  }
+  const isInCopy = await Promise.all(removed.map((path) => orNull(stat(join(to, path)))));
+  const journal = join(to, JOURNAL);
+  try {
+    if (writes.size || isInCopy.some(Boolean)) await replace(journal, JSON.stringify({ writer: process.pid }));
+    for (const [file, content] of writes) await replace(join(to, file), content);
+    for (const path of removed) await rm(join(to, path), { recursive: true, force: true });
     await replace(list, JSON.stringify(copied));
   } finally {
     await rm(journal, { force: true });

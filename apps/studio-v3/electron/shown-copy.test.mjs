@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { shownPathsOf, shownProjectOf, syncShown } from './shown-copy.mjs';
+import { copyWritten, setShownCopyOf, shownPathsOf, shownProjectOf, syncShown } from './shown-copy.mjs';
 
 const foldersOf = async (t, files) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-shown-copy-'));
@@ -49,6 +49,38 @@ test('a file written again with the same text is not copied', async (t) => {
   await syncShown(product, shown);
   await write('page.html', 'eins');
   assert.deepEqual(await syncShown(product, shown), []);
+});
+
+test('a landing a sync already copied is not written into the copy again', async (t) => {
+  const { product, shown, write, read } = await foldersOf(t, {
+    'elements/a/a.html': 'alt',
+    'elements/b/b.html': 'b',
+    'elements/alt/alt.html': 'geht',
+  });
+  await syncShown(product, shown);
+  setShownCopyOf((folder) => (folder === product ? shown : null));
+  t.after(() => setShownCopyOf(() => null));
+  await mkdir(join(shown, 'start'), { recursive: true });
+  const paths = ['elements/a/a.html', 'elements/b/b.html', 'elements/alt'];
+  const timesOf = () =>
+    Promise.all(
+      ['elements/a/a.html', 'elements/b/b.html', 'start'].map(
+        async (path) => (await stat(join(shown, path), { bigint: true })).ctimeNs,
+      ),
+    );
+
+  await write('elements/a/a.html', 'neu');
+  await rm(join(product, 'elements/alt'), { recursive: true });
+  await syncShown(product, shown);
+  await mkdir(join(shown, 'start'), { recursive: true });
+  const landed = await timesOf();
+  await copyWritten(product, paths);
+  assert.deepEqual(await timesOf(), landed, 'neither a file nor the journal is written again');
+
+  await write('elements/a/a.html', 'neuer');
+  await copyWritten(product, paths);
+  assert.equal(await read('elements/a/a.html'), 'neuer');
+  assert.equal((await timesOf())[1], landed[1], 'only the changed file is written');
 });
 
 test('a source generated in the copy stays until the product changes it', async (t) => {
