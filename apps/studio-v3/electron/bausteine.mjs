@@ -232,7 +232,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
 
     return templates.get(file);
   };
-  const walk = (file, template, section, only, open, path, count, { values, around, openers }) => {
+  const walk = (file, template, section, only, open, path, count, { values, around, openers, within }) => {
     const { markup, nodes } = template;
     if (values.size) template.bound ??= new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
     const scope = {
@@ -247,7 +247,8 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
     });
     const addSdkPlaces = (element) => {
       if (count === 0) return;
-      const { parts, inputs } = sdkPartsOn(element);
+      const { parts: all, inputs } = sdkPartsOn(element);
+      const parts = all.filter(({ id }) => !within.has(id));
       if (!parts.length) return;
       const { start, end } = element.sourceSpan;
       const place = {
@@ -264,6 +265,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         part.places.push(first ? { ...occurrence, markup: markup.slice(start.offset, end.offset) } : occurrence);
         sdkParts.set(id, part);
       }
+      within = new Set([...within, ...parts.map(({ id }) => id)]);
     };
     const repeated = (visitor, expression, children, empty) => {
       const outer = count;
@@ -290,6 +292,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
           const attribute = (name) => element.attributes.find((one) => one.name === name)?.value;
           section = attribute('data-section') || outer;
           only = attribute('data-only') || outerOnly;
+          const outerWithin = within;
           addSdkPlaces(element);
           const outerAround = around;
           const parts = sdkPartIdsOn(element);
@@ -310,12 +313,14 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
               values: placedInputScopeOf(element, template.aliases, scope),
               around,
               openers,
+              within,
             });
           }
           super.visitElement(element);
           section = outer;
           only = outerOnly;
           around = outerAround;
+          within = outerWithin;
         }
         visitForLoopBlock(block) {
           inBlock(() => repeated(this, block.expression, block.children, block.empty));
@@ -328,6 +333,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
         }
         visitTemplate(template) {
           const outerOpeners = openers;
+          const outerWithin = within;
           if (template.tagName === 'ng-template') {
             const parts = sdkPartIdsOn(template);
             const opener = around.find((one) => [...parts].some((part) => one.parts.has(part)));
@@ -342,6 +348,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
             else super.visitTemplate(template);
           });
           openers = outerOpeners;
+          within = outerWithin;
         }
       })(),
       nodes,
@@ -352,6 +359,7 @@ export const splitPartsIn = (folder, pageId, html, { split = true, nodes, sdkPre
     values: new Map(),
     around: [],
     openers: [],
+    within: new Set(),
   });
 
   const components = bausteine

@@ -75,7 +75,10 @@ test('a part in a closed template leads to the element that opens it', async (t)
   const product = await productOf(t);
   const body = await drawnOf(product);
   const { menu } = placesIn(product);
-  assert.deepEqual(menu.map(({ kind }) => kind).sort(), ['MenuComponent', 'MenuItemComponent']);
+  assert.deepEqual(
+    menu.map(({ kind }) => kind),
+    ['MenuComponent'],
+  );
   for (const { path, openers } of menu) {
     assert.deepEqual(elementsAtPath(body, path), []);
     assert.deepEqual(
@@ -124,4 +127,27 @@ test('the places of a page Studio writes itself lead to its elements, and no fil
     if (!entry.isFile()) continue;
     assert.doesNotMatch(await readFile(join(entry.parentPath, entry.name), 'utf8'), /data-studio-at/u, entry.name);
   }
+});
+
+test('a class nested in a use of its own part is no use of its own, one that stands alone stays', async (t) => {
+  const html = `<main><section data-section="wahl">
+<et-segmented-button-group><div><et-segmented-button value="a">Eins</et-segmented-button></div>@for (one of viele; track one) {<et-segmented-button value="b">Zwei</et-segmented-button>}<button et-button type="button">Fremd</button></et-segmented-button-group>
+<et-segmented-button value="c">Allein</et-segmented-button>
+<et-accordion-group><div studio-component-karte></div></et-accordion-group>
+<div studio-component-karte></div>
+</section></main>`;
+  const product = await productOf(t, {
+    'components/karte/karte.html': '<et-accordion label="Frage"><p>Text</p></et-accordion>',
+  });
+  const usesOf = (id) =>
+    placesIn(product, html)[id].map(({ kind, path }) => [kind, path.map(({ file }) => file.split('/').at(-1))]);
+  assert.deepEqual(usesOf('forms/selection-list/segmented-button-group'), [
+    ['SegmentedButtonGroupComponent', ['page.html']],
+    ['SegmentedButtonComponent', ['page.html']],
+  ]);
+  assert.deepEqual(usesOf('accordion'), [
+    ['AccordionGroupComponent', ['page.html']],
+    ['AccordionComponent', ['page.html', 'karte.html']],
+  ]);
+  assert.deepEqual(usesOf('button'), [['ButtonComponent', ['page.html']]]);
 });
