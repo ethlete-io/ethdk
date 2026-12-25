@@ -104,7 +104,7 @@ line each: "<n>. Zu „<Name>“ aus Runde <r>, Bereich <Bereich>, Punkt x <x> /
 „<Name>“ (aus Runde <r>), …" for the adopted result. "aus Runde <r> (neuer Abschnitt)" names the new-section
 round `new-sections-round-<r>`, not the section's own round of that number. "ganze Seite" means the page as a whole.
 Answer all comments of one message together. Praise says what the next design holds, a wish what changes in it. When the
-praised parts lie on several variants of a round, draw a new round of one page that joins them and works in the wishes.
+praised parts lie on several variants of a round, every option of a new round joins them and works in the wishes.
 
 ## Chat in a step
 
