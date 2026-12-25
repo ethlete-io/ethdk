@@ -1269,3 +1269,9 @@ Built with B2032, after the slice on the number of variants.
   examples, not the list ("das ist nur ein beispiel. wir können es daher nicht auf immer diese 3 punkte fest machen"). So Studio
   has no fixed sections, tabs or kinds for it: it knows only drawings of the component, each with its own conditions, and the order
   and names they were given. What is worth showing follows from the component and from what the person asks for in the chat.
+- Format (doc session, 26.12., from the measurement h51-probe): an Angular template beside the component; each top-level element
+  with `data-drawing="<name>"` is one drawing, its markup is the condition, Studio reads only names and order. A list with fields
+  was dropped: every new condition would need a new field in Studio.
+- Order: (1) the component carries its own look, only the placing stays on its tag in the page; (2) an opened component shows its
+  drawings, without a file one drawing with the values of its first use; (3) browser conditions (hover, focus, pressed, reduced
+  motion) as an attribute; (4) each drawing has its own width; (5) the agent writes the drawings when the person asks.
