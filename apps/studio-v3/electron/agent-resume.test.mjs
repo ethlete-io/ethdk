@@ -1,8 +1,6 @@
 import './fixtures/agent-free-path.mjs';
-import { holdWrites } from './fixtures/write-gate.mjs';
+import { holdReads, holdWrites } from './fixtures/write-gate.mjs';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { closeSync, openSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -536,7 +534,8 @@ test('Senden stays busy until every queued round has ended', async () => {
 
 test('a fallback still starting when the project switches starts no agent in either project', async () => {
   let picked = null;
-  let gate = null;
+  let firstStart = null;
+  let fallbackStart = null;
   const studio = await studioWith({
     dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [picked] }) },
   });
@@ -551,25 +550,26 @@ test('a fallback still starting when the project switches starts no agent in eit
     await studio.sendAndWait({ ...product, text: 'Eins' });
     await storeSessionIds(studio.folder, { [codexKey]: '00000000-0000-4000-8000-000000000000' });
     await studio.useSettings({ cli: 'codex' });
-    gate = join(studio.folder, 'start', 'questions.settled');
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    execFileSync('mkfifo', [gate]);
+    const readAtStart = join(studio.folder, 'start', 'questions.settled');
+    firstStart = holdReads(readAtStart);
     process.env.FAKE_CODEX_UNKNOWN = '1';
     const sending = studio.call('chat:send', { ...product, text: 'Zwei' });
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    closeSync(openSync(gate, 'r+'));
+    await until(firstStart.isHeld);
+    fallbackStart = holdReads(readAtStart);
+    firstStart.release();
     await sending;
     await until(async () => (await studio.turns()).some((turn) => turn.cli === 'codex'));
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await until(fallbackStart.isHeld);
     await studio.call('project:open');
-    closeSync(openSync(gate, 'r+'));
+    fallbackStart.release();
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
     assert.equal((await studio.turns()).filter((turn) => turn.cli === 'codex').length, 1);
     assert.equal((await studio.stored())[codexKey], undefined);
     assert.deepEqual(await storedSessionIdsOf(join(picked, '.ethlete', 'design', 'frischling')), {});
   } finally {
-    if (gate) closeSync(openSync(gate, 'r+'));
+    firstStart?.release();
+    fallbackStart?.release();
     delete process.env.FAKE_CODEX_UNKNOWN;
     await studio.close();
   }

@@ -126,3 +126,47 @@ test('a file that a leaked child keeps open ends as a failure that names the fil
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a file whose thread waits in a file call ends with its children and names what is open', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'suite-deadline-'));
+  const pidsFile = join(dir, 'pids');
+  const running = () =>
+    spawnSync('ps', ['-o', 'pid=,stat=', '-p', readFileSync(pidsFile, 'utf8')], { encoding: 'utf8' })
+      .stdout.split('\n')
+      .filter((line) => line && !line.includes('Z'))
+      .map((line) => Number.parseInt(line, 10));
+  try {
+    const stuck = join(dir, 'stuck.test.mjs');
+    writeFileSync(
+      stuck,
+      `import { execFileSync, spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+test('waits', async () => {
+  const child = spawn('sleep', ['61'], { stdio: 'inherit' });
+  writeFileSync(${JSON.stringify(pidsFile)}, process.pid + ',' + child.pid);
+  execFileSync('mkfifo', ['fifo']);
+  await readFile('fifo');
+});
+`,
+    );
+    const [[bin, ...args]] = suiteCommands({ unit: [stuck], electron: [] });
+    const result = spawnSync(bin, args, {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, NODE_TEST_CONTEXT: undefined, TEST_FILE_DEADLINE_MS: '2000' },
+      timeout: 20_000,
+    });
+    const output = result.stdout + result.stderr;
+    assert.equal(result.error, undefined, output);
+    assert.equal(result.status, 1, output);
+    assert.match(output, /stuck\.test\.mjs did not end within 2 s/u);
+    assert.match(output, /open: .*FSReqPromise/u);
+    assert.match(output, /child \d+: sleep 61/u);
+    assert.deepEqual(running(), []);
+  } finally {
+    for (const pid of running()) process.kill(pid, 'SIGKILL');
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
