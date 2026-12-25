@@ -793,6 +793,16 @@ export class StudioShellComponent {
       picked: this.changeMode() && picked?.pageId === (chat?.pageId ?? START_PAGE_ID) ? picked.section : null,
     });
   });
+  private shownSection = computed(() => {
+    const chat = this.design();
+    const { shownSection } = this.canvasMark();
+
+    return markedSectionOf({
+      page: chat?.page,
+      picked:
+        this.changeMode() && shownSection?.pageId === (chat?.pageId ?? START_PAGE_ID) ? shownSection.section : null,
+    });
+  });
   public aloneComponent = computed(() => {
     const chat = this.design();
     const picked = this.componentPick();
@@ -1212,7 +1222,7 @@ export class StudioShellComponent {
   private canvasState = computed(() =>
     canvasOf(this.design(), {
       step: this.step(),
-      roundSection: this.markedSection(),
+      roundSection: this.shownSection(),
       roundComponent: this.aloneComponent()?.id ?? null,
       ownView: this.componentPick()?.from === undefined ? this.aloneFrames() : null,
       askedAt: this.askedAt(),

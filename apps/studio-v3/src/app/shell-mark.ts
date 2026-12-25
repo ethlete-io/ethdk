@@ -2,7 +2,7 @@
 import type { CanvasSelection } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { BoardSelection, CanvasMark } from './explorer-tree';
-import { roundMarksPage } from './explorer-tree.ts';
+import { placedAt, roundMarksPage } from './explorer-tree.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { GuideStep } from './studio-state';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -57,7 +57,7 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
 
   switch (event.type) {
     case 'projectChanged':
-      return { canvas: { ...unselected, place: null }, picks: { ...picks, nodePick: null } };
+      return { canvas: { ...unselected, ...placedAt(null) }, picks: { ...picks, nodePick: null } };
     case 'productStarted':
       return { canvas: unselected, picks: { ...picks, board: null } };
     case 'productSelected':
@@ -73,12 +73,12 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
       return { canvas, picks: { ...picks, board: event.board } };
     case 'placeOpened':
       return {
-        canvas: { ...unselected, place: event.place },
+        canvas: { ...unselected, ...placedAt(event.place) },
         picks: { ...picks, board: null, nodePick: event.node },
       };
     case 'pageOpened':
       return {
-        canvas: { ...unselected, place: null },
+        canvas: { ...unselected, ...placedAt(null) },
         picks: { ...picks, board: null, nodePick: event.node ?? picks.nodePick },
       };
     case 'outlineRowMarked':
@@ -91,18 +91,20 @@ export const markReduce = (state: MarkState, event: MarkEvent): MarkState => {
         : state;
     case 'sectionPicked':
       return {
-        canvas: { ...unselected, place: event.place },
+        canvas: { ...unselected, ...placedAt(event.place) },
         picks: { ...picks, outlinePick: null, replacing: null },
       };
     case 'placeMarked':
-      return { canvas: { ...unselected, place: event.place }, picks };
+      return { canvas: { ...unselected, ...placedAt(event.place) }, picks };
     case 'variantChosen': {
       const { selection, changeMode } = event;
       const variant = selection?.variant;
       const leavesSection = !selection && !!canvas.place && 'section' in canvas.place;
       const leavesPlace = changeMode && (leavesSection || (!!variant && roundMarksPage(variant.kind)));
 
-      return { canvas: { ...canvas, place: leavesPlace ? null : canvas.place, selection }, picks };
+      const place = variant?.kind === 'section' ? (canvas.place ?? canvas.shownSection) : canvas.place;
+
+      return { canvas: { ...canvas, place: leavesPlace ? null : place, selection }, picks };
     }
     case 'selectionCleared':
       return { canvas: unselected, picks };

@@ -8,6 +8,7 @@ const component = { ...page, id: 'karte', renamesBefore: 0 };
 const node = { key: 'p', current: 'startseite', step: 'startseite' };
 const full = {
   place: section,
+  shownSection: section,
   selection: { id: 'page:desktop', label: 'Seite', step: 'startseite' },
   seen: [{ kind: 'section', targetId: 'liste', number: 1 }],
   nodePick: { key: 'p', current: 'startseite', step: 'farben' },
@@ -18,14 +19,14 @@ const full = {
 };
 const variantOf = (kind) => ({ id: 'v', label: 'A', variant: { round: 1, id: 'a', label: 'A', kind, targetId: 'x' } });
 
-const reduced = ({ place, selection, seen, ...picks }, event) => {
-  const state = markReduce({ canvas: { place, selection, seen }, picks }, event);
+const reduced = ({ place, shownSection, selection, seen, ...picks }, event) => {
+  const state = markReduce({ canvas: { place, shownSection, selection, seen }, picks }, event);
 
   return { ...state.canvas, ...state.picks };
 };
 
 const rows = [
-  [{ type: 'projectChanged' }, { place: null, selection: null, nodePick: null }],
+  [{ type: 'projectChanged' }, { place: null, shownSection: null, selection: null, nodePick: null }],
   [{ type: 'productStarted' }, { selection: null, board: null }],
   [
     { type: 'productSelected', node },
@@ -45,23 +46,29 @@ const rows = [
   [{ type: 'boardShown', board: null }, { board: null }],
   [
     { type: 'placeOpened', place: component, node },
-    { place: component, selection: null, board: null, nodePick: node },
+    { place: component, shownSection: null, selection: null, board: null, nodePick: node },
   ],
-  [{ type: 'pageOpened' }, { place: null, selection: null, board: null }],
+  [{ type: 'pageOpened' }, { place: null, shownSection: null, selection: null, board: null }],
   [
     { type: 'pageOpened', node },
-    { place: null, selection: null, board: null, nodePick: node },
+    { place: null, shownSection: null, selection: null, board: null, nodePick: node },
   ],
   [{ type: 'outlineRowMarked', row: { section: 's', value: 'w' } }, { outlinePick: { section: 's', value: 'w' } }],
   [{ type: 'componentRowPicked', value: 'komponente:punkt' }, { componentRowPick: 'komponente:punkt' }],
   [{ type: 'usesMarked', used: { key: 'u' } }, { place: { ...section, used: { key: 'u' } } }],
   [
     { type: 'sectionPicked', place: { ...page, section: 'kopf' } },
-    { place: { ...page, section: 'kopf' }, selection: null, outlinePick: null, replacing: null },
+    {
+      place: { ...page, section: 'kopf' },
+      shownSection: { ...page, section: 'kopf' },
+      selection: null,
+      outlinePick: null,
+      replacing: null,
+    },
   ],
   [
     { type: 'placeMarked', place: null },
-    { place: null, selection: null },
+    { place: null, shownSection: null, selection: null },
   ],
   [
     { type: 'variantChosen', selection: null, changeMode: true },
@@ -95,5 +102,14 @@ test('an open component has no marked uses and stays open when the selection is 
   assert.deepEqual(reduced(open, { type: 'variantChosen', selection: null, changeMode: true }), {
     ...open,
     selection: null,
+  });
+});
+
+test('a variant of the rounds still shown marks their section again', () => {
+  const cleared = { ...full, place: null };
+
+  assert.deepEqual(reduced(cleared, { type: 'variantChosen', selection: variantOf('section'), changeMode: true }), {
+    ...full,
+    selection: variantOf('section'),
   });
 });

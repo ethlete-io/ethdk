@@ -535,6 +535,8 @@ type ComponentPick = PageScope & {
 type SdkPick = PageScope & { sdkRow: string };
 export type CanvasMark = {
   place: SectionPick | ComponentPick | SdkPick | null;
+  /** The section whose rounds the canvas shows: the last one marked, also once its mark is cleared. */
+  shownSection: SectionPick | null;
   selection: CanvasSelection | null;
   seen: readonly RoundTarget[];
 };
@@ -545,6 +547,11 @@ export type MarkSource = {
   renamesBefore: number;
 };
 
+export const placedAt = (place: CanvasMark['place']): Pick<CanvasMark, 'place' | 'shownSection'> => ({
+  place,
+  shownSection: place && 'section' in place ? place : null,
+});
+
 const samePage = (a: PageScope | null, b: PageScope | null) => a?.key === b?.key && a?.pageId === b?.pageId;
 
 export const markForRounds = (
@@ -554,6 +561,7 @@ export const markForRounds = (
   const same = previous && samePage(scope, previous.source.scope) ? previous.value : null;
   const before = previous?.value.place ?? null;
   const place = same || (before && samePage(scope, before)) ? before : null;
+  const shownSection = same?.shownSection ?? placedAt(place).shownSection;
   const answered = step === 'startseite' && same && answeredTargetOf(same.seen, rounds);
   const known = new Set(rounds.map(roundIdentityOf));
   const seen = [
@@ -561,16 +569,16 @@ export const markForRounds = (
     ...(same?.seen.filter((round) => round.kind === 'component' && !known.has(roundIdentityOf(round))) ?? []),
   ];
   const selection = previous?.source.step === step ? (same?.selection ?? null) : null;
-  if (!scope || !answered) return { place, selection, seen };
+  if (!scope || !answered) return { place, shownSection, selection, seen };
 
-  if (roundMarksPage(answered.kind)) return { place: null, selection: null, seen };
+  if (roundMarksPage(answered.kind)) return { ...placedAt(null), selection: null, seen };
   if (answered.kind === 'component') {
     const from = place && 'id' in place ? place.from : place && 'section' in place ? place : null;
 
-    return { place: { ...scope, id: answered.targetId, renamesBefore, from }, selection: null, seen };
+    return { ...placedAt({ ...scope, id: answered.targetId, renamesBefore, from }), selection: null, seen };
   }
 
-  return { place: { ...scope, section: answered.targetId }, selection: null, seen };
+  return { ...placedAt({ ...scope, section: answered.targetId }), selection: null, seen };
 };
 
 type ChangeTarget = {
