@@ -14,7 +14,7 @@ test('neither a page draft nor a section round sets a phone default', () => {
   assert.match(prompt, /section by section: list what each section needs, decide what it is on the phone,\s+and take/u);
 });
 
-test('the worker brief and the looks hold no list of taste rules, and a look finds faults and may improve the page', () => {
+test('the worker brief and the looks hold no list of taste rules, and a look names what to see without calling it a fault', () => {
   const brief = [{ id: 'a', name: 'A', direction: 'd', recommended: true }];
   const look = repairPromptOf([], {
     shots: [{ device: 'phone', path: '/x.png', width: 390, height: 844 }],
@@ -24,9 +24,9 @@ test('the worker brief and the looks hold no list of taste rules, and a look fin
   assert.doesNotMatch(workerPromptOf(brief[0], brief, '/nonexistent'), /bottom bar|squeezed|first screen/u);
   assert.match(
     look,
-    /je als ganze Seite: was führt, wo sie ruht, was sich wiederholt oder doppelt da ist\. Verbessere das und behebe, was kaputt ist/u,
+    /je als ganze Seite: was führt, wo sie ruht, was sich wiederholt\. Überarbeite die Seite, wenn du sie besser machen kannst, und behebe, was kaputt ist, sonst behalte sie\./u,
   );
-  assert.doesNotMatch(look, /einhändig|Hierarchie/u);
+  assert.doesNotMatch(look, /einhändig|Hierarchie|Verbessere das/u);
 });
 
 test('every rule for page files stands under „Start page“, and none contradicts the free page', () => {
