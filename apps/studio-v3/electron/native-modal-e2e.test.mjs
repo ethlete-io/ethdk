@@ -25,7 +25,6 @@ const CSS = `
 .fenster::backdrop { background: rgb(200 0 0 / 60%); }
 .fenster:modal { border: 4px solid rgb(0, 0, 200); }
 .zweites { margin: auto; }`;
-/** `place`: where the css of the product puts the dialog on a screen of `width` and `height`. */
 const PRODUCTS = [
   {
     id: 'tischlerei',
@@ -69,7 +68,6 @@ const filesOf = async ({ id, holder, ownCss }) => {
   };
 };
 
-/** Where an element stands on the screen of its frame that is in view, in the frame's own px. */
 const placeOf = (locator) =>
   locator.evaluate((node) => {
     const box = node.closest('[data-frame-box]');
@@ -113,7 +111,6 @@ for (const product of PRODUCTS)
       );
       await page.waitForTimeout(400);
     };
-    /** Pans until `frameY` of the frame stands `below` px under the top of the canvas. */
     const panTo = async (box, { frameY, below }) => {
       const at = await box.evaluate((node) => {
         const { left, top, width } = node.getBoundingClientRect();
@@ -137,7 +134,6 @@ for (const product of PRODUCTS)
       const { x, y, width, height } = await locator.boundingBox();
       await pressAt(x + width / 2, y + height / 2);
     };
-    /** The picture of the 200 px of `neighbour` next to `box`, with the canvas panned there and back. */
     const neighbourOf = async (box, neighbour) => {
       const view = await page.locator('et-canvas').boundingBox();
       const [own, before] = [await box.boundingBox(), await neighbour.boundingBox()];

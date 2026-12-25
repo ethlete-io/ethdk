@@ -142,50 +142,138 @@ for (const [name, files] of Object.entries(PRODUCTS))
     },
   );
 
+const SIZE = { width: 340, height: 420 };
+const ALONE = {
+  'an SDK overlay': OPENER,
+  'a native modal': `<button class="oeffner" type="button" (click)="fenster.showModal()">Los</button><dialog #fenster><p class="inhalt">Wirklich senden?</p></dialog>`,
+};
+const ALONE_CSS = `:host { display: block; width: 160px; padding: 24px; } .inhalt { box-sizing: border-box; width: ${SIZE.width}px; height: ${SIZE.height}px; margin: 0; }`;
+const SCREENS = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
+
+for (const [name, files] of Object.entries(PRODUCTS))
+  for (const [what, html] of Object.entries(ALONE))
+    test(
+      `${name}: ${what} a component shown alone opens looks like on its page and has the screen of its device`,
+      { timeout: 300_000 },
+      async (t) => {
+        const component = Object.fromEntries(
+          Object.entries(element('los', { name: 'Los', tag: 'div', html, css: ALONE_CSS })).map(([path, text]) => [
+            path.replace(/^elements/u, 'components'),
+            path.endsWith('.json') ? JSON.stringify({ name: 'Los', tag: 'div' }) : text,
+          ]),
+        );
+        const { page, canvas, pick, shot, errors } = await openProduct(t, {
+          ...files,
+          ...component,
+          'pages/start/page.html': `${files['pages/start/page.html']}<div studio-component-los></div>`,
+          'pages/start/page.css': files['pages/start/page.css'] + LOOK,
+        });
+        await pick('Los');
+        for (const device of BOTH) {
+          const box = canvas().locator(`[data-frame-box="component-los:${device}"]`);
+          const opener = box.locator('.oeffner');
+          await waitFor(() => opener.isVisible(), `the component alone on ${device}`, 60_000);
+          await page.waitForTimeout(1500);
+          await panTo({ page, box, target: opener, y: 200 });
+          const sizeOf = () => box.evaluate(({ clientWidth: width, clientHeight: height }) => ({ width, height }));
+          const closed = await sizeOf();
+          await openByHand({ page, box, opener });
+          const content = box.locator('.inhalt');
+          await waitFor(() => content.isVisible(), `${device}: a click opens it`, 10_000);
+          await page.waitForTimeout(700);
+          await shot(`${name}-alone-${what.split(' ')[1]}-${device}`);
+          if (html === OPENER) {
+            const { overlay, page: inPage } = await inheritedOf(content, '');
+            assert.equal(overlay['--eigen-farbe'], 'rgb(1, 2, 3)');
+            // Studio hides the rest of the page around a component shown alone.
+            assert.deepEqual(differenceOf(overlay, { ...inPage, visibility: 'visible' }), {});
+          }
+          const [inner, outer] = [await content.boundingBox(), await box.boundingBox()];
+          const isInside =
+            inner.x >= outer.x - 1 &&
+            inner.y >= outer.y - 1 &&
+            inner.x + inner.width <= outer.x + outer.width + 1 &&
+            inner.y + inner.height <= outer.y + outer.height + 1;
+          assert.ok(isInside, `${device}: ${JSON.stringify({ inner, outer })}`);
+          const ground = await box.locator('[data-free-body]').boundingBox();
+          const isCovered = ground.y + ground.height >= outer.y + outer.height - 2;
+          assert.ok(isCovered, `${device}: the page lies behind all of it: ${JSON.stringify({ ground, outer })}`);
+          assert.deepEqual(
+            { width: Math.round(inner.width), height: Math.round(inner.height) },
+            SIZE,
+            `${device}: it has the size it asks for`,
+          );
+          assert.deepEqual(await sizeOf(), SCREENS[device], `${device}: the frame has the screen of the device`);
+          await page.keyboard.press('Escape');
+          await waitFor(async () => !(await content.isVisible()), `${device}: Escape closes it`, 10_000);
+          await page.waitForTimeout(700);
+          assert.deepEqual(await sizeOf(), closed, `${device}: the frame is as before`);
+          await page.keyboard.press('Escape');
+          await waitFor(async () => (await box.getAttribute('data-operating')) === null, `${device} left`, 10_000);
+        }
+        assert.deepEqual(errors, []);
+      },
+    );
+
+const LEAVING = `<button class="oeffner" type="button" command="show-modal" commandfor="fenster">Los</button><dialog id="fenster" class="fenster"><p class="inhalt">Wirklich senden?</p><button class="zu" type="button" command="close" commandfor="fenster">Zu</button></dialog>`;
+const LEAVING_CSS = `
+.fenster { margin: auto; opacity: 0; transition: opacity 600ms, overlay 600ms allow-discrete, display 600ms allow-discrete; }
+.fenster:modal { opacity: 1; }
+.fenster::backdrop { background: rgb(0 0 0 / 0%); transition: background-color 600ms; }
+.fenster:modal::backdrop { background: rgb(0 0 0 / 60%); }`;
+
 for (const [name, files] of Object.entries(PRODUCTS))
   test(
-    `${name}: what a component shown alone opens looks like on its page and stands in its frame`,
+    `${name}: a native modal opened by a command stands in its own frame and stays in its place while it fades out`,
     { timeout: 300_000 },
     async (t) => {
-      const component = Object.fromEntries(
-        Object.entries(
-          element('los', { name: 'Los', tag: 'div', html: OPENER, css: ':host { display: block; padding: 24px; }' }),
-        ).map(([path, text]) => [
-          path.replace(/^elements/u, 'components'),
-          path.endsWith('.json') ? JSON.stringify({ name: 'Los', tag: 'div' }) : text,
-        ]),
-      );
-      const { page, canvas, pick, shot, errors } = await openProduct(t, {
+      const { page, canvas, shot, errors } = await openProduct(t, {
         ...files,
-        ...component,
-        'pages/start/page.html': `${files['pages/start/page.html']}<div studio-component-los></div>`,
-        'pages/start/page.css': files['pages/start/page.css'] + LOOK,
+        'pages/start/page.html': `${LEAVING}${files['pages/start/page.html']}`,
+        'pages/start/page.css': files['pages/start/page.css'] + LEAVING_CSS,
       });
-      await pick('Los');
       for (const device of BOTH) {
-        const box = canvas().locator(`[data-frame-box="component-los:${device}"]`);
+        const box = canvas().locator(`[data-frame-box="page:${device}"]`);
         const opener = box.locator('.oeffner');
-        await waitFor(() => opener.isVisible(), `the component alone on ${device}`, 60_000);
-        await page.waitForTimeout(1500);
-        await panTo({ page, box, target: opener, y: 300 });
+        await waitFor(() => opener.count(), `the ${device} page`, 60_000);
+        await page.waitForTimeout(2000);
+        await panTo({ page, box, target: opener, y: 200 });
         await openByHand({ page, box, opener });
-        const content = box.locator('.inhalt');
-        await waitFor(() => content.isVisible(), `${device}: a click opens it`, 10_000);
-        await page.waitForTimeout(700);
-        await shot(`${name}-alone-${device}`);
-        const { overlay, page: inPage } = await inheritedOf(content, '');
-        assert.equal(overlay['--eigen-farbe'], 'rgb(1, 2, 3)');
-        // Studio hides the rest of the page around a component shown alone.
-        assert.deepEqual(differenceOf(overlay, { ...inPage, visibility: 'visible' }), {});
-        const [inner, outer] = [await content.boundingBox(), await box.boundingBox()];
-        const isInside =
-          inner.x >= outer.x - 1 &&
-          inner.y >= outer.y - 1 &&
-          inner.x + inner.width <= outer.x + outer.width + 1 &&
-          inner.y + inner.height <= outer.y + outer.height + 1;
-        assert.ok(isInside, `${device}: ${JSON.stringify({ inner, outer })}`);
-        await page.keyboard.press('Escape');
-        await waitFor(async () => (await content.count()) === 0, `${device}: Escape closes it`, 10_000);
+        const dialog = box.locator('.fenster');
+        await waitFor(() => dialog.isVisible(), `${device}: the command opens the dialog of its own frame`, 10_000);
+        await page.waitForTimeout(900);
+        await shot(`${name}-command-${device}`);
+        const [inner, outer] = [await dialog.boundingBox(), await box.boundingBox()];
+        const middle = ({ x, width }) => x + width / 2;
+        assert.ok(Math.abs(middle(inner) - middle(outer)) <= 1, `${device}: ${JSON.stringify({ inner, outer })}`);
+        const seen = dialog.evaluate(async (element) => {
+          const placeOf = () => {
+            const { left, top } = element.getBoundingClientRect();
+            const backdrop = element.nextElementSibling?.localName === 'studio-backdrop';
+
+            return JSON.stringify([Math.round(left), Math.round(top), backdrop]);
+          };
+          const places = new Set([placeOf()]);
+          const opacities = [];
+          await new Promise((done) => {
+            element.addEventListener('close', done, { once: true });
+          });
+          while (element.checkVisibility()) {
+            places.add(placeOf());
+            opacities.push(Number(getComputedStyle(element).opacity));
+            await new Promise(requestAnimationFrame);
+          }
+
+          return { places: [...places], isFading: opacities.some((opacity) => opacity > 0 && opacity < 1) };
+        });
+        const at = await box.locator('.zu').boundingBox();
+        await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+        const { places, isFading } = await seen;
+        assert.equal(isFading, true, `${device}: it fades out`);
+        assert.equal(places.length, 1, `${device}: ${places.join(' ')}`);
+        await page.waitForTimeout(300);
+        const left = box.locator('studio-backdrop, [data-studio-modal], [data-design-host] [inert]');
+        assert.equal(await left.count(), 0, 'nothing is left behind');
         await page.keyboard.press('Escape');
         await waitFor(async () => (await box.getAttribute('data-operating')) === null, `${device} left`, 10_000);
       }

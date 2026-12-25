@@ -44,6 +44,7 @@ import {
 } from 'rxjs';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { FrameDevice, observeBorderBoxes } from '../app/canvas-layout';
+import { DESIGN_DEVICES } from '../app/design-devices';
 import { markCurrentPage, pageIdOfPath } from '../app/current-page';
 import { designHostStyleOf, productThemesOf, withoutThemeVars } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
@@ -73,6 +74,7 @@ import { MarkedComponent } from '../app/canvas-messages';
 import { SoughtPlaces } from '../app/used-places';
 import { soughtElementsOf } from './sought-places-dom';
 import { freeSectionDomOf, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
+import { hasFrameModal } from './frame-modals';
 import { createFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
@@ -172,6 +174,7 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         [style]="hostStyle()"
         [attr.data-studio-page-width]="alone() ? width() : null"
         [style.width.px]="alone() ? width() : null"
+        [style.min-height.px]="screenBottom()"
         [style.transform]="pageShift()"
         [style.--studio-shift-left.px]="alone() ? -(aloneBox()?.left ?? 0) : null"
         [style.--studio-shift-top.px]="alone() ? -(aloneBox()?.top ?? 0) : null"
@@ -328,13 +331,6 @@ export class DesignComponentSiteComponent {
   protected freePage = signal(false);
   protected aloneMissing = signal(false);
   private measuredAlone = signal<AloneBox | null>(null, { equal: isSameBox });
-  /** The Baustein shown alone, as the page draws it; null while the frame shows none. */
-  public aloneBox = computed(() => (this.alone() && !this.error() ? this.measuredAlone() : null));
-  protected pageShift = computed(() => {
-    const alone = this.aloneBox();
-
-    return alone ? `translate(${-alone.left}px, ${-alone.top}px)` : null;
-  });
   private stopAloneWatch: (() => void) | null = null;
   private alone$ = toObservable(this.alone);
   private shownAlone: AloneTarget | null = null;
@@ -351,6 +347,30 @@ export class DesignComponentSiteComponent {
     equal: (a, b) => a.size === b.size && [...a].every(([set, width]) => b.get(set) === width),
   });
   public readonly overlays = createFrameOverlays(this.elementRef.nativeElement);
+  private isScreenUsed = computed(
+    () => !!this.overlays.openOverlays().length || hasFrameModal(this.host().nativeElement),
+  );
+  /** The Baustein shown alone, as the page draws it; null while the frame shows none. */
+  public aloneBox = computed(() => {
+    const box = this.alone() && !this.error() ? this.measuredAlone() : null;
+    if (!box || !this.isScreenUsed()) return box;
+
+    return {
+      ...box,
+      width: Math.max(box.width, this.width()),
+      height: Math.max(box.height, DESIGN_DEVICES[this.device()].height),
+    };
+  });
+  protected screenBottom = computed(() => {
+    const box = this.aloneBox();
+
+    return box && this.isScreenUsed() ? box.top + box.height : null;
+  });
+  protected pageShift = computed(() => {
+    const alone = this.aloneBox();
+
+    return alone ? `translate(${-alone.left}px, ${-alone.top}px)` : null;
+  });
   public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
   protected sectionError = computed(() => {
     this.layoutCount();
@@ -731,8 +751,10 @@ export class DesignComponentSiteComponent {
     if (target || !use) this.aloneMissing.set(!target);
     this.notDrawn$.next(target || !use ? null : use.key);
     if (target && use) this.aloneDrawn.set({ key: use.key, settings: sdkSettingsOf(target, use.inputs) });
-    const measure = () =>
+    const measure = () => {
+      if (target && this.measuredAlone() && this.isScreenUsed()) return;
       this.measuredAlone.set(target && aloneBoxOf(host, { target, isDrawnOnly: typeof alone !== 'string' }));
+    };
     this.stopAloneWatch?.();
     measure();
     this.stopAloneWatch = observeBorderBoxes(aloneBoxPartsOf(host, target), measure);
