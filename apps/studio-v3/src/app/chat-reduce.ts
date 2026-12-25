@@ -109,6 +109,12 @@ export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture)
 
 const withWork = (chat: Chat): Chat => (chat.busy ? chat : { ...chat, busy: true, status: null, round: null });
 
+const stepWith = ({ step, productStep }: Chat, next: GuideStep | null) => {
+  const wentBack = !!next && !!productStep && laterStepOf(next, productStep) !== next;
+
+  return next && (wentBack || next === 'richtung') ? next : laterStepOf(step, next);
+};
+
 const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
     case 'text':
@@ -153,7 +159,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return {
         ...chat,
         stateRead: true,
-        step: laterStepOf(chat.step, action.step),
+        step: stepWith(chat, action.step),
+        productStep: action.step,
         rounds: action.rounds,
         colorRounds: action.colorRounds,
         typographyRounds: action.typographyRounds,
@@ -275,6 +282,7 @@ export const reduce = (state: State, action: Action): State => {
       key: action.key,
       productId: action.productId,
       step: action.step,
+      productStep: null,
       busy: false,
       status: null,
       round: null,

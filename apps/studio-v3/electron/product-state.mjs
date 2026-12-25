@@ -80,8 +80,8 @@ export async function productsOf(project) {
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
-/** The guide step after what stands: `adopted` is the direction, `isDrawn` whether the start page has been drawn, which a product can have without a logo. */
-const stepAfter = ({ isDrawn, adopted, logo, colors, typography, spacing, icons }) => {
+/** The guide step after what stands: `adopted` is the direction, `hasDirections` whether a round of them is there, `isDrawn` whether the start page has been drawn, which a product can have without a logo. */
+const stepAfter = ({ isDrawn, hasDirections, adopted, logo, colors, typography, spacing, icons }) => {
   if (adopted && !logo && !isDrawn) return 'logo';
   if (icons) return 'startseite';
   if (spacing) return 'icons';
@@ -90,7 +90,7 @@ const stepAfter = ({ isDrawn, adopted, logo, colors, typography, spacing, icons 
 
   if (adopted) return logo ? 'farben' : 'logo';
 
-  return null;
+  return hasDirections && !isDrawn ? 'richtung' : null;
 };
 
 /** Only a file counts: the watch creates the folder of the start page before anything is drawn. */
@@ -103,22 +103,24 @@ const isStartPageDrawn = (folder) => {
 /** The guide step a product folder is at, from its question round and adopted foundations. */
 export async function stepOf(folder) {
   const questions = await readJson(join(folder, 'start', 'questions.json'));
-  return laterStepOf(
-    questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-    stepAfter({
-      isDrawn: isStartPageDrawn(folder),
-      adopted: existsSync(join(folder, 'start', 'direction.json')),
-      logo: existsSync(join(logoFolderOf(folder), 'logo.json')),
-      colors: existsSync(
-        (await baseOf(dirname(folder), basename(folder))) === 'sdk'
-          ? join(folder, THEMES_FILE)
-          : join(colorsFolderOf(folder), 'colors.json'),
-      ),
-      typography: existsSync(join(typographyFolderOf(folder), 'typography.json')),
-      spacing: existsSync(join(spacingFolderOf(folder), 'spacing.json')),
-      icons: existsSync(join(iconsFolderOf(folder), 'icons.json')),
-    }),
-  );
+  const start = await readdir(join(folder, 'start')).catch(() => null);
+  const after = stepAfter({
+    isDrawn: isStartPageDrawn(folder),
+    hasDirections: !!start?.some((file) => roundNumberOf(file) !== null),
+    adopted: existsSync(join(folder, 'start', 'direction.json')),
+    logo: existsSync(join(logoFolderOf(folder), 'logo.json')),
+    colors: existsSync(
+      (await baseOf(dirname(folder), basename(folder))) === 'sdk'
+        ? join(folder, THEMES_FILE)
+        : join(colorsFolderOf(folder), 'colors.json'),
+    ),
+    typography: existsSync(join(typographyFolderOf(folder), 'typography.json')),
+    spacing: existsSync(join(spacingFolderOf(folder), 'spacing.json')),
+    icons: existsSync(join(iconsFolderOf(folder), 'icons.json')),
+  });
+
+  // The questions file still names a later step once the pick of the direction is taken back.
+  return after === 'richtung' ? after : laterStepOf(questions?.step ?? (start ? 'start' : null), after);
 }
 
 export const ROUNDS_KEY_OF_STEP = {
@@ -822,7 +824,16 @@ export async function startStateOf(
   );
 
   return {
-    step: stepAfter({ isDrawn: isStartPageDrawn(folder), adopted, logo, colors, typography, spacing, icons }),
+    step: stepAfter({
+      isDrawn: isStartPageDrawn(folder),
+      hasDirections: rounds.length > 0,
+      adopted,
+      logo,
+      colors,
+      typography,
+      spacing,
+      icons,
+    }),
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),
     typographyRounds: typographyRounds.sort(byNumber),

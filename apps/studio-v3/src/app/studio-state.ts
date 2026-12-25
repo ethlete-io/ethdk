@@ -482,6 +482,8 @@ export type Chat = {
   key: string;
   productId: string | null;
   step: GuideStep;
+  /** The step of the last read state of the product; `step` can be ahead of it by a question. */
+  productStep: GuideStep | null;
   busy: boolean;
   status: string | null;
   round: RoundStatus | null;

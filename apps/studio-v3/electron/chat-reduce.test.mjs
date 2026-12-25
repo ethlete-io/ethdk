@@ -16,6 +16,21 @@ const chatAfter = (...actions) =>
 
 const withoutLocalIds = (items) => items.map(({ id, ...item }) => (id.startsWith('local-') ? item : { id, ...item }));
 
+const STEPS = ['richtung', 'logo', 'farben', 'schrift', 'abstaende', 'icons', 'startseite'];
+const start = (step) => ({ type: 'start', step, rounds: [] });
+
+test('the step follows the product from every step back to every earlier one', () => {
+  for (const [at, reached] of STEPS.entries())
+    for (const earlier of STEPS.slice(0, at))
+      assert.equal(chatAfter(start(reached), start(earlier)).step, earlier, `${reached} back to ${earlier}`);
+});
+
+test('a question about a later step keeps its step while the product stays where it is', () => {
+  const asked = { type: 'questions', set: { ...SET, step: 'startseite' } };
+  assert.equal(chatAfter(start('logo'), asked, start('logo')).step, 'startseite');
+  assert.equal(chatAfter(start(null), asked, start(null)).step, 'startseite');
+});
+
 const TABLE = [
   [
     'a text grows in its line',

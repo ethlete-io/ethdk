@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { INITIAL, reduce } from '../src/app/chat-reduce.ts';
 import { adoptOption, undoChange } from './adopt.mjs';
 import { directionRoundOf } from './directions.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
@@ -142,7 +143,24 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     await pick(folder, 'logo');
     assert.deepEqual(await steps(), ['startseite', 'startseite']);
     await undoChange(folder, 'pick-richtung');
-    assert.deepEqual(await steps(), ['richtung', null]);
+    assert.deepEqual(await steps(), ['richtung', 'richtung']);
+  });
+
+  test(`${name}: after the undo of the direction the window stands on the direction again, also when it is opened anew`, async (t) => {
+    const folder = await folderOf(t, name);
+    const key = name;
+    const opened = async () => ({ key, type: 'open', productId: name, step: await stepOf(folder) });
+    const shown = async () => ({ key, type: 'start', ...(await startStateOf(folder)) });
+    const stepAfter = (...actions) => actions.reduce(reduce, INITIAL).chats[key].step;
+    const actions = [await opened(), await shown()];
+    assert.equal(stepAfter(...actions), 'richtung');
+    await pick(folder, 'richtung');
+    await writeFiles(folder, { 'start/questions.json': JSON.stringify({ step: 'logo', questions: [] }) });
+    actions.push(await shown());
+    assert.equal(stepAfter(...actions), 'logo');
+    await undoChange(folder, 'pick-richtung');
+    assert.equal(stepAfter(...actions, await shown()), 'richtung');
+    assert.equal(stepAfter(await opened(), await shown()), 'richtung');
   });
 
   test(`${name}: a value a direction lacks is an error of its round`, () => {
