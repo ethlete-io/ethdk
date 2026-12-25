@@ -79,6 +79,11 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   visibility: hidden !important;
 }
 
+/* A transition of `visibility` would still read as hidden while the places of a part are looked through. */
+[data-studio-alone-seek] * {
+  transition: none !important;
+}
+
 /* The frame box is only as wide as the Baustein, the page's container queries need the width of the page. */
 [data-design-host][data-studio-page-width] {
   container: studio-free-page / inline-size;

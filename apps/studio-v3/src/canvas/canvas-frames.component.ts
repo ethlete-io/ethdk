@@ -649,15 +649,15 @@ export class CanvasFramesComponent {
   }
 
   private sendInputs() {
-    for (const { site, element } of this.pageSites()) {
+    for (const { site } of this.pageSites()) {
       const values = site.shownInputs();
       const alone = site.alone();
       if (!values || typeof alone !== 'string') continue;
       const inputs: AloneInputs = { alone, device: site.device(), values };
-      const frameId = element.dataset['frameId'] ?? '';
-      const key = JSON.stringify(inputs);
-      if (!this.inputsShown || this.sentInputs.get(frameId) === key) continue;
-      this.sentInputs.set(frameId, key);
+      const place = `${inputs.device}:${alone}`;
+      const key = JSON.stringify(values);
+      if (!this.inputsShown || this.sentInputs.get(place) === key) continue;
+      this.sentInputs.set(place, key);
       this.inputsShown(inputs);
     }
   }

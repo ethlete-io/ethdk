@@ -162,7 +162,7 @@ import { ComponentMarkComponent } from './component-mark.component';
 import { sameTreeGroups, treeSourceKeeper } from './tree-sources.ts';
 import { SdkMarkComponent } from './sdk-mark.component';
 import { labelWidthMeterOf } from './label-width';
-import { drawnUsesWith, SdkDrawn, sdkFramesOf } from './sdk-screen';
+import { componentFramesOf, drawnUsesWith, SdkDrawn, sdkFramesOf } from './sdk-screen';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   richtung: { adopted: 'Richtung', option: 'Richtung' },
@@ -774,30 +774,6 @@ export class StudioShellComponent {
     source: this.triedKey,
     computation: () => ({}),
   });
-  protected inputTrial = computed(() => {
-    const tried = this.triedValues();
-    const alone = this.aloneComponent();
-    if (!alone) return null;
-    const part = this.design()?.page?.components?.find(({ id }) => id === alone.id);
-    const { desktop, phone } = alone.alone;
-    const shown = this.shownInputs();
-    const given = shown[`desktop:${desktop}`] ?? shown[`phone:${phone}`];
-
-    return triedWith(componentInputsOf(part, given), tried);
-  });
-  protected hasTriedInputs = computed(() => {
-    const trial = this.inputTrial();
-
-    return !!trial && inputValuesChanged(trial);
-  });
-  private pageTrial = computed(
-    () => {
-      const trial = this.inputTrial();
-
-      return trial?.fields.length ? { use: trial.startUse, values: changedInputValues(trial) } : undefined;
-    },
-    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
-  );
   private replacing = computed(() => this.markPicks().replacing);
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
@@ -857,32 +833,7 @@ export class StudioShellComponent {
       }),
     );
   });
-  /** What the component standing alone holds on the shown device. */
-  private elementOutline = computed(() => {
-    const alone = this.aloneComponent();
-    const page = this.design()?.page;
-    const file = page?.component?.file;
-    if (!alone || !file) return null;
-    const device = this.outlineDevice();
-    const parent = componentOutlineNodeValueOf(file, alone.id);
-    const names = new Map((page.components ?? []).map(({ id, name }) => [id, name]));
-    const entries =
-      alone.alone[device] === null ? [] : componentOutlineOf(this.outlines(), { file, id: alone.id, device });
-
-    return { id: alone.id, file, device, parent, rows: outlineRowsOf(entries, { parent, names }) };
-  });
-  private outlinePending = computed(() => {
-    const alone = this.aloneComponent();
-    const outline = this.elementOutline();
-
-    return !!alone && !!outline && !!alone.alone[outline.device] && !isComponentOutlined(this.outlines(), outline);
-  });
   private elementPick = signal<{ value: string; image?: string } | null>(null);
-  protected elementRow = computed(() => {
-    const picked = this.elementPick();
-
-    return (picked && outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked).at(-1)) ?? null;
-  });
   /** The click on „Verwendet“ whose place is not in view yet. */
   private soughtKey = signal<string | null>(null);
   private soughtSet = computed(() => {
@@ -920,12 +871,6 @@ export class StudioShellComponent {
     const found = sought && this.outlines()[sought.file]?.[this.outlineDevice()]?.found;
 
     return used && found?.key === used.key && found.place ? { ...used, count: found.place.count } : null;
-  });
-  protected markedElement = computed(() => {
-    const outline = this.elementOutline();
-    const path = markedPathOf(this.elementRow());
-
-    return outline && path ? { file: outline.file, device: outline.device, component: outline.id, path } : null;
   });
   private markedPlaces = computed(() => {
     const section = this.markedSection();
@@ -996,8 +941,89 @@ export class StudioShellComponent {
   });
   private aloneSdkValue = computed(() => this.aloneSdkRow()?.value ?? null);
   private drawnUses = linkedSignal<string | null, Record<string, SdkDrawn>>({
-    source: this.aloneSdkValue,
+    source: () => this.aloneSdkValue() ?? this.triedKey(),
     computation: () => ({}),
+  });
+  /** The page each device shows the open component from. */
+  private aloneFrames = computed(() => {
+    const alone = this.aloneComponent();
+    const chat = this.design();
+
+    return alone && chat
+      ? componentFramesOf(chat.pages, {
+          id: alone.id,
+          pickedId: alone.pickedId,
+          openPageId: chat.pageId ?? START_PAGE_ID,
+          drawn: this.drawnUses(),
+        })
+      : null;
+  });
+  protected inputTrial = computed(() => {
+    const tried = this.triedValues();
+    const alone = this.aloneComponent();
+    if (!alone) return null;
+    const { desktop, phone } = this.aloneFrames() ?? {};
+    const shown = this.shownInputs();
+    const given = shown[`desktop:${desktop?.alone}`] ?? shown[`phone:${phone?.alone}`];
+    const part = (desktop ?? phone)?.page.components?.find(({ id }) => id === alone.id);
+
+    return triedWith(componentInputsOf(part, given), tried);
+  });
+  protected hasTriedInputs = computed(() => {
+    const trial = this.inputTrial();
+
+    return !!trial && inputValuesChanged(trial);
+  });
+  private pageTrial = computed(
+    () => {
+      const trial = this.inputTrial();
+
+      const frames = this.aloneFrames();
+      if (!trial?.fields.length || !frames) return {};
+      const values = changedInputValues(trial);
+      const id = this.aloneComponent()?.id;
+      const trialOn = (device: 'desktop' | 'phone') => {
+        const part = frames[device]?.page.components?.find((component) => component.id === id);
+
+        return { use: componentInputsOf(part).startUse, values };
+      };
+
+      return { desktop: trialOn('desktop'), phone: trialOn('phone') };
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  /** What the component standing alone holds on the shown device. */
+  private elementOutline = computed(() => {
+    const alone = this.aloneComponent();
+    const device = this.outlineDevice();
+    const frame = this.aloneFrames()?.[device];
+    const page = frame?.page ?? this.design()?.page;
+    const file = page?.component?.file;
+    if (!alone || !file) return null;
+    const parent = componentOutlineNodeValueOf(file, alone.id);
+    const names = new Map((page.components ?? []).map(({ id, name }) => [id, name]));
+    const entries = frame ? componentOutlineOf(this.outlines(), { file, id: alone.id, device }) : [];
+
+    return { id: alone.id, file, device, parent, rows: outlineRowsOf(entries, { parent, names }) };
+  });
+  private outlinePending = computed(() => {
+    const alone = this.aloneComponent();
+    const outline = this.elementOutline();
+
+    return (
+      !!alone && !!outline && !!this.aloneFrames()?.[outline.device] && !isComponentOutlined(this.outlines(), outline)
+    );
+  });
+  protected elementRow = computed(() => {
+    const picked = this.elementPick();
+
+    return (picked && outlineSelectionWayOf(this.elementOutline()?.rows ?? [], picked).at(-1)) ?? null;
+  });
+  protected markedElement = computed(() => {
+    const outline = this.elementOutline();
+    const path = markedPathOf(this.elementRow());
+
+    return outline && path ? { file: outline.file, device: outline.device, component: outline.id, path } : null;
   });
   private sdkFrames = computed(() => {
     const row = this.aloneSdkRow();
@@ -1175,6 +1201,7 @@ export class StudioShellComponent {
       sdkRoom: this.sdkRoom,
       labelWidthOf: this.labelWidthOf,
       aloneComponent: this.aloneComponent,
+      aloneFrames: this.aloneFrames,
       pageTrial: this.pageTrial,
       expanded: this.expanded,
       markedSection: this.markedSection,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawnUsesWith, sdkFramesOf } from '../src/app/sdk-screen.ts';
+import { componentFramesOf, drawnUsesWith, sdkFramesOf } from '../src/app/sdk-screen.ts';
 
 const place = (pageId, { only = null, offset = 0, openers } = {}) => ({
   pageId,
@@ -57,6 +57,23 @@ test('after an edit a use stays at the size it was drawn at, and is asked anew o
   assert.equal(phone.id, 'sdk-teil-0-1:phone');
   const drawn = { ...old, [phone.id]: { key: phone.key, settings: null } };
   assert.equal(sdkFramesOf(uses, { part: 'teil', drawn })[0].id, 'sdk-teil-0-0:desktop');
+});
+
+test('a component alone comes from the next page once a page does not show it, per device', () => {
+  const alone = { desktop: 'studio-component-teil', phone: 'studio-component-teil' };
+  const pageOf = (id, over = {}) => ({ id, page: { split: true, components: [{ id: 'teil', alone, ...over }] } });
+  const pages = [pageOf('zwei'), pageOf('start'), pageOf('drei', { alone: { ...alone, phone: null } })];
+  const framesWith = (drawn) => componentFramesOf(pages, { id: 'teil', pickedId: 'teil', openPageId: 'start', drawn });
+  const idsWith = (drawn) => Object.values(framesWith(drawn)).map((frame) => frame?.id);
+  const closed = (...frames) => Object.fromEntries(frames.map(({ id, key }) => [id, { key, settings: null }]));
+  assert.deepEqual(idsWith({}), ['component-teil:desktop', 'component-teil:phone']);
+  const first = framesWith({});
+  const one = closed(first.desktop);
+  assert.deepEqual(idsWith(one), ['component-teil@zwei:desktop', 'component-teil:phone']);
+  const two = { ...one, ...closed(framesWith(one).desktop, first.phone) };
+  assert.deepEqual(idsWith(two), ['component-teil@drei:desktop', 'component-teil@zwei:phone']);
+  const all = { ...two, ...closed(framesWith(two).desktop, framesWith(two).phone) };
+  assert.deepEqual(idsWith(all), ['component-teil:desktop', 'component-teil:phone']);
 });
 
 test('an answer that says nothing new changes nothing', () => {

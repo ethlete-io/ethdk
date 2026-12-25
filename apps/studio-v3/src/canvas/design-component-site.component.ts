@@ -178,7 +178,11 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
     </div>
     @if (aloneMissing()) {
       <p [attr.data-alone-missing]="frameId()" class="m-0 p-4 text-sm text-et-surface-text-muted">
-        Die Seite zeigt diesen Baustein auf diesem Gerät gerade nicht.
+        {{
+          aloneUse()
+            ? 'Keine Seite zeigt diese Komponente auf diesem Gerät gerade.'
+            : 'Die Seite zeigt diese Komponente auf diesem Gerät gerade nicht.'
+        }}
       </p>
     }
     @if (sectionError(); as sectionError) {
@@ -549,7 +553,17 @@ export class DesignComponentSiteComponent {
       remount: () => this.remount(),
       hasRuntimeError: () => this.hasRuntimeError,
     });
-    merge(fromEvent(document.fonts, 'loadingdone'), fromEvent(this.elementRef.nativeElement, 'load', { capture: true }))
+    merge(
+      fromEvent(document.fonts, 'loadingdone'),
+      fromEvent(this.elementRef.nativeElement, 'load', { capture: true }),
+      // The alone marks change `visibility` themselves: reacting to that transition would never end.
+      merge(
+        fromEvent<TransitionEvent>(this.elementRef.nativeElement, 'transitionend').pipe(
+          filter(({ propertyName }) => propertyName !== 'visibility'),
+        ),
+        fromEvent(this.elementRef.nativeElement, 'animationend'),
+      ).pipe(filter(() => !this.shownAlone)),
+    )
       .pipe(
         filter(() => !!this.alone()),
         auditTime(0, animationFrameScheduler),
@@ -667,7 +681,7 @@ export class DesignComponentSiteComponent {
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     if (typeof alone === 'string') this.shownInputs.set(this.componentTrial.show(target, this.trial()?.values ?? {}));
     this.shownAlone = target ? alone : null;
-    const use = typeof alone === 'string' ? null : this.aloneUse();
+    const use = this.aloneUse();
     if (target || !use) this.aloneMissing.set(!target);
     this.notDrawn$.next(target || !use ? null : use.key);
     if (target && use) this.aloneDrawn.set({ key: use.key, settings: sdkSettingsOf(target, use.inputs) });

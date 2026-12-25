@@ -8,6 +8,7 @@ export type AloneTarget = string | readonly (readonly SourcePlace[])[];
 
 const PATH_ATTRIBUTE = 'data-studio-alone-path';
 const TARGET_ATTRIBUTE = 'data-studio-alone';
+const SEEK_ATTRIBUTE = 'data-studio-alone-seek';
 
 export type AloneBox = { left: number; top: number; width: number; height: number };
 
@@ -33,22 +34,45 @@ const ancestorsIn = (host: HTMLElement, element: HTMLElement) => {
   return ancestors;
 };
 
-/** Shows of the page under `host` only the Baustein `alone` places at `place`, or the first shown element of `alone`; the rest of the page keeps its room, so the element looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
+const isClippedAway = (element: HTMLElement) => {
+  const { display, overflowX, overflowY } = getComputedStyle(element);
+  if (display === 'inline' || display === 'contents') return false;
+
+  return (overflowX !== 'visible' && !element.clientWidth) || (overflowY !== 'visible' && !element.clientHeight);
+};
+
+const isVisible = (element: Element) => element.checkVisibility({ visibilityProperty: true });
+
+/** Whether `element` can be seen on the page under `host`: it has a size, and nothing around it hides it or leaves it no room. An opacity of 0 does not count, an entry animation starts there. */
+const isSeenIn = (host: HTMLElement, { element, isDrawnOnly }: { element: HTMLElement; isDrawnOnly: boolean }) => {
+  if (!isShownIn(host, element)) return false;
+  if (!host.offsetWidth || !isVisible(host)) return true;
+  const ancestors = ancestorsIn(host, element);
+  if (ancestors.some(isClippedAway) || !aloneBoxOf(host, { target: element, isDrawnOnly })) return false;
+  const boxed = [element, ...ancestors].find((one) => getComputedStyle(one).display !== 'contents') ?? host;
+
+  return isVisible(boxed) || [...element.querySelectorAll('*')].some(isVisible);
+};
+
+/** Shows of the page under `host` only the Baustein `alone` places at `place`, or the first element to be seen of `alone`; the rest of the page keeps its room, so the element looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
 export const showBausteinAlone = (
   host: HTMLElement,
   { alone, renderer, place }: { alone: AloneTarget; renderer: AngularRenderer; place?: HTMLElement | null },
 ) => {
+  if (!host.querySelector(`[${TARGET_ATTRIBUTE}]`)) renderer.setAttribute(host, SEEK_ATTRIBUTE, '');
   for (const name of [PATH_ATTRIBUTE, TARGET_ATTRIBUTE]) {
     for (const element of [host, ...host.querySelectorAll<HTMLElement>(`[${name}]`)]) {
       renderer.removeAttribute(element, name);
     }
   }
-  const wanted = typeof alone === 'string' && place?.hasAttribute(alone) && isShownIn(host, place) ? place : null;
+  const isSeen = (element: HTMLElement) => isSeenIn(host, { element, isDrawnOnly: typeof alone !== 'string' });
+  const wanted = typeof alone === 'string' && place?.hasAttribute(alone) && isSeen(place) ? place : null;
   const found =
     typeof alone === 'string'
       ? [...host.querySelectorAll<HTMLElement>(`[${alone}]`)]
       : alone.flatMap((path) => elementsAtPath(host, path));
-  const target = wanted ?? found.find((element) => isShownIn(host, element)) ?? null;
+  const target = wanted ?? found.find(isSeen) ?? null;
+  renderer.removeAttribute(host, SEEK_ATTRIBUTE);
   renderer.setAttribute(host, PATH_ATTRIBUTE, '');
   if (!target) return null;
   renderer.setAttribute(target, TARGET_ATTRIBUTE, '');

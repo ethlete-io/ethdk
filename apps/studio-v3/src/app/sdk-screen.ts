@@ -1,5 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { ComponentTreeRow } from './component-tree';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { PageEntry, StartPage } from './studio-state';
 
 type SdkUses = NonNullable<ComponentTreeRow['uses']>;
 type SdkPlaces = SdkUses[number]['places'];
@@ -40,6 +42,40 @@ const framesOf = ({ preview, places }: SdkUses[number], id: string): SdkFrame[] 
       key: hashOf(JSON.stringify([frame.pageId, alonePathsOf(frame.places)])),
     }));
 
+type DrawnFrames = Readonly<Record<string, SdkDrawn>>;
+
+/** Of `frames` in their order the first one the page draws or has not answered for yet; one that drew nothing for an older `key` is asked again only when no other is left. */
+const nextFrameOf = <T extends { id: string; key: string }>(frames: readonly T[], drawn: DrawnFrames) => {
+  const isOpen = ({ id, key }: T) => drawn[id]?.key !== key || drawn[id].settings !== null;
+
+  return frames.find((one) => isOpen(one) && drawn[one.id]?.settings !== null) ?? frames.find(isOpen) ?? null;
+};
+
+export type ComponentFrame = { id: string; key: string; pageId: string; page: StartPage; alone: string };
+export type ComponentFrames = Record<Device, ComponentFrame | null>;
+
+/** The frame that shows the component `id` alone on each device: from the open page, or from the next one that uses it once the canvas found that a page does not show it. The open page stays when none does. */
+export const componentFramesOf = (
+  pages: readonly Pick<PageEntry, 'id' | 'page'>[],
+  { id, pickedId, openPageId, drawn }: { id: string; pickedId: string; openPageId: string; drawn: DrawnFrames },
+): ComponentFrames => {
+  const isOpenPage = (page: { id: string }) => page.id === openPageId;
+  const ordered = [...pages.filter(isOpenPage), ...pages.filter((page) => !isOpenPage(page))];
+  const frameOn = (device: Device) => {
+    const frames = ordered.flatMap(({ id: pageId, page }): ComponentFrame[] => {
+      const alone = page?.split ? page.components?.find((component) => component.id === id)?.alone?.[device] : null;
+      if (!page || !alone) return [];
+      const idBase = pageId === openPageId ? `component-${pickedId}` : `component-${pickedId}@${pageId}`;
+
+      return [{ id: `${idBase}:${device}`, key: hashOf(JSON.stringify([pageId, alone])), pageId, page, alone }];
+    });
+
+    return nextFrameOf(frames, drawn) ?? frames[0] ?? null;
+  };
+
+  return { desktop: frameOn('desktop'), phone: frameOn('phone') };
+};
+
 const openerOf = ({ places }: SdkFrame) =>
   places.every(({ openers }) => openers?.length) ? JSON.stringify(places[0]?.openers?.[0]) : null;
 
@@ -75,9 +111,7 @@ export const sdkFramesOf = (
   const foundIn = ({ id, key }: SdkFrame) => (drawn[id]?.key === key ? drawn[id].settings : undefined);
   const all = usesByElementOf(uses).map((use, at) => ({ use, frames: framesOf(use, `sdk-${part}-${at}`) }));
   const shown = all.flatMap(({ use, frames }) => {
-    const frame =
-      frames.find((one) => foundIn(one) !== null && drawn[one.id]?.settings !== null) ??
-      frames.find((one) => foundIn(one) !== null);
+    const frame = nextFrameOf(frames, drawn);
     if (!frame) return [];
     const canCompare = !frame.places.some(({ openers }) => openers?.length);
 

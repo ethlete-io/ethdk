@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { componentTreeOf, flatComponentRowsOf, usedRowsOf } from '../src/app/component-tree.ts';
 import { explorerSourcesOf } from '../src/app/explorer-sources.ts';
 import { explorerOf } from '../src/app/explorer-tree.ts';
+import { componentFramesOf } from '../src/app/sdk-screen.ts';
 import { canvasOf, layoutAtOf } from '../src/app/shell-canvas.ts';
 
 const part = (id, name, more) => ({ id, name, pages: ['start'], isPlaced: true, within: [], ...more });
@@ -96,7 +97,8 @@ const layoutInput = (state = {}) => {
     design,
     heights: {},
     aloneComponent: null,
-    pageTrial: undefined,
+    aloneFrames: null,
+    pageTrial: {},
     expanded: new Set(),
     markedSection: null,
     step,
@@ -129,10 +131,11 @@ test('one explorer group holds the marked row: the step, the section, the compon
 });
 
 test('the canvas shows the page, the open component alone, or the rounds of a step', () => {
-  const [{ id, name, alone }] = page.components;
+  const [{ id, name }] = page.components;
 
   assert.deepEqual(framesOf(), ['page:desktop', 'page:phone']);
-  assert.deepEqual(framesOf({ aloneComponent: { id, pickedId: id, name, alone } }), [
+  const aloneFrames = componentFramesOf(design.pages, { id, pickedId: id, openPageId: 'start', drawn: {} });
+  assert.deepEqual(framesOf({ aloneComponent: { id, pickedId: id, name }, aloneFrames }), [
     'component-karte:desktop',
     'component-karte:phone',
   ]);

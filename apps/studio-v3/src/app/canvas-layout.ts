@@ -346,6 +346,8 @@ type PairInput = {
   capPhone?: boolean;
   fit?: boolean;
   devicePages?: Partial<Record<FrameDevice, StartPage>>;
+  /** The frame id of a device, where it is not made of `idBase`. */
+  deviceIds?: Partial<Record<FrameDevice, string>>;
   component?: FrameComponent;
 };
 
@@ -364,14 +366,16 @@ const pairOf = ({
   capPhone = true,
   fit = false,
   devicePages,
+  deviceIds,
   component,
 }: PairInput): CanvasFrame[] => {
+  const idOf = (suffix: FrameDevice) => deviceIds?.[suffix] ?? `${idBase}:${suffix}`;
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const screenH = { desktop: PAGE_SCREEN_H, phone: PAGE_PHONE_H };
   const expectedOf = (suffix: 'desktop' | 'phone') =>
     (kind && heights[`page:${suffix}`]) || (option.inWork ? screenH[suffix] : FRAME_MIN_H);
   const contentOf = (suffix: 'desktop' | 'phone') =>
-    Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? expectedOf(suffix)));
+    Math.max(minH, Math.ceil(heights[idOf(suffix)] ?? expectedOf(suffix)));
   const shown = [
     { suffix: 'desktop' as const, label: 'Desktop', w: PAGE_DESKTOP_W },
     { suffix: 'phone' as const, label: 'Mobil', w: PAGE_PHONE_W },
@@ -380,7 +384,7 @@ const pairOf = ({
   const phoneMaxH = capPhone && !fit && shown.length > 1 ? contentOf('desktop') : Infinity;
 
   return shown.map(({ suffix, label, w: pageW }, index) => {
-    const id = `${idBase}:${suffix}`;
+    const id = idOf(suffix);
     const w = (component && heights[aloneWidthKeyOf(id)]) || pageW;
     const contentH = contentOf(suffix);
     const page = devicePages?.[suffix];
@@ -488,12 +492,14 @@ export const pageLayoutOf = ({
   idBase = 'page',
   fit = false,
   devicePages,
+  deviceIds,
   component,
 }: {
   option: CanvasOption & { page: StartPage };
   idBase?: string;
   fit?: boolean;
   devicePages?: Partial<Record<FrameDevice, StartPage>>;
+  deviceIds?: Partial<Record<FrameDevice, string>>;
   component?: FrameComponent;
   heights?: Readonly<Record<string, number>>;
   zoom?: number;
@@ -521,6 +527,7 @@ export const pageLayoutOf = ({
       marked,
       fit,
       devicePages,
+      deviceIds,
       component,
     }),
   );

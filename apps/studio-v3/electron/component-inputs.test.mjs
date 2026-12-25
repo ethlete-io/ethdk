@@ -161,7 +161,7 @@ for (const fixture of ['tischlerei', 'lagerleitstand']) {
     const trial = componentInputsOf(probe, shown);
     const fieldOf = (name) => trial.fields.find(({ key }) => key === name);
     assert.deepEqual([fieldOf('gebunden').editable, fieldOf('gebunden').startValue], [true, 'Von der Seite']);
-    assert.equal(fieldOf('kurzerText').startValue, 'A & B');
+    assert.equal(fieldOf('kurzerText').startValue, 'Anders');
     assert.equal(fieldOf('objekt').editable, false);
     const changed = setInputValue(trial, { key: 'gebunden', value: 'Probe' });
     assert.deepEqual(changedInputValues(changed), { gebunden: 'Probe' });

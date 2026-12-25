@@ -73,7 +73,9 @@ const fieldOf = (
     return { ...field, editable: false, reason: definition.kind };
   const isLocked = 'reason' in start && (start.reason === 'locked' || !shown);
   if (isLocked) return { ...field, editable: false, reason: start.reason };
-  const value = 'reason' in start ? shown?.value : start.value;
+  const drawn = shown?.value;
+  const isDrawn = drawn !== undefined && accepts({ ...field, editable: true }, drawn);
+  const value = 'reason' in start || isDrawn ? drawn : start.value;
   const editable: InputField = { ...field, editable: true, startValue: value, value };
   if ('reason' in start && value !== undefined && value !== null && !accepts(editable, value))
     return { ...field, editable: false, reason: start.reason };
@@ -81,7 +83,7 @@ const fieldOf = (
   return editable;
 };
 
-/** The inputs of a component with the values of one place: the first that every device draws, else the first. `shown` fills the inputs that place binds to an expression. */
+/** The inputs of a component with the values of one place: the first that every device draws, else the first. `shown` holds what the drawn place really got; it wins, since another place stands in when that one is not to be seen. */
 export const componentInputsOf = (
   component: { inputFields?: readonly InputDefinition[]; inputUses?: readonly InputUse[] } | null | undefined,
   shown: ShownInputs = {},

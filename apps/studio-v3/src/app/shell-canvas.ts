@@ -13,7 +13,7 @@ import { foundationCanvasOf } from './foundation-canvas.ts';
 import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas.ts';
 import { sdkLayoutOf } from './sdk-layout.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { SdkFrame } from './sdk-screen';
+import type { ComponentFrames, SdkFrame } from './sdk-screen';
 import { inputNamesOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { GuideStep, SectionAlternative, StartPage } from './studio-state';
@@ -162,9 +162,9 @@ type LayoutInput = Readonly<{
     id: string;
     pickedId: string;
     name: string;
-    alone: { desktop: string | null; phone: string | null };
   } | null;
-  pageTrial: () => StartPage['trial'];
+  aloneFrames: () => ComponentFrames | null;
+  pageTrial: () => Partial<Record<'desktop' | 'phone', StartPage['trial']>>;
   expanded: () => ReadonlySet<number>;
   markedSection: () => string | null;
   step: () => GuideStep;
@@ -196,19 +196,24 @@ export const layoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout)
     if (base) return (zoom: number) => sdkLayoutOf({ ...options, zoom }) ?? base;
   }
   const alone = input.aloneComponent();
-  if (current && page?.split && alone) {
-    const trial = input.pageTrial();
-    const devicePages = Object.fromEntries(
-      (['desktop', 'phone'] as const).flatMap((device) => {
-        const shown = alone.alone[device];
-        if (shown === null) return [];
+  const aloneFrames = input.aloneFrames();
+  if (current && page?.split && alone && aloneFrames) {
+    const trials = input.pageTrial();
+    const shown = (['desktop', 'phone'] as const).flatMap((device) => {
+      const frame = aloneFrames[device];
 
-        return [[device, { ...page, alone: shown, trial }]];
-      }),
+      return frame ? [{ ...frame, device }] : [];
+    });
+    const devicePages = Object.fromEntries(
+      shown.map(({ device, page: from, alone: attribute, key }) => [
+        device,
+        { ...from, alone: attribute, aloneUse: { key, inputs: [] }, trial: trials[device] },
+      ]),
     );
     const options = {
       option: { ...current, id: `component:${alone.pickedId}`, name: alone.name, page },
       devicePages,
+      deviceIds: Object.fromEntries(shown.map(({ device, id }) => [device, id])),
       heights: input.heights(),
       label: alone.name,
       idBase: `component-${alone.pickedId}`,
