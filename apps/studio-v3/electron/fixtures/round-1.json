@@ -17,7 +17,7 @@
       "foundations": {
         "colors": {
           "primary": "#40634b",
-          "background": "#e9ebe6",
+          "background": "#f5f7f2",
           "text": "#1f2a22",
           "accent": "#40634b",
           "surface": "#ffffff",
@@ -69,7 +69,7 @@
       "foundations": {
         "colors": {
           "primary": "#21646a",
-          "background": "#e6ecec",
+          "background": "#f2f8f8",
           "text": "#142426",
           "accent": "#21646a",
           "surface": "#ffffff",

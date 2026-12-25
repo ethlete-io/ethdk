@@ -28,7 +28,7 @@ test('a real round keeps its directions, recommendation and brand name', () => {
     round.directions.map((direction) => direction.recommended),
     [true, false, false],
   );
-  assert.deepEqual(round.directions[0].colors, { primary: '#40634b', background: '#e9ebe6', text: '#1f2a22' });
+  assert.deepEqual(round.directions[0].colors, { primary: '#40634b', background: '#f5f7f2', text: '#1f2a22' });
   assert.equal(round.directions[1].radius, 24);
   assert.deepEqual(round.directions[0].sample, { brand: 'Frischling' });
 });

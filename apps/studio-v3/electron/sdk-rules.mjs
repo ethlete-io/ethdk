@@ -26,7 +26,7 @@ This product inherits from the SDK. Studio checks these rules after every step o
 
 ${THEMING_LINE}
 - SURFACE-LEVELS: two surface levels that stack (elevation n and n + 1 of one type) differ in background by a CIEDE2000 distance of at least 5, so a raised surface stays visible on the page background.
-- CONTRAST: text and muted text read at 4.5:1 on every surface background, subtle text at 3:1.
+- CONTRAST: text and muted text read at 4.5:1 on every surface background, subtle text at 3:1. The on-colour reads at 4.5:1 on a \`primary\` fill (rest, hover, focus), and \`primary\` as text at 4.5:1 on every surface background and on its own tint there (16 % \`primary\` over that background).
 `;
 
 const HEX = /^#[0-9a-f]{6}$/iu;
@@ -451,7 +451,7 @@ const readJson = (path) =>
     () => null,
   );
 
-/** The rounds that carry colours; `colorsOf` reads the palette an option brings. */
+/** The rounds that carry colours; `colorsOf` reads the palette an option brings, `rules` are the ones it is checked with. */
 const COLOUR_ROUNDS = {
   farben: {
     file: /^colors-round-(\d+)\.json$/u,
@@ -460,6 +460,7 @@ const COLOUR_ROUNDS = {
     parse: paletteRoundOf,
     optionsKey: 'palettes',
     label: 'Palette',
+    rules: ['SURFACE-LEVELS', 'CONTRAST'],
     colorsOf: (palette) => palette.colors,
   },
   richtung: {
@@ -469,24 +470,27 @@ const COLOUR_ROUNDS = {
     parse: directionRoundOf,
     optionsKey: 'directions',
     label: 'Richtung',
+    rules: ['CONTRAST'],
     colorsOf: (direction) => direction.foundations.farben.colors,
   },
 };
 
 /** The findings of each option of `round` with the themes its pick would write. */
 const roundFindingsOf = (step, round, minDeltaE) => {
-  const { fileOf, optionsKey, label, colorsOf } = COLOUR_ROUNDS[step];
+  const { fileOf, optionsKey, label, rules, colorsOf } = COLOUR_ROUNDS[step];
 
   return round[optionsKey].flatMap((option) => {
     const productThemes = productThemesOf(null, colorsOf(option));
 
-    return sdkFindingsOf({ productThemes, minDeltaE }).map((finding) => ({
-      rule: finding.rule,
-      key: `${step}:${round.number}:${option.id}:${finding.key}`,
-      option: `${label} „${option.name}“`,
-      optionId: option.id,
-      text: `${label} "${option.name}" in ${fileOf(round.number)}: ${finding.text}`,
-    }));
+    return sdkFindingsOf({ productThemes, minDeltaE })
+      .filter(({ rule }) => rules.includes(rule))
+      .map((finding) => ({
+        rule: finding.rule,
+        key: `${step}:${round.number}:${option.id}:${finding.key}`,
+        option: `${label} „${option.name}“`,
+        optionId: option.id,
+        text: `${label} "${option.name}" in ${fileOf(round.number)}: ${finding.text}`,
+      }));
   });
 };
 

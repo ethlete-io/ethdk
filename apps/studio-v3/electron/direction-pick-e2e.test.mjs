@@ -16,6 +16,8 @@ const COLOR_KEYS = 'primary accent background surface border text textMuted succ
 const GLYPHS = {
   kerbe: 'M4 12h16v3H4z',
   signal: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z',
+  papier: 'M5 5h14v14H5z',
+  tafel: 'M4 6h16v2H4zM4 16h16v2H4z',
 };
 const iconOf = (look) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${GLYPHS[look]}" fill="currentColor"/></svg>`;
@@ -31,7 +33,7 @@ const lookOf = ({ hexes, material, ...look }) => ({
 const LOOKS = {
   kerbe: lookOf({
     name: 'Kerbe',
-    hexes: '7a4a21 2f5d50 faf6ef ede2d1 d8c9b2 2a2018 6b5a48 2f7d4a a86a12 b3362d',
+    hexes: '7a4a21 2f5d50 faf6ef f1e9dc d8c9b2 2a2018 6b5a48 2f7d4a a86a12 b3362d',
     typography: { heading: { font: 'Fraunces', weight: 600 }, body: { font: 'Fraunces' } },
     spacing: { base: 5, steps: [1, 2, 3, 5, 8, 13, 20], radius: { sm: 0, md: 2, lg: 4 } },
     icons: { set: 'drawn', name: 'Schnitzwerk', style: 'grob geschnitten' },
@@ -43,6 +45,20 @@ const LOOKS = {
     typography: { heading: { font: 'Jost', weight: 700 }, body: { font: 'Inter' } },
     spacing: { base: 4, steps: [1, 2, 3, 4, 6, 9, 12], radius: { sm: 6, md: 11, lg: 21 } },
     icons: { set: 'drawn', name: 'Leuchtpunkt', style: 'rund gefüllt' },
+  }),
+  papier: lookOf({
+    name: 'Papier',
+    hexes: '111111 5a5a5a ffffff ffffff 000000 000000 333333 166534 92400e b91c1c',
+    typography: { heading: { font: 'Jost', weight: 800 }, body: { font: 'Inter' } },
+    spacing: { base: 4, steps: [1, 2, 3, 4, 6, 10, 16], radius: { sm: 0, md: 0, lg: 0 } },
+    icons: { set: 'drawn', name: 'Block', style: 'voll' },
+  }),
+  tafel: lookOf({
+    name: 'Tafel',
+    hexes: 'ffd400 ffffff 0a0a0a 0a0a0a f5f5f5 f5f5f5 bdbdbd 3ddc84 ffc53d ff7a7a',
+    typography: { heading: { font: 'Fraunces', weight: 700 }, body: { font: 'Inter' } },
+    spacing: { base: 4, steps: [1, 2, 3, 4, 6, 9, 12], radius: { sm: 0, md: 0, lg: 0 } },
+    icons: { set: 'drawn', name: 'Strich', style: 'gerade' },
   }),
 };
 
@@ -230,20 +246,27 @@ const viewsShow = async ({ page, canvas, row, chips, shot }, { base }, look, sta
   }
 };
 
-const pickFirst = async (t, one) => {
+const openRound = async (t, one) => {
   const studio = await studioOf(t, one);
-  const { page, shot, take } = studio;
-  const [first, second] = one.looks;
+  const { page, shot } = studio;
   const chat = page.locator('et-chat-panel');
   await chat.getByRole('radio', { name: one.options[0] }).first().click({ timeout: 60_000 });
   await chat.getByRole('button', { name: 'Antworten', exact: true }).click();
-  await page.locator(`[data-chip*="r1:${second}"]`).first().waitFor({ timeout: 60_000 });
+  for (const look of one.looks) await page.locator(`[data-chip*="r1:${look}"]`).first().waitFor({ timeout: 60_000 });
   await shot('1-runde');
+
+  return { ...studio, chat };
+};
+
+const pickFirst = async (t, one) => {
+  const studio = await openRound(t, one);
+  const { chat, take } = studio;
+  const [first] = one.looks;
   await take(first);
   await chat.getByText(`Richtung „${LOOKS[first].name}“ übernommen.`).waitFor();
   await chat.getByText('Drei Logos gezeichnet.').waitFor({ timeout: 60_000 });
 
-  return { ...studio, chat, first };
+  return { ...studio, first };
 };
 
 for (const one of PRODUCTS) {
@@ -302,3 +325,7 @@ for (const one of PRODUCTS) {
     },
   );
 }
+
+test('directions whose surface is the page background all show with the SDK base', { timeout: 240_000 }, (t) =>
+  openRound(t, { ...PRODUCTS[1], looks: ['papier', 'tafel', 'signal'] }),
+);

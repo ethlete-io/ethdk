@@ -583,3 +583,42 @@ test('a palette of a later colour round is checked with the subtle text its pick
   assert.ok(findings.length > 0);
   assert.ok(findings.every(({ key }) => key.startsWith('farben:1:schwach:CONTRAST:colorSubtle:')));
 });
+
+const FLAT_LIGHT = {
+  ...GOOD,
+  primary: '#111111',
+  background: '#ffffff',
+  surface: '#ffffff',
+  border: '#000000',
+  text: '#000000',
+  textMuted: '#333333',
+};
+const FLAT_DARK = {
+  ...GOOD,
+  primary: '#ffd400',
+  background: '#0a0a0a',
+  surface: '#0a0a0a',
+  border: '#f5f5f5',
+  text: '#f5f5f5',
+  textMuted: '#bdbdbd',
+};
+
+for (const [name, flat] of Object.entries({ 'black on white': FLAT_LIGHT, dark: FLAT_DARK })) {
+  test(`a flat ${name} direction shows, and only an unreadable one beside it goes back to the agent`, async (t) => {
+    const { folder, check } = await directionsFolder(t, { flach: flat, erhaben: GOOD });
+    const { rounds } = await startStateOf(folder);
+    assert.deepEqual(shownColourRoundsOf('richtung', rounds), rounds);
+    assert.deepEqual(await check(), []);
+
+    const unreadable = { ...flat, text: flat.background };
+    const other = await directionsFolder(t, { flach: flat, unlesbar: unreadable });
+    const [round] = shownColourRoundsOf('richtung', (await startStateOf(other.folder)).rounds);
+    assert.deepEqual(
+      round.directions.map(({ id }) => id),
+      ['flach'],
+    );
+    const findings = await other.check();
+    assert.ok(findings.length > 0);
+    assert.ok(findings.every(({ rule, optionId }) => rule === 'CONTRAST' && optionId === 'unlesbar'));
+  });
+}
