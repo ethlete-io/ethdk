@@ -24,7 +24,7 @@ test('the canvas document takes no Studio body text style', () => {
 const waitFor = async (check, what, ms = 90_000) => {
   const end = Date.now() + ms;
   for (;;) {
-    const value = await check().catch(() => null);
+    const value = await (async () => check())().catch(() => null);
     if (value) return value;
     if (Date.now() > end) throw new Error(`timed out: ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 300));

@@ -121,7 +121,7 @@ const waitFor = async (check, what, ms = 120_000) => {
   const end = Date.now() + ms;
   for (;;) {
     let failure;
-    const value = await check().catch((error) => {
+    const value = await (async () => check())().catch((error) => {
       failure = error;
     });
     if (value) return value;

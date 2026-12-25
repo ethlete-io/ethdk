@@ -14,7 +14,7 @@ const round = fileURLToPath(new URL('./design-component-round/layouts-round-1', 
 export const waitFor = async (check, what, ms = 90_000, failureOf = () => undefined) => {
   const end = Date.now() + ms;
   for (;;) {
-    const value = await check().catch(() => null);
+    const value = await (async () => check())().catch(() => null);
     if (value) return value;
     const failure = failureOf();
     if (failure) throw failure;
