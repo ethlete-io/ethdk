@@ -77,7 +77,7 @@ const streamSteps = async () => {
   emit({ type: 'stream_event', event: { type: 'message_start', message: { id } } });
   emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } } });
   emit({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 400, estimated_tokens_delta: 400 });
-  await new Promise((resolve) => setTimeout(resolve, 1100));
+  await gate(variant + '-thought');
   emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } });
   const html = path.join(process.cwd(), files.html);
   emit({ type: 'assistant', message: { id, content: [{ type: 'tool_use', id: 'tool-' + sessionId, name: 'Write', input: { file_path: html } }] } });
@@ -286,6 +286,7 @@ test(
         () => /\nÜberlegt$/u.test(roundOneOf(lastStart(studio.events)).variants[1].drawing),
         'the agent state inside the placeholder',
       );
+      await studio.open('pille-thought');
       await until(() => drawnOf(lastStart(studio.events)).length === 1, 'pille replaces its placeholder');
       assert.deepEqual(shownOf(lastStart(studio.events)), [
         ['kopfleiste', 'Abendkino', 'placeholder'],
@@ -293,8 +294,8 @@ test(
         ['seitenleiste', 'Sammlerregal', 'placeholder'],
       ]);
 
-      await studio.open('kopfleiste-1');
-      await studio.open('seitenleiste-1');
+      for (const gate of ['kopfleiste-1', 'kopfleiste-thought', 'seitenleiste-1', 'seitenleiste-thought'])
+        await studio.open(gate);
       await until(() => announcements(studio.events).length === 1, 'the announcement');
       await until(() => drawnOf(lastStart(studio.events)).length === 3, 'every variant drawn');
       assert.ok(roundOneOf(lastStart(studio.events)).variants.every(({ drawing }) => !drawing));
@@ -488,6 +489,13 @@ test(
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await studio.open('kopfleiste-1');
+      // The label runs 20 ms ahead of the clock: at "1 s" the thought can still end below one second, and its row is gone.
+      await until(
+        () =>
+          /^Überlegt · ([2-9]|\d{2,}) s · ↓ 400 Tokens$/u.test(roundRows(studio.events).at(-1)?.[0].steps.at(-1) ?? ''),
+        'kopfleiste thinks for more than a second',
+      );
+      await studio.open('kopfleiste-thought');
       await until(() => statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'), 'kopfleiste done');
 
       const head = studio.events.findLast((event) => event.type === 'status');
@@ -496,7 +504,7 @@ test(
       assert.ok(rowIs(kopf, BRIEF.variants[0], 'fertig'));
       assert.match(kopf.usage, /^[1-9]\d* s · ↓ 400 Tokens$/u);
       assert.equal(kopf.steps.length, 3, kopf.steps.join(' | '));
-      assert.match(kopf.steps[0], /^Überlegt · 1 s · ↓ 400 Tokens$/u);
+      assert.match(kopf.steps[0], /^Überlegt · [1-9]\d* s · ↓ 400 Tokens$/u);
       assert.match(kopf.steps[1], /^Zeichnet eine Variante · \d+ s$/u);
       assert.match(kopf.steps[2], /^Schreibt die Antwort · \d+ s$/u);
       assert.ok(rowIs(pille, BRIEF.variants[1], 'zeichnet'));
