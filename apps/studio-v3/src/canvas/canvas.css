@@ -198,14 +198,30 @@ div:where([data-free-body]) {
 @layer design-modals {
   dialog[data-studio-modal] {
     position: fixed !important;
-    position-anchor: --studio-screen !important;
-    position-area: center !important;
-    position-visibility: always !important;
     z-index: var(--studio-level) !important;
     inset-block: 0;
     max-width: calc(100% - 6px - 2em);
     max-height: calc(100% - 6px - 2em);
     overflow: auto;
+  }
+
+  dialog[data-studio-modal='screen'] {
+    position-anchor: --studio-screen !important;
+    position-area: center !important;
+    position-visibility: always !important;
+  }
+
+  /* The containing block is the whole page here, so the insets cut it to the screen. */
+  dialog:is([data-studio-modal='area'], [data-studio-modal='insets']) {
+    inset-block: max(0px, anchor(--studio-screen top)) max(0px, anchor(--studio-screen bottom));
+  }
+
+  dialog[data-studio-modal='area'] {
+    max-height: calc-size(stretch, size - 6px - 2em);
+  }
+
+  dialog[data-studio-modal='insets'] {
+    max-height: calc(100 * var(--studio-vh) - 6px - 2em);
   }
 
   studio-backdrop {

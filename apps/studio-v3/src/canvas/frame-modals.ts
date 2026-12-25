@@ -157,8 +157,11 @@ export const keepModalsInFrames = () => {
       if (!this.open) return arrange();
       const backdrop = backdropOf(this);
       this.after(backdrop);
-      renderer.setAttribute(this, 'data-studio-modal', '');
-      renderer.setCssProperty(this, 'place-self', placeSelfOf(this.computedStyleMap()));
+      const style = this.computedStyleMap();
+      const hasOwnAnchor = style.get('position-anchor')?.toString().startsWith('--');
+      const hasArea = style.get('position-area')?.toString() !== 'none';
+      renderer.setAttribute(this, 'data-studio-modal', hasOwnAnchor ? (hasArea ? 'area' : 'insets') : 'screen');
+      if (!hasOwnAnchor) renderer.setCssProperty(this, 'place-self', placeSelfOf(style));
       open.push({ dialog: this, page, backdrop, state: 'open' });
       observer.observe(page, { subtree: true, childList: true, attributeFilter: ['open'] });
       arrange();
