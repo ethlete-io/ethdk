@@ -1,5 +1,19 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.69
+
+### Minor Changes
+
+- New opt-in `topic-pages` mod: a repository page reaches the sessions and subagents that work on its topic, as `.claude/topic-pages.json` says.
+
+### Patch Changes
+
+- Model guidance names Opus 5.6 and Sonnet 5.6 instead of the 5.5 ids.
+- A file claim in `agent-sessions` ends once every claimed path has a commit after the claim and no uncommitted change, so a finished slice no longer blocks others until its owner process exits.
+- A file claim in `agent-sessions` also ends when a claimed path was never edited: a clean path counts as done once any path of the same claim has a commit after the claim.
+- `agent-sessions claims` and `claim` read git history once for all claims instead of once per claimed path.
+- `human-wait-check` holds a grilling question asked without a `PushNotification` once, so the push is sent before the session stops. A human who typed a message at most 5 minutes before the stop is taken to be reading along: no hold.
+
 ## 0.1.0-next.68
 
 ### Minor Changes
