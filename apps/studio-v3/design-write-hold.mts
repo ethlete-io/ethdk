@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import type { FSWatcher } from 'vite';
 
 const DESIGN_FILE = /^.*\/\.ethlete\/design\/[^/]+(?=\/)/u;
@@ -29,7 +30,7 @@ const isWriting = (product: string) => {
 
 /**
  * Holds the watcher events of a product while Studio replaces its files (`start/replacing.json` exists) and hands them
- * on together once every file stands, sources first. A template or stylesheet whose component source changed too goes
+ * on together once every file stands, sources first; the journal itself goes to no listener. A template or stylesheet whose component source changed too goes
  * to `replaced`, not to the watcher: the old class cannot draw the new template.
  */
 export const holdDesignWrites = (
@@ -65,17 +66,36 @@ export const holdDesignWrites = (
     setTimeout(() => wait(product, held), POLL_MS).unref();
   };
 
+  const hold = (product: string) => {
+    const held: Held = { events: new Map(), hasJournal: true, since: Date.now(), last: 0 };
+    products.set(product, held);
+    wait(product, held);
+
+    return held;
+  };
+
+  // Ordering: a busy server hears of a short write only after its journal is gone. The raw event of the journal still
+  // comes before every event of the files written under it; its `add` may never come.
+  watcher.on('raw', (_event: string, name?: string | null, details?: { watchedPath?: string }) => {
+    const path = join(details?.watchedPath ?? '', name ?? '');
+    const product = path.endsWith(JOURNAL) ? DESIGN_FILE.exec(path)?.[0] : undefined;
+    if (!product || path !== `${product}${JOURNAL}`) return;
+    const held = products.get(product);
+    if (held) held.since = Date.now();
+    else hold(product);
+  });
+
   watcher.emit = ((event: string, file?: unknown, ...rest: unknown[]) => {
     const product =
       typeof file === 'string' && ['add', 'change', 'unlink'].includes(event) ? DESIGN_FILE.exec(file)?.[0] : undefined;
     if (!product || typeof file !== 'string') return emit(event, file, ...rest);
+    const isJournal = file === `${product}${JOURNAL}`;
     let held = products.get(product);
     if (!held) {
-      if (!existsSync(`${product}${JOURNAL}`)) return emit(event, file, ...rest);
-      held = { events: new Map(), hasJournal: true, since: Date.now(), last: 0 };
-      products.set(product, held);
-      wait(product, held);
+      if (!existsSync(`${product}${JOURNAL}`)) return isJournal || emit(event, file, ...rest);
+      held = hold(product);
     }
+    if (isJournal) return true;
     if (!UNDRAWN_FILE.test(file)) held.last = Date.now();
     held.events.set(file, event === 'change' && held.events.get(file) === 'add' ? 'add' : event);
 

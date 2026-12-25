@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, posix, win32 } from 'node:path';
+import { basename, dirname, join, posix, win32 } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { PRODUCTS } from './fixtures/split-page.mjs';
 import { settledAtOf } from './page.mjs';
+import { writeSources } from './product-state.mjs';
+import { setShownCopyOf, syncShown } from './shown-copy.mjs';
 import { finishReplaceFiles, isDrawn, isInside, replaceFiles, setLoadsEnded } from './start-page-replace.mjs';
 
 const CASES = [
@@ -228,3 +230,27 @@ test('what the canvas drew is deleted only once its loads ended, and a load that
   assert.equal(loads[0].source, await read('pages/start/page.component.ts'));
   assert.ok(!(await ids('components')).includes(component));
 });
+
+for (const { name, element, component, ...product } of CASES)
+  test(`${name}: a section that places another component stands in the shown copy with its class, an unchanged class is not written again`, async (t) => {
+    const [markup, source] = ['html', 'component.ts'].map((type) => `elements/${element}/${element}.${type}`);
+    const { folder, read } = await productOf(t, { ...product, element, component }, { [markup]: '<p>Ohne</p>\n' });
+    const copy = join(folder, '../../shown', basename(folder));
+    const inCopy = (path) => readFile(join(copy, path), 'utf8').catch(() => null);
+    const writtenAt = async () => (await stat(join(copy, source), { bigint: true })).mtimeNs;
+    await writeSources(folder, { setsChange: true });
+    await syncShown(folder, copy);
+    setShownCopyOf((one) => (one === folder ? copy : null));
+    t.after(() => setShownCopyOf(() => null));
+    const before = await inCopy(source);
+    assert.equal(before, await read(source));
+
+    const html = `<div studio-component-${component}></div>\n`;
+    await replaceFiles(folder, { next: { [markup]: html }, remove: [] });
+    assert.notEqual(await read(source), before);
+    assert.deepEqual([await inCopy(markup), await inCopy(source)], [html, await read(source)]);
+
+    const at = await writtenAt();
+    await replaceFiles(folder, { next: { [markup]: `${html}<p>Mehr</p>\n` }, remove: [] });
+    assert.equal(await writtenAt(), at);
+  });

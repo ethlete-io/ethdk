@@ -26,6 +26,7 @@ const watchOf = async (t) => {
     replaced,
     journal: join(product, 'start/replacing.json'),
     emit: (event, file) => watcher.emit(event, join(product, file)),
+    raw: (folder, name) => watcher.emit('raw', 'rename', name, { watchedPath: join(product, folder) }),
   };
 };
 
@@ -54,6 +55,42 @@ test('the changes of a replacing write go on together after it, sources first, a
     'add elements/neu/neu.html',
     'change elements/bleibt/bleibt.html',
   ]);
+});
+
+test('the changes of a write that ended before the server heard of it go on together', async (t) => {
+  const { sent, replaced, raw, emit } = await watchOf(t);
+  raw('start', 'replacing.json');
+  emit('change', 'pages/start/page.html');
+  await sleep(40);
+  raw('start', 'replacing.json');
+  assert.deepEqual(sent, []);
+  emit('change', 'pages/start/page.component.ts');
+  await sleep(400);
+  assert.deepEqual(replaced, ['pages/start/page.html']);
+  assert.deepEqual(sent, ['change pages/start/page.component.ts']);
+});
+
+test('the journal of a replacing write reaches no listener, the held files still do', async (t) => {
+  const { sent, journal, emit } = await watchOf(t);
+  await writeFile(journal, '{}');
+  emit('add', 'start/replacing.json');
+  emit('change', 'elements/bleibt/bleibt.html');
+  emit('change', 'start/replacing.json');
+  emit('change', 'elements/neu/neu.component.ts');
+  await rm(journal);
+  emit('unlink', 'start/replacing.json');
+  await sleep(400);
+  assert.deepEqual(sent, ['change elements/neu/neu.component.ts', 'change elements/bleibt/bleibt.html']);
+});
+
+test('a journal that comes and goes with no other change reaches no listener', async (t) => {
+  const { sent, journal, emit } = await watchOf(t);
+  await writeFile(journal, '{}');
+  emit('add', 'start/replacing.json');
+  await rm(journal);
+  await sleep(300);
+  emit('unlink', 'start/replacing.json');
+  assert.deepEqual(sent, []);
 });
 
 test('files no frame draws from do not hold the changes of a finished write longer', async (t) => {

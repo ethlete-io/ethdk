@@ -59,6 +59,20 @@ const putLarge = async (folder, { next }) => {
   }
 };
 
+/** The time of the last write of each component source beside the drawn files `paths`, by its path. */
+const sourceTimesOf = async (folder, paths) => {
+  const dirs = new Set(paths.filter((path) => isDrawn(path)).map((path) => dirname(path)));
+  const times = new Map();
+  for (const dir of dirs)
+    for (const name of await readdir(join(folder, dir)).catch(() => [])) {
+      if (!name.endsWith('.component.ts')) continue;
+      const stats = await stat(join(folder, dir, name), { bigint: true }).catch(() => null);
+      if (stats) times.set(join(dir, name), stats.mtimeNs);
+    }
+
+  return times;
+};
+
 const writeReplaced = async (folder, journal) => {
   await putLarge(folder, journal);
   const small = Object.entries(journal.next).filter(([, { file }]) => !file);
@@ -91,6 +105,7 @@ const writeReplaced = async (folder, journal) => {
 };
 
 const finishJournal = async (folder, journal) => {
+  const before = await sourceTimesOf(folder, Object.keys(journal.next));
   try {
     await writeReplaced(folder, journal);
   } catch (error) {
@@ -99,7 +114,10 @@ const finishJournal = async (folder, journal) => {
     throw error;
   }
   const { next, remove, previous } = journal;
-  await copyWritten(folder, [...Object.keys(next), ...remove, ...(previous ? [previous] : [])]);
+  const sources = [...(await sourceTimesOf(folder, Object.keys(next)))]
+    .filter(([path, time]) => !(path in next) && before.get(path) !== time)
+    .map(([path]) => path);
+  await copyWritten(folder, [...Object.keys(next), ...sources, ...remove, ...(previous ? [previous] : [])]);
 };
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);

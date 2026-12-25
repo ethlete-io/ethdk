@@ -9,13 +9,9 @@ import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { componentRowsIn, sectionRowsIn } from './fixtures/explorer-rows.mjs';
 import { differentPixels } from './fixtures/split-canvas.mjs';
-import { namesTurnOf } from './split-names-turn.mjs';
-import { writeNames } from './split-names-write.mjs';
-import { splitOf } from './split-start-page.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'split-pages');
-const ANSWER_MS = 2_000;
 /** Fewer pixels than a blank frame changes (320 000), more than the entrance animation of a page, which runs again. */
 const BLANK_PIXELS = 40_000;
 const CASES = {
@@ -60,36 +56,6 @@ const addSecondVariant = async (product) => {
   const seite = JSON.parse(await readFile(join(round, 'seite.json'), 'utf8'));
   await writeFile(join(round, 'zweite.json'), JSON.stringify({ ...seite, name: 'Zweite', recommended: false }));
 };
-
-const splitIn = async (product) => {
-  const read = (type) => readFile(join(product, `pages/start/layouts-round-1/seite.${type}`), 'utf8');
-  const page = { html: await read('html'), css: await read('css'), source: await read('component.ts') };
-  const split = splitOf(page);
-  for (const [path, text] of Object.entries(split.files)) {
-    await mkdir(dirname(join(product, path)), { recursive: true });
-    await writeFile(join(product, path), text);
-  }
-  await writeFile(join(product, 'start/adopted.json'), JSON.stringify({ startseite: 1 }));
-
-  return split;
-};
-
-/** An agent that answers with `names` two seconds after it was asked. */
-const slowAgentOf =
-  (names) =>
-  ({ onEvent }) => {
-    let timer = null;
-
-    return {
-      send: () => {
-        timer = setTimeout(() => {
-          onEvent({ type: 'text', id: 'm1', text: JSON.stringify({ names, same: [] }) });
-          onEvent({ type: 'turn-end', error: null });
-        }, ANSWER_MS);
-      },
-      stop: () => clearTimeout(timer),
-    };
-  };
 
 /** Records what every painted frame of the canvas shows, one entry per change, until `stop`. */
 const recorderOf = async (canvas) => {
@@ -201,6 +167,26 @@ const studioOf = async (t, { dir, project }) => {
       );
 
   return { page, canvas, readyIds };
+};
+
+/** Studio on a page that was picked from a round in it; the names of its parts are asked for and held back until `answer()`. */
+const pickedStudioOf = async (t, { id, names }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-split-names-'));
+  const { project, product } = await productOf(dir, id);
+  await addSecondVariant(product);
+  const { answer } = await heldAgentOf(t, { dir, names });
+  const studio = await studioOf(t, { dir, project });
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { page, canvas, readyIds } = studio;
+  await waitFor(async () => (await readyIds()).includes('r1:seite:desktop'), 'the round paints');
+  await page.getByRole('button', { name: 'Einpassen' }).click();
+  await page.waitForTimeout(1_000);
+  const variant = await canvas.locator('[data-frame-box="r1:seite:desktop"]').boundingBox();
+  await page.mouse.click(variant.x + variant.width / 2, variant.y + Math.min(variant.height / 2, 200));
+  await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  await waitFor(async () => (await readyIds()).includes('page:desktop'), 'the picked page paints');
+
+  return { studio, product, answer };
 };
 
 const choose = async ({ page, readyIds }, { id, name }, { frame, rowsIn }) => {
@@ -315,24 +301,9 @@ for (const [id, { names, section, component }] of Object.entries(CASES)) {
     `${id}: the names of a split land on the open page without a flicker, a chosen section stays chosen`,
     { timeout: 300_000 },
     async (t) => {
-      const dir = await mkdtemp(join(tmpdir(), 'studio-split-names-'));
-      const { project, product } = await productOf(dir, id);
-      const split = await splitIn(product);
-      // Studio asks for the missing names when it opens the product: without an answer it would write its own over the split.
-      await heldAgentOf(t, { dir, names });
-      const studio = await studioOf(t, { dir, project });
-      t.after(() => rm(dir, { recursive: true, force: true }));
-      await waitFor(async () => (await studio.readyIds()).length >= 2, 'the split page paints');
+      const { studio, answer } = await pickedStudioOf(t, { id, names });
       await choose(studio, section, { frame: 'page:', rowsIn: sectionRowsIn });
-      await assertStays(studio, {
-        shot: `${id}-section`,
-        chosen: section,
-        land: async () => {
-          const { answer, finished } = await namesTurnOf(split, { spawn: slowAgentOf(names) }).done;
-          const { state } = await writeNames(product, { split, answer, finished, round: 1 });
-          assert.equal(state, 'named');
-        },
-      });
+      await assertStays(studio, { shot: `${id}-section`, chosen: section, land: answer });
     },
   );
 
@@ -343,26 +314,13 @@ for (const [id, { names, section, component }] of Object.entries(CASES)) {
         timeout: 300_000,
       },
       async (t) => {
-        const dir = await mkdtemp(join(tmpdir(), 'studio-split-names-'));
-        const { project, product } = await productOf(dir, id);
-        await addSecondVariant(product);
-        const agent = await heldAgentOf(t, { dir, names });
-        const studio = await studioOf(t, { dir, project });
-        t.after(() => rm(dir, { recursive: true, force: true }));
-        const { page, canvas } = studio;
-        await waitFor(async () => (await studio.readyIds()).includes('r1:seite:desktop'), 'the round paints');
-        await page.getByRole('button', { name: 'Einpassen' }).click();
-        await page.waitForTimeout(1_000);
-        const variant = await canvas.locator('[data-frame-box="r1:seite:desktop"]').boundingBox();
-        await page.mouse.click(variant.x + variant.width / 2, variant.y + Math.min(variant.height / 2, 200));
-        await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-        await waitFor(async () => (await studio.readyIds()).includes('page:desktop'), 'the picked page paints');
+        const { studio, product, answer } = await pickedStudioOf(t, { id, names });
         await choose(studio, component, { frame: 'component-', rowsIn: componentRowsIn });
         const heldCount = await delayOn(studio);
         await assertStays(studio, {
           shot: `${id}-component${late.replace(/\W+/gu, '-')}`,
           chosen: component,
-          land: agent.answer,
+          land: answer,
         });
         if (late) assert.ok((await heldCount()) > 0, 'something came late');
         const kept = await readFile(join(product, 'pages/start/page.html'), 'utf8');

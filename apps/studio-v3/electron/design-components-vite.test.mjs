@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { realpathSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -450,6 +450,45 @@ test('the temp file of an atomic write reaches no hot update, the file it is ren
     await server.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('the journal of a replacing write in the shown copy reaches no hot update and reloads nothing', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'studio-design-journal-')));
+  const [project, shown] = [join(dir, 'project'), join(dir, 'shown/0a1b')];
+  const product = join(shown, '.ethlete/design/produkt');
+  const [journal, page] = [join(product, 'start/replacing.json'), join(product, 'pages/start/page.html')];
+  for (const folder of [join(dir, 'app'), project, dirname(journal), dirname(page)])
+    await mkdir(folder, { recursive: true });
+  await writeFile(page, '<p></p>');
+  const [seen, sent] = [[], []];
+  const server = await createServer({
+    configFile: false,
+    root: join(dir, 'app'),
+    logLevel: 'silent',
+    appType: 'custom',
+    plugins: [{ name: 'seen', hotUpdate: ({ file }) => void seen.push(file) }, designComponents()],
+    server: { middlewareMode: true, ws: false },
+  });
+  t.after(async () => {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const { hot, moduleGraph } = server.environments.client;
+  t.mock.method(hot, 'send', ({ type }) => void sent.push(type));
+  process.emit('message', { type: 'studio:design-root', root: project, shown });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  // Vite reloads the window for a changed file that it knows and that nothing imports.
+  moduleGraph.createFileOnlyEntry(journal);
+  for (let round = 0; round < 2; round++) {
+    await writeFile(journal, JSON.stringify({ writer: process.pid }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await rm(journal);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  assert.ok(!sent.includes('full-reload'), 'the window stays');
+  await writeFile(page, '<b></b>');
+  await settle(() => seen.includes(page), 'the page itself is updated');
+  assert.ok(!seen.includes(journal), 'the journal reaches no hot update');
 });
 
 const designServerOf = async (dir) => {
