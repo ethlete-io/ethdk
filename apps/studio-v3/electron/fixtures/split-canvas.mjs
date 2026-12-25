@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { storeBase } from '../sdk-base.mjs';
-import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, startPageTreeOf, studioDirOf, waitFor } from './canvas-app.mjs';
 import { writeSplitPage } from './split-page.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -105,8 +104,15 @@ export const CLUB = {
 export const BOTH = ['desktop', 'phone'];
 export const squeezed = (text) => text.replace(/\s+/gu, ' ').trim();
 
+/** Opens the start page of the product called `name`. */
+export const chooseProduct = async (page, name) => {
+  await page.locator('et-select').first().click({ timeout: 90_000 });
+  await page.locator('et-select-option').filter({ hasText: name }).first().click();
+  await startPageTreeOf(page);
+};
+
 export const openProduct = async (t, files, { exactPixels, sdkBase = true } = {}) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-section-round-'));
+  const dir = await studioDirOf(t, 'studio-section-round-');
   const { project } = await canvasProductOf(dir);
   const product = join(project, '.ethlete', 'design', 'produkt-a');
   const sections = Object.keys(files).flatMap((path) => path.match(/^elements\/([^/]+)\/[^/]+\.html$/u)?.[1] ?? []);
@@ -115,20 +121,13 @@ export const openProduct = async (t, files, { exactPixels, sdkBase = true } = {}
   await Promise.all(
     ['elements/liste', 'components/karte'].map((unused) => rm(join(product, unused), { recursive: true })),
   );
-  const { page, output } = await launchCanvasApp(t, { dir, project, exactPixels });
+  const { page, output, stop } = await launchCanvasApp(t, { dir, project, exactPixels });
   const errors = [];
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
   page.on('pageerror', (error) => errors.push(String(error)));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  await page.locator('et-select').first().click({ timeout: 90_000 });
-  await page
-    .locator('et-select-option')
-    .filter({ hasText: /Produkt A/u })
-    .first()
-    .click();
-  await startPageTreeOf(page);
+  await chooseProduct(page, /Produkt A/u);
   const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
   const pick = (row) =>
     page
@@ -152,7 +151,7 @@ export const openProduct = async (t, files, { exactPixels, sdkBase = true } = {}
     if (shotDir) await page.screenshot({ path: join(shotDir, `${name}.png`) });
   };
 
-  return { page, product, canvas, pick, framesOf, shot, errors, output };
+  return { page, dir, project, product, canvas, pick, framesOf, shot, errors, output, stop };
 };
 
 /** Writes files the way an agent does: the whole round at once, the alternative's json last. */
