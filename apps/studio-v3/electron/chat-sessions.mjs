@@ -38,7 +38,6 @@ import {
   withSummaryOf,
 } from './agent-session.mjs';
 import { serialized } from './queue.mjs';
-import { inCopyQueue } from './shown-copy.mjs';
 import { designRootOf, readText, productsOf, stepOf } from './product-state.mjs';
 import { agentOf, lentInstructionsOf } from './agent-process.mjs';
 import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
@@ -234,16 +233,13 @@ export const chatSessionsOf = ({
     const projectPath = options.retry?.project ?? run.project;
     if (!projectPath) throw new Error('Kein Projekt geöffnet');
     const root = designRootOf(projectPath);
-    const folder = productId ? join(root, productId) : root;
-    const running = await serialized(folder, () =>
-      inCopyQueue(folder, async () => {
-        const opened = await sessionOf(key, productId, requested, options);
-        if (opened?.waitsFor) return opened.waitsFor;
-        if (opened) use(opened);
+    const running = await serialized(productId ? join(root, productId) : root, async () => {
+      const opened = await sessionOf(key, productId, requested, options);
+      if (opened?.waitsFor) return opened.waitsFor;
+      if (opened) use(opened);
 
-        return null;
-      }),
-    );
+      return null;
+    });
     if (!running) return;
     await new Promise((resolve) => (running.openTurns.open ? running.idleWaiters.push(resolve) : resolve()));
     await running.binding;
@@ -747,8 +743,6 @@ export const chatSessionsOf = ({
   const setSessionStatus = (session, text) => {
     if (sessions.get(session.key) === session) session.clock.set(text);
   };
-  /** Lands the work of `session` before the chat is free, so the person sees the result first. */
-  const landed = (session) => void Promise.resolve(onWorkEnded(session)).finally(() => releaseIfIdle(session));
   const startCheck = (session) => {
     const check = { ended: false, bound: () => undefined };
     session.turnChecks.add(check);
@@ -772,7 +766,8 @@ export const chatSessionsOf = ({
   const finishCheck = (session, check) => {
     clearTimeout(check.timer);
     if (!session.turnChecks.delete(check)) return;
-    landed(session);
+    onWorkEnded(session);
+    releaseIfIdle(session);
   };
   /** Runs `work` as one more check of `session`: until it settles, the product counts as worked on. */
   const checking = async (session, work) => {
@@ -793,7 +788,8 @@ export const chatSessionsOf = ({
       session.clock.end();
       session.status = null;
     }
-    landed(session);
+    onWorkEnded(session);
+    releaseIfIdle(session);
   };
   const liveSession = (key) => {
     const session = sessions.get(key);

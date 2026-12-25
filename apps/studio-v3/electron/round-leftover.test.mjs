@@ -132,14 +132,13 @@ test(
 );
 
 test(
-  'a round of the chat agent shows nothing during its repair and is there, open, when the agent dies in it',
+  'a round of the chat agent is in work during its repair and opens when the agent dies in it',
   { timeout: 60_000 },
   () =>
     withCase(async ({ studio, product }) => {
       await studio.say('Zeichne eine zweite Runde.');
       await until(async () => (await product.turns()).some(({ text }) => text.includes(REPAIR)), 'the repair');
-      await delay(500);
-      assert.deepEqual(studio.marksOf(2), [], 'nothing of the round before the end of the work');
+      await until(() => studio.marksOf(2).at(-1)?.every(Boolean), 'the round is in work');
       await until(
         () =>
           studio

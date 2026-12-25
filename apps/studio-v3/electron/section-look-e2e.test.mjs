@@ -183,7 +183,7 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
   );
 
   test(
-    `${one.name}: the alternatives are on the canvas once their agent has looked at them, not in work, and the person takes one`,
+    `${one.name}: an alternative its agent looks at is not in work, and the person takes it after the look`,
     { timeout: 270_000 },
     async (t) => {
       const files = await filesOf(t, one);
@@ -201,21 +201,15 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
         { when: 'Zeig mir zwei Suchen', say: 'Fertig.', files: alternatives },
       ]);
       const app = await opened(t, files, labelOf(files, id));
-      const { page, product, send, framesOf } = app;
+      const { page, product, send } = app;
       await send('Zeig mir zwei Suchen');
       await waitFor(async () => (await agent.looks()).length === 1, 'the agent gets the pictures', 60_000);
       const chip = `section:${id}:r1:a:desktop`;
-      const isShown = async () => (await page.locator(`[data-chip="${chip}"]`).count()) > 0;
-      const standing = (await framesOf()).length;
-      await delay(1500);
-      assert.equal(await isShown(), false, 'the alternatives are not there while their agent looks');
-      assert.equal((await framesOf()).length, standing);
-      await agent.open();
-      await waitFor(isShown, 'the alternatives');
       await page.getByRole('button', { name: 'Einpassen' }).click();
       await chipSettled(app, chip);
       await page.locator(`[data-chip="${chip}"] [role="button"]`).click();
       assert.equal(await page.getByText('in Arbeit', { exact: true }).count(), 0);
+      await agent.open();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(
         async () => /Suchen/u.test(await readFile(join(product, `elements/${id}/${id}.html`), 'utf8')),

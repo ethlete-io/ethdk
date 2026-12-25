@@ -455,7 +455,8 @@ or `"only": "desktop"`.
 
 A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change a closed round, unless
 Studio names a file of it as refused), where `<id>` is the section's `id`. Each alternative is a set of files named by
-its alternative id (lowercase letters, digits and dashes). Write the files of one alternative as soon as it is done.
+its alternative id (lowercase letters, digits and dashes). Write the files of one alternative as soon as it is done;
+Studio shows it while you write the next.
 
 - `<alternative id>.json`: `{ "name": "<kurzer Name der Alternative>", "why": "Ein Satz, warum diese Alternative passt.",
 "recommended": true }`, in the recommended one also the round's `"note"` and `"replies": ["<Antwort>", "<Antwort>"]`.
@@ -508,7 +509,8 @@ Studio shows what an alternative breaks as a refusal: fix it in that file. After
 ## Further pages
 
 Asked for a further page, draw it as a round of whole variants, under every rule for a start page round,
-in `pages/<page id>/layouts-round-1/` (a further round: the next number).
+in `pages/<page id>/layouts-round-1/` (a further round: the next number). Write the `.json` of every variant first: the
+person sees their names while you draw.
 
 - `<id>.json`: as for a start page variant, plus `"page": { "name": "<Seitenname>" }`.
 - `<id>.html`: only the content; Studio draws the start page's `data-shared` parts around it. Write no `data-shared`

@@ -38,7 +38,7 @@ import {
 import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
-import { landsLater, setShownCopyOf, shownPathsOf, shownProjectOf } from './shown-copy.mjs';
+import { setShownCopyOf, shownPathsOf, shownProjectOf } from './shown-copy.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
@@ -132,14 +132,14 @@ export function registerStudioIpc({
     }),
     fanOutOf: () => fanOut,
     looksOf: () => looks,
+    startedPagesOf: (productId) => starts.pagesOf(productId),
     startedOf: (productId, state) => {
-      const marked = starts.marked(productId, state, chat.liveSession, { isHeldOnly: true });
+      const marked = starts.marked(productId, state, chat.liveSession);
       names.seen(productFolderOf(productId), marked);
 
       return marked;
     },
     isWorkedOn: (productId) => isWorkedOn(productId),
-    onLanding: (productId) => tellLanded(productId),
     questionsHeldFor: (productId) => sessionsOn(productId).some(({ busy }) => busy),
     renderBitmaps,
   });
@@ -194,7 +194,7 @@ export function registerStudioIpc({
       const settled = [...drawn].map(([productId, rounds]) =>
         watch.tracked(async () => {
           const folder = productFolderOf(productId);
-          await serialized(folder, () => landsLater(folder, () => settleNewSections(folder, rounds)));
+          await serialized(folder, () => settleNewSections(folder, rounds));
           await watch.refresh(session.key, productId);
         }),
       );
@@ -240,7 +240,6 @@ export function registerStudioIpc({
   const { send, recordEvent, settleQuestions, answerNextPages } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
-    linesAtLanding.clear();
     leaveHeldPlaces();
     repairs.clear();
     fanOut.stop();
@@ -327,23 +326,10 @@ export function registerStudioIpc({
   const leftToLaterTurn = new Set();
   /** Products a check timed out on: what it left is taken over without a second check, which could hang again. */
   const uncheckedFolders = new Set();
-  /** Per product what the chat says about taken changes, held until the page shows them. */
-  const linesAtLanding = new Map();
-  const tellLanded = (productId) => {
-    if (isWorkedOn(productId)) return;
-    const lines = linesAtLanding.get(productId) ?? [];
-    linesAtLanding.delete(productId);
-    for (const tell of lines) tell();
-  };
-  const land = async (productId) => {
-    const { generation } = run;
-    await watch.workEnded(productId);
-    if (isCurrent(generation)) tellLanded(productId);
-  };
   const workEnded = (session) => {
     const productId = session.productId ?? session.written;
     if (!productId || !isCurrent(session.generation) || isWorkedOn(productId)) return;
-    if (!leftToLaterTurn.has(productFolderOf(productId))) return land(productId);
+    if (!leftToLaterTurn.has(productFolderOf(productId))) return watch.workEnded(productId);
     // As a check of its own: an undo between the last check and this would be overwritten.
     void chat.checking(session, (check) => watch.tracked(() => takeLeft(session.key, productId, turnEnds, check)));
   };
@@ -372,14 +358,12 @@ export function registerStudioIpc({
   const takeDirect = async (key, productId, turnEnd, check) => {
     const at = run.generation;
     const folder = productFolderOf(productId);
-    await serialized(folder, () =>
-      landsLater(folder, () => takeDirectIn(folder, { key, productId, at, turnEnd, check })),
-    );
+    if (await serialized(folder, () => takeDirectIn(folder, { key, productId, at, turnEnd, check })))
+      await emitStart(key, productId);
   };
   const takeDirectIn = async (folder, { key, productId, at, turnEnd, check }) => {
     if (!isCurrent(at) || check.ended) return;
     leftToLaterTurn.delete(folder);
-    const tellAtLanding = (tell) => linesAtLanding.set(productId, [...(linesAtLanding.get(productId) ?? []), tell]);
     const { directPages } = await startStateOf(folder);
     for (const pageId of directPages) {
       const state = await startStateOf(folder, { pageId });
@@ -400,13 +384,12 @@ export function registerStudioIpc({
         if (!isCurrent(at)) return;
         if (taken) {
           nameParts(key, productId, taken.picked, { changeId: change.id });
-          tellAtLanding(() => emit({ key, type: 'noted', text: change.text, changeId: change.id }));
-        } else
-          tellAtLanding(() =>
-            say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`),
-          );
+          emit({ key, type: 'noted', text: change.text, changeId: change.id });
+        } else say(key, productId, `Die Änderung „${name}“ hat nicht geklappt. Die Seite bleibt, wie sie war.`);
       }
     }
+
+    return directPages.length > 0;
   };
   /** Checks and takes over the direct rounds no later turn took: its agent is gone, or its own checks were cut off. */
   const takeLeft = async (key, productId, turnEnd, check) => {

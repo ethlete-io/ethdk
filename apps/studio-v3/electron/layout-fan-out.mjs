@@ -13,7 +13,6 @@ import { DATA_DIR, roundSetsOf } from './data-sets.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
-import { copyWritten } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
@@ -491,11 +490,6 @@ export function layoutFanOutOf({
       worker.published = false;
       await removeFilesOf(round, worker);
     }
-    if (state === 'settled') {
-      const paths = ['json', ...VERSION_FILES].map((ext) => `${round.dir}/${worker.id}.${ext}`);
-      await copyWritten(round.folder, [...paths, setsFileOf(round.dir, worker.id)], { newOutside: round.dir });
-      if (!live(round)) return;
-    }
     if (round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped')) return closeRound(round);
     chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
@@ -543,7 +537,6 @@ export function layoutFanOutOf({
     clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);
-    await copyWritten(round.folder, [round.dir]);
     await refresh(round);
     if (survivors.length >= 2) {
       const text = announcementOf(

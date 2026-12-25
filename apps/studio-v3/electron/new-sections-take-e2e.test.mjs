@@ -1,6 +1,5 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -56,11 +55,10 @@ const agentOf = async (t, proposals) => {
       [`${ROUND_DIR}/${key}.json`, JSON.stringify({ name: section.name, why: 'Weil.', section })],
     ]),
   );
-  const drawnFirst = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith(`${ROUND_DIR}/a.`)));
   await writeFile(
     scriptPath,
     JSON.stringify([
-      { when: WISH, steps: [{ files: drawnFirst }], gate, files, say: 'Gezeichnet.' },
+      { when: WISH, steps: [{ starts: [`${ROUND_DIR}/a.html`] }], gate, files, say: 'Gezeichnet.' },
       { when: 'eingefügt', say: 'Gut.', files: {} },
     ]),
   );
@@ -233,16 +231,22 @@ for (const one of PICKS) {
       await sectionRowsIn(page, old).first().click();
       await page.getByText(`Im Kontext: Startseite › ${old}`, { exact: true }).waitFor();
       await tools.waitFor();
-      const idsNow = async () => (await framesOf()).map(({ id }) => id);
-      const idsBefore = await idsNow();
       const input = page.getByLabel('Nachricht an den Agent');
       await input.fill(WISH);
       await input.press('Enter');
-      const firstDrawn = join(app.product, ROUND_DIR, 'a.json');
-      await waitFor(() => existsSync(firstDrawn), 'the agent has drawn the first proposal', 30_000);
-      await page.waitForTimeout(1_500);
-      assert.deepEqual(await openKeys(), [], 'no proposal on the canvas while the agent draws');
-      assert.deepEqual(await idsNow(), idsBefore, 'the page stays as it was');
+      await waitFor(
+        () =>
+          canvas()
+            .locator(`[data-frame-box="${chipOf('a')}"] [data-drawing]`)
+            .count(),
+        'the new section is being drawn',
+      ).catch(async (error) => {
+        await app.shot(`${name}-0-drawing-error`);
+        throw new Error(`${error.message}: ${JSON.stringify((await framesOf()).map(({ id, text }) => [id, text]))}`);
+      });
+      await pageIsMarked();
+      await fit();
+      await page.waitForTimeout(1000);
       await app.shot(`${name}-0-drawing`);
       await finishDrawing();
       await standsAs([], ['a', 'b', 'c'], '0-round');

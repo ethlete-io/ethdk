@@ -153,9 +153,8 @@ const studioWith = async (t, one, { render, script = [], files = {}, number = 2,
   };
 };
 
-const gateOf = (t) => {
+const gateOf = () => {
   const { promise, resolve } = Promise.withResolvers();
-  t.after(resolve);
 
   return { wait: promise, open: resolve };
 };
@@ -196,7 +195,7 @@ test(`${tischlerei.id}: renders that time out open the round without a look`, as
 });
 
 test(`${lager.id}: a message during the render ends the look`, async (t) => {
-  const gate = gateOf(t);
+  const gate = gateOf();
   const studio = await studioWith(t, lager, {
     render: async () => {
       await gate.wait;
@@ -206,7 +205,7 @@ test(`${lager.id}: a message during the render ends the look`, async (t) => {
   });
   await studio.say(WISH);
   await until(() => studio.rendered.length, 'the look runs');
-  assert.deepEqual(studio.variants(), [], 'the round is not there while its agent looks at it');
+  assert.ok(studio.inWork());
   await studio.say(MEANWHILE);
   await until(() => studio.events.some(({ text }) => text === 'Ich kürze sie.'), 'the message is answered');
   await studio.opened();
@@ -315,7 +314,12 @@ const rewriteOf = (ids, gate) => ({
   files: {},
 });
 
-const startsSince = (studio, from) => studio.events.slice(from).filter(({ type }) => type === 'start');
+const inWorkOf = (studio) =>
+  studio
+    .variants()
+    .filter(({ inWork }) => inWork)
+    .map(({ id }) => id)
+    .sort();
 
 const gateFileOf = async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-look-gate-'));
@@ -325,7 +329,7 @@ const gateFileOf = async (t) => {
 };
 
 for (const one of CASES) {
-  test(`${one.id}: a rewrite of all three variants of the open round shows once, after its look and its repair`, async (t) => {
+  test(`${one.id}: a rewrite of all three variants of the open round is shown in work, looked at and repaired once`, async (t) => {
     const gate = await gateFileOf(t);
     const studio = await studioWith(t, one, {
       number: 1,
@@ -341,13 +345,10 @@ for (const one of CASES) {
     const names = studio.variants().map(({ id, name }) => [id, name]);
     const from = studio.events.length;
     await studio.say(REWRITE);
-    await until(async () => (await studio.css('zweite')) === FAULTY, 'the round is rewritten');
-    await delay(500);
-    assert.deepEqual(startsSince(studio, from), [], 'the open round stands still during the turn');
+    await until(() => inWorkOf(studio).length === 3, 'all three are in work during the turn');
+    assert.ok(studio.variants().every(({ page, drawing }) => page && !drawing));
     await writeFile(gate, '');
     await until(async () => (await studio.looks()).length === 2, 'the look and the look after the repair');
-    assert.deepEqual(startsSince(studio, from), [], 'the open round stands still during the looks');
-    await until(() => startsSince(studio, from).length, 'the rewritten round');
     await studio.opened();
     await delay(1_000);
     const [first, second, ...more] = await studio.looks();
@@ -360,15 +361,13 @@ for (const one of CASES) {
       studio.variants().map(({ id, name }) => [id, name]),
       names,
     );
-    const seen = startsSince(studio, from);
-    assert.equal(seen.length, 1, 'the rewrite lands once');
-    assert.equal(seen[0].layoutRounds.length, 1);
-    assert.ok(seen[0].layoutRounds[0].variants.every(({ inWork }) => !inWork));
+    const seen = studio.events.slice(from).filter(({ type }) => type === 'start');
+    assert.ok(seen.every(({ layoutRounds }) => layoutRounds.length === 1 && layoutRounds[0].variants.length === 3));
   });
 
   test(`${one.id}: a rewrite of one variant of the open round leaves the others pickable`, async (t) => {
     const gate = await gateFileOf(t);
-    const render = gateOf(t);
+    const render = gateOf();
     const studio = await studioWith(t, one, {
       number: 1,
       prepare: withThird,
@@ -381,13 +380,13 @@ for (const one of CASES) {
     });
     await until(() => studio.variants().length === 3, 'the open round');
     const before = await Promise.all(['seite', 'zweite'].map(studio.css));
-    const from = studio.events.length;
     await studio.say(REWRITE);
-    await until(async () => (await studio.css('dritte')) === FAULTY, 'the variant is rewritten');
+    await until(() => studio.inWork(), 'a variant is in work during the turn');
+    assert.deepEqual(inWorkOf(studio), ['dritte']);
     await writeFile(gate, '');
     await until(() => studio.rendered.length, 'the look runs');
     assert.deepEqual(studio.rendered, ['dritte']);
-    assert.deepEqual(startsSince(studio, from), [], 'the open round stands still while its agent looks');
+    assert.deepEqual(inWorkOf(studio), ['dritte']);
     await studio.pick('dritte').catch(() => null);
     assert.equal(studio.picked(), false, 'the variant under the look is locked');
     assert.deepEqual(await Promise.all(['seite', 'zweite'].map(studio.css)), before);

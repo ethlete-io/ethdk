@@ -98,8 +98,8 @@ export const productWatchOf = ({
   looksOf = () => null,
   stateOf = startStateOf,
   startedOf = (_productId, state) => state,
+  startedPagesOf = () => [],
   isWorkedOn = () => true,
-  onLanding = () => undefined,
   questionsHeldFor = () => false,
   renderBitmaps = null,
 }) => {
@@ -174,12 +174,6 @@ export const productWatchOf = ({
       }),
     ).catch((error) => emit({ key, type: 'error', text: error.message }));
   };
-  /** Brings the copy in step, unless somebody works on the product: then it keeps the last finished state until the work ends. */
-  const bringShown = (productId, options) =>
-    syncShown(productFolderOf(productId), shownCopyOf(productId).folder, {
-      ...options,
-      isHeld: () => isWorkedOn(productId),
-    });
   const readAndEmit = async (key, productId, read) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
@@ -191,12 +185,13 @@ export const productWatchOf = ({
         // The end of a replacement is reported only after the read that follows it began.
         if (latestReads.get(shownKey) === read && watchers.get(folder)?.due.delete(key)) read.tookChange = true;
       };
-      await bringShown(productId, { isStopped: () => at !== run.generation, onRead });
+      await syncShown(folder, copy.folder, { isStopped: () => at !== run.generation, onRead });
       if (at !== run.generation) return;
     }
     const drawn = await stateOf(copy?.folder ?? folder, {
       pageId: shownBefore?.id ?? null,
       knownPageIds: shownBefore?.known ?? null,
+      startedPages: startedPagesOf(productId),
     });
     const state = copy ? copy.toProduct(drawn) : drawn;
     if (at !== run.generation) return;
@@ -228,20 +223,13 @@ export const productWatchOf = ({
       );
       open = open.filter(({ direct }) => direct);
     }
-    // The copy stands still while somebody works, so nothing it shows is in work.
-    if (copy && isWorkedOn(productId)) open = [];
-    else if (isWorkedOn(productId)) open = [...open, ...(looksOf()?.openOf(folder, state) ?? [])];
+    if (isWorkedOn(productId)) open = [...open, ...(looksOf()?.openOf(folder, state) ?? [])];
+    if (open.length) lockedProducts.add(productId);
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;
     const placed = looksOf()?.withPlaces?.(folder, marked) ?? marked;
-    // From the copy: the window loads them there, and an address it cannot load yet is not asked for again.
-    const pastedUrls = await pastedUrlsOf(copy?.folder ?? folder);
-    const shownUrls = copy ? copy.toProduct(pastedUrls) : pastedUrls;
-    const checked = {
-      ...placed,
-      ...(renames.has(folder) ? { renames: renames.get(folder) } : {}),
-      pastedUrls: shownUrls,
-    };
+    const pastedUrls = await pastedUrlsOf(folder);
+    const checked = { ...placed, ...(renames.has(folder) ? { renames: renames.get(folder) } : {}), pastedUrls };
     const shown = JSON.stringify(checked);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;
@@ -250,8 +238,6 @@ export const productWatchOf = ({
       name: state.page?.name ?? null,
       known: state.pages.map((candidate) => candidate.id),
     });
-    // Before the state: a line about a change takes the undo away in the window, the state brings it back.
-    onLanding(productId);
     const isOutdated = outdatedWindows.delete(key);
     if (watcher.shown.get(key) === shown && !isOutdated) return;
     watcher.shown.set(key, shown);
@@ -354,11 +340,12 @@ export const productWatchOf = ({
       ({ key, round }) => !released?.has(key) && !fanOut?.owns(folder, round),
     );
   };
-  /** Lands what the work on `productId` left, as one change; resolves once every chat on it got the state. */
-  const workEnded = (productId) =>
-    Promise.all(
-      [...(watchers.get(productFolderOf(productId))?.shown.keys() ?? [])].map((key) => refresh(key, productId)),
-    );
+  const lockedProducts = new Set();
+  /** Opens the rounds of `productId` still shown in work, once no agent works on the product any more. */
+  const workEnded = (productId) => {
+    if (!lockedProducts.delete(productId)) return;
+    for (const key of watchers.get(productFolderOf(productId))?.shown.keys() ?? []) void refresh(key, productId);
+  };
   const releaseRoundFindings = (productId, keys) => {
     const folder = productFolderOf(productId);
     if (!releasedFindings.has(folder)) releasedFindings.set(folder, new Set());
@@ -441,7 +428,8 @@ export const productWatchOf = ({
         () => {
           const copy = shownCopyOf(productId);
           // Ahead of the debounced state read, so a frame shows an edit at once; a failure shows with that read.
-          if (copy && !stale()) void tracked(() => bringShown(productId, { isStopped: stale })).catch(() => undefined);
+          if (copy && !stale())
+            void tracked(() => syncShown(folder, copy.folder, { isStopped: stale })).catch(() => undefined);
           changed(watchers.get(folder)?.shown.keys() ?? []);
         },
         () => {
@@ -495,6 +483,7 @@ export const productWatchOf = ({
     releasedFindings.clear();
     sizeFindings.clear();
     splitFindings.clear();
+    lockedProducts.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
     watchedFolders.clear();
