@@ -196,7 +196,10 @@ async function openWindow(url) {
   studioWindow.webContents.on('will-frame-navigate', guardNavigation);
   studioWindow.webContents.on('will-redirect', guardNavigation);
   studioWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  await studioWindow.loadURL(url);
+  await studioWindow.loadURL(url).catch((error) => {
+    // Electron rejects the first load when the window reloads before it has ended: the reload then loads the page.
+    if (error.code !== 'ERR_ABORTED') throw error;
+  });
 }
 
 app.on('before-quit', (event) => {
