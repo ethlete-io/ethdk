@@ -1275,3 +1275,18 @@ Built with B2032, after the slice on the number of variants.
 - Order: (1) the component carries its own look, only the placing stays on its tag in the page; (2) an opened component shows its
   drawings, without a file one drawing with the values of its first use; (3) browser conditions (hover, focus, pressed, reduced
   motion) as an attribute; (4) each drawing has its own width; (5) the agent writes the drawings when the person asks.
+
+## The canvas is for looking, the prototype is for using (Tom 26.12. 00:20 and 00:27, all ok; test 14, H52)
+
+Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by double click).
+
+- **Canvas:** the design rests. No hover, no click into the page, no double click mode. The pointer marks, moves and zooms; the
+  wheel always zooms.
+- **Prototype:** a button "Prototyp" at the top of the canvas opens the page or variant that is open now, in place of the canvas.
+  The chat stays beside it, the left column folds in. The same button or Esc leads back. One page at real size with a real screen
+  edge: hover, clicks, scrolling and fixed parts work as in a browser, links lead to the other pages. When it does not fit, it is
+  scaled down and the percentage is shown.
+- Width and height are dragged freely; a few sizes (phone, tablet, desktop) are only shortcuts for two numbers.
+- Later, not now: devices, for example one that folds.
+- Order: (1) the view with button, sizes and one working page; (2) links to other pages, variants; (3) the interactive mode and
+  hover on the canvas go.
