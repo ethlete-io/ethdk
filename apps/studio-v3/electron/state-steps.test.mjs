@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { productWritesSettled } from './queue.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
+import { startStateOf } from './product-state.mjs';
 import { JOURNAL } from './start-page-replace.mjs';
 import { historyOf, statesDirOf } from './states.mjs';
 
@@ -39,9 +40,25 @@ const bytesOf = async (folder) => {
   );
 };
 
-const editOutside = async (folder) => {
+const editOutside = async (folder, name = 'fremd') => {
   await fs.mkdir(join(folder, 'assets/images'), { recursive: true });
-  await fs.writeFile(join(folder, 'assets/images/fremd.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
+  await fs.writeFile(join(folder, `assets/images/${name}.svg`), '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
+};
+
+const PRINCIPLE = 'Weniger ist genug.';
+const LIST = { name: 'Liste', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }] };
+
+const withAllToWrite = async (folder, section) => {
+  const page = join(folder, 'pages/start/layouts-round-1/seite.html');
+  const html = await fs.readFile(page, 'utf8');
+  const start = html.indexOf('>', html.indexOf(`data-section="${section}"`)) + 1;
+  const picture = '<studio-media kind="image" asset="platz" label="Platz" purpose="Foto" aspect="4:3"></studio-media>';
+  await fs.writeFile(page, `${html.slice(0, start)}${picture}${html.slice(start)}`);
+  await fs.mkdir(join(folder, 'data'), { recursive: true });
+  await fs.writeFile(join(folder, 'data/liste.json'), JSON.stringify(LIST));
+  const brief = join(folder, 'start/brief.json');
+  const stored = JSON.parse(await fs.readFile(brief, 'utf8').catch(() => '{}'));
+  await fs.writeFile(brief, JSON.stringify({ ...stored, principles: [PRINCIPLE] }));
 };
 
 const layoutRound = async (folder, pageId, number, html, page) => {
@@ -55,10 +72,11 @@ const layoutRound = async (folder, pageId, number, html, page) => {
   );
 };
 
-const begun = async (t, one, { isOpen = true } = {}) => {
+const begun = async (t, one, { isOpen = true, add = () => undefined } = {}) => {
   const prepare = async (folder) => {
     copyFileSync(fixture('typography-round-1.json'), join(folder, 'start/typography-round-1.json'));
     await fs.rm(join(folder, 'start/logo-round-1.json'), { force: true });
+    await add(folder);
   };
   const studio = await studioWith(t, { ...one, prepare });
   const dir = statesDirOf(studio.userData, studio.project, 'tomflix');
@@ -351,6 +369,82 @@ for (const one of CASES) {
     assert.equal(states.length, 3);
     assert.ok(states.some(({ id }) => id === typed.current));
     assert.equal(states.find(({ id }) => id === current).isOutside, true);
+  });
+
+  test(`${one.id}: an edit from outside before a pick is a state of its own, one step back takes only the pick`, async (t) => {
+    const studio = await begun(t, one);
+    for (const [name, pick] of [
+      ['vor-der-schrift', () => studio.pickType()],
+      ['vor-der-seite', () => studio.pickPage().then(() => until(studio.isNamed, 'the names'))],
+    ]) {
+      const base = await studio.settled();
+      const known = (await studio.history()).states.length;
+      await editOutside(studio.folder, name);
+      const edited = await studio.settled();
+      await pick();
+      const picked = await studio.settled();
+      assert.deepEqual(
+        (await studio.history()).states.slice(known).map(({ isOutside }) => isOutside),
+        [true, false],
+      );
+      await studio.call('state:undo');
+      assert.deepEqual(await studio.settled(), edited);
+      await studio.call('state:undo');
+      assert.deepEqual(await studio.settled(), base);
+      for (const files of [edited, picked]) {
+        await studio.call('state:redo');
+        assert.deepEqual(await studio.settled(), files);
+      }
+    }
+  });
+
+  test(`${one.id}: an edit from outside before every other change of the person is a state of its own`, async (t) => {
+    const { section } = one;
+    const studio = await begun(t, one, { add: (folder) => withAllToWrite(folder, section) });
+    await studio.pickPage();
+    await until(studio.isNamed, 'the names');
+    const { sections } = (await startStateOf(studio.folder)).page;
+    const at = sections.findIndex(({ name }) => name === 'Neuer Bereich');
+    const { id } = sections[at];
+    const delta = at === sections.length - 1 ? -1 : 1;
+    const bytes = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"/>\n');
+    const move = () => studio.call('section:move', { section: id, delta, text: 'Verschoben.' });
+    const writers = {
+      'section:move': move,
+      'section:drop': () => studio.call('section:drop', { section: id, text: 'Weggelassen.' }),
+      'image:swap': () => studio.call('image:swap', { id: 'platz', name: 'foto.png', bytes }),
+      'data:rows': () => studio.call('data:rows', { id: 'liste', rows: [{ titel: 'Zwei' }] }),
+      'principle:remove': () => studio.call('principle:remove', { text: PRINCIPLE }),
+      'change:undo': async () => studio.call('change:undo', { id: (await startStateOf(studio.folder)).undoId }),
+    };
+    for (const [channel, write] of Object.entries(writers)) {
+      if (channel === 'change:undo') await move();
+      const base = await studio.settled();
+      await editOutside(studio.folder, channel.replace(':', '-'));
+      const edited = await studio.settled();
+      await write();
+      assert.notDeepEqual(await studio.settled(), edited, channel);
+      await studio.call('state:undo');
+      assert.deepEqual(await studio.settled(), edited, channel);
+      await studio.call('state:undo');
+      assert.deepEqual(await studio.settled(), base, channel);
+    }
+  });
+
+  test(`${one.id}: two picks right after each other are two states, none of them from outside`, async (t) => {
+    const studio = await begun(t, one);
+    await Promise.all(
+      ['a', 'b'].map((id) => studio.call('option:adopt', { step: 'schrift', round: 1, id, text: 'Schrift gewählt.' })),
+    );
+    await studio.settled();
+    assert.deepEqual(
+      (await studio.history()).states.map(({ isOutside, ids }) => [isOutside, ids.length]),
+      [
+        [false, 0],
+        [false, 1],
+        [false, 1],
+      ],
+    );
   });
 
   test(`${one.id}: while an agent works, both steps are refused and change nothing`, async (t) => {

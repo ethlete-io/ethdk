@@ -1182,11 +1182,9 @@ export const resizeNeedsFit = (
 const awaitsWidth = ({ id, pageW }: CanvasFrame, heights: Readonly<Record<string, number>>) =>
   pageW !== undefined && heights[aloneWidthKeyOf(id)] === undefined;
 
-/** Whether `layout` shows a component alone whose width is not measured yet. */
 export const layoutAwaitsWidth = (layout: CanvasLayout, heights: Readonly<Record<string, number>>) =>
   layout.frames.some((frame) => awaitsWidth(frame, heights));
 
-/** Whether the frames of `layout` whose width is measured reach beyond a viewport of `width`. */
 export const isWiderThanView = (
   layout: CanvasLayout,
   { scale, width, heights }: { scale: number; width: number; heights: Readonly<Record<string, number>> },

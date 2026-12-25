@@ -288,6 +288,13 @@ export function registerStudioIpc({
       console.error(`Studio v3: the state of ${productId} is not kept: ${error.message}`);
     }
   };
+  /** Keeps what was edited outside Studio as a state of its own; a turn that follows up on the state before never joins it. */
+  const keepOutside = async (key, productId) => {
+    const { id, isFollowed } = lastKept.get(productId) ?? {};
+    await keepShown(productId, { page: shownPageIdFor(key, productId), isOutside: true, isFollowed });
+    const kept = lastKept.get(productId);
+    if (kept && kept.id !== id) kept.isFollowed = false;
+  };
   const keepLanded = (key, productId) => {
     const at = run.generation;
     const ids = idsAtLanding.get(productId) ?? [];
@@ -383,12 +390,7 @@ export function registerStudioIpc({
       isTurnOpen: () => isWorkedOnOnceBound(productId),
       isStale: () => !isCurrent(at),
       onWritten: () => emitStart(key, productId),
-      keepBefore: () =>
-        keepShown(productId, {
-          page: shownPageIdFor(key, productId),
-          isOutside: true,
-          isFollowed: lastKept.get(productId)?.isFollowed,
-        }),
+      keepBefore: () => keepOutside(key, productId),
       keep: (named) => {
         const { id, ids, isFollowed } = lastKept.get(productId) ?? {};
 
@@ -1121,39 +1123,29 @@ export function registerStudioIpc({
   };
   const afterOutside = (handler) => async (event, request, place) => {
     const productId = request.productId ?? chat.liveSession(request.key)?.productId;
-    if (productId) {
-      if (!isWorkedOn(productId))
-        await keepShown(productId, { page: shownPageIdFor(request.key, productId), isOutside: true });
-      const kept = lastKept.get(productId);
-      if (kept) kept.isFollowed = false;
-    }
+    if (productId && !isWorkedOn(productId)) await keepOutside(request.key, productId);
+
+    return handler(event, request, place);
+  };
+  const asMessage = (handler) => (event, request, place) => {
+    const kept = lastKept.get(request.productId ?? chat.liveSession(request.key)?.productId);
+    if (kept) kept.isFollowed = false;
 
     return handler(event, request, place);
   };
   for (const channel of ['chat:next-page', 'chat:send', 'chat:answer'])
-    handlers[channel] = afterOutside(handlers[channel]);
-  const writesProduct = [
-    'state:undo',
-    'state:redo',
-    'section:move',
-    'section:drop',
-    'chat:next-page',
-    'principle:remove',
-    'comment:add',
-    'comment:update',
-    'comment:delete',
-    'image:swap',
-    'data:rows',
-  ];
+    handlers[channel] = asMessage(handlers[channel]);
+  const inQueueOf = (channels, wrap) =>
+    Object.fromEntries(channels.map((channel) => [channel, wrap(handlers[channel])]));
+  const writesNoState = ['comment:add', 'comment:update', 'comment:delete'];
+  const looksItself = ['state:undo', 'state:redo'];
+  const writesState = ['section:move', 'section:drop', 'chat:next-page', 'principle:remove', 'image:swap', 'data:rows'];
+  const writesInOrder = ['option:adopt', 'change:undo', 'chat:send', 'chat:answer'];
   const queued = {
     ...handlers,
-    ...Object.fromEntries(writesProduct.map((channel) => [channel, inQueue(handlers[channel])])),
-    ...Object.fromEntries(
-      ['option:adopt', 'change:undo', 'chat:send', 'chat:answer'].map((channel) => [
-        channel,
-        inOrder(inQueue(handlers[channel])),
-      ]),
-    ),
+    ...inQueueOf([...writesNoState, ...looksItself], inQueue),
+    ...inQueueOf(writesState, (handler) => inQueue(afterOutside(handler))),
+    ...inQueueOf(writesInOrder, (handler) => inOrder(inQueue(afterOutside(handler)))),
   };
   const unrecorded = new Set([
     'project:get',

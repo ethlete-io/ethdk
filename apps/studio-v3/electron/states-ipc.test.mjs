@@ -117,6 +117,23 @@ for (const one of CASES) {
     assert.equal((await studio.states()).length, 3);
   });
 
+  test(`${one.id}: a change that is refused right after a pick leaves the quiet turn in the state of the pick`, async (t) => {
+    const { id: name, section, component: piece } = one;
+    const prepare = (folder) => writeSectionPick(folder, { name, section, piece }, { replaces: true });
+    const studio = await begun(t, { ...one, prepare });
+    const pick = studio.pick(1, { id: 'like', section });
+    await assert.rejects(studio.call('principle:remove', { text: 'Den gibt es nicht.' }));
+    await pick;
+    await until(async () => (await studio.chats()).length === 1, 'the quiet turn');
+    studio.events.length = 0;
+    await studio.draw('leise');
+    await studio.open('chat');
+    await studio.idle();
+    const states = await studio.states();
+    assert.equal(states.length, 2);
+    assert.ok((await studio.filesOf(states[1])).includes(pictureOf('leise')));
+  });
+
   test(`${one.id}: an edit from outside between two messages is a state of its own`, async (t) => {
     const studio = await begun(t, one);
     await studio.open('chat');

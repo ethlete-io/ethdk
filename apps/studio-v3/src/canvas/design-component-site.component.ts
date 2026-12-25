@@ -376,7 +376,6 @@ export class DesignComponentSiteComponent {
   protected grounds = signal<Record<string, string>[]>([], {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
-  /** The width of the Baustein shown alone, or the page's width for a note in its place; null while neither is known. */
   public aloneWidth = computed(() => {
     if (!this.alone()) return null;
 
