@@ -9,10 +9,21 @@ import { fileURLToPath } from 'node:url';
 import { freshStepTurnOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
+import { adoptedLogoJsonOf } from './logo.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+
+const LOGO_ROUND = JSON.parse(await readFile(fixture('logo-round-1.json'), 'utf8'));
+
+const adoptLogoIn = async (folder) => {
+  await mkdir(join(folder, 'foundations', 'logo'), { recursive: true });
+  await writeFile(
+    join(folder, 'foundations', 'logo', 'logo.json'),
+    JSON.stringify(adoptedLogoJsonOf({ number: 1 }, LOGO_ROUND.logos[0])),
+  );
+};
 
 const openStudio = (project) => {
   const handlers = new Map();
@@ -68,9 +79,12 @@ test('each step starts a fresh agent that reads the briefing, a round within a s
   await mkdir(bin);
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeFile(join(folder, 'product.json'), '{ "name": "Frischling" }');
-  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
+  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "logo", "questions": [] }');
   await writeFile(join(folder, 'start', 'brief.json'), '{ "idea": "Zahnpasta" }');
-  await copyFile(fixture('round-1.json'), join(folder, 'start', 'round-1.json'));
+  await copyFile(fixture('logo-round-1.json'), join(folder, 'start', 'logo-round-1.json'));
+  for (const id of ['a', 'b', 'c'])
+    for (const kind of ['', '-small'])
+      await copyFile(fixture(`logo-round-1-a${kind}.svg`), join(folder, 'start', `logo-round-1-${id}${kind}.svg`));
   await writeFile(
     join(bin, 'claude'),
     `#!/usr/bin/env node
@@ -111,59 +125,65 @@ setInterval(() => undefined, 1000);
       await until(() => idle(second));
       await second.call('option:adopt', {
         ...request,
-        step: 'richtung',
+        step: 'logo',
         round: 1,
         id: 'a',
-        text: 'Richtung „Klar“ übernommen.',
+        text: 'Logo „Klar“ übernommen.',
       });
       await until(async () => (await turns()).length === 4);
       await second.call('chat:send', {
         ...request,
-        step: 'richtung',
-        text: 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).',
+        step: 'logo',
+        text: 'Daran weiterarbeiten: Logo „Klar“ (aktueller Stand).',
       });
       await until(async () => (await turns()).length === 5);
-      await second.call('chat:send', { ...request, step: 'farben', text: 'Weiter mit Logo' });
+      await second.call('chat:send', { ...request, step: 'richtung', text: 'Weiter mit Richtung' });
       await until(async () => (await turns()).length === 6);
       await second.call('option:adopt', {
         ...request,
-        step: 'richtung',
+        step: 'logo',
         round: 1,
         id: 'a',
-        text: 'Richtung „Klar“ erneut übernommen.',
+        text: 'Logo „Klar“ erneut übernommen.',
       });
       await until(async () => (await turns()).length === 7);
     } finally {
       second.stop();
     }
 
-    const [richtung, sameStep, reopened, logo, back, ahead, readopted] = await turns();
-    assert.equal(back.resume, richtung.sessionId);
-    assert.equal(back.text, 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).');
-    assert.equal(ahead.resume, logo.sessionId);
-    assert.equal(ahead.text, 'Weiter mit Logo');
-    assert.equal(readopted.resume, richtung.sessionId);
-    assert.equal(readopted.text, 'Richtung „Klar“ erneut übernommen.');
-    assert.ok(richtung.sessionId);
-    assert.match(richtung.text, /^Schritt Richtung\./);
-    assert.match(richtung.text, /start\/brief\.json/);
-    assert.match(richtung.text, /Daran weiterarbeiten: wärmer$/);
+    const [logo, sameStep, reopened, richtung, back, ahead, readopted] = await turns();
+    assert.equal(back.resume, logo.sessionId);
+    assert.equal(back.text, 'Daran weiterarbeiten: Logo „Klar“ (aktueller Stand).');
+    assert.equal(ahead.resume, richtung.sessionId);
+    assert.equal(ahead.text, 'Weiter mit Richtung');
+    assert.equal(readopted.resume, logo.sessionId);
+    assert.equal(readopted.text, 'Logo „Klar“ erneut übernommen.');
+    assert.ok(logo.sessionId);
+    assert.match(logo.text, /^Schritt Logo\./);
+    assert.match(logo.text, /start\/brief\.json/);
+    assert.match(logo.text, /Daran weiterarbeiten: wärmer$/);
 
-    assert.equal(sameStep.pid, richtung.pid);
+    assert.equal(sameStep.pid, logo.pid);
     assert.equal(sameStep.text, 'Noch etwas ruhiger');
 
-    assert.equal(reopened.resume, richtung.sessionId);
+    assert.equal(reopened.resume, logo.sessionId);
     assert.equal(reopened.text, 'Mehr Weißraum');
 
-    assert.notEqual(logo.pid, reopened.pid);
-    assert.equal(logo.resume, null);
-    assert.ok(logo.sessionId && logo.sessionId !== richtung.sessionId);
-    assert.match(logo.text, /^Schritt Logo\. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte\./);
-    assert.match(logo.text, /\n- start\/brief\.json: \{"idea":"Zahnpasta"\}\n- start\/direction\.json: \{"round":1,/);
-    assert.match(logo.text, /Richtung „Klar“ übernommen\.$/);
+    assert.notEqual(richtung.pid, reopened.pid);
+    assert.equal(richtung.resume, null);
+    assert.ok(richtung.sessionId && richtung.sessionId !== logo.sessionId);
+    assert.match(
+      richtung.text,
+      /^Schritt Richtung\. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte\./,
+    );
+    assert.match(
+      richtung.text,
+      /\n- start\/brief\.json: \{"idea":"Zahnpasta"\}[^]*\n- foundations\/logo\/logo\.json: \{"round":1,/,
+    );
+    assert.match(richtung.text, /Logo „Klar“ übernommen\.$/);
     assert.deepEqual(JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8')), {
-      [resumeKeyOf({ step: 'richtung', settings: { cli: 'claude' } })]: richtung.sessionId,
       [resumeKeyOf({ step: 'logo', settings: { cli: 'claude' } })]: logo.sessionId,
+      [resumeKeyOf({ step: 'richtung', settings: { cli: 'claude' } })]: richtung.sessionId,
     });
 
     const chat = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'));
@@ -173,10 +193,10 @@ setInterval(() => undefined, 1000);
         ['user', 'Daran weiterarbeiten: wärmer'],
         ['user', 'Noch etwas ruhiger'],
         ['user', 'Mehr Weißraum'],
-        ['event', 'Richtung „Klar“ übernommen.'],
-        ['user', 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).'],
-        ['user', 'Weiter mit Logo'],
-        ['event', 'Richtung „Klar“ erneut übernommen.'],
+        ['event', 'Logo „Klar“ übernommen.'],
+        ['user', 'Daran weiterarbeiten: Logo „Klar“ (aktueller Stand).'],
+        ['user', 'Weiter mit Richtung'],
+        ['event', 'Logo „Klar“ erneut übernommen.'],
       ],
     );
   } finally {
@@ -199,6 +219,7 @@ test('re-adopting the direction never exposes a half-written direction.json to t
   await writeFile(join(folder, 'product.json'), '{ "name": "Frischling" }');
   await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
   await writeFile(join(folder, 'start', 'brief.json'), '{ "idea": "Zahnpasta" }');
+  await adoptLogoIn(folder);
   await copyFile(fixture('round-1.json'), join(folder, 'start', 'round-1.json'));
   await writeFile(
     join(bin, 'claude'),
@@ -209,7 +230,7 @@ const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : nul
 process.stdin.on('data', (chunk) => {
   const text = JSON.parse(chunk.toString().trim()).message.content;
   appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ pid: process.pid, sessionId: flag('--session-id'), resume: flag('--resume'), text }) + '\\n');
-  while (text.includes('Weiter mit Logo') && !existsSync(${JSON.stringify(replyGate)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  while (text.includes('Weiter mit Startseite') && !existsSync(${JSON.stringify(replyGate)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
   process.stdout.write(readFileSync(${JSON.stringify(fixture('agent-reply.jsonl'))}, 'utf8'));
 });
 setInterval(() => undefined, 1000);
@@ -251,7 +272,7 @@ setInterval(() => undefined, 1000);
         await handle.close();
       }
     });
-    await studio.call('chat:send', { ...request, step: 'farben', text: 'Weiter mit Logo' });
+    await studio.call('chat:send', { ...request, step: 'startseite', text: 'Weiter mit Startseite' });
     await until(async () => (await turns()).length === 3);
     const adopting = studio.call('option:adopt', { ...adopt, text: 'Richtung „Klar“ erneut übernommen.' });
     await reachedTruncation;
@@ -269,8 +290,8 @@ setInterval(() => undefined, 1000);
 
     const all = await turns();
     assert.equal(all.length, 4);
-    assert.equal(all[3].resume, all[0].sessionId);
-    assert.equal(all[3].text, 'Richtung „Klar“ erneut übernommen.');
+    assert.equal(all[3].pid, all[2].pid, 'the session that plans the start page stays');
+    assert.match(all[3].text, /^Richtung „Klar“ erneut übernommen\./);
     JSON.parse(await readFile(join(folder, 'start', 'direction.json'), 'utf8'));
   } finally {
     reads.stop();

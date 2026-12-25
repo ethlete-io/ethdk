@@ -53,6 +53,7 @@ const PRODUCTS = [
   { id: 'lagerleitstand', brand: 'Halle 9', color: '#1d4ed8', logos: ['a', 'b', 'c', 'd'] },
 ];
 
+const TONE = 'Ruhig und klar';
 const WISH = 'Zeig mir andere Farben.';
 
 /** Puts a `claude` first on the path that answers from the file `script`. */
@@ -79,11 +80,16 @@ const foundationStudioOf = async (t, { brand }) => {
   await mkdir(join(product, 'start'), { recursive: true });
   await writeFile(join(product, 'product.json'), JSON.stringify({ name: 'Produkt A' }));
   await writeFile(join(product, 'start/brief.json'), JSON.stringify({ idea: brand, pages: ['Kontakt'] }));
-  const questions = { step: 'richtung', questions: [] };
+  const question = {
+    id: 'ton',
+    text: 'Welcher Ton passt?',
+    choice: 'single',
+    options: [TONE, 'Laut und schnell'].map((label, at) => ({ id: `o${at}`, label })),
+    recommended: ['o0'],
+    why: 'Das bestimmt das Logo.',
+  };
+  const questions = { step: 'fragen', questions: [question] };
   await writeFile(join(product, 'start/questions.json'), JSON.stringify(questions));
-  await writeFile(join(product, 'start/answers.json'), '{}');
-  const round = await readFile(fixture('round-1.json'), 'utf8');
-  await writeFile(join(product, 'start/round-1.json'), round.replaceAll('Frischling', brand));
   const script = join(dir, 'script.json');
   await fakeAgentOf(t, { dir, project, script });
   const { page } = await launchCanvasApp(t, { dir, project });
@@ -94,6 +100,11 @@ const foundationStudioOf = async (t, { brand }) => {
     .filter({ hasText: /Produkt A/u })
     .first()
     .click();
+  const answer = async () => {
+    const chat = page.locator('et-chat-panel');
+    await chat.getByRole('radio', { name: TONE }).first().click({ timeout: 60_000 });
+    await chat.getByRole('button', { name: 'Antworten', exact: true }).click();
+  };
   const take = async () => {
     const chip = page.locator('[data-chip^="r1:"] [role="button"]').first();
     await chip.waitFor({ timeout: 60_000 });
@@ -104,6 +115,7 @@ const foundationStudioOf = async (t, { brand }) => {
 
   return {
     page,
+    answer,
     take,
     script: (entries) => writeFile(script, JSON.stringify(entries)),
     gate: (name) => join(dir, name),
@@ -116,7 +128,7 @@ for (const one of PRODUCTS) {
     `${one.id}: the logo round stands as placeholders, and the view stays when results land`,
     { timeout: 420_000 },
     async (t) => {
-      const { page, take, script, gate, open } = await foundationStudioOf(t, one);
+      const { page, answer, take, script, gate, open } = await foundationStudioOf(t, one);
       const svgPathOf = (id) => `start/logo-round-1-${id}.svg`;
       const { logos } = JSON.parse(await readFile(fixture('logo-round-1.json'), 'utf8'));
       const round = one.logos.map((id, at) => ({
@@ -129,9 +141,13 @@ for (const one of PRODUCTS) {
       const svgOf = (id) => [svgPathOf(id), logoSvg(one.brand, one.color)];
       await script([
         {
-          when: 'Richtung „Ruhiger Salbei“ übernommen',
+          when: TONE,
           steps: [
-            { gate: gate('named'), starts: one.logos.map(svgPathOf) },
+            {
+              gate: gate('named'),
+              starts: one.logos.map(svgPathOf),
+              files: { 'start/questions.json': JSON.stringify({ step: 'logo', questions: [] }) },
+            },
             {
               gate: gate('first'),
               files: {
@@ -149,6 +165,14 @@ for (const one of PRODUCTS) {
           say: 'Die Logos stehen.',
         },
         {
+          when: 'Logo „Zeichen 1“ übernommen',
+          gate: gate('directions'),
+          files: {
+            'start/round-1.json': (await readFile(fixture('round-1.json'), 'utf8')).replaceAll('Frischling', one.brand),
+          },
+          say: 'Drei Richtungen gezeichnet.',
+        },
+        {
           when: WISH,
           steps: [{ starts: ['start/colors-round-1.json'] }],
           gate: gate('wished'),
@@ -157,8 +181,7 @@ for (const one of PRODUCTS) {
         },
       ]);
       const aktuell = page.locator('[data-row="current"]');
-      await take();
-      await drawnIn(page, 3);
+      await answer();
       await open('named');
       await drawnIn(page, one.logos.length);
       const drawing = await settled(page);
@@ -180,12 +203,20 @@ for (const one of PRODUCTS) {
       }
 
       await take();
-      await page.locator('[data-chip^="r1:"]').first().waitFor({ state: 'hidden', timeout: 30_000 });
+      await drawnIn(page, 3);
+      await shot(page, `${one.id}-direction-1-drawing`);
+      await open('directions');
+      await page.locator('et-chat-panel').getByText('Drei Richtungen gezeichnet.').waitFor({ timeout: 60_000 });
       await page.locator('et-tree').getByText('Logo', { exact: true }).first().click();
       await aktuell.waitFor({ timeout: 30_000 });
       await settled(page);
       await shot(page, `${one.id}-logo-4-adopted`);
 
+      await page.locator('et-tree').getByText('Richtung', { exact: true }).first().click();
+      await take();
+      await page.locator('et-chat-panel').getByText('Drei Aufbauten für die Startseite gezeichnet.').waitFor({
+        timeout: 90_000,
+      });
       await page.locator('et-tree').getByText('Farben', { exact: true }).first().click();
       const input = page.getByLabel('Nachricht an den Agent');
       await input.fill(WISH);

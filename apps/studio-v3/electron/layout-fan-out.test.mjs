@@ -8,8 +8,10 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { adoptOption } from './adopt.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
+import { START_PAGE_ID } from './page.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { repairPromptOf } from './round-look.mjs';
 
@@ -102,7 +104,7 @@ const answer = async (text) => {
     files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1], data: /\`([^\`]+\\/data\\/[^\`]+\\.json)\`/.exec(text)?.[1] };
   }
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n, text }) + '\\n');
-  if (role === 'parent' && n > 1) return reply('Gut, die Startseite steht.');
+  if (role === 'parent' && n > 1 && !text.includes('answer with only this JSON')) return reply('Gut, die Startseite steht.');
   await gate(role === 'parent' ? 'parent-' + n : variant + '-' + n);
   if (role === 'worker' && n === 1 && fs.existsSync(path.join(dir, 'steps'))) await streamSteps();
   reply(role === 'parent' ? brief : variantReply());
@@ -146,6 +148,13 @@ const copyOfFixture = async (fixture) => {
   return project;
 };
 
+const directionRound = async () => {
+  const round = JSON.parse(await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8'));
+  round.directions[0].foundations.colors.background = '#e9ebe6';
+
+  return round;
+};
+
 const studioWith = async ({
   bad = {},
   dialog = {},
@@ -155,6 +164,7 @@ const studioWith = async ({
   steps = false,
   workerTimeoutMs,
   recordRoot = '',
+  prepare = () => undefined,
 } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-'));
   const project = fixture
@@ -163,9 +173,11 @@ const studioWith = async ({
   const folder = join(project, '.ethlete', 'design', 'tomflix');
   if (!fixture) {
     await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
-    await rm(join(folder, 'foundations', 'icons', 'icons.json'), { force: true });
+    await rm(join(folder, 'start', 'direction.json'));
+    await writeFile(join(folder, 'start', 'round-1.json'), JSON.stringify(await directionRound()));
     await rm(join(folder, 'start', 'agent-sessions.json'), { force: true });
   }
+  await prepare(folder);
   const bin = join(dir, 'bin');
   await mkdir(bin);
   await mkdir(join(dir, 'gates'));
@@ -251,7 +263,7 @@ test(
     const studio = await studioWith({ steps: true });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
       await studio.open('parent-1');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
       await until(
@@ -301,10 +313,10 @@ test(
       await studio.call('product:watch', studio.request);
       await studio.call('option:adopt', {
         ...studio.request,
-        step: 'icons',
+        step: 'richtung',
         round: 1,
         id: 'a',
-        text: 'Icons „a“ übernommen.',
+        text: 'Richtung „a“ übernommen.',
       });
       await until(async () => (await studio.turns()).length === 1, 'the shared turn');
       const [shared] = await studio.turns();
@@ -349,7 +361,7 @@ test(
           );
         }
         assert.ok(prompt.text.includes(`- start/brief.json: ${brief}`), `${prompt.variant}: the whole product brief`);
-        assert.match(prompt.text, /The message that opened this round: Icons „a“ übernommen\./u);
+        assert.match(prompt.text, /The message that opened this round: Richtung „a“ übernommen\./u);
         assert.match(prompt.text, /Design this page/u);
       }
 
@@ -472,7 +484,7 @@ test(
     const studio = await studioWith({ steps: true });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await studio.open('kopfleiste-1');
@@ -507,7 +519,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await studio.open('kopfleiste-1');
@@ -559,6 +571,60 @@ test(
   },
 );
 
+const pickOf = (step, id) => ({ step, round: 1, id, text: `${step} „${id}“ übernommen.` });
+const pickedBefore = async (folder, picks) => {
+  for (const pick of picks)
+    await adoptOption(folder, {
+      ...pick,
+      change: { id: `vorher-${pick.step}`, text: pick.text, pageId: START_PAGE_ID, pick: true, forAgent: {} },
+    });
+};
+
+test(
+  'another logo after the direction, once the logo before it was taken back, starts the first start page round',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      prepare: (folder) => pickedBefore(folder, [pickOf('richtung', 'a'), pickOf('logo', 'b')]),
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.open('parent-1');
+      await studio.call('change:undo', { ...studio.request, id: 'vorher-logo' });
+      await until(async () => (await studio.turns()).length === 1, 'the turn of the undo');
+      await until(() => busyEnds(studio.events) > 0, 'the end of that turn');
+      await studio.call('option:adopt', { ...studio.request, ...pickOf('logo', 'c') });
+      await studio.open('parent-2');
+      await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'another logo picked while the first start page round is planned leaves that one round',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith();
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, ...pickOf('richtung', 'a') });
+      await until(async () => (await studio.turns()).length === 1, 'the shared turn');
+      await studio.call('option:adopt', { ...studio.request, ...pickOf('logo', 'c') });
+      await studio.open('parent-1');
+      await studio.open('parent-2');
+      await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
+      await delay(300);
+      assert.equal(workersOf(await studio.launches()).length, 3);
+      const briefs = (await studio.turns()).filter(({ text }) => /answer with only this JSON/u.test(text));
+      assert.equal(briefs.length, 1);
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
 test('the render window opens when the round starts, before a variant is drawn', { timeout: 60_000 }, async () => {
   const calls = [];
   const studio = await studioWith({
@@ -571,7 +637,7 @@ test('the render window opens when the round starts, before a variant is drawn',
   });
   try {
     await studio.call('product:watch', studio.request);
-    await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+    await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
     assert.deepEqual(calls, [], 'no window before the round');
     await studio.open('parent-1');
     await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
@@ -607,7 +673,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await Promise.all(['kopfleiste-1', 'pille-1', 'seitenleiste-1', 'pille-2'].map((gate) => studio.open(gate)));
@@ -648,7 +714,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await Promise.all(['kopfleiste-1', 'pille-1', 'seitenleiste-1'].map((gate) => studio.open(gate)));
@@ -690,7 +756,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       const ids = ['kopfleiste', 'pille', 'seitenleiste'];
@@ -744,7 +810,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       const ids = ['kopfleiste', 'pille', 'seitenleiste'];
@@ -911,7 +977,7 @@ const lookedRoundOf = async (
     await writeFile(join(studio.dir, 'drafts.json'), JSON.stringify({ pille: drafts }));
     if (classes) await writeFile(join(studio.dir, 'classes.json'), JSON.stringify({ pille: classes }));
     await studio.call('product:watch', studio.request);
-    await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+    await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
     const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) =>
       Array.from({ length: id === 'pille' ? answers : 5 }, (_, n) => `${id}-${n + 1}`),
     );
@@ -1131,7 +1197,7 @@ test(
         JSON.stringify({ pille: ['export class Pille {\n  protected readonly offen = true;\n}\n'] }),
       );
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
       const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`, `${id}-3`]);
       await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
       await until(() => announcements(studio.events).length === 1, 'the announcement');

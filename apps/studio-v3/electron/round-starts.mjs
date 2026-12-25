@@ -118,9 +118,9 @@ export const roundOfPath = (path) => {
   return null;
 };
 
-const STEPS_OF_START = ['richtung', 'logo'];
+const STEPS_OF_START = ['logo', 'richtung'];
 
-/** The step whose first round the turn after an adopt opens: the direction or the logo without a round yet, else null. */
+/** The step whose first round the turn after an adopt opens: the logo or the direction without a round yet, else null. */
 export const openedFoundationOf = (step, state) =>
   STEPS_OF_START.includes(step) && !(state[FOUNDATIONS[step].roundsKey] ?? []).length ? step : null;
 
@@ -511,7 +511,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
           ...(entry.kind === 'icons' ? { svgKey: BLANK_ICONS } : {}),
         })),
       };
-      shown = { ...shown, [roundsKey]: [...rounds, round].sort((a, b) => a.number - b.number) };
+      shown = {
+        ...shown,
+        step: shown.step ?? STEPS_OF_START[0],
+        [roundsKey]: [...rounds, round].sort((a, b) => a.number - b.number),
+      };
       if (entry.kind === 'icons') shown = { ...shown, iconSvgs: { ...shown.iconSvgs, [BLANK_ICONS]: blankIcons() } };
     }
 

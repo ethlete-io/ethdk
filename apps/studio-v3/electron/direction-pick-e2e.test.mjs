@@ -100,6 +100,37 @@ const filesOf = ({ id, looks, question, options }) => ({
   ),
 });
 
+/** Three logos of the product, each drawn in the colours of another look. */
+const logoFilesOf = ({ id, looks }) => {
+  const logos = [...new Set([...looks, 'tafel'])].map((look, at) => ({
+    id: 'abc'[at],
+    name: `Zeichen ${LOOKS[look].name}`,
+    why: 'Passt zur Aufgabe.',
+    recommended: at === 0,
+    colors: (({ primary, background, text }) => ({ primary, background, text }))(LOOKS[look].colors),
+    look,
+  }));
+  const svgs = logos.flatMap(({ id: logo, look, colors }) => {
+    const mark = `<path d="${GLYPHS[look]}" fill="${colors.primary}"/>`;
+    const open = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0';
+    const name = `<text x="30" y="19" font-family="Fraunces" font-size="18" fill="${colors.text}">${id}</text>`;
+
+    return [
+      [`start/logo-round-1-${logo}.svg`, `${open} 120 24">${mark}${name}</svg>`],
+      [`start/logo-round-1-${logo}-small.svg`, `${open} 24 24">${mark}</svg>`],
+    ];
+  });
+
+  return {
+    ...Object.fromEntries(svgs),
+    'start/questions.json': JSON.stringify({ step: 'logo', questions: [] }),
+    'start/logo-round-1.json': JSON.stringify({
+      replies: ['Ruhiger'],
+      logos: logos,
+    }),
+  };
+};
+
 const roundOf = ({ id, looks }) => ({
   replies: ['Ruhiger'],
   directions: looks.map((look, at) => {
@@ -130,12 +161,12 @@ const studioOf = async (t, one) => {
   await writeFile(
     script,
     JSON.stringify([
+      { when: one.options[0], say: 'Drei Logos gezeichnet.', files: logoFilesOf(one) },
       {
-        when: one.options[0],
+        when: ['Logo „', 'übernommen'],
         say: 'Zwei Richtungen gezeichnet.',
         files: {
           'start/round-1.json': JSON.stringify(roundOf(one)),
-          'start/questions.json': JSON.stringify({ step: 'richtung', questions: [] }),
         },
       },
     ]),
@@ -248,10 +279,14 @@ const viewsShow = async ({ page, canvas, row, chips, shot }, { base }, look, sta
 
 const openRound = async (t, one) => {
   const studio = await studioOf(t, one);
-  const { page, shot } = studio;
+  const { page, shot, take } = studio;
   const chat = page.locator('et-chat-panel');
   await chat.getByRole('radio', { name: one.options[0] }).first().click({ timeout: 60_000 });
   await chat.getByRole('button', { name: 'Antworten', exact: true }).click();
+  await chat.getByText('Drei Logos gezeichnet.').waitFor({ timeout: 60_000 });
+  for (const id of 'abc') await page.locator(`[data-chip*="r1:${id}"]`).first().waitFor({ timeout: 60_000 });
+  await shot('0-logo-runde');
+  await take('a');
   for (const look of one.looks) await page.locator(`[data-chip*="r1:${look}"]`).first().waitFor({ timeout: 60_000 });
   await shot('1-runde');
 
@@ -260,31 +295,24 @@ const openRound = async (t, one) => {
 
 const pickFirst = async (t, one) => {
   const studio = await openRound(t, one);
-  const { chat, take } = studio;
+  const { canvas, chat, take } = studio;
   const [first] = one.looks;
   await take(first);
   await chat.getByText(`Richtung „${LOOKS[first].name}“ übernommen.`).waitFor();
-  await chat.getByText('Drei Logos gezeichnet.').waitFor({ timeout: 60_000 });
+  await canvas.getByRole('heading', { name: 'Ruhig' }).first().waitFor({ timeout: 90_000 });
 
   return { ...studio, first };
 };
 
 for (const one of PRODUCTS) {
   test(
-    `${one.id}: one picked direction sets all four foundations in the window, then come the logo and the start page`,
+    `${one.id}: one picked direction sets all four foundations in the window, after the logo and before the start page`,
     { timeout: 480_000 },
     async (t) => {
       const studio = await pickFirst(t, one);
-      const { canvas, product, row, chips, shot, take, first } = studio;
-      await shot('2-nach-der-wahl');
+      const { product, chips, shot, first } = studio;
+      await shot('2-startseite');
       await viewsShow(studio, one, first, '3');
-
-      await row('Logo').click();
-      await shot('4-logo-runde');
-      await take('a');
-      await canvas.getByRole('heading', { name: 'Ruhig' }).first().waitFor({ timeout: 90_000 });
-      await shot('5-startseite');
-      await viewsShow(studio, one, first, '6');
       assert.equal(await chips.count(), 0);
       const drawn = await readdir(join(product, 'start'));
       assert.deepEqual(
@@ -307,7 +335,7 @@ for (const one of PRODUCTS) {
         () => [],
       );
       assert.deepEqual(
-        left.filter((entry) => entry.isFile()).map(({ name }) => name),
+        left.filter((entry) => entry.isFile() && !entry.parentPath.endsWith('/logo')).map(({ name }) => name),
         [],
       );
       for (const name of FOUNDATION_ROWS) {

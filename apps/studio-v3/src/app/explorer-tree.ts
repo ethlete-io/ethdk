@@ -10,6 +10,7 @@ import type {
   StartPage,
   StartState,
 } from './studio-state';
+import { RESULT_STEPS } from './studio-state.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -118,30 +119,17 @@ export const pageEventOf = (page: Pick<StartPage, 'name'> | null | undefined, te
 const replyScopeOf = (page: Pick<StartPage, 'name'> | null | undefined) =>
   pageNameOf(page) === START_PAGE_NAME ? 'startseite' : `seite:${pageNameOf(page)}`;
 
-const ORDER: GuideStep[] = [
-  'start',
-  'fragen',
-  'richtung',
-  'logo',
-  'farben',
-  'schrift',
-  'abstaende',
-  'icons',
-  'startseite',
-];
+const FOUNDATION_NODES = RESULT_STEPS.filter(({ id }) => id !== 'startseite').map(({ id, name }) => ({
+  step: id,
+  name,
+}));
+const FIRST_NODE = RESULT_STEPS[0]?.id ?? 'startseite';
 
 const GROUPS: { id: string; name: string; nodes: { step: GuideStep; name: string }[] }[] = [
   {
     id: 'foundations',
     name: 'Foundations',
-    nodes: [
-      { step: 'richtung', name: 'Richtung' },
-      { step: 'logo', name: 'Logo' },
-      { step: 'farben', name: 'Farben' },
-      { step: 'schrift', name: 'Schrift' },
-      { step: 'abstaende', name: 'Abstände' },
-      { step: 'icons', name: 'Icons' },
-    ],
+    nodes: FOUNDATION_NODES,
   },
   { id: 'pages', name: 'Seiten', nodes: [{ step: 'startseite', name: 'Startseite' }] },
 ];
@@ -218,9 +206,8 @@ export const boardItemNameOf = (
   return items?.find((item) => item.id === id)?.name ?? null;
 };
 
-/** The explorer node a guide step belongs to: Start and Fragen lead into Richtung. */
-export const nodeStepOf = (step: GuideStep): GuideStep =>
-  ORDER.indexOf(step) < ORDER.indexOf('richtung') ? 'richtung' : step;
+/** The explorer node a guide step belongs to: Start and Fragen lead into the first one. */
+export const nodeStepOf = (step: GuideStep): GuideStep => (step === 'start' || step === 'fragen' ? FIRST_NODE : step);
 
 const pageResultOf = (page: StartPage | null | undefined) => (page ? 'Fertig' : null);
 
@@ -295,7 +282,7 @@ export const selectedNodeOf = (groups: ExplorerGroup[], requested: GuideStep | n
     reachable.find((node) => node.step === wanted)?.step ??
     nodes.find((node) => node.state === 'running')?.step ??
     reachable.at(-1)?.step ??
-    'richtung'
+    FIRST_NODE
   );
 };
 

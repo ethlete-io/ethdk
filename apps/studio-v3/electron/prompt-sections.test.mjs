@@ -40,8 +40,8 @@ test('a session reads how to write the round of its step and no other round file
   assert.ok(!instructionsOf(true, 'farben').includes('### Page files'));
 });
 
-test('the interview writes the first directions, and the logo reads the fonts it may use', () => {
-  assert.ok(instructionsOf(false, sessionStepOf('start')).includes(roundFileOf.richtung));
+test('the interview writes the first logos, and the logo reads the fonts it may use', () => {
+  assert.ok(instructionsOf(false, sessionStepOf('start')).includes(roundFileOf.logo));
   assert.match(instructionsOf(false, 'logo'), /`Playfair Display`/u);
 });
 

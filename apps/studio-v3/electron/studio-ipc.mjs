@@ -611,7 +611,8 @@ export function registerStudioIpc({
         try {
           await serialized(folder, () => settleQuestions(key, productId));
           await emitStart(key, productId);
-          const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
+          const isDrawn = chat.drawsRound(key);
+          const firstRound = isDrawn ? {} : await fanOut.firstRoundOf(folder, null);
           const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
           const drawn = foundation ? Symbol(foundation) : null;
           if (foundation) starts.open(key, productId, { kind: foundation, turn: drawn });
@@ -623,7 +624,8 @@ export function registerStudioIpc({
             changeId: change.id,
             settles: true,
             quiet: replyRepeatsEvent,
-            step: again ? step : null,
+            // The session of an earlier step would end the one that plans or draws the first start page round.
+            step: again && !isDrawn && !firstRound.fanOut ? step : null,
             round: drawn,
             ...firstRound,
             place,

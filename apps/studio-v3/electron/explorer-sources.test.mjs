@@ -112,7 +112,7 @@ test('the explorer lists the rows of every group and opens the components that h
   const group = (rows, value = null, expanded = []) => ({ rows, value, expanded });
 
   assert.deepEqual(groupsOf({ usedRows: usedRowsOf(design.pages, { kind: 'product', id: 'karte' }) }), {
-    foundations: group(['Richtung', 'Logo', 'Farben', 'Schrift', 'Abstände', 'Icons']),
+    foundations: group(['Logo', 'Richtung', 'Farben', 'Schrift', 'Abstände', 'Icons']),
     pages: group(['Startseite'], 'startseite'),
     komponenten: group([['Karte', 'Punkt']], null, [karte.value]),
     daten: group(['Preise']),

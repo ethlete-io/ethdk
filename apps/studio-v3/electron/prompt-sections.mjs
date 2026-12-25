@@ -3,9 +3,9 @@ const ROUNDS = ['## Comments', '## Chat in a step', '## A named example'];
 
 /** The sections of `agent-prompt.md` each session reads, by its step (see `sessionStepOf`); `page` is a session that only draws a page, `names` one that only names parts. */
 export const SECTIONS_OF_STEP = {
-  fragen: [...EVERY, '## Steps', ...ROUNDS, '## Directions', '## Foundations'],
-  richtung: [...EVERY, ...ROUNDS, '## Directions', '## Foundations'],
+  fragen: [...EVERY, '## Steps', ...ROUNDS, '## Logo', '## Foundations'],
   logo: [...EVERY, ...ROUNDS, '## Logo', '## Foundations'],
+  richtung: [...EVERY, ...ROUNDS, '## Directions', '## Foundations'],
   farben: [...EVERY, ...ROUNDS, '## Foundations'],
   schrift: [...EVERY, ...ROUNDS, '## Foundations'],
   abstaende: [...EVERY, ...ROUNDS, '## Foundations'],

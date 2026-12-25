@@ -9,6 +9,9 @@ const ID = /^[a-z0-9-]+$/;
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const ANCHORS = new Set(['start', 'middle', 'end']);
 
+/** The weight of a `<text>` that names none. */
+const TEXT_WEIGHT = 700;
+
 /** The largest logo SVG the agent may write, in bytes. */
 export const LOGO_MAX_BYTES = 20_000;
 
@@ -170,11 +173,11 @@ function shapingFontOf(family) {
 
 const round2 = (value) => Math.round(value * 100) / 100;
 
-function outlineOf(node, { face, font }, heading) {
+function outlineOf(node, { face, font }) {
   const size = Number(attributeOf(node, 'font-size') ?? 16);
   const weight = Math.min(
     font.weights[1],
-    Math.max(font.weights[0], Number(attributeOf(node, 'font-weight') ?? heading.weight)),
+    Math.max(font.weights[0], Number(attributeOf(node, 'font-weight') ?? TEXT_WEIGHT)),
   );
   const spacing = Number(attributeOf(node, 'letter-spacing') ?? 0);
   const x = Number(attributeOf(node, 'x') ?? 0);
@@ -215,12 +218,12 @@ function outlineOf(node, { face, font }, heading) {
   return { name: 'path', attributes: [...kept, ['d', parts.join('')]], children: [] };
 }
 
-function outlined(node, shapings, heading) {
-  if (node.name === 'text') return outlineOf(node, shapings.get(familyOf(node)), heading);
+function outlined(node, shapings) {
+  if (node.name === 'text') return outlineOf(node, shapings.get(familyOf(node)));
 
   return {
     ...node,
-    children: node.children.map((child) => ('text' in child ? child : outlined(child, shapings, heading))),
+    children: node.children.map((child) => ('text' in child ? child : outlined(child, shapings))),
   };
 }
 
@@ -243,7 +246,7 @@ const familyOf = (text) =>
  * Checks one agent-drawn logo SVG and returns it self-contained: only plain shapes and text, hex colours, a
  * viewBox, every `<text>` in a Studio font turned into outlines.
  */
-export async function logoSvgOf(source, { heading }) {
+export async function logoSvgOf(source) {
   if (Buffer.byteLength(source) > LOGO_MAX_BYTES) throw new Error(`ist größer als ${LOGO_MAX_BYTES / 1000} kB`);
   if (/<!DOCTYPE|<!ENTITY|<!\[CDATA\[/i.test(source)) throw new Error('DOCTYPE, ENTITY und CDATA sind nicht erlaubt');
   const svg = treeOf(source);
@@ -267,7 +270,7 @@ export async function logoSvgOf(source, { heading }) {
   );
   const attributes = [['xmlns', 'http://www.w3.org/2000/svg'], ...svg.attributes.filter(([key]) => key !== 'xmlns')];
 
-  return serialize(outlined({ ...svg, attributes }, shapings, heading));
+  return serialize(outlined({ ...svg, attributes }, shapings));
 }
 
 /** The round number of a `start/logo-round-<n>.json` file name, or null for any other file. */
@@ -294,6 +297,16 @@ const textOf = (value, where) => {
   return value.trim();
 };
 
+const colorsOf = (colors, where) =>
+  Object.fromEntries(
+    ['primary', 'background', 'text'].map((key) => {
+      if (!/^#[0-9a-f]{6}$/i.test(colors?.[key]))
+        throw new Error(`${where}.colors.${key} muss eine Farbe wie #1a2b3c sein`);
+
+      return [key, colors[key]];
+    }),
+  );
+
 /** Parses one `start/logo-round-<n>.json`, a round of two to four logos with one recommendation. */
 export function logoRoundOf(text, number) {
   const data = JSON.parse(text);
@@ -310,6 +323,7 @@ export function logoRoundOf(text, number) {
       name: textOf(logo.name, `${where}.name`),
       why: textOf(logo.why, `${where}.why`),
       recommended: logo.recommended === true,
+      colors: colorsOf(logo.colors, where),
     };
   });
   if (new Set(logos.map((logo) => logo.id)).size !== logos.length)
@@ -342,6 +356,7 @@ export function adoptedLogoOf(text) {
     id: data.id,
     name: textOf(data.name, '"name"'),
     why: data.why ?? '',
+    colors: colorsOf(data.colors, 'Logo'),
     file: data.file,
     ...Object.fromEntries(drawings),
   };

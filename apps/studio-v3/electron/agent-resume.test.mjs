@@ -250,8 +250,10 @@ test('Tomflix resumes the Startseite conversation with Claude user customization
   try {
     await mkdir(join(folder, 'start'), { recursive: true });
     await mkdir(join(folder, 'foundations', 'logo'), { recursive: true });
+    await mkdir(join(folder, 'pages', 'start'), { recursive: true });
     await writeFile(join(folder, 'product.json'), '{ "name": "Tomflix" }');
     await writeFile(join(folder, 'foundations', 'logo', 'logo.json'), '{}');
+    await writeFile(join(folder, 'pages', 'start', 'page.html'), '<main></main>');
     await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "startseite", "questions": [] }');
     await writeFile(
       join(folder, 'start', 'agent-sessions.json'),

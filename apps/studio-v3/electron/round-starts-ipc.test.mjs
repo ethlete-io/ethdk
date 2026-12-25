@@ -311,22 +311,18 @@ test(
 );
 
 test(
-  'the logo step opened by the pick of a direction shows its round at turn start until the file lands',
+  'the direction step opened by the pick of a logo shows its round at turn start until the file lands',
   { timeout: 60_000 },
   async () => {
     const studio = await studioWith({
-      plan: ({ round, svg }) => ({
+      plan: ({ round }) => ({
         1: [
           { gate: 'c1' },
-          { stream: 'start/logo-round-1.json' },
+          { stream: 'start/round-1.json' },
           { gate: 'c2' },
-          ...['a', 'b', 'c'].flatMap((id) => [
-            { write: `start/logo-round-1-${id}.svg`, text: svg },
-            { write: `start/logo-round-1-${id}-small.svg`, text: svg },
-          ]),
-          { write: 'start/logo-round-1.json', text: round },
+          { write: 'start/round-1.json', text: round },
           { gate: 'c3' },
-          { reply: 'Drei Logos.' },
+          { reply: 'Drei Richtungen.' },
         ],
       }),
       prepare: async (folder) => {
@@ -334,49 +330,55 @@ test(
         await rm(join(folder, 'foundations'), { recursive: true, force: true });
         await rm(join(folder, 'start'), { recursive: true, force: true });
         await mkdir(join(folder, 'start'));
-        await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
-        await writeFile(join(folder, 'start', 'round-1.json'), await fixture('round-1.json'));
+        await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "logo", "questions": [] }');
+        await writeFile(join(folder, 'start', 'logo-round-1.json'), await fixture('logo-round-1.json'));
+        for (const id of ['a', 'b', 'c'])
+          for (const size of ['', '-small'])
+            await writeFile(
+              join(folder, 'start', `logo-round-1-${id}${size}.svg`),
+              await fixture(`logo-round-1-a${size}.svg`),
+            );
 
-        return { round: await fixture('logo-round-1.json'), svg: await fixture('logo-round-1-a.svg') };
+        return { round: await fixture('round-1.json') };
       },
     });
     try {
       await studio.call('product:watch', studio.request);
       await studio.call('option:adopt', {
         ...studio.request,
-        step: 'richtung',
+        step: 'logo',
         round: 1,
         id: 'a',
-        text: 'Richtung „a“.',
+        text: 'Logo „a“.',
       });
       await until(async () => (await studio.turns()).length === 1, 'the adopt turn');
-      await until(() => lastStart(studio.events)?.logoRounds?.length, 'the logo round at turn start');
-      assert.deepEqual(shownOf(lastStart(studio.events).logoRounds[0], 'logos'), [
-        ['plant-1', 'Logo 1', 'Wird geplant'],
-        ['plant-2', 'Logo 2', 'Wird geplant'],
-        ['plant-3', 'Logo 3', 'Wird geplant'],
+      await until(() => lastStart(studio.events)?.rounds?.length, 'the direction round at turn start');
+      assert.deepEqual(shownOf(lastStart(studio.events).rounds[0], 'directions'), [
+        ['plant-1', 'Richtung 1', 'Wird geplant'],
+        ['plant-2', 'Richtung 2', 'Wird geplant'],
+        ['plant-3', 'Richtung 3', 'Wird geplant'],
       ]);
 
       await studio.open('c1');
       await until(
-        () => /^Wird gezeichnet/u.test(lastStart(studio.events).logoRounds[0].logos[0].drawing ?? ''),
+        () => /^Wird gezeichnet/u.test(lastStart(studio.events).rounds[0].directions[0].drawing ?? ''),
         'the streamed write turns planning into drawing',
       );
       await studio.open('c2');
       await until(
-        () => lastStart(studio.events).logoRounds[0].logos.every(({ drawing }) => !drawing),
+        () => lastStart(studio.events).rounds[0].directions.every(({ drawing }) => !drawing),
         'the landed file replaces the placeholder',
       );
-      const logos = lastStart(studio.events).logoRounds[0].logos;
-      assert.ok(logos.length > 1);
-      assert.ok(!logos.some(({ id }) => id.startsWith('plant')));
+      const directions = lastStart(studio.events).rounds[0].directions;
+      assert.ok(directions.length > 1);
+      assert.ok(!directions.some(({ id }) => id.startsWith('plant')));
 
       const ends = busyEnds(studio.events);
       await studio.open('c3');
       await until(() => busyEnds(studio.events) > ends, 'turn end');
       await delay(300);
-      assert.equal(lastStart(studio.events).logoRounds.length, 1);
-      assert.ok(lastStart(studio.events).logoRounds[0].logos.every(({ drawing }) => !drawing));
+      assert.equal(lastStart(studio.events).rounds.length, 1);
+      assert.ok(lastStart(studio.events).rounds[0].directions.every(({ drawing }) => !drawing));
     } finally {
       await studio.close();
     }

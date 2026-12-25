@@ -32,9 +32,11 @@ export const canvasOf = (
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
 
-  if ((step === 'logo' || step === 'startseite') && adopted) {
+  if (step === 'logo') return logoCanvasOf(chat, adopted);
+
+  if (step === 'startseite' && adopted) {
     const site = adoptedSiteOf(chat, adopted);
-    if (step === 'startseite' && chat.page) {
+    if (chat.page) {
       const page = chat.page;
       const section = page.sections.find((candidate) => candidate.id === roundSection);
       const startPage = {
@@ -113,9 +115,7 @@ export const canvasOf = (
       };
     }
 
-    if (step === 'startseite') return layoutCanvasOf(chat, adopted);
-
-    return logoCanvasOf(chat, adopted);
+    return layoutCanvasOf(chat, adopted);
   }
 
   const foundation = adopted && foundationCanvasOf(chat, { step, adopted });

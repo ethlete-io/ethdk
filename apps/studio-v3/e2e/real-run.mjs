@@ -63,8 +63,8 @@ const stop = (reason) => {
 };
 
 const SET_KEYS = {
-  richtung: ['rounds', 'directions'],
   logo: ['logoRounds', 'logos'],
+  richtung: ['rounds', 'directions'],
   farben: ['colorRounds', 'palettes'],
   schrift: ['typographyRounds', 'pairings'],
   abstaende: ['spacingRounds', 'scales'],

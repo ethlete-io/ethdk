@@ -11,16 +11,9 @@ import { principlesLineOf, principlesOf } from './principles.mjs';
 import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
 import { hasSdkBase } from './sdk-base.mjs';
 import { themesFactOf } from './vocabulary-prompt.mjs';
+import { RESULT_STEPS } from '../src/app/studio-state.ts';
 
-const STEP_NAMES = {
-  richtung: 'Richtung',
-  logo: 'Logo',
-  farben: 'Farben',
-  schrift: 'Schrift',
-  abstaende: 'Abstände',
-  icons: 'Icons',
-  startseite: 'Startseite',
-};
+const STEP_NAMES = Object.fromEntries(RESULT_STEPS.map(({ id, name }) => [id, name]));
 
 const ADOPTED_FILES = [
   'start/brief.json',

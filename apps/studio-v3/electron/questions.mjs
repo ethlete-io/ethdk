@@ -1,17 +1,8 @@
 import { checkedPrincipleOf, checkedProposalOf } from './principles.mjs';
 import { isPageId } from './page.mjs';
+import { GUIDE_STEPS as NAMED_STEPS } from '../src/app/studio-state.ts';
 
-export const GUIDE_STEPS = [
-  'start',
-  'fragen',
-  'richtung',
-  'logo',
-  'farben',
-  'schrift',
-  'abstaende',
-  'icons',
-  'startseite',
-];
+export const GUIDE_STEPS = NAMED_STEPS.map(({ id }) => id);
 
 /** The later of two guide steps; null counts as before every step. */
 export const laterStepOf = (a, b) => (GUIDE_STEPS.indexOf(a) >= GUIDE_STEPS.indexOf(b) ? a : b);

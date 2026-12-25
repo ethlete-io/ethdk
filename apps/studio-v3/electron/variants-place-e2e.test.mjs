@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -51,7 +51,10 @@ const studioOf = async (t, { id, name, variants }) => {
   await writeFile(join(product, 'product.json'), JSON.stringify({ name }));
   await writeFile(join(product, 'start/brief.json'), JSON.stringify({ idea: name, pages: ['Kontakt'] }));
   await rm(join(product, 'data'), { recursive: true, force: true });
-  await rm(join(product, 'foundations/icons/icons.json'));
+  await rm(join(product, 'start/direction.json'));
+  const round = JSON.parse(await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8'));
+  round.directions[0].foundations.colors.background = '#e9ebe6';
+  await writeFile(join(product, 'start/round-1.json'), JSON.stringify(round));
   const gate = (key) => join(dir, `gate-${key}`);
   const brief = variants.map(([key, title], at) => ({
     id: key,
@@ -165,7 +168,7 @@ for (const one of CASES) {
       await chip.waitFor({ timeout: 60_000 });
       await page.waitForTimeout(1_500);
       await recordFrames(page);
-      await shot('0-icons');
+      await shot('0-richtung');
       await chip.click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(async () => (await framesOf(page)).some(({ id }) => id.includes('plant-')), 'the planned round');

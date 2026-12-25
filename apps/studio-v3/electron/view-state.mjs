@@ -1,7 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-
-const STEPS = ['start', 'fragen', 'richtung', 'logo', 'farben', 'schrift', 'abstaende', 'icons', 'startseite'];
+import { GUIDE_STEPS } from './questions.mjs';
 
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isZoom = (value) =>
@@ -46,12 +45,12 @@ export async function readViewState(path, { project, productIds }) {
   const saved = isRecord(stored) ? stored : {};
   const steps = {};
   for (const [productId, step] of Object.entries(isRecord(saved.steps) ? saved.steps : {})) {
-    if (known.has(productId) && STEPS.includes(step)) steps[productId] = step;
+    if (known.has(productId) && GUIDE_STEPS.includes(step)) steps[productId] = step;
   }
   const zooms = {};
   for (const [key, zoom] of Object.entries(isRecord(saved.zooms) ? saved.zooms : {})) {
     const [, productId, step] = key.match(/^(.*?):([a-z]+)(?::[^:]+)?$/) ?? [];
-    if (known.has(productId) && STEPS.includes(step) && isZoom(zoom)) zooms[key] = zoom;
+    if (known.has(productId) && GUIDE_STEPS.includes(step) && isZoom(zoom)) zooms[key] = zoom;
   }
 
   const sections = {};
@@ -74,10 +73,10 @@ export async function writeViewState(path, { project, change }) {
   };
 
   if ('productId' in change) next.productId = typeof change.productId === 'string' ? change.productId : null;
-  if (typeof change.productId === 'string' && STEPS.includes(change.step)) {
+  if (typeof change.productId === 'string' && GUIDE_STEPS.includes(change.step)) {
     next.steps = { ...next.steps, [change.productId]: change.step };
   }
-  if (typeof change.productId === 'string' && STEPS.includes(change.step) && isZoom(change.zoom)) {
+  if (typeof change.productId === 'string' && GUIDE_STEPS.includes(change.step) && isZoom(change.zoom)) {
     const { scale, tx, ty } = change.zoom;
     next.zooms = { ...next.zooms, [zoomKeyOf(change)]: { scale, tx, ty } };
   }

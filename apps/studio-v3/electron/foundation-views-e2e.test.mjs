@@ -38,10 +38,10 @@ const openStudio = async (t) => {
   await cp(new URL('./fixtures/round-1.json', import.meta.url), join(start, 'round-1.json'));
   await cp(new URL('./fixtures/round-1.json', import.meta.url), join(start, 'round-2.json'));
   await cp(new URL('./fixtures/icons-round-1.json', import.meta.url), join(start, 'icons-round-1.json'));
-  const adopt = async (fixture, key, folder, file) => {
+  const adopt = async (fixture, key, folder, file, more = {}) => {
     const data = JSON.parse(await readFile(new URL(`./fixtures/${fixture}.json`, import.meta.url), 'utf8'));
     await mkdir(folder, { recursive: true });
-    await writeFile(join(folder, file), JSON.stringify({ round: 1, ...data[key][0] }));
+    await writeFile(join(folder, file), JSON.stringify({ round: 1, ...data[key][0], ...more }));
   };
   const foundations = join(project, '.ethlete', 'design', 'product-a', 'foundations');
   const round = await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8');
@@ -50,6 +50,10 @@ const openStudio = async (t) => {
   await writeFile(join(start, 'direction.json'), JSON.stringify({ round: 1, ...direction }));
   await adopt('colors-round-1', 'palettes', join(foundations, 'colors'), 'colors.json');
   await adopt('typography-round-1', 'pairings', join(foundations, 'typography'), 'typography.json');
+  await adopt('spacing-round-1', 'scales', join(foundations, 'spacing'), 'spacing.json');
+  await adopt('icons-round-1', 'sets', join(foundations, 'icons'), 'icons.json');
+  await adopt('logo-round-1', 'logos', join(foundations, 'logo'), 'logo.json', { file: 'logo.svg' });
+  await cp(new URL('./fixtures/logo-round-1-a.svg', import.meta.url), join(foundations, 'logo', 'logo.svg'));
   await writeFile(join(start, 'questions.json'), JSON.stringify({ step: 'icons', questions: [] }));
   const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
@@ -90,6 +94,7 @@ test(
     const { page, comments } = await openStudio(t);
 
     const canvas = page.frameLocator('iframe').first();
+    await page.getByText('Icons', { exact: true }).first().click({ timeout: 60_000 });
     const sheet = canvas.locator('et-icons-view').first();
     await sheet.waitFor({ state: 'attached', timeout: 60_000 });
     for (const name of ICON_NAMES) assert.ok((await sheet.getByText(name, { exact: true }).count()) === 1, name);

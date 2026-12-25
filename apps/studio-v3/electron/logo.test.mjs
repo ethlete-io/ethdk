@@ -15,8 +15,6 @@ import { laterStepOf } from './questions.mjs';
 const read = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const round = read('logo-round-1.json');
 const svg = read('logo-round-1-a.svg');
-const heading = JSON.parse(read('typography-round-1.json')).pairings[0].heading;
-const drawn = (source) => logoSvgOf(source, { heading });
 
 test('a logo round keeps its logos and one recommendation', () => {
   const parsed = logoRoundOf(round, 1);
@@ -39,7 +37,7 @@ test('a logo round without exactly one recommendation or with a bad id is refuse
 });
 
 test('a drawn logo turns its text into outlines and keeps no text or font reference', async () => {
-  const out = await drawn(svg);
+  const out = await logoSvgOf(svg);
 
   assert.match(out, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="[^"]+"/);
   assert.doesNotMatch(out, /<text|font-family/);
@@ -58,7 +56,7 @@ test('scripts, broken colours, links, fonts outside Studio, a missing viewBox an
     svg.replace('<svg', '<!DOCTYPE svg [<!ENTITY x "y">]><svg'),
     svg.replace('</svg>', `<title>${'x'.repeat(LOGO_MAX_BYTES)}</title></svg>`),
   ];
-  for (const source of refused) await assert.rejects(drawn(source));
+  for (const source of refused) await assert.rejects(logoSvgOf(source));
 });
 
 test('logo files are named by round and id, and an adopted logo reads back', () => {
@@ -86,13 +84,13 @@ test('an adopted logo names its small and inverse drawing, and one without them 
   assert.throws(() => adoptedLogoOf(JSON.stringify({ ...both, small: '../x.svg' })));
 });
 
-test('the logo step comes right after Richtung, before Farben', () => {
-  assert.equal(laterStepOf('richtung', 'logo'), 'logo');
-  assert.equal(laterStepOf('logo', 'farben'), 'farben');
+test('the logo step comes right after the questions, before Richtung', () => {
+  assert.equal(laterStepOf('fragen', 'logo'), 'logo');
+  assert.equal(laterStepOf('logo', 'richtung'), 'richtung');
 });
 
 test('a logo in a colour outside the palette and another Studio font still draws', async () => {
-  const out = await drawn(
+  const out = await logoSvgOf(
     svg.replace('fill="#4f7a5c"', 'fill="#000000"').replace('font-family="Fraunces"', 'font-family="Jost"'),
   );
 
@@ -101,11 +99,11 @@ test('a logo in a colour outside the palette and another Studio font still draws
 });
 
 test('alpha hex colours draw and text-anchor takes only start, middle or end', async () => {
-  const out = await drawn(
+  const out = await logoSvgOf(
     svg.replace('fill="#4f7a5c"', 'fill="#4f7a5c80"').replace('fill="#1f2a22"', 'fill="#1f2a" text-anchor="middle"'),
   );
 
   assert.match(out, /fill="#4f7a5c80"/);
   assert.match(out, /fill="#1f2a"/);
-  await assert.rejects(drawn(svg.replace('font-size="44"', 'font-size="44" text-anchor="0.5"')));
+  await assert.rejects(logoSvgOf(svg.replace('font-size="44"', 'font-size="44" text-anchor="0.5"')));
 });

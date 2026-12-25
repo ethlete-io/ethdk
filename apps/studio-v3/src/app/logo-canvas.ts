@@ -1,13 +1,13 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; node cannot resolve an extensionless value import
 import type { CanvasOption, CanvasRound } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { AdoptedDirection, Chat } from './studio-state';
+import type { AdoptedDirection, Chat, Direction, LogoChoice } from './studio-state';
 
 type SiteChat = Pick<Chat, 'colors' | 'typography' | 'spacing' | 'icons' | 'iconSvgs' | 'logoSvgs'>;
 type LogoChat = SiteChat & Pick<Chat, 'logo' | 'logoRounds'>;
 
 /** The adopted direction with every foundation adopted so far; one not adopted yet is null. */
-export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
+export const adoptedSiteOf = (chat: SiteChat, direction: Direction) => ({
   direction,
   palette: chat.colors?.colors ?? null,
   typography: chat.typography,
@@ -20,17 +20,31 @@ export const adoptedSiteOf = (chat: SiteChat, direction: AdoptedDirection) => ({
 /** Stands in for a logo still being drawn, so its hidden view is as tall as with the real one. */
 const BLANK_LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
 
+const NEUTRAL_COLORS = { primary: '#444444', background: '#ffffff', text: '#1a1a1a' };
+
+/** The ground a logo is shown on while no direction stands: its own colours, the rest neutral. */
+const groundOf = ({ id, name, why, colors }: Pick<LogoChoice, 'id' | 'name' | 'why' | 'colors'>): Direction => ({
+  id,
+  name,
+  why,
+  recommended: false,
+  colors: colors ?? NEUTRAL_COLORS,
+  fonts: { heading: 'Inter', body: 'Inter' },
+  radius: 0,
+  sample: { brand: name },
+});
+
 /** The Logo step's canvas: the drawing of each logo on the grounds and at the small sizes it has to work in. */
 export const logoCanvasOf = (
   chat: LogoChat,
-  direction: AdoptedDirection,
+  direction: AdoptedDirection | null,
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
-  const site = adoptedSiteOf(chat, direction);
+  const siteOf = (choice: Parameters<typeof groundOf>[0]) => adoptedSiteOf(chat, direction ?? groundOf(choice));
   const logo = chat.logo;
   const viewOf = (key: string) =>
     ({
       name: 'logo',
-      ground: site.palette,
+      ground: chat.colors?.colors ?? null,
       drawings: {
         small: chat.logoSvgs[`${key}:small`] ?? null,
         inverse: chat.logoSvgs[`${key}:inverse`] ?? null,
@@ -46,13 +60,13 @@ export const logoCanvasOf = (
       plural: 'Logos',
       options: round.logos.map((choice) => ({
         ...choice,
-        ...site,
+        ...siteOf(choice),
         view: viewOf(`${round.number}:${choice.id}`),
         logo: chat.logoSvgs[`${round.number}:${choice.id}`] ?? (choice.inWork ? BLANK_LOGO : null),
         logoInverse: chat.logoSvgs[`${round.number}:${choice.id}:inverse`] ?? null,
       })),
     })),
-    current: logo ? { ...logo, recommended: false, ...site, view: viewOf('adopted') } : null,
+    current: logo ? { ...logo, recommended: false, ...siteOf(logo), view: viewOf('adopted') } : null,
     adoptedRound: logo?.round ?? null,
   };
 };

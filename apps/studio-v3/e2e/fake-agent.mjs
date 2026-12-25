@@ -45,18 +45,10 @@ const writeDirections = (folder) => {
 const NEXT = [
   {
     ready: (folder) => existsSync(join(folder, 'start', 'answers.json')),
-    done: (folder) => existsSync(join(folder, 'start', 'round-1.json')),
-    run: (folder) => {
-      writeFileSync(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'richtung', questions: [] }));
-      writeFileSync(join(folder, 'start', 'brief.json'), JSON.stringify({ idea: 'Fake', pages: ['Kontakt'] }));
-      writeDirections(folder);
-    },
-    say: 'Drei Richtungen gezeichnet.',
-  },
-  {
-    ready: (folder) => existsSync(join(folder, 'start', 'direction.json')),
     done: (folder) => existsSync(join(folder, 'start', 'logo-round-1.json')),
     run: (folder) => {
+      writeFileSync(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'logo', questions: [] }));
+      writeFileSync(join(folder, 'start', 'brief.json'), JSON.stringify({ idea: 'Fake', pages: ['Kontakt'] }));
       write(folder, 'start/logo-round-1.json', 'logo-round-1.json');
       for (const id of ['a', 'b', 'c']) {
         write(folder, `start/logo-round-1-${id}.svg`, 'logo-round-1-a.svg');
@@ -66,8 +58,15 @@ const NEXT = [
     say: 'Drei Logos gezeichnet.',
   },
   {
-    ready: (folder) =>
-      !!process.env.FAKE_AGENT_PICTURE_QUESTION && existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
+    ready: (folder) => existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
+    done: (folder) => existsSync(join(folder, 'start', 'round-1.json')),
+    run: (folder) => {
+      writeDirections(folder);
+    },
+    say: 'Drei Richtungen gezeichnet.',
+  },
+  {
+    ready: (folder) => !!process.env.FAKE_AGENT_PICTURE_QUESTION && existsSync(join(folder, 'start', 'direction.json')),
     done: (folder) => readFileSync(join(folder, 'start', 'answers.json'), 'utf8').includes('pictures:start'),
     run: (folder) =>
       writeFileSync(
@@ -77,7 +76,7 @@ const NEXT = [
     say: 'Für den Entwurf fehlen noch Bilder.',
   },
   {
-    ready: (folder) => existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
+    ready: (folder) => existsSync(join(folder, 'start', 'direction.json')),
     done: (folder) => existsSync(join(folder, 'pages', 'start', 'layouts-round-1')),
     run: (folder) => {
       const dir = join(folder, 'pages', 'start', 'layouts-round-1');

@@ -73,7 +73,7 @@ test('mid-setup: Richtung and the foundations it sets are done, Logo runs, the S
   assert.equal(farben.result, (await startStateOf(folder)).colors.name);
 });
 
-test('during Start and Fragen the Richtung node runs and nothing is done', async () => {
+test('during Start and Fragen the Logo node runs and nothing is done', async () => {
   const folder = join(project, 'neu');
   mkdirSync(join(folder, 'start'), { recursive: true });
   writeFileSync(join(folder, 'product.json'), '{ "name": "Neu" }');
@@ -81,9 +81,9 @@ test('during Start and Fragen the Richtung node runs and nothing is done', async
 
   const groups = await treeOf(folder);
 
-  assert.equal(statesOf(groups).richtung, 'running');
+  assert.equal(statesOf(groups).logo, 'running');
   assert.ok(groups[0].nodes.slice(1).every((node) => node.state === 'open'));
-  assert.equal(selectedNodeOf(groups, 'fragen'), 'richtung');
+  assert.equal(selectedNodeOf(groups, 'fragen'), 'logo');
 });
 
 test('a reopen restores a done or running node and falls back to the running one otherwise', async () => {

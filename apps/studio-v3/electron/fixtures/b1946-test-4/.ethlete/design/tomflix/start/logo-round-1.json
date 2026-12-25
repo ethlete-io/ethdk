@@ -1,24 +1,43 @@
 {
   "note": "Erste Vorschläge",
-  "replies": ["Ohne Zeichen", "Kräftiger", "Mehr Blau"],
+  "replies": [
+    "Ohne Zeichen",
+    "Kräftiger",
+    "Mehr Blau"
+  ],
   "logos": [
     {
       "id": "a",
       "name": "Glas-Play",
       "why": "Ein gläsernes Feld mit Abspielzeichen passt zur Mediathek und zur Nachtglas-Richtung.",
-      "recommended": true
+      "recommended": true,
+      "colors": {
+        "primary": "#7cc4ff",
+        "background": "#0b0f17",
+        "text": "#eef2f8"
+      }
     },
     {
       "id": "b",
       "name": "Leise Linie",
       "why": "Ein feiner Schriftzug mit blauer Linie bleibt ruhig über großen Titelbildern.",
-      "recommended": false
+      "recommended": false,
+      "colors": {
+        "primary": "#7cc4ff",
+        "background": "#0b0f17",
+        "text": "#eef2f8"
+      }
     },
     {
       "id": "c",
       "name": "Linse",
       "why": "Ein Ring mit leuchtendem Kern erinnert an Objektiv und Ambilight.",
-      "recommended": false
+      "recommended": false,
+      "colors": {
+        "primary": "#7cc4ff",
+        "background": "#0b0f17",
+        "text": "#eef2f8"
+      }
     }
   ]
 }

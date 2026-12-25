@@ -16,7 +16,7 @@ const chatAfter = (...actions) =>
 
 const withoutLocalIds = (items) => items.map(({ id, ...item }) => (id.startsWith('local-') ? item : { id, ...item }));
 
-const STEPS = ['richtung', 'logo', 'farben', 'schrift', 'abstaende', 'icons', 'startseite'];
+const STEPS = ['logo', 'richtung', 'farben', 'schrift', 'abstaende', 'icons', 'startseite'];
 const start = (step) => ({ type: 'start', step, rounds: [] });
 
 test('the step follows the product from every step back to every earlier one', () => {

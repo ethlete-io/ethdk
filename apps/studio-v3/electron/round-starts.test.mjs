@@ -246,6 +246,17 @@ test('variants written name first show those names, and the round has as many pl
   rmSync(root, { recursive: true });
 });
 
+test('the first logo round leads out of the questions as soon as the agent draws it', () => {
+  const { starts } = trackerOf();
+  const session = sessionOf();
+  const state = { step: null, logoRounds: [] };
+  assert.equal(starts.marked('p', state, () => session).step, null);
+  starts.event(session, write('start/logo-round-1-a.svg'));
+  assert.equal(starts.marked('p', state, () => session).step, 'logo');
+  assert.equal(starts.marked('p', { ...state, step: 'startseite' }, () => session).step, 'startseite');
+  starts.clear();
+});
+
 test('a logo stays a placeholder until its picture lands, and a fourth one gets its own', () => {
   const { starts } = trackerOf();
   const session = sessionOf();

@@ -12,19 +12,22 @@ import type { FreePageFiles } from './free-page';
 import type { SectionView } from './section-stack';
 
 export type GuideStep =
-  'start' | 'fragen' | 'richtung' | 'logo' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'startseite';
+  'start' | 'fragen' | 'logo' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'startseite';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
   { id: 'fragen', name: 'Ein paar Fragen' },
-  { id: 'richtung', name: 'Richtung' },
   { id: 'logo', name: 'Logo' },
+  { id: 'richtung', name: 'Richtung' },
   { id: 'farben', name: 'Farben' },
   { id: 'schrift', name: 'Schrift' },
   { id: 'abstaende', name: 'Abstände' },
   { id: 'icons', name: 'Icons' },
   { id: 'startseite', name: 'Startseite' },
 ];
+
+/** The guide steps after the questions, in order. */
+export const RESULT_STEPS = GUIDE_STEPS.filter(({ id }) => id !== 'start' && id !== 'fragen');
 
 export const laterStepOf = (a: GuideStep, b: GuideStep | null) =>
   b && GUIDE_STEPS.findIndex((step) => step.id === b) > GUIDE_STEPS.findIndex((step) => step.id === a) ? b : a;
@@ -178,7 +181,14 @@ type IconSvgs = Record<string, Record<string, string>>;
 
 export type SiteIcons = { svgs: Record<string, string> };
 
-type LogoChoice = { id: string; name: string; why: string; recommended: boolean; inWork?: boolean };
+export type LogoChoice = {
+  id: string;
+  name: string;
+  why: string;
+  recommended: boolean;
+  colors?: Direction['colors'];
+  inWork?: boolean;
+};
 
 type LogoRound = { number: number; note: string; replies: string[]; logos: LogoChoice[] };
 

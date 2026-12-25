@@ -127,17 +127,6 @@ export function roundNumberOf(fileName) {
   return match ? Number(match[1]) : null;
 }
 
-/** Whether a `start/round-<n>.json` was written before a direction carried its foundations. */
-export const isWithoutFoundations = (text) => {
-  try {
-    const { directions } = JSON.parse(text);
-
-    return directions.length > 0 && directions.every((direction) => direction && !('foundations' in direction));
-  } catch {
-    return false;
-  }
-};
-
 /** Parses one `start/round-<n>.json`, a round of two to four visual directions. */
 export function directionRoundOf(text, number) {
   const data = JSON.parse(text);

@@ -4,5 +4,10 @@
   "name": "Bogen-T",
   "why": "Der übernommene Stand bleibt zum Vergleich unverändert.",
   "recommended": false,
-  "file": "logo.svg"
+  "file": "logo.svg",
+  "colors": {
+    "primary": "#4f7a5c",
+    "background": "#ffffff",
+    "text": "#1a1a1a"
+  }
 }

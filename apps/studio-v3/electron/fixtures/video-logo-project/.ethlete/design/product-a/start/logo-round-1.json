@@ -1,24 +1,43 @@
 {
   "note": "Erste Vorschläge",
-  "replies": ["Kräftiger", "Mit Ball-Zeichen", "Schlichter"],
+  "replies": [
+    "Kräftiger",
+    "Mit Ball-Zeichen",
+    "Schlichter"
+  ],
   "logos": [
     {
       "id": "a",
       "name": "Flutlichtpunkt",
       "why": "Der grüne Punkt leuchtet wie ein Scheinwerfer im dunklen Schriftzug und bleibt in der Navigation gut lesbar.",
-      "recommended": false
+      "recommended": false,
+      "colors": {
+        "primary": "#3ddc84",
+        "background": "#0a0f0c",
+        "text": "#eef5f0"
+      }
     },
     {
       "id": "b",
       "name": "Anstoßkreis",
       "why": "Der Mittelkreis vom Spielfeld macht sofort klar, dass es um Fußball geht.",
-      "recommended": false
+      "recommended": false,
+      "colors": {
+        "primary": "#3ddc84",
+        "background": "#0a0f0c",
+        "text": "#eef5f0"
+      }
     },
     {
       "id": "c",
       "name": "Grüne Pille",
       "why": "Die grüne Pille greift die runden Formen der Richtung auf und wirkt laut wie ein Stadionabend.",
-      "recommended": true
+      "recommended": true,
+      "colors": {
+        "primary": "#3ddc84",
+        "background": "#0a0f0c",
+        "text": "#eef5f0"
+      }
     }
   ]
 }

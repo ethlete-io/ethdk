@@ -110,9 +110,9 @@ export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture)
 const withWork = (chat: Chat): Chat => (chat.busy ? chat : { ...chat, busy: true, status: null, round: null });
 
 const stepWith = ({ step, productStep }: Chat, next: GuideStep | null) => {
-  const wentBack = !!next && !!productStep && laterStepOf(next, productStep) !== next;
+  const isBehind = !!next && (!productStep || laterStepOf(next, productStep) !== next);
 
-  return next && (wentBack || next === 'richtung') ? next : laterStepOf(step, next);
+  return isBehind ? next : laterStepOf(step, next);
 };
 
 const chatReduce = (chat: Chat, action: Action): Chat => {

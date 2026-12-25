@@ -64,7 +64,6 @@ export async function adoptOption(folder, request) {
   await writeChange(folder, request.change ?? null, {
     next: { ...next, [ADOPTED_JSON]: adopted },
     remove,
-    keepsUndo: request.step === 'richtung' || request.step !== (state.step ?? 'richtung'),
   });
 
   return { replyRepeatsEvent: false };
@@ -81,7 +80,7 @@ const adoptedJsonOf = async (folder, state, step) => {
   return jsonOf({ ...(await readJson(join(folder, ADOPTED_JSON))), [step]: newest });
 };
 
-/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a page or of a step that sets nothing of later steps, there is no undo of it. */
+/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a page, there is no undo of it. */
 const writeChange = async (folder, change, { next, remove, keepsUndo = true, draws = true }) => {
   const undo = change && keepsUndo ? await undoEntryOf(folder, change, { next, remove }) : { next: {}, remove: [] };
   await replaceFiles(folder, {

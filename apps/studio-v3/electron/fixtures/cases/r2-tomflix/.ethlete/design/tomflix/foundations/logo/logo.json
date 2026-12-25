@@ -4,5 +4,10 @@
   "name": "Play-Kachel",
   "why": "Die kleine Kachel mit Play-Zeichen funktioniert auch allein als App-Symbol und bleibt neben bunten Covern ruhig.",
   "recommended": true,
-  "file": "logo.svg"
+  "file": "logo.svg",
+  "colors": {
+    "primary": "#8fb4ff",
+    "background": "#0d0e11",
+    "text": "#eceef2"
+  }
 }

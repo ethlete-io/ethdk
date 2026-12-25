@@ -6,25 +6,45 @@
       "id": "a",
       "name": "Bogen-T",
       "why": "Der übernommene Stand bleibt zum Vergleich unverändert.",
-      "recommended": false
+      "recommended": false,
+      "colors": {
+        "primary": "#4f7a5c",
+        "background": "#ffffff",
+        "text": "#1a1a1a"
+      }
     },
     {
       "id": "b",
       "name": "Bogen-T kräftig",
       "why": "Ein dickerer Strich macht das T in der Navigation präsenter.",
-      "recommended": false
+      "recommended": false,
+      "colors": {
+        "primary": "#4f7a5c",
+        "background": "#ffffff",
+        "text": "#1a1a1a"
+      }
     },
     {
       "id": "c",
       "name": "Bogen-T mit Punkt",
       "why": "Ein goldener Punkt am Ende des Bogens setzt einen edlen Akzent und führt ins o.",
-      "recommended": true
+      "recommended": true,
+      "colors": {
+        "primary": "#4f7a5c",
+        "background": "#ffffff",
+        "text": "#1a1a1a"
+      }
     },
     {
       "id": "d",
       "name": "Bogen-T fein",
       "why": "Ein feinerer Strich wirkt leichter und ruhiger neben den Buchstaben.",
-      "recommended": false
+      "recommended": false,
+      "colors": {
+        "primary": "#4f7a5c",
+        "background": "#ffffff",
+        "text": "#1a1a1a"
+      }
     }
   ]
 }

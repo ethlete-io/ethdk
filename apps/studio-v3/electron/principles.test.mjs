@@ -101,7 +101,10 @@ test('a principle the person confirmed reaches the next fresh session, one they 
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeFile(join(folder, 'product.json'), '{ "name": "Kino" }');
   await writeFile(join(folder, 'start', 'brief.json'), '{ "idea": "Filme streamen" }');
-  await copyFile(fixture('round-1.json'), join(folder, 'start', 'round-1.json'));
+  await copyFile(fixture('logo-round-1.json'), join(folder, 'start', 'logo-round-1.json'));
+  for (const id of ['a', 'b', 'c'])
+    for (const size of ['', '-small'])
+      await copyFile(fixture(`logo-round-1-a${size}.svg`), join(folder, 'start', `logo-round-1-${id}${size}.svg`));
   await writeFile(
     join(bin, 'claude'),
     `#!/usr/bin/env node
@@ -140,7 +143,7 @@ setInterval(() => undefined, 1000);
   const call = (name, request) => handlers.get(name)({}, request);
   const request = { key: 'kino', productId: 'kino' };
   const ask = (question) =>
-    writeAtomic(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'richtung', questions: [question] }));
+    writeAtomic(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'logo', questions: [question] }));
   const idle = () => events.some((event) => event.type === 'busy' && event.busy === false);
 
   try {
@@ -153,22 +156,22 @@ setInterval(() => undefined, 1000);
     await until(async () => (await turns()).length === 2);
     await call('option:adopt', {
       ...request,
-      step: 'richtung',
+      step: 'logo',
       round: 1,
       id: 'a',
-      text: 'Richtung „Klar“ übernommen.',
+      text: 'Logo „Blatt und Name“ übernommen.',
     });
     await until(async () => (await turns()).length === 3);
 
-    const logo = (await turns())[2];
-    assert.match(logo.text, /^Schritt Logo\./);
+    const next = (await turns())[2];
+    assert.match(next.text, /^Schritt Richtung\./);
     assert.match(
-      logo.text,
+      next.text,
       /\n- Grundsätze der Person \(gelten für alles, was du zeichnest\): 1\. Der Look bleibt gläsern und modern\.\n/,
     );
-    assert.ok(!logo.text.includes('knallbunt'), 'a declined principle stays out');
-    assert.match(logo.text, /- start\/brief\.json: \{"idea":"Filme streamen"\}\n/, 'the brief line carries it once');
-    assert.equal(principlesFactOf(folder), logo.text.match(/- (Grundsätze der Person.*)\n/)[1]);
+    assert.ok(!next.text.includes('knallbunt'), 'a declined principle stays out');
+    assert.match(next.text, /- start\/brief\.json: \{"idea":"Filme streamen"\}\n/, 'the brief line carries it once');
+    assert.equal(principlesFactOf(folder), next.text.match(/- (Grundsätze der Person.*)\n/)[1]);
   } finally {
     await stop();
     process.env.PATH = previous.path;

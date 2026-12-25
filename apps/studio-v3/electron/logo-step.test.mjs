@@ -40,12 +40,12 @@ const productAfterRichtung = async (name) => {
   return folder;
 };
 
-test('the guided start asks for the logo right after Richtung, and for the Startseite after it', async () => {
+test('the guided start asks for the logo right after the questions; a product with a direction alone gets the logo, then the Startseite', async () => {
   assert.deepEqual(GUIDE_STEPS, [
     'start',
     'fragen',
-    'richtung',
     'logo',
+    'richtung',
     'farben',
     'schrift',
     'abstaende',
@@ -66,8 +66,8 @@ test('the guided start asks for the logo right after Richtung, and for the Start
   assert.deepEqual(
     foundations.map((node) => [node.step, node.state]),
     [
-      ['richtung', 'done'],
       ['logo', 'done'],
+      ['richtung', 'done'],
       ['farben', 'done'],
       ['schrift', 'done'],
       ['abstaende', 'done'],

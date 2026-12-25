@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { INITIAL, reduce } from '../src/app/chat-reduce.ts';
+import { canvasOf } from '../src/app/shell-canvas.ts';
 import { adoptOption, undoChange } from './adopt.mjs';
 import { directionRoundOf } from './directions.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
@@ -16,6 +17,16 @@ const LOGO = await readFile(new URL('./fixtures/logo-round-1-a.svg', import.meta
 const LOGO_SMALL = await readFile(new URL('./fixtures/logo-round-1-a-small.svg', import.meta.url), 'utf8');
 const LOGO_ROUND = await readFile(new URL('./fixtures/logo-round-1.json', import.meta.url), 'utf8');
 const ICON = '<svg viewBox="0 0 24 24"><path d="M4 12h16" stroke="currentColor" fill="none"/></svg>';
+
+const LOGO_FILES = {
+  'start/logo-round-1.json': LOGO_ROUND,
+  ...Object.fromEntries(
+    ['a', 'b', 'c'].flatMap((id) => [
+      [`start/logo-round-1-${id}.svg`, LOGO],
+      [`start/logo-round-1-${id}-small.svg`, LOGO_SMALL],
+    ]),
+  ),
+};
 
 const colorsOf = (hexes) =>
   Object.fromEntries(
@@ -129,22 +140,23 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     assert.equal((await startStateOf(folder)).adopted, null);
   });
 
-  test(`${name}: after the direction comes the logo, then the start page; the undo leads back to the direction`, async (t) => {
+  test(`${name}: after the logo comes the direction, then the start page; each undo leads back to its own step`, async (t) => {
     const folder = await folderOf(t, name);
     await writeFiles(folder, {
-      'start/questions.json': JSON.stringify({ step: 'richtung', questions: [] }),
-      'start/logo-round-1.json': LOGO_ROUND,
-      'start/logo-round-1-a.svg': LOGO,
-      'start/logo-round-1-a-small.svg': LOGO_SMALL,
+      ...LOGO_FILES,
+      'start/questions.json': JSON.stringify({ step: 'startseite', questions: [] }),
     });
     await mkdir(join(folder, 'pages/start'), { recursive: true });
     const steps = async () => [await stepOf(folder), (await startStateOf(folder)).step];
-    await pick(folder, 'richtung');
     assert.deepEqual(await steps(), ['logo', 'logo']);
     await pick(folder, 'logo');
+    assert.deepEqual(await steps(), ['richtung', 'richtung']);
+    await pick(folder, 'richtung');
     assert.deepEqual(await steps(), ['startseite', 'startseite']);
     await undoChange(folder, 'pick-richtung');
     assert.deepEqual(await steps(), ['richtung', 'richtung']);
+    await undoChange(folder, 'pick-logo');
+    assert.deepEqual(await steps(), ['logo', 'logo']);
   });
 
   test(`${name}: after the undo of the direction the window stands on the direction again, also when it is opened anew`, async (t) => {
@@ -153,15 +165,18 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     const opened = async () => ({ key, type: 'open', productId: name, step: await stepOf(folder) });
     const shown = async () => ({ key, type: 'start', ...(await startStateOf(folder)) });
     const stepAfter = (...actions) => actions.reduce(reduce, INITIAL).chats[key].step;
+    await writeFiles(folder, LOGO_FILES);
+    await pick(folder, 'logo');
     const actions = [await opened(), await shown()];
     assert.equal(stepAfter(...actions), 'richtung');
     await pick(folder, 'richtung');
-    await writeFiles(folder, { 'start/questions.json': JSON.stringify({ step: 'logo', questions: [] }) });
+    await writeFiles(folder, { 'start/questions.json': JSON.stringify({ step: 'startseite', questions: [] }) });
     actions.push(await shown());
-    assert.equal(stepAfter(...actions), 'logo');
+    assert.equal(stepAfter(...actions), 'startseite');
     await undoChange(folder, 'pick-richtung');
     assert.equal(stepAfter(...actions, await shown()), 'richtung');
     assert.equal(stepAfter(await opened(), await shown()), 'richtung');
+    assert.equal(stepAfter({ ...(await opened()), step: 'startseite' }, await shown()), 'richtung');
   });
 
   test(`${name}: a value a direction lacks is an error of its round`, () => {
@@ -186,57 +201,6 @@ test('with the SDK base another direction picked later sets the themes of its ow
   assert.equal((await startStateOf(folder)).colors.colors.primary, '#123456');
 });
 
-const OLD_ROUND = JSON.stringify({
-  replies: ['Ruhiger'],
-  directions: ['a', 'b'].map((id) => ({
-    id,
-    name: id,
-    why: 'Passt.',
-    colors: { primary: '#7a4a21', background: '#faf6ef', text: '#2a2018' },
-    fonts: { heading: 'Inter', body: 'Inter' },
-    radius: 4,
-    sample: { brand: 'Marke' },
-  })),
-});
-
-test('an old project opens without an error of its picked direction round, a newer round without foundations is one', async (t) => {
-  const folder = await folderOf(t, 'tischlerei');
-  const [direction] = JSON.parse(OLD_ROUND).directions;
-  await writeFiles(folder, {
-    'start/round-1.json': OLD_ROUND,
-    'start/direction.json': JSON.stringify({ round: 1, ...direction }),
-  });
-  const { errors, adopted } = await startStateOf(folder);
-  assert.deepEqual(errors, []);
-  assert.equal(adopted.id, 'a');
-  await writeFiles(folder, { 'start/round-2.json': OLD_ROUND });
-  const later = (await startStateOf(folder)).errors;
-  assert.equal(later.length, 1);
-  assert.match(later[0], /round-2\.json.*foundations fehlt/u);
-});
-
-test('an old project with a picked direction and no colours asks for a direction again, whose pick brings all four', async (t) => {
-  const folder = await folderOf(t, 'tischlerei');
-  const round = await readFile(join(folder, 'start/round-1.json'), 'utf8');
-  const [direction] = JSON.parse(OLD_ROUND).directions;
-  await writeFiles(folder, {
-    'start/round-1.json': OLD_ROUND,
-    'start/direction.json': JSON.stringify({ round: 1, ...direction }),
-  });
-  assert.equal(await stepOf(folder), 'richtung');
-  const old = await startStateOf(folder);
-  assert.equal(old.step, 'richtung');
-  assert.deepEqual(old.rounds, [], 'no frame of the old round');
-  await rename(join(folder, 'start/icons-round-direction-1'), join(folder, 'start/icons-round-direction-2'));
-  await writeFiles(folder, { 'start/round-2.json': round });
-  const { directions } = JSON.parse(round);
-  await adoptOption(folder, { step: 'richtung', round: 2, id: directions[0].id });
-  const { colors, typography, spacing, icons, errors } = await startStateOf(folder);
-  assert.ok(colors && typography && spacing && icons);
-  assert.deepEqual(errors, []);
-  assert.equal(await stepOf(folder), 'logo');
-});
-
 test('the icons drawn for a direction carry names of their own, and only what is there is measured', async (t) => {
   const folder = await folderOf(t, 'tischlerei');
   const dir = 'start/icons-round-direction-1';
@@ -255,7 +219,56 @@ test('the icons drawn for a direction carry names of their own, and only what is
   assert.deepEqual((await startStateOf(folder)).icons.icons, ['hobel', 'saege']);
 });
 
-test('only the direction and the logo open a round by themselves', () => {
-  for (const step of ['richtung', 'logo']) assert.equal(openedFoundationOf(step, {}), step);
+test('only the logo and the direction open a round by themselves', () => {
+  for (const step of ['logo', 'richtung']) assert.equal(openedFoundationOf(step, {}), step);
   for (const step of ['farben', 'schrift', 'abstaende', 'icons']) assert.equal(openedFoundationOf(step, {}), null);
 });
+
+const shownIn = (chat, step) => canvasOf(chat, { step, roundSection: null, roundComponent: null, askedAt: null });
+
+for (const name of Object.keys(PRODUCTS)) {
+  test(`${name}: the logos come first in their own colours, and the direction leaves the picked one as it is`, async (t) => {
+    const folder = await folderOf(t, name);
+    const directions = await readFile(join(folder, 'start', 'round-1.json'), 'utf8');
+    await rm(join(folder, 'start', 'round-1.json'));
+    await writeFiles(folder, LOGO_FILES);
+    const state = await startStateOf(folder);
+    assert.deepEqual([await stepOf(folder), state.step, state.errors], ['logo', 'logo', []]);
+    const { options } = shownIn(state, 'logo').rounds[0];
+    assert.deepEqual(
+      options.map(({ direction }) => direction.colors),
+      JSON.parse(LOGO_ROUND).logos.map(({ colors }) => colors),
+    );
+    assert.ok(options.every(({ logo }) => logo.startsWith('<svg')));
+
+    await pick(folder, 'logo');
+    const logoBytes = () => readFile(join(folder, 'assets', 'logo.svg'));
+    const picked = await logoBytes();
+    assert.equal(await stepOf(folder), 'richtung');
+    await writeFiles(folder, { 'start/round-1.json': directions });
+    await pick(folder, 'richtung');
+    assert.equal(await stepOf(folder), 'startseite');
+    assert.ok(picked.equals(await logoBytes()));
+
+    await undoChange(folder, 'pick-richtung');
+    assert.equal(await stepOf(folder), 'richtung');
+    assert.ok(picked.equals(await logoBytes()));
+    await undoChange(folder, 'pick-logo');
+    assert.equal(await stepOf(folder), 'logo');
+  });
+
+  test(`${name}: a direction without a logo leads to the logo, an old folder with a page to the start page`, async (t) => {
+    const folder = await folderOf(t, name);
+    await pick(folder, 'richtung');
+    assert.equal(await stepOf(folder), 'logo');
+    await writeFiles(folder, LOGO_FILES);
+    await pick(folder, 'logo');
+    await writeFiles(folder, {
+      'pages/start/page.html': '<main data-section="inhalt"><h1>Start</h1></main>\n',
+      'pages/start/page.css': '',
+      'pages/start/page.json': JSON.stringify({ name: 'Startseite', round: 1, id: 'a', why: 'Ruhig.', free: true }),
+    });
+    const state = await startStateOf(folder);
+    assert.deepEqual([await stepOf(folder), state.step, state.errors], ['startseite', 'startseite', []]);
+  });
+}

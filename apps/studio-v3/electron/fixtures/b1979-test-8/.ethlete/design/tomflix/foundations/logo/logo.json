@@ -4,5 +4,10 @@
   "name": "Linse",
   "why": "Ein Ring mit leuchtendem Kern erinnert an Objektiv und Ambilight.",
   "recommended": false,
-  "file": "logo.svg"
+  "file": "logo.svg",
+  "colors": {
+    "primary": "#7cc4ff",
+    "background": "#0b0f17",
+    "text": "#eef2f8"
+  }
 }

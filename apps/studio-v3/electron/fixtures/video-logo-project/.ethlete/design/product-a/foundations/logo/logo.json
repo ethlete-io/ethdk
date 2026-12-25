@@ -4,5 +4,10 @@
   "name": "Grüne Pille",
   "why": "Die grüne Pille greift die runden Formen der Richtung auf und wirkt laut wie ein Stadionabend.",
   "recommended": true,
-  "file": "logo.svg"
+  "file": "logo.svg",
+  "colors": {
+    "primary": "#3ddc84",
+    "background": "#0a0f0c",
+    "text": "#eef5f0"
+  }
 }
