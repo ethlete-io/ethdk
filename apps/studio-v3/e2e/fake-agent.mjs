@@ -10,7 +10,7 @@ const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 const NAMES_MARKER = 'Give names to the building blocks of one web page';
 const OWN_LOOKS = 'Zeig mir drei Seiten mit eigenem Aussehen';
-const LOOK = 'So sieht deine Variante gerendert aus';
+const LOOKS = ['So sieht deine Variante gerendert aus', 'Das fiel beim Zeichnen auf'];
 const PRODUCT_ID = 'fake-produkt';
 let created = null;
 let counter = 0;
@@ -200,7 +200,7 @@ const turn = (text) => {
   const folder = process.cwd() === root ? created : process.cwd();
   const entry = folder && entryOf(text);
   if (entry) return scripted(entry, folder);
-  if (text.includes(LOOK)) return reply('Passt so.');
+  if (LOOKS.some((look) => text.includes(look))) return reply('Passt so.');
   const asksPictures = !!folder && PICTURE_QUESTION.ready(folder) && !PICTURE_QUESTION.done(folder);
   if (folder && !asksPictures && text.includes('answer with only this JSON') && text.includes('"foundations"'))
     return reply(lookBrief());
