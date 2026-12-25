@@ -1,5 +1,6 @@
 import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, realpath, rename, stat } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
@@ -88,12 +89,12 @@ export const statesDirOf = (userData, project, productId) =>
 
 const contentPathOf = (dir, hash) => join(dir, CONTENTS, hash);
 
-const contentOf = async (dir, hash) => {
-  const content = await orNull(readFile(contentPathOf(dir, hash)));
+const wholeOf = (content, hash) => {
   if (!content || hashOf(content) !== hash) throw new Error(BROKEN_STATE);
 
   return content;
 };
+const contentOf = async (dir, hash) => wholeOf(await orNull(readFile(contentPathOf(dir, hash))), hash);
 
 const isHistory = (value) => {
   if (!isObject(value) || !Array.isArray(value.states) || !isObject(value.redo) || !isObject(value.extra)) return false;
@@ -119,7 +120,7 @@ const isHistory = (value) => {
   );
 };
 
-const emptyHistory = () => ({ current: null, redo: {}, extra: {}, states: [] });
+const emptyHistory = () => ({ current: null, steps: 0, redo: {}, extra: {}, states: [] });
 
 /** The stored history, an empty one before the first state, or null when it cannot be read. */
 const readHistory = async (dir) => {
@@ -255,6 +256,7 @@ const enterIn = async (dir, history, id, keeps) => {
   for (let state = from; state.parent !== null; state = byId.get(state.parent)) history.redo[state.parent] = state.id;
   history.extra = extraOf(history, ...lists, keeps);
   history.current = id;
+  history.steps = (history.steps ?? 0) + 1;
   delete history.aim;
 };
 
@@ -295,6 +297,7 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
         id: randomUUID(),
         parent: current?.id ?? null,
         at: Date.now(),
+        steps: history.steps ?? 0,
         page,
         ids,
         isOutside: isOutside && !!current,
@@ -352,6 +355,56 @@ const goneAt = (path, standing) => {
   }
 
   return path;
+};
+
+const isWorkedOnFrom = (history, known) => {
+  const byId = new Map(history.states.map((state) => [state.id, state]));
+  let state = byId.get(history.current);
+  while (state && state.id !== known.id) {
+    // A state older than the last step the agent knows of was not made since: a step led back to it.
+    if (state.isOutside || (state.steps ?? 0) < known.steps) return false;
+    state = byId.get(state.parent);
+  }
+
+  return !!state;
+};
+
+const differenceOf = (dir, history, id) => {
+  const [from, to] = [id, history.current].map((one) => {
+    const { list } = stateIn(history, one);
+
+    return JSON.parse(wholeOf(readFileSync(contentPathOf(dir, list)), list).toString('utf8'));
+  });
+  const gone = Object.keys(from.files).filter((path) => !(path in to.files) && !(path in history.extra));
+  const standing = parentsOf(Object.keys({ ...to.files, ...history.extra }));
+
+  return {
+    changed: Object.keys(to.files).filter((path) => !isSameFile(from, to, path)),
+    gone,
+    goneAt: (path) => {
+      const at = goneAt(path, standing);
+
+      return at === path ? path : `${at}/`;
+    },
+  };
+};
+
+/** Reads synchronously on purpose: a wait between this and the delivery of the message would let a step slip in untold. */
+export const stateSince = (dir, known) => {
+  let history;
+  try {
+    history = parsedOf(readFileSync(join(dir, HISTORY), 'utf8'));
+  } catch {
+    return { now: null, difference: null };
+  }
+  if (!isHistory(history) || !history.current) return { now: null, difference: null };
+  const now = { id: history.current, steps: history.steps ?? 0 };
+  if (!known || isWorkedOnFrom(history, known)) return { now, difference: null };
+  try {
+    return { now, difference: differenceOf(dir, history, known.id) };
+  } catch {
+    return { now, difference: { isUnknown: true } };
+  }
 };
 
 /**

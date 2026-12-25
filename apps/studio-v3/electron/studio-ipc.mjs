@@ -54,7 +54,7 @@ import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
-import { historyOf, keepState, statesDirOf } from './states.mjs';
+import { historyOf, keepState, statesDirOf, stateSince } from './states.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
@@ -168,6 +168,7 @@ export function registerStudioIpc({
     shownPageOf: watch.shownPage,
     idNow: watch.idNow,
     renamedSince: watch.renamedSince,
+    stateSince: (productId, known) => stateSince(statesDirOf(app.getPath('userData'), run.project, productId), known),
     // Tracked as a whole: its state reads write files into the product folder, a stop has to wait for them.
     afterTurn: (key, session, bound, isEnded, check) =>
       watch.tracked(async () => {
@@ -306,6 +307,12 @@ export function registerStudioIpc({
         const { id, isFollowed } = lastKept.get(productId) ?? {};
         const page = shownPageIdFor(key, productId);
         await keepShown(productId, { page, ids, into: isFollowed ? id : null, isFollowed });
+        if (isCurrent(at))
+          await chat
+            .workLanded(productId)
+            .catch((error) =>
+              console.error(`Studio v3: the state ${productId} landed in is not noted: ${error.message}`),
+            );
       }),
     );
   };

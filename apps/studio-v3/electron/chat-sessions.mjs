@@ -28,15 +28,19 @@ import {
   chatSummaryOf,
   freshStepTurnOf,
   hadSessionInStepOf,
+  knownStateOf,
   resumeKeyOf,
   sessionStepFor,
+  stateLineOf,
   storedSessionIdsOf,
+  storeKnownState,
   storeSessionIds,
   storeToldThemes,
   themesLineOf,
   toldThemesOf,
   withSummaryOf,
 } from './agent-session.mjs';
+import { THEMES_FILE } from './product-themes.mjs';
 import { serialized } from './queue.mjs';
 import { inCopyQueue } from './shown-copy.mjs';
 import { designRootOf, isStartPagePicked, readText, productsOf, stepOf } from './product-state.mjs';
@@ -59,6 +63,7 @@ export const chatSessionsOf = ({
   busyHeldFor = () => false,
   idNow = (_productId, { id }) => id,
   renamedSince = () => ({ count: 0, parts: [] }),
+  stateSince = () => ({ now: null, difference: null }),
   recorder = null,
   onAgentEvent = () => undefined,
   onTurnEnd = () => undefined,
@@ -74,6 +79,8 @@ export const chatSessionsOf = ({
   const draftSessionIds = new Map();
   const keptIds = new Set();
   const toldNamings = new Map();
+  const knownStates = new Map();
+  const unlanded = new Set();
 
   const writeSessionIds = (folder, changes) => storeSessionIds(folder, changes).catch(() => undefined);
   const storeSessionId = async (session, id) => {
@@ -494,7 +501,14 @@ export const chatSessionsOf = ({
         }
       },
     });
-    if (!resumedId && productId) toldNamings.set(toldKeyOf(session), renamedSince(productId, 0).count);
+    if (productId) {
+      const told = toldKeyOf(session);
+      if (!resumedId) {
+        toldNamings.set(told, renamedSince(productId, 0).count);
+        knownStates.delete(told);
+      } else if (!knownStates.has(told)) knownStates.set(told, await knownStateOf(cwd, resumeKey));
+      if (!isCurrent(at)) return null;
+    }
     sessions.set(key, session);
 
     return session;
@@ -652,7 +666,9 @@ export const chatSessionsOf = ({
   };
 
   const deliver = (session, message, flags, images = []) => {
-    const sent = withNamesNowOf(session, withThemesNowOf(session, firstTurnOf(session, message)));
+    const isFresh = session.fresh;
+    const themed = withThemesNowOf(session, firstTurnOf(session, message));
+    const sent = withStateNowOf(session, themed, { isFresh });
     recorder?.sent({
       key: session.key,
       folder: session.productId ? join(session.root, session.productId) : null,
@@ -690,6 +706,45 @@ export const chatSessionsOf = ({
     if (!parts.length) return message;
 
     return `Studio hat Ordner umbenannt, data-section bleibt:\n${parts.map(([key, now]) => `- ${key}/ → ${now}/`).join('\n')}\n\n${message}`;
+  };
+
+  const knows = (session, state) => {
+    const told = toldKeyOf(session);
+    const known = knownStates.get(told);
+    if (!state || (known?.id === state.id && known.steps === state.steps)) return null;
+    knownStates.set(told, state);
+    const folder = join(session.root, session.productId);
+
+    return () => storeKnownState(folder, session.resumeKey, state);
+  };
+  const withStateNowOf = (session, message, { isFresh }) => {
+    unlanded.add(session);
+    if (!session.productId) return message;
+    const told = toldKeyOf(session);
+    const folder = join(session.root, session.productId);
+    const { now, difference } = stateSince(session.productId, knownStates.get(told));
+    const { parts } = renamedSince(session.productId, toldNamings.get(told) ?? 0);
+    const store = knows(session, now);
+    if (store) void serialized(folder, store).catch(() => undefined);
+    const line = isFresh
+      ? null
+      : stateLineOf(difference, {
+          root: relative(session.cwd, folder),
+          isTold: (path) =>
+            (path === THEMES_FILE && message.startsWith(`Jetzt gilt ${THEMES_FILE}`)) ||
+            message.includes(`\n- ${path} („`) ||
+            parts.some(([key]) => path.startsWith(`${key}/`)),
+        });
+    const named = withNamesNowOf(session, message);
+
+    return line ? `${line}\n\n${named}` : named;
+  };
+  /** Call it under `serialized(folder)`: it writes the sessions file at once. */
+  const workLanded = async (productId) => {
+    for (const session of [...unlanded].filter((one) => one.productId === productId)) {
+      if (!session.openTurns.open && !session.turnChecks.size && !session.busyHeld) unlanded.delete(session);
+      await knows(session, stateSince(productId, null).now)?.();
+    }
   };
 
   const firstTurnOf = (session, message) => {
@@ -743,6 +798,8 @@ export const chatSessionsOf = ({
   const clear = () => {
     sessions.clear();
     keptIds.clear();
+    knownStates.clear();
+    unlanded.clear();
     draftSessionIds.clear();
     chosenBase.clear();
   };
@@ -837,6 +894,7 @@ export const chatSessionsOf = ({
     flushChats,
     stopAgents,
     clear,
+    workLanded,
     liveSession,
     drawsRound,
     releaseBusy,

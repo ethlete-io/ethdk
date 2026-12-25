@@ -6,10 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { freshStepTurnOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
+import { freshStepTurnOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds, stateLineOf } from './agent-session.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
+import { productWritesSettled } from './queue.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 
@@ -134,6 +135,7 @@ setInterval(() => undefined, 1000);
       });
       await until(async () => (await turns()).length === 4);
       await until(() => idle(second, beforePick));
+      await productWritesSettled();
       const drawn = join(folder, 'pages', 'start', 'layouts-round-1');
       await mkdir(drawn, { recursive: true });
       await writeFile(join(drawn, 'a.json'), '{ "name": "Ruhig", "why": "Ruhe zuerst." }');
@@ -161,9 +163,17 @@ setInterval(() => undefined, 1000);
 
     const [logo, sameStep, reopened, startseite, back, ahead, readopted] = await turns();
     assert.equal(back.resume, logo.sessionId);
-    assert.equal(back.text, 'Daran weiterarbeiten: Logo „Klar“ (aktueller Stand).');
+    const outside = ['css', 'html', 'json'].map((kind) => `pages/start/layouts-round-1/a.${kind}`).join(', ');
+    const picked = 'assets/logo-small.svg, assets/logo.svg, foundations/logo/logo.json';
+    assert.equal(
+      back.text,
+      `Studio hat den Stand gewechselt. Anders als zuletzt: ${picked}, ${outside}. Lies sie neu.\n\nDaran weiterarbeiten: Logo „Klar“ (aktueller Stand).`,
+    );
     assert.equal(ahead.resume, startseite.sessionId);
-    assert.equal(ahead.text, 'Weiter mit der Startseite');
+    assert.equal(
+      ahead.text,
+      `Studio hat den Stand gewechselt. Anders als zuletzt: ${outside}. Lies sie neu.\n\nWeiter mit der Startseite`,
+    );
     assert.equal(readopted.resume, logo.sessionId);
     assert.equal(readopted.text, 'Logo „Klar“ erneut übernommen.');
     assert.ok(logo.sessionId);
@@ -189,10 +199,12 @@ setInterval(() => undefined, 1000);
       /\n- start\/brief\.json: \{"idea":"Zahnpasta"\}[^]*\n- foundations\/logo\/logo\.json: \{"round":1,/,
     );
     assert.match(startseite.text, /Logo „Klar“ übernommen\.\n/);
-    assert.deepEqual(JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8')), {
+    const { knownStates, ...ids } = JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8'));
+    assert.deepEqual(ids, {
       [resumeKeyOf({ step: 'logo', settings: { cli: 'claude' } })]: logo.sessionId,
       [resumeKeyOf({ step: 'startseite', settings: { cli: 'claude' } })]: startseite.sessionId,
     });
+    assert.deepEqual(Object.keys(knownStates).sort(), Object.keys(ids).sort());
 
     const chat = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'));
     assert.deepEqual(
@@ -362,4 +374,25 @@ test('the first message of a step carries the product facts, so the agent need n
   assert.doesNotMatch(message, /Lies zuerst/u);
   assert.ok(message.endsWith('\n\nZeichne die Startseite'));
   await rm(folder, { recursive: true, force: true });
+});
+
+test('a changed state is told by its files, a long list by their folders, and never what stands elsewhere in the message', () => {
+  const goneAt = (path) => (path.startsWith('elements/alt/') ? 'elements/alt/' : path);
+  const many = (folder) => Array.from({ length: 13 }, (_, at) => `${folder}/${at}.html`);
+
+  assert.equal(stateLineOf(null), null);
+  assert.equal(stateLineOf({ changed: [], gone: [], goneAt }), null);
+  assert.equal(
+    stateLineOf({ changed: ['a.json'], gone: ['b.json'], goneAt }, { root: 'laden' }),
+    'Studio hat den Stand gewechselt. Anders als zuletzt: laden/a.json, weg: laden/b.json. Lies sie neu.',
+  );
+  assert.equal(
+    stateLineOf({ changed: [...many('pages/start'), 'data/x.json'], gone: many('elements/alt'), goneAt }),
+    'Studio hat den Stand gewechselt. Anders als zuletzt: pages/start/, data/x.json, weg: elements/alt/. Lies sie neu.',
+  );
+  assert.equal(stateLineOf({ changed: ['a.json'], gone: [], goneAt }, { isTold: (path) => path === 'a.json' }), null);
+  assert.equal(
+    stateLineOf({ isUnknown: true }),
+    'Studio hat den Stand gewechselt. Lies die Dateien neu, bevor du weiterarbeitest.',
+  );
 });

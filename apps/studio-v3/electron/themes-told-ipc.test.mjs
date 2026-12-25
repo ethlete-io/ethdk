@@ -150,3 +150,20 @@ test('an open session is told once that the levels have other names, after a pic
   assert.deepEqual(factsIn(await told('Rückgängig gemacht: Palette gewählt.', undone)), DARK);
   assert.deepEqual(factsIn(await send('Danach.')), []);
 });
+
+test('a step back over a palette names the file of the levels once, with the levels of now', async (t) => {
+  const { open, told } = await studioWith(t);
+  const call = await open();
+  const send = (text) => told(text, () => call('chat:send', { text }));
+  await send('Erste Nachricht.');
+  await told('Palette gewählt.', () =>
+    call('option:adopt', { step: 'farben', round: 1, id: light.id, text: 'Palette gewählt.' }),
+  );
+  await send('Nach der Palette.');
+
+  await call('state:undo');
+  const message = await send('Nach dem Schritt.');
+  assert.match(message, /^"Studio hat den Stand gewechselt\. Anders als zuletzt: .*Lies sie neu\.\\n\\nJetzt gilt /u);
+  assert.deepEqual(factsIn(message), DARK);
+  assert.equal(message.split('foundations/colors/themes.ts').length, 2);
+});

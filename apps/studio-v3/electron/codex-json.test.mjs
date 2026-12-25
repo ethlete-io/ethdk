@@ -196,8 +196,9 @@ test('cli codex runs codex exec with the Studio instructions, then resumes its t
     assert.equal(second.cwd, folder);
     assert.doesNotMatch(second.stdin, /Your job in Ethlete Studio/);
     assert.match(second.stdin, /Weiter$/);
-    const stored = JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8'));
-    assert.deepEqual(stored, { [resumeKeyOf({ step: 'fragen', settings: { cli: 'codex' } })]: THREAD });
+    const { knownStates, ...ids } = JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8'));
+    assert.deepEqual(ids, { [resumeKeyOf({ step: 'fragen', settings: { cli: 'codex' } })]: THREAD });
+    assert.deepEqual(Object.keys(knownStates), Object.keys(ids));
     const texts = studio.events.filter((event) => event.type === 'text');
     assert.equal(texts.length, 4);
     assert.equal(new Set(texts.map((event) => event.id)).size, 4);

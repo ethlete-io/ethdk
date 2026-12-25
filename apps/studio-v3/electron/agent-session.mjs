@@ -86,14 +86,18 @@ const storedSessionsOf = async (folder) => {
   try {
     const stored = JSON.parse(await readFile(sessionsPathOf(folder), 'utf8'));
 
-    return { ids: resumeIdsIn(stored), toldThemes: { ...stored.toldThemes } };
+    return {
+      ids: resumeIdsIn(stored),
+      toldThemes: { ...stored.toldThemes },
+      knownStates: { ...stored.knownStates },
+    };
   } catch {
-    return { ids: {}, toldThemes: {} };
+    return { ids: {}, toldThemes: {}, knownStates: {} };
   }
 };
 
-const writeSessions = async (folder, { ids, toldThemes }) => {
-  const stored = Object.keys(toldThemes).length ? { ...ids, toldThemes } : ids;
+const writeSessions = async (folder, { ids, ...told }) => {
+  const stored = { ...ids, ...Object.fromEntries(Object.entries(told).filter(([, by]) => Object.keys(by).length)) };
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeAtomic(sessionsPathOf(folder), `${JSON.stringify(stored, null, 2)}\n`);
 };
@@ -103,26 +107,58 @@ export const storedSessionIdsOf = async (folder) => (await storedSessionsOf(fold
 
 /** Stores resume ids by key; a null id forgets its key. */
 export async function storeSessionIds(folder, changes) {
-  const { ids, toldThemes } = await storedSessionsOf(folder);
+  const stored = await storedSessionsOf(folder);
   for (const [key, id] of Object.entries(changes)) {
-    if (id) {
-      ids[key] = id;
-      continue;
-    }
-    delete ids[key];
-    delete toldThemes[key];
+    if (id) stored.ids[key] = id;
+    else for (const by of Object.values(stored)) delete by[key];
   }
-  await writeSessions(folder, { ids, toldThemes });
+  await writeSessions(folder, stored);
 }
+
+const storeTold = async (folder, what, key, value) => {
+  const stored = await storedSessionsOf(folder);
+  await writeSessions(folder, { ...stored, [what]: { ...stored[what], [key]: value } });
+};
 
 /** The `themesLineOf` the stored session of a resume key was told last; null when Studio does not know it. */
 export const toldThemesOf = async (folder, key) => (await storedSessionsOf(folder)).toldThemes[key] ?? null;
 
 /** Stores the `themesLineOf` the session of a resume key was told. */
-export async function storeToldThemes(folder, key, line) {
-  const { ids, toldThemes } = await storedSessionsOf(folder);
-  await writeSessions(folder, { ids, toldThemes: { ...toldThemes, [key]: line } });
-}
+export const storeToldThemes = (folder, key, line) => storeTold(folder, 'toldThemes', key, line);
+
+export const knownStateOf = async (folder, key) => (await storedSessionsOf(folder)).knownStates[key] ?? null;
+
+export const storeKnownState = (folder, key, state) => storeTold(folder, 'knownStates', key, state);
+
+const LISTED_PATHS = 12;
+
+const isOfStudio = (path, paths) =>
+  path === 'start/adopted.json' ||
+  path.startsWith('assets/fonts/') ||
+  (/^foundations\/.*\.css$/u.test(path) && paths.includes(path.replace(/css$/u, 'json')));
+
+const foldersOf = (paths) => {
+  const parts = paths.map((path) => path.split(/(?<=\/)/u));
+  for (let depth = Math.max(...parts.map(({ length }) => length)); ; depth--) {
+    const folders = [...new Set(parts.map((one) => one.slice(0, depth).join('')))];
+    if (folders.length <= LISTED_PATHS || depth === 1) return folders;
+  }
+};
+
+export const stateLineOf = (difference, { root = '', isTold = () => false } = {}) => {
+  if (!difference) return null;
+  if (difference.isUnknown) return 'Studio hat den Stand gewechselt. Lies die Dateien neu, bevor du weiterarbeitest.';
+  let [changed, gone] = [difference.changed, difference.gone].map((paths) =>
+    paths.filter((path) => !isTold(path) && !isOfStudio(path, paths)),
+  );
+  if (gone.length > LISTED_PATHS) gone = [...new Set(gone.map(difference.goneAt))];
+  if (gone.length > LISTED_PATHS) [changed, gone] = [[...changed, ...gone], []];
+  if (!changed.length && !gone.length) return null;
+  const listed = (paths) => paths.map((path) => (root ? `${root}/${path}` : path)).join(', ');
+  if (!changed.length) return `Studio hat den Stand gewechselt. Weg: ${listed(gone)}.`;
+
+  return `Studio hat den Stand gewechselt. Anders als zuletzt: ${listed(foldersOf(changed))}${gone.length ? `, weg: ${listed(gone)}` : ''}. Lies sie neu.`;
+};
 
 const SUMMARY_ITEMS = 12;
 const SUMMARY_ITEM_CHARS = 600;
