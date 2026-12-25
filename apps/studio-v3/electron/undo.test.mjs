@@ -335,7 +335,8 @@ for (const one of PICKS) {
   test(`${name}: the first pick of a step in the guided start keeps the undo of the change before it`, async (t) => {
     const folder = await furnishedOf(t, one);
     await rm(join(folder, 'foundations/icons'), { recursive: true });
-    const adopted = await readFile(join(folder, 'start/adopted.json'), 'utf8');
+    const { icons, ...adopted } = JSON.parse(await readFile(join(folder, 'start/adopted.json'), 'utf8'));
+    await writeFiles(folder, { 'start/adopted.json': JSON.stringify(adopted) });
     const type = await fixtureOf('typography-round-1.json');
     await writeFiles(folder, { 'start/typography-round-2.json': JSON.stringify(type) });
     await adoptOption(folder, { step: 'schrift', round: 2, id: type.pairings[1].id, change: changeOf('schrift') });
@@ -343,7 +344,7 @@ for (const one of PICKS) {
     await adoptOption(folder, { step: 'icons', round: 1, id: sets[0].id, change: changeOf('erstes') });
     assert.equal(await undoIdIn(folder), 'schrift');
     await undoChange(folder, 'schrift');
-    assert.deepEqual(JSON.parse(await readFile(join(folder, 'start/adopted.json'), 'utf8')), JSON.parse(adopted));
+    assert.deepEqual(JSON.parse(await readFile(join(folder, 'start/adopted.json'), 'utf8')), { ...adopted, icons });
     assert.equal((await startStateOf(folder)).icons.id, sets[0].id);
   });
 
