@@ -317,3 +317,106 @@ for (const [how, leave] of [
     assert.equal(await studio.shown(join(studio.folder, slow)), 'slow');
     assert.equal(await studio.shown(join(studio.folder, late)), null, 'a copy begins after the end');
   });
+
+const REFUSED = /Der Agent ändert diese Stelle gerade/u;
+const pickCaseOf = (section) => {
+  const other = `${section}-zwei`;
+  const base = pageWith(section);
+  const alternative = (round, html, source = null) => ({
+    [`pages/start/${round}/a.html`]: html,
+    [`pages/start/${round}/a.css`]: ':host { display: block; }',
+    [`pages/start/${round}/a.json`]: JSON.stringify({ name: 'Anders', why: 'Weil.', recommended: true }),
+    ...(source ? { [`pages/start/${round}/a.component.ts`]: source } : {}),
+  });
+
+  return {
+    ...base,
+    'pages/start/page.html': `${base['pages/start/page.html']}\n<section studio-element-${other} data-section="${other}" data-name="${other}"></section>`,
+    [`elements/${section}/${section}.html`]: '<h1>Eins</h1><p studio-component-marke></p>',
+    [`elements/${other}/${other}.json`]: JSON.stringify({ name: other, page: 'start', tag: 'section' }),
+    [`elements/${other}/${other}.html`]: '<h2>Zwei</h2>',
+    [`elements/${other}/${other}.css`]: ':host { display: block; }',
+    'components/marke/marke.json': JSON.stringify({ name: 'Marke', tag: 'p' }),
+    'components/marke/marke.html': 'Marke',
+    'components/marke/marke.css': ':host { color: red; }',
+    ...alternative(`${section}-round-1`, '<h1>{{ titel }}</h1>', sourceOf('Gezeigt')),
+    ...alternative(`${other}-round-1`, '<h2>Drei</h2><p studio-component-marke></p>'),
+  };
+};
+const sourceOf = (text) => `export class Alternative {\n  titel = '${text}';\n}\n`;
+
+for (const [product, section] of [
+  [PRODUCTS[0], 'werkstatt'],
+  [PRODUCTS[1], 'schichten'],
+]) {
+  const other = `${section}-zwei`;
+  const pickOf = (id) => ({ step: 'startseite', round: 1, id: 'a', section: id, text: `${id} gewählt.` });
+  const begun = async (t) => {
+    const studio = await studioWith(t, product, { files: pickCaseOf(section) });
+    await until(async () => await studio.shown(join(studio.folder, `pages/start/${other}-round-1/a.html`)), 'the copy');
+    await studio.begin();
+    const at = (path) => join(studio.folder, path);
+
+    return {
+      ...studio,
+      at,
+      element: (id, ext) => readFile(at(`elements/${id}/${id}.${ext}`), 'utf8').catch(() => ''),
+    };
+  };
+
+  test(`${product}: a component a half-written round no longer names stays when another round is picked`, async (t) => {
+    const studio = await begun(t);
+    await studio.write(studio.at(`pages/start/${other}-round-1/a.html`), '<h2>Halb');
+    await studio.call('option:adopt', pickOf(section));
+    assert.match(await studio.element(section, 'html'), /titel/u);
+    assert.equal(await readFile(studio.at('components/marke/marke.html'), 'utf8').catch(() => null), 'Marke');
+    assert.equal(await studio.shown(studio.at('components/marke/marke.html')), 'Marke');
+    assert.equal(await readFile(studio.at(`pages/start/${other}-round-1/a.html`), 'utf8'), '<h2>Halb');
+    assert.match((await studio.shown(studio.at(`pages/start/${other}-round-1/a.html`))) ?? '', /Drei/u);
+  });
+
+  test(`${product}: only a pick of the variant the turn is rewriting is refused`, async (t) => {
+    const studio = await begun(t);
+    await studio.write(studio.at(`pages/start/${section}-round-1/a.component.ts`), sourceOf('Halb'));
+    await assert.rejects(studio.call('option:adopt', pickOf(section)), REFUSED);
+    assert.doesNotMatch(await studio.element(section, 'html'), /titel/u);
+    await studio.call('option:adopt', pickOf(other));
+    assert.match(await studio.element(other, 'html'), /Drei/u);
+  });
+
+  test(`${product}: the end of the turn keeps what the person picked during it`, async (t) => {
+    const studio = await begun(t);
+    await studio.write(studio.at(`pages/start/${other}-round-2/a.html`), '<h2>Neu</h2>');
+    await studio.call('option:adopt', pickOf(section));
+    const picked = await studio.element(section, 'html');
+    assert.match(picked, /titel/u);
+    await studio.end('reply');
+    assert.equal(await studio.element(section, 'html'), picked);
+    assert.equal(await studio.shown(studio.at(`elements/${section}/${section}.html`)), picked);
+  });
+
+  for (const [what, direct] of [
+    ['a direct change', true],
+    ['a newer round', undefined],
+  ])
+    test(`${product}: a pick is refused while the turn draws ${what} of the same section`, async (t) => {
+      const studio = await begun(t);
+      const drawn = (ext) => studio.at(`pages/start/${section}-round-2/a.${ext}`);
+      const before = await studio.element(section, 'html');
+      await studio.write(drawn('html'), before);
+      await studio.write(drawn('css'), ':host { display: block; padding-bottom: 92px; }\n');
+      await studio.write(drawn('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct }));
+      await assert.rejects(studio.call('option:adopt', pickOf(section)), REFUSED);
+      assert.equal(await studio.element(section, 'html'), before);
+      await studio.call('option:adopt', pickOf(other));
+      assert.match(await studio.element(other, 'html'), /Drei/u);
+      await studio.end('reply');
+      if (direct) {
+        await until(async () => (await studio.element(section, 'css')).includes('92px'), 'the direct change');
+        assert.equal(await studio.element(section, 'html'), before);
+      } else {
+        await studio.call('option:adopt', pickOf(section));
+        assert.match(await studio.element(section, 'html'), /titel/u);
+      }
+    });
+}

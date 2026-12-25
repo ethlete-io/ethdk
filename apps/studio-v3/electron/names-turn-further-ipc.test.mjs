@@ -69,12 +69,14 @@ for (const one of CASES) {
       ),
     });
     const before = (await studio.ids()).components;
+    await studio.untilShown('team', 1);
     await studio.pick(1, { pageId: 'team' });
     const [added] = (await studio.ids()).components.filter((id) => !before.includes(id));
     assert.ok(added, `the further page brings a component: ${studio.logged}`);
     await until(async () => (await studio.asked()).length === 2, 'the question with the further page');
     await studio.answer({ [`components/${one.component}`]: 'Neuer Name', [`components/${added}`]: 'Platz' });
     await cp(join(studio.folder, `${ROUND}1`), join(studio.folder, `${ROUND}2`), { recursive: true });
+    await studio.untilShown('start', 2);
     await studio.pick(2, { pageId: 'start' });
     await studio.open('names');
 

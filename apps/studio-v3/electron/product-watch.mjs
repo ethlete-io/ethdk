@@ -178,8 +178,14 @@ export const productWatchOf = ({
   const bringShown = (productId, options) =>
     syncShown(productFolderOf(productId), shownCopyOf(productId).folder, {
       ...options,
-      isHeld: () => isWorkedOn(productId),
+      isHeld: () => isWorkedOn(productId, options?.own),
     });
+  /** The shown copy of `productId`, in step as far as nobody but the check `own` works on it: what an action of the person is computed from. */
+  const broughtShown = async (productId, own = null) => {
+    await bringShown(productId, { own });
+
+    return shownCopyOf(productId).folder;
+  };
   const readAndEmit = async (key, productId, read) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
@@ -515,6 +521,7 @@ export const productWatchOf = ({
     showPage,
     shownPageIdFor,
     shownState,
+    broughtShown,
     shownStates,
     clear,
   };

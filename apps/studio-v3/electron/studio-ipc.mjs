@@ -25,6 +25,7 @@ import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, st
 import {
   adoptDirect,
   adoptOption,
+  isPlaceRewritten,
   PickRefusal,
   adoptPrinciple,
   checkedPageIdOf,
@@ -138,7 +139,7 @@ export function registerStudioIpc({
 
       return marked;
     },
-    isWorkedOn: (productId) => isWorkedOn(productId),
+    isWorkedOn: (productId, own) => isWorkedOn(productId, own),
     onLanding: (productId) => tellLanded(productId),
     questionsHeldFor: (productId) => sessionsOn(productId).some(({ busy }) => busy),
     renderBitmaps,
@@ -166,7 +167,7 @@ export function registerStudioIpc({
           await turn.afterTurn(key, session, bound, isEnded);
           if (wasDraft && session.productId) await keepDraftPictures(key, session);
           if (chat.liveSession(key) !== session || isEnded()) return;
-          await repairs.turnEnded(key);
+          await repairs.turnEnded(key, check);
           isTaking = true;
           if (session.productId) await takeDirect(key, session.productId, turnEnd, check);
         } finally {
@@ -303,7 +304,11 @@ export function registerStudioIpc({
   const repairs = pickRepairsOf({
     say,
     send,
-    pickAgain: (request) => queued['option:adopt'](null, request),
+    pickAgain: async (request, check) => {
+      // The check of the repair still holds the copy back, and a pick reads the copy.
+      await watch.broughtShown(request.productId, check);
+      await queued['option:adopt'](null, request);
+    },
     isTurnOpen: (key) => chat.liveSession(key)?.openTurns.open ?? false,
   });
 
@@ -631,14 +636,23 @@ export function registerStudioIpc({
       const pageId = actedPageIdOf(key, productId, requestedPageId);
       if ([fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
         throw new Error('Die Runde ist noch in Arbeit.');
-      const again = sessionStepOf(await stepOf(folder)) !== step;
+      const shownFolder = await watch.broughtShown(productId);
+      if (
+        step === 'startseite' &&
+        (await isWorkedOnOnceBound(productId)) &&
+        (await isPlaceRewritten(folder, shownFolder, { round, id, section, component, after, pageId }))
+      )
+        throw new Error('Der Agent ändert diese Stelle gerade. Warte, bis er fertig ist.');
+      const again = sessionStepOf(await stepOf(shownFolder)) !== step;
       const seen = watch.shownState(key, folder);
       const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];
       const shown = seenRounds
         ?.find((candidate) => isRoundOf(candidate, { section, number: round, component, after }))
         ?.alternatives.find((candidate) => candidate.id === id);
       const change = { ...changeOf(text, pageId), pick: true, forAgent: {} };
-      const adopted = await adoptOption(folder, {
+      const adopted = await adoptOption(shownFolder, {
+        into: folder,
+        toProduct: shownPaths().toProduct,
         change,
         step,
         round,

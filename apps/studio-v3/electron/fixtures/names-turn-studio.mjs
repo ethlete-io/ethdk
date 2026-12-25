@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, relative } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { completeJsonlLines } from '../jsonl-lines.mjs';
+import { shownProjectOf } from '../shown-copy.mjs';
 import { registerStudioIpc } from '../studio-ipc.mjs';
 import { copyOfCase } from './case-dir.mjs';
 
@@ -137,6 +138,20 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
     ids: async () => ({ elements: await ids('elements'), components: await ids('components') }),
     isNamed: async () =>
       (await ids('components')).includes('neuer-name') && (await ids('elements')).includes('neuer-bereich'),
+    /** Waits until the person can see round `round` of page `pageId`. */
+    untilShown: (pageId, round) => {
+      const own = join(folder, `pages/${pageId}/layouts-round-${round}`);
+      const copy = join(shownProjectOf(dir, project), relative(project, own));
+      const namesOf = async (path) => (await readdir(path).catch(() => [])).filter((name) => name.startsWith('seite.'));
+
+      return until(
+        async () =>
+          (await Promise.all([own, copy].map(namesOf)))
+            .map((names) => names.sort().join())
+            .every((names, _, [first]) => names && names === first),
+        `round ${round} of ${pageId} in the shown copy`,
+      );
+    },
     chatIdle: () => events.some(({ type, busy }) => type === 'busy' && !busy),
   };
 };

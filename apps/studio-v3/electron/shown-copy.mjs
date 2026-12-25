@@ -149,6 +149,19 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
   return [...new Set(changed)].sort();
 };
 
+/** Whether one of the files `paths` in the product `from` is another one than its copy `to` took; sources that Studio generated in the copy do not count. */
+export const isAheadOfCopy = async (from, to, paths) => {
+  const copied = JSON.parse((await orNull(readFile(`${to}.copied.json`, 'utf8'))) ?? '{}');
+  const isAhead = async (path) => {
+    const [own, shown] = await Promise.all([from, to].map((root) => orNull(readFile(join(root, path)))));
+    if (!own) return path in copied;
+
+    return copied[path]?.hash !== hashOf(own) && !shown?.equals(own);
+  };
+
+  return (await Promise.all(paths.map(isAhead))).includes(true);
+};
+
 const syncs = new Map();
 const syncOf = (to) => {
   if (!syncs.has(to)) syncs.set(to, { queue: queueOf(), waiting: null, callers: [] });

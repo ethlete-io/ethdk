@@ -49,10 +49,11 @@ import {
   startStateOf,
   pageFolderNamesOf,
 } from './product-state.mjs';
+import { isAheadOfCopy } from './shown-copy.mjs';
 
-/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
+/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. With `request.into` it reads `folder`, the shown copy, and writes the product `into`; `request.toProduct` turns the paths of the copy into those of `request.shown`. */
 export async function adoptOption(folder, request) {
-  await finishReplaceFiles(folder);
+  await finishReplaceFiles(request.into ?? folder);
   const state = await startStateOf(folder, { pageId: request.pageId ?? START_PAGE_ID });
   if (request.step === 'startseite' && !request.section) {
     const picked = await adoptLayoutVariant(folder, state, request);
@@ -63,6 +64,7 @@ export async function adoptOption(folder, request) {
   const { next, remove = [] } = await adoptedFilesOf(folder, state, request);
   const adopted = await adoptedJsonOf(folder, state, request.step);
   await writeChange(folder, request.change ?? null, {
+    into: request.into,
     next: { ...next, [ADOPTED_JSON]: adopted },
     remove,
   });
@@ -70,6 +72,7 @@ export async function adoptOption(folder, request) {
   return { replyRepeatsEvent: false };
 }
 
+const DRAWN_FILE = /^[^.]+\.(?:html|css|json|component\.ts)$/u;
 const COLORS_JSON = join('foundations', 'colors', 'colors.json');
 const COLORS_CSS = join('foundations', 'colors', 'colors.css');
 
@@ -82,9 +85,10 @@ const adoptedJsonOf = async (folder, state, step) => {
 };
 
 /** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a further page, there is no undo of it. */
-const writeChange = async (folder, change, { next, remove, keepsUndo = true, draws = true }) => {
+const writeChange = async (folder, change, { into, next, remove, keepsUndo = true, draws = true }) => {
   const undo = change && keepsUndo ? await undoEntryOf(folder, change, { next, remove }) : { next: {}, remove: [] };
   await replaceFiles(folder, {
+    into,
     next: { ...next, ...undo.next },
     remove: [...remove, ...undo.remove],
     line: lineOf(change),
@@ -174,7 +178,18 @@ const withoutUnusedOf = async (folder, { next, remove = [] }) => {
 async function adoptSectionAlternative(
   folder,
   state,
-  { section, round, id, shown: seen, after = false, component = false, pageId = START_PAGE_ID, change = null },
+  {
+    section,
+    round,
+    id,
+    shown: seen,
+    after = false,
+    component = false,
+    pageId = START_PAGE_ID,
+    change = null,
+    into = folder,
+    toProduct = (value) => value,
+  },
 ) {
   checkedPageIdOf(pageId);
   const { free } = await splitStartPageOf(folder);
@@ -193,7 +208,7 @@ async function adoptSectionAlternative(
   const shown = rounds.find(isRound);
   const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
   if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
-  if (seen && JSON.stringify(asStored(seen)) !== JSON.stringify(alternative)) {
+  if (seen && JSON.stringify(asStored(seen)) !== JSON.stringify(toProduct(alternative))) {
     throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
   }
   const changesPath = join(folder, files.changes);
@@ -233,6 +248,7 @@ async function adoptSectionAlternative(
     },
   });
   await writeChange(folder, change && shown.direct ? { ...change, direct: roundDir } : change, {
+    into,
     next,
     // Without a new record the old one still describes the replaced markup: a later split would put the new look in its place.
     remove: [
@@ -243,6 +259,31 @@ async function adoptSectionAlternative(
 
   return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }), picked: { written: Object.keys(next) } };
 }
+
+/** Whether the product `folder` is ahead of its shown copy `shownFolder` in what a pick settles: the variant `id` itself and every newer round of the same place. */
+export const isPlaceRewritten = async (
+  folder,
+  shownFolder,
+  { round, id, section = null, component = false, after = false, pageId },
+) => {
+  const owners = component
+    ? [componentRoundsOf(section)]
+    : [...new Set([pageId, section ? START_PAGE_ID : pageId])].map(pageFilesOf);
+  const prefix = `${section ?? 'layouts'}-round-`;
+  const isSettled = (name, number) =>
+    DRAWN_FILE.test(name) && (number === round ? name.startsWith(`${id}.`) : !after && number > round);
+  const paths = new Set();
+  for (const root of [folder, shownFolder])
+    for (const { dir } of owners)
+      for (const roundDir of await readdir(join(root, dir)).catch(() => [])) {
+        if (!roundDir.startsWith(prefix)) continue;
+        const names = await readdir(join(root, dir, roundDir)).catch(() => []);
+        for (const name of names)
+          if (isSettled(name, Number(roundDir.slice(prefix.length)))) paths.add(`${dir}/${roundDir}/${name}`);
+      }
+
+  return isAheadOfCopy(folder, shownFolder, [...paths]);
+};
 
 const isReplacedBy = async (folder, round, adoptedPath) => {
   const page = await readPageOf(folder, START_PAGE_ID).catch(() => null);
@@ -311,7 +352,7 @@ const furtherSplitOf = async (folder, pageId, content, { removed, newSets }) => 
 };
 
 /** Writes the picked variant of a round for a further page of a split product: its content alone, split; the frame stays with the start page. */
-const adoptFurtherVariant = async (folder, { pageId, round, id, change }, dry) => {
+const adoptFurtherVariant = async (folder, { pageId, round, id, change, into }, dry) => {
   const { layoutRounds } = await startStateOf(folder, { pageId });
   const variant = layoutRounds.find(({ number }) => number === round)?.variants.find((one) => one.id === id);
   if (!variant) throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
@@ -354,9 +395,9 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change }, dry) =
     ...copies,
   ];
   await (stands
-    ? replacePage(folder, pageId, entries, removed, { line: lineOf(change) })
+    ? replacePage(folder, pageId, entries, removed, { into, line: lineOf(change) })
     : // The new page may use a component or a data set that an undo of an earlier pick would take away.
-      writeChange(folder, change, { next: nextOf(folder, entries), remove: [UNDO_DIR], keepsUndo: false }));
+      writeChange(folder, change, { into, next: nextOf(folder, entries), remove: [UNDO_DIR], keepsUndo: false }));
 
   return { written: Object.keys(split) };
 };
@@ -389,7 +430,7 @@ export const pickRefusalOf = async (folder, pick) => {
 async function adoptLayoutVariant(
   folder,
   state,
-  { round, id, pageId = START_PAGE_ID, change = null },
+  { round, id, pageId = START_PAGE_ID, change = null, into },
   { dry = false } = {},
 ) {
   if (pageId !== START_PAGE_ID) await splitStartPageOf(folder);
@@ -399,7 +440,7 @@ async function adoptLayoutVariant(
   }
   const files = pageFilesOf(pageId);
   const adoptedPath = join(folder, 'start', 'adopted.json');
-  if (pageId !== START_PAGE_ID) return adoptFurtherVariant(folder, { pageId, round, id, change }, dry);
+  if (pageId !== START_PAGE_ID) return adoptFurtherVariant(folder, { pageId, round, id, change, into }, dry);
   const stands = existsSync(join(folder, files.page));
   if (stands && !(await isReplacedBy(folder, round, adoptedPath))) throw new Error('Die Startseite steht schon');
   const roundDir = join(folder, files.dir, `layouts-round-${round}`);
@@ -455,8 +496,8 @@ async function adoptLayoutVariant(
     [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
   ];
   await (stands
-    ? replacePage(folder, pageId, entries, [...removed, ...look.remove], { line: lineOf(change), undoOf: change })
-    : writeChange(folder, change, { next: nextOf(folder, entries), remove: look.remove }));
+    ? replacePage(folder, pageId, entries, [...removed, ...look.remove], { into, line: lineOf(change), undoOf: change })
+    : writeChange(folder, change, { into, next: nextOf(folder, entries), remove: look.remove }));
 
   return { split, round: newest };
 }

@@ -15,6 +15,7 @@ for (const one of CASES) {
     await until(async () => (await studio.asked()).length === 1, 'the first question');
     const [first] = await studio.asked();
     await cp(join(studio.folder, `${ROUND}1`), join(studio.folder, `${ROUND}2`), { recursive: true });
+    await studio.untilShown('start', 2);
     await studio.pick(2);
     await until(async () => (await studio.asked()).length === 2, 'the second question');
 

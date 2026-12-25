@@ -10,7 +10,7 @@ const repairMessageOf = ({ pageId, round, id }, reason) =>
 
 /**
  * The one repair turn after a pick Studio refused (see `PickRefusal`): `refused` tells the person and asks the agent,
- * `turnEnded` makes the same pick again with `pickAgain` once the chat `key` has no open turn. After `changed`, a change
+ * `turnEnded` makes the same pick again with `pickAgain` once the chat `key` has no open turn, within the `check` of its last one. After `changed`, a change
  * the person made to the product meanwhile, it only tells them how it went. `picked` forgets the repair.
  */
 export function pickRepairsOf({ say, send, pickAgain, isTurnOpen }) {
@@ -33,7 +33,7 @@ export function pickRepairsOf({ say, send, pickAgain, isTurnOpen }) {
     changed: (productId) => {
       for (const repair of open.values()) if (repair.request.productId === productId) repair.isChanged = true;
     },
-    turnEnded: async (key) => {
+    turnEnded: async (key, check) => {
       const repair = open.get(key);
       if (!repair || isTurnOpen(key)) return;
       const { productId } = repair.request;
@@ -44,7 +44,7 @@ export function pickRepairsOf({ say, send, pickAgain, isTurnOpen }) {
         console.error(`Studio v3: ${productId}, the repaired pick is still refused: ${error}`);
         say(key, productId, REPAIR_FAILED_TEXT);
       } else if (repair.isChanged) say(key, productId, REPAIRED_TEXT);
-      else await pickAgain(repair.request);
+      else await pickAgain(repair.request, check);
     },
     picked: (key) => open.delete(key),
     clear: () => open.clear(),
