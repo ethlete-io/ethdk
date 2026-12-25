@@ -20,6 +20,12 @@ const sources = {
   'd.test.mjs': "import { _electron } from 'playwright';",
   'e.test.mjs': "import { launch } from './fixtures/app.mjs';",
   'fixtures/app.mjs': "import { spawn } from 'node:child_process';\nspawn('node', ['headless.mjs']);",
+  'f.test.mjs': "const script = fileURLToPath(new URL('../e2e/run.mjs', import.meta.url));\nspawn('node', [script]);",
+  'g.test.mjs': "spawn('node', [join(import.meta.dirname, 'plain-child.mjs')]);",
+  'h.test.mjs': "spawn('node', [join(import.meta.dirname, 'window-child.mjs')]);",
+  '../e2e/run.mjs': "spawn('node', [fileURLToPath(new URL('../electron/headless.mjs', import.meta.url))]);",
+  'plain-child.mjs': "import { createServer } from 'vite';",
+  'window-child.mjs': "import { launch } from './fixtures/app.mjs';",
 };
 
 test('files that start Electron are split from unit files and run with a concurrency cap', () => {
@@ -33,6 +39,11 @@ test('files that start Electron are split from unit files and run with a concurr
     ['node', FILE_DEADLINE, '--test', 'c.test.mjs'],
     ['node', FILE_DEADLINE, '--test', '--test-concurrency=6', 'a.test.mjs', 'b.test.mjs', 'd.test.mjs', 'e.test.mjs'],
   ]);
+});
+
+test('a file that starts a script as a process belongs to the window files when that script starts Electron', () => {
+  const split = splitSuite(['f.test.mjs', 'g.test.mjs', 'h.test.mjs'], (file) => sources[file]);
+  assert.deepEqual(split, { electron: ['f.test.mjs', 'h.test.mjs'], unit: ['g.test.mjs'] });
 });
 
 test('electron concurrency follows the core count, is capped, and can be overridden', () => {

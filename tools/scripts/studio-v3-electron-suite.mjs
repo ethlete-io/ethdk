@@ -21,7 +21,7 @@ const STARTS_ELECTRON = /_electron\b|headless\.mjs|startXvfb|\.bin\/electron/;
 /** `--test-timeout` fails a test but leaves its file running while a child is open; this ends the file by name. */
 export const FILE_DEADLINE = `--import=${pathToFileURL(join(root, 'tools/scripts/test-file-deadline.mjs'))}`;
 
-const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+\.mjs)['"]/g;
+const NAMED_SCRIPT = /(['"`])([^'"`\s]+\.mjs)\1/g;
 
 const startsElectron = (file, read, seen = new Set()) => {
   if (seen.has(file)) return false;
@@ -33,12 +33,12 @@ const startsElectron = (file, read, seen = new Set()) => {
     return false;
   }
   if (STARTS_ELECTRON.test(source)) return true;
-  return [...source.matchAll(RELATIVE_IMPORT)].some(([, specifier]) =>
+  return [...source.matchAll(NAMED_SCRIPT)].some(([, , specifier]) =>
     startsElectron(join(dirname(file), specifier), read, seen),
   );
 };
 
-/** Splits spec files into those that start Electron, directly or through a relative import, and pure unit files. */
+/** Splits spec files into those that start Electron, directly or through a script they import or start, and pure unit files. */
 export const splitSuite = (files, read = (file) => readFileSync(file, 'utf8')) => {
   const starts = new Map(files.map((file) => [file, startsElectron(file, read)]));
   return {
