@@ -59,7 +59,7 @@ setInterval(() => undefined, 1000);
 `;
 
 test(
-  'a free-page round with a round finding shows "in Arbeit" with every action off until the agent fixes its round file; the pick starts no repair turn',
+  'a free-page round with a round finding shows only its empty frames until the agent fixed its round file, then it is free; the pick starts no repair turn',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-round-check-'));
@@ -115,16 +115,6 @@ test(
     await input.fill('Zeichne die Startseite.');
     await input.press('Enter');
 
-    const root = await waitFor(async () => {
-      const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
-
-      return frame && (await frame.locator('[data-frame-box="r1:pille:desktop"]').count()) === 1 ? frame : null;
-    }, 'round 1 on the canvas');
-    const pille = async () => {
-      const box = await root.locator('[data-frame-box="r1:pille:desktop"]').boundingBox();
-      await page.mouse.click(box.x + box.width / 2, box.y + Math.min(box.height / 2, 200));
-    };
-    await waitFor(async () => (await page.locator('[data-in-work]').count()) > 0, 'the round is marked in Arbeit');
     await waitFor(
       async () => (await turns()).some((text) => text.includes('Korrigiere die Runden-Datei')),
       'the finding went back to the agent',
@@ -135,14 +125,34 @@ test(
       /pages\/start\/layouts-round-1\/ genau eine Variante braucht "recommended": true/u,
       'the finding names the round folder',
     );
-    await pille();
-    await page.waitForTimeout(500);
-    assert.equal(await page.getByRole('button', { name: 'Übernehmen' }).count(), 0, 'no pick while in Arbeit');
+    await page.waitForTimeout(1500);
+    const boxes = await Promise.all(
+      page
+        .frames()
+        .map((frame) =>
+          frame.locator('[data-frame-box^="r1:"]').evaluateAll((all) => all.map((box) => box.dataset.frameBox)),
+        ),
+    );
+    assert.deepEqual(
+      boxes.flat().filter((id) => !id.startsWith('r1:plant-')),
+      [],
+      'only the empty frames of the first round before the fix',
+    );
+    assert.equal(await page.getByRole('button', { name: 'Übernehmen' }).count(), 0, 'no pick before the fix');
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1931a-m4-in-arbeit.png') });
 
     await writeFile(fixGate, '');
-    await waitFor(async () => (await page.locator('[data-in-work]').count()) === 0, 'the mark goes after the fix');
+    const root = await waitFor(async () => {
+      const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+
+      return frame && (await frame.locator('[data-frame-box="r1:pille:desktop"]').count()) === 1 ? frame : null;
+    }, 'round 1 on the canvas');
+    const pille = async () => {
+      const box = await root.locator('[data-frame-box="r1:pille:desktop"]').boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + Math.min(box.height / 2, 200));
+    };
     await page.waitForTimeout(1000);
+    assert.equal(await page.locator('[data-in-work]').count(), 0, 'the round lands free');
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1931a-m4-clean.png') });
     await pille();
     await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });

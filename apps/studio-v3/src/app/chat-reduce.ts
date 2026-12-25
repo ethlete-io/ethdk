@@ -24,6 +24,7 @@ import { laterStepOf, pastedFileOf } from './studio-state.ts';
 export type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
+  | { key: string; type: 'adopting' }
   | {
       key: string;
       type: 'sent';
@@ -50,6 +51,8 @@ type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<strin
 export const INITIAL: State = { project: null, loaded: false, chats: {} };
 
 let localId = 0;
+
+let begun = 0;
 
 export const nextId = () => `local-${++localId}`;
 
@@ -107,6 +110,8 @@ const withTakenPictures = (
 export const goesAlong = (chat: Pick<Chat, 'productId'>, picture: PickedPicture) =>
   !!chat.productId || !!picture.pasted;
 
+const withBeginning = (chat: Chat): Chat => ({ ...chat, begun: ++begun });
+
 const withWork = (chat: Chat): Chat => (chat.busy ? chat : { ...chat, busy: true, status: null, round: null });
 
 const stepWith = ({ step, productStep }: Chat, next: GuideStep | null) => {
@@ -131,6 +136,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         round: null,
         items: action.busy ? chat.items : withoutActivityLines(chat.items),
       };
+    case 'adopting':
+      return { ...withBeginning(chat), busy: true, status: null, round: null };
     case 'delivered':
       return { ...chat, items: withDeliveredLines(chat.items, action.ids) };
     case 'settled':
@@ -228,7 +235,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return { ...chat, items: withStoredPictures(chat.items, { id: action.messageId, pictures: action.pictures }) };
     case 'sent':
       return {
-        ...(action.held ? chat : withWork(chat)),
+        ...withBeginning(action.held ? chat : withWork(chat)),
         items: [
           ...(action.settles
             ? withoutOpenQuestions(chat.items)
@@ -258,7 +265,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       };
     case 'answered':
       return {
-        ...(action.held ? chat : withWork(chat)),
+        ...withBeginning(action.held ? chat : withWork(chat)),
         items: chat.items.map((item) =>
           item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
         ),
@@ -284,6 +291,7 @@ export const reduce = (state: State, action: Action): State => {
       step: action.step,
       productStep: null,
       busy: false,
+      begun: 0,
       status: null,
       round: null,
       historyRead: action.productId === null,

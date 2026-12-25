@@ -249,6 +249,11 @@ const rowIs = (row, { name, why }, state) => row.name === name && row.why === wh
 const lastStart = (events) => events.findLast((event) => event.type === 'start');
 const roundOneOf = (start) => start?.layoutRounds?.find(({ number }) => number === 1) ?? null;
 const drawnOf = (start) => (roundOneOf(start)?.variants ?? []).filter(({ drawing }) => !drawing);
+const emptyVariantsOf = (events) =>
+  events
+    .filter(({ type }) => type === 'start')
+    .flatMap((start) => roundOneOf(start)?.variants ?? [])
+    .filter(({ drawing, page }) => !drawing && !page);
 const shownOf = (start) =>
   (roundOneOf(start)?.variants ?? []).map(({ id, name, drawing, page }) => [
     id,
@@ -299,6 +304,7 @@ test(
       await until(() => announcements(studio.events).length === 1, 'the announcement');
       await until(() => drawnOf(lastStart(studio.events)).length === 3, 'every variant drawn');
       assert.ok(roundOneOf(lastStart(studio.events)).variants.every(({ drawing }) => !drawing));
+      assert.deepEqual(emptyVariantsOf(studio.events), [], 'no variant ever has neither text nor page');
     } finally {
       await studio.close();
     }
@@ -460,7 +466,10 @@ test(
       assert.deepEqual(await hashesOf(studio.folder), hashes, 'workers leave data/ alone');
       assert.equal(announcements(studio.events).length, 1);
       assert.match(announcements(studio.events)[0].text, /Empfohlen: „Familiensofa“/u);
+      await until(() => busyEnds(studio.events) > busyBefore, 'the chat is free after the round');
+      await delay(300);
       assert.equal(busyEnds(studio.events), busyBefore + 1, 'one busy:false when the round closes');
+      assert.deepEqual(emptyVariantsOf(studio.events), [], 'no variant ever has neither text nor page');
       const texts = studio.events.filter((event) => event.type === 'text').map(({ text }) => text);
       assert.ok(
         texts.every((text) => !text.includes('"variants"') && !text.includes('"page"')),

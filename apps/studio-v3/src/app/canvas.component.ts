@@ -34,7 +34,18 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { debounceTime, filter, fromEvent, merge, of, Subject, switchMap, takeUntil, takeWhile, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { FreeSectionMeta } from '../canvas/free-page-frame';
-import { CanvasHold, drawsRoundOn, middleHoldOf, PlacedRow, placedRowOn } from './canvas-hold';
+import {
+  CanvasHold,
+  drawsRoundOn,
+  handMoveOnLanding,
+  handMoveOnMove,
+  handMoveOnWork,
+  isClosedByLanding,
+  middleHoldOf,
+  NO_HAND_MOVE,
+  PlacedRow,
+  placedRowOn,
+} from './canvas-hold';
 import { ComponentPlace, MarkedComponent, MarkedElement, SectionRect } from './canvas-messages';
 import { FrameOutline } from './page-outline';
 import { AloneInputs } from './canvas-messages';
@@ -570,6 +581,7 @@ export class CanvasComponent {
   public markedElement = input<MarkedElement | null>(null);
   public soughtPlaces = input<SoughtPlaces | null>(null);
   public busy = input(false);
+  public begun = input(0);
   public changing = input<readonly ChangingTarget[]>([]);
   public changeMode = input(false);
   public sectionTools = input<SectionTools | null>(null);
@@ -812,6 +824,7 @@ export class CanvasComponent {
   });
 
   private seenRounds: number | null = null;
+  private handMove = NO_HAND_MOVE;
 
   private start = { x: 0, y: 0 };
 
@@ -896,10 +909,20 @@ export class CanvasComponent {
     });
 
     effect(() => {
+      this.handMove = handMoveOnWork(this.handMove, { begun: this.begun(), busy: this.busy() });
+    });
+
+    effect(() => {
       const next = this.newRound();
       if (!next) return;
       untracked(() => {
-        const row = newRoundPanOf({ previous: this.seenRounds, count: next.count, rowId: next.row });
+        const row = newRoundPanOf({
+          previous: this.seenRounds,
+          count: next.count,
+          rowId: next.row,
+          isMovedByHand: this.handMove.isMoved,
+        });
+        if (this.seenRounds !== null && next.count > this.seenRounds) this.handMove = handMoveOnLanding(this.handMove);
         this.seenRounds = next.count;
         if (row && !this.heldId()) {
           requestAnimationFrame(() => requestAnimationFrame(() => this.revealRound({ row, device: next.device })));
@@ -1521,6 +1544,8 @@ export class CanvasComponent {
       return;
     }
 
+    if (isClosedByLanding(id, { from: shownAt(scale), to: layoutAt(scale) })) return;
+
     const from = labelledYOf(shownAt(scale), id);
     const to = labelledYOf(layoutAt(scale), id);
     if (from !== null && to !== null) this.ty.update((ty) => ty + (from - to) * scale);
@@ -1557,15 +1582,7 @@ export class CanvasComponent {
 
   private panToRow(rowId: string) {
     this.pointerOnShell = false;
-    const element = this.viewport().nativeElement;
-    const layoutAt = this.layoutAt();
-    if (layoutAt(1).bounds.width * this.scale() > element.clientWidth || this.widthShowsMore()) {
-      this.fit('width', rowId);
-
-      return;
-    }
-
-    const ty = rowPanOf(layoutAt(this.scale()), { rowId, scale: this.scale(), padding: FIT_PADDING });
+    const ty = rowPanOf(this.layoutAt()(this.scale()), { rowId, scale: this.scale(), padding: FIT_PADDING });
     if (ty === null) return;
 
     this.viewMoved = true;
@@ -1573,6 +1590,7 @@ export class CanvasComponent {
   }
 
   private viewMovedByHand() {
+    this.handMove = handMoveOnMove(this.handMove);
     this.settledReveal = untracked(this.wantedReveal);
     this.placeAwaited = null;
     this.dropClick();

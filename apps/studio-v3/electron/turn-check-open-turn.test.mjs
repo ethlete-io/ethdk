@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { writeFiles } from './fixtures/section-pick.mjs';
 import { quietTurnsOf } from './quiet-turns.mjs';
+import { roundStartsOf } from './round-starts.mjs';
 import { checkTrackerOf, turnAfterOf } from './turn-check.mjs';
 
 test('a questions file the next open turn is still writing is not sent back to the agent', async () => {
@@ -31,7 +33,7 @@ test('a questions file the next open turn is still writing is not sent back to t
     productFolderOf: () => folder,
     watch: {
       emitStart: async () => undefined,
-      shownPageIdFor: () => null,
+      shownPage: () => null,
       checkSizes: async () => undefined,
       checkSplits: async () => false,
       openRoundFindingsOf: () => [],
@@ -100,7 +102,7 @@ test('questions whose check a new message ended are asked after the next turn', 
     productFolderOf: () => folder,
     watch: {
       emitStart: async () => undefined,
-      shownPageIdFor: () => null,
+      shownPage: () => null,
       checkSizes: async () => undefined,
       checkSplits: async () => false,
       openRoundFindingsOf: () => [],
@@ -119,6 +121,79 @@ test('questions whose check a new message ended are asked after the next turn', 
     await afterTurn('kino', session, () => undefined);
     assert.equal(queued.length, 1);
   } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('the end of a turn checks the new page it drew, not the one another chat still draws', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-two-chats-'));
+  const folder = join(dir, '.ethlete', 'design', 'kino');
+  await mkdir(folder, { recursive: true });
+  await writeFiles(folder, {
+    'pages/start/page.json': JSON.stringify({ free: true, split: true, name: 'Startseite' }),
+    'pages/start/page.html': '<section studio-element-anfang data-section="anfang" data-name="Anfang"></section>',
+    'pages/start/page.css': '',
+    'pages/start/page.component.ts': 'export class Seite {}',
+    'elements/anfang/anfang.json': JSON.stringify({ name: 'Anfang', page: 'start', tag: 'section' }),
+    'elements/anfang/anfang.html': '<h1>Eins</h1>',
+    'elements/anfang/anfang.css': '',
+  });
+  await writeFile(join(folder, 'product.json'), '{ "name": "Kino" }');
+  for (const page of ['eigene', 'fremde']) {
+    const round = join(folder, 'pages', page, 'layouts-round-1');
+    await mkdir(round, { recursive: true });
+    await writeFile(join(round, 'a.json'), JSON.stringify({ name: 'A', why: 'Klar.', page: { name: page } }));
+    await writeFile(join(round, 'a.html'), '<section data-section="eins" data-name="Eins"></section>');
+    await writeFile(join(round, 'a.css'), '');
+  }
+  const root = join(dir, '.ethlete', 'design');
+  const starts = roundStartsOf({ refresh: async () => undefined });
+  const chatOf = (key) => ({
+    key,
+    productId: 'kino',
+    root,
+    cwd: dir,
+    writes: new Set(),
+    check: checkTrackerOf(),
+    userTurns: 1,
+    openTurns: quietTurnsOf(),
+  });
+  const [own, other] = ['eigener', 'fremder'].map(chatOf);
+  await starts.event(other, {
+    type: 'tool',
+    id: '1',
+    name: 'Write',
+    path: join(folder, 'pages', 'fremde', 'layouts-round-1', 'a.html'),
+  });
+  const checked = [];
+  const { afterTurn } = turnAfterOf({
+    run: { project: dir, generation: 0 },
+    emit: () => undefined,
+    projectInfo: async () => ({ path: dir, products: [] }),
+    productFolderOf: () => folder,
+    watch: {
+      emitStart: async () => undefined,
+      shownPage: () => ({ id: null, known: ['start'] }),
+      checkSizes: async () => undefined,
+      checkSplits: async (_id, states) => {
+        checked.push(...states.map(({ pageId }) => pageId).filter((id) => id && id !== 'start'));
+        return false;
+      },
+      openRoundFindingsOf: () => [],
+    },
+    chat: { liveSession: () => own, send: async () => undefined },
+    pagesDrawnBesides: (productId, key) => starts.pagesOf(productId, { besides: key }).map(({ id }) => id),
+  });
+
+  try {
+    assert.deepEqual(
+      starts.pagesOf('kino').map(({ id }) => id),
+      ['fremde'],
+    );
+    await afterTurn('eigener', own, () => undefined);
+    assert.deepEqual(checked, ['eigene']);
+  } finally {
+    starts.clear();
     await rm(dir, { recursive: true });
   }
 });

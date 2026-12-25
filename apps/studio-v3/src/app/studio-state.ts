@@ -500,6 +500,8 @@ export type Chat = {
   /** The step of the last read state of the product; `step` can be ahead of it by a question. */
   productStep: GuideStep | null;
   busy: boolean;
+  /** Which beginning of all chats, counted since Studio started, the newest message, answer or pick of the person is; 0 before the first. */
+  begun: number;
   status: string | null;
   round: RoundStatus | null;
   /** Whether `items` holds the history of the product; a line of a running agent can come before it. */

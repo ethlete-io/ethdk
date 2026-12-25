@@ -1,6 +1,6 @@
 import { Chat } from './studio-state';
 
-const TALK = ['items', 'busy', 'status', 'round', 'historyRead', 'stateRead', 'picked', 'pastedUrls'] as const;
+const TALK = ['items', 'busy', 'begun', 'status', 'round', 'historyRead', 'stateRead', 'picked', 'pastedUrls'] as const;
 const talk: ReadonlySet<string> = new Set(TALK);
 
 /** What a chat holds of its product, without the talk about it. */

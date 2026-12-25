@@ -186,7 +186,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
 
 for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
   test(
-    `${name}: Studio announces no round until it knows one, and a direct change shows at its section`,
+    `${name}: while the agent works the page stands still, then a direct change or a whole round is there`,
     { timeout: 240_000 },
     async (t) => {
       const dir = await mkdtemp(join(tmpdir(), 'studio-direct-gate-'));
@@ -206,9 +206,17 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
             ];
           }),
         );
+      const recommendedIn = (round, key) =>
+        Object.fromEntries(
+          Object.entries(round).map(([path, text]) => [
+            path,
+            path.endsWith(`/${key}.json`) ? JSON.stringify({ ...JSON.parse(text), recommended: true }) : text,
+          ]),
+        );
       const turns = [
         ['Kürze den Text', 'direct', roundOf(1, ['a'], { direct: true })],
-        ['Andere Wege', 'round', roundOf(2, ['a', 'b', 'c'], {})],
+        ['Andere Wege', 'round', recommendedIn(roundOf(2, ['a', 'b', 'c'], {}), 'a')],
+        ['Noch mehr Wege', 'refused', roundOf(3, ['a', 'b', 'c'], {})],
       ].map(([when, kind, all]) => {
         const gates = { json: join(dir, `${kind}-json`), end: join(dir, `${kind}-end`) };
         const paths = Object.keys(all);
@@ -222,65 +230,59 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
           },
         ];
 
-        return { when, gates, steps, gate: gates.end, files: all, say: 'Fertig.' };
+        return { when, kind, json, gates, steps, gate: gates.end, files: all, say: 'Fertig.' };
       });
-      await agentOf(t, turns);
-      const { page, canvas, pick, shot, framesOf } = await openProduct(t, files);
+      await agentOf(t, [...turns, { when: 'Korrigiere die Runden-Dateien', files: {}, say: 'Fertig.' }]);
+      const { page, product, canvas, pick, shot, framesOf } = await openProduct(t, files);
       const isPageChanged = async () => {
         const frame = (await framesOf()).find(({ id }) => id === 'page:desktop');
 
         return !!frame?.ready && !frame.text.includes(textOf(gone));
       };
-      const inRound = () => page.locator(`[data-chip^="section:${id}:r2:"]`).count();
+      const inRound = (number) => page.locator(`[data-chip^="section:${id}:r${number}:"]`).count();
       const drawn = () => canvas().locator('[data-drawing]').count();
       const changing = () => page.locator('[data-changing]').count();
       const heading = () => page.getByText(/^Runde \d/u).count();
       const alternatives = () => page.getByText(/^Alternative \d/u).count();
       await pick(label);
       await waitFor(async () => (await canvas().locator('[data-ready]').count()) > 0, 'the page paints');
-      for (const { when, gates } of turns) {
-        const kind = gates.end.endsWith('direct-end') ? 'direct' : 'round';
+      const standing = async () => ({
+        frames: (await framesOf()).map(({ id: frame, text }) => [frame, text]),
+        drawn: await drawn(),
+        changing: await changing(),
+        headings: await heading(),
+        alternatives: await alternatives(),
+      });
+      for (const [at, { when, kind, json, gates }] of turns.entries()) {
+        await waitFor(() => page.getByLabel('Nachricht an den Agent').isEnabled(), 'the agent is free');
+        const before = await standing();
         const input = page.getByLabel('Nachricht an den Agent');
+        const context = page.getByText(`Im Kontext: Startseite › ${label}`, { exact: true });
+        assert.equal(await context.count(), 1, `${label} is still selected before „${when}“`);
         await input.fill(when);
         await input.press('Enter');
-        await waitFor(async () => (await drawn()) === 2, 'one frame, desktop and phone', 30_000);
-        await shot(`g24-${name}-${kind}-1-before-json`);
-        assert.deepEqual([await heading(), await alternatives(), await changing()], [0, 0, 0]);
+        await page.getByText(when, { exact: true }).first().waitFor();
+        assert.deepEqual(await standing(), before, 'nothing moves as the agent begins');
         await writeFile(gates.json, '');
-        if (kind === 'direct') {
-          await waitFor(
-            async () => (await changing()) > 0 && (await drawn()) === 0,
-            'the change at its section',
-            30_000,
-          );
-          assert.deepEqual([await heading(), await alternatives()], [0, 0]);
-        } else {
-          let seen;
-          await waitFor(
-            async () => {
-              seen = { chips: await inRound(), headings: await heading(), drawings: await drawn() };
-
-              return seen.chips === 6 && seen.headings === 1 && seen.drawings === 4;
-            },
-            'the round: the first alternative stands, the other two are drawn',
-            30_000,
-          ).catch((error) => {
-            throw new Error(
-              `${error.message}; wanted 6 chips, 1 heading, 4 drawings, seen last: ${JSON.stringify(seen)}`,
-            );
-          });
-          await waitFor(
-            async () => (await framesOf()).find(({ id }) => id.includes(':r2:a:desktop'))?.ready,
-            'the first alternative paints',
-            30_000,
-          );
-          assert.equal(await changing(), 0);
-        }
+        await waitFor(() => readFile(join(product, json), 'utf8'), 'the agent has written the first alternative');
+        await page.waitForTimeout(1500);
+        assert.deepEqual(await standing(), before, 'nothing moves while the agent writes');
         await shot(`g24-${name}-${kind}-2-running`);
         await writeFile(gates.end, '');
-        await waitFor(async () => (await drawn()) === 0 && (await changing()) === 0, 'it lands', 60_000);
-        if (kind === 'direct') await waitFor(isPageChanged, 'the page shows the change', 30_000);
-        else assert.deepEqual([await heading(), await inRound()], [1, 6]);
+        if (kind === 'direct') await waitFor(isPageChanged, 'the page shows the change', 60_000);
+        else
+          await waitFor(
+            async () => (await inRound(at + 1)) === 6 && (await heading()) === at,
+            'the whole round',
+            60_000,
+          ).catch(async (error) => {
+            throw new Error(`${error.message}: ${await inRound(at + 1)} chips, ${JSON.stringify(await standing())}`);
+          });
+        if (kind === 'refused') await page.getByText('Die Runde ist nicht vollständig.').first().waitFor();
+        await waitFor(() => input.isEnabled(), 'the agent is free again');
+        await page.waitForTimeout(1500);
+        assert.equal(await context.count(), 1, `${label} is still selected after „${when}“`);
+        assert.deepEqual([await drawn(), await changing()], [0, 0]);
         await shot(`g24-${name}-${kind}-3-landed`);
       }
     },

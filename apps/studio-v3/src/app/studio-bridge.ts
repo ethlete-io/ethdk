@@ -146,7 +146,7 @@ class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.local$.next({ key: chat.key, type: 'busy', busy: true });
+    this.local$.next({ key: chat.key, type: 'adopting' });
     this.call(chat.key, (api) =>
       api.adopt({ key: chat.key, productId, ...(chat.pageId ? { pageId: chat.pageId } : {}), ...request }),
     );

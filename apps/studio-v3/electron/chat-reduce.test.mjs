@@ -152,3 +152,22 @@ test('another project drops the chats, the same one keeps them', () => {
 test('an action for a chat that is not open changes nothing', () => {
   assert.equal(reduce(INITIAL, { key: 'x', type: 'text', id: 't', text: 'a' }), INITIAL);
 });
+
+test('a message, an answer and a pick begin work, an opened history and a further turn do not', () => {
+  const old = { type: 'history', items: [{ kind: 'user', id: 'old', text: 'früher' }] };
+  const asked = { type: 'questions', set: SET };
+  const busy = (is) => ({ type: 'busy', busy: is });
+  const beginsWith = (action, ...before) => {
+    const state = [PROJECT, OPEN, ...before].reduce((last, one) => reduce(last, { key: KEY, ...one }), INITIAL);
+    const { begun, items } = state.chats[KEY];
+
+    return reduce(state, { key: KEY, itemId: items.at(-1)?.id, ...action }).chats[KEY].begun > begun;
+  };
+
+  assert.equal(chatAfter(old).begun, 0);
+  assert.equal(beginsWith({ type: 'adopting' }, old), true);
+  assert.equal(beginsWith({ type: 'adopting' }, old, busy(true)), true);
+  assert.equal(beginsWith(sent(), old), true);
+  assert.equal(beginsWith({ type: 'answered', answers: ANSWERS }, asked), true);
+  assert.equal(beginsWith(busy(true), sent(), busy(false)), false);
+});

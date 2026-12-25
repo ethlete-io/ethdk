@@ -490,6 +490,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [dataSets]="current.dataSets"
             [sdkBase]="current.base === 'sdk'"
             [busy]="current.busy"
+            [begun]="current.begun"
             [changing]="chat()?.changing ?? []"
             [changeMode]="changeMode()"
             [markedComponent]="markedComponent()"

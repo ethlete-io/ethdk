@@ -365,7 +365,7 @@ for (const one of CASES.slice(1)) {
   );
 
   test(
-    `${id}: the canvas moves to a new round whose heading appears under a resting pointer`,
+    `${id}: the canvas stays where the person moved it when the heading of a new round appears under a resting pointer`,
     { timeout: 300_000 },
     async (t) => {
       const { page, product, sectionRow, painted, boxOf, pickVariant } = await studioOf(t, one);
@@ -398,6 +398,7 @@ for (const one of CASES.slice(1)) {
       const spot = await headingSpot();
       await page.mouse.move(spot.x, spot.y);
       const heading = page.locator('[data-row="round-new-1"]');
+      const stood = await boxOf('page:desktop');
       await page.evaluate(() => {
         const frame = globalThis.requestAnimationFrame;
         const held = [];
@@ -416,8 +417,10 @@ for (const one of CASES.slice(1)) {
       await page.mouse.move(view.x + 20, middle);
       await painted('new:new-sections:r1:a:desktop');
       await page.waitForTimeout(1_000);
-      const { y } = await heading.boundingBox();
-      assert.ok(Math.abs(y - view.y - 72) <= 2, `the new round stands ${y - view.y} below the top of the canvas`);
+      const stands = await boxOf('page:desktop');
+      for (const side of ['x', 'y', 'width'])
+        assert.ok(Math.abs(stands[side] - stood[side]) <= 2, `${side} went from ${stood[side]} to ${stands[side]}`);
+      assert.ok(await heading.isVisible(), 'the person sees the new round begin');
     },
   );
 

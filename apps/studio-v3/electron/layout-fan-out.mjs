@@ -13,6 +13,7 @@ import { DATA_DIR, roundSetsOf } from './data-sets.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
+import { copyWritten } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
@@ -484,15 +485,21 @@ export function layoutFanOutOf({
     worker.agent.stop();
     // The state changes only after the restore: a round closes as soon as every worker is settled or dropped, and it reads the files then.
     if (state === 'settled' && worker.best && live(round)) await restoreBestOf(round, worker);
+    if (state === 'settled' && live(round)) {
+      const paths = ['json', ...VERSION_FILES].map((ext) => `${round.dir}/${worker.id}.${ext}`);
+      await copyWritten(round.folder, [...paths, setsFileOf(round.dir, worker.id)], { newOutside: round.dir });
+    }
     worker.state = state;
     if (!live(round)) return;
     if (state === 'dropped') {
       worker.published = false;
       await removeFilesOf(round, worker);
     }
-    if (round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped')) return closeRound(round);
-    chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
-    await refresh(round);
+    const isLast = round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped');
+    if (!isLast) chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
+    // Before the round closes: it overtakes a read that began without the files of this worker, which would show the worker with neither text nor page.
+    const shown = refresh(round);
+    await (isLast ? closeRound(round) : shown);
   };
 
   const refresh = (round) => watch.refresh(round.key, round.session.productId);
@@ -537,6 +544,7 @@ export function layoutFanOutOf({
     clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);
+    await copyWritten(round.folder, [round.dir]);
     await refresh(round);
     if (survivors.length >= 2) {
       const text = announcementOf(

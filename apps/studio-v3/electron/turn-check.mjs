@@ -165,16 +165,19 @@ export function turnCheckOf({
   };
 }
 
-export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut = null, looks = null }) => {
-  const {
-    emitStart,
-    checkSizes,
-    checkSplits,
-    openRoundFindingsOf,
-    releaseRoundFindings,
-    watchProduct,
-    shownPageIdFor,
-  } = watch;
+export const turnAfterOf = ({
+  run,
+  emit,
+  projectInfo,
+  productFolderOf,
+  watch,
+  chat,
+  fanOut = null,
+  looks = null,
+  pagesDrawnBesides = () => [],
+}) => {
+  const { emitStart, checkSizes, checkSplits, openRoundFindingsOf, releaseRoundFindings, watchProduct, shownPage } =
+    watch;
   const { send, record, queueQuestions } = chat;
   /** Starts the drawing of the page round this session planned, if it planned one. */
   const startPlanned = async (key, session) => {
@@ -260,9 +263,15 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
         }
       }
     }
-    const state = await startStateOf(folder, { pageId: shownPageIdFor(key, session.productId) });
+    const shown = shownPage(key, session.productId);
+    const state = await startStateOf(folder, { pageId: shown?.id ?? null });
+    // The page another chat still draws is unfinished; the end of that chat's turn checks it.
+    const leftOut = [...(shown?.known ?? []), ...pagesDrawnBesides(session.productId, key)];
+    const newPages = shown?.known ? state.pages.filter(({ id }) => !leftOut.includes(id)).map(({ id }) => id) : [];
     const hidden = await Promise.all(
-      state.directPages.filter((pageId) => pageId !== state.pageId).map((pageId) => startStateOf(folder, { pageId })),
+      [...new Set([...state.directPages, ...newPages])]
+        .filter((pageId) => pageId !== state.pageId)
+        .map((pageId) => startStateOf(folder, { pageId })),
     );
     const findings = await sdkCheckOf({
       root: session.root,
@@ -281,7 +290,9 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       findings,
       roundFindings: [
         ...openRoundFindingsOf(session.productId, state),
-        ...hidden.flatMap((one) => openRoundFindingsOf(session.productId, one).filter(({ direct }) => direct)),
+        ...hidden.flatMap((one) =>
+          openRoundFindingsOf(session.productId, one).filter(({ direct }) => direct || newPages.includes(one.pageId)),
+        ),
       ],
     });
     for (const text of giveUp) emit({ key, type: 'error', text });

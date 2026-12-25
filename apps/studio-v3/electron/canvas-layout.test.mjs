@@ -398,6 +398,7 @@ test('a new round pans to its row only once the round count has grown', () => {
   assert.equal(newRoundPanOf({ previous: 2, count: 1, rowId: 'round-1' }), null);
   assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: 'round-1' }), 'round-1');
   assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: null }), null);
+  assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: 'round-1', isMovedByHand: true }), null);
 });
 
 test('panning to a row puts its heading at the padding below the top and keeps the zoom', () => {

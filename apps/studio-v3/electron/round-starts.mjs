@@ -399,10 +399,11 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     return missing.map((id) => placeholderOf({ id, name: nameOf(id), drawing }));
   };
 
-  /** The further pages of `productId` whose first round has started: Studio lists each until its files land or the turn ends. */
-  const pagesOf = (productId) =>
+  /** The further pages of `productId` whose first round has started: Studio lists each until its files land or the turn ends. `besides` leaves out what that chat draws. */
+  const pagesOf = (productId, { besides = null } = {}) =>
     entriesOf(productId).flatMap((entry) => {
-      if (entry.kind !== 'layout' || (entry.pageId ?? START_PAGE_ID) === START_PAGE_ID) return [];
+      if (entry.key === besides || entry.kind !== 'layout' || (entry.pageId ?? START_PAGE_ID) === START_PAGE_ID)
+        return [];
       const stored = entry.ids.map((id) => textOf(storedOf(entry.dir, id)?.page?.name)).find(Boolean);
 
       return [{ id: entry.pageId, name: stored ?? entry.pageName ?? 'Neue Seite' }];
@@ -415,10 +416,10 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     [entry.planning ? PLANNING : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
 
   /** `state` with every pending round of its product that has not landed yet shown as placeholders. */
-  const marked = (productId, state, sessionOf = () => null) => {
+  const marked = (productId, state, sessionOf = () => null, { isHeldOnly = false } = {}) => {
     let shown = state;
     const direct = [];
-    for (const entry of entriesOf(productId)) {
+    for (const entry of entriesOf(productId).filter(({ held }) => held || !isHeldOnly)) {
       const session = sessionOf(entry.key);
       const steps = isOfRunningTurn(entry, session) ? (session?.roundSteps ?? null) : null;
       const drawing = stateTextOf(entry, steps);

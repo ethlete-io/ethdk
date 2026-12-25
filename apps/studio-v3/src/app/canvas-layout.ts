@@ -1140,16 +1140,18 @@ export const rowPanOf = (
   return row ? padding - row.y * scale : null;
 };
 
-/** The row to pan to when `count` open rounds follow `previous`: the newest round's row once the count has grown, else null. */
+/** The row to pan to when `count` open rounds follow `previous`: the newest round's row once the count has grown, else null; null too after the person moved the view by hand during the turn. */
 export const newRoundPanOf = ({
   previous,
   count,
   rowId,
+  isMovedByHand = false,
 }: {
   previous: number | null;
   count: number;
   rowId: string | null;
-}) => (previous !== null && count > previous ? rowId : null);
+  isMovedByHand?: boolean;
+}) => (previous !== null && count > previous && !isMovedByHand ? rowId : null);
 
 /** Whether a view that no longer shows any frame of a non-empty `layout` needs a new fit. */
 export const viewNeedsFit = (

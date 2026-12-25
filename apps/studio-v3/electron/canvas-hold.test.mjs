@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawsRoundOn, middleHoldOf, placedRowOn } from '../src/app/canvas-hold.ts';
+import {
+  drawsRoundOn,
+  handMoveOnLanding,
+  handMoveOnMove,
+  handMoveOnWork,
+  isClosedByLanding,
+  middleHoldOf,
+  NO_HAND_MOVE,
+  placedRowOn,
+} from '../src/app/canvas-hold.ts';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
 
 const SCALE = 0.5;
@@ -102,4 +111,82 @@ test('a row Studio put in view stays there when what stands above it is measured
   assert.notEqual(held.ty, view.ty);
   assert.equal(placedRowOn(row, { from, to, view: { ...view, ty: view.ty + 10 } }), null);
   assert.equal(placedRowOn(row, { from, to: layoutOf(), view }), null);
+});
+
+const roundsOf = (count, { expanded = [], height = 1000 } = {}) => {
+  const rounds = Array.from({ length: count }, (_, at) => ({
+    number: at + 1,
+    note: '',
+    title: 'Startseite',
+    plural: 'Aufbauten',
+    replies: [],
+    options: KEYS.map((id) => ({ id, name: id, page: { sections: [] } })),
+  }));
+  const ids = rounds.flatMap(({ number }) =>
+    KEYS.flatMap((key) => [`r${number}:${key}:desktop`, `r${number}:${key}:phone`]),
+  );
+
+  return pageVariantsLayoutOf({
+    zoom: SCALE,
+    heights: Object.fromEntries(ids.map((id) => [id, height])),
+    expanded: new Set(expanded),
+    rounds,
+  });
+};
+const rowTop = (layout, id) => layout.rows.find((row) => row.id === id).y;
+const placedOn = (layout, id) => ({ id, ty: 72 - rowTop(layout, id) * SCALE, scale: SCALE });
+
+test('a round Studio put in view is held no more once a new round closes it, and the view stays', () => {
+  const [from, to] = [roundsOf(1), roundsOf(2)];
+  const row = placedOn(from, 'round-1');
+
+  assert.ok(rowTop(to, 'round-1') > rowTop(from, 'round-1'));
+  assert.equal(placedRowOn(row, { from, to, view: row }), null);
+  assert.equal(middleHoldOf({ from, to, view: { ...row, height: HEIGHT }, last: null }).ty, row.ty);
+});
+
+test('a round that still stands open keeps its place when a new round lands above it or one there grows', () => {
+  const steps = [roundsOf(1), roundsOf(2, { expanded: [1] }), roundsOf(2, { expanded: [1], height: 1600 })];
+  const row = placedOn(steps[0], 'round-1');
+  const held = steps.slice(1).reduce((last, to, at) => placedRowOn(last, { from: steps[at], to, view: last }), row);
+
+  assert.equal(held.ty + rowTop(steps[2], 'round-1') * SCALE, 72);
+  assert.notEqual(held.ty, row.ty);
+});
+
+test('a new round closes the newest one only: a round the person closes keeps its heading in place', () => {
+  const closes = (from, to) => isClosedByLanding('round-1', { from, to });
+
+  assert.equal(closes(roundsOf(1), roundsOf(2)), true);
+  assert.equal(closes(roundsOf(1), roundsOf(2, { expanded: [1] })), false);
+  assert.equal(closes(roundsOf(2, { expanded: [1] }), roundsOf(2)), false);
+  assert.equal(closes(roundsOf(2), roundsOf(3)), false);
+});
+
+const workOn = (move, ...states) => states.reduce((last, state) => handMoveOnWork(last, state), move);
+const OPENED = { begun: 0, busy: false };
+const BEGUN = { begun: 1, busy: true };
+const IDLE = { begun: 1, busy: false };
+
+test('a move by hand counts from the beginning of the work to the landing shown, also after its turn ended', () => {
+  assert.equal(handMoveOnMove(workOn(NO_HAND_MOVE, OPENED, BEGUN, IDLE)).isMoved, true);
+  assert.equal(workOn(handMoveOnMove(workOn(NO_HAND_MOVE, BEGUN)), IDLE, BEGUN).isMoved, true);
+  assert.equal(handMoveOnMove(workOn(NO_HAND_MOVE, { begun: 0, busy: true })).isMoved, true);
+});
+
+test('a move after opening a chat, before a newer beginning or after the landing does not count', () => {
+  assert.equal(workOn(handMoveOnMove(workOn(NO_HAND_MOVE, OPENED)), BEGUN).isMoved, false);
+  assert.equal(workOn(handMoveOnMove(workOn(NO_HAND_MOVE, BEGUN, IDLE)), { begun: 2, busy: true }).isMoved, false);
+  assert.equal(handMoveOnMove(workOn(handMoveOnLanding(workOn(NO_HAND_MOVE, BEGUN)), IDLE)).isMoved, false);
+});
+
+test('a turn nobody set going, such as an undo, ends without a move after it counting', () => {
+  const turn = workOn(NO_HAND_MOVE, { begun: 0, busy: true });
+  assert.equal(handMoveOnMove(workOn(turn, OPENED)).isMoved, false);
+  assert.equal(workOn(handMoveOnMove(turn), OPENED).isMoved, true);
+});
+
+test('opening a chat whose work began earlier keeps what the person moved', () => {
+  const moved = handMoveOnMove(workOn(NO_HAND_MOVE, { begun: 3, busy: true }));
+  assert.equal(workOn(moved, { begun: 2, busy: false }, { begun: 3, busy: true }).isMoved, true);
 });
