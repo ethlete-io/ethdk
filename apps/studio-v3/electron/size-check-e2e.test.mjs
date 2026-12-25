@@ -160,19 +160,18 @@ test(
     assert.doesNotMatch((await app.repairs())[0], /„Luftig“/u);
     await waitFor(() => app.page.getByLabel('Nachricht an den Agent').isEnabled(), 'the agent is done');
     await roundShown(app, { id: club.id, alternatives: ['a', 'b'], devices: BOTH });
-    // The height in the layout: the scaled box differs in its last digits from one place on the canvas to the next.
     const heightOf = (frameId) =>
       app
         .canvas()
-        .locator(`[data-frame-box="${frameId}"]`)
-        .evaluate((frame) => frame.offsetHeight);
+        .locator(`[data-frame-scroll="${frameId}"]`)
+        .evaluate((content) => content.scrollHeight);
     await waitFor(async () => {
       const [page, ...alternatives] = await Promise.all(
         ['page:desktop', ...roundIds(club.id, ['a', 'b'], ['desktop'])].map(heightOf),
       );
 
       return alternatives.every((height) => height === page);
-    }, 'both stand on the desktop as the page does');
+    }, 'the whole page in both is as tall on the desktop as the page');
     await app.page.waitForTimeout(1000);
     assert.equal((await app.repairs()).length, 1);
     assert.equal(await app.page.getByText('Du kannst sie trotzdem wählen').count(), 0);
