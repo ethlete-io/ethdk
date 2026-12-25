@@ -1171,6 +1171,13 @@ What counts is where the person works, never what kind of part it is.
   changed place and scrolls through the whole page.
 - A round for a whole page: full height, as before.
 
+## What a page starts with (Tom 25.12., Q2 ok, after the two real runs b2036-r1)
+
+The direction of the runs is right: variants differ in idea. One correction, in the agent prompt and the agent's own look at its
+round: the first screen gives what the person needs first on this page by the brief, not the best picture idea. Sizes of type and
+space come from the foundations, no area stays empty without a job, and a further page takes the parts the product has. No second
+round of runs for it; Tom's next test shows it.
+
 ## The start state is not animated (Tom 25.12., test 14 H15)
 
 A page stands in place when it opens; elements never slide or grow into their start state. Movement answers an action or a
