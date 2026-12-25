@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { dragScrollbar } from './fixtures/drag-scrollbar.mjs';
 import { BOTH, openProduct, roundShown, writeRound } from './fixtures/split-canvas.mjs';
 import { OVER_PICTURE, TOOL } from './fixtures/whole-page-rounds.mjs';
 
@@ -73,6 +74,15 @@ for (const { name, files, section, neighbours, alternative } of [OVER_PICTURE, T
       const frame = app.canvas().locator(`[data-frame-box="section:${section}:r1:b:desktop"]`);
       const neighbour = frame.locator(`[studio-element-${below}]`);
       const pin = page.locator('[data-pin][title="Zum Nachbarn"]');
+
+      const scroller = frame.locator('[data-frame-scroll]');
+      const room = await scroller.evaluate((element) => element.scrollHeight - element.clientHeight);
+      await dragScrollbar(page, { frame, distance: room });
+      await waitFor(
+        async () => (await scroller.evaluate((element) => element.scrollTop)) > room - 40,
+        'the variant is scrolled to its end',
+        5_000,
+      );
 
       const box = await neighbour.boundingBox();
       const spot = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.4 };
