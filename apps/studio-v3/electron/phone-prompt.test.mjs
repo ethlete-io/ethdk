@@ -10,7 +10,8 @@ test('neither a page draft nor a section round sets a phone default', () => {
   const changes = prompt.indexOf('### Changes to the page');
 
   assert.doesNotMatch(prompt.slice(prompt.indexOf('## Start page'), changes), /one-handed|bottom bar|page squeezed/u);
-  assert.doesNotMatch(prompt, /one-handed/u);
+  assert.doesNotMatch(prompt, /one-handed|smallest part/u);
+  assert.match(prompt, /section by section: list what each section needs, decide what it is on the phone,\s+and take/u);
 });
 
 test('the worker brief and the looks hold no list of taste rules, and a look finds faults and may improve the page', () => {
@@ -21,7 +22,10 @@ test('the worker brief and the looks hold no list of taste rules, and a look fin
   });
 
   assert.doesNotMatch(workerPromptOf(brief[0], brief, '/nonexistent'), /bottom bar|squeezed|first screen/u);
-  assert.match(look, /behebe, was kaputt ist, und überarbeite die Seite, wenn du sie besser machen kannst/u);
+  assert.match(
+    look,
+    /je als ganze Seite: was führt, wo sie ruht, was sich wiederholt oder doppelt da ist\. Verbessere das und behebe, was kaputt ist/u,
+  );
   assert.doesNotMatch(look, /einhändig|Hierarchie/u);
 });
 

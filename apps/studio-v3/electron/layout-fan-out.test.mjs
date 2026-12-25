@@ -705,7 +705,7 @@ test(
         const turns = (await studio.turns()).filter(({ variant }) => variant === id);
         assert.equal(turns.length, 2, `${id}: exactly one review turn`);
         const review = turns[1].text;
-        assert.match(review, /wenn du sie besser machen kannst/u);
+        assert.match(review, /je als ganze Seite/u);
         assert.match(review, /Lies alle Bilder/u);
         assert.match(review, /mit Edit, oder lass sie unverändert/u);
         assert.doesNotMatch(review, /nicht übernommen/u, 'a clean variant is reviewed, not rejected');
@@ -807,7 +807,7 @@ test(
       for (const id of ids) {
         const turns = (await studio.turns()).filter(({ variant }) => variant === id);
         assert.equal(turns.length, 2, `${id}: drawn, then judged on its desktop and phone shot`);
-        assert.match(turns[1].text, /wenn du sie besser machen kannst/u);
+        assert.match(turns[1].text, /je als ganze Seite/u);
       }
       assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(['kopfleiste', 'pille', 'seitenleiste']));
     } finally {
@@ -976,7 +976,7 @@ test(
     assert.equal(turns.length, 3);
     assert.match(turns[1], /fehlt der Datensatz "fehlt" \(pages\/start\/layouts-round-1\/data\/pille\.json\)/u);
     assert.doesNotMatch(turns[1], /\.png/u, 'the error line is no picture');
-    assert.match(turns[2], /wenn du sie besser machen kannst/u);
+    assert.match(turns[2], /je als ganze Seite/u);
     assert.match(turns[2], /pille-desktop\.png/u);
     assert.deepEqual(rendered, [drawn], 'the kept page is not rendered again');
     assert.equal(final, drawn);
@@ -1107,7 +1107,7 @@ test(
 
     assert.match(turns[1], /nicht gezeichnet, sie zeigt nur diesen Fehler: boom/u);
     assert.doesNotMatch(turns[1], /\.png/u);
-    assert.match(turns[2], /wenn du sie besser machen kannst/u);
+    assert.match(turns[2], /je als ganze Seite/u);
     assert.equal(final, fixed);
   },
 );
