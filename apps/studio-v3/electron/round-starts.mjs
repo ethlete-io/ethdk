@@ -1,6 +1,7 @@
 import { serialized } from './queue.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { orderedPageNameOf } from '../src/app/explorer-tree.ts';
 import { agentStepsOf } from './agent-status.mjs';
 import { answerComments } from './comments.mjs';
 import { ICON_NAMES } from './icons.mjs';
@@ -147,11 +148,9 @@ const pageIdFrom = (name) =>
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-|-$/gu, '');
 
-const PAGE_BUILD = /^Bau die Seite (.+)\.$/u;
-
 /** The page a message asks to build with the words of Studio's own page chip: its id and name; null for any other message. */
 export const askedPageOf = (text) => {
-  const name = PAGE_BUILD.exec(text.trim())?.[1] ?? null;
+  const name = orderedPageNameOf(text);
   const id = name ? pageIdFrom(name) : '';
 
   return id && id !== START_PAGE_ID ? { id, name } : null;

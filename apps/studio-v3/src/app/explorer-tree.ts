@@ -320,7 +320,12 @@ export type NoteChip = {
 
 export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[]; sends?: Record<string, string> };
 
-export const buildPageMessageOf = (name: string) => `Bau die Seite ${name}.`;
+export const buildPageMessageOf = (name: string) => `Bau die Seite „${name}“.`;
+
+const PAGE_ORDER = /^Bau die Seite „(.+)“\.$/u;
+
+/** The page name in a message written by `buildPageMessageOf`; null for any other message. */
+export const orderedPageNameOf = (text: string) => PAGE_ORDER.exec(text.trim())?.[1] ?? null;
 
 export const withPageChipsOf = (
   replies: ChangeReplies,
@@ -405,7 +410,7 @@ export const sectionEventOf = ({
   section: PageSection;
   action: 'up' | 'down' | 'drop';
 }) => {
-  const name = sectionLabelOf(page, section);
+  const name = `„${sectionLabelOf(page, section)}“`;
 
   return { up: `${name} nach oben verschoben.`, down: `${name} nach unten verschoben.`, drop: `${name} weggelassen.` }[
     action

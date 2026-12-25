@@ -130,9 +130,9 @@ test('moving stops at the page ends and the last section cannot be dropped', () 
 });
 
 test('move, drop and replace send the texts of the spec', () => {
-  assert.equal(sectionEventOf({ page, section: hero, action: 'up' }), 'Bühne nach oben verschoben.');
-  assert.equal(sectionEventOf({ page, section: hero, action: 'down' }), 'Bühne nach unten verschoben.');
-  assert.equal(sectionEventOf({ page, section: hero, action: 'drop' }), 'Bühne weggelassen.');
+  assert.equal(sectionEventOf({ page, section: hero, action: 'up' }), '„Bühne“ nach oben verschoben.');
+  assert.equal(sectionEventOf({ page, section: hero, action: 'down' }), '„Bühne“ nach unten verschoben.');
+  assert.equal(sectionEventOf({ page, section: hero, action: 'drop' }), '„Bühne“ weggelassen.');
   assert.deepEqual(replaceWishOf({ page, section: hero, wish: 'ein Aufruf zum Shop' }), {
     text: 'ein Aufruf zum Shop',
     lead: 'Bühne: Durch etwas anderes ersetzen. Stattdessen:',
@@ -217,7 +217,7 @@ test('two sections of one name are told apart by a number, never an id, in conte
 
   assert.equal(sectionContextOf(twinPage, first), 'Startseite › Fragen');
   assert.equal(sectionContextOf(twinPage, twin), 'Startseite › Fragen 2');
-  assert.equal(sectionEventOf({ page: twinPage, section: twin, action: 'drop' }), 'Fragen 2 weggelassen.');
+  assert.equal(sectionEventOf({ page: twinPage, section: twin, action: 'drop' }), '„Fragen 2“ weggelassen.');
   assert.equal(
     replaceWishOf({ page: twinPage, section: twin, wish: 'x' }).lead,
     'Fragen 2: Durch etwas anderes ersetzen. Stattdessen:',

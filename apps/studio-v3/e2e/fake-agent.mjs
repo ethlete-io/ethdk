@@ -190,7 +190,7 @@ const turn = (text) => {
   const entry = folder && entryOf(text);
   if (entry) return scripted(entry, folder);
   if (text.includes(LOOK)) return reply('Passt so.');
-  const further = /Bau die Seite (.+)\./u.exec(text);
+  const further = /Bau die Seite „(.+)“\./u.exec(text);
   if (further && folder) {
     const id = further[1].toLowerCase();
     drawWholeVariants(folder, id, further[1]);

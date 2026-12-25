@@ -86,7 +86,7 @@ const studioOf = async (t, one) => {
   };
   await writeFile(
     script,
-    JSON.stringify([{ when: 'Bau die Seite Sammlung.', files: roundFilesOf(further), say: 'Zwei Aufbauten.' }]),
+    JSON.stringify([{ when: 'Bau die Seite „Sammlung“.', files: roundFilesOf(further), say: 'Zwei Aufbauten.' }]),
   );
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);

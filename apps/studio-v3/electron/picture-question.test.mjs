@@ -53,9 +53,9 @@ const setup = async (t, id, { hasPictures = false, further = false } = {}) => {
   const entries = [
     ask('Erster Entwurf.', 'start'),
     ask('Noch ein Hinweis.', 'start', 'Kannst du Bilder ergänzen?'),
-    ask('Bau die Seite Details.', 'details'),
+    ask('Bau die Seite „Details“.', 'details'),
     ask('Ergänzung zu Details.', 'details', 'Gibt es noch Bilder?'),
-    ask('Bau die Seite Weiteres.', 'weiteres'),
+    ask('Bau die Seite „Weiteres“.', 'weiteres'),
     { when: 'Der Entwurf braucht keine Bilder.', say: ready },
     { when: skip, say: ready },
     { when: 'Mit Bildern weiter', say: ready },
@@ -182,11 +182,11 @@ for (const id of ['tischlerei', 'lagerleitstand']) {
 
   test(`${id}: each further page can ask once for new pictures even with existing assets`, async (t) => {
     const studio = await setup(t, id, { hasPictures: true, further: true });
-    await studio.send('Bau die Seite Details.');
+    await studio.send('Bau die Seite „Details“.');
     assert.equal(studio.cards()[0]?.set.picturesFor, 'details');
     await studio.answer('details', 'skip', skip);
     await studio.send('Ergänzung zu Details.');
-    await studio.send('Bau die Seite Weiteres.');
+    await studio.send('Bau die Seite „Weiteres“.');
     assert.deepEqual(
       studio.cards().map(({ set }) => set.picturesFor),
       ['details', 'weiteres'],

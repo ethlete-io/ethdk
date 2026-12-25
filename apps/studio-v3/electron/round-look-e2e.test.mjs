@@ -38,7 +38,7 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
     await studio.script([
       { when: LOOK, say: 'Repariert.', gate, files: { [`${round}/a.css`]: REPAIRED } },
       {
-        when: wish ?? `Bau die Seite ${name}.`,
+        when: wish ?? `Bau die Seite „${name}“.`,
         say: 'Zwei Wege gezeichnet.',
         files: {
           ...alternativeOf(round, 'a', { html, css: FAULTY, more }),
@@ -135,7 +135,7 @@ test(
     await studio.script([
       ...gated.map(({ path, gate }) => ({ when: path, say: 'Passt so.', gate, files: {} })),
       { when: startWish, ...drawn('start', 2, 'Guten Morgen in der Halle') },
-      { when: 'Bau die Seite Schichten.', ...drawn('schichten', 1, 'Wer früh da ist', further) },
+      { when: 'Bau die Seite „Schichten“.', ...drawn('schichten', 1, 'Wer früh da ist', further) },
       { when: pageWish, ...drawn('schichten', 2, 'Wer spät da ist', further) },
     ]);
     const looksAt = async (path) =>

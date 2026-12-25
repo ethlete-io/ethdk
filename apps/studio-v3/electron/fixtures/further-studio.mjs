@@ -93,7 +93,7 @@ export const pageTurnOf = ({ name, id, html, source }) => {
   const more = { page: { name } };
 
   return {
-    when: `Bau die Seite ${name}.`,
+    when: `Bau die Seite „${name}“.`,
     say: 'Zwei Wege gezeichnet.',
     files: {
       ...alternativeOf(dir, 'a', { html, css: SECTION_CSS, source, more }),

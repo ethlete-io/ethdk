@@ -62,11 +62,12 @@ for (const one of CASES)
       await studio.shot('page-order-3-chips-after');
       assert.deepEqual(
         {
+          order: orders.map(({ text }) => text),
           about: orders.map(({ about = null }) => about),
           shown: turns.map((text) => /Gezeigt in Studio: .*/u.exec(text)?.[0] ?? null),
           offered: await chip(first).count(),
         },
-        { about: [null], shown: [null], offered: 0 },
+        { order: [`Bau die Seite „${planned(first)}“.`], about: [null], shown: [null], offered: 0 },
       );
     },
   );

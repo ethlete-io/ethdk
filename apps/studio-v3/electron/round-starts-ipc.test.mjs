@@ -472,7 +472,11 @@ test(
       await studio.call('product:watch', studio.request);
       await studio.call('chat:send', { ...studio.request, text: 'Kurze Frage.', step: 'startseite' });
       await until(async () => (await studio.turns()).length === 1, 'the running turn');
-      await studio.call('chat:send', { ...studio.request, text: 'Bau die Seite Öffnungszeiten.', step: 'startseite' });
+      await studio.call('chat:send', {
+        ...studio.request,
+        text: 'Bau die Seite „Öffnungszeiten“.',
+        step: 'startseite',
+      });
       await until(listed, 'the page at once');
       const start = lastStart(studio.events);
       assert.equal(listed().name, 'Öffnungszeiten');

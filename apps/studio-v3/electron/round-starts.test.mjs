@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { buildPageMessageOf } from '../src/app/explorer-tree.ts';
 import { askedPageOf, roundOfPath, roundStartsOf } from './round-starts.mjs';
 
 const root = '/design';
@@ -161,7 +162,7 @@ test('a further page is listed from the message that asks for it, under its own 
   const { starts } = trackerOf();
   const session = sessionOf();
   assert.equal(askedPageOf('Mach die Seite heller.'), null);
-  const { id, name } = askedPageOf('Bau die Seite Über uns.');
+  const { id, name } = askedPageOf('Bau die Seite „Über uns“.');
   assert.deepEqual([id, name], ['ueber-uns', 'Über uns']);
   starts.open('chat', 'p', { kind: 'layout', pageId: id, pageName: name });
   assert.deepEqual(starts.pagesOf('p'), [{ id, name }]);
@@ -177,12 +178,24 @@ test('a further page is listed from the message that asks for it, under its own 
   starts.clear();
 });
 
+test('the order for a page quotes its name, and the page that is built has the name without quotes', () => {
+  for (const [name, id] of [
+    ['Ganze Sammlung mit Filtern', 'ganze-sammlung-mit-filtern'],
+    ['Für neue Mitglieder', 'fuer-neue-mitglieder'],
+    ['Alles über „Holz“', 'alles-ueber-holz'],
+  ]) {
+    const order = buildPageMessageOf(name);
+    assert.equal(order, `Bau die Seite „${name}“.`);
+    assert.deepEqual(askedPageOf(order), { id, name });
+  }
+});
+
 test('a page asked for while another round is drawn outlives that turn and takes none of its files', () => {
   const { starts } = trackerOf();
   const [first, second] = [Symbol('first'), Symbol('second')];
   const session = { ...sessionOf(), unanswered: [{ round: first }] };
   const pageOf = (name, turn) => {
-    const { id } = askedPageOf(`Bau die Seite ${name}.`);
+    const { id } = askedPageOf(buildPageMessageOf(name));
     starts.open('chat', 'p', { kind: 'layout', pageId: id, pageName: name, turn });
   };
   pageOf('Kurse', first);
