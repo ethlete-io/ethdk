@@ -120,6 +120,7 @@ const syncNow = async (from, to, { isHeld = () => false, isStopped, onRead, isAg
   if (isStopped()) return [];
   const removed = Object.keys(before).filter((path) => !files.has(path) && standing.has(path));
   const isGone = (path) => !folders.has(path);
+  if (writes.length + removed.length) writeBegins(to);
   if (writes.length + removed.length > 1) await replace(journal, JSON.stringify({ writer: process.pid }));
   await Promise.all(removed.map((path) => rm(join(to, path), { force: true })));
   for (const path of copy.folders.filter(isGone)) await rm(join(to, path), { recursive: true, force: true });
@@ -164,16 +165,41 @@ export const isAheadOfCopy = async (from, to, paths) => {
 
 const syncs = new Map();
 const syncOf = (to) => {
-  if (!syncs.has(to)) syncs.set(to, { queue: queueOf(), waiting: null, callers: [] });
+  if (!syncs.has(to)) syncs.set(to, { queue: queueOf(), waiting: null, callers: [], writes: 0, writing: null });
 
   return syncs.get(to);
 };
 
+const writeBegins = (to) => {
+  const sync = syncOf(to);
+  sync.writes += 1;
+  sync.writing ??= Promise.withResolvers();
+};
+
 const copies = new Set();
-const running = (copy) => {
+const running = (to, copy) => {
   copies.add(copy);
 
-  return copy.finally(() => copies.delete(copy));
+  return copy.finally(() => {
+    copies.delete(copy);
+    const sync = syncOf(to);
+    sync.writing?.resolve();
+    sync.writing = null;
+  });
+};
+
+/** Resolves with what `read` finds in the copy `to`; a read that a write into the copy ran into is made again, so it never mixes two states. */
+export const readWhole = async (to, read) => {
+  const sync = syncOf(to);
+  for (;;) {
+    while (sync.writing) await sync.writing.promise;
+    const { writes } = sync;
+    const [result] = await Promise.allSettled([read()]);
+    if (sync.writes !== writes) continue;
+    if (result.status === 'rejected') throw result.reason;
+
+    return result.value;
+  }
 };
 
 /** Resolves once every copy that runs now is over. It waits for no task of `inCopyQueue`: one may start an agent and take long. */
@@ -200,6 +226,7 @@ export const syncShown = (
     Object.assign(sync, { waiting: null, callers: [] });
 
     return running(
+      to,
       syncNow(from, to, {
         isHeld: () => callers.some((caller) => caller.isHeld()),
         isStopped: () => callers.every((caller) => caller.isStopped()),
@@ -273,7 +300,10 @@ const copyNow = async (from, to, named, newOutside) => {
   const isInCopy = await Promise.all(removed.map((path) => orNull(stat(join(to, path)))));
   const journal = join(to, JOURNAL);
   try {
-    if (writes.size || isInCopy.some(Boolean)) await replace(journal, JSON.stringify({ writer: process.pid }));
+    if (writes.size || isInCopy.some(Boolean)) {
+      writeBegins(to);
+      await replace(journal, JSON.stringify({ writer: process.pid }));
+    }
     for (const [file, content] of writes) await replace(join(to, file), content);
     for (const path of removed) await rm(join(to, path), { recursive: true, force: true });
     await replace(list, JSON.stringify(copied));
@@ -287,7 +317,7 @@ export const copyWritten = async (folder, paths, { newOutside = null } = {}) => 
   const to = shownCopyOf(folder);
   if (!to || landingLater.has(folder)) return;
   await syncOf(to)
-    .queue.run(() => (shownCopyOf(folder) === to ? running(copyNow(folder, to, paths, newOutside)) : undefined))
+    .queue.run(() => (shownCopyOf(folder) === to ? running(to, copyNow(folder, to, paths, newOutside)) : undefined))
     .catch((error) => console.error(`Studio v3: ${to} is behind: ${error.message}`));
 };
 

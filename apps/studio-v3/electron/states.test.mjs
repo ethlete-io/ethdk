@@ -37,7 +37,7 @@ const productOf = async (t, product = PRODUCTS[0]) => {
     );
   };
   const goTo = async (id, options) => {
-    const { next, remove } = await changeTo(dir, id, options);
+    const { next, remove } = await changeTo(dir, folder, id, options);
     await replaceFiles(folder, { next, remove });
     await enterState(dir, id, options);
   };
@@ -124,7 +124,7 @@ test('a later write goes into the state it belongs to, unless another one came b
   await write(PAGE, 'pick, named');
   assert.deepEqual(await keepState(dir, folder, { into: pick.id, ids: ['q'] }), { id: pick.id, isNew: false });
   assert.deepEqual((await historyOf(dir)).states[1].ids, ['p', 'q']);
-  assert.deepEqual((await changeTo(dir, (await historyOf(dir)).undo)).remove, []);
+  assert.deepEqual((await changeTo(dir, folder, (await historyOf(dir)).undo)).remove, []);
 
   await write(PAGE, 'message');
   const message = await keepState(dir, folder);
@@ -177,7 +177,7 @@ test('a stop at any write leaves the old history whole, and the next keep makes 
   await keepState(dir, folder);
   const { states, undo } = await historyOf(dir);
   assert.deepEqual([states.length, undo], [2, first.id]);
-  assert.deepEqual(Object.keys((await changeTo(dir, first.id)).next), [PAGE]);
+  assert.deepEqual(Object.keys((await changeTo(dir, folder, first.id)).next), [PAGE]);
 });
 
 test('a broken history or state names itself, and work goes on', async (t) => {
@@ -188,7 +188,7 @@ test('a broken history or state names itself, and work goes on', async (t) => {
   await keepState(dir, folder);
   const { list } = JSON.parse(await readFile(join(dir, 'history.json'), 'utf8')).states[0];
   await writeFile(join(dir, 'contents', list), '{');
-  await assert.rejects(changeTo(dir, first.id), /Dieser Stand ist nicht mehr vollständig/u);
+  await assert.rejects(changeTo(dir, folder, first.id), /Dieser Stand ist nicht mehr vollständig/u);
 
   await writeFile(join(dir, 'history.json'), '{"states":[');
   const broken = await historyOf(dir);
@@ -244,6 +244,18 @@ test('the chat, the comments and what Studio generates make no state', async (t)
   assert.equal((await keepState(dir, folder)).isNew, true);
 });
 
+test('a file Studio generates after the state was kept goes with its page', async (t) => {
+  const { dir, folder, write, goTo } = await productOf(t);
+  await write('pages/zweite/layouts-round-1/a.html', '<p>a</p>');
+  const first = await keepState(dir, folder);
+  await write('pages/zweite/content.html', '<p>zwei</p>');
+  const { id } = await keepState(dir, folder);
+  await write('pages/zweite/page.html', '<p>erzeugt</p>');
+  assert.deepEqual(await keepState(dir, folder), { id, isNew: false });
+  await goTo(first.id);
+  assert.deepEqual(await readdir(join(folder, 'pages/zweite')), ['layouts-round-1']);
+});
+
 test('a folder a state does not know goes whole, and a file that has to stay makes no state', async (t) => {
   const { dir, folder, write, goTo } = await productOf(t);
   const first = await keepState(dir, folder);
@@ -251,7 +263,7 @@ test('a folder a state does not know goes whole, and a file that has to stay mak
   await write('pages/zweite/page.html', '<p>erzeugt</p>');
   await write('assets/images/gezeigt.png', FONT);
   const second = await keepState(dir, folder);
-  assert.deepEqual((await changeTo(dir, first.id)).remove, ['assets/images/gezeigt.png', 'pages/zweite']);
+  assert.deepEqual((await changeTo(dir, folder, first.id)).remove, ['assets/images/gezeigt.png', 'pages/zweite']);
 
   const keeps = ['assets/images/gezeigt.png'];
   await goTo(first.id, { keeps });

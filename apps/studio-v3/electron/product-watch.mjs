@@ -8,7 +8,7 @@ import { readJson, readText, startStateOf, writeSources } from './product-state.
 import { questionSetOf } from './questions.mjs';
 import { pictureQuestionAvailable } from './picture-question.mjs';
 import { queueOf, serialized } from './queue.mjs';
-import { isReplacing, syncShown } from './shown-copy.mjs';
+import { isReplacing, readWhole, syncShown } from './shown-copy.mjs';
 import { finishReplaceFiles } from './start-page-replace.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
 import { pickRefusalOf } from './adopt.mjs';
@@ -200,10 +200,12 @@ export const productWatchOf = ({
       await bringShown(productId, { isStopped: () => at !== run.generation, onRead });
       if (at !== run.generation) return;
     }
-    const drawn = await stateOf(copy?.folder ?? folder, {
-      pageId: shownBefore?.id ?? null,
-      knownPageIds: shownBefore?.known ?? null,
-    });
+    const readState = () =>
+      stateOf(copy?.folder ?? folder, {
+        pageId: shownBefore?.id ?? null,
+        knownPageIds: shownBefore?.known ?? null,
+      });
+    const drawn = await (copy ? readWhole(copy.folder, readState) : readState());
     const state = copy ? copy.toProduct(drawn) : drawn;
     if (at !== run.generation) return;
     if (state.base === 'sdk') {

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { productWatchOf } from './product-watch.mjs';
 import { serialized } from './queue.mjs';
+import { syncShown } from './shown-copy.mjs';
 
 const stateOfPage = (pageId) => ({ pageId, page: { name: pageId, sections: [] }, pages: [{ id: pageId }] });
 
@@ -330,6 +331,45 @@ for (const shownCopyOf of [undefined, copyIn])
 
     assert.equal(shown.at(-1), 'neuer');
   });
+
+test('a state read that a write into the copy runs into never shows files of two states', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  const [folder, copy] = [join(root, 'tomflix'), join(root, 'shown', 'tomflix')];
+  const files = ['a.txt', 'b.txt'].map((name) => join('start', name));
+  const write = (text) => Promise.all(files.map((path) => writeFile(join(folder, path), text)));
+  await mkdir(join(folder, 'start'), { recursive: true });
+  await write('alt');
+  let landing = null;
+  const shown = [];
+  const watch = productWatchOf({
+    run: { project: root, generation: 0 },
+    emit: (event) => event.type === 'start' && shown.push(event.texts.join(' ')),
+    productFolderOf: () => folder,
+    shownCopyOf: () => ({ folder: copy, toProduct: (state) => state }),
+    isWorkedOn: () => false,
+    stateOf: async (from) => {
+      const first = await readFile(join(from, files[0]), 'utf8');
+      const land = landing;
+      landing = null;
+      await land?.();
+
+      return { ...stateOfPage('start'), texts: [first, await readFile(join(from, files[1]), 'utf8')] };
+    },
+  });
+  t.after(async () => {
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  await watch.watchProduct('chat', 'tomflix');
+  landing = async () => {
+    await write('neu');
+    await syncShown(folder, copy);
+  };
+  await watch.emitStart('chat', 'tomflix');
+  await delay(400);
+
+  assert.deepEqual(shown, ['alt alt', 'neu neu']);
+});
 
 test('a change whose read failed is read again', async (t) => {
   const { watch, note, pending, reading, shown } = await watchedNote(t);

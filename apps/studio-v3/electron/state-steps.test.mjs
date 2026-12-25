@@ -1,0 +1,392 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { productWritesSettled } from './queue.mjs';
+import { shownProjectOf } from './shown-copy.mjs';
+import { JOURNAL } from './start-page-replace.mjs';
+import { historyOf, statesDirOf } from './states.mjs';
+
+const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+const TEXT_FILE = 'foundations/typography/typography.json';
+const BESIDE_THE_STATES =
+  /^(?:comments|start\/(?:undo|chat\.json|agent-sessions\.json|questions\.|answers\.json|replacing)|.*\.tmp$)/u;
+
+const bytesOf = async (folder) => {
+  const paths = await fs.readdir(folder, { recursive: true, withFileTypes: true });
+  const files = paths
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
+    .filter((path) => !BESIDE_THE_STATES.test(path))
+    .sort();
+
+  return Object.fromEntries(
+    await Promise.all(
+      files.map(async (path) => [
+        path,
+        createHash('sha256')
+          .update(await fs.readFile(join(folder, path)))
+          .digest('hex'),
+      ]),
+    ),
+  );
+};
+
+const editOutside = async (folder) => {
+  await fs.mkdir(join(folder, 'assets/images'), { recursive: true });
+  await fs.writeFile(join(folder, 'assets/images/fremd.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
+};
+
+const layoutRound = async (folder, pageId, number, html, page) => {
+  const dir = join(folder, `pages/${pageId}/layouts-round-${number}`);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, 'seite.html'), html);
+  await fs.writeFile(join(dir, 'seite.css'), 'h1 { margin: 0; }');
+  await fs.writeFile(
+    join(dir, 'seite.json'),
+    JSON.stringify({ name: 'Seite', why: 'Weil.', recommended: true, ...(page ? { page } : {}) }),
+  );
+};
+
+const begun = async (t, one, { isOpen = true } = {}) => {
+  const prepare = async (folder) => {
+    copyFileSync(fixture('typography-round-1.json'), join(folder, 'start/typography-round-1.json'));
+    await fs.rm(join(folder, 'start/logo-round-1.json'), { force: true });
+  };
+  const studio = await studioWith(t, { ...one, prepare });
+  const dir = statesDirOf(studio.userData, studio.project, 'tomflix');
+  await until(async () => (await historyOf(dir)).states.length === 1, 'the first state');
+  await studio.untilShown('start', 1);
+  if (isOpen) for (const gate of ['chat', 'names']) await studio.open(gate);
+  const idle = async () => {
+    await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of the work');
+    await productWritesSettled();
+  };
+
+  return {
+    ...studio,
+    dir,
+    idle,
+    history: () => historyOf(dir),
+    shown: () => bytesOf(join(shownProjectOf(studio.userData, studio.project), '.ethlete/design/tomflix')),
+    settled: async () => {
+      let last = null;
+      await until(async () => {
+        await productWritesSettled();
+        const now = JSON.stringify(await bytesOf(studio.folder));
+        const isSame = now === last;
+        last = now;
+        if (!isSame) await delay(300);
+
+        return isSame;
+      }, 'files that stay');
+
+      return JSON.parse(last);
+    },
+    pickType: async (id = 'a') => {
+      studio.events.length = 0;
+      await studio.call('option:adopt', { step: 'schrift', round: 1, id, text: 'Schrift gewählt.' });
+      await idle();
+    },
+    pickPage: async (round = 1, more = {}) => {
+      studio.events.length = 0;
+      await studio.pick(round, more);
+      await idle();
+    },
+  };
+};
+
+const stopAt = (t, isHere) => {
+  const names = ['rename', 'rm', 'writeFile', 'mkdir', 'open', 'utimes', 'copyFile', 'cp'];
+  const real = Object.fromEntries(names.map((name) => [name, fs[name]]));
+  let isDead = false;
+  for (const name of names)
+    fs[name] = async (...args) => {
+      if (isDead) throw new Error('Studio ist beendet');
+      const result = await real[name](...args);
+      if (isHere(name, args)) isDead = true;
+
+      return result;
+    };
+  syncBuiltinESMExports();
+  const lift = () => {
+    Object.assign(fs, real);
+    syncBuiltinESMExports();
+
+    return isDead;
+  };
+  t.after(lift);
+
+  return lift;
+};
+
+const heldCheck = (t) => {
+  const [begun, released] = [Promise.withResolvers(), Promise.withResolvers()];
+  const { readFile } = fs;
+  fs.readFile = async (path, ...more) => {
+    if (String(path).endsWith('start/questions.json') && /readText .*\n +at \S*afterTurn /u.test(new Error().stack)) {
+      begun.resolve();
+      await released.promise;
+    }
+
+    return readFile(path, ...more);
+  };
+  syncBuiltinESMExports();
+  t.after(() => {
+    released.resolve();
+    fs.readFile = readFile;
+    syncBuiltinESMExports();
+  });
+
+  return { begun: begun.promise, release: released.resolve };
+};
+
+for (const one of CASES) {
+  test(`${one.id}: two steps back and two forward over a foundation, a page and an edit from outside give the same bytes, also after a restart between them`, async (t) => {
+    const studio = await begun(t, one);
+    const none = await studio.settled();
+    await studio.pickType();
+    const typed = await studio.settled();
+    const fonts = Object.keys(typed).filter((path) => path.endsWith('.woff2') && !(path in none));
+    assert.ok(fonts.length, 'the pick brings fonts');
+    await studio.pickPage();
+    await until(studio.isNamed, 'the names');
+    const paged = await studio.settled();
+    await editOutside(studio.folder);
+    const edited = await studio.settled();
+
+    for (const restarts of [false, true]) {
+      assert.deepEqual(await studio.call('state:undo'), { undo: true, redo: true });
+      assert.deepEqual(await studio.settled(), paged);
+      assert.deepEqual(await studio.call('state:undo'), { undo: true, redo: true });
+      assert.deepEqual(await studio.settled(), typed);
+      if (restarts) await studio.restart();
+      assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: true });
+      assert.deepEqual(await studio.settled(), paged);
+      if (restarts) await studio.restart();
+      assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+      assert.deepEqual(await studio.settled(), edited);
+      assert.deepEqual(await studio.shown(), edited);
+    }
+    for (let step = 0; step < 3; step++) await studio.call('state:undo');
+    assert.deepEqual(await studio.settled(), none);
+    assert.deepEqual(await studio.call('state:undo'), { undo: false, redo: true });
+  });
+
+  test(`${one.id}: after a pick, a logo round and the way back, a second pick finds no round of the way left`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickType();
+    const round = join(studio.folder, 'start/logo-round-1.json');
+    copyFileSync(fixture('logo-round-1.json'), round);
+    await studio.settled();
+    await studio.call('state:undo');
+    await studio.call('state:undo');
+    await assert.rejects(fs.access(round));
+    await studio.pickType('b');
+    const files = Object.keys(await studio.settled());
+    assert.deepEqual(
+      files.filter((path) => path.includes('logo-round-1.json')),
+      [],
+    );
+    assert.equal((await studio.history()).redo, null);
+    assert.equal((await studio.history()).states.length, 4);
+    assert.equal(JSON.parse(await fs.readFile(join(studio.folder, TEXT_FILE), 'utf8')).id, 'b');
+  });
+
+  test(`${one.id}: a further page and a replaced page are taken back and come again`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickPage();
+    await until(studio.isNamed, 'the names');
+    await layoutRound(studio.folder, 'team', 1, one.further, { name: 'Team' });
+    await studio.untilShown('team', 1);
+    await studio.call('chat:send', { text: 'Weiter.', step: 'startseite' });
+    await studio.idle();
+    const first = await studio.settled();
+    const unnamed = (await studio.ids()).components.find((name) => name.startsWith('baustein'));
+    await studio.answer({ [`components/${unnamed}`]: 'Zweiter Name' });
+    await studio.call('page:show', { pageId: 'team' });
+    await studio.pickPage(1, { pageId: 'team' });
+    await until(async () => (await studio.ids()).components.includes('zweiter-name'), 'the names of the page');
+    const further = await studio.settled();
+    assert.ok('pages/team/content.html' in further);
+    await layoutRound(studio.folder, 'start', 2, one.further);
+    await studio.untilShown('start', 2);
+    const written = join(studio.folder, 'pages/start/layouts-round-2/seite.component.ts');
+    await until(() => existsSync(written), 'the file Studio writes for the round');
+    await studio.settled();
+    await studio.call('chat:send', { text: 'Neu.', step: 'startseite' });
+    await studio.idle();
+    const offered = await studio.settled();
+    await studio.call('page:show', { pageId: 'start' });
+    await studio.pickPage(2);
+    const replaced = await studio.settled();
+    assert.notEqual(replaced['pages/start/page.html'], offered['pages/start/page.html']);
+
+    await studio.call('state:undo');
+    assert.deepEqual(await studio.settled(), offered);
+    await studio.call('state:undo');
+    assert.deepEqual(await studio.settled(), further);
+    await studio.call('state:undo');
+    assert.deepEqual(await studio.settled(), first);
+    for (const files of [further, offered, replaced]) {
+      await studio.call('state:redo');
+      assert.deepEqual(await studio.settled(), files);
+    }
+  });
+
+  const stops = {
+    'before the files':
+      () =>
+      (name, [, to]) =>
+        name === 'rename' && String(to).endsWith('history.json'),
+    'in the middle of the files': (channel) => {
+      const [write, stop] = channel === 'state:redo' ? ['rename', 3] : ['rm', 1];
+      let written = 0;
+
+      return (name, [from, to]) =>
+        name === write &&
+        /design\/tomflix\/(?:elements|components|pages)\//u.test(String(name === 'rename' ? to : from)) &&
+        ++written === stop;
+    },
+    'after the files':
+      () =>
+      (name, [path]) =>
+        name === 'rm' && String(path).endsWith(JOURNAL),
+  };
+  for (const [where, stopOf] of Object.entries(stops))
+    test(`${one.id}: a step that stops ${where} is finished at the next start`, async (t) => {
+      const studio = await begun(t, one);
+      await studio.pickType();
+      const typed = await studio.settled();
+      await studio.pickPage();
+      await until(studio.isNamed, 'the names');
+      const paged = await studio.settled();
+      for (const [channel, target] of [
+        ['state:undo', typed],
+        ['state:redo', paged],
+      ]) {
+        const { [channel.split(':')[1]]: id } = await studio.history();
+        const lift = stopAt(t, stopOf(channel));
+        await assert.rejects(studio.call(channel));
+        assert.ok(lift(), `${channel} came to the stop`);
+        assert.notEqual((await studio.history()).current, id);
+        await studio.restart();
+        assert.deepEqual(await studio.settled(), target);
+        const { current, states } = await studio.history();
+        assert.deepEqual([current, states.length], [id, 3]);
+      }
+      assert.deepEqual(await studio.call('state:undo'), { undo: true, redo: true });
+    });
+
+  test(`${one.id}: one step sends one start event`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickType();
+    await studio.pickPage();
+    await until(studio.isNamed, 'the names');
+    await studio.settled();
+    const counts = [];
+    for (const channel of ['state:undo', 'state:redo', 'state:undo', 'state:undo']) {
+      await delay(1000);
+      studio.events.length = 0;
+      await studio.call(channel);
+      await delay(1500);
+      counts.push(studio.events.filter(({ type }) => type === 'start').length);
+    }
+    assert.deepEqual(counts, [1, 1, 1, 1]);
+  });
+
+  test(`${one.id}: a pick taken back and brought again while its names are open is named at the next opening`, async (t) => {
+    const studio = await begun(t, one, { isOpen: false });
+    await studio.open('chat');
+    await studio.pickPage();
+    await until(async () => (await studio.asked()).length === 1, 'the question');
+    await studio.call('state:undo');
+    await studio.call('state:redo');
+    await studio.open('names');
+    await delay(800);
+    assert.equal((await studio.ids()).components.includes('neuer-name'), false);
+    await studio.restart();
+    await until(async () => (await studio.ids()).components.includes('neuer-name'), 'the names after the opening');
+  });
+
+  test(`${one.id}: an edit from outside while the names of a pick are open is not in the state of the pick`, async (t) => {
+    const studio = await begun(t, one, { isOpen: false });
+    await studio.open('chat');
+    await studio.pickPage();
+    await until(async () => (await studio.asked()).length === 1, 'the question');
+    const { current: picked } = await studio.history();
+    await editOutside(studio.folder);
+    await studio.open('names');
+    await until(studio.isNamed, 'the names');
+    await studio.settled();
+    const { states } = await studio.history();
+    const after = states.slice(states.findIndex(({ id }) => id === picked) + 1);
+    assert.deepEqual(
+      after.map(({ isOutside }) => isOutside),
+      [true, false],
+    );
+    await studio.call('state:undo');
+    await studio.call('state:undo');
+    assert.equal('assets/images/fremd.svg' in (await studio.settled()), false);
+    assert.equal((await studio.history()).current, picked);
+  });
+
+  test(`${one.id}: an edit from outside before a redo is a state of its own, and nothing is left to redo`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickType();
+    const typed = await studio.history();
+    await studio.call('state:undo');
+    await editOutside(studio.folder);
+    const edited = await studio.settled();
+    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+    assert.deepEqual(await studio.settled(), edited);
+    const { states, current } = await studio.history();
+    assert.equal(states.length, 3);
+    assert.ok(states.some(({ id }) => id === typed.current));
+    assert.equal(states.find(({ id }) => id === current).isOutside, true);
+  });
+
+  test(`${one.id}: while an agent works, both steps are refused and change nothing`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickType();
+    await studio.pickType('b');
+    await studio.call('state:undo');
+    await studio.close('chat');
+    const asked = (await studio.chats()).length;
+    await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite' });
+    await until(async () => (await studio.chats()).length > asked, 'the turn');
+    const [files, history] = [await studio.settled(), await studio.history()];
+    assert.ok(history.undo && history.redo);
+    for (const channel of ['state:undo', 'state:redo'])
+      await assert.rejects(studio.call(channel), /geht wieder, sobald der Agent fertig ist\./u);
+    assert.deepEqual(await studio.settled(), files);
+    assert.deepEqual(await studio.history(), history);
+  });
+
+  test(`${one.id}: while only a check works, both steps are refused and change nothing`, async (t) => {
+    const studio = await begun(t, one);
+    await studio.pickType();
+    await studio.pickType('b');
+    await studio.call('state:undo');
+    const [files, history] = [await studio.settled(), await studio.history()];
+    const check = heldCheck(t);
+    studio.events.length = 0;
+    await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite' });
+    await check.begun;
+    assert.ok(studio.events.some(({ type, text }) => type === 'text' && text === 'Gut.'));
+    for (const channel of ['state:undo', 'state:redo'])
+      await assert.rejects(studio.call(channel), /geht wieder, sobald der Agent fertig ist\./u);
+    assert.deepEqual(await studio.settled(), files);
+    assert.deepEqual(await studio.history(), history);
+    check.release();
+    await studio.idle();
+    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+  });
+}

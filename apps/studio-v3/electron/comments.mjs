@@ -176,6 +176,16 @@ export const answerComments = async (folder, rounds, startedAt) => {
   }
 };
 
+export const commentsMarkedAs = async (folder, marks = {}) =>
+  Object.fromEntries(
+    (await readComments(folder)).comments.flatMap((comment) => {
+      const known = Object.entries(marks[comment.id] ?? {}).filter(([, number]) => number !== null);
+      if (comment.sentAt === null || known.every(([field, number]) => comment[field] === number)) return [];
+
+      return [[commentFileOf(comment.id), jsonTextOf({ ...comment, ...Object.fromEntries(known) })]];
+    }),
+  );
+
 const placeOf = (comment) =>
   comment.round === null
     ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`

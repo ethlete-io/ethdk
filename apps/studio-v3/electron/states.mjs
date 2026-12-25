@@ -112,7 +112,10 @@ const isHistory = (value) => {
   });
 
   return (
-    areWhole && Object.entries(value.redo).flat().every(isKnown) && (value.current === null || isKnown(value.current))
+    areWhole &&
+    (value.aim === undefined || (isKnown(value.aim?.id) && Array.isArray(value.aim.keeps))) &&
+    Object.entries(value.redo).flat().every(isKnown) &&
+    (value.current === null || isKnown(value.current))
   );
 };
 
@@ -200,9 +203,7 @@ const readFolder = async (dir, folder) => {
     entries[path] = entry;
     if (taken.isProof) stamps[path] = entry;
   };
-  const generated = paths.filter((path) => isGenerated(folder, path)).sort();
-  const derived = new Set(generated);
-  await Promise.all(paths.filter((path) => !derived.has(path)).map(read));
+  await Promise.all(paths.filter((path) => !isGenerated(folder, path)).map(read));
   const files = {};
   const own = {};
   for (const path of Object.keys(entries).sort()) {
@@ -212,7 +213,7 @@ const readFolder = async (dir, folder) => {
   const isStamped =
     JSON.stringify(Object.entries(stamps).sort()) === JSON.stringify(Object.entries(known ?? {}).sort());
 
-  return { list: { files, own, generated }, contents, stamps: isStamped ? null : stamps };
+  return { list: { files, own }, contents, stamps: isStamped ? null : stamps };
 };
 
 const isSameFile = (a, b, path) =>
@@ -239,6 +240,33 @@ const queued = (dir, task) => {
   return queues.get(dir).run(task);
 };
 
+const extraOf = (history, from, to, keeps) => {
+  const standing = { ...from.files, ...history.extra };
+
+  return Object.fromEntries(
+    keeps.filter((path) => path in standing && !(path in to.files)).map((path) => [path, standing[path]]),
+  );
+};
+
+const enterIn = async (dir, history, id, keeps) => {
+  const [from, to] = [history.current, id].map((one) => stateIn(history, one));
+  const lists = await Promise.all([from, to].map((state) => listOf(dir, state)));
+  const byId = new Map(history.states.map((state) => [state.id, state]));
+  for (let state = from; state.parent !== null; state = byId.get(state.parent)) history.redo[state.parent] = state.id;
+  history.extra = extraOf(history, ...lists, keeps);
+  history.current = id;
+  delete history.aim;
+};
+
+const settleAim = async (dir, history, list) => {
+  const { id, keeps } = history.aim;
+  const [from, to] = await Promise.all(
+    [history.current, id].map((one) => listOf(dir, stateIn(history, one)).catch(() => null)),
+  );
+  if (from && to && isSameList(to, list, extraOf(history, from, to, keeps))) await enterIn(dir, history, id, keeps);
+  delete history.aim;
+};
+
 const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOutside = false }) => {
   await mkdir(join(dir, CONTENTS), { recursive: true });
   const [stored, { list, contents, stamps }] = await Promise.all([readHistory(dir), readFolder(dir, folder)]);
@@ -247,6 +275,8 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
     console.error(`Studio v3: ${join(dir, HISTORY)} cannot be read; it is now ${UNREADABLE_HISTORY}`);
   }
   const history = stored ?? emptyHistory();
+  const hadAim = !!history.aim;
+  if (hadAim) await settleAim(dir, history, list);
   const current = history.states.find(({ id }) => id === history.current);
   const before = current && (await listOf(dir, current).catch(() => null));
   const isSame = !!before && isSameList(before, list, history.extra);
@@ -254,7 +284,7 @@ const keepNow = async (dir, folder, { page = null, ids = [], into = null, isOuts
   if (isSame) {
     const known = current.ids.length;
     current.ids = [...new Set([...current.ids, ...ids])];
-    if (current.ids.length > known) await writeHistory(dir, history);
+    if (hadAim || current.ids.length > known) await writeHistory(dir, history);
   } else {
     const text = JSON.stringify({ ...list, marks: await marksOf(folder) });
     const hash = hashOf(text);
@@ -325,12 +355,12 @@ const goneAt = (path, standing) => {
 };
 
 /**
- * What turns the files of the current state into those of the state `id`: `next` and `remove` for `replaceFiles`, and the comment `marks` of that state.
+ * What turns the `folder`, which holds the current state, into those of the state `id`: `next` and `remove` for `replaceFiles`, and the comment `marks` of that state.
  * The files `keeps` are not deleted; name the same ones to `enterState`. A state with a missing or broken file throws and changes nothing.
  */
-export const changeTo = (dir, id, { keeps = [] } = {}) =>
+export const changeTo = (dir, folder, id, { keeps = [] } = {}) =>
   queued(dir, async () => {
-    const history = await readHistory(dir);
+    const [history, paths] = await Promise.all([readHistory(dir), pathsIn(folder)]);
     const [from, to] = await Promise.all([history?.current, id].map(async (one) => listOf(dir, stateIn(history, one))));
     const next = {};
     await Promise.all(
@@ -346,7 +376,7 @@ export const changeTo = (dir, id, { keeps = [] } = {}) =>
     const hasOrigin = (path) => targets.some((target) => target.startsWith(originOf(path)));
     const gone = [
       ...Object.keys({ ...from.files, ...history.extra }),
-      ...from.generated.filter((path) => !hasOrigin(path)),
+      ...paths.filter((path) => isGenerated(folder, path) && !hasOrigin(path)),
     ].filter((path) => !(path in to.files) && !kept.has(path));
     const standing = parentsOf([...targets, ...kept]);
 
@@ -357,14 +387,26 @@ export const changeTo = (dir, id, { keeps = [] } = {}) =>
 export const enterState = (dir, id, { keeps = [] } = {}) =>
   queued(dir, async () => {
     const history = await readHistory(dir);
-    const [from, to] = [history?.current, id].map((one) => stateIn(history, one));
-    const lists = await Promise.all([from, to].map((state) => listOf(dir, state)));
-    const byId = new Map(history.states.map((state) => [state.id, state]));
-    for (let state = from; state.parent !== null; state = byId.get(state.parent)) history.redo[state.parent] = state.id;
-    const standing = { ...lists[0].files, ...history.extra };
-    history.extra = Object.fromEntries(
-      keeps.filter((path) => path in standing && !(path in lists[1].files)).map((path) => [path, standing[path]]),
-    );
-    history.current = id;
+    if (!history) throw new Error(BROKEN_HISTORY);
+    await enterIn(dir, history, id, keeps);
     await writeHistory(dir, history);
+  });
+
+export const aimAt = (dir, id, { keeps = [] } = {}) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    stateIn(history, id);
+    await writeHistory(dir, { ...history, aim: { id, keeps } });
+  });
+
+export const untouchedAimOf = (dir, folder) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    if (!history?.aim) return null;
+    const [from, { list }] = await Promise.all([
+      listOf(dir, stateIn(history, history.current)),
+      readFolder(dir, folder),
+    ]);
+
+    return isSameList(from, list, history.extra) ? history.aim : null;
   });

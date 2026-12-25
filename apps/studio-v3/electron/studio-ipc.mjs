@@ -18,7 +18,7 @@ import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { openInEditor } from './editor-launch.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
-import { isRoundOf, START_PAGE_ID } from './page.mjs';
+import { isRoundOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { sectionRoundTagOf } from './round-check.mjs';
 import { sessionStepOf } from './agent-session.mjs';
 import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
@@ -53,12 +53,13 @@ import {
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
-import { keepState, statesDirOf } from './states.mjs';
+import { finishStep, goToState } from './state-steps.mjs';
+import { historyOf, keepState, statesDirOf } from './states.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
 import { askedPageOf, openedFoundationOf, roundStartsOf } from './round-starts.mjs';
-import { withAgentText, nextPagesSetOf } from './chat-log.mjs';
+import { chatLogPathOf, nextPagesSetOf, readChatLog, withAgentText } from './chat-log.mjs';
 import { namesAfterPickOf } from './names-after-pick.mjs';
 import { pickRepairsOf } from './pick-repair.mjs';
 import { openDirectPathsOf, picksInTurnOf } from './picks-in-turn.mjs';
@@ -382,6 +383,12 @@ export function registerStudioIpc({
       isTurnOpen: () => isWorkedOnOnceBound(productId),
       isStale: () => !isCurrent(at),
       onWritten: () => emitStart(key, productId),
+      keepBefore: () =>
+        keepShown(productId, {
+          page: shownPageIdFor(key, productId),
+          isOutside: true,
+          isFollowed: lastKept.get(productId)?.isFollowed,
+        }),
       keep: (named) => {
         const { id, ids, isFollowed } = lastKept.get(productId) ?? {};
 
@@ -518,6 +525,15 @@ export function registerStudioIpc({
 
     return true;
   };
+  const finishLeftStep = (productId) => {
+    const at = run.generation;
+    const folder = productFolderOf(productId);
+    const dir = statesDirOf(app.getPath('userData'), run.project, productId);
+
+    return serialized(folder, () =>
+      isCurrent(at) && !isWorkedOn(productId) ? finishStep(dir, folder) : undefined,
+    ).catch((error) => console.error(`Studio v3: a step of ${productId} is not finished: ${error.message}`));
+  };
   /** Checks and takes over the direct rounds no later turn took: its agent is gone, or its own checks were cut off. */
   const takeLeft = async (key, productId, turnEnd, check) => {
     const folder = productFolderOf(productId);
@@ -584,7 +600,46 @@ export function registerStudioIpc({
     for (const { leave } of heldPlaces.values()) leave();
   };
 
+  const picturesInChat = async (productId) => {
+    const chats = [
+      await readChatLog(chatLogPathOf(productFolderOf(productId))),
+      ...sessionsOn(productId).map(({ items }) => items),
+    ];
+
+    return [...new Set(chats.flat().flatMap(({ pictures = [] }) => pictures.flatMap(({ file }) => file ?? [])))];
+  };
+  const stepOfState =
+    (direction, what) =>
+    async (_event, { key, productId }) => {
+      const folder = productFolderOf(productId);
+      const dir = statesDirOf(app.getPath('userData'), run.project, productId);
+      await refuseDuringTurn(productId, what);
+      await finishStep(dir, folder);
+      await keepState(dir, folder, { page: shownPageIdFor(key, productId), isOutside: true });
+      const before = await historyOf(dir);
+      const id = before[direction];
+      if (id) {
+        const stateOf = (one) => before.states.find((state) => state.id === one);
+        names.stop(folder);
+        await goToState(dir, folder, id, { keeps: await picturesInChat(productId) });
+        lastKept.set(productId, { id, ids: stateOf(id).ids, isFollowed: false });
+        const { page } = stateOf(direction === 'undo' ? before.current : id);
+        const pageId = page ?? shownPageIdFor(key, productId);
+        const isThere = pageId && existsSync(join(folder, pageFilesOf(pageId).dir));
+        watch.showPage(key, productId, isThere ? pageId : START_PAGE_ID);
+      }
+      const { undo, redo } = await historyOf(dir);
+
+      return async () => {
+        if (id) await emitStart(key, productId);
+
+        return { undo: !!undo, redo: !!redo };
+      };
+    };
+
   const handlers = {
+    'state:undo': stepOfState('undo', 'Rückgängig'),
+    'state:redo': stepOfState('redo', 'Wiederholen'),
     'project:get': () => {
       // A window that loads anew has forgotten the messages it held places for, so nothing would ever let these go.
       leaveHeldPlaces();
@@ -640,6 +695,7 @@ export function registerStudioIpc({
     },
     'product:watch': async (_event, { key, productId }) => {
       const at = run.generation;
+      if (watchedRuns.get(productFolderOf(productId)) !== at) await finishLeftStep(productId);
       const isFirst = await offerLeftDirect(productId);
       await watchProduct(key, productId);
       if (!isCurrent(at)) return;
@@ -1077,6 +1133,8 @@ export function registerStudioIpc({
   for (const channel of ['chat:next-page', 'chat:send', 'chat:answer'])
     handlers[channel] = afterOutside(handlers[channel]);
   const writesProduct = [
+    'state:undo',
+    'state:redo',
     'section:move',
     'section:drop',
     'chat:next-page',
@@ -1109,6 +1167,8 @@ export function registerStudioIpc({
     'board:release-states',
   ]);
   const changesProduct = new Set([
+    'state:undo',
+    'state:redo',
     'option:adopt',
     'change:undo',
     'section:move',
