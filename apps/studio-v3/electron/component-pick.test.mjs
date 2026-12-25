@@ -23,8 +23,8 @@ for (const one of PICKS) {
 
     return { product, dir, read: (path) => readFile(join(product, path), 'utf8') };
   };
-  const pick = (product, id) =>
-    adoptOption(product, { step: 'startseite', section: piece, component: true, round: 1, id, pageId: 'start' });
+  const pick = (product, id, shown) =>
+    adoptOption(product, { step: 'startseite', section: piece, component: true, round: 1, id, pageId: 'start', shown });
 
   test(`${name}: a component round shows its alternative at every place of the page`, async (t) => {
     const { product, dir, read } = await opened(t);
@@ -62,6 +62,25 @@ for (const one of PICKS) {
     assert.deepEqual([state.errors, state.sectionRounds, state.page.component.error], [[], [], undefined]);
     assert.deepEqual(state.settled, [{ kind: 'component', targetId: piece, number: 1 }]);
     assert.deepEqual(JSON.parse(await read(`components/${piece}/changes.json`)), { settledAt: { [piece]: 1 } });
+  });
+
+  test(`${name}: an alternative shown with its measured places is picked, one that changed since is not`, async (t) => {
+    const { product, dir, read } = await opened(t);
+    const { sectionRounds } = await startStateOf(product);
+    const nested = sectionRounds[0].alternatives.find(({ id }) => id === 'nested');
+    const shown = { ...nested, places: { desktop: { top: 40, bottom: 90 } } };
+    const drawn = await read(`${dir}/nested.html`);
+
+    await writeFiles(product, { [`${dir}/nested.html`]: `${drawn}<i>Neu</i>` });
+    await assert.rejects(pick(product, 'nested', shown), /hat sich seit der Anzeige geändert/u);
+
+    await writeFiles(product, { [`${dir}/nested.html`]: drawn });
+    const { picked } = await pick(product, 'nested', shown);
+    assert.match(await read(`components/${piece}/${piece}.html`), /<span studio-component-marke><\/span>/u);
+    const stored = await Promise.all(picked.written.map((path) => read(path)));
+    assert.ok(stored.every((text) => !text.includes('"places"')));
+    const settled = await startStateOf(product);
+    assert.deepEqual([settled.errors, settled.sectionRounds], [[], []]);
   });
 
   test(`${name}: a look that a later split cannot read leaves no record, not the old one`, async (t) => {
