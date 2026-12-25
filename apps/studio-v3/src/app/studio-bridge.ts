@@ -143,12 +143,13 @@ class StudioBridge {
     void this.api?.rememberView(change).catch(() => undefined);
   }
 
-  public adopt(chat: Chat, request: AdoptRequest) {
+  /** Takes a variant over. A pick Studio does not take now goes to `refused` with its sentence; the chat gets it only when that returns false. */
+  public adopt(chat: Chat, { refused, ...request }: AdoptRequest & { refused: (text: string) => boolean }) {
     const productId = chat.productId;
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'adopting' });
-    this.call(chat, (api) =>
+    this.call({ key: chat.key, busy: chat.busy, refused }, (api) =>
       api.adopt({ key: chat.key, productId, ...(chat.pageId ? { pageId: chat.pageId } : {}), ...request }),
     );
   }
@@ -445,16 +446,25 @@ class StudioBridge {
   }
 
   /** `chat` as it was before the request: one that fails beside a working agent leaves the agent shown as working. */
-  private call({ key, busy }: Pick<Chat, 'key' | 'busy'>, request: (api: StudioApi) => Promise<void>) {
+  private call(
+    { key, busy, refused }: Pick<Chat, 'key' | 'busy'> & { refused?: (text: string) => boolean },
+    request: (api: StudioApi) => Promise<void>,
+  ) {
     const api = this.api;
     if (!api) return;
 
     this.requests$.next(
       from(request(api)).pipe(
         mergeMap(() => EMPTY as Observable<Action>),
-        catchError((error: unknown) =>
-          from<Action[]>([errorOf(key, error), ...(busy ? [] : [{ key, type: 'busy' as const, busy: false }])]),
-        ),
+        catchError((error: unknown) => {
+          const isRefused =
+            !!refused && error instanceof Error && error.name === 'PickNotTakenError' && refused(error.message);
+
+          return from<Action[]>([
+            ...(isRefused ? [] : [errorOf(key, error)]),
+            ...(busy ? [] : [{ key, type: 'busy' as const, busy: false }]),
+          ]);
+        }),
       ),
     );
   }

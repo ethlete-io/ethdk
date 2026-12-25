@@ -23,3 +23,12 @@ test('every rejecting call of the api loses the prefix, other members pass throu
   assert.equal(await api.project(), 1);
   assert.equal(api.onEvent(), 'off');
 });
+
+test('a named error keeps its name, so the window can tell a refused pick from a failure', async () => {
+  const rejecting = (text) => unwrapIpcErrors({ adopt: () => Promise.reject(new Error(text)) }).adopt();
+  await assert.rejects(rejecting("Error invoking remote method 'option:adopt': PickNotTakenError: Warte."), {
+    name: 'PickNotTakenError',
+    message: 'Warte.',
+  });
+  await assert.rejects(rejecting("Error invoking remote method 'option:adopt': Error: Warte."), { name: 'Error' });
+});

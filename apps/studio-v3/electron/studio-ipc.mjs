@@ -26,6 +26,7 @@ import {
   adoptDirect,
   adoptOption,
   isPlaceRewritten,
+  pickNotTaken,
   offerDirect,
   roundPathOf,
   PickRefusal,
@@ -669,14 +670,14 @@ export function registerStudioIpc({
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
       if ([fanOut, looks].some((busy) => busy.blocks(folder, { pageId, round, id, section })))
-        throw new Error('Die Runde ist noch in Arbeit.');
+        throw pickNotTaken('Die Runde ist noch in Arbeit.');
       const shownFolder = await watch.broughtShown(productId);
       if (
         step === 'startseite' &&
         (await isWorkedOnOnceBound(productId)) &&
         (await isPlaceRewritten(folder, shownFolder, { round, id, section, component, after, pageId }))
       )
-        throw new Error('Der Agent ändert diese Stelle gerade. Warte, bis er fertig ist.');
+        throw pickNotTaken('Der Agent ändert diese Stelle gerade. Warte, bis er fertig ist.');
       const again = sessionStepOf(await stepOf(shownFolder)) !== step;
       const seen = watch.shownState(key, folder);
       const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];

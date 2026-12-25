@@ -1,6 +1,9 @@
-const ELECTRON_PREFIX = /^Error invoking remote method '[^']*': (?:\w*Error: )?/;
+const ELECTRON_PREFIX = /^Error invoking remote method '[^']*': (?:(\w*Error): )?/;
 
 export const ipcErrorText = (message: string) => message.replace(ELECTRON_PREFIX, '');
+
+const unwrappedOf = ({ message }: Error) =>
+  Object.assign(new Error(ipcErrorText(message)), { name: ELECTRON_PREFIX.exec(message)?.[1] ?? 'Error' });
 
 export const unwrapIpcErrors = <T extends object>(api: T): T =>
   Object.fromEntries(
@@ -11,7 +14,7 @@ export const unwrapIpcErrors = <T extends object>(api: T): T =>
             const result: unknown = member(...args);
             return result instanceof Promise
               ? result.catch((error: unknown) => {
-                  throw error instanceof Error ? new Error(ipcErrorText(error.message)) : error;
+                  throw error instanceof Error ? unwrappedOf(error) : error;
                 })
               : result;
           }

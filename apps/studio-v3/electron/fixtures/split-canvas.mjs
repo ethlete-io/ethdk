@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
+import { storeBase } from '../sdk-base.mjs';
 import { canvasProductOf, launchCanvasApp, startPageTreeOf, waitFor } from './canvas-app.mjs';
 import { writeSplitPage } from './split-page.mjs';
 
@@ -104,11 +105,12 @@ export const CLUB = {
 export const BOTH = ['desktop', 'phone'];
 export const squeezed = (text) => text.replace(/\s+/gu, ' ').trim();
 
-export const openProduct = async (t, files, { exactPixels } = {}) => {
+export const openProduct = async (t, files, { exactPixels, sdkBase = true } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-section-round-'));
   const { project } = await canvasProductOf(dir);
   const product = join(project, '.ethlete', 'design', 'produkt-a');
   const sections = Object.keys(files).flatMap((path) => path.match(/^elements\/([^/]+)\/[^/]+\.html$/u)?.[1] ?? []);
+  if (!sdkBase) await storeBase(join(project, '.ethlete', 'design'), 'produkt-a', null);
   await writeSplitPage(product, { ...files, 'pages/start/changes.json': JSON.stringify({ asked: sections }) });
   await Promise.all(
     ['elements/liste', 'components/karte'].map((unused) => rm(join(product, unused), { recursive: true })),

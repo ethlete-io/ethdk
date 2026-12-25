@@ -51,6 +51,9 @@ import {
 } from './product-state.mjs';
 import { isAheadOfCopy } from './shown-copy.mjs';
 
+/** What a pick that Studio does not take now throws; the window reads its name and shows the sentence beside the button. */
+export const pickNotTaken = (text) => Object.assign(new Error(text), { name: 'PickNotTakenError' });
+
 /** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A picked start page is split into its Bausteine: `picked` is that `{ split, round }` (see `namesTurnOf`, `writeNames`), of every other pick the `{ written }` files. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. With `request.into` it reads `folder`, the shown copy, and writes the product `into`; `request.toProduct` turns the paths of the copy into those of `request.shown`. */
 export async function adoptOption(folder, request) {
   await finishReplaceFiles(request.into ?? folder);
@@ -210,7 +213,7 @@ async function adoptSectionAlternative(
   const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
   if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   if (seen && JSON.stringify(asStored(seen)) !== JSON.stringify(toProduct(alternative))) {
-    throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
+    throw pickNotTaken(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
   }
   const ownerRounds =
     ownerId === pageId ? rounds : sectionRoundsOn(await startStateOf(folder, { pageId: ownerId }), ownerId);

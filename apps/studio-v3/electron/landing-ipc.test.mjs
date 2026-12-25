@@ -381,7 +381,10 @@ for (const [product, section] of [
   test(`${product}: only a pick of the variant the turn is rewriting is refused`, async (t) => {
     const studio = await begun(t);
     await studio.write(studio.at(`pages/start/${section}-round-1/a.component.ts`), sourceOf('Halb'));
-    await assert.rejects(studio.call('option:adopt', pickOf(section)), REFUSED);
+    await assert.rejects(studio.call('option:adopt', pickOf(section)), {
+      name: 'PickNotTakenError',
+      message: REFUSED,
+    });
     assert.doesNotMatch(await studio.element(section, 'html'), /titel/u);
     await studio.call('option:adopt', pickOf(other));
     assert.match(await studio.element(other, 'html'), /Drei/u);
@@ -499,3 +502,37 @@ for (const [product, section] of [
     });
   }
 }
+
+for (const product of PRODUCTS)
+  test(`${product}: a whole page picked in a turn stands, a change of that turn on the same page is offered`, async (t) => {
+    const studio = await studioWith(t, product);
+    const at = (path) => join(studio.folder, path);
+    const round = 9;
+    const drawn = (ext) => at(`pages/start/layouts-round-${round}/wahl.${ext}`);
+    await mkdir(join(drawn('html'), '..'), { recursive: true });
+    await writeFile(drawn('html'), WHOLE);
+    await writeFile(drawn('css'), '[data-section="neu"] { display: grid; }\n');
+    await writeFile(drawn('json'), JSON.stringify({ name: 'Wahl', why: 'Weil.', recommended: true }));
+    await until(() => studio.shown(drawn('html')), 'the copy');
+    await studio.begin();
+    await studio.call('option:adopt', { step: 'startseite', round, id: 'wahl', text: 'Wahl gewählt.' });
+    const read = (path) => readFile(at(path), 'utf8').catch(() => null);
+    const page = await read('pages/start/page.html');
+    const element = await read('elements/neu/neu.html');
+    assert.match(page, /neu/u);
+
+    const change = (ext) => at(`pages/start/neu-round-1/a.${ext}`);
+    await studio.write(change('html'), '<h1>Anders</h1>');
+    await studio.write(change('css'), ':host { display: block; }\n');
+    await studio.write(change('json'), JSON.stringify({ name: 'Anders', why: 'Weil.', direct: true }));
+    await studio.end('reply');
+    assert.deepEqual([await read('pages/start/page.html'), await read('elements/neu/neu.html')], [page, element]);
+    await until(
+      () =>
+        studio
+          .starts()
+          .at(-1)
+          ?.sectionRounds.some(({ section, number, direct }) => section === 'neu' && number === 1 && !direct),
+      'the change is offered',
+    );
+  });

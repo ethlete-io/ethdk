@@ -450,9 +450,18 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
           </button>
           @if (selection()?.variant; as variant) {
             <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-            <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
+            <button
+              [disabled]="(busy() && step() !== 'startseite') || selectionInWork()"
+              (click)="adopt.emit()"
+              et-button
+              type="button"
+              size="xs"
+            >
               {{ variant.kind === 'new' ? 'Einfügen' : 'Übernehmen' }}
             </button>
+          }
+          @if (adoptRefusal(); as refusal) {
+            <span class="max-w-80 px-2 text-xs text-et-surface-text-muted" role="alert">{{ refusal }}</span>
           }
         </div>
         <div class="flex flex-1">
@@ -582,6 +591,7 @@ export class CanvasComponent {
   public markedElement = input<MarkedElement | null>(null);
   public soughtPlaces = input<SoughtPlaces | null>(null);
   public busy = input(false);
+  public adoptRefusal = input<string | null>(null);
   public begun = input(0);
   public changing = input<readonly ChangingTarget[]>([]);
   public changeMode = input(false);

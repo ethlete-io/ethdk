@@ -497,6 +497,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             [markedElement]="markedElement()"
             [soughtPlaces]="soughtPlaces()"
             [sectionTools]="sectionTools()"
+            [adoptRefusal]="adoptRefusal()"
             (viewChange)="rememberZoom($event)"
             (choose)="choose($event)"
             (pickSection)="pickSection($event)"
@@ -702,6 +703,8 @@ export class StudioShellComponent {
     id: string;
     section: string;
   } | null = null;
+  protected adoptRefusal = signal<string | null>(null);
+  private marks = 0;
   protected changeMode = computed(() => this.step() === 'startseite' && !!this.chat()?.page);
   private markSource = computed<MarkSource>(() => {
     const chat = this.design();
@@ -1725,11 +1728,13 @@ export class StudioShellComponent {
     const words = STEP_WORDS[step];
     if (!words) return;
 
+    const refused = this.refusalOf(chat);
     const target = step === 'startseite' ? adoptTargetOf(variant, this.markedSection()) : null;
     const section = target?.section ?? null;
     if (section && target?.component) {
       const name = chat.page?.components?.find(({ id }) => id === section)?.name ?? '';
       this.bridge.adopt(chat, {
+        refused,
         step,
         round: variant.round,
         id: variant.id,
@@ -1749,6 +1754,7 @@ export class StudioShellComponent {
         .find((round) => round.number === variant.round && isRoundsOf(round, { section, after }))
         ?.alternatives.find((alternative) => alternative.id === variant.id)?.section;
       this.bridge.adopt(chat, {
+        refused,
         step,
         round: variant.round,
         id: variant.id,
@@ -1774,6 +1780,7 @@ export class StudioShellComponent {
       return;
     }
     this.bridge.adopt(chat, {
+      refused,
       step,
       round: variant.round,
       id: variant.id,
@@ -2011,6 +2018,27 @@ export class StudioShellComponent {
     const { canvas, picks } = markReduce({ canvas: this.canvasMark(), picks: this.markPicks() }, event);
     this.canvasMark.set(canvas);
     this.markPicks.set(picks);
+    if (['selectionCleared', 'replaceEnded', 'usesMarked', 'placeMarked'].includes(event.type)) return;
+    this.marks++;
+    this.adoptRefusal.set(null);
+  }
+
+  /** What a refused pick of `chat` does: its sentence stands beside the button, and the variant is selected again unless the person marked something else since. */
+  private refusalOf(chat: Chat) {
+    const picked = this.canvasMark();
+    const step = this.step();
+    const marks = ++this.marks;
+    this.adoptRefusal.set(null);
+
+    return (text: string) => {
+      const current = this.chat();
+      if (current?.key !== chat.key || current.pageId !== chat.pageId || this.step() !== step) return false;
+      this.adoptReveal = null;
+      if (this.marks === marks) this.canvasMark.set(picked);
+      this.adoptRefusal.set(text);
+
+      return true;
+    };
   }
 
   private openComponent(pageId: string | null, component: string) {
