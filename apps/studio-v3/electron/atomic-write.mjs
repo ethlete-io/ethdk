@@ -24,6 +24,26 @@ const syncDirectory = async (path) => {
   }
 };
 
+// Node does file work on four threads: with a fourth sync at once, every other read of the app waits until one ends.
+const FILES_AT_ONCE = 3;
+
+// Rejects only once the work under way has ended: `writeAllAtomic` then deletes the temporary files, and a late write would leave one.
+const eachOf = async (items, work) => {
+  const waiting = [...items];
+  const errors = [];
+  const run = async () => {
+    while (waiting.length && !errors.length) {
+      try {
+        await work(waiting.shift());
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: FILES_AT_ONCE }, run));
+  if (errors.length) throw errors[0];
+};
+
 let temporaryCount = 0;
 let textWriter = writeFile;
 
@@ -44,12 +64,10 @@ export async function writeAllAtomic(entries) {
     text,
   }));
   try {
-    for (const { temporary, text } of staged) {
-      await textWriter(temporary, text);
-      await syncFile(temporary);
-    }
+    await eachOf(staged, ({ temporary, text }) => textWriter(temporary, text));
+    await eachOf(staged, ({ temporary }) => syncFile(temporary));
     for (const { path, temporary } of staged) await rename(temporary, path);
-    for (const folder of new Set(staged.map(({ path }) => dirname(path)))) await syncDirectory(folder);
+    await eachOf(new Set(staged.map(({ path }) => dirname(path))), syncDirectory);
   } finally {
     await Promise.all(staged.map(({ temporary }) => rm(temporary, { force: true })));
   }
