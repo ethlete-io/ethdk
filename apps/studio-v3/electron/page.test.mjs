@@ -178,21 +178,26 @@ test('the prompt draws a further page of a split start page as free files', () =
   assert.match(further, /A wish about one section is a section round/u);
 });
 
-test('the prompt brings the css and members of every section and component into a whole-page variant', () => {
-  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8').replace(/\s+/gu, ' ');
+const promptText = () => readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8').replace(/\s+/gu, ' ');
+
+test('the prompt starts a whole-page variant from the page and keeps the tag of every part that stays', () => {
+  const prompt = promptText();
   const wish = prompt.slice(prompt.indexOf('A wish about the whole start page'), prompt.indexOf("is Studio's copy of"));
 
-  assert.match(wish, /nothing in `elements\/` or `components\/` reaches it/u);
-  assert.match(wish, /`<id>\.html`: `page\.html` with the markup of each section and component inside its tag/u);
+  assert.doesNotMatch(wish, /reaches it|stays empty|bring every section|with the markup of each section/u);
   assert.match(
     wish,
-    /`<id>\.css`: first `page\.css`, then the css of each section in page order, then the css of each component/u,
+    /Start from `page\.html` \(a further page: `content\.html`\), keep the tag of every section and component/u,
   );
-  assert.match(wish, /`\[data-section="<id>"\]` for `:host`/u);
-  assert.match(
-    wish,
-    /`<id>\.component\.ts`: .*the members of `page\.component\.ts` and of every section and component class/u,
-  );
+  assert.match(wish, /without its `studio-\*` mark/u);
+});
+
+test('the prompt places a component the product has by its tag, on a further page too', () => {
+  const prompt = promptText();
+
+  assert.doesNotMatch(prompt.slice(prompt.indexOf('Asked for a further page')), /write its markup|`data-component`/u);
+  assert.match(prompt, /a component the product has, placed by its tag with its inputs/u);
+  assert.match(prompt, /each new component of your list carries `data-component=/u);
 });
 
 const askedRound = (extra = {}) =>
