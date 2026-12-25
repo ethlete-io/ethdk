@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pageRowIn } from './fixtures/explorer-rows.mjs';
@@ -72,6 +72,18 @@ const roundFilesOf = (number, { css, contents }, title) =>
     }),
   );
 
+/** Writes every script the last pick kept again, so its change reaches the open window; returns how many there are. */
+const writeKeptAgain = async (product) => {
+  const paths = await readdir(join(product, 'pages/team'), { recursive: true });
+  const kept = paths.filter((path) => path.startsWith('previous/') && path.endsWith('.ts'));
+  for (const path of kept) {
+    const file = join(product, 'pages/team', path);
+    await writeFile(file, `${await readFile(file, 'utf8')}\n`);
+  }
+
+  return kept.length;
+};
+
 for (const { name, files, frame, texts } of CASES) {
   test(
     `a further page looks like the start page around it in its round, and like its round once picked, pixel for pixel (${name})`,
@@ -105,6 +117,7 @@ for (const { name, files, frame, texts } of CASES) {
         await app.page.waitForTimeout(500);
         await app.shot(`${shot}-${name}`);
       };
+      await app.page.evaluate(() => (window.isFirstLoad = true));
       const onStart = await paint(app, frame);
       for (const [at, round] of ROUNDS.entries()) {
         const number = at + 1;
@@ -141,9 +154,12 @@ for (const { name, files, frame, texts } of CASES) {
         for (const device of BOTH)
           for (const id of Object.keys(picked.sections))
             await app.frameOf(device).locator(`[studio-element-${id}]`).waitFor({ timeout: 60_000 });
+        const keptScripts = await writeKeptAgain(app.product);
+        if (number > 1) assert.ok(keptScripts, 'the pick keeps the scripts of the page before it');
         await overview(`picked-${number}`);
         assertSame(onStart, await paint(app, frame), `the frame of the page picked in round ${number}`);
         assertSame(picked.painted, await paint(app, picked.sections), `the page picked in round ${number}`);
+        assert.ok(await app.page.evaluate(() => window.isFirstLoad), `the window loaded again after pick ${number}`);
       }
     },
   );

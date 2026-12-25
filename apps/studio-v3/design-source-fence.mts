@@ -47,9 +47,11 @@ const isScriptFile = (file: string) => scriptKindOf(file) !== undefined;
 
 const PREVIOUS_FILES = /\/(?:pages|elements|components)\/[^/]+\/previous\//u;
 
-/** True for a JS, TS, JSX, TSX or extensionless module in a design folder: the modules the fence judges and Studio reloads by frame. */
-export const isDesignModule = (file: string) =>
-  file.includes(DESIGN_DIR) && !PREVIOUS_FILES.test(file) && isScriptFile(file);
+/** True for a JS, TS, JSX, TSX or extensionless file in a design folder, also one kept in a `previous` folder. */
+export const isDesignScript = (file: string) => file.includes(DESIGN_DIR) && isScriptFile(file);
+
+/** True for a design script that a frame can draw: the modules the fence judges and Studio reloads by frame. */
+export const isDesignModule = (file: string) => isDesignScript(file) && !PREVIOUS_FILES.test(file);
 
 const ALLOWED_PACKAGES = new Set([
   '@angular/core',

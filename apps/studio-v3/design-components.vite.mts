@@ -14,7 +14,13 @@ import {
 import { designImportersOf } from './design-importers.mts';
 import { reachFrameModals } from './design-modals.mts';
 import { followFolder } from './design-root-wait.mts';
-import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
+import {
+  isDesignModule,
+  isDesignScript,
+  isFreePageFile,
+  isInsideProduct,
+  isWorkspacePackageFile,
+} from './design-source-fence.mts';
 import { holdDesignWrites, sourceOf } from './design-write-hold.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
@@ -588,7 +594,7 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
     angularHotUpdate = update;
     angularReadAgain = readAgain;
     plugin.handleHotUpdate = (context) => {
-      if (isDesignModule(context.file)) return [];
+      if (isDesignScript(context.file)) return [];
 
       return update(context) as never;
     };

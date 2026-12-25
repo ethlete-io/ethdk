@@ -599,6 +599,27 @@ test('a deleted or broken design component is never told to invalidate itself, w
   assert.deepEqual(invalidations, []);
 });
 
+test('a changed script of a design folder never reloads the window, also one kept from before a pick', async (t) => {
+  const { server, file, saved } = await studioOf(t);
+  const reloads = [];
+  const send = server.ws.send.bind(server.ws);
+  server.ws.send = (message, ...rest) => {
+    if (message?.type === 'full-reload') reloads.push(message.path);
+    send(message, ...rest);
+  };
+  const product = join(file, '../../../..');
+  const kept = [
+    'pages/start/previous/page.component.ts',
+    'pages/start/previous/elements/a/a.component.ts',
+    'elements/a/previous/a.component.ts',
+    'components/a/previous/a.component.ts',
+    'components/a/previous/names.ts',
+  ].map((path) => join(product, path));
+  for (const path of [file, ...kept]) await saved(path);
+
+  assert.deepEqual(reloads, []);
+});
+
 test('more than eight values in one text or attribute reach Angular as one list, at the first load and in an update', async (t) => {
   const { server, file, html, sent, saved, ask } = await studioOf(t);
   const values = [...'abcdefghi'];
