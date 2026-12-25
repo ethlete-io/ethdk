@@ -12,20 +12,27 @@ import { roundRenderOf } from '../round-render.mjs';
 import { localUrlOf } from '../server-ready.mjs';
 import { syncShown } from '../shown-copy.mjs';
 
-const [project, shown, shotDir] = process.argv.slice(-3);
+const [project, shown, shotDir, spec] = process.argv.slice(-4);
+const { productId, optionId, parts } = JSON.parse(spec);
 const workspaceRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const viteChild = fileURLToPath(new URL('../vite-child.mjs', import.meta.url));
 
 const PROBE = `(() => {
-  const section = document.querySelector('[data-frame-box$=":desktop"] [data-section="kopf"]');
-  const style = (selector) => getComputedStyle(section.querySelector(selector));
-  const image = section?.querySelector('img');
-  return section && {
-    gap: getComputedStyle(section).columnGap,
-    font: style('h1').fontFamily,
-    button: { display: style('button').display, radius: style('button').borderRadius, classes: section.querySelector('button').className },
-    rows: [...section.querySelectorAll('li')].map((row) => row.textContent.trim()),
-    image: { width: image.naturalWidth, src: decodeURIComponent(image.src) },
+  const frame = document.querySelector('[data-frame-box$=":desktop"]');
+  const lookOf = (element) => {
+    const { display, columnGap, borderRadius, fontFamily, color, backgroundColor, maskImage } = getComputedStyle(element);
+    return {
+      text: element.textContent.trim(),
+      classes: element.className,
+      display, columnGap, borderRadius, fontFamily, color, backgroundColor, maskImage,
+      ...(element.localName === 'img' && { width: element.naturalWidth, src: decodeURIComponent(element.src) }),
+    };
+  };
+  return {
+    fonts: [...document.fonts].filter(({ status }) => status === 'loaded').map(({ family }) => family.replaceAll('"', '')),
+    parts: Object.fromEntries(
+      Object.entries(${JSON.stringify(parts)}).map(([name, selector]) => [name, [...frame.querySelectorAll(selector)].map(lookOf)]),
+    ),
   };
 })()`;
 
@@ -42,9 +49,9 @@ app.whenReady().then(async () => {
   });
   const renderer = roundRenderOf({ BrowserWindow, nativeImage, url });
   const drawn = async (from) => {
-    const state = await startStateOf(join(designRootOf(from), 'product-a'), { pageId: 'start' });
+    const state = await startStateOf(join(designRootOf(from), productId), { pageId: 'start' });
     const started = performance.now();
-    const { findings } = await renderer.render(state, 1, 'werkbank', { shotDir });
+    const { findings } = await renderer.render(state, 1, optionId, { shotDir });
     const ms = Math.round(performance.now() - started);
     const [window] = BrowserWindow.getAllWindows();
 
@@ -54,7 +61,7 @@ app.whenReady().then(async () => {
   try {
     await allowDesignRoot(vite, project, { shown });
     const inProduct = await drawn(project);
-    await syncShown(join(designRootOf(project), 'product-a'), join(designRootOf(shown), 'product-a'));
+    await syncShown(join(designRootOf(project), productId), join(designRootOf(shown), productId));
     await rm(join(project, '.ethlete'), { recursive: true });
     console.log(`RESULT ${JSON.stringify({ inProduct, inCopy: await drawn(shown) })}`);
   } catch (error) {

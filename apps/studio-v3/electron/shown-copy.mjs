@@ -4,7 +4,6 @@ import { dirname, join, resolve } from 'node:path';
 
 const UNCOPIED = /(?:^start\/replacing\.json|\.tmp)$/u;
 
-/** The folder in `userData` that holds the shown copy of `project`, laid out like the project itself. */
 export const shownProjectOf = (userData, project) =>
   join(userData, 'shown', createHash('sha256').update(resolve(project)).digest('hex').slice(0, 16));
 

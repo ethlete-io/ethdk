@@ -1,4 +1,3 @@
-/** Tells the Vite child to allow the project `root` and, if given, its copy `shown`; resolves once it acknowledges; rejects when it stays silent for `timeoutMs`. */
 export function allowDesignRoot(vite, root, { shown, timeoutMs = 3000 } = {}) {
   return new Promise((resolve, reject) => {
     const settle = (error) => {
