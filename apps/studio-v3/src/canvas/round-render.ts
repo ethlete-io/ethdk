@@ -530,15 +530,24 @@ const onlyOfPresences = (frames: readonly Presence[]): RenderedOnly | null =>
 
 const IMAGE_WAIT_MS = 3000;
 
-const imageLoaded = (win: Window, image: HTMLImageElement) => {
-  if (image.complete) return undefined;
+const imageLoaded = (win: Window, { image, ms }: { image: HTMLImageElement; ms: number }) => {
   // A lazy image outside the viewport never loads and its decode() never settles.
   if (image.loading === 'lazy') image.loading = 'eager';
 
   return Promise.race([
     image.decode().catch(() => undefined),
-    new Promise<void>((resolve) => win.setTimeout(resolve, IMAGE_WAIT_MS)),
+    new Promise<void>((resolve) => win.setTimeout(resolve, ms)),
   ]);
+};
+
+const imagesSettled = (win: Window, end = Date.now() + IMAGE_WAIT_MS): Promise<void> => {
+  const loading = [...win.document.images].filter((image) => !image.complete);
+  const ms = end - Date.now();
+  if (!loading.length || ms <= 0) return Promise.resolve();
+
+  return Promise.all(loading.map((image) => imageLoaded(win, { image, ms })))
+    .then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)))
+    .then(() => imagesSettled(win, end));
 };
 
 const FREE_PAGE_WAIT_MS = 10_000;
@@ -559,7 +568,7 @@ const freePagesReady = (win: Window) => {
 const settled = (win: Window) =>
   freePagesReady(win)
     .then(() => win.document.fonts.ready)
-    .then(() => Promise.all([...win.document.images].map((image) => imageLoaded(win, image))))
+    .then(() => imagesSettled(win))
     .then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)));
 
 const SCREEN_SUFFIX = ':screen';
@@ -658,7 +667,11 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         const measured = framesOf(input, heights).filter(({ id, device }) => device === 'phone' && !isScreenFrame(id));
         const boxes = measured.flatMap(({ id }) => boxOf(id) ?? []);
 
-        return brokenBackgroundsOf(win, boxes).then((brokenBackgrounds) => ({ heights, brokenBackgrounds }));
+        return (
+          brokenBackgroundsOf(win, boxes)
+            // Ordering: a frame can mount again while the backgrounds load, and an image that still loads counts as fine.
+            .then((brokenBackgrounds) => imagesSettled(win).then(() => ({ heights, brokenBackgrounds })))
+        );
       })
       .then(({ heights, brokenBackgrounds }) => {
         const frames = framesOf(input, heights);

@@ -117,6 +117,67 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
+const LATE = `<section data-section="nachzug"><p class="stand">Stand 1</p><img class="nachzug" src="assets/nie-da.png" alt="" />
+<div style="width: 20px; height: 20px; background-image: url(/@fs/fehlt/flaeche.png)"></div></section>`;
+
+/** Runs in the render window: renders the variant and holds its background check until the edited page mounts again with an image that still loads. */
+const renderAcrossRemount = async (input) => {
+  const createElement = document.createElement;
+  const imageOf = () => document.querySelector('[data-frame-box$=":phone"] [data-ready] img.nachzug');
+  const seen = { remounted: false, loading: false };
+  document.createElement = function (name, ...rest) {
+    const element = createElement.call(this, name, ...rest);
+    if (name !== 'img' || !new Error().stack.includes('loadsOf')) return element;
+    const before = imageOf();
+    let answer = null;
+    Object.defineProperty(element, 'onload', { set: () => undefined });
+    Object.defineProperty(element, 'onerror', { set: (listener) => (answer = listener) });
+    const observer = new MutationObserver(() => {
+      const image = imageOf();
+      if (!image || image === before) return;
+      observer.disconnect();
+      Object.assign(seen, { remounted: true, loading: !image.complete });
+      answer();
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true });
+    window.backgroundHeld = true;
+    return element;
+  };
+  try {
+    const { findings } = await window.studioRoundRender.render(input);
+    return { ...seen, findings };
+  } finally {
+    document.createElement = createElement;
+    window.backgroundHeld = false;
+  }
+};
+
+/** Runs in the render window: renders the variant while its late image never ends to load. */
+const renderWithEndlessImage = async (input) => {
+  const { prototype } = HTMLImageElement;
+  const complete = Object.getOwnPropertyDescriptor(prototype, 'complete');
+  const decode = prototype.decode;
+  const endless = (image) => image.classList.contains('nachzug');
+  Object.defineProperty(prototype, 'complete', {
+    ...complete,
+    get() {
+      return !endless(this) && complete.get.call(this);
+    },
+  });
+  prototype.decode = function () {
+    return endless(this) ? new Promise(() => undefined) : decode.call(this);
+  };
+  try {
+    return await Promise.race([
+      window.studioRoundRender.render(input).then(({ findings }) => findings),
+      new Promise((resolve) => setTimeout(() => resolve(null), 20_000)),
+    ]);
+  } finally {
+    Object.defineProperty(prototype, 'complete', complete);
+    prototype.decode = decode;
+  }
+};
+
 const waitFor = async (check, what, ms = 120_000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -300,7 +361,51 @@ test(
     }
     assert.ok(rendered.phone.frameHeight > 844, `phone: taller than one screen (${rendered.phone.frameHeight} px)`);
 
-    const posterFile = join(folder, 'pages', 'start', 'layouts-round-1', 'zwei-spalten.html');
+    const roundDir = join(folder, 'pages', 'start', 'layouts-round-1');
+    const lateInputOf = async (variantId) => ({
+      state: await startStateOf(folder, { pageId: 'start' }),
+      round: 1,
+      variantId,
+    });
+    const foundLate = {};
+    for (const id of ['kinosaal', 'seitenleiste']) {
+      const file = join(roundDir, `${id}.html`);
+      const html = await readFile(file, 'utf8');
+      await writeFile(file, `${html}\n${LATE}`);
+      let stand = 1;
+      const late = await waitFor(
+        async () => {
+          await renderPage.evaluate((input) => window.studioRoundRender.render(input), await lateInputOf(id));
+          if (!(await renderPage.locator('[data-frame-box$=":phone"] img.nachzug').count())) return null;
+          const rendering = renderPage.evaluate(renderAcrossRemount, await lateInputOf(id));
+          await renderPage.waitForFunction(() => window.backgroundHeld, undefined, { timeout: 20_000 });
+          stand += 1;
+          await writeFile(file, `${html}\n${LATE.replace('Stand 1', `Stand ${stand}`)}`);
+          const result = await rendering;
+          console.log(`${id} across a remount: ${JSON.stringify(result)}`);
+          return result.remounted && result.loading ? result : null;
+        },
+        `${id} mounts again while its backgrounds load`,
+        60_000,
+      );
+      foundLate[id] = late.findings.some(({ kind, element }) => kind === 'broken-image' && element === 'img.nachzug');
+      if (id === 'kinosaal') {
+        const findings = await renderPage.evaluate(renderWithEndlessImage, await lateInputOf(id));
+        assert.ok(findings, 'an image that never ends to load does not hold the round check');
+        assert.ok(
+          findings.some(({ kind, element }) => kind === 'cut' && element === 'h3.titel'),
+          `the other findings of its page stay: ${JSON.stringify(findings)}`,
+        );
+      }
+      await writeFile(file, html);
+    }
+    assert.deepEqual(
+      foundLate,
+      { kinosaal: true, seitenleiste: true },
+      'a broken image that a remount loads again is still found',
+    );
+
+    const posterFile = join(roundDir, 'zwei-spalten.html');
     const posterHtml = (await readFile(posterFile, 'utf8')).replace(/<img class="poster"[^>]*>/u, '');
     await writeFile(posterFile, `${posterHtml}\n${SIZES}`);
     const sizeLines = await waitFor(
