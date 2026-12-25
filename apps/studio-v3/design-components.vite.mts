@@ -514,6 +514,7 @@ type ToldSource = {
 };
 
 const toldSources = new Map<string, ToldSource>();
+const untoldHashes = new Map<string, string | null>();
 
 const noteHash = (source: string) => {
   const told = toldSources.get(source);
@@ -542,13 +543,23 @@ const isDrawnOrAwaited = (file: string) => {
 /** A compile that read the file before a write starts after the event of that write was skipped for it. */
 const noteCompile = (file: string, code: string) => {
   const told = toldSources.get(file);
-  if (!told) return;
+  if (!told) {
+    untoldHashes.set(file, sourceTextOf(file) === code ? componentHashOf(file) : null);
+    return;
+  }
   told.compiled.add(code);
   noteHash(file);
   if (!told.hasSkipped) return;
   told.hasSkipped = false;
   const text = sourceTextOf(file);
   if (text !== null && text !== code) designServer?.watcher.emit('change', file);
+};
+
+/** The event of a new file can come after the frames drew it. */
+const isDrawn = (source: string) => {
+  const told = toldSources.get(source);
+
+  return told ? !!told.compiled.size && isTold(source) : untoldHashes.get(source) === componentHashOf(source);
 };
 
 /** The event of a component source that changed while another project was open never comes. */
@@ -652,6 +663,7 @@ const failureOf = async (environment: DevEnvironment, file: string) => {
     } catch (error) {
       failedSources.add(module.file ?? file);
       toldSources.get(module.file ?? file)?.compiled.add(null);
+      untoldHashes.delete(module.file ?? file);
 
       return { file: module.file ?? file, message: error instanceof Error ? error.message : String(error) };
     }
@@ -839,7 +851,8 @@ export function designComponents(): Plugin {
         if (file.includes(DESIGN_DIR)) noteFolderChange(this.environment, file);
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
-          if (type === 'create') {
+          const isNews = type !== 'create' || !isDrawn(sourceOf(file));
+          if (type === 'create' && isNews) {
             Promise.resolve(
               angularHotUpdate?.({ file, modules: [], timestamp, server, read: async () => '' } as HmrContext),
             ).catch((error: unknown) => server?.config.logger.error(String(error)));
@@ -849,7 +862,7 @@ export function designComponents(): Plugin {
             (module) =>
               !module.isSelfAccepting && !!module.importers && designImportersOf([module], isDesignModule).size > 0,
           );
-          if (imported.length > 0) {
+          if (imported.length > 0 && isNews) {
             const importers = [...designImportersOf(imported, isDesignModule)];
             for (const module of imported) {
               this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
@@ -874,6 +887,7 @@ export function designComponents(): Plugin {
           return reachable.filter(({ type }) => type === 'js');
         }
         if (!isDesignModule(file)) return;
+        if (type === 'create' && !toldSources.has(file) && isDrawn(file)) return [];
         if ((type === 'update' || (type === 'create' && isTold(file))) && isDrawnOrAwaited(file)) {
           // A variant the canvas took out never compiles, so only this event lets it in again.
           if (!toldSources.get(file)?.compiled.size) {
@@ -885,6 +899,7 @@ export function designComponents(): Plugin {
         // Ordering: the file can be back with other content by now, and its own event must still tell the frames.
         const hash = type === 'delete' ? null : componentHashOf(file);
         toldSources.set(file, { compiled: new Set(), hasSkipped: false, hash });
+        untoldHashes.delete(file);
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignModule)];
         // Ordering: Vite counts a change from before its hooks ran, and `isHmr` leaves that time alone. Without a second
