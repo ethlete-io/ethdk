@@ -46,10 +46,11 @@ const sessionsPathOf = (folder) => join(folder, 'start', 'agent-sessions.json');
 /** The agent session a guide step runs in: Start and Fragen share the interview, every later step has its own. */
 export const sessionStepOf = (step) => (step && step in STEP_NAMES ? step : 'fragen');
 
-/** The session a message runs in: the requested step when the product has reached it, else the product's current step. */
-export const sessionStepFor = (current, requested) => {
+/** The session a message runs in: the requested step when the product has reached it, else the product's current step. Before the start page is picked no foundation but the logo can be changed. */
+export const sessionStepFor = (current, requested, { isPagePicked = true } = {}) => {
   const at = sessionStepOf(current);
   if (!requested || !(requested in STEP_NAMES)) return at;
+  if (!isPagePicked && requested !== 'logo') return at;
   const order = Object.keys(STEP_NAMES);
 
   return at in STEP_NAMES && order.indexOf(requested) <= order.indexOf(at) ? requested : at;
@@ -231,7 +232,7 @@ const jsonWithoutOf = (text, keys) => {
   }
 };
 
-const DIRECTION_COLOR_STEPS = ['richtung', 'logo', 'farben'];
+const OWN_COLOR_STEPS = ['logo', 'farben'];
 
 /** The prompt line of the person's principles in `start/brief.json`; null when there is none. */
 export const principlesFactOf = (folder) => principlesLineOf(principlesOf(jsonAt(folder, BRIEF_FILE)));
@@ -271,7 +272,7 @@ const splitSectionFactsOf = (folder, id) => {
 /** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the data sets with their fields and the sections of the shown split page (`{ id }`). */
 export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   const facts = [];
-  const themed = !DIRECTION_COLOR_STEPS.includes(step) && hasSdkBase(folder) && existsSync(join(folder, THEMES_FILE));
+  const themed = !OWN_COLOR_STEPS.includes(step) && hasSdkBase(folder) && existsSync(join(folder, THEMES_FILE));
   for (const file of ADOPTED_FILES) {
     const text = textAt(folder, file);
     if (text === null) continue;

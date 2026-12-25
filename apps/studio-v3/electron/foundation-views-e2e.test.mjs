@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { directionRoundOf } from './directions.mjs';
@@ -35,8 +36,6 @@ const openStudio = async (t) => {
     join(project, '.ethlete', 'design', 'product-a', 'product.json'),
     JSON.stringify({ name: 'Product A' }),
   );
-  await cp(new URL('./fixtures/round-1.json', import.meta.url), join(start, 'round-1.json'));
-  await cp(new URL('./fixtures/round-1.json', import.meta.url), join(start, 'round-2.json'));
   await cp(new URL('./fixtures/icons-round-1.json', import.meta.url), join(start, 'icons-round-1.json'));
   const adopt = async (fixture, key, folder, file, more = {}) => {
     const data = JSON.parse(await readFile(new URL(`./fixtures/${fixture}.json`, import.meta.url), 'utf8'));
@@ -55,6 +54,7 @@ const openStudio = async (t) => {
   await adopt('logo-round-1', 'logos', join(foundations, 'logo'), 'logo.json', { file: 'logo.svg' });
   await cp(new URL('./fixtures/logo-round-1-a.svg', import.meta.url), join(foundations, 'logo', 'logo.svg'));
   await writeFile(join(start, 'questions.json'), JSON.stringify({ step: 'icons', questions: [] }));
+  await writeSplitPage(join(start, '..'));
   const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
       ...process.env,
@@ -88,7 +88,7 @@ const openStudio = async (t) => {
 };
 
 test(
-  'the Icons step shows each set with every icon by name, the Richtung step shows each direction as its look and takes a comment on a place',
+  'the Icons view shows each set with every icon by name, the Farben view takes a comment on a place',
   { timeout: 240_000 },
   async (t) => {
     const { page, comments } = await openStudio(t);
@@ -100,48 +100,24 @@ test(
     for (const name of ICON_NAMES) assert.ok((await sheet.getByText(name, { exact: true }).count()) === 1, name);
     if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] });
 
-    await page.getByText('Richtung', { exact: true }).first().click();
-    const views = canvas.locator('et-richtung-view');
-    await views.nth(3).waitFor({ state: 'attached', timeout: 60_000 });
-    const { directions } = JSON.parse(await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8'));
-    for (const [index, { foundations }] of [directions[0], ...directions].entries()) {
-      const { primary, background, text: textColour } = foundations.colors;
-      const { heading, body } = foundations.typography;
-      const fonts = [heading.font, body.font];
-      const view = views.nth(index);
-      for (const value of [primary, background, textColour, `${foundations.spacing.radius.md} px`])
-        assert.ok(await view.getByText(value, { exact: true }).count(), value);
-      for (const font of new Set(fonts)) assert.ok(await view.getByText(font, { exact: true }).count());
-      const loaded = await view.evaluate(async (element) => {
-        await element.ownerDocument.fonts.ready;
-
-        return [...element.ownerDocument.fonts]
-          .filter(({ status }) => status === 'loaded')
-          .map(({ family }) => family.replaceAll(/["']/gu, ''));
-      });
-      for (const font of fonts) assert.ok(loaded.includes(font), `${font} is drawn, not one of ${loaded}`);
-      const [field, text] = await view.evaluate((element) => [
-        getComputedStyle(element.querySelector('input')).color,
-        getComputedStyle(element.querySelector('[etSiteSection="Textfarbe"]')).color,
-      ]);
-      assert.equal(field, text, 'the field shows its text in the colour of the direction');
-    }
+    await page.getByText('Farben', { exact: true }).first().click();
+    const place = canvas.locator('et-farben-view [etSiteSection="Rahmen"]').first();
+    await place.waitFor({ state: 'attached', timeout: 60_000 });
     const button = page.getByRole('button', { name: 'Kommentar (C)' });
     await page.getByRole('button', { name: 'Einpassen' }).click();
     await page.waitForTimeout(1_000);
-    if (process.env['SHOT_RICHTUNG']) await page.screenshot({ path: process.env['SHOT_RICHTUNG'] });
 
     await button.click();
-    const corners = await views.nth(2).locator('[etSiteSection="Ecken"]').boundingBox();
-    await page.mouse.click(corners.x + corners.width / 4, corners.y + corners.height / 2);
-    await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Eckiger');
+    const box = await place.boundingBox();
+    await page.mouse.click(box.x + box.width / 4, box.y + box.height / 2);
+    await page.getByRole('textbox', { name: 'Kommentar', exact: true }).fill('Kräftiger');
     await page.getByRole('button', { name: 'Hinzufügen' }).click();
     const comment = await waitFor(async () => {
       const [file] = await readdir(comments);
 
       return JSON.parse(await readFile(join(comments, file), 'utf8'));
     }, 'the comment file');
-    assert.equal(comment.section, 'Ecken');
-    assert.equal(comment.text, 'Eckiger');
+    assert.equal(comment.section, 'Rahmen');
+    assert.equal(comment.text, 'Kräftiger');
   },
 );

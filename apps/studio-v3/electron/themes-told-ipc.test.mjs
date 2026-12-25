@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 import { storeBase } from './sdk-base.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { undoIdOf } from './undo.mjs';
@@ -54,6 +55,7 @@ const productIn = async (root) => {
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeFile(join(folder, 'start', 'direction.json'), JSON.stringify({ round: 1, ...direction }));
   await writeFile(join(folder, 'start', 'colors-round-1.json'), JSON.stringify({ ...glass, palettes: [dark, light] }));
+  await writeSplitPage(folder);
   await storeBase(root, 'a', 'sdk');
   await adoptOption(folder, { step: 'farben', round: 1, id: dark.id });
 

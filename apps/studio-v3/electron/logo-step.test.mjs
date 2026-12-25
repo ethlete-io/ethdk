@@ -41,17 +41,7 @@ const productAfterRichtung = async (name) => {
 };
 
 test('the guided start asks for the logo right after the questions; a product with a direction alone gets the logo, then the Startseite', async () => {
-  assert.deepEqual(GUIDE_STEPS, [
-    'start',
-    'fragen',
-    'logo',
-    'richtung',
-    'farben',
-    'schrift',
-    'abstaende',
-    'icons',
-    'startseite',
-  ]);
+  assert.deepEqual(GUIDE_STEPS, ['start', 'fragen', 'logo', 'farben', 'schrift', 'abstaende', 'icons', 'startseite']);
   const folder = await productAfterRichtung('reihenfolge');
   assert.equal(await stepOf(folder), 'logo');
   assert.equal(sessionStepFor('logo', 'farben'), 'logo');
@@ -65,14 +55,7 @@ test('the guided start asks for the logo right after the questions; a product wi
   const foundations = groups.find((group) => group.id === 'foundations').nodes;
   assert.deepEqual(
     foundations.map((node) => [node.step, node.state]),
-    [
-      ['logo', 'done'],
-      ['richtung', 'done'],
-      ['farben', 'done'],
-      ['schrift', 'done'],
-      ['abstaende', 'done'],
-      ['icons', 'done'],
-    ],
+    [['logo', 'done']],
   );
 });
 

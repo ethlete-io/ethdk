@@ -16,7 +16,7 @@ const PRODUCTS = [{ id: 'tischlerei' }, { id: 'lagerleitstand', base: '@ethlete/
 const LOGO =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 24"><path d="M0 0h90v24H0z" fill="#8a5a2b"/></svg>';
 
-const useAgent = async (t, dir) => {
+const useAgent = async (t, dir, env) => {
   const [bin, script] = ['bin', 'script.json'].map((name) => join(dir, name));
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${FAKE_AGENT}" "$@"\n`);
@@ -28,11 +28,13 @@ const useAgent = async (t, dir) => {
     PATH: [bin, process.env.PATH].join(delimiter),
     FAKE_AGENT_PROJECT: join(dir, 'project'),
     FAKE_AGENT_SCRIPT: script,
+    FAKE_AGENT_TURN_LOG: join(dir, 'turns.log'),
     STUDIO_V3_RECORD: '',
+    ...env,
   });
 };
 
-const studioOf = async (t, one) => {
+const studioOf = async (t, one, env = {}) => {
   const dir = await studioDirOf(t, 'studio-first-looks-');
   const project = join(dir, 'project');
   const design = join(project, '.ethlete/design');
@@ -60,7 +62,7 @@ const studioOf = async (t, one) => {
   });
   assert.equal((await adoptOption(folder, { step: 'logo', round: 1, id: 'a' })).refusal, undefined);
   assert.deepEqual((await startStateOf(folder)).errors, []);
-  await useAgent(t, dir);
+  await useAgent(t, dir, env);
   const { page } = await launchCanvasApp(t, { dir, project });
   await page.locator('et-select').first().click({ timeout: 90_000 });
   await page.locator('et-select-option').filter({ hasText: one.id }).click();
@@ -154,3 +156,38 @@ for (const one of PRODUCTS) {
     },
   );
 }
+
+test(
+  'pages whose surface is the page background all show with the SDK base and cause no repair turn',
+  { timeout: 300_000 },
+  async (t) => {
+    const { page, folder, root } = await studioOf(t, PRODUCTS[1], { FAKE_AGENT_FLAT_LOOKS: '1' });
+    await page.evaluate(
+      (id) => window.studioV3.send({ key: id, productId: id, step: 'startseite', text: 'Zeichne die Startseite.' }),
+      PRODUCTS[1].id,
+    );
+    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    for (const id of 'abc') {
+      const host = root.locator(`[data-design-host="r1:${id}:desktop"]`);
+      await waitFor(async () => (await host.locator('.stufe').count()) === 1, `the page ${id}`, 120_000);
+      const file = join(folder, `pages/start/layouts-round-1/${id}.json`);
+      const { colors } = JSON.parse(await readFile(file, 'utf8')).foundations;
+      assert.equal(colors.surface, colors.background);
+      assert.equal((await seenIn(host)).background, rgbOf(colors.background));
+    }
+    await page.waitForTimeout(8_000);
+    const log = await readFile(join(folder, '../../../../turns.log'), 'utf8');
+    const isPlainLook = (turn) =>
+      turn.includes('So sieht deine Variante gerendert aus') && !turn.includes('Befunde oben');
+    const turns = log
+      .trim()
+      .split('\n')
+      .filter((turn) => !isPlainLook(turn));
+    assert.equal(
+      turns.length,
+      4,
+      `one turn for the brief and one per page: ${turns.map((turn) => turn.slice(0, 300)).join('\n')}`,
+    );
+    assert.equal(await page.getByText('nicht behoben').count(), 0);
+  },
+);

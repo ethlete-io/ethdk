@@ -23,7 +23,7 @@ test('a project without a stored view reads back empty', async () => {
 test('product, step and zoom read back; zoom is kept per product and step', async () => {
   await writeViewState(path, {
     project: '/p',
-    change: { productId: 'a', step: 'richtung', zoom: { scale: 0.24, tx: 10, ty: 20 } },
+    change: { productId: 'a', step: 'logo', zoom: { scale: 0.24, tx: 10, ty: 20 } },
   });
   await writeViewState(path, {
     project: '/p',
@@ -33,7 +33,7 @@ test('product, step and zoom read back; zoom is kept per product and step', asyn
   assert.deepEqual(await readViewState(path, { project: '/p', productIds: ['a', 'b'] }), {
     productId: 'a',
     steps: { a: 'farben' },
-    zooms: { 'a:richtung': { scale: 0.24, tx: 10, ty: 20 }, 'a:farben': { scale: 0.5, tx: 1, ty: 2 } },
+    zooms: { 'a:logo': { scale: 0.24, tx: 10, ty: 20 }, 'a:farben': { scale: 0.5, tx: 1, ty: 2 } },
     sections: {},
   });
 });

@@ -4,10 +4,10 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PRODUCT_FILES = ['product.json'];
-const PRODUCT_DIRS = ['foundations', 'data'];
-const ASSET_SKIPPED = new Set(['images.json', 'images']);
+const PRODUCT_DIRS = [join('foundations', 'logo'), 'data'];
+const ASSET_SKIPPED = new Set(['images.json', 'images', 'icons', 'fonts']);
 const START_KEPT =
-  /^(brief|direction|adopted|answers|questions)\.json$|^questions\.settled$|-round-\d+(\.json|-[a-z0-9]+\.svg)$|^round-\d+\.json$/u;
+  /^(brief|answers|questions)\.json$|^questions\.settled$|^logo-round-\d+(\.json|(-[a-z0-9]+)+\.svg)$/u;
 
 const designRootOf = (project) => join(project, '.ethlete', 'design');
 
@@ -16,7 +16,7 @@ const productIdsOf = async (root) =>
     .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, 'product.json')))
     .map((entry) => entry.name);
 
-/** Copies the brief, adopted foundations, logo, assets and data of every product (or `product`) of project `from` into the new project `to`; pages, layout rounds, parts, chat and agent sessions stay out, so Studio opens at the Startseite before its first round. Refuses an existing `to`; never writes `from`. Resolves the seeded product ids. */
+/** Copies the brief, picked logo, assets and data of every product (or `product`) of project `from` into the new project `to`; every other foundation, pages, parts, chat and agent sessions stay out, so Studio opens as after the logo pick, at the Startseite before its first round. Refuses an existing `to`; never writes `from`. Resolves the seeded product ids. */
 export async function seedTest({ from, to, product = null }) {
   const source = designRootOf(from);
   if (!existsSync(source)) throw new Error(`${from} hat kein .ethlete/design`);
@@ -40,6 +40,8 @@ export async function seedTest({ from, to, product = null }) {
     for (const file of await readdir(join(folder, 'start')).catch(() => [])) {
       if (START_KEPT.test(file)) await cp(join(folder, 'start', file), join(seeded, 'start', file));
     }
+    const adopted = JSON.parse(await readFile(join(folder, 'start', 'adopted.json'), 'utf8').catch(() => '{}'));
+    if (adopted.logo) await writeFile(join(seeded, 'start', 'adopted.json'), JSON.stringify({ logo: adopted.logo }));
     if (existsSync(join(folder, 'assets'))) {
       await cp(join(folder, 'assets'), join(seeded, 'assets'), {
         recursive: true,

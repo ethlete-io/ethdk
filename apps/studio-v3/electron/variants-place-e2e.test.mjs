@@ -1,10 +1,11 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { fixtureLooks } from './fixtures/looks.mjs';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { storeBase } from './sdk-base.mjs';
 
@@ -52,9 +53,8 @@ const studioOf = async (t, { id, name, variants }) => {
   await writeFile(join(product, 'start/brief.json'), JSON.stringify({ idea: name, pages: ['Kontakt'] }));
   await rm(join(product, 'data'), { recursive: true, force: true });
   await rm(join(product, 'start/direction.json'));
-  const round = JSON.parse(await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8'));
-  round.directions[0].foundations.colors.background = '#e9ebe6';
-  await writeFile(join(product, 'start/round-1.json'), JSON.stringify(round));
+  await rm(join(product, 'start/adopted.json'));
+  await rm(join(product, 'foundations'), { recursive: true });
   const gate = (key) => join(dir, `gate-${key}`);
   const brief = variants.map(([key, title], at) => ({
     id: key,
@@ -62,6 +62,7 @@ const studioOf = async (t, { id, name, variants }) => {
     recommended: at === 0,
     direction: `Aufbau ${title}.`,
     why: `${title} zuerst.`,
+    foundations: fixtureLooks()[at],
   }));
   const script = join(dir, 'script.json');
   await writeFile(
@@ -168,7 +169,7 @@ for (const one of CASES) {
       await chip.waitFor({ timeout: 60_000 });
       await page.waitForTimeout(1_500);
       await recordFrames(page);
-      await shot('0-richtung');
+      await shot('0-logo');
       await chip.click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await waitFor(async () => (await framesOf(page)).some(({ id }) => id.includes('plant-')), 'the planned round');
@@ -193,7 +194,7 @@ for (const one of CASES) {
       await open(third);
       steps.two = await inWork(2, 'the third variant');
       await open(first);
-      await page.getByText('Aufbauten für die Startseite:').first().waitFor({ timeout: 120_000 });
+      await page.getByText('Seiten zur Auswahl:').first().waitFor({ timeout: 120_000 });
       steps.all = await inWork(0, 'the first variant');
       await page.waitForTimeout(2_000);
       steps.all = await framesOf(page);

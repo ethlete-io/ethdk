@@ -48,7 +48,7 @@ const productWithRound = async (id) => {
   const folder = join(project, '.ethlete', 'design', id);
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeFile(join(folder, 'product.json'), JSON.stringify({ name: id }));
-  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
+  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "startseite", "questions": [] }');
   await copyFile(roundFixture, join(folder, 'start', 'round-1.json'));
 
   return folder;
@@ -143,7 +143,7 @@ test('a send carries the state Studio shows to the agent, the chat log keeps onl
       key: 'kontext',
       productId: 'kontext',
       text: 'weiter',
-      step: 'richtung',
+      step: 'logo',
       context: 'Richtung „Ruhiger Salbei“ aus Runde 1',
       openRound: 'Runde 1 mit „Ruhiger Salbei“, „Zweite“',
     });
@@ -164,7 +164,7 @@ test('comment drafts reach the agent only with the send, as one message with eve
   const folder = await productWithRound('entwuerfe');
   const studio = openStudio();
   const base = { key: 'entwuerfe', productId: 'entwuerfe' };
-  const place = { step: 'richtung', round: 1, option: 'a', optionName: 'Ruhiger Salbei', section: null };
+  const place = { step: 'logo', round: 1, option: 'a', optionName: 'Ruhiger Salbei', section: null };
   try {
     for (const [x, y, text] of [
       [10, 20, 'Zu blass'],
@@ -182,7 +182,7 @@ test('comment drafts reach the agent only with the send, as one message with eve
     assert.equal((await readFile(stdinLog, 'utf8')).split('\n').length - 1, before);
     assert.deepEqual(await kindsOf(folder).catch(() => []), []);
 
-    await studio.call('chat:send', { ...base, text: '', step: 'richtung', commentIds: drafts });
+    await studio.call('chat:send', { ...base, text: '', step: 'logo', commentIds: drafts });
     let log = '';
     await until(async () => (log = await readFile(stdinLog, 'utf8')).includes('Anderes'));
     const lines = log.trim().split('\n').slice(before);

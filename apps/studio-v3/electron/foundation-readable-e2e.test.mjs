@@ -7,6 +7,7 @@ import { productThemesOf } from '../src/app/direction-theme.ts';
 import { FONTS } from '../src/app/fonts.ts';
 import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 
 const shotDir = process.env['STUDIO_SHOT_DIR'];
@@ -36,7 +37,8 @@ const PRODUCTS = [
   { id: 'leitstand', looks: [SIGNAL, KERBE], isSdk: true },
   { id: 'tischlerei-sdk', looks: [KERBE, SIGNAL], isSdk: true },
 ];
-const SPACING = { base: 4, steps: [1, 2, 3, 4, 6, 9, 12], radius: { sm: 6, md: 11, lg: 21 } };
+const BUTTON =
+  '<section data-section="probe" data-name="Probe"><button et-button type="button" class="probe">Gefüllt</button></section>';
 
 const directionOf = ({ id, name, why, colors, heading, body }) => ({
   id,
@@ -56,23 +58,6 @@ const filesOf = ({ id, looks, isSdk }) => {
     'product.json': JSON.stringify({ name: id }),
     'start/direction.json': JSON.stringify({ round: 1, ...direction }),
     'start/questions.json': JSON.stringify({ step: 'logo', questions: [] }),
-    'start/round-2.json': JSON.stringify({
-      note: 'Zwei Vorschläge',
-      replies: ['Ruhiger'],
-      directions: looks.map((look, at) => ({
-        id: look.id,
-        name: look.name,
-        why: look.why,
-        recommended: at === 0,
-        sample: { brand: look.name },
-        foundations: {
-          colors: look.colors,
-          typography: { heading: look.heading, body: look.body },
-          spacing: SPACING,
-          icons: { set: 'lucide' },
-        },
-      })),
-    }),
     'foundations/colors/colors.json': JSON.stringify({ round: 0, ...head, colors: isSdk ? {} : colors }),
     'foundations/typography/typography.json': JSON.stringify({ round: 0, ...head, heading, body }),
     ...(isSdk && { [THEMES_FILE]: themesTextOf(productThemesOf(direction, colors)) }),
@@ -83,6 +68,7 @@ const studioOf = async (t, product) => {
   const dir = await studioDirOf(t, 'studio-foundation-readable-');
   const design = join(dir, 'project/.ethlete/design');
   await writeFiles(join(design, product.id), filesOf(product));
+  await writeSplitPage(join(design, product.id), product.isSdk ? { 'pages/start/page.html': BUTTON } : {});
   const entry = product.isSdk ? { base: '@ethlete/components' } : {};
   await writeFile(join(design, 'config.json'), JSON.stringify({ products: { [product.id]: entry } }));
   const { page } = await launchCanvasApp(t, { dir, project: join(dir, 'project') });
@@ -90,8 +76,10 @@ const studioOf = async (t, product) => {
     async () => page.frames().find((frame) => frame.url().includes('canvas.html')),
     'the canvas',
   );
+  const select = (name) =>
+    page.locator(`nav[aria-label="Explorer"] [title="${name}"]`).first().click({ timeout: 90_000 });
   const open = async (name) => {
-    await page.locator(`nav[aria-label="Explorer"] [title="${name}"]`).first().click({ timeout: 90_000 });
+    await select(name);
     const views = canvas.locator(`et-${name.toLowerCase()}-view`);
     await views.first().waitFor({ state: 'attached', timeout: 60_000 });
     await page.getByRole('button', { name: 'Einpassen' }).click();
@@ -104,7 +92,7 @@ const studioOf = async (t, product) => {
     return views;
   };
 
-  return { page, canvas, open };
+  return { page, canvas, select, open };
 };
 
 /** The faces, of all bundled fonts at their boldest, whose sample leaves its column in one of `views`. */
@@ -133,7 +121,7 @@ const paintOf = (element) => {
   return { fill: backgroundColor, text: color, ring: outlineColor, opacity };
 };
 
-/** What the SDK's filled button of the direction paints in each forced state. */
+/** What the SDK's filled button on the page paints in each forced state. */
 const buttonStatesOf = async ({ page, canvas }, button) => {
   await button.evaluate((element) => element.setAttribute('data-probe', ''));
   const cdp = await page.context().newCDPSession(canvas);
@@ -142,7 +130,11 @@ const buttonStatesOf = async ({ page, canvas }, button) => {
   const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
   const find = (node) => {
     if (node.attributes?.includes('data-probe')) return node.nodeId;
-    for (const child of [...(node.children ?? []), ...(node.contentDocument ? [node.contentDocument] : [])]) {
+    for (const child of [
+      ...(node.children ?? []),
+      ...(node.shadowRoots ?? []),
+      ...(node.contentDocument ? [node.contentDocument] : []),
+    ]) {
       const found = find(child);
       if (found) return found;
     }
@@ -181,10 +173,10 @@ const isNear = (a, b) => channelsOf(a).every((value, at) => Math.abs(value - cha
 
 for (const product of PRODUCTS) {
   test(
-    `${product.id}: the Schrift, Farben and Richtung views are readable and show the real values`,
+    `${product.id}: the Schrift and Farben views are readable and show the real values`,
     { timeout: 240_000 },
     async (t) => {
-      const { page, canvas, open } = await studioOf(t, product);
+      const { page, canvas, select, open } = await studioOf(t, product);
       const [look] = product.looks;
       const failures = [];
       const check = (isRight, what) => isRight || failures.push(what);
@@ -205,21 +197,13 @@ for (const product of PRODUCTS) {
       check(Math.min(...rooms) >= 8, `room to the rule: ${rooms.map(Math.round)}`);
       check(!(await facesOutside(schrift)).length, `Schrift: outside the column: ${await facesOutside(schrift)}`);
 
-      const richtung = await open('Richtung');
-      await waitFor(async () => (await richtung.count()) === 3, 'the adopted direction and both proposals');
-      const texts = await richtung.allInnerTexts();
-      const words = texts.join('\n');
-      check(texts[0].includes(`Überschrift · ${look.heading.weight}`), 'Richtung: the weight of the adopted one');
-      for (const { heading } of product.looks)
-        check(words.includes(`Überschrift · ${heading.weight}`), `Richtung: weight ${heading.weight}`);
-      check(!words.includes('Überschrift · 700'), 'Richtung: a weight no direction has');
-      const button = richtung
-        .filter({ hasText: look.colors.primary })
-        .first()
-        .locator('[etSiteSection="Button gefüllt"]');
-      const real = product.isSdk ? await buttonStatesOf({ page, canvas }, button) : null;
-      const outside = await facesOutside(richtung);
-      check(!outside.length, `Richtung: outside the column: ${outside}`);
+      let real = null;
+      if (product.isSdk) {
+        await select('Startseite');
+        const button = canvas.locator('[data-frame-id="page:desktop"][data-ready] button.probe').first();
+        await button.waitFor({ timeout: 60_000 });
+        real = await buttonStatesOf({ page, canvas }, button);
+      }
 
       const farben = (await open('Farben')).first();
       if (real) {

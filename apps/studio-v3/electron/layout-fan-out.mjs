@@ -15,7 +15,7 @@ import { serialized } from './queue.mjs';
 import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { lookIconsDirOf, lookOf } from './page-look.mjs';
-import { hasFoundationsOf, readText, startStateOf, stepOf } from './product-state.mjs';
+import { isStartPagePicked, readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
 import { copyWritten } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
@@ -45,7 +45,7 @@ const LOOK_FORMAT = `"foundations": {
   "spacing": {"base": <px>, "steps": [<7 rising whole numbers>], "radius": {"sm": <px>, "md": <px>, "lg": <px>}},
   "icons": {"set": "<icon set>"}}`;
 
-const LOOK_BRIEF_INSTRUCTION = `The product has no foundations yet, so each variant also carries its own, built as "Foundations" says:
+const LOOK_BRIEF_INSTRUCTION = `Nothing of the look is picked yet, so each variant also carries its own foundations, built as "Foundations" says:
 ${LOOK_FORMAT}
 Each page is a different answer to the brief, in how it is built and in how it looks. Choose the values of all pages beside each other.`;
 
@@ -59,7 +59,7 @@ const drawingStatusOf = (workers, startedAt, now) => () => {
   const alive = workers.filter(({ state }) => state !== 'dropped');
   const done = alive.filter(({ state }) => state === 'settled').length;
   const seconds = Math.max(0, Math.floor((now() - startedAt) / 1000));
-  const text = `Zeichnet ${alive.length} ${alive.length === 1 ? 'Aufbau' : 'Aufbauten'}${done ? ` · ${done} von ${alive.length} fertig` : ''} · ${seconds} s`;
+  const text = `Zeichnet ${alive.length} ${alive.length === 1 ? 'Seite' : 'Seiten'}${done ? ` · ${done} von ${alive.length} fertig` : ''} · ${seconds} s`;
   const variants = workers.map((worker) => ({
     id: worker.id,
     name: worker.name,
@@ -185,7 +185,7 @@ const announcementOf = (names, recommended, missing) => {
           .join(', ')} und „${names.at(-1)}“`
       : `„${names[0]}“`;
 
-  return `${names.length === 3 ? 'Drei' : 'Zwei'} Aufbauten für die Startseite: ${listed}. Empfohlen: „${recommended}“.${missing.map((name) => ` „${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`).join('')}`;
+  return `${names.length === 3 ? 'Drei' : 'Zwei'} Seiten zur Auswahl: ${listed}. Empfohlen: „${recommended}“.${missing.map((name) => ` „${name}“ ist nicht dabei, weil der Entwurf nicht gelungen ist.`).join('')}`;
 };
 
 const hasStartPageOf = async (folder) => {
@@ -672,14 +672,12 @@ export function layoutFanOutOf({
     if (pageId !== START_PAGE_ID || rounds.has(folder)) return {};
     if (readAgentSettingsSync(agentSettingsPath).cli === 'codex') return {};
     const step = await stepOf(folder);
-    const looks = !(await hasFoundationsOf(folder));
-    const opens =
-      sessionStepFor(step, requested) === 'startseite' || (looks && step === 'richtung' && requested === 'startseite');
+    const opens = sessionStepFor(step, requested, { isPagePicked: isStartPagePicked(folder) }) === 'startseite';
     if (!opens || (await hasStartPageOf(folder))) return {};
 
     return {
-      instruction: looks ? `${LAYOUT_BRIEF_INSTRUCTION}\n${LOOK_BRIEF_INSTRUCTION}` : LAYOUT_BRIEF_INSTRUCTION,
-      fanOut: { pageId: START_PAGE_ID, looks },
+      instruction: `${LAYOUT_BRIEF_INSTRUCTION}\n${LOOK_BRIEF_INSTRUCTION}`,
+      fanOut: { pageId: START_PAGE_ID, looks: true },
     };
   };
 

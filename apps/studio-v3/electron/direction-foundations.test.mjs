@@ -140,7 +140,7 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     assert.equal((await startStateOf(folder)).adopted, null);
   });
 
-  test(`${name}: after the logo comes the direction, then the start page; each undo leads back to its own step`, async (t) => {
+  test(`${name}: after the logo comes the start page, with or without a direction; the undo of the logo leads back to it`, async (t) => {
     const folder = await folderOf(t, name);
     await writeFiles(folder, {
       ...LOGO_FILES,
@@ -150,16 +150,16 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     const steps = async () => [await stepOf(folder), (await startStateOf(folder)).step];
     assert.deepEqual(await steps(), ['logo', 'logo']);
     await pick(folder, 'logo');
-    assert.deepEqual(await steps(), ['richtung', 'richtung']);
+    assert.deepEqual(await steps(), ['startseite', 'startseite']);
     await pick(folder, 'richtung');
     assert.deepEqual(await steps(), ['startseite', 'startseite']);
     await undoChange(folder, 'pick-richtung');
-    assert.deepEqual(await steps(), ['richtung', 'richtung']);
+    assert.deepEqual(await steps(), ['startseite', 'startseite']);
     await undoChange(folder, 'pick-logo');
     assert.deepEqual(await steps(), ['logo', 'logo']);
   });
 
-  test(`${name}: after the undo of the direction the window stands on the direction again, also when it is opened anew`, async (t) => {
+  test(`${name}: after the undo of a direction the window stays on the start page, also when it is opened anew`, async (t) => {
     const folder = await folderOf(t, name);
     const key = name;
     const opened = async () => ({ key, type: 'open', productId: name, step: await stepOf(folder) });
@@ -168,15 +168,15 @@ for (const [name, product] of Object.entries(PRODUCTS)) {
     await writeFiles(folder, LOGO_FILES);
     await pick(folder, 'logo');
     const actions = [await opened(), await shown()];
-    assert.equal(stepAfter(...actions), 'richtung');
+    assert.equal(stepAfter(...actions), 'startseite');
     await pick(folder, 'richtung');
     await writeFiles(folder, { 'start/questions.json': JSON.stringify({ step: 'startseite', questions: [] }) });
     actions.push(await shown());
     assert.equal(stepAfter(...actions), 'startseite');
     await undoChange(folder, 'pick-richtung');
-    assert.equal(stepAfter(...actions, await shown()), 'richtung');
-    assert.equal(stepAfter(await opened(), await shown()), 'richtung');
-    assert.equal(stepAfter({ ...(await opened()), step: 'startseite' }, await shown()), 'richtung');
+    assert.equal(stepAfter(...actions, await shown()), 'startseite');
+    assert.equal(stepAfter(await opened(), await shown()), 'startseite');
+    assert.equal(stepAfter({ ...(await opened()), step: 'startseite' }, await shown()), 'startseite');
   });
 
   test(`${name}: a value a direction lacks is an error of its round`, () => {
@@ -219,8 +219,8 @@ test('the icons drawn for a direction carry names of their own, and only what is
   assert.deepEqual((await startStateOf(folder)).icons.icons, ['hobel', 'saege']);
 });
 
-test('only the logo and the direction open a round by themselves', () => {
-  for (const step of ['logo', 'richtung']) assert.equal(openedFoundationOf(step, {}), step);
+test('only the logo opens a round by itself', () => {
+  assert.equal(openedFoundationOf('logo', {}), 'logo');
   for (const step of ['farben', 'schrift', 'abstaende', 'icons']) assert.equal(openedFoundationOf(step, {}), null);
 });
 
@@ -244,14 +244,14 @@ for (const name of Object.keys(PRODUCTS)) {
     await pick(folder, 'logo');
     const logoBytes = () => readFile(join(folder, 'assets', 'logo.svg'));
     const picked = await logoBytes();
-    assert.equal(await stepOf(folder), 'richtung');
+    assert.equal(await stepOf(folder), 'startseite');
     await writeFiles(folder, { 'start/round-1.json': directions });
     await pick(folder, 'richtung');
     assert.equal(await stepOf(folder), 'startseite');
     assert.ok(picked.equals(await logoBytes()));
 
     await undoChange(folder, 'pick-richtung');
-    assert.equal(await stepOf(folder), 'richtung');
+    assert.equal(await stepOf(folder), 'startseite');
     assert.ok(picked.equals(await logoBytes()));
     await undoChange(folder, 'pick-logo');
     assert.equal(await stepOf(folder), 'logo');

@@ -18,7 +18,7 @@ const ANSWER = 'So passt es.';
 const FIX = 'Korrigiere sie.';
 const CHECKED_FILE = 'foundations/colors/colors.json';
 const QUESTION = {
-  step: 'richtung',
+  step: 'startseite',
   questions: [{ id: 'weiter', text: 'Wie geht es weiter?', choice: 'single', options: [{ id: 'ja', label: ANSWER }] }],
 };
 const nextPages = nextPagesSetOf(['Weiter']);

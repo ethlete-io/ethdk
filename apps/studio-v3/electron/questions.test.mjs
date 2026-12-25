@@ -238,10 +238,6 @@ test('a question without a choice mode is refused', () => {
   assert.throws(() => questionSetOf(JSON.stringify(data)), /braucht "choice"/);
 });
 
-test('the richtung step has no questions', () => {
-  assert.deepEqual(questionSetOf('{ "step": "richtung", "questions": [] }'), { step: 'richtung', questions: [] });
-});
-
 test('recommendations of unknown options are dropped', () => {
   const data = JSON.parse(fixture);
   data.questions[0].recommended = ['erwachsene', 'gibt-es-nicht'];

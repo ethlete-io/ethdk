@@ -1,0 +1,98 @@
+[
+  {
+    "colors": {
+      "primary": "#7a4a21",
+      "accent": "#2f5d50",
+      "background": "#faf6ef",
+      "surface": "#f1e9dc",
+      "border": "#d8c9b2",
+      "text": "#2a2018",
+      "textMuted": "#6b5a48",
+      "success": "#2f7d4a",
+      "warning": "#a86a12",
+      "danger": "#b3362d",
+      "material": {
+        "alpha": 1,
+        "blur": 0,
+        "edge": 0
+      }
+    },
+    "typography": {
+      "heading": {
+        "font": "Fraunces",
+        "weight": 600
+      },
+      "body": {
+        "font": "Inter"
+      }
+    },
+    "spacing": {
+      "base": 4,
+      "steps": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        8,
+        12
+      ],
+      "radius": {
+        "sm": 2,
+        "md": 6,
+        "lg": 12
+      }
+    },
+    "icons": {
+      "set": "material-sharp"
+    }
+  },
+  {
+    "colors": {
+      "primary": "#38d6c4",
+      "accent": "#ffb020",
+      "background": "#0b0f14",
+      "surface": "#141b23",
+      "border": "#2a3644",
+      "text": "#eef3f7",
+      "textMuted": "#9fb0c0",
+      "success": "#3ddc84",
+      "warning": "#ffc53d",
+      "danger": "#ff5c5c",
+      "material": {
+        "alpha": 1,
+        "blur": 0,
+        "edge": 0
+      }
+    },
+    "typography": {
+      "heading": {
+        "font": "Jost",
+        "weight": 600
+      },
+      "body": {
+        "font": "Inter"
+      }
+    },
+    "spacing": {
+      "base": 4,
+      "steps": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        8,
+        12
+      ],
+      "radius": {
+        "sm": 2,
+        "md": 6,
+        "lg": 12
+      }
+    },
+    "icons": {
+      "set": "material-rounded-fill"
+    }
+  }
+]

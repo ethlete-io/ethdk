@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,6 +13,7 @@ import { copyWritten, inCopyQueue, shownProjectOf } from './shown-copy.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const PAGES = join(import.meta.dirname, 'fixtures', 'split-pages');
+const LOOKS = JSON.parse(readFileSync(new URL('./fixtures/first-looks.json', import.meta.url), 'utf8'));
 const PRODUCTS = ['tischlerei', 'lagerleitstand'];
 
 /** Counts its messages in `sent` and ends each turn only once the file `reply`, `error` or `exit` is there, so the test itself writes what the agent would. An agent that draws one variant waits for `reply-<variant>`. */
@@ -257,6 +259,7 @@ for (const [product, ready, open, section] of [
       direction: `Weg ${id}.`,
       why: `Weil ${id}.`,
       recommended: index === 0,
+      foundations: LOOKS[index],
     }));
     await studio.mark('says', JSON.stringify({ variants }));
     await studio.call('option:adopt', { step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });

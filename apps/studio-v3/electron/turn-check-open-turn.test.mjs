@@ -55,7 +55,7 @@ test('a questions file the next open turn is still writing is not sent back to t
       [],
     );
 
-    await writeFile(questions, '{ "step": "richtung", "questions": [] }');
+    await writeFile(questions, '{ "step": "startseite", "questions": [] }');
     session.openTurns.ended();
     await afterTurn('kino', session, () => undefined);
 
@@ -76,7 +76,7 @@ test('questions whose check a new message ended are asked after the next turn', 
   const folder = join(dir, '.ethlete', 'design', 'kino');
   await mkdir(join(folder, 'start'), { recursive: true });
   await writeFile(join(folder, 'product.json'), '{ "name": "Kino" }');
-  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
+  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "startseite", "questions": [] }');
   let ended = false;
   let questions = null;
   const queued = [];

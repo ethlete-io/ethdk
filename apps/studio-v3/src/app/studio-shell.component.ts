@@ -165,7 +165,6 @@ import { labelWidthMeterOf } from './label-width';
 import { componentFramesOf, drawnUsesWith, SdkDrawn, sdkFramesOf } from './sdk-screen';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
-  richtung: { adopted: 'Richtung', option: 'Richtung' },
   farben: { adopted: 'Farben', option: 'Palette' },
   schrift: { adopted: 'Schrift', option: 'Schriftpaar' },
   abstaende: { adopted: 'Abstände', option: 'Abstandsskala' },

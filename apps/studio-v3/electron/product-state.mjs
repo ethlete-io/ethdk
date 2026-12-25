@@ -79,12 +79,11 @@ export async function productsOf(project) {
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
-/** The guide step after what stands: `adopted` is the direction, `hasRounds` whether a round of logos or directions is there, `isDrawn` whether the start page has been drawn, which a product can have without a logo. */
-const stepAfter = ({ isDrawn, hasRounds, adopted, logo, colors, typography, spacing, icons }) => {
-  if (isDrawn) return 'startseite';
-  if (!logo) return adopted || hasRounds ? 'logo' : null;
+/** The guide step after what stands: `hasStarted` is whether anything after the questions is there, `isDrawn` whether the start page has been drawn, which a product can have without a logo. */
+export const stepAfter = ({ isDrawn, hasStarted, logo }) => {
+  if (isDrawn || logo) return 'startseite';
 
-  return adopted && colors && typography && spacing && icons ? 'startseite' : 'richtung';
+  return hasStarted ? 'logo' : null;
 };
 
 /** Only a file counts: the watch creates the folder of the start page before anything is drawn. */
@@ -107,16 +106,19 @@ const standingFoundationsOf = async (folder) => ({
 
 export const hasFoundationsOf = async (folder) => Object.values(await standingFoundationsOf(folder)).every(Boolean);
 
-/** The guide step a product folder is at, from its question round and adopted foundations. */
+/** Whether the person has picked the start page: before that no foundation is the product's own. */
+export const isStartPagePicked = (folder) => existsSync(join(folder, pageFilesOf(START_PAGE_ID).page));
+
+/** The guide step a product folder is at, from its questions, its logo and its start page. */
 export async function stepOf(folder) {
   const questions = await readJson(join(folder, 'start', 'questions.json'));
   const start = await readdir(join(folder, 'start')).catch(() => null);
   const after = stepAfter({
     isDrawn: isStartPageDrawn(folder),
-    hasRounds: !!start?.some((file) => roundNumberOf(file) !== null || logoRoundNumberOf(file) !== null),
-    adopted: existsSync(join(folder, 'start', 'direction.json')),
+    hasStarted: !!start?.some(
+      (file) => file === 'direction.json' || roundNumberOf(file) !== null || logoRoundNumberOf(file) !== null,
+    ),
     logo: existsSync(join(logoFolderOf(folder), 'logo.json')),
-    ...(await standingFoundationsOf(folder)),
   });
 
   // The questions file still names a later step once a pick is taken back.
@@ -894,13 +896,8 @@ export async function startStateOf(
   return {
     step: stepAfter({
       isDrawn: isStartPageDrawn(folder),
-      hasRounds: rounds.length > 0 || logoRounds.length > 0,
-      adopted,
+      hasStarted: !!adopted || rounds.length > 0 || logoRounds.length > 0,
       logo,
-      colors,
-      typography,
-      spacing,
-      icons,
     }),
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),

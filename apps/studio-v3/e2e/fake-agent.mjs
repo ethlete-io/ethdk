@@ -2,6 +2,7 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fixtureLooks } from '../electron/fixtures/looks.mjs';
 
 const fixtures = fileURLToPath(new URL('../electron/fixtures/', import.meta.url));
 const fixture = (name) => join(fixtures, name);
@@ -19,48 +20,19 @@ const write = (folder, file, from) => {
   cpSync(fixture(from), join(folder, file), { recursive: true });
 };
 
-const jsonOf = (name) => JSON.parse(readFileSync(fixture(name), 'utf8'));
-
-const fixtureLooks = () => {
-  const { palettes } = jsonOf('colors-round-1.json');
-  const { pairings } = jsonOf('typography-round-1.json');
-  const { scales } = jsonOf('spacing-round-1.json');
-  const { sets } = jsonOf('icons-round-1.json');
-
-  return palettes.slice(0, 3).map(({ colors }, at) => {
-    const { heading, body } = pairings[at];
-    const { base, steps, radius } = scales[at];
-
-    return {
-      colors,
-      typography: { heading, body },
-      spacing: { base, steps, radius },
-      icons: { set: sets[at].set },
-    };
-  });
-};
-
-const writeDirections = (folder) => {
-  const round = jsonOf('round-1.json');
-  const looks = fixtureLooks();
-  const directions = round.directions.map(({ id, name, why, recommended, sample }, at) => ({
-    id,
-    name,
-    why,
-    recommended,
-    sample,
-    foundations: looks[at],
-  }));
-  writeFileSync(join(folder, 'start', 'round-1.json'), JSON.stringify({ ...round, directions }));
-};
-
 const LOOK_CSS =
   'background: var(--et-surface-background); color: var(--et-surface-text); font-family: var(--et-font-family);';
 const HEADING_CSS = 'h1 { font-family: var(--et-font-family-heading); }\n';
 
+/** With `FAKE_AGENT_FLAT_LOOKS` the surface of every look equals its page background. */
+const briefLooks = () =>
+  process.env.FAKE_AGENT_FLAT_LOOKS
+    ? fixtureLooks().map((look) => ({ ...look, colors: { ...look.colors, surface: look.colors.background } }))
+    : fixtureLooks();
+
 const lookBrief = () =>
   JSON.stringify({
-    variants: fixtureLooks().map((foundations, at) => ({
+    variants: briefLooks().map((foundations, at) => ({
       id: 'abc'[at],
       name: `Entwurf ${at + 1}`,
       recommended: at === 0,
@@ -102,6 +74,18 @@ const drawLooks = (folder) => {
   });
 };
 
+const PICTURE_QUESTION = {
+  ready: (folder) =>
+    !!process.env.FAKE_AGENT_PICTURE_QUESTION && existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
+  done: (folder) => readFileSync(join(folder, 'start', 'answers.json'), 'utf8').includes('pictures:start'),
+  run: (folder) =>
+    writeFileSync(
+      join(folder, 'start', 'questions.json'),
+      JSON.stringify({ step: 'startseite', picturesFor: 'start', text: 'Hast du passende Bilder?' }),
+    ),
+  say: 'Für den Entwurf fehlen noch Bilder.',
+};
+
 const NEXT = [
   {
     ready: (folder) => existsSync(join(folder, 'start', 'answers.json')),
@@ -117,44 +101,12 @@ const NEXT = [
     },
     say: 'Drei Logos gezeichnet.',
   },
+  PICTURE_QUESTION,
   {
     ready: (folder) => existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
-    done: (folder) => existsSync(join(folder, 'start', 'round-1.json')),
-    run: (folder) => {
-      writeDirections(folder);
-    },
-    say: 'Drei Richtungen gezeichnet.',
-  },
-  {
-    ready: (folder) => !!process.env.FAKE_AGENT_PICTURE_QUESTION && existsSync(join(folder, 'start', 'direction.json')),
-    done: (folder) => readFileSync(join(folder, 'start', 'answers.json'), 'utf8').includes('pictures:start'),
-    run: (folder) =>
-      writeFileSync(
-        join(folder, 'start', 'questions.json'),
-        JSON.stringify({ step: 'startseite', picturesFor: 'start', text: 'Hast du passende Bilder?' }),
-      ),
-    say: 'Für den Entwurf fehlen noch Bilder.',
-  },
-  {
-    ready: (folder) => existsSync(join(folder, 'start', 'direction.json')),
     done: (folder) => existsSync(join(folder, 'pages', 'start', 'layouts-round-1')),
-    run: (folder) => {
-      const dir = join(folder, 'pages', 'start', 'layouts-round-1');
-      mkdirSync(dir, { recursive: true });
-      ['Ruhig', 'Dicht', 'Bühne'].forEach((name, index) => {
-        const id = name.toLowerCase().replace('ü', 'ue');
-        writeFileSync(
-          join(dir, `${id}.json`),
-          JSON.stringify({ name, why: `Aufbau ${name}.`, recommended: index === 0 }),
-        );
-        writeFileSync(
-          join(dir, `${id}.html`),
-          `<header class="kopf" data-section="kopf" data-shared><a href="#">Start</a></header>\n<main class="${id}" data-section="inhalt"><h1>${name}</h1></main>\n`,
-        );
-        writeFileSync(join(dir, `${id}.css`), `.${id} { display: grid; gap: ${16 * (index + 1)}px; }\n`);
-      });
-    },
-    say: 'Drei Aufbauten für die Startseite gezeichnet.',
+    run: drawLooks,
+    say: 'Drei Seiten zur Auswahl gezeichnet.',
   },
 ];
 
@@ -249,7 +201,8 @@ const turn = (text) => {
   const entry = folder && entryOf(text);
   if (entry) return scripted(entry, folder);
   if (text.includes(LOOK)) return reply('Passt so.');
-  if (folder && text.includes('answer with only this JSON') && text.includes('"foundations"'))
+  const asksPictures = !!folder && PICTURE_QUESTION.ready(folder) && !PICTURE_QUESTION.done(folder);
+  if (folder && !asksPictures && text.includes('answer with only this JSON') && text.includes('"foundations"'))
     return reply(lookBrief());
   if (folder && text.includes('Studio runs one session per variant')) {
     drawWorker(folder, text);

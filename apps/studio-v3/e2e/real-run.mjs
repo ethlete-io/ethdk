@@ -64,7 +64,6 @@ const stop = (reason) => {
 
 const SET_KEYS = {
   logo: ['logoRounds', 'logos'],
-  richtung: ['rounds', 'directions'],
   farben: ['colorRounds', 'palettes'],
   schrift: ['typographyRounds', 'pairings'],
   abstaende: ['spacingRounds', 'scales'],

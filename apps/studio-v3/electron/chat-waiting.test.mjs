@@ -100,7 +100,7 @@ setInterval(() => {
 
 const addPin = async ({ studio, folder }) => {
   await studio.call('comment:add', {
-    comment: { step: 'richtung', round: 1, option: 'a', optionName: 'Ruhig', x: 10, y: 20, text: 'Hier mehr Luft' },
+    comment: { step: 'logo', round: 1, option: 'a', optionName: 'Ruhig', x: 10, y: 20, text: 'Hier mehr Luft' },
   });
   const [pin] = (await readComments(folder)).comments;
 
@@ -108,7 +108,7 @@ const addPin = async ({ studio, folder }) => {
 };
 
 const seen = ({ text, waits, comments }) => [text, waits ?? false, comments?.map((comment) => comment.text) ?? []];
-const steps = { 'the same step': 'farben', 'another step': 'richtung' };
+const steps = { 'the same step': 'farben', 'another step': 'logo' };
 
 for (const [name, step] of Object.entries(steps)) {
   test(`what is sent on ${name} while a turn is open is in the chat before a pin counts as sent, and after a close`, async (t) => {

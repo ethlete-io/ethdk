@@ -20,13 +20,6 @@ const STEP_REFRESH_MS = 400;
 export const DRAWING = 'Wird gezeichnet';
 
 const FOUNDATIONS = {
-  richtung: {
-    roundsKey: 'rounds',
-    optionsKey: 'directions',
-    label: 'Richtung',
-    count: 3,
-    file: /^start\/round-(\d+)\.json$/u,
-  },
   logo: {
     roundsKey: 'logoRounds',
     optionsKey: 'logos',
@@ -118,11 +111,9 @@ export const roundOfPath = (path) => {
   return null;
 };
 
-const STEPS_OF_START = ['logo', 'richtung'];
-
-/** The step whose first round the turn after an adopt opens: the logo or the direction without a round yet, else null. */
+/** The step whose first round the turn after an adopt opens: the logo without a round yet, else null. */
 export const openedFoundationOf = (step, state) =>
-  STEPS_OF_START.includes(step) && !(state[FOUNDATIONS[step].roundsKey] ?? []).length ? step : null;
+  step === 'logo' && !(state[FOUNDATIONS[step].roundsKey] ?? []).length ? step : null;
 
 const productPathOf = (root, path) => {
   const inside = relative(root, path);
@@ -514,7 +505,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
       };
       shown = {
         ...shown,
-        step: shown.step ?? STEPS_OF_START[0],
+        step: shown.step ?? 'logo',
         [roundsKey]: [...rounds, round].sort((a, b) => a.number - b.number),
       };
       if (entry.kind === 'icons') shown = { ...shown, iconSvgs: { ...shown.iconSvgs, [BLANK_ICONS]: blankIcons() } };

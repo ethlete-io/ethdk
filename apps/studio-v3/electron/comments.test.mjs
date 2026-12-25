@@ -19,7 +19,7 @@ const folder = mkdtempSync(join(tmpdir(), 'studio-v3-comments-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const draft = {
-  step: 'richtung',
+  step: 'logo',
   round: 1,
   option: 'a',
   optionName: 'Klar und ruhig',
@@ -37,7 +37,7 @@ test('a new comment lands as one draft file in comments/ with its frame and the 
   assert.deepEqual(files, [`${comment.id}.json`]);
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'comments', files[0]), 'utf8')), {
     id: comment.id,
-    step: 'richtung',
+    step: 'logo',
     round: 1,
     option: 'a',
     optionName: 'Klar und ruhig',
@@ -73,7 +73,7 @@ test('an unreadable comment file becomes an error and the others still load', as
   const other = mkdtempSync(join(tmpdir(), 'studio-v3-comments-bad-'));
   try {
     mkdirSync(join(other, 'comments'));
-    writeFileSync(join(other, 'comments', 'kaputt.json'), '{"id":"kaputt","step":"richtung"}');
+    writeFileSync(join(other, 'comments', 'kaputt.json'), '{"id":"kaputt","step":"logo"}');
     await addComment(other, draft);
 
     const { comments, errors } = await readComments(other);

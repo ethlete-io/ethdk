@@ -5,15 +5,14 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { adoptOption } from './adopt.mjs';
-import { directionRoundOf } from './directions.mjs';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
+import { fixtureLooks } from './fixtures/looks.mjs';
 import { drawnPng, inMain } from './fixtures/in-main.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const shotDir = process.env['STUDIO_V3_PICTURE_SHOTS'];
-const request = 'Entwirf den ersten Aufbau.';
+const request = ['Logo „', 'übernommen'];
 const fixtures = ['tischlerei', 'lagerleitstand'].flatMap((from) =>
   ['ohne', 'mit'].map((way) => ({ from, way, id: `${from}-${way}`, name: `Produkt ${from} ${way}` })),
 );
@@ -32,6 +31,7 @@ const brief = JSON.stringify({
     recommended: index === 0,
     direction: `Aufbau ${id}`,
     why: 'Ein erster Aufbau.',
+    foundations: fixtureLooks()[index],
   })),
 });
 const pictureOf = {
@@ -113,7 +113,7 @@ const workersOf = (answer, gate) =>
 
 for (const { id, from, way, name } of fixtures)
   test(
-    `${id}: the first design waits for the picture answer, also after Studio was closed with the question open`,
+    `${id}: after the logo pick the first pages wait for the picture answer, also after Studio was closed with the question open`,
     {
       timeout: 480_000,
     },
@@ -136,19 +136,22 @@ for (const { id, from, way, name } of fixtures)
         }
         await rm(dir, { recursive: true, force: true });
       });
-      const roundText = await readFile(join(here, 'fixtures', 'round-1.json'), 'utf8');
-      const direction = { ...directionRoundOf(roundText, 1).directions[0], foundations: undefined };
       const folder = join(root, id);
       await cp(join(here, 'fixtures', 'split-pages', from), folder, { recursive: true });
       await rm(join(folder, 'pages'), { recursive: true });
       await rm(join(folder, 'assets/images'), { recursive: true, force: true });
       await writeFile(join(folder, 'product.json'), JSON.stringify({ name }));
       await mkdir(join(folder, 'start'));
-      await writeFile(join(folder, 'start/direction.json'), JSON.stringify({ round: 1, ...direction }));
-      const logoRound = ['logo-round-1.json', 'logo-round-1-a.svg', 'logo-round-1-a-small.svg'];
-      for (const file of logoRound) await cp(join(here, 'fixtures', file), join(folder, 'start', file));
-      await adoptOption(folder, { step: 'logo', round: 1, id: 'a' });
-      for (const file of logoRound) await rm(join(folder, 'start', file));
+      await rm(join(folder, 'foundations'), { recursive: true, force: true });
+      await cp(join(here, 'fixtures/logo-round-1.json'), join(folder, 'start/logo-round-1.json'));
+      for (const logo of 'abc') {
+        for (const size of ['', '-small']) {
+          await cp(
+            join(here, `fixtures/logo-round-1-a${size}.svg`),
+            join(folder, `start/logo-round-1-${logo}${size}.svg`),
+          );
+        }
+      }
       await mkdir(bin);
       await writeFile(
         join(bin, 'claude'),
@@ -206,8 +209,11 @@ for (const { id, from, way, name } of fixtures)
       );
 
       const first = await open(name);
-      await first.chat.locator('textarea').last().fill(request);
-      await first.chat.getByRole('button', { name: 'Senden', exact: true }).click();
+      const logo = first.page.locator('[data-chip^="r1:"] [role="button"]').first();
+      await logo.waitFor({ timeout: 60_000 });
+      await first.page.waitForTimeout(1_500);
+      await logo.click();
+      await first.page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
       await first.askedOnce();
       await assert.rejects(readFile(join(folder, 'pages/start/layouts-round-1/a.html')), { code: 'ENOENT' });
       await shot(first, '1-frage');
@@ -251,7 +257,7 @@ for (const { id, from, way, name } of fixtures)
 
       await page.waitForTimeout(DRAW_MS);
       await writeFile(gate, '');
-      await chat.getByText('Zwei Aufbauten für die Startseite', { exact: false }).waitFor({ timeout: 60_000 });
+      await chat.getByText('Zwei Seiten zur Auswahl', { exact: false }).waitFor({ timeout: 60_000 });
       assert.equal(await card.count(), 0);
       assert.equal(await chat.getByText(question).count(), 1);
       const canvas = page.frameLocator('iframe');

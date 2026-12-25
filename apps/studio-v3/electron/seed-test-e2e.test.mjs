@@ -77,12 +77,11 @@ test(
     await page.waitForTimeout(2000);
     if (shot) await page.screenshot({ path: shot });
 
-    for (const name of ['Richtung', 'Logo', 'Farben', 'Schrift', 'Abstände', 'Icons', 'Startseite']) {
+    for (const name of ['Logo', 'Startseite'])
       assert.ok(await page.getByText(name, { exact: true }).first().isVisible(), `${name} is listed`);
-    }
-    for (const adopted of ['Nachtglas', 'Linse', 'Phosphor Light']) {
-      assert.ok(await page.getByText(adopted).first().isVisible(), `${adopted} is adopted`);
-    }
+    assert.ok(await page.getByText('Linse').first().isVisible(), 'the logo is picked');
+    for (const later of ['Richtung', 'Farben', 'Schrift', 'Abstände', 'Icons'])
+      assert.equal(await page.getByText(later, { exact: true }).count(), 0, `${later} is not listed`);
     const frames = await Promise.all(
       page.frames().map((frame) => frame.locator('[data-frame-id], [data-frame-box]').count()),
     );

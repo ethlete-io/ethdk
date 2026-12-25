@@ -31,7 +31,7 @@ const productWith = async (name, adopted) => {
   const folder = join(project, name);
   mkdirSync(join(folder, 'start'), { recursive: true });
   writeFileSync(join(folder, 'product.json'), JSON.stringify({ name }));
-  writeFileSync(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
+  writeFileSync(join(folder, 'start', 'questions.json'), '{ "step": "startseite", "questions": [] }');
   for (const [file, step] of adopted) {
     copyFileSync(fixture(file), join(folder, 'start', file));
     if (step === 'logo') {
@@ -50,7 +50,7 @@ const treeOf = async (folder) => explorerOf(await stepOf(folder), await startSta
 const statesOf = (groups) =>
   Object.fromEntries(groups.flatMap((group) => group.nodes.map((node) => [node.step, node.state])));
 
-test('mid-setup: Richtung and the foundations it sets are done, Logo runs, the Startseite waits', async () => {
+test('before the first page is picked the explorer has the logo and the start page only', async () => {
   const folder = await productWith('mitte', [['round-1.json', 'richtung']]);
   copyFileSync(fixture('logo-round-1.json'), join(folder, 'start', 'logo-round-1.json'));
 
@@ -61,16 +61,9 @@ test('mid-setup: Richtung and the foundations it sets are done, Logo runs, the S
     ['Foundations', 'Seiten'],
   );
   assert.deepEqual(statesOf(groups), {
-    richtung: 'done',
     logo: 'running',
-    farben: 'done',
-    schrift: 'done',
-    abstaende: 'done',
-    icons: 'done',
     startseite: 'open',
   });
-  const farben = groups[0].nodes[2];
-  assert.equal(farben.result, (await startStateOf(folder)).colors.name);
 });
 
 test('during Start and Fragen the Logo node runs and nothing is done', async () => {
@@ -89,7 +82,7 @@ test('during Start and Fragen the Logo node runs and nothing is done', async () 
 test('a reopen restores a done or running node and falls back to the running one otherwise', async () => {
   const groups = await treeOf(join(project, 'mitte'));
 
-  assert.equal(selectedNodeOf(groups, 'farben'), 'farben');
+  assert.equal(selectedNodeOf(groups, 'farben'), 'logo');
   assert.equal(selectedNodeOf(groups, 'logo'), 'logo');
   assert.equal(selectedNodeOf(groups, 'startseite'), 'logo');
   assert.equal(selectedNodeOf(groups, null), 'logo');
@@ -122,7 +115,7 @@ test('after Icons the Startseite node under Seiten runs', async () => {
       .every((node) => node.state === 'done'),
   );
   assert.equal(selectedNodeOf(groups, null), 'startseite');
-  assert.equal(selectedNodeOf(groups, 'abstaende'), 'abstaende');
+  assert.equal(selectedNodeOf(groups, 'logo'), 'logo');
 });
 
 test('the written start page draft fills the Startseite node', async () => {

@@ -91,7 +91,7 @@ test('Codex searches with its own tool, shows the same line and keeps its sandbo
 
 test('every step with a chat knows how to look at a named example, a page or names session does not', () => {
   const steps = Object.keys(SECTIONS_OF_STEP).filter((step) => SECTIONS_OF_STEP[step].includes('## A named example'));
-  assert.deepEqual(steps, ['fragen', 'logo', 'richtung', 'farben', 'schrift', 'abstaende', 'icons', 'startseite']);
+  assert.deepEqual(steps, ['fragen', 'logo', 'farben', 'schrift', 'abstaende', 'icons', 'startseite']);
 });
 
 test('a picture from the web is refused in a design, a link to the web is not', () => {

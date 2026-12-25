@@ -81,7 +81,7 @@ const withCase = async (run) => {
     await studio.call('product:watch', request);
     await studio.say('Zeichne die Startseite.');
     await until(
-      () => studio.events.some(({ type, text }) => type === 'text' && /Aufbauten für die Startseite/u.test(text)),
+      () => studio.events.some(({ type, text }) => type === 'text' && /Seiten zur Auswahl/u.test(text)),
       'the announcement',
     );
     await run({ studio, product, restart });

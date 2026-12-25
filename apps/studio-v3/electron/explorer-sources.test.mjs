@@ -112,7 +112,7 @@ test('the explorer lists the rows of every group and opens the components that h
   const group = (rows, value = null, expanded = []) => ({ rows, value, expanded });
 
   assert.deepEqual(groupsOf({ usedRows: usedRowsOf(design.pages, { kind: 'product', id: 'karte' }) }), {
-    foundations: group(['Logo', 'Richtung', 'Farben', 'Schrift', 'Abstände', 'Icons']),
+    foundations: group(['Logo', 'Farben', 'Schrift', 'Abstände', 'Icons']),
     pages: group(['Startseite'], 'startseite'),
     komponenten: group([['Karte', 'Punkt']], null, [karte.value]),
     daten: group(['Preise']),
@@ -130,6 +130,13 @@ test('one explorer group holds the marked row: the step, the section, the compon
   assert.deepEqual(marksOf({ board: { view: 'daten', id: 'preise' } }), { daten: 'board:daten/preise' });
 });
 
+const LAYOUT_ROUND = {
+  number: 1,
+  note: null,
+  replies: [],
+  variants: ['a', 'b'].map((id) => ({ id, name: id, page })),
+};
+
 test('the canvas shows the page, the open component alone, or the rounds of a step', () => {
   const [{ id, name }] = page.components;
 
@@ -139,13 +146,10 @@ test('the canvas shows the page, the open component alone, or the rounds of a st
     'component-karte:desktop',
     'component-karte:phone',
   ]);
-  assert.deepEqual(framesOf({ step: 'richtung', adoptedUpTo: 1 }), ['current']);
-  assert.deepEqual(framesOf({ step: 'startseite', design: { ...design, page: null, adopted: null } }), [
-    'r1:a:desktop',
-    'r1:a:phone',
-    'r1:b:desktop',
-    'r1:b:phone',
-  ]);
+  assert.deepEqual(
+    framesOf({ step: 'startseite', design: { ...design, page: null, adopted: null, layoutRounds: [LAYOUT_ROUND] } }),
+    ['r1:a:desktop', 'r1:a:phone', 'r1:b:desktop', 'r1:b:phone'],
+  );
 });
 
 test('a round of a component shows only the component when it was asked for in its own view, else the whole page', () => {

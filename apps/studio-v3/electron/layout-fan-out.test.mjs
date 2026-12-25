@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
+import { fixtureLooks } from './fixtures/looks.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { serialized } from './queue.mjs';
@@ -38,7 +39,7 @@ const BRIEF = {
       direction: 'Für Filmfans, die stöbern, sachlich wie ein Archiv; zählt: Tiefe statt Neuheit.',
       why: 'Ein Regal zum Stöbern.',
     },
-  ],
+  ].map((variant, at) => ({ ...variant, foundations: fixtureLooks()[at] })),
 };
 
 const freeHtmlOf = (variant, valid) =>
@@ -150,13 +151,6 @@ const copyOfFixture = async (fixture) => {
   return project;
 };
 
-const directionRound = async () => {
-  const round = JSON.parse(await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8'));
-  round.directions[0].foundations.colors.background = '#e9ebe6';
-
-  return round;
-};
-
 const studioWith = async ({
   bad = {},
   dialog = {},
@@ -176,7 +170,8 @@ const studioWith = async ({
   if (!fixture) {
     await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
     await rm(join(folder, 'start', 'direction.json'));
-    await writeFile(join(folder, 'start', 'round-1.json'), JSON.stringify(await directionRound()));
+    await rm(join(folder, 'start', 'adopted.json'));
+    await rm(join(folder, 'foundations'), { recursive: true });
     await rm(join(folder, 'start', 'agent-sessions.json'), { force: true });
   }
   await prepare(folder);
@@ -236,12 +231,14 @@ const studioWith = async ({
   };
 };
 
+const logoPickOf = (id) => ({ step: 'logo', round: 1, id, text: `Logo „${id}“ übernommen.` });
+const LOGO_PICK = logoPickOf('a');
 const roundFilesOf = (ids) =>
   ids.flatMap((id) => [`${id}.component.ts`, `${id}.css`, `${id}.html`, `${id}.json`]).sort();
 const workersOf = (launches) => launches.filter(({ role }) => role === 'worker');
 const busyEnds = (events) => events.filter((event) => event.type === 'busy' && !event.busy).length;
 const announcements = (events) =>
-  events.filter((event) => event.type === 'text' && /Aufbauten für die Startseite/u.test(event.text));
+  events.filter((event) => event.type === 'text' && /^(?:Drei|Zwei) Seiten zur Auswahl/u.test(event.text));
 const statuses = (events) => [
   ...new Set(events.filter((event) => event.type === 'status').map(({ text }) => text.replace(/ · \d+ s$/u, ''))),
 ];
@@ -270,7 +267,7 @@ test(
     const studio = await studioWith({ steps: true });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await studio.open('parent-1');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
       await until(
@@ -320,13 +317,7 @@ test(
     const studio = await studioWith({ bad: { seitenleiste: 1 } });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', {
-        ...studio.request,
-        step: 'richtung',
-        round: 1,
-        id: 'a',
-        text: 'Richtung „a“ übernommen.',
-      });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await until(async () => (await studio.turns()).length === 1, 'the shared turn');
       const [shared] = await studio.turns();
       assert.equal(shared.role, 'parent');
@@ -338,7 +329,7 @@ test(
 
       await studio.open('parent-1');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
-      assert.deepEqual(statuses(studio.events).slice(-2), ['Plant die Startseite', 'Zeichnet 3 Aufbauten']);
+      assert.deepEqual(statuses(studio.events).slice(-2), ['Plant die Startseite', 'Zeichnet 3 Seiten']);
       const workers = workersOf(await studio.launches());
       const parent = (await studio.launches()).find(({ role }) => role === 'parent');
       assert.equal(new Set([parent.sessionId, ...workers.map(({ sessionId }) => sessionId)]).size, 4);
@@ -370,7 +361,7 @@ test(
           );
         }
         assert.ok(prompt.text.includes(`- start/brief.json: ${brief}`), `${prompt.variant}: the whole product brief`);
-        assert.match(prompt.text, /The message that opened this round: Richtung „a“ übernommen\./u);
+        assert.match(prompt.text, /The message that opened this round: Logo „a“ übernommen\./u);
         assert.match(prompt.text, /Design this page/u);
       }
 
@@ -380,10 +371,10 @@ test(
       await studio.open('kopfleiste-1');
       await until(() => studio.published('kopfleiste'), 'kopfleiste published');
       await until(
-        () => statuses(studio.events).includes('Zeichnet 3 Aufbauten · 2 von 3 fertig'),
+        () => statuses(studio.events).includes('Zeichnet 3 Seiten · 2 von 3 fertig'),
         'two of three done in the status',
       );
-      assert.ok(statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'));
+      assert.ok(statuses(studio.events).includes('Zeichnet 3 Seiten · 1 von 3 fertig'));
       const rows = roundRows(studio.events);
       const [kopf, pille, seiten] = BRIEF.variants;
       assert.deepEqual(
@@ -440,6 +431,7 @@ test(
         why: BRIEF.variants[1].why,
         recommended: true,
         place: 1,
+        foundations: BRIEF.variants[1].foundations,
       });
       assert.deepEqual(
         Object.entries(files)
@@ -513,11 +505,11 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await studio.open('kopfleiste-1');
-      await until(() => statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'), 'kopfleiste done');
+      await until(() => statuses(studio.events).includes('Zeichnet 3 Seiten · 1 von 3 fertig'), 'kopfleiste done');
       await until(() => drawnOf(lastStart(studio.events)).some(({ inWork }) => !inWork), 'the state of kopfleiste');
 
       assert.deepEqual(
@@ -537,7 +529,7 @@ test(
     const studio = await studioWith({ steps: true });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await studio.open('kopfleiste-1');
@@ -548,10 +540,10 @@ test(
         'kopfleiste thinks for more than a second',
       );
       await studio.open('kopfleiste-thought');
-      await until(() => statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'), 'kopfleiste done');
+      await until(() => statuses(studio.events).includes('Zeichnet 3 Seiten · 1 von 3 fertig'), 'kopfleiste done');
 
       const head = studio.events.findLast((event) => event.type === 'status');
-      assert.match(head.text, /^Zeichnet 3 Aufbauten · 1 von 3 fertig · \d+ s$/u);
+      assert.match(head.text, /^Zeichnet 3 Seiten · 1 von 3 fertig · \d+ s$/u);
       const [kopf, pille] = head.round.variants;
       assert.ok(rowIs(kopf, BRIEF.variants[0], 'fertig'));
       assert.match(kopf.usage, /^[1-9]\d* s · ↓ 400 Tokens$/u);
@@ -579,7 +571,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await studio.open('kopfleiste-1');
@@ -591,7 +583,7 @@ test(
       await studio.open('seitenleiste-2');
       await until(() => studio.published('kopfleiste'), 'kopfleiste published');
       await until(
-        () => statuses(studio.events).includes('Zeichnet 2 Aufbauten · 1 von 2 fertig'),
+        () => statuses(studio.events).includes('Zeichnet 2 Seiten · 1 von 2 fertig'),
         'a dropped worker counts down',
       );
       const seiten = BRIEF.variants[2];
@@ -631,7 +623,6 @@ test(
   },
 );
 
-const pickOf = (step, id) => ({ step, round: 1, id, text: `${step} „${id}“ übernommen.` });
 const pickedBefore = async (folder, picks) => {
   for (const pick of picks)
     await adoptOption(folder, {
@@ -641,11 +632,11 @@ const pickedBefore = async (folder, picks) => {
 };
 
 test(
-  'another logo after the direction, once the logo before it was taken back, starts the first start page round',
+  'another logo, once the logo before it was taken back, starts the first start page round',
   { timeout: 60_000 },
   async () => {
     const studio = await studioWith({
-      prepare: (folder) => pickedBefore(folder, [pickOf('richtung', 'a'), pickOf('logo', 'b')]),
+      prepare: (folder) => pickedBefore(folder, [logoPickOf('b')]),
     });
     try {
       await studio.call('product:watch', studio.request);
@@ -653,7 +644,7 @@ test(
       await studio.call('change:undo', { ...studio.request, id: 'vorher-logo' });
       await until(async () => (await studio.turns()).length === 1, 'the turn of the undo');
       await until(() => busyEnds(studio.events) > 0, 'the end of that turn');
-      await studio.call('option:adopt', { ...studio.request, ...pickOf('logo', 'c') });
+      await studio.call('option:adopt', { ...studio.request, ...logoPickOf('c') });
       await studio.open('parent-2');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
     } finally {
@@ -669,9 +660,9 @@ test(
     const studio = await studioWith();
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, ...pickOf('richtung', 'a') });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await until(async () => (await studio.turns()).length === 1, 'the shared turn');
-      await studio.call('option:adopt', { ...studio.request, ...pickOf('logo', 'c') });
+      await studio.call('option:adopt', { ...studio.request, ...logoPickOf('c') });
       await studio.open('parent-1');
       await studio.open('parent-2');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
@@ -697,7 +688,7 @@ test('the render window opens when the round starts, before a variant is drawn',
   });
   try {
     await studio.call('product:watch', studio.request);
-    await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+    await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
     assert.deepEqual(calls, [], 'no window before the round');
     await studio.open('parent-1');
     await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
@@ -733,7 +724,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await Promise.all(['kopfleiste-1', 'pille-1', 'seitenleiste-1', 'pille-2'].map((gate) => studio.open(gate)));
@@ -774,7 +765,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       await Promise.all(['kopfleiste-1', 'pille-1', 'seitenleiste-1'].map((gate) => studio.open(gate)));
@@ -816,7 +807,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       const ids = ['kopfleiste', 'pille', 'seitenleiste'];
@@ -870,7 +861,7 @@ test(
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       await studio.open('parent-1');
       await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
       const ids = ['kopfleiste', 'pille', 'seitenleiste'];
@@ -1037,7 +1028,7 @@ const lookedRoundOf = async (
     await writeFile(join(studio.dir, 'drafts.json'), JSON.stringify({ pille: drafts }));
     if (classes) await writeFile(join(studio.dir, 'classes.json'), JSON.stringify({ pille: classes }));
     await studio.call('product:watch', studio.request);
-    await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+    await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
     const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) =>
       Array.from({ length: id === 'pille' ? answers : 5 }, (_, n) => `${id}-${n + 1}`),
     );
@@ -1257,7 +1248,7 @@ test(
         JSON.stringify({ pille: ['export class Pille {\n  protected readonly offen = true;\n}\n'] }),
       );
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'richtung', round: 1, id: 'a', text: 'Richtung.' });
+      await studio.call('option:adopt', { ...studio.request, ...LOGO_PICK });
       const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`, `${id}-3`]);
       await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
       await until(() => announcements(studio.events).length === 1, 'the announcement');

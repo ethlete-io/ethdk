@@ -84,9 +84,9 @@ test('an adopted logo names its small and inverse drawing, and one without them 
   assert.throws(() => adoptedLogoOf(JSON.stringify({ ...both, small: '../x.svg' })));
 });
 
-test('the logo step comes right after the questions, before Richtung', () => {
+test('the logo step comes right after the questions, before Farben', () => {
   assert.equal(laterStepOf('fragen', 'logo'), 'logo');
-  assert.equal(laterStepOf('logo', 'richtung'), 'richtung');
+  assert.equal(laterStepOf('logo', 'farben'), 'farben');
 });
 
 test('a logo in a colour outside the palette and another Studio font still draws', async () => {

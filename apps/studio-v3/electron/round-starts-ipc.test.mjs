@@ -12,6 +12,7 @@ import { completeJsonlLines } from './jsonl-lines.mjs';
 import { startStateOf } from './product-state.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
+const LOOKS = JSON.parse(await readFile(new URL('./fixtures/first-looks.json', import.meta.url), 'utf8'));
 const BRIEF = {
   variants: [
     {
@@ -19,6 +20,7 @@ const BRIEF = {
       name: 'Ruhiger Abend',
       direction: 'Für Paare am Abend; zählt: schnell etwas finden.',
       why: 'Ein ruhiger Abend.',
+      foundations: LOOKS[0],
     },
     {
       id: 'laut',
@@ -26,6 +28,7 @@ const BRIEF = {
       recommended: true,
       direction: 'Für Familien; zählt: was Kinder sehen.',
       why: 'Ein Sofa für alle.',
+      foundations: LOOKS[1],
     },
   ],
 };

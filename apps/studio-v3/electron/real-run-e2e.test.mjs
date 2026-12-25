@@ -35,9 +35,10 @@ test(
     const rows = summary.split('\n').filter((line) => /^\| \d+ \|/u.test(line));
     assert.ok(rows.length >= 2, summary);
     assert.ok(
-      rows.some((row) => row.includes('richtung Runde 1')),
+      rows.some((row) => row.includes('logo Runde 1')),
       summary,
     );
+    assert.doesNotMatch(summary, /richtung/iu);
     assert.ok(
       rows.some((row) => row.includes('Fragen (startseite)')),
       summary,

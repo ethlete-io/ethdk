@@ -11,14 +11,12 @@ import type { FreePageFiles } from './free-page';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { SectionView } from './section-stack';
 
-export type GuideStep =
-  'start' | 'fragen' | 'logo' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'startseite';
+export type GuideStep = 'start' | 'fragen' | 'logo' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'startseite';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
   { id: 'fragen', name: 'Ein paar Fragen' },
   { id: 'logo', name: 'Logo' },
-  { id: 'richtung', name: 'Richtung' },
   { id: 'farben', name: 'Farben' },
   { id: 'schrift', name: 'Schrift' },
   { id: 'abstaende', name: 'Abstände' },

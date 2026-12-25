@@ -25,7 +25,7 @@ test('a real run names its tools and replies, turn by turn', () => {
 
   assert.deepEqual(turns, [
     [
-      'Liest die gewählte Richtung',
+      'Liest eine Datei',
       'Liest das Briefing',
       'Sieht sich die Dateien an',
       'Schreibt Farbvorschläge',
@@ -165,7 +165,6 @@ test('every step file has its own status', () => {
   const folder = '/p/.ethlete/design/minzwerk';
   const statusOf = (name, path) => agentStatusOf({ type: 'tool', name, path: `${folder}/${path}` }, folder);
 
-  assert.equal(statusOf('Write', 'start/round-2.json'), 'Schreibt Richtungsvorschläge');
   assert.equal(statusOf('Write', 'start/icons-round-1.json'), 'Schreibt Iconvorschläge');
   assert.equal(statusOf('Write', 'start/logo-round-1-a.svg'), 'Zeichnet Logovorschläge');
   assert.equal(statusOf('Edit', 'start/colors-round-3.json'), 'Schreibt Farbvorschläge');

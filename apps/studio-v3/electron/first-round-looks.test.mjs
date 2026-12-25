@@ -60,7 +60,7 @@ const briefOf = (looks) =>
     })),
   });
 
-const roundOf = async (t, name, { own = false } = {}) => {
+const roundOf = async (t, name) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-first-looks-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const design = join(dir, '.ethlete/design');
@@ -82,26 +82,12 @@ const roundOf = async (t, name, { own = false } = {}) => {
     ...Object.fromEntries(
       ['a', 'b', 'c'].flatMap((id) => ['', '-small'].map((size) => [`start/logo-round-1-${id}${size}.svg`, LOGO])),
     ),
-    ...(own && {
-      'start/round-1.json': JSON.stringify({
-        replies: ['Ruhiger'],
-        directions: ['a', 'b'].map((id) => ({
-          ...HEAD,
-          id,
-          name: id,
-          recommended: id === 'a',
-          sample: { brand: name },
-          foundations: id === 'a' ? PAPER : NIGHT,
-        })),
-      }),
-    }),
   });
-  for (const step of own ? ['logo', 'richtung'] : ['logo'])
-    assert.equal((await adoptOption(folder, { step, round: 1, id: 'a' })).refusal, undefined);
+  assert.equal((await adoptOption(folder, { step: 'logo', round: 1, id: 'a' })).refusal, undefined);
   const sent = [];
   const released = [];
   const workers = [];
-  const session = { root: design, productId: name, step: 'richtung', generation: 1 };
+  const session = { root: design, productId: name, step: 'startseite', generation: 1 };
   const fanOut = layoutFanOutOf({
     emit: () => undefined,
     isCurrent: () => true,
@@ -208,15 +194,5 @@ for (const name of Object.keys(PRODUCTS)) {
     assert.equal(round.sent.length, 1);
     assert.equal(round.released.length, 1);
     assert.equal(round.workers.length, 0);
-  });
-
-  test(`${name}: with foundations of its own the brief and the worker know no look`, async (t) => {
-    const round = await roundOf(t, name, { own: true });
-    assert.doesNotMatch(round.first.instruction, /foundations/u);
-    await round.answer(briefOf({ a: PAPER, b: NIGHT }));
-    const [message] = round.workers[0].messages;
-    assert.doesNotMatch(message, /Your look|Look:/u);
-    assert.match(message, /any further file of `foundations\/`/u);
-    assert.match(message, /an icon the adopted set lacks as a new `assets\/icons\/<name>\.svg`/u);
   });
 }

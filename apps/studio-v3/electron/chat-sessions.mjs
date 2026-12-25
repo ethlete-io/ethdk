@@ -39,7 +39,7 @@ import {
 } from './agent-session.mjs';
 import { serialized } from './queue.mjs';
 import { inCopyQueue } from './shown-copy.mjs';
-import { designRootOf, readText, productsOf, stepOf } from './product-state.mjs';
+import { designRootOf, isStartPagePicked, readText, productsOf, stepOf } from './product-state.mjs';
 import { agentOf, lentInstructionsOf } from './agent-process.mjs';
 import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
 
@@ -260,7 +260,9 @@ export const chatSessionsOf = ({
     if (!projectPath) throw new Error('Kein Projekt geöffnet');
     const root = designRootOf(projectPath);
     const cwd = productId ? join(root, productId) : root;
-    const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
+    const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested, {
+      isPagePicked: isStartPagePicked(cwd),
+    });
     if (!isCurrent(at)) return null;
     const running = sessions.get(key);
     const settings = readAgentSettingsSync(agentSettingsPath);

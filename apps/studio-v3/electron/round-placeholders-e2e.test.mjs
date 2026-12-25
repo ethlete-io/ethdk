@@ -164,14 +164,6 @@ for (const one of PRODUCTS) {
           say: 'Die Logos stehen.',
         },
         {
-          when: 'Logo „Zeichen 1“ übernommen',
-          gate: gate('directions'),
-          files: {
-            'start/round-1.json': (await readFile(fixture('round-1.json'), 'utf8')).replaceAll('Frischling', one.brand),
-          },
-          say: 'Drei Richtungen gezeichnet.',
-        },
-        {
           when: WISH,
           steps: [{ starts: ['start/colors-round-1.json'] }],
           gate: gate('wished'),
@@ -195,28 +187,20 @@ for (const one of PRODUCTS) {
       await shot(page, `${one.id}-logo-2-after`);
 
       await take();
-      assert.ok(
-        (await settled(page)).frames.every(({ inWork }) => !inWork),
-        'no empty frame for the directions',
-      );
-      await open('directions');
-      await page.locator('et-chat-panel').getByText('Drei Richtungen gezeichnet.').waitFor({ timeout: 60_000 });
-      await page.locator('et-tree').getByText('Logo', { exact: true }).first().click();
-      await aktuell.waitFor({ timeout: 30_000 });
-      await settled(page);
-      await shot(page, `${one.id}-logo-4-adopted`);
-
-      await page.locator('et-tree').getByText('Richtung', { exact: true }).first().click();
-      await take();
       await waitFor(
         async () => (await viewOf(page)).frames.some(({ inWork }) => inWork),
         'the first page round has its empty frames',
         60_000,
       );
       await shot(page, `${one.id}-start-page-drawing`);
-      await page.locator('et-chat-panel').getByText('Drei Aufbauten für die Startseite gezeichnet.').waitFor({
-        timeout: 90_000,
-      });
+      await page.locator('et-chat-panel').getByText('Drei Seiten zur Auswahl').waitFor({ timeout: 90_000 });
+      await page.locator('et-tree').getByText('Logo', { exact: true }).first().click();
+      await aktuell.waitFor({ timeout: 30_000 });
+      await settled(page);
+      await shot(page, `${one.id}-logo-4-adopted`);
+      await page.locator('et-tree').getByText('Startseite', { exact: true }).first().click();
+      await take();
+      await page.locator('et-tree').getByText('Farben', { exact: true }).first().waitFor({ timeout: 60_000 });
       await page.locator('et-tree').getByText('Farben', { exact: true }).first().click();
       const before = await settled(page);
       const input = page.getByLabel('Nachricht an den Agent');

@@ -164,7 +164,7 @@ setInterval(() => undefined, 1000);
     await until(async () => (await turns()).length === 3);
 
     const next = (await turns())[2];
-    assert.match(next.text, /^Schritt Richtung\./);
+    assert.match(next.text, /^Schritt Startseite\./);
     assert.match(
       next.text,
       /\n- Grundsätze der Person \(gelten für alles, was du zeichnest\): 1\. Der Look bleibt gläsern und modern\.\n/,

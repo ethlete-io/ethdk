@@ -13,7 +13,6 @@ const MAX_ASKS = 3;
 const MAX_REPAIRS = 6;
 
 const REFUSED_FILE_NAMES = [
-  [/^start\/round-/u, 'neue Vorschläge für die Richtung'],
   [/^start\/colors-round-/u, 'neue Vorschläge für die Farben'],
   [/^start\/typography-round-/u, 'neue Vorschläge für die Schriften'],
   [/^start\/spacing-round-/u, 'neue Vorschläge für die Abstände'],

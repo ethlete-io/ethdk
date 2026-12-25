@@ -17,7 +17,7 @@ import {
 } from './typography.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/typography-round-1.json', import.meta.url), 'utf8');
-const prompts = ['richtung', 'schrift'].map((step) => instructionsOf(true, step));
+const prompts = ['startseite', 'schrift'].map((step) => instructionsOf(true, step));
 const styles = readFileSync(new URL('../src/styles/fonts.css', import.meta.url), 'utf8');
 
 test('a real font round keeps its pairings, recommendation and faces', () => {

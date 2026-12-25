@@ -213,7 +213,6 @@ const pageResultOf = (page: StartPage | null | undefined) => (page ? 'Fertig' : 
 
 const resultOf = (step: GuideStep, results: ExplorerResults) =>
   ({
-    richtung: results.adopted?.name,
     farben: results.colors?.name,
     schrift: results.typography?.name,
     abstaende: results.spacing?.name,
@@ -245,11 +244,14 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
     };
   });
 
-/** The explorer tree of a product at guide step `current`: a node with an adopted result is done, the node of `current` runs; „Seiten“ holds one node per page, the start page first. */
-export const explorerOf = (current: GuideStep, results: ExplorerResults): ExplorerGroup[] =>
-  GROUPS.map((group) => ({
+/** The explorer tree of a product at guide step `current`: a node with an adopted result is done, the node of `current` runs; „Seiten“ holds one node per page, the start page first. Until a page is picked, the logo is the only foundation. */
+export const explorerOf = (current: GuideStep, results: ExplorerResults): ExplorerGroup[] => {
+  const isPicked = !!results.page || !!results.pages?.some(({ page }) => page);
+
+  return GROUPS.map((group) => ({
     ...group,
     nodes: group.nodes.flatMap(({ step, name }): ExplorerNode[] => {
+      if (!isPicked && step !== FIRST_NODE && step !== 'startseite') return [];
       if (step === 'startseite' && results.pages?.length)
         return pageNodesOf(current, { ...results, pages: results.pages });
       const result = resultOf(step, results);
@@ -258,6 +260,7 @@ export const explorerOf = (current: GuideStep, results: ExplorerResults): Explor
       return [{ step, name, state, result, sections: step === 'startseite' ? sectionsOf(results) : [], elements: [] }];
     }),
   }));
+};
 
 /** The tree value of an explorer node. */
 export const nodeValueOf = (node: Pick<ExplorerNode, 'step' | 'pageId'>) =>

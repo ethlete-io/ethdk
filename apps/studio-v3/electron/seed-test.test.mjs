@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { cp, mkdtemp, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -57,7 +57,14 @@ test('the seeded project opens at the Startseite before its first round and neve
   const files = await filesOf(product);
   for (const left of ['start/chat.json', 'start/agent-sessions.json']) assert.ok(!files.includes(left));
   assert.ok(!files.some((file) => /^(pages|comments|parts)\//u.test(file) || file.startsWith('assets/images')));
-  for (const kept of ['start/brief.json', 'start/direction.json', 'foundations/icons/icons.json', 'assets/logo.svg']) {
+  assert.deepEqual(
+    files.filter((file) => file.startsWith('foundations/')),
+    ['foundations/logo/logo.json'],
+  );
+  assert.ok(!files.some((file) => file === 'start/direction.json' || file.startsWith('assets/icons/')));
+  assert.ok(!files.some((file) => /^start\/(?!logo-).*round-\d/u.test(file)));
+  assert.deepEqual(JSON.parse(await readFile(join(product, 'start/adopted.json'), 'utf8')), { logo: 1 });
+  for (const kept of ['start/brief.json', 'start/logo-round-1.json', 'assets/logo.svg']) {
     assert.ok(files.includes(kept), kept);
   }
   assert.ok(files.some((file) => file.startsWith('data/')));
@@ -69,18 +76,15 @@ test('the seeded project opens at the Startseite before its first round and neve
   assert.equal(state.page, null);
   assert.deepEqual(state.pages, []);
   assert.deepEqual(state.errors, []);
-  assert.ok(state.adopted && state.colors && state.typography && state.spacing && state.icons && state.logo);
+  assert.ok(state.logo);
+  for (const later of ['adopted', 'colors', 'typography', 'spacing', 'icons']) assert.equal(state[later], null, later);
 
   assert.deepEqual(await readChatLog(chatLogPathOf(product)), []);
   const turn = freshStepTurnOf(product, 'startseite', 'Los');
-  for (const file of [
-    'start/brief.json',
-    'start/direction.json',
-    'foundations/colors/colors.json',
-    'assets/logo.svg',
-  ]) {
+  for (const file of ['start/brief.json', 'assets/logo.svg']) {
     assert.ok(turn.includes(file), `the first Startseite turn names ${file}`);
   }
+  assert.doesNotMatch(turn, /direction\.json|colors\.json/u);
   assert.ok(turn.includes('Datensatz data/'));
 });
 

@@ -38,8 +38,8 @@ test('a material outside its range is refused with a readable reason', () => {
   assert.throws(() => paletteRoundOf(JSON.stringify(round), 1), /"alpha", "blur" und "edge"/);
 });
 
-test('the prompt asks for the material with the colours of a direction and lets sections use it', () => {
-  assert.match(prompt, /"material": \{ "alpha": <Zahl>, "blur": <px>, "edge": <Zahl> \}/u);
+test('the prompt asks for the material with the colours of a page and lets sections use it', () => {
+  assert.match(prompt, /"material": \{ "alpha", "blur", "edge" \}/u);
   assert.match(prompt, /`var\(--material-surface\)`, `var\(--material-blur\)`/u);
 });
 

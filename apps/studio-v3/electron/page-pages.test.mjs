@@ -149,7 +149,6 @@ test('the give-up line and the read hint name the page, not the start page', () 
 
 test('the give-up line of refused proposals names them, so it never denies the pick above it', () => {
   for (const [file, name] of [
-    ['round-2.json', 'die Richtung'],
     ['colors-round-1.json', 'die Farben'],
     ['typography-round-1.json', 'die Schriften'],
     ['spacing-round-1.json', 'die Abstände'],

@@ -104,7 +104,8 @@ setInterval(() => undefined, 1000);
   process.env.PATH = `${bin}:${previous.path}`;
   process.env.STUDIO_V3_PROJECT = project;
   const turns = async () => completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => ''));
-  const idle = (studio) => studio.events.some((event) => event.type === 'busy' && event.busy === false);
+  const idle = (studio, from = 0) =>
+    studio.events.slice(from).some((event) => event.type === 'busy' && event.busy === false);
   const request = { key: 'frischling', productId: 'frischling' };
 
   try {
@@ -123,6 +124,7 @@ setInterval(() => undefined, 1000);
       await second.call('chat:send', { ...request, text: 'Mehr Weißraum' });
       await until(async () => (await turns()).length === 3);
       await until(() => idle(second));
+      const beforePick = second.events.length;
       await second.call('option:adopt', {
         ...request,
         step: 'logo',
@@ -131,13 +133,19 @@ setInterval(() => undefined, 1000);
         text: 'Logo „Klar“ übernommen.',
       });
       await until(async () => (await turns()).length === 4);
+      await until(() => idle(second, beforePick));
+      const drawn = join(folder, 'pages', 'start', 'layouts-round-1');
+      await mkdir(drawn, { recursive: true });
+      await writeFile(join(drawn, 'a.json'), '{ "name": "Ruhig", "why": "Ruhe zuerst." }');
+      await writeFile(join(drawn, 'a.html'), '<main data-section="inhalt"><h1>Hallo</h1></main>');
+      await writeFile(join(drawn, 'a.css'), '');
       await second.call('chat:send', {
         ...request,
         step: 'logo',
         text: 'Daran weiterarbeiten: Logo „Klar“ (aktueller Stand).',
       });
       await until(async () => (await turns()).length === 5);
-      await second.call('chat:send', { ...request, step: 'richtung', text: 'Weiter mit Richtung' });
+      await second.call('chat:send', { ...request, step: 'startseite', text: 'Weiter mit der Startseite' });
       await until(async () => (await turns()).length === 6);
       await second.call('option:adopt', {
         ...request,
@@ -151,11 +159,11 @@ setInterval(() => undefined, 1000);
       await second.stop();
     }
 
-    const [logo, sameStep, reopened, richtung, back, ahead, readopted] = await turns();
+    const [logo, sameStep, reopened, startseite, back, ahead, readopted] = await turns();
     assert.equal(back.resume, logo.sessionId);
     assert.equal(back.text, 'Daran weiterarbeiten: Logo „Klar“ (aktueller Stand).');
-    assert.equal(ahead.resume, richtung.sessionId);
-    assert.equal(ahead.text, 'Weiter mit Richtung');
+    assert.equal(ahead.resume, startseite.sessionId);
+    assert.equal(ahead.text, 'Weiter mit der Startseite');
     assert.equal(readopted.resume, logo.sessionId);
     assert.equal(readopted.text, 'Logo „Klar“ erneut übernommen.');
     assert.ok(logo.sessionId);
@@ -169,21 +177,21 @@ setInterval(() => undefined, 1000);
     assert.equal(reopened.resume, logo.sessionId);
     assert.equal(reopened.text, 'Mehr Weißraum');
 
-    assert.notEqual(richtung.pid, reopened.pid);
-    assert.equal(richtung.resume, null);
-    assert.ok(richtung.sessionId && richtung.sessionId !== logo.sessionId);
+    assert.notEqual(startseite.pid, reopened.pid);
+    assert.equal(startseite.resume, null);
+    assert.ok(startseite.sessionId && startseite.sessionId !== logo.sessionId);
     assert.match(
-      richtung.text,
-      /^Schritt Richtung\. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte\./,
+      startseite.text,
+      /^Schritt Startseite\. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte\./,
     );
     assert.match(
-      richtung.text,
+      startseite.text,
       /\n- start\/brief\.json: \{"idea":"Zahnpasta"\}[^]*\n- foundations\/logo\/logo\.json: \{"round":1,/,
     );
-    assert.match(richtung.text, /Logo „Klar“ übernommen\.$/);
+    assert.match(startseite.text, /Logo „Klar“ übernommen\.\n/);
     assert.deepEqual(JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8')), {
       [resumeKeyOf({ step: 'logo', settings: { cli: 'claude' } })]: logo.sessionId,
-      [resumeKeyOf({ step: 'richtung', settings: { cli: 'claude' } })]: richtung.sessionId,
+      [resumeKeyOf({ step: 'startseite', settings: { cli: 'claude' } })]: startseite.sessionId,
     });
 
     const chat = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'));
@@ -195,7 +203,7 @@ setInterval(() => undefined, 1000);
         ['user', 'Mehr Weißraum'],
         ['event', 'Logo „Klar“ übernommen.'],
         ['user', 'Daran weiterarbeiten: Logo „Klar“ (aktueller Stand).'],
-        ['user', 'Weiter mit Richtung'],
+        ['user', 'Weiter mit der Startseite'],
         ['event', 'Logo „Klar“ erneut übernommen.'],
       ],
     );
