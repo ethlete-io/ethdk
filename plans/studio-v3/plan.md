@@ -1304,3 +1304,14 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 - All states of a page stand together on the canvas: the normal page on top, below it each state with its name, desktop and phone.
   On the left they unfold under the page; a click goes there. "Prototyp" starts in the marked state.
 - "What opens belongs to the part that opens it" stays; its row in "Aufbau" leads to the state that shows it.
+
+## Server data has more than the loaded case (Tom 26.12. 00:37, Q1 and Q2 ok; test 14, H54; B2041)
+
+- Data from a server is asynchronous. What can happen to it (Tom's examples, not the list: loading, refreshing, next page, empty,
+  error, next page failed) the agent derives from each data set; Studio has no list of cases and names none.
+- The agent draws these cases unasked, right after the person took a variant. The variants show only the loaded case. A look the
+  product already has for such a case is reused (principle 3).
+- They are drawings of the part that shows the data, in the format of "A component is drawn itself": opened, all stand side by side.
+- A page gets a state for it only when the page as a whole looks different.
+- Exception to "A state comes only from what was designed or wished" in "A page in several states": it holds for all but these cases.
+- Order: after the drawings of a component (B2041 slice 2) and the states of a page (H53); the prompt sentence after sm32 and r1-prompt.
