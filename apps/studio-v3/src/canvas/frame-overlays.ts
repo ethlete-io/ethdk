@@ -5,8 +5,9 @@ import {
   OverlayStrategyBreakpoint,
   provideOverlayManager,
 } from '@ethlete/components';
-import { injectBreakpointObserver } from '@ethlete/core';
+import { injectBreakpointObserver, injectRenderer } from '@ethlete/core';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
+import { placeFrameScreen } from './frame-screen';
 
 const OVERLAY_MANAGER_PROVIDERS = provideOverlayManager() as { provide: InjectionToken<OverlayManager> }[];
 
@@ -24,23 +25,27 @@ const frameStrategyOf = (
   return entry ? [{ strategy: entry.strategy }] : [];
 };
 
-/** Opens every SDK overlay of the design code below `host` inside the canvas frame `host` sits in, on the canvas's own overlay manager and with the themes of the page `pageInjector` returns. */
+/** Opens every SDK overlay of the design code below `host` inside the canvas frame `host` sits in, on its screen in view, on the canvas's own overlay manager and with the themes of the page `pageInjector` returns. */
 export const provideFrameOverlays = (host: Element, pageInjector: () => Injector | undefined): Provider => ({
   provide: OVERLAY_MANAGER_PROVIDERS[0]?.provide,
   useFactory: (): OverlayManager => {
     const manager = injectOverlayManager({ skipSelf: true });
     const frameInjector = inject(Injector);
     const breakpoints = injectBreakpointObserver();
+    const renderer = injectRenderer();
 
     return {
       ...manager,
       open: (component, config) => {
         const strategies = config?.strategies;
+        const container = config?.container ?? frameBoxOf(host);
+        const box = container && frameBoxOf(container);
+        if (box) placeFrameScreen(renderer, box);
 
         return manager.open(component, {
           ...config,
           ...(strategies && breakpoints ? { strategies: () => frameStrategyOf(strategies(), breakpoints) } : {}),
-          container: config?.container ?? frameBoxOf(host),
+          container,
           injector: config?.injector ?? config?.viewContainerRef?.injector ?? pageInjector() ?? frameInjector,
         });
       },

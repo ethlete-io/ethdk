@@ -67,6 +67,19 @@ html[data-round-hit-test] [data-canvas-hit-surface] {
   container: studio-free-page / inline-size;
 }
 
+/* The SDK sets the place of its overlay root inline. */
+[data-frame-box] > .et-overlay-runtime-root {
+  top: var(--studio-screen-top, 0px) !important;
+  bottom: auto !important;
+  height: min(100%, calc(100 * var(--studio-vh))) !important;
+}
+
+/* The backdrop covers the whole frame, whose box clips it. `fixed`: the overlay around it scrolls and would clip it. */
+[data-frame-box] > .et-overlay-runtime-root .et-overlay-runtime-backdrop {
+  position: fixed !important;
+  inset: -100000px 0 !important;
+}
+
 /* A design component's host stands for the page: it fills the frame like a page fills its viewport. A rule in the
    component's own css (`:host`, `body`) still wins. */
 :where([data-design-host] > *) {
