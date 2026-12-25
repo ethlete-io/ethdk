@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { chatLogPathOf, readChatLog, settledQuestionsPathOf } from './chat-log.mjs';
 import { pastedUrlsOf } from './chat-pictures.mjs';
 import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
-import { designRootOf, readJson, readText, startStateOf, writeSources } from './product-state.mjs';
+import { readJson, readText, startStateOf, writeSources } from './product-state.mjs';
 import { questionSetOf } from './questions.mjs';
 import { pictureQuestionAvailable } from './picture-question.mjs';
 import { queueOf, serialized } from './queue.mjs';
@@ -14,7 +14,7 @@ import { missingVariantLineOf } from './turn-check.mjs';
 import { pickRefusalOf } from './adopt.mjs';
 import { roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
-import { minDeltaEOf, shownColourRoundsOf } from './sdk-rules.mjs';
+import { shownColourRoundsOf } from './sdk-rules.mjs';
 import { writeSetTypes } from './set-types.mjs';
 
 const isDirectory = (path) => {
@@ -196,15 +196,9 @@ export const productWatchOf = ({
     const state = copy ? copy.toProduct(drawn) : drawn;
     if (at !== run.generation) return;
     if (state.base === 'sdk') {
-      const minDeltaE = await minDeltaEOf(designRootOf(run.project), productId);
       const adoptedOf = (step, picked) => Math.max(state.adoptedUpTo[step] ?? 0, picked?.round ?? 0);
-      state.colorRounds = shownColourRoundsOf(
-        'farben',
-        state.colorRounds,
-        adoptedOf('farben', state.colors),
-        minDeltaE,
-      );
-      state.rounds = shownColourRoundsOf('richtung', state.rounds, adoptedOf('richtung', state.adopted), minDeltaE);
+      state.colorRounds = shownColourRoundsOf('farben', state.colorRounds, adoptedOf('farben', state.colors));
+      state.rounds = shownColourRoundsOf('richtung', state.rounds, adoptedOf('richtung', state.adopted));
     }
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
     const latest = latestReads.get(shownKey);

@@ -172,7 +172,7 @@ for (const one of CASES) {
     await until(async () => !(await studio.ids()).components.includes(one.component), 'the old name is gone');
     assert.equal((await studio.asked()).length, 1);
     assert.deepEqual(
-      studio.events.filter(({ type, text }) => type === 'error' && !text.startsWith('Zwei Flächen')),
+      studio.events.filter(({ type }) => type === 'error'),
       [],
     );
   });
@@ -412,9 +412,10 @@ for (const one of CASES) {
     const after = await studio.ids();
     assert.deepEqual([after.elements, after.components.length], [before.elements, before.components.length]);
     assert.ok(!JSON.stringify(studio.events).includes('no JSON'));
-    const errors = studio.events.filter(({ type }) => type === 'error');
-    assert.equal(errors.length, 1);
-    assert.match(errors[0].text, /^Zwei Flächen, die übereinander liegen/u);
+    assert.deepEqual(
+      studio.events.filter(({ type }) => type === 'error'),
+      [],
+    );
   });
 }
 

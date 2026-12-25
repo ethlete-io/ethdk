@@ -156,7 +156,7 @@ test('a session that only draws a page gets the page sections of the prompt, eac
     assert.match(page, needed);
   assert.doesNotMatch(
     page,
-    /questions\.json|brief\.json|"replies"|-round-|elements\/|components\/|SURFACE-LEVELS|Start page|Further pages|Changes to the page|<!-- block:/u,
+    /questions\.json|brief\.json|"replies"|-round-|elements\/|components\/|CONTRAST:|Start page|Further pages|Changes to the page|<!-- block:/u,
   );
   assert.doesNotMatch(pageInstructionsOf(false), /sdk-theming/u);
 });

@@ -212,7 +212,7 @@ const studioOf = async (t, one) => {
     await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   };
 
-  return { page, canvas, product, row, chips, shot, take };
+  return { page, canvas, product, row, chips, shot, take, turns: () => readFile(log, 'utf8') };
 };
 
 const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(', ');
@@ -354,6 +354,21 @@ for (const one of PRODUCTS) {
   );
 }
 
-test('directions whose surface is the page background all show with the SDK base', { timeout: 240_000 }, (t) =>
-  openRound(t, { ...PRODUCTS[1], looks: ['papier', 'tafel', 'signal'] }),
+test(
+  'directions whose surface is the page background all show with the SDK base, and a picked one sends the agent no repair',
+  { timeout: 480_000 },
+  async (t) => {
+    const { page, chat, row, shot, turns } = await pickFirst(t, {
+      ...PRODUCTS[1],
+      looks: ['papier', 'tafel', 'signal'],
+    });
+    const undo = chat.getByRole('button', { name: 'Rückgängig', exact: true });
+    await waitFor(() => undo.isEnabled(), 'the pick can be undone');
+    await page.waitForTimeout(8_000);
+    await shot('8-flach-startseite');
+    await row('Farben').click();
+    await shot('9-flach-farben');
+    assert.doesNotMatch(await turns(), /SDK-Regeln/u);
+    assert.equal(await chat.getByText('nicht behoben').count(), 0);
+  },
 );

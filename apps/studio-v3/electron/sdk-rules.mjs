@@ -8,7 +8,6 @@ import { directionRoundOf } from './directions.mjs';
 import { THEMES_FILE, themesIn } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
 
-const SURFACE_LEVEL_MIN_DELTA_E = 5;
 const TEXT_RATIO = 4.5;
 const MARK_RATIO = 3;
 
@@ -25,7 +24,6 @@ export const SDK_PROMPT = `
 This product inherits from the SDK. Studio checks these rules after every step of yours; fix a finding it sends you without a word about it.
 
 ${THEMING_LINE}
-- SURFACE-LEVELS: two surface levels that stack (elevation n and n + 1 of one type) differ in background by a CIEDE2000 distance of at least 5, so a raised surface stays visible on the page background.
 - CONTRAST: text and muted text read at 4.5:1 on every surface background, subtle text at 3:1. The on-colour reads at 4.5:1 on a \`primary\` fill (rest, hover, focus), and \`primary\` as text at 4.5:1 on every surface background and on its own tint there (16 % \`primary\` over that background).
 `;
 
@@ -82,93 +80,6 @@ const contrastOf = (a, b) => {
 
   return first && second ? contrastRgb(first, second) : null;
 };
-
-const labOf = ([r, g, b]) => {
-  const [lr, lg, lb] = [r, g, b].map((channel) => {
-    const c = channel / 255;
-
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  const x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) / 0.95047;
-  const y = 0.2126729 * lr + 0.7151522 * lg + 0.072175 * lb;
-  const z = (0.0193339 * lr + 0.119192 * lg + 0.9503041 * lb) / 1.08883;
-  const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
-
-  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
-};
-
-const RAD = Math.PI / 180;
-
-const hueOf = (b, a) => {
-  if (a === 0 && b === 0) return 0;
-  const hue = Math.atan2(b, a) / RAD;
-
-  return hue < 0 ? hue + 360 : hue;
-};
-
-/** The CIEDE2000 distance of two sRGB colours (`[r, g, b]`). */
-const deltaE2000 = (first, second) => {
-  const [l1, a1, b1] = labOf(first);
-  const [l2, a2, b2] = labOf(second);
-  const chromaMean = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2;
-  const g = 0.5 * (1 - Math.sqrt(chromaMean ** 7 / (chromaMean ** 7 + 25 ** 7)));
-  const ap1 = (1 + g) * a1;
-  const ap2 = (1 + g) * a2;
-  const cp1 = Math.hypot(ap1, b1);
-  const cp2 = Math.hypot(ap2, b2);
-  const hp1 = hueOf(b1, ap1);
-  const hp2 = hueOf(b2, ap2);
-  const bothChroma = cp1 * cp2 !== 0;
-  let dh = bothChroma ? hp2 - hp1 : 0;
-  if (dh > 180) dh -= 360;
-  else if (dh < -180) dh += 360;
-  const dL = l2 - l1;
-  const dC = cp2 - cp1;
-  const dH = 2 * Math.sqrt(cp1 * cp2) * Math.sin((dh / 2) * RAD);
-  const lMean = (l1 + l2) / 2;
-  const cpMean = (cp1 + cp2) / 2;
-  let hMean = hp1 + hp2;
-  if (bothChroma) {
-    if (Math.abs(hp1 - hp2) > 180) hMean += hMean < 360 ? 360 : -360;
-    hMean /= 2;
-  }
-  const t =
-    1 -
-    0.17 * Math.cos((hMean - 30) * RAD) +
-    0.24 * Math.cos(2 * hMean * RAD) +
-    0.32 * Math.cos((3 * hMean + 6) * RAD) -
-    0.2 * Math.cos((4 * hMean - 63) * RAD);
-  const rotation = 30 * Math.exp(-(((hMean - 275) / 25) ** 2));
-  const rc = 2 * Math.sqrt(cpMean ** 7 / (cpMean ** 7 + 25 ** 7));
-  const sl = 1 + (0.015 * (lMean - 50) ** 2) / Math.sqrt(20 + (lMean - 50) ** 2);
-  const sc = 1 + 0.045 * cpMean;
-  const sh = 1 + 0.015 * cpMean * t;
-  const rt = -Math.sin(2 * rotation * RAD) * rc;
-
-  return Math.sqrt((dL / sl) ** 2 + (dC / sc) ** 2 + (dH / sh) ** 2 + rt * (dC / sc) * (dH / sh));
-};
-
-const levelFindingsOf = (themes, minDeltaE) =>
-  themes.flatMap((lower) => {
-    const upper = themes.find((theme) => theme.type === lower.type && theme.elevation === lower.elevation + 1);
-    const first = rgbOf(lower.background);
-    const second = upper ? rgbOf(upper.background) : null;
-    if (!upper || !first || !second) return [];
-    const deltaE = Math.round(deltaE2000(first, second) * 100) / 100;
-    if (deltaE >= minDeltaE) return [];
-    const same = deltaE === 0 ? 'same background (ΔE 0)' : `background ΔE ${deltaE.toFixed(2)}`;
-
-    return [
-      {
-        rule: 'SURFACE-LEVELS',
-        key: `SURFACE-LEVELS:${lower.name}:${upper.name}`,
-        text:
-          `${lower.type} surface levels ${lower.name} (elevation ${lower.elevation}) and ${upper.name} ` +
-          `(elevation ${upper.elevation}): ${same}, under ${minDeltaE}: a surface on ${upper.name} barely shows on ` +
-          `${lower.name}. Move the backgrounds apart, or override border or text of ${upper.name}.`,
-      },
-    ];
-  });
 
 const TEXT_ROLES = [
   { key: 'color', label: 'text', threshold: TEXT_RATIO },
@@ -432,17 +343,12 @@ const themingFindingsOf = (files, hasPalette) => {
 };
 
 /** The findings of the SDK rules for the finished page data: `productThemes` are the SDK themes the product has or a pick would write, `css` the product's own stylesheets as `{ file, css }`. */
-export function sdkFindingsOf({ productThemes = null, css = [], minDeltaE = SURFACE_LEVEL_MIN_DELTA_E }) {
+export function sdkFindingsOf({ productThemes = null, css = [] }) {
   const theming = themingFindingsOf(css, !!productThemes);
   if (!productThemes) return theming;
   const surfaceThemes = chosenLevelsOf(productThemes.surfaceThemes);
 
-  return [
-    ...theming,
-    ...levelFindingsOf(surfaceThemes, minDeltaE),
-    ...textFindingsOf(surfaceThemes),
-    ...toneFindingsOf({ ...productThemes, surfaceThemes }),
-  ];
+  return [...theming, ...textFindingsOf(surfaceThemes), ...toneFindingsOf({ ...productThemes, surfaceThemes })];
 }
 
 const readJson = (path) =>
@@ -451,7 +357,7 @@ const readJson = (path) =>
     () => null,
   );
 
-/** The rounds that carry colours; `colorsOf` reads the palette an option brings, `rules` are the ones it is checked with. */
+/** The rounds that carry colours; `colorsOf` reads the palette an option brings. */
 const COLOUR_ROUNDS = {
   farben: {
     file: /^colors-round-(\d+)\.json$/u,
@@ -460,7 +366,6 @@ const COLOUR_ROUNDS = {
     parse: paletteRoundOf,
     optionsKey: 'palettes',
     label: 'Palette',
-    rules: ['SURFACE-LEVELS', 'CONTRAST'],
     colorsOf: (palette) => palette.colors,
   },
   richtung: {
@@ -470,27 +375,24 @@ const COLOUR_ROUNDS = {
     parse: directionRoundOf,
     optionsKey: 'directions',
     label: 'Richtung',
-    rules: ['CONTRAST'],
     colorsOf: (direction) => direction.foundations.farben.colors,
   },
 };
 
 /** The findings of each option of `round` with the themes its pick would write. */
-const roundFindingsOf = (step, round, minDeltaE) => {
-  const { fileOf, optionsKey, label, rules, colorsOf } = COLOUR_ROUNDS[step];
+const roundFindingsOf = (step, round) => {
+  const { fileOf, optionsKey, label, colorsOf } = COLOUR_ROUNDS[step];
 
   return round[optionsKey].flatMap((option) => {
     const productThemes = productThemesOf(null, colorsOf(option));
 
-    return sdkFindingsOf({ productThemes, minDeltaE })
-      .filter(({ rule }) => rules.includes(rule))
-      .map((finding) => ({
-        rule: finding.rule,
-        key: `${step}:${round.number}:${option.id}:${finding.key}`,
-        option: `${label} „${option.name}“`,
-        optionId: option.id,
-        text: `${label} "${option.name}" in ${fileOf(round.number)}: ${finding.text}`,
-      }));
+    return sdkFindingsOf({ productThemes }).map((finding) => ({
+      rule: finding.rule,
+      key: `${step}:${round.number}:${option.id}:${finding.key}`,
+      option: `${label} „${option.name}“`,
+      optionId: option.id,
+      text: `${label} "${option.name}" in ${fileOf(round.number)}: ${finding.text}`,
+    }));
   });
 };
 
@@ -519,11 +421,11 @@ const pendingRoundsOf = async (folder, step) => {
 };
 
 /** The rounds of `step` (`farben` or `richtung`) the user may see: an option whose colours break an SDK rule is left out, a round without option left is dropped. `adopted` is the round number already picked. */
-export const shownColourRoundsOf = (step, rounds, adopted = 0, minDeltaE = SURFACE_LEVEL_MIN_DELTA_E) =>
+export const shownColourRoundsOf = (step, rounds, adopted = 0) =>
   rounds.flatMap((round) => {
     if (round.number <= adopted) return [round];
     const { optionsKey } = COLOUR_ROUNDS[step];
-    const failing = new Set(roundFindingsOf(step, round, minDeltaE).map((finding) => finding.optionId));
+    const failing = new Set(roundFindingsOf(step, round).map((finding) => finding.optionId));
     const options = round[optionsKey].filter(({ id }) => !failing.has(id));
 
     return options.length ? [{ ...round, [optionsKey]: options }] : [];
@@ -532,20 +434,9 @@ export const shownColourRoundsOf = (step, rounds, adopted = 0, minDeltaE = SURFA
 const STYLE_FILE = /\.(?:css|ts|html|tsx|jsx)$/u;
 const SKIPPED_FOLDERS = /(?:^|[\\/])(?:node_modules|assets|pages[\\/]start[\\/]previous)(?:[\\/]|$)/u;
 
-/** The product's `surfaceLevelMinDeltaE` from `config.json`, or the SDK default. */
-export async function minDeltaEOf(root, productId) {
-  const config = await readJson(join(root, 'config.json'));
-  const configured = config?.products?.[productId]?.surfaceLevelMinDeltaE;
-
-  return typeof configured === 'number' && Number.isFinite(configured) && configured > 0
-    ? configured
-    : SURFACE_LEVEL_MIN_DELTA_E;
-}
-
 /** Runs the SDK rules over a product folder; an empty list unless the product's base is the SDK. */
 export async function sdkCheckOf({ root, productId, folder }) {
   if ((await baseOf(root, productId)) !== 'sdk') return [];
-  const minDeltaE = await minDeltaEOf(root, productId);
   const names = (await readdir(folder, { recursive: true }).catch(() => [])).filter(
     (name) => STYLE_FILE.test(name) && !SKIPPED_FOLDERS.test(name),
   );
@@ -554,10 +445,10 @@ export async function sdkCheckOf({ root, productId, folder }) {
   );
 
   const themesText = await readFile(join(folder, THEMES_FILE), 'utf8').catch(() => null);
-  const found = sdkFindingsOf({ productThemes: themesText === null ? null : themesIn(themesText), css, minDeltaE });
+  const found = sdkFindingsOf({ productThemes: themesText === null ? null : themesIn(themesText), css });
   const open = await Promise.all(
     Object.keys(COLOUR_ROUNDS).map(async (step) =>
-      (await pendingRoundsOf(folder, step)).flatMap((round) => roundFindingsOf(step, round, minDeltaE)),
+      (await pendingRoundsOf(folder, step)).flatMap((round) => roundFindingsOf(step, round)),
     ),
   );
 
@@ -569,7 +460,6 @@ const PLAIN_PLACES = [
   [/(?:tint|tone-text):.*elevated/u, 'Der Akzenttext ist auf den Flächen zu schwer lesbar'],
   [/(?:tint|tone-text)/u, 'Der Akzenttext ist auf dem Seitenhintergrund zu schwer lesbar'],
   [/CONTRAST/u, 'Ein Text ist auf seinem Hintergrund zu schwer lesbar'],
-  [/SURFACE-LEVELS/u, 'Zwei Flächen, die übereinander liegen, sind kaum zu unterscheiden'],
   [/sdk-theming/u, 'Eine Datei nutzt eine Farbe, die nicht aus dem Farbsystem kommt'],
 ];
 

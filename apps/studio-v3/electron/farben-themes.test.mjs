@@ -62,7 +62,6 @@ for (const count of [3, 5]) {
     });
     assert.ok(findings.some(({ key }) => key === `CONTRAST:color:${last.name}`));
     assert.ok(findings.some(({ key }) => key === `CONTRAST:tone-text:${last.name}`));
-    assert.ok(findings.some(({ key }) => key === `SURFACE-LEVELS:${surfaceThemes.at(-2).name}:${last.name}`));
   });
 }
 
@@ -116,12 +115,13 @@ test('the main colour is measured on the surfaces of the default type only', asy
 test('the level Studio derives itself is no finding, the same level changed by hand is one', async (t) => {
   assert.deepEqual(await findingsOf(t, themes), []);
   const [ground, card, raised] = themes.surfaceThemes;
-  const surfaceThemes = [ground, card, { ...raised, background: card.background }];
+  const weak = { ...raised, colorMuted: raised.background };
+  const byHand = { ...weak, background: card.background };
 
-  assert.ok(
-    (await findingsOf(t, { ...themes, surfaceThemes })).some(
-      ({ key }) => key === 'SURFACE-LEVELS:dark-elevated:dark-elevated-2',
-    ),
+  assert.deepEqual(await findingsOf(t, { ...themes, surfaceThemes: [ground, card, weak] }), []);
+  assert.deepEqual(
+    (await findingsOf(t, { ...themes, surfaceThemes: [ground, card, byHand] })).map(({ key }) => key),
+    ['CONTRAST:colorMuted:dark-elevated-2'],
   );
 });
 

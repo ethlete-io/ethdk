@@ -29,7 +29,7 @@ const themesOf = (colors) => productThemesOf(null, { ...GOOD, ...colors });
 const rulesOf = (input) => sdkFindingsOf(input).map((finding) => finding.rule);
 
 test('the prompt lines name the rules the agent can break', () => {
-  for (const rule of ['sdk-theming', 'SURFACE-LEVELS', 'CONTRAST']) assert.ok(SDK_PROMPT.includes(rule), rule);
+  for (const rule of ['sdk-theming', 'CONTRAST']) assert.ok(SDK_PROMPT.includes(rule), rule);
 });
 
 test('the palettes the fake agent draws follow the rules, in their round and once picked', async () => {
@@ -44,14 +44,6 @@ test('the palettes the fake agent draws follow the rules, in their round and onc
 
 test('a palette that follows the rules has no finding', () => {
   assert.deepEqual(sdkFindingsOf({ productThemes: themesOf(GOOD), css: [] }), []);
-});
-
-test('SURFACE-LEVELS: a card surface close to the background hits, a distinct one misses', () => {
-  const close = themesOf({ surface: '#fafafa' });
-  assert.deepEqual(rulesOf({ productThemes: close }), ['SURFACE-LEVELS']);
-  assert.match(sdkFindingsOf({ productThemes: close })[0].text, /light-elevated \(elevation 1\)/u);
-  assert.deepEqual(rulesOf({ productThemes: themesOf(GOOD) }), []);
-  assert.deepEqual(rulesOf({ productThemes: close, minDeltaE: 1 }), []);
 });
 
 test('CONTRAST: weak muted and subtle text hit, readable ones miss', () => {
@@ -128,15 +120,15 @@ test('no base, no check; with the SDK base the check reads the product folder', 
     await mkdir(join(folder, 'foundations', 'colors'), { recursive: true });
     await writeFile(
       join(folder, 'foundations', 'colors', 'colors.json'),
-      JSON.stringify({ round: 1, colors: { ...GOOD, surface: '#fafafa' } }),
+      JSON.stringify({ round: 1, colors: { ...GOOD, textMuted: '#bbbbbb' } }),
     );
     assert.deepEqual(await sdkCheckOf({ root, productId: 'shop', folder }), []);
     await storeBase(root, 'shop', 'sdk');
     assert.deepEqual(await sdkCheckOf({ root, productId: 'shop', folder }), [], 'no themes file, no picked colours');
-    await writeFile(join(folder, THEMES_FILE), themesTextOf(productThemesOf(null, { ...GOOD, surface: '#fafafa' })));
+    await writeFile(join(folder, THEMES_FILE), themesTextOf(productThemesOf(null, { ...GOOD, textMuted: '#bbbbbb' })));
     assert.deepEqual(
       (await sdkCheckOf({ root, productId: 'shop', folder })).map((finding) => finding.key),
-      ['SURFACE-LEVELS:light:light-elevated'],
+      ['CONTRAST:colorMuted:light', 'CONTRAST:colorMuted:light-elevated'],
     );
     await storeBase(root, 'shop', null);
     assert.deepEqual(await sdkCheckOf({ root, productId: 'shop', folder }), []);
@@ -182,7 +174,7 @@ test('CONTRAST: tone text and tint are checked', () => {
   assert.deepEqual(keys(GOOD), []);
 });
 
-test('HSL colours take part in the contrast and level checks', () => {
+test('HSL colours take part in the contrast check', () => {
   const themes = {
     colorThemes: [],
     surfaceThemes: [
@@ -205,7 +197,7 @@ test('HSL colours take part in the contrast and level checks', () => {
     ],
   };
   const keys = sdkFindingsOf({ productThemes: themes }).map((finding) => finding.key);
-  assert.deepEqual(keys, ['SURFACE-LEVELS:light:light-elevated', 'CONTRAST:color:light', 'CONTRAST:colorMuted:light']);
+  assert.deepEqual(keys, ['CONTRAST:color:light', 'CONTRAST:colorMuted:light']);
 });
 
 test('a contrast failure moving to another surface, or a finding moving between files, keeps its key', () => {
@@ -470,7 +462,7 @@ test('a failing palette of the open round goes back to the agent and then shows 
 
 const GOOD2 = { ...GOOD, primary: '#0b3a8f' };
 
-const colorRoundsFolder = async (rounds, { adopted = null, upTo = null, config = null } = {}) => {
+const colorRoundsFolder = async (rounds, { adopted = null, upTo = null } = {}) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-v3-rules-'));
   const folder = join(root, 'shop');
   await mkdir(join(folder, 'start'), { recursive: true });
@@ -493,7 +485,6 @@ const colorRoundsFolder = async (rounds, { adopted = null, upTo = null, config =
     await writeFile(join(folder, THEMES_FILE), themesTextOf(productThemesOf(null, GOOD)));
   }
   if (upTo) await writeFile(join(folder, 'start', 'adopted.json'), JSON.stringify({ farben: upTo }));
-  if (config) await writeFile(join(root, 'config.json'), JSON.stringify({ products: { shop: config } }));
   await storeBase(root, 'shop', 'sdk');
 
   return { root, folder };
@@ -508,17 +499,6 @@ test('a colour round the user settled by adopting from an earlier round is not c
       findings.filter((finding) => finding.optionId),
       [],
     );
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test('an open colour round is checked with the product surfaceLevelMinDeltaE', async () => {
-  const { root, folder } = await colorRoundsFolder({ 1: [['b', GOOD]] }, { config: { surfaceLevelMinDeltaE: 100 } });
-  try {
-    const findings = await sdkCheckOf({ root, productId: 'shop', folder });
-
-    assert.ok(findings.some((finding) => finding.rule === 'SURFACE-LEVELS' && finding.optionId === 'b'));
   } finally {
     await rm(root, { recursive: true });
   }
@@ -620,5 +600,29 @@ for (const [name, flat] of Object.entries({ 'black on white': FLAT_LIGHT, dark: 
     const findings = await other.check();
     assert.ok(findings.length > 0);
     assert.ok(findings.every(({ rule, optionId }) => rule === 'CONTRAST' && optionId === 'unlesbar'));
+  });
+  test(`a picked flat ${name} palette with readable text sends the agent nothing`, async (t) => {
+    const { root, folder } = await colorRoundsFolder({ 1: [['flach', flat]] });
+    t.after(() => rm(root, { recursive: true }));
+    const check = async () => {
+      const findings = await sdkCheckOf({ root, productId: 'shop', folder });
+      const { message, giveUp } = turnCheckOf({
+        tracker: checkTrackerOf(),
+        userTurn: 1,
+        questionErrors: [],
+        refusals: [],
+        findings,
+      });
+
+      return { findings, message, giveUp };
+    };
+    const clean = { findings: [], message: null, giveUp: [] };
+    const { colorRounds } = await startStateOf(folder);
+    assert.deepEqual(shownColourRoundsOf('farben', colorRounds), colorRounds);
+    assert.deepEqual(await check(), clean, 'the open round');
+
+    await adoptOption(folder, { step: 'farben', round: 1, id: 'flach' });
+    assert.match(await readFile(join(folder, THEMES_FILE), 'utf8'), /elevated/u);
+    assert.deepEqual(await check(), clean, 'the picked palette');
   });
 }
