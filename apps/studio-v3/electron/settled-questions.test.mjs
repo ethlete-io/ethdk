@@ -107,17 +107,17 @@ setInterval(() => undefined, 1000);
       0,
     );
 
-    studio.stop();
+    await studio.stop();
     const reopened = openStudio(dir, () => undefined);
     try {
       await reopened.call('product:watch', { key: 'frischling', productId: 'frischling' });
 
       assert.equal(reopened.events.filter((event) => event.type === 'questions').length, 0);
     } finally {
-      reopened.stop();
+      await reopened.stop();
     }
   } finally {
-    studio.stop();
+    await studio.stop();
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;

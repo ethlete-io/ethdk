@@ -1,12 +1,11 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { productThemesOf } from '../src/app/direction-theme.ts';
 import { FONTS } from '../src/app/fonts.ts';
-import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 
@@ -81,8 +80,7 @@ const filesOf = ({ id, looks, isSdk }) => {
 };
 
 const studioOf = async (t, product) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-foundation-readable-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await studioDirOf(t, 'studio-foundation-readable-');
   const design = join(dir, 'project/.ethlete/design');
   await writeFiles(join(design, product.id), filesOf(product));
   const entry = product.isSdk ? { base: '@ethlete/components' } : {};

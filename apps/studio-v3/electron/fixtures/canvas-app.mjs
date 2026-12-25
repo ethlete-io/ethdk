@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -58,6 +59,24 @@ const endOf = (app) => {
   return () => failure;
 };
 
+const stopsIn = new Map();
+
+/**
+ * Makes the temporary folder a test gives `launchCanvasApp` as `dir`, and deletes it in `t.after` once every Studio
+ * started in it has ended: `t.after` runs in the order of its calls, and a running Studio writes the folder again.
+ */
+export const studioDirOf = async (t, prefix) => {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  stopsIn.set(dir, []);
+  t.after(async () => {
+    await Promise.all(stopsIn.get(dir).map((stop) => stop()));
+    stopsIn.delete(dir);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  return dir;
+};
+
 /**
  * Starts a headless Studio with `args` on a free port for `project`, its config folders in `dir`; stops it in `t.after`.
  * A test that compares two pictures pixel for pixel sets `exactPixels`.
@@ -88,6 +107,7 @@ export const launchCanvasApp = async (t, { dir, project, args = [], exactPixels 
     app.stdout.destroy();
     app.stderr.destroy();
   };
+  stopsIn.get(dir)?.push(stop);
   t.after(stop);
   const connect = () => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`);
   const browser = await waitFor(connect, 'CDP', undefined, failureOf);

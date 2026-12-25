@@ -1,13 +1,12 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
+import { canvasProductOf, launchCanvasApp, studioDirOf, waitFor } from './fixtures/canvas-app.mjs';
 import { PICKS, writeSectionPick } from './fixtures/section-pick.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
@@ -15,8 +14,7 @@ const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url
 const DELETE_MS = 1_000;
 
 test('names that land while the canvas loads the page show no error', { timeout: 200_000 }, async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-names-open-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await studioDirOf(t, 'studio-names-open-');
   const bin = join(dir, 'bin');
   const answerNow = join(dir, 'answer-now');
   await mkdir(bin);
