@@ -89,7 +89,7 @@ test('the canvas shows css that was written while its page was not open', { time
 
   await write(10);
   await waitFor(async () => (await colorIn()) === 'rgb(0, 10, 0)', 'the open page shows the new css', 20_000);
-  await page.getByText('Farben', { exact: true }).first().click();
+  await page.getByText('Logo', { exact: true }).first().click();
   await waitFor(async () => !(await paintedCanvasOf(page)), 'the page is not open', 20_000);
   await write(20);
   await page.getByText('Startseite', { exact: true }).first().click();

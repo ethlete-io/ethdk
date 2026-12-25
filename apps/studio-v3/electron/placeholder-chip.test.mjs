@@ -10,12 +10,15 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
+import { beforeFirstPage } from './fixtures/before-first-page.mjs';
+import { fixtureLooks } from './fixtures/looks.mjs';
 
 const shots = process.env['STUDIO_V3_CHIP_SHOTS'];
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 
+const LOOKS = fixtureLooks();
 const BRIEF = {
   variants: [
     {
@@ -23,6 +26,7 @@ const BRIEF = {
       name: 'Abendkino',
       direction: 'Für Paare am Abend, ruhig und dunkel.',
       why: 'Ein ruhiger Abend.',
+      foundations: LOOKS[0],
     },
     {
       id: 'pille',
@@ -30,12 +34,14 @@ const BRIEF = {
       recommended: true,
       direction: 'Für Familien am Wochenende, warm.',
       why: 'Ein Sofa für alle.',
+      foundations: LOOKS[1],
     },
     {
       id: 'seitenleiste',
       name: 'Sammlerregal',
       direction: 'Für Filmfans, die stöbern, sachlich.',
       why: 'Ein Regal zum Stöbern.',
+      foundations: LOOKS[2],
     },
   ],
 };
@@ -73,8 +79,7 @@ test(
     const dir = await mkdtemp(join(tmpdir(), 'studio-chip-'));
     const project = copyOfCase('STUDIO_V3_LAYOUTS_CASE', 'studio-chip-project-');
     const folder = join(project, '.ethlete', 'design', 'tomflix');
-    await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
-    await rm(join(folder, 'foundations', 'icons', 'icons.json'), { force: true });
+    await beforeFirstPage(folder);
     await rm(join(folder, 'start', 'agent-sessions.json'), { force: true });
     const bin = join(dir, 'bin');
     await mkdir(bin);
@@ -116,12 +121,12 @@ test(
       .filter({ hasText: /tomflix/i })
       .first()
       .click();
-    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
     const request = { key: 'tomflix', productId: 'tomflix' };
     await page.evaluate(async (req) => {
       await window.studioV3.watchProduct(req);
-      await window.studioV3.adopt({ ...req, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await window.studioV3.adopt({ ...req, step: 'logo', round: 1, id: 'a', text: 'Logo.' });
     }, request);
+    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
     const drawing = page.locator('[data-chip] [data-in-work]').filter({ hasText: 'Wird gezeichnet' });
     await waitFor(async () => (await drawing.count()) >= 6, 'six placeholder chips of a round that draws');
     await page.waitForTimeout(800);

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { storeBase } from '../sdk-base.mjs';
+import { beforeFirstPage } from './before-first-page.mjs';
 
 const source = fileURLToPath(new URL('./b1958-test-5/', import.meta.url));
 
@@ -48,12 +49,12 @@ const reply = (text) => {
   process.stdout.write(JSON.stringify({ type: 'assistant', message: { id, content: [{ type: 'text', text }] } }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'result', is_error: false, duration_ms: 1, result: text }) + '\\n');
 };
-const draw = (round, { id, name, direction, recommended = false }, meta) => {
+const draw = (round, { id, name, direction, foundations, recommended = false }, meta) => {
   const target = path.join(process.cwd(), 'pages/start/layouts-round-' + round);
   fs.mkdirSync(target, { recursive: true });
   fs.writeFileSync(path.join(target, id + '.html'), pageOf(name, id === 'platz'));
   fs.writeFileSync(path.join(target, id + '.css'), css);
-  if (meta) fs.writeFileSync(path.join(target, id + '.json'), JSON.stringify({ name, why: direction, recommended }));
+  if (meta) fs.writeFileSync(path.join(target, id + '.json'), JSON.stringify({ name, why: direction, recommended, foundations }));
 };
 const open = (gate) => new Promise((resolve) => {
   const file = path.join(${JSON.stringify(dir)}, gate);
@@ -98,6 +99,7 @@ export const leftoverRoundCase = async ({ gated = false } = {}) => {
   await storeBase(dirname(folder), basename(folder), 'sdk');
   await writeFile(join(folder, 'product.json'), JSON.stringify({ name: 'Verein' }));
   await rm(join(folder, 'data'), { recursive: true, force: true });
+  await beforeFirstPage(folder, { isLogoPicked: true });
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), agentOf(dir, gated), { mode: 0o755 });
 

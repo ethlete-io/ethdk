@@ -63,7 +63,7 @@ test(
     const input = page.locator('et-chat-panel textarea').last();
     await input.fill('Zeichne die Startseite.');
     await input.press('Enter');
-    await page.getByText('Aufbauten für die Startseite:').first().waitFor({ timeout: 180_000 });
+    await page.getByText('Seiten zur Auswahl:').first().waitFor({ timeout: 180_000 });
     await waitFor(async () => (await page.locator('[data-in-work]').count()) === 0, 'no variant is in Arbeit', 20_000);
 
     const root = page.frames().find((candidate) => candidate.url().includes('canvas.html'));

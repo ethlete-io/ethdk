@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
 import { STUDIO_CHROME_OFF } from './fixtures/split-canvas.mjs';
+import { writeSplitPage } from './fixtures/split-page.mjs';
 
 const SETUP = join(checkedInCase, '.ethlete/design/tomflix');
 const SCALE = 0.5;
@@ -49,6 +50,7 @@ const studioOf = async (t, { id, edit = (text) => text, hasBase = true }) => {
   await cp(fileURLToPath(new URL(`./fixtures/split-pages/${id}`, import.meta.url)), product, { recursive: true });
   for (const shared of ['start', 'assets/fonts'])
     await cp(join(SETUP, shared), join(product, shared), { recursive: true });
+  await writeSplitPage(product);
   const file = (name) => join(product, 'foundations/colors', name);
   const { round, ...palette } = JSON.parse(await readFile(file('colors.json'), 'utf8'));
   if (hasBase) {

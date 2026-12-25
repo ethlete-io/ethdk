@@ -11,6 +11,8 @@ import { chromium } from 'playwright';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { startStateOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
+import { beforeFirstPage } from './fixtures/before-first-page.mjs';
+import { fixtureLooks } from './fixtures/looks.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { quietBrowser } from './headless-electron.mjs';
@@ -21,6 +23,7 @@ const shot = process.env['STUDIO_V3_ROUND_RENDER_SHOT'];
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const project = fileURLToPath(new URL('./fixtures/b1946-test-4/', import.meta.url));
 const variants = fileURLToPath(new URL('./fixtures/b1968-free-round-1/', import.meta.url));
+const LOOKS = fixtureLooks();
 const BRIEF = {
   variants: [
     {
@@ -29,18 +32,21 @@ const BRIEF = {
       recommended: true,
       direction: 'Für Paare am Abend, dunkel und ruhig.',
       why: 'Ein ruhiger Abend.',
+      foundations: LOOKS[0],
     },
     {
       id: 'seitenleiste',
       name: 'Seitenleiste',
       direction: 'Für Filmfans, die stöbern, sachlich.',
       why: 'Ein Regal zum Stöbern.',
+      foundations: LOOKS[1],
     },
     {
       id: 'zwei-spalten',
       name: 'Bühne mit Spalte',
       direction: 'Für Familien, warm und verspielt.',
       why: 'Ein Sofa für alle.',
+      foundations: LOOKS[2],
     },
   ],
 };
@@ -202,6 +208,7 @@ test(
     const bin = join(dir, 'bin');
     await cp(project, copy, { recursive: true });
     const products = join(copy, '.ethlete', 'design');
+    await beforeFirstPage(join(products, 'tomflix'));
     await cp(join(products, 'tomflix'), join(products, 'produkt-b'), { recursive: true });
     await writeFile(join(products, 'produkt-b', 'product.json'), JSON.stringify({ name: 'Produkt B' }));
     const config = JSON.parse(await readFile(join(products, 'config.json'), 'utf8'));
@@ -242,8 +249,7 @@ test(
     const request = { key: 'round-render-e2e', productId: 'tomflix' };
     await page.evaluate((request) => window.studioV3.watchProduct(request), request);
     await page.evaluate(
-      (request) =>
-        window.studioV3.adopt({ ...request, step: 'icons', round: 1, id: 'a', text: 'Icons „a“ übernommen.' }),
+      (request) => window.studioV3.adopt({ ...request, step: 'logo', round: 1, id: 'a', text: 'Logo „a“ übernommen.' }),
       request,
     );
     const turns = () => readFile(join(dir, 'turns.jsonl'), 'utf8').then(completeJsonlLines, () => []);
@@ -459,10 +465,10 @@ test(
       window.studioV3.adopt({
         key: 'produkt-b',
         productId: 'produkt-b',
-        step: 'icons',
+        step: 'logo',
         round: 1,
         id: 'a',
-        text: 'Icons „a“ übernommen.',
+        text: 'Logo „a“ übernommen.',
       }),
     );
     const chat = page.locator('et-chat-panel');
