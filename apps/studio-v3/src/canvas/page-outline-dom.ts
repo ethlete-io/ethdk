@@ -393,7 +393,7 @@ const pathFrom = (root: Element, element: Element): number[] => {
   return path.reverse();
 };
 
-const outlineIn = (section: Element, { name = '', alone = false } = {}): OutlineEntry[] => {
+const outlineIn = (section: Element, { name = '', alone = false, paths = false } = {}): OutlineEntry[] => {
   if (!isDrawn(section) || section.closest(DECORATION)) return [];
   shapes = new WeakMap();
   const groups = new Map<OutlineEntry, Found[]>();
@@ -512,7 +512,17 @@ const outlineIn = (section: Element, { name = '', alone = false } = {}): Outline
     if (found.length === 1 && !isNamedGroup && !sdkLeaf) {
       if (!isThing) return found;
       if (!component)
-        return [{ ...only, kind: 'thing', entry: { ...only.entry, name: only.entry.name || cut(labelOf(element)) } }];
+        return [
+          {
+            ...only,
+            kind: 'thing',
+            entry: {
+              ...only.entry,
+              name: only.entry.name || cut(labelOf(element)),
+              ...(paths && !alone && { path: undefined }),
+            },
+          },
+        ];
     } else if (!isThing) {
       if (children.length > 1 && children.every((child) => hasTwin(child, children)) && !hasEqualRow) return found;
     }
@@ -561,7 +571,7 @@ const outlineIn = (section: Element, { name = '', alone = false } = {}): Outline
     if (!svg) left -= found.length;
     const set = element.getAttribute('data-set');
     if (set) for (const { entry } of found) entry.set ??= set;
-    if (!alone) return found;
+    if (!alone && !paths) return found;
 
     return found.map((one) => {
       const { entry } = one;
@@ -603,6 +613,9 @@ const outlineIn = (section: Element, { name = '', alone = false } = {}): Outline
 };
 
 export const outlineOf = (section: Element, name = '') => outlineIn(section, { name });
+
+/** `outlineOf` with the path of each element, for the canvas only. */
+export const inspectOutlineOf = (section: Element, name = '') => outlineIn(section, { name, paths: true });
 
 export const componentFrameOutlineOf = (
   element: Element | null,

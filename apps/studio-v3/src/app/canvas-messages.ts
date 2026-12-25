@@ -112,6 +112,8 @@ export type ShellMessage = { revision: number } & (
   | { kind: 'content'; content: CanvasContent }
   | { kind: 'input-mode'; mode: CanvasInputMode }
   | { kind: 'ask'; id: number; query: CanvasQuery }
+  | { kind: 'control'; isHeld: boolean }
+  | { kind: 'pointer-left' }
   | { kind: 'beat' }
 );
 
@@ -708,6 +710,12 @@ export const shellMessageOf = (data: unknown): ShellMessage | null => {
     const content = contentOf(message['content']);
 
     return content ? { kind: 'content', revision, content } : null;
+  }
+  if (message['kind'] === 'pointer-left') return { kind: 'pointer-left', revision };
+  if (message['kind'] === 'control') {
+    const isHeld = message['isHeld'];
+
+    return typeof isHeld === 'boolean' ? { kind: 'control', revision, isHeld } : null;
   }
   if (message['kind'] === 'input-mode') {
     const mode = inputModeOf(message['mode']);

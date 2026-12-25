@@ -208,7 +208,7 @@ const shellOf = (t, beat) => {
       messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN, ports }),
     );
 
-  return { offers, remotes, inputs, measures, hangs, designChanges, hello };
+  return { shell, offers, remotes, inputs, measures, hangs, designChanges, hello };
 };
 
 test('the shell publishes no remote for a hello until the canvas acknowledges the port with its document', async (t) => {
@@ -277,6 +277,8 @@ const canvasOf = (t) => {
     setView: (view) => calls.push({ view }),
     setContent: (content) => calls.push({ content }),
     setInputMode: (mode) => calls.push({ mode }),
+    setControlHeld: (isHeld) => calls.push({ isHeld }),
+    pointerLeft: () => calls.push('pointer-left'),
     onInput: register('input'),
     onMeasure: register('measure'),
     onOutline: register('outline'),
@@ -931,4 +933,49 @@ test('the canvas forwards a design edit to the shell, which hands its paths to i
   offers[0].port.postMessage({ kind: 'design-changed', revision: 0, paths: ['/design/variante-b/page.component.ts'] });
   await settle();
   assert.deepEqual(designChanges, [['/design/variante-b/page.component.ts']]);
+});
+
+test('a control message carries a checked flag only', () => {
+  assert.deepEqual(shellMessageOf({ kind: 'control', revision: 2, isHeld: true, extra: 'x' }), {
+    kind: 'control',
+    revision: 2,
+    isHeld: true,
+  });
+  for (const isHeld of [undefined, null, 1, 'true']) {
+    assert.equal(shellMessageOf({ kind: 'control', revision: 2, isHeld }), null, String(isHeld));
+  }
+});
+
+const keyEvent = (type, fields) => Object.assign(new Event(type), fields);
+
+test('the shell tells the canvas each press of Ctrl once, and its end by the release or the lost focus', async (t) => {
+  const { shell, offers, hello } = shellOf(t);
+  hello();
+  const { port } = offers[0];
+  const held = [];
+  port.addEventListener('message', ({ data }) => data.kind === 'control' && held.push(data.isHeld));
+  port.start();
+  port.postMessage({ kind: 'ready', document: DOCUMENT });
+  await settle();
+
+  shell.dispatchEvent(keyEvent('keydown', { key: 'Control', repeat: false }));
+  shell.dispatchEvent(keyEvent('keydown', { key: 'Control', repeat: true }));
+  shell.dispatchEvent(keyEvent('keydown', { key: 'Shift', repeat: false }));
+  shell.dispatchEvent(keyEvent('keyup', { key: 'Shift' }));
+  shell.dispatchEvent(keyEvent('keyup', { key: 'Control' }));
+  shell.dispatchEvent(keyEvent('keydown', { key: 'Control', repeat: false }));
+  shell.dispatchEvent(new Event('blur'));
+  await settle();
+  assert.deepEqual(held, [true, false, true, false]);
+});
+
+test('the canvas passes on a control message and that the pointer left', async (t) => {
+  const { hellos, calls, connect } = canvasOf(t);
+  const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
+  await nextMessage(port);
+  port.postMessage({ kind: 'control', revision: 0, isHeld: true });
+  port.postMessage({ kind: 'control', revision: 0, isHeld: 'yes' });
+  port.postMessage({ kind: 'pointer-left', revision: 0 });
+  await settle();
+  assert.deepEqual(calls, [{ isHeld: true }, 'pointer-left']);
 });

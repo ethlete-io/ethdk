@@ -68,6 +68,10 @@ export type CanvasBridge = {
   setView(view: CanvasView): void;
   setContent(content: CanvasContent): void;
   setInputMode(mode: CanvasInputMode): void;
+  /** Studio holds the focus, so the canvas document gets no key itself. */
+  setControlHeld(isHeld: boolean): void;
+  /** The pointer is over Studio now: the canvas document gets no leave event of its own. */
+  pointerLeft(): void;
   onInput(callback: (input: CanvasInput) => void): () => void;
   onMeasure(callback: (measure: CanvasMeasure) => void): () => void;
   /** Calls `callback` with what a page frame shows, each time that changed. */
@@ -170,6 +174,8 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   return {
     remote,
     beat: () => send({ kind: 'beat', revision }),
+    controlHeld: (isHeld: boolean) => send({ kind: 'control', revision, isHeld }),
+    pointerLeft: () => send({ kind: 'pointer-left', revision }),
     isCurrentContent: (eventRevision: number) => eventRevision >= contentRevision && eventRevision <= revision,
     contentScope: () => scrollScope,
     acceptsFrameScroll: (frameId: string, eventRevision: number) => {
@@ -179,6 +185,20 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     },
   };
 };
+
+/** Whether Ctrl is held, as `win` sees it: each press, and its end by the release or the lost focus. */
+export const controlHeld$ = (win: Window) =>
+  merge(
+    fromEvent<KeyboardEvent>(win, 'keydown', { capture: true }).pipe(
+      filter((event) => event.key === 'Control' && !event.repeat),
+      map(() => true),
+    ),
+    fromEvent<KeyboardEvent>(win, 'keyup', { capture: true }).pipe(
+      filter((event) => event.key === 'Control'),
+      map(() => false),
+    ),
+    fromEvent(win, 'blur').pipe(map(() => false)),
+  );
 
 const HANDSHAKE_TIMEOUT_MS = 2000;
 
@@ -230,19 +250,32 @@ const acknowledgedPort$ = ({ frame, origin, document }: { frame: Window; origin:
     return acknowledged$;
   });
 
-const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: CanvasListeners; beat: CanvasBeat }) =>
+const connectedRemote$ = (
+  port: MessagePort,
+  { shell, listeners, beat }: { shell: Window; listeners: CanvasListeners; beat: CanvasBeat },
+) =>
   defer(() => {
     const answers$ = new Subject<CanvasAnswer>();
     let unsettled: string[] = [];
     let awaitingBeat = false;
     let missed = 0;
-    const { remote, beat: askBeat, isCurrentContent, contentScope, acceptsFrameScroll } = remoteOf(port, answers$);
+    let isPointerOver = false;
+    const {
+      remote,
+      beat: askBeat,
+      controlHeld,
+      pointerLeft,
+      isCurrentContent,
+      contentScope,
+      acceptsFrameScroll,
+    } = remoteOf(port, answers$);
     port.onmessage = (event: MessageEvent) => {
       const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
       if (
         message?.kind === 'input' &&
         (message.input.type !== 'frame-scroll' || acceptsFrameScroll(message.input.frameId, message.revision))
       ) {
+        if (message.input.type === 'pointermove') isPointerOver = true;
         listeners.input(message.input);
       }
       if (message?.kind === 'measure' && isCurrentContent(message.revision)) {
@@ -276,7 +309,18 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
       map(() => null),
     );
 
-    return merge(of(remote), disconnected$, hung$).pipe(
+    const control$ = controlHeld$(shell).pipe(tap(controlHeld), ignoreElements());
+    // `isTrusted`: Studio replays the pointer of the canvas as events of its own window.
+    const left$ = fromEvent<PointerEvent>(shell, 'pointermove', { capture: true }).pipe(
+      filter((event) => event.isTrusted && isPointerOver),
+      tap(() => {
+        isPointerOver = false;
+        pointerLeft();
+      }),
+      ignoreElements(),
+    );
+
+    return merge(of(remote), disconnected$, hung$, control$, left$).pipe(
       takeWhile((connected) => connected !== null, true),
       finalize(() => {
         port.onmessage = null;
@@ -314,7 +358,7 @@ export const canvasRemotes$ = ({
 
       return acknowledgedPort$({ frame, origin, document });
     }),
-    switchMap((port) => connectedRemote$(port, { listeners, beat })),
+    switchMap((port) => connectedRemote$(port, { shell, listeners, beat })),
   );
 
 const serve = (port: MessagePort, bridge: CanvasBridge) => {
@@ -353,6 +397,8 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
       if (hasView) setContent(data.content);
       else initialContent = data.content;
     }
+    if (data.kind === 'control') bridge.setControlHeld(data.isHeld);
+    if (data.kind === 'pointer-left') bridge.pointerLeft();
     if (data.kind === 'input-mode') bridge.setInputMode(data.mode);
     if (!started) return;
     if (data.kind === 'beat') sendBeat();

@@ -8,7 +8,7 @@ const COMPONENT_PREFIX = 'studio-component-';
 export const aloneIdOf = (attribute: string) =>
   attribute.startsWith(COMPONENT_PREFIX) ? attribute.slice(COMPONENT_PREFIX.length) : attribute;
 
-const aloneRootIn = (host: Element) => host.querySelector<HTMLElement>('[data-studio-alone]');
+export const aloneRootIn = (host: Element) => host.querySelector<HTMLElement>('[data-studio-alone]');
 
 /** What the component standing alone under `host` holds; null while the frame still shows another one. */
 export const aloneOutlineOf = (
@@ -20,6 +20,9 @@ export const aloneOutlineOf = (
 
   return componentFrameOutlineOf(root, { file, device, id: aloneIdOf(attribute) });
 };
+
+export const aloneEntriesOf = (root: Element) =>
+  componentFrameOutlineOf(root, { file: '', device: 'desktop', id: '' }).component?.entries ?? [];
 
 const pathsIn = (entries: readonly OutlineEntry[]): number[][] =>
   entries.flatMap(({ path, children }) => [...(path ? [path] : []), ...pathsIn(children ?? [])]);

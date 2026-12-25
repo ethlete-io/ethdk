@@ -11,6 +11,7 @@ import { canvasMessageOf } from '../src/app/canvas-messages.ts';
 import {
   componentOutlineNodeValueOf,
   componentOutlineOf,
+  namedElementsOf,
   outlineRowIn,
   outlineRowsOf,
   outlineSelectionWayOf,
@@ -23,6 +24,7 @@ import {
 import {
   componentFrameOutlineOf,
   decorativeImagesIn,
+  inspectOutlineOf,
   outlineElementAt,
   outlineOf,
 } from '../src/canvas/page-outline-dom.ts';
@@ -140,6 +142,30 @@ for (const { product, section, holder } of [
     });
     const empty = await rendered('<div studio-component-a data-studio-alone><div></div></div>');
     readOutline(empty, (section) => assert.deepEqual(ownRows(section.querySelector('[data-studio-alone]')), []));
+  });
+
+  test(`${product}: an element is named on the canvas like its row, also in a repeated component`, async () => {
+    const html = await rendered(`
+      <h2 data-is="Titel">Titel</h2>
+      <div data-is="Knopf"><button data-is="Weiter">Weiter</button></div>
+      @for (word of ['Eins', 'Zwei']; track word) {
+        <article studio-component-b [attr.data-is]="word"><h3>{{ word }}</h3></article>
+      }
+      <${holder} studio-component-a data-is="A"><p data-is="Innen">Innen</p><button data-is="Los">Los</button></${holder}>
+    `);
+    readOutline(html, (section) => {
+      const labelsIn = (rows) =>
+        rows.flatMap(({ label, count, children }) => [...(count ? [] : [label]), ...labelsIn(children)]);
+      const rowLabels = labelsIn(outlineRowsOf(outlineOf(section), { parent: 'start/a', names: componentNames }));
+      const named = namedElementsOf(inspectOutlineOf(section), componentNames);
+      assert.deepEqual(rowLabels, ['Titel', 'Weiter', 'Eins', 'Zwei', 'A']);
+      for (const { path, name } of named)
+        assert.equal(outlineElementAt(section, path)?.closest('[data-is]')?.getAttribute('data-is'), name);
+      assert.deepEqual(
+        named.map(({ name }) => name),
+        ['Titel', 'Weiter', 'Eins', 'Eins', 'Zwei', 'Zwei', 'A', 'Innen', 'Los'],
+      );
+    });
   });
 
   test(`${product}: a box gives way to its elements, including leaf uses and a counted repeat`, async () => {

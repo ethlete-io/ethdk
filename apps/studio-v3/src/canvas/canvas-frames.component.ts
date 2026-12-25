@@ -22,6 +22,7 @@ import {
   CanvasMeasure,
   CanvasPointerInput,
   CanvasView,
+  controlHeld$,
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
 import { AloneInputs, shellOriginOf } from '../app/canvas-messages';
@@ -29,12 +30,13 @@ import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager, KBD_PLATFORM } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
-import { auditTime, filter, fromEvent, merge, Subject, tap } from 'rxjs';
+import { animationFrameScheduler, auditTime, filter, fromEvent, merge, Subject, tap } from 'rxjs';
 import {
   CanvasFrame,
   aloneWidthKeyOf,
   FRAME_MIN_H,
   observeBorderBoxes,
+  rectHolds,
   sectionTopInFrameOf,
 } from '../app/canvas-layout';
 import { DESIGN_FRAME_VH, DESIGN_FRAME_VW } from '../app/design-devices';
@@ -49,6 +51,8 @@ import { IconsViewComponent } from '../app/icons-view.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
 import { keepModalsInFrames } from './frame-modals';
+import { createInspector, InspectMark } from './inspect-dom';
+import { InspectMarkComponent } from './inspect-mark.component';
 import { FrameScopeDirective } from './frame-scope';
 import { FrameViewportDirective } from './frame-viewport';
 import { freeSectionIdOf, FrameSectionsRead } from './free-page-frame';
@@ -258,6 +262,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
         </div>
       }
     </div>
+    <et-inspect-mark [mark]="inspected()" />
     <div
       [style.cursor]="hitSurfaceCursor()"
       [class.pointer-events-none]="!hitSurfaceCursor()"
@@ -277,6 +282,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
     IconsViewComponent,
     FrameScopeDirective,
     FrameViewportDirective,
+    InspectMarkComponent,
   ],
   host: { class: 'block' },
 })
@@ -310,6 +316,13 @@ export class CanvasFramesComponent {
   private inputsShown: ((inputs: AloneInputs) => void) | null = null;
   private sentInputs = new Map<string, string>();
   private outlined: ((outline: FrameOutline) => void) | null = null;
+  private inspector = createInspector();
+  private inspects$ = new Subject<void>();
+  private isControlHeld = false;
+  private pointer: { x: number; y: number } | null = null;
+  protected inspected = signal<InspectMark | null>(null, {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
   private outlineChanges$ = new Subject<void>();
   private sentOutlines = new Map<string, string>();
   private input: ((input: CanvasInput) => void) | null = null;
@@ -334,6 +347,11 @@ export class CanvasFramesComponent {
     setView: (view) => this.setView(view),
     setContent: (content) => this.setContent(content),
     setInputMode: (mode) => this.setInputMode(mode),
+    setControlHeld: (isHeld) => this.setControlHeld(isHeld),
+    pointerLeft: () => {
+      this.pointer = null;
+      this.inspects$.next();
+    },
     onInput: (callback) => {
       this.input = callback;
 
@@ -410,6 +428,20 @@ export class CanvasFramesComponent {
     if (win) {
       const modals = keepModalsInFrames();
 
+      controlHeld$(win)
+        .pipe(
+          tap((isHeld) => this.setControlHeld(isHeld)),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+      this.inspects$
+        .pipe(
+          auditTime(0, animationFrameScheduler),
+          tap(() => this.inspected.set(this.inspectedAt())),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+
       // Every link, form and script of a page would load over the canvas. A reload must go on: Vite asks for it.
       fromEvent<NavigateEvent>(win.navigation, 'navigate')
         .pipe(
@@ -476,7 +508,11 @@ export class CanvasFramesComponent {
     this.outlineChanges$
       .pipe(
         auditTime(OUTLINE_PAUSE_MS),
-        tap(() => this.sendOutlines()),
+        tap(() => {
+          this.sendOutlines();
+          this.inspector.drop();
+          this.inspects$.next();
+        }),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -547,11 +583,29 @@ export class CanvasFramesComponent {
     return (device ?? 'desktop') === marked.device && aloneIdOf(page.alone) === marked.component ? marked.path : null;
   }
 
+  private setControlHeld(isHeld: boolean) {
+    if (this.isControlHeld === isHeld) return;
+    this.isControlHeld = isHeld;
+    this.inspects$.next();
+  }
+
+  private inspectedAt() {
+    const { pointer } = this;
+    const { operating, cursor } = this.inputMode();
+    if (!this.isControlHeld || !pointer || cursor !== 'default') return null;
+    const box = this.frameBoxes().find((ref) => rectHolds(ref.nativeElement.getBoundingClientRect(), pointer));
+    const frameId = box?.nativeElement.dataset['frameBox'];
+    const pageSite = this.pageSites().find(({ site }) => site.frameId() === frameId);
+
+    return pageSite && frameId !== operating ? this.inspector.markAt(pageSite, pointer) : null;
+  }
+
   private setView({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
     const rescaled = this.scale !== (scale || 1);
     const previousTops = this.frameTops();
     this.frameTops.set(frameTops);
     this.scale = scale || 1;
+    this.inspects$.next();
     this.renderer.setStyle(this.layer().nativeElement, { transform: `translate(${tx}px, ${ty}px) scale(${scale})` });
     if (this.frameTops() !== previousTops) this.appRef.tick();
     this.scrollOffsets = scrolls;
@@ -583,6 +637,7 @@ export class CanvasFramesComponent {
 
   private setInputMode(mode: CanvasInputMode) {
     this.inputMode.set(mode);
+    this.inspects$.next();
     const rootCursor = mode.operating && mode.cursor === 'crosshair' ? mode.cursor : null;
     if (rootCursor !== this.rootCursor) {
       this.rootCursor = rootCursor;
@@ -639,6 +694,11 @@ export class CanvasFramesComponent {
   private forwardPointer(event: MouseEvent) {
     const wheel = event instanceof WheelEvent ? event : null;
     this.trackPress(event);
+    if (event.type === 'pointermove') {
+      this.pointer = event.buttons === 0 ? { x: event.clientX, y: event.clientY } : null;
+      this.isControlHeld = event.ctrlKey;
+      this.inspects$.next();
+    }
     if (!wheel?.ctrlKey && this.belongsToFrame(event)) return;
 
     if (event.type !== 'pointerdown') event.preventDefault();

@@ -179,11 +179,13 @@ const withRepeats = (entries: readonly OutlineEntry[], names: ComponentNames) =>
   );
 };
 
-/** The tree rows of `entries` under the row `parent`; `names` are the component names by id. */
+/** The tree rows of `entries` under the row `parent`; `names` are the component names by id. A component is a leaf unless `inside`. */
 export const outlineRowsOf = (
   entries: readonly OutlineEntry[],
-  { parent, names }: { parent: string; names: ComponentNames },
+  { parent, names, inside = false }: { parent: string; names: ComponentNames; inside?: boolean },
 ): OutlineRow[] => {
+  const insideOf = (use: OutlineEntry, value: string) =>
+    inside ? outlineRowsOf(use.children ?? [], { parent: value, names, inside }) : [];
   const root = parent.startsWith(OUTLINE_VALUE_PREFIX) ? parent : `${OUTLINE_VALUE_PREFIX}${parent}`;
   const rowValue = (above: string, id: string) =>
     `${above}>${root.startsWith(COMPONENT_OUTLINE_PREFIX) ? id.replaceAll('%', '%25').replaceAll('>', '%3E') : id}`;
@@ -203,18 +205,20 @@ export const outlineRowsOf = (
         ...(entry.path && { path: entry.path }),
         ...(uses.length && { count: uses.length }),
         ...(set && { set }),
-        children: identified(uses).map(({ id, entry: use }) => ({
-          value: rowValue(value, id),
-          label: wordsIn(use) || named,
-          component: use.component,
-          ...(use.places && { places: use.places }),
-          ...(use.path && { path: use.path }),
-          children: [],
-        })),
+        children: uses.length
+          ? identified(uses).map(({ id, entry: use }) => ({
+              value: rowValue(value, id),
+              label: wordsIn(use) || named,
+              component: use.component,
+              ...(use.places && { places: use.places }),
+              ...(use.path && { path: use.path }),
+              children: insideOf(use, rowValue(value, id)),
+            }))
+          : insideOf(entry, value),
       };
     }
     const label = entryLabelOf(entry);
-    const inner = entry.path && entry.component ? [] : withoutBoxes(entry.children ?? [], names);
+    const inner = entry.path && entry.component && !inside ? [] : withoutBoxes(entry.children ?? [], names);
     const [only, ...others] = inner;
     const isRepeated =
       !entry.group &&
@@ -225,7 +229,7 @@ export const outlineRowsOf = (
       !only.image &&
       label.includes(only.name);
 
-    const children = isRepeated ? [] : outlineRowsOf(inner, { parent: value, names });
+    const children = isRepeated ? [] : outlineRowsOf(inner, { parent: value, names, inside });
     const isPictures = entry.group === 'pictures';
     const set = isPictures ? sharedSetOf(entry.children ?? []) : looseSetOf(children);
 
@@ -240,6 +244,16 @@ export const outlineRowsOf = (
     };
   });
 };
+
+const placedIn = (rows: readonly OutlineRow[]): { path: number[]; name: string }[] =>
+  rows.flatMap(({ path, label, children }) => [
+    ...(path && label ? [{ path, name: label }] : []),
+    ...placedIn(children),
+  ]);
+
+/** The elements of `entries` that have a row in „Aufbau“, also those inside a component, with the label of the row. */
+export const namedElementsOf = (entries: readonly OutlineEntry[], names: ComponentNames) =>
+  placedIn(outlineRowsOf(entries, { parent: '', names, inside: true }));
 
 type Nested = { value: string; children: readonly Nested[] };
 
