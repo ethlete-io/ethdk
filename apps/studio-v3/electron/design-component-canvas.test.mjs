@@ -943,10 +943,17 @@ test(
     );
 
     const ts2 = join(round2, 'variante-c.component.ts');
-    await writeFile(
-      ts2,
-      (await readFile(ts2, 'utf8')).replace(/\{\}\s*$/u, '{\n  protected readonly showHero = true;\n}\n'),
+    // Ordering: the frame shows the copy, which can lose the loop's member before the product's own class does.
+    const emptyClass = await waitFor(
+      async () => {
+        const source = await readFile(ts2, 'utf8');
+
+        return /\{\}\s*$/u.test(source) ? source : null;
+      },
+      "the class loses the loop's member",
+      30_000,
     );
+    await writeFile(ts2, emptyClass.replace(/\{\}\s*$/u, '{\n  protected readonly showHero = true;\n}\n'));
     await writeFile(
       html2,
       parseable.replace('<section class="kopf"', '@if (showHero) {<h1 class="held">Held</h1>}\n<section class="kopf"'),
