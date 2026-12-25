@@ -61,6 +61,7 @@ const questionSetIn = async (start) => {
   }
 };
 
+const CHECK_TIMED_OUT = 'Die Prüfung hat zu lange gedauert, Studio hat sie beendet. Die letzte Änderung ist ungeprüft.';
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 const undoneInstructionOf = ({ direct }) =>
   `Studio hat diese Änderung zurückgenommen: die Dateien stehen wieder wie davor${direct ? '' : ', und die Alternativen ihrer Runde sind wieder offen'}. Zeichne jetzt nichts. Lies die Dateien neu, bevor du an der Seite weiterarbeitest.`;
@@ -75,6 +76,7 @@ export function registerStudioIpc({
   renderBitmaps = null,
   stillsOf = undefined,
   savePng = null,
+  checkLimitMs = undefined,
   onProject = () => undefined,
 }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
@@ -153,8 +155,9 @@ export function registerStudioIpc({
     idNow: watch.idNow,
     renamedSince: watch.renamedSince,
     // Tracked as a whole: its state reads write files into the product folder, a stop has to wait for them.
-    afterTurn: (key, session, bound, isEnded) =>
+    afterTurn: (key, session, bound, isEnded, check) =>
       watch.tracked(async () => {
+        if (session.productId) uncheckedFolders.delete(productFolderOf(session.productId));
         const turnEnd = ++turnEnds;
         session.lastTurnEnd = turnEnd;
         let isTaking = false;
@@ -165,13 +168,13 @@ export function registerStudioIpc({
           if (chat.liveSession(key) !== session || isEnded()) return;
           await repairs.turnEnded(key);
           isTaking = true;
-          if (session.productId) await takeDirect(key, session.productId, turnEnd);
+          if (session.productId) await takeDirect(key, session.productId, turnEnd, check);
         } finally {
           if (!isTaking && isCurrent(session.generation)) {
             if (session.lastTurnEnd === turnEnd) session.lastTurnEnd = 0;
             const isCutOff = isEnded() || chat.liveSession(key) !== session;
             if (isCutOff && session.productId) leftToLaterTurn.add(productFolderOf(session.productId));
-            await takeLeft(key, session.productId, turnEnd);
+            if (isEnded()) workEnded(session);
           }
         }
       }),
@@ -202,15 +205,9 @@ export function registerStudioIpc({
         emit({ key: session.key, type: 'error', text });
       });
     },
-    onWorkEnded: (session) => {
-      const productId = session.productId ?? session.written;
-      if (productId && isCurrent(session.generation) && !isWorkedOn(productId)) {
-        watch.workEnded(productId);
-        void watch
-          .tracked(() => takeLeft(session.key, session.productId, turnEnds))
-          .catch((error) => emit({ key: session.key, type: 'error', text: error.message }));
-      }
-    },
+    onWorkEnded: (session) => workEnded(session),
+    onCheckTimedOut: (session) => checkTimedOut(session),
+    checkLimitMs,
   });
   const starts = roundStartsOf({ refresh: watch.refresh });
   const fanOut = layoutFanOutOf({
@@ -271,15 +268,19 @@ export function registerStudioIpc({
   });
   const sessionsOn = (productId) =>
     chat.sessionList().filter((session) => (session.productId ?? session.written) === productId);
-  const isWorkedOn = (productId) =>
-    sessionsOn(productId).some(({ openTurns, turnChecks }) => openTurns.open || turnChecks.size);
+  /** Whether an agent or a check works on `productId`; a look runs inside a check. A check that asks leaves itself out as `own`. */
+  const isWorkedOn = (productId, own = null) =>
+    sessionsOn(productId).some(
+      ({ openTurns, turnChecks, busyHeld }) =>
+        openTurns.open || busyHeld || [...turnChecks].some((check) => check !== own),
+    );
   const refuseDuringTurn = async (productId, what) => {
-    if (await isTurnOpenIn(productId)) throw new Error(`${what} geht wieder, sobald der Agent fertig ist.`);
+    if (await isWorkedOnOnceBound(productId)) throw new Error(`${what} geht wieder, sobald der Agent fertig ist.`);
   };
-  const isTurnOpenIn = async (productId) => {
+  const isWorkedOnOnceBound = async (productId, own = null) => {
     await Promise.all(sessionsOn(productId).map(({ binding }) => binding));
 
-    return sessionsOn(productId).some(({ openTurns, busyHeld }) => openTurns.open || busyHeld);
+    return isWorkedOn(productId, own);
   };
   const say = (key, productId, text) => {
     const session = chat.liveSession(key);
@@ -299,7 +300,7 @@ export function registerStudioIpc({
     checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
   const changeOf = (text, pageId) => ({ id: randomUUID(), text, pageId });
 
-  /** Asks for the names of what `picked` brought into `productId`; they are written once `handed` settled and no turn is open. */
+  /** Asks for the names of what `picked` brought into `productId`; they are written once `handed` settled and nobody works on it. */
   const namesRequestOf = (key, productId, { changeId, handed = Promise.resolve() } = {}) => {
     const at = run.generation;
 
@@ -307,7 +308,7 @@ export function registerStudioIpc({
       productId,
       changeId,
       handed,
-      isTurnOpen: () => isTurnOpenIn(productId),
+      isTurnOpen: () => isWorkedOnOnceBound(productId),
       isStale: () => !isCurrent(at),
       onWritten: () => emitStart(key, productId),
     };
@@ -323,15 +324,45 @@ export function registerStudioIpc({
   const hasTurnEndedAfter = (productId, turnEnd) =>
     sessionsOn(productId).some(({ lastTurnEnd = 0 }) => lastTurnEnd > turnEnd);
   const leftToLaterTurn = new Set();
+  /** Products a check timed out on: what it left is taken over without a second check, which could hang again. */
+  const uncheckedFolders = new Set();
+  const workEnded = (session) => {
+    const productId = session.productId ?? session.written;
+    if (!productId || !isCurrent(session.generation) || isWorkedOn(productId)) return;
+    if (!leftToLaterTurn.has(productFolderOf(productId))) return watch.workEnded(productId);
+    // As a check of its own: an undo between the last check and this would be overwritten.
+    void chat.checking(session, (check) => watch.tracked(() => takeLeft(session.key, productId, turnEnds, check)));
+  };
+  const checkTimedOut = (session) => {
+    const { key, productId } = session;
+    const folder = productId && productFolderOf(productId);
+    looks.checkTimedOut(session);
+    if (!folder || !uncheckedFolders.has(folder)) emit({ key, type: 'error', text: CHECK_TIMED_OUT });
+    if (folder && !uncheckedFolders.has(folder)) {
+      uncheckedFolders.add(folder);
+      leftToLaterTurn.add(folder);
+    }
+    if (!session.layoutBrief) return;
+    if (!folder) {
+      session.layoutBrief = null;
+      chat.releaseBusy(session);
+
+      return;
+    }
+    void turn.startPlanned(key, session).catch((error) => {
+      emit({ key, type: 'error', text: error.message });
+      chat.releaseBusy(session);
+    });
+  };
   /** Takes over every direct round of `productId` once no agent works on it: its checks are through, or the agent gave up on them. A turn that ended after `turnEnd` may have drawn them anew, so they are left to the end of its own checks. */
-  const takeDirect = async (key, productId, turnEnd) => {
+  const takeDirect = async (key, productId, turnEnd, check) => {
     const at = run.generation;
     const folder = productFolderOf(productId);
-    if (await serialized(folder, () => takeDirectIn(folder, { key, productId, at, turnEnd })))
+    if (await serialized(folder, () => takeDirectIn(folder, { key, productId, at, turnEnd, check })))
       await emitStart(key, productId);
   };
-  const takeDirectIn = async (folder, { key, productId, at, turnEnd }) => {
-    if (!isCurrent(at)) return;
+  const takeDirectIn = async (folder, { key, productId, at, turnEnd, check }) => {
+    if (!isCurrent(at) || check.ended) return;
     leftToLaterTurn.delete(folder);
     const { directPages } = await startStateOf(folder);
     for (const pageId of directPages) {
@@ -339,8 +370,8 @@ export function registerStudioIpc({
       const open = watch.openRoundFindingsOf(productId, state);
       const targets = [...(state.page.sections ?? []), ...(state.page.components ?? [])];
       for (const round of state.sectionRounds.filter(({ direct }) => direct)) {
-        if (!isCurrent(at)) return;
-        if ((await isTurnOpenIn(productId)) || hasTurnEndedAfter(productId, turnEnd)) {
+        if (!isCurrent(at) || check.ended) return;
+        if ((await isWorkedOnOnceBound(productId, check)) || hasTurnEndedAfter(productId, turnEnd)) {
           leftToLaterTurn.add(folder);
 
           return;
@@ -361,13 +392,14 @@ export function registerStudioIpc({
     return directPages.length > 0;
   };
   /** Checks and takes over the direct rounds no later turn took: its agent is gone, or its own checks were cut off. */
-  const takeLeft = async (key, productId, turnEnd) => {
-    const folder = productId && productFolderOf(productId);
-    if (!folder || !leftToLaterTurn.has(folder)) return;
-    if ((await isTurnOpenIn(productId)) || hasTurnEndedAfter(productId, turnEnd)) return;
+  const takeLeft = async (key, productId, turnEnd, check) => {
+    const folder = productFolderOf(productId);
+    if ((await isWorkedOnOnceBound(productId, check)) || hasTurnEndedAfter(productId, turnEnd)) return;
+    leftToLaterTurn.delete(folder);
+    if (uncheckedFolders.has(folder)) return takeDirect(key, productId, turnEnd, check);
     const { directPages } = await startStateOf(folder);
     await watch.checkSizes(productId, await Promise.all(directPages.map((pageId) => startStateOf(folder, { pageId }))));
-    await takeDirect(key, productId, turnEnd);
+    if (!check.ended) await takeDirect(key, productId, turnEnd, check);
   };
 
   /** Stores the pictures of one message; `shown` shows them on it, outside the product queue. */

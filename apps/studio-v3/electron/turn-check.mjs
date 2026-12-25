@@ -176,6 +176,18 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     shownPageIdFor,
   } = watch;
   const { send, record, queueQuestions } = chat;
+  /** Starts the drawing of the page round this session planned, if it planned one. */
+  const startPlanned = async (key, session) => {
+    const brief = session.layoutBrief;
+    session.layoutBrief = null;
+    if (!brief) return false;
+    await fanOut.start(key, session, {
+      ...brief,
+      asksForPictures: !!session.pendingQuestions?.get(false)?.picturesFor,
+    });
+
+    return true;
+  };
   const afterTurn = async (key, session, bound, isEnded = () => false) => {
     const active = () => chat.liveSession(key) === session;
     if (!active()) return;
@@ -279,14 +291,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       if (isEnded()) return;
     }
     if (!message) {
-      const brief = session.layoutBrief;
-      session.layoutBrief = null;
-      if (brief)
-        await fanOut.start(key, session, {
-          ...brief,
-          asksForPictures: !!session.pendingQuestions?.get(false)?.picturesFor,
-        });
-      else await looks?.run(key, session);
+      if (!(await startPlanned(key, session))) await looks?.run(key, session);
       return;
     }
     await send(key, session.productId, message, {
@@ -300,5 +305,5 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
     // The state Studio shows was read before the split check: it marks the refused variant once the repair turn is open.
     if (isUncut) await emitStart(key, session.productId);
   };
-  return { afterTurn };
+  return { afterTurn, startPlanned };
 };

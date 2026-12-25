@@ -43,6 +43,7 @@ import { agentOf, lentInstructionsOf } from './agent-process.mjs';
 import { agentTextOf, leftMessagesOf } from './waiting-messages.mjs';
 
 const PLANNING_STATUS = 'Plant die Startseite';
+const CHECK_LIMIT_MS = 180_000;
 
 const roundsOf = ({ unanswered, waiting }) => [...unanswered, ...waiting].map(({ round }) => round).filter(Boolean);
 
@@ -64,6 +65,8 @@ export const chatSessionsOf = ({
   onPersonWrote = () => undefined,
   addDirsOf = async () => [],
   onWorkEnded = () => undefined,
+  onCheckTimedOut = () => undefined,
+  checkLimitMs = CHECK_LIMIT_MS,
 }) => {
   const sessions = new Map();
   const chosenBase = new Map();
@@ -464,7 +467,8 @@ export const chatSessionsOf = ({
           if (event.error) emit({ key, type: 'error', text: event.error });
           const bound = Promise.withResolvers();
           session.binding = bound.promise;
-          const checked = afterTurn(key, session, bound.resolve, () => check.ended).catch((error) => {
+          check.bound = bound.resolve;
+          const checked = afterTurn(key, session, bound.resolve, () => check.ended, check).catch((error) => {
             if (sessions.get(key) === session && !check.ended)
               emit({ key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
           });
@@ -740,8 +744,16 @@ export const chatSessionsOf = ({
     if (sessions.get(session.key) === session) session.clock.set(text);
   };
   const startCheck = (session) => {
-    const check = { ended: false };
+    const check = { ended: false, bound: () => undefined };
     session.turnChecks.add(check);
+    check.timer = setTimeout(() => {
+      if (!isCurrent(session.generation) || !session.turnChecks.has(check)) return;
+      check.ended = true;
+      check.bound();
+      onCheckTimedOut(session);
+      finishCheck(session, check);
+    }, checkLimitMs);
+    check.timer.unref();
 
     return check;
   };
@@ -752,9 +764,23 @@ export const chatSessionsOf = ({
     session.turnChecks.clear();
   };
   const finishCheck = (session, check) => {
+    clearTimeout(check.timer);
     if (!session.turnChecks.delete(check)) return;
     onWorkEnded(session);
     releaseIfIdle(session);
+  };
+  /** Runs `work` as one more check of `session`: until it settles, the product counts as worked on. */
+  const checking = async (session, work) => {
+    const check = startCheck(session);
+    try {
+      await work(check);
+    } catch (error) {
+      if (!check.ended && isCurrent(session.generation)) {
+        emit({ key: session.key, type: 'error', text: `Nach dem Zug fehlgeschlagen: ${error.message}` });
+      }
+    } finally {
+      finishCheck(session, check);
+    }
   };
   const releaseBusy = (session) => {
     session.busyHeld = false;
@@ -762,6 +788,7 @@ export const chatSessionsOf = ({
       session.clock.end();
       session.status = null;
     }
+    onWorkEnded(session);
     releaseIfIdle(session);
   };
   const liveSession = (key) => {
@@ -807,6 +834,7 @@ export const chatSessionsOf = ({
     liveSession,
     drawsRound,
     releaseBusy,
+    checking,
     setStatus: setSessionStatus,
     sessionList,
     sessionEntries,

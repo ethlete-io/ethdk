@@ -385,6 +385,13 @@ export function chatLooksOf({
     void watch.refresh(session.key, session.productId);
   };
 
+  const checkTimedOut = (session) => {
+    const ended = ofSession(session);
+    if (!ended.length) return;
+    end(ended);
+    void watch.refresh(session.key, session.productId);
+  };
+
   const filesOf = (look, id) => {
     const base = `${pageFilesOf(look.pageId).dir}/layouts-round-${look.number}/${id}`;
 
@@ -593,6 +600,7 @@ export function chatLooksOf({
     turnStarted,
     turnEnded,
     personWrote,
+    checkTimedOut,
     run,
     openOf: (folder, state) =>
       openOf(folder, state.pageId ?? START_PAGE_ID).map(({ number, only }) => ({ round: `layout:${number}`, only })),

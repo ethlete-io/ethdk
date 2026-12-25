@@ -14,8 +14,11 @@ const LEAK = '\n:host { padding-bottom: 91px; }';
 const PHONE_ONLY = '\n@media (max-width: 600px) { :host { padding-bottom: 92px; } }';
 
 const pageWith = (section) => ({
+  'elements/zweite/zweite.json': JSON.stringify({ name: 'zweite', page: 'start', tag: 'section' }),
+  'elements/zweite/zweite.html': '<h2>Zwei</h2>',
+  'elements/zweite/zweite.css': ':host { display: block; }',
   'pages/start/page.json': JSON.stringify({ free: true, split: true, name: 'Startseite' }),
-  'pages/start/page.html': `<section studio-element-${section} data-section="${section}" data-name="${section}"></section>`,
+  'pages/start/page.html': `<section studio-element-${section} data-section="${section}" data-name="${section}"></section><section studio-element-zweite data-section="zweite" data-name="zweite"></section>`,
   'pages/start/page.css': '',
   'pages/start/page.component.ts': 'export class Seite {}',
   'pages/start/changes.json': JSON.stringify({ asked: [section] }),
@@ -50,7 +53,7 @@ const until = async (check, what) => {
   assert.fail(`timed out: ${what}`);
 };
 
-const studioWith = async (t, { section, renderBitmaps, diesOnRepair = false, isLeaking = true }) => {
+const studioWith = async (t, { section, renderBitmaps, diesOnRepair = false, isLeaking = true, checkLimitMs }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-direct-turns-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-direct-turns-project-');
   const folder = join(project, '.ethlete', 'design', 'tomflix');
@@ -101,6 +104,7 @@ const studioWith = async (t, { section, renderBitmaps, diesOnRepair = false, isL
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
     renderBitmaps: (state) => renderBitmaps(state, join(round, 'a.css')),
+    checkLimitMs,
   });
   t.after(async () => {
     await stop();
@@ -117,6 +121,7 @@ const studioWith = async (t, { section, renderBitmaps, diesOnRepair = false, isL
     events,
     round,
     exitAgent: () => writeFile(join(dir, 'exit'), ''),
+    pageHtml: () => readFile(join(folder, 'pages/start/page.html'), 'utf8'),
     pageCss: () => readFile(`${element}.css`, 'utf8'),
   };
 };
@@ -215,5 +220,50 @@ for (const section of ['angebot', 'stoerungen']) {
     assert.equal(failed().length, 1);
     assert.equal(await pageCss(), before);
     assert.equal(existsSync(round), false);
+  });
+
+  test(`${section}: an undo while the last answer is still checked is refused, so its change cannot land over it`, async (t) => {
+    const { held, renderBitmaps } = heldRecheckOf(section);
+    t.after(held.release);
+    const studio = await studioWith(t, { section, renderBitmaps, isLeaking: false });
+    const { call, drawRound, events, pageCss, pageHtml } = studio;
+    const before = await pageHtml();
+    await call('section:move', { section, delta: 1, text: 'Verschoben', pageId: 'start' });
+    const { changeId } = events.find(({ type }) => type === 'noted');
+    const moved = await pageHtml();
+    assert.notEqual(moved, before);
+    await drawRound();
+    await call('chat:send', { text: 'Mehr Platz am Handy' });
+    await until(() => held.isRechecked, 'the change is checked');
+    await assert.rejects(call('change:undo', { id: changeId }), /Rückgängig geht wieder, sobald der Agent fertig ist/u);
+    assert.equal(await pageHtml(), moved);
+
+    held.release();
+    await until(() => events.some(({ type, busy }) => type === 'busy' && !busy), 'the work is over');
+    assert.ok((await pageCss()).includes('92px'));
+    const last = events.findLast(({ type }) => type === 'noted');
+    await call('change:undo', { id: last.changeId });
+    assert.ok(!(await pageCss()).includes('92px'), 'undone once the check is through');
+  });
+
+  test(`${section}: a check that never ends is given up, and the product is free again`, async (t) => {
+    const { held, renderBitmaps } = heldRecheckOf(section);
+    t.after(held.release);
+    const studio = await studioWith(t, { section, renderBitmaps, isLeaking: false, checkLimitMs: 1500 });
+    const { call, drawRound, events, pageCss } = studio;
+    await drawRound();
+    await call('chat:send', { text: 'Mehr Platz am Handy' });
+    await until(() => held.isRechecked, 'the change is checked');
+    await until(() => events.some(({ type, busy }) => type === 'busy' && !busy), 'the chat is free');
+    assert.ok((await pageCss()).includes('92px'), 'taken over as if the check were through');
+    assert.equal(events.filter(({ type }) => type === 'error').length, 1);
+    const last = events.findLast(({ type }) => type === 'noted');
+    await call('change:undo', { id: last.changeId });
+    const undone = await pageCss();
+    assert.ok(!undone.includes('92px'));
+
+    held.release();
+    await delay(500);
+    assert.equal(await pageCss(), undone, 'the late check changes nothing');
   });
 }
