@@ -9316,7 +9316,11 @@
               "default": "end"
             },
             "scrollableRole": { "type": "string", "default": null },
-            "scrollableClass": { "type": "string", "default": null },
+            "scrollableClass": {
+              "type": "string",
+              "default": null,
+              "doc": "Classes for the row that scrolls: padding set here scrolls along with the items up to the edge of `et-scrollable`, while padding around `et-scrollable` cuts the items off at that padding."
+            },
             "itemSize": {
               "type": "ScrollableItemSize",
               "values": ["auto", "same", "half", "third", "quarter", "full"],

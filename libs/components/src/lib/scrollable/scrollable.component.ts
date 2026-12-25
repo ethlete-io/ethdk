@@ -71,6 +71,10 @@ export class ScrollableComponent {
   public showLoadingTemplate = input(false, { transform: booleanAttribute });
   public loadingTemplatePosition = input<ScrollableLoadingTemplatePosition>('end');
   public scrollableRole = input<string | null>(null);
+  /**
+   * Classes for the row that scrolls: padding set here scrolls along with the items up to the edge of `et-scrollable`,
+   * while padding around `et-scrollable` cuts the items off at that padding.
+   */
   public scrollableClass = input<string | null>(null);
 
   public intersectionChange = outputFromObservable<ScrollableIntersectionChange[]>(

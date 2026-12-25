@@ -96,7 +96,7 @@ Two CSS custom properties tune the `'inside'` buttons. Set them on the scrollabl
 | `renderScrollbars`        | `false`        | Show the native scrollbar instead of hiding it                                                        |
 | `loadingTemplatePosition` | `'end'`        | Where `etScrollableLoadingTemplate` content renders                                                   |
 | `scrollableRole`          | -              | `role` attribute for the scroll container (e.g. `list`)                                               |
-| `scrollableClass`         | -              | Extra class(es) on the scroll container                                                               |
+| `scrollableClass`         | -              | Classes for the row that scrolls, for example its gap and padding                                     |
 | `color`                   | -              | App-registered color theme for buttons/dots                                                           |
 
 The edge fade is a CSS `mask-image` on the scroll container, so the faded edge shows whatever is behind the track - a card's class background or a background image - instead of a painted colour. Only an edge that can scroll further fades. The fade is `--et-scrollable-mask-size` wide on the `<et-scrollable>` or any ancestor (`25px` for the gradient variant, `32px` for the border variant, which also draws a line on that edge). The legacy unprefixed `--mask-size` still works as a fallback. `buttons.maskSize` in `provideScrollableConfig` (for example `'6rem'`) sets an app-wide length while the buttons render; either CSS variable on an instance wins over it. The native scrollbar (`renderScrollbars`) is not faded.
@@ -123,6 +123,12 @@ A `position: sticky; inset-inline-start: 0` child sits inside the faded area, so
 ```
 
 To keep a fixed strip at an edge opaque instead, set `--et-scrollable-mask-inset-start` (and `--et-scrollable-mask-inset-end` for the end) on the `<et-scrollable>` to the strip size: the first that many pixels of the track stay fully opaque and the fade continues behind them. Both default to `0px`. Vertical tracks inset from the top and bottom.
+
+Put the inset of a row on `scrollableClass`: that padding scrolls along, so the items run to the edge of `<et-scrollable>`. Padding around `<et-scrollable>` cuts the items off at that padding.
+
+```html
+<et-scrollable scrollableClass="gap-4 px-8">...</et-scrollable>
+```
 
 With `itemSize: 'auto'` a child is as wide as its content (`min-content`) unless it sets its own width, and percent widths and margins resolve against the scroll container: `width: 50%` is half the visible track, and `margin-inline-end: 10%` on the last child leaves a tenth of it as trailing space, no `scrollableClass` needed. An `et-segmented-button-group` as a direct child is sized to its content, so it needs no `w-max`.
 
