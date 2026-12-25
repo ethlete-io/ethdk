@@ -96,11 +96,13 @@ import {
   draftAtOf,
   draftHeldBy,
   labelledYOf,
+  isWiderThanView,
   layoutGeometryKey,
   revealShiftOf,
   rowPanOf,
   LABEL_MIN_ZOOM,
   newRoundPanOf,
+  layoutAwaitsWidth,
   layoutChangeNeedsFit,
   resizeNeedsFit,
 } from './canvas-layout';
@@ -640,6 +642,7 @@ export class CanvasComponent {
 
     return measure.scope === scope ? measure : unmeasuredPage(scope);
   });
+  private awaitsWidth = computed(() => layoutAwaitsWidth(this.layoutAt()(1), this.measure().heights));
   private sectionTops = computed(() => this.measure().sectionTops);
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
@@ -661,6 +664,8 @@ export class CanvasComponent {
   private pressed = false;
   private pressedOn: PressedOn | null = null;
   private viewMoved = false;
+  /** Whether a round landed on a view that still fitted, until the widths of its frames are measured or the person moves the view. */
+  private isFitAwaited = false;
   /** False once the pointer went into the canvas frame, whose moves arrive untrusted: Chromium keeps `:hover` on the label it left. */
   protected pointerOnShell = false;
   private fitRun = 0;
@@ -879,6 +884,7 @@ export class CanvasComponent {
         this.pageKey = key;
         this.wantedReveal.update((wanted) => (wanted && 'row' in wanted ? null : wanted));
         this.viewMoved = false;
+        this.isFitAwaited = false;
         const target = this.viewTarget();
         if (!target || this.restoredKey !== zoomKeyOf(target)) this.restoredKey = null;
         const run = ++this.fitRun;
@@ -894,7 +900,8 @@ export class CanvasComponent {
 
     effect(() => {
       const layoutAt = this.layoutAt();
-      const geometry = layoutGeometryKey(layoutAt(1));
+      const awaitsWidth = this.awaitsWidth();
+      const geometry = `${layoutGeometryKey(layoutAt(1))}|${awaitsWidth}`;
       untracked(() => {
         this.holdInPlace(layoutAt);
         if (geometry === this.fitGeometry) return;
@@ -907,7 +914,13 @@ export class CanvasComponent {
           width: element.clientWidth,
           height: element.clientHeight,
         };
-        if (layoutChangeNeedsFit(layoutAt(view.scale), { moved: this.viewMoved, ...view })) this.fit('width');
+        const layout = layoutAt(view.scale);
+        const { heights } = this.measure();
+        const moved = this.viewMoved && !(this.isFitAwaited && isWiderThanView(layout, { ...view, heights }));
+        const wanted = this.wantedReveal();
+        const row = this.isFitAwaited && wanted && 'row' in wanted ? wanted.row : this.focusRow();
+        this.isFitAwaited = awaitsWidth && (this.isFitAwaited || !this.viewMoved);
+        if (layoutChangeNeedsFit(layout, { moved, heights, ...view })) this.fit('width', row);
       });
     });
 
@@ -1609,6 +1622,7 @@ export class CanvasComponent {
   }
 
   private viewMovedByHand() {
+    this.isFitAwaited = false;
     this.handMove = handMoveOnMove(this.handMove);
     this.settledReveal = untracked(this.wantedReveal);
     this.placeAwaited = null;
@@ -1808,6 +1822,7 @@ export class CanvasComponent {
     if (this.restoredKey === key) return false;
 
     this.restoredKey = key;
+    this.isFitAwaited = false;
     this.viewMoved = true;
     this.scale.set(saved.scale);
     this.tx.set(saved.tx);

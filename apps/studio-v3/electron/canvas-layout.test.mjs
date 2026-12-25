@@ -5,6 +5,7 @@ import {
   CHIP_H,
   collapsedRoundLabelOf,
   FRAME_MIN_H,
+  layoutChangeNeedsFit,
   labelUnitOf,
   measuredHeightsOf,
   newRoundPanOf,
@@ -600,4 +601,41 @@ for (const { name, heights, room } of [
 test('zooming out by hand still ends at 10 %, zooming in at 400 %', () => {
   assert.equal(zoomByHandOf({ scale: 0.11, factor: 0.5 }), 0.1);
   assert.equal(zoomByHandOf({ scale: 3.9, factor: 2 }), 4);
+});
+
+test('a round of a component starts at the width the component has, and refits only for measured widths', () => {
+  const component = { id: 'x', name: 'X' };
+  const option = { ...directionOf('page'), page };
+  const known = { 'component-x:desktop:width': 500, 'component-x:phone:width': 200 };
+  const layoutOf = (heights) =>
+    pageLayoutOf({
+      option,
+      idBase: 'component-x',
+      fit: true,
+      component,
+      devicePages: { desktop: page, phone: page },
+      heights,
+      rounds: [
+        {
+          number: 1,
+          title: '',
+          note: '',
+          kind: 'component',
+          targetId: 'x',
+          alone: component,
+          options: [{ ...directionOf('a'), page, alonePages: { desktop: page, phone: page } }],
+        },
+      ],
+    });
+  const widthsOf = ({ frames }) => frames.map(({ w }) => w);
+  const view = { moved: false, scale: 1, tx: 0, ty: 0, width: 1000, height: 800 };
+
+  assert.deepEqual(widthsOf(layoutOf(known)), [500, 200, 500, 200]);
+  assert.deepEqual(widthsOf(layoutOf({})), [1280, 390, 1280, 390]);
+  assert.equal(layoutChangeNeedsFit(layoutOf({}), { ...view, heights: {} }), false);
+
+  const id = layoutOf(known).frames[2].id;
+  const wider = { ...known, [`${id}:width`]: 1100 };
+  assert.deepEqual(widthsOf(layoutOf(wider)), [500, 200, 1100, 200]);
+  assert.equal(layoutChangeNeedsFit(layoutOf(wider), { ...view, heights: wider }), true);
 });

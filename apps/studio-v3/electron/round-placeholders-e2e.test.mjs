@@ -436,3 +436,76 @@ for (const { id, files, section, component } of SPLIT) {
     },
   );
 }
+
+/** Opens the component again after the page: its first view fits the page's width, only the next one its own. */
+const reopen = async ({ page, pick, canvas }, { component, title }) => {
+  const stands = () =>
+    canvas().locator(`[data-frame-box^="component-${component}:"]`).first().waitFor({ timeout: 30_000 });
+  await pick(title);
+  await stands();
+  await settled(page);
+  await pick('Startseite');
+  await settled(page);
+  await pick(title);
+  await stands();
+
+  return settled(page);
+};
+
+const WIDER = ':host { min-width: 1240px; }';
+
+for (const { id, files, component } of SPLIT) {
+  // The component of `sportverein` is as wide as the page already: no round of it is wider than the view.
+  for (const isWider of id === 'kaffeeladen' ? [false, true] : [false]) {
+    test(
+      `${id}: a component round ${isWider ? 'wider than the view fits it' : 'as wide as its component keeps the zoom'} when it lands`,
+      { timeout: 300_000 },
+      async (t) => {
+        const dir = await mkdtemp(join(tmpdir(), 'studio-v3-component-zoom-'));
+        t.after(() => rm(dir, { recursive: true, force: true }));
+        const script = join(dir, 'script.json');
+        await fakeAgentOf(t, { dir, project: dir, script });
+        const { page, pick, canvas } = await openProduct(t, files);
+        const [html, css, source] = ['html', 'css', 'component.ts'].map(
+          (type) => files[`components/${component}/${component}.${type}`],
+        );
+        const round = Object.assign(
+          {},
+          ...['a', 'b', 'c'].map((key) =>
+            alternativeOf(`components/${component}/${component}-round-1`, key, {
+              html,
+              css: isWider && key === 'b' ? `${css}\n${WIDER}` : css,
+              source,
+            }),
+          ),
+        );
+        await writeFile(script, JSON.stringify([{ when: 'Mehr Abstand hier.', files: round, say: 'Gezeichnet.' }]));
+        await waitFor(
+          async () => (await canvas().locator('[data-frame-box="page:desktop"] [data-ready]').count()) > 0,
+          'the page paints',
+        );
+        const title = component[0].toUpperCase() + component.slice(1);
+        const before = await reopen({ page, pick, canvas }, { component, title });
+        const name = `${id}-${isWider ? 'wider' : 'same'}`;
+        await shot(page, `${name}-1-before`);
+        const input = page.getByLabel('Nachricht an den Agent');
+        await input.fill('Mehr Abstand hier.');
+        await input.press('Enter');
+        const ofRound = ({ frames }) => frames.filter((frame) => frame.id.startsWith('component:'));
+        await waitFor(async () => ofRound(await viewOf(page)).length === 6, 'the whole round stands', 60_000);
+        const after = await settled(page);
+        await shot(page, `${name}-2-after`);
+        const widths = ofRound(after).map(({ w }) => w);
+        const { width, height } = await page.locator('et-canvas').boundingBox();
+        t.diagnostic(JSON.stringify({ before, after: cameraOf(after), widths, width }));
+        const reach = Math.max(...ofRound(after).map(({ x, w }) => x + w));
+        assert.equal(reach * before.scale > width, isWider, 'only the wider round is wider than the view');
+        if (isWider) assert.ok(after.scale < before.scale, 'the view fits the wider round');
+        else assert.equal(after.scale, before.scale, 'the zoom stays');
+        await wholeInWidth(page, after, ofRound(after));
+        const top = after.ty + ofRound(after)[0].y * after.scale;
+        assert.ok(top >= 0 && top < height / 2, `the round starts in the upper half of the view, at ${top}`);
+      },
+    );
+  }
+}

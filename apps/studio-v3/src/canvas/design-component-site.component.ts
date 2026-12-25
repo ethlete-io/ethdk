@@ -360,6 +360,12 @@ export class DesignComponentSiteComponent {
       height: Math.max(box.height, DESIGN_DEVICES[this.device()].height),
     };
   });
+  /** The width of the Baustein shown alone, or the page's width for a note in its place; null while neither is known. */
+  public aloneWidth = computed(() => {
+    if (!this.alone()) return null;
+
+    return this.aloneBox()?.width ?? (this.aloneMissing() || this.error() ? this.width() : null);
+  });
   protected screenBottom = computed(() => {
     const box = this.aloneBox();
 

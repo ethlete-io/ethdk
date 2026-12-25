@@ -363,6 +363,8 @@ type PairInput = {
   /** The frame id of a device, where it is not made of `idBase`. */
   deviceIds?: Partial<Record<FrameDevice, string>>;
   component?: FrameComponent;
+  /** The width of `component` on a device, for a frame whose own is not measured yet. */
+  knownWidths?: Partial<Record<FrameDevice, number>>;
 };
 
 const pairOf = ({
@@ -382,6 +384,7 @@ const pairOf = ({
   devicePages,
   deviceIds,
   component,
+  knownWidths,
 }: PairInput): CanvasFrame[] => {
   const idOf = (suffix: FrameDevice) => deviceIds?.[suffix] ?? `${idBase}:${suffix}`;
   const minH = round === null && !fit ? FRAME_MIN_H : 0;
@@ -404,7 +407,7 @@ const pairOf = ({
 
   return shown.map(({ suffix, label, w: pageW }, index) => {
     const id = idOf(suffix);
-    const w = (component && heights[aloneWidthKeyOf(id)]) || pageW;
+    const w = (component && (heights[aloneWidthKeyOf(id)] || knownWidths?.[suffix])) || pageW;
     const contentH = contentOf(suffix);
     const page = devicePages?.[suffix];
     const frame = frameOf(page ? { ...option, page } : option, {
@@ -552,6 +555,7 @@ export const pageLayoutOf = ({
     }),
   );
 
+  const knownWidths = component ? Object.fromEntries(frames.map(({ device, w }) => [device, w])) : {};
   const newest = rounds.at(-1);
   for (const round of [...rounds].reverse()) {
     const isNewest = round === newest;
@@ -584,7 +588,7 @@ export const pageLayoutOf = ({
           heights,
           marked: null,
           only: round.only,
-          ...(round.alone ? { fit: true, component: round.alone, devicePages: choice.alonePages } : {}),
+          ...(round.alone ? { fit: true, component: round.alone, devicePages: choice.alonePages, knownWidths } : {}),
         }),
       );
     });
@@ -1175,16 +1179,45 @@ export const resizeNeedsFit = (
   { moved, ...view }: { moved: boolean; scale: number; tx: number; ty: number; width: number; height: number },
 ) => view.width > 0 && view.height > 0 && (!moved || viewNeedsFit(layout, view));
 
-/** Whether a change of the frames' geometry refits the canvas: once the view shows no frame, or, while the view was never moved by hand, once the frames grew wider than the viewport (a placeholder round replaced by its variants) or show an SDK component, whose size is known only once it is drawn; a collapsed viewport (zero width or height) never refits. */
+const awaitsWidth = ({ id, pageW }: CanvasFrame, heights: Readonly<Record<string, number>>) =>
+  pageW !== undefined && heights[aloneWidthKeyOf(id)] === undefined;
+
+/** Whether `layout` shows a component alone whose width is not measured yet. */
+export const layoutAwaitsWidth = (layout: CanvasLayout, heights: Readonly<Record<string, number>>) =>
+  layout.frames.some((frame) => awaitsWidth(frame, heights));
+
+/** Whether the frames of `layout` whose width is measured reach beyond a viewport of `width`. */
+export const isWiderThanView = (
+  layout: CanvasLayout,
+  { scale, width, heights }: { scale: number; width: number; heights: Readonly<Record<string, number>> },
+) => {
+  if (!layoutAwaitsWidth(layout, heights)) return layout.bounds.width * scale > width;
+
+  return layout.frames.some((frame) => !awaitsWidth(frame, heights) && (frame.x + frame.w) * scale > width);
+};
+
+/** Whether a change of the frames' geometry refits the canvas: once the view shows no frame, or, while the view was never moved by hand, once the measured frames grew wider than the viewport (a placeholder round replaced by its variants) or show an SDK component, whose size is known only once it is drawn; a collapsed viewport (zero width or height) never refits. */
 export const layoutChangeNeedsFit = (
   layout: CanvasLayout,
-  { moved = true, ...view }: { moved?: boolean; scale: number; tx: number; ty: number; width: number; height: number },
+  {
+    moved = true,
+    heights = {},
+    ...view
+  }: {
+    moved?: boolean;
+    heights?: Readonly<Record<string, number>>;
+    scale: number;
+    tx: number;
+    ty: number;
+    width: number;
+    height: number;
+  },
 ) =>
   resizeNeedsFit(layout, { moved: true, ...view }) ||
   (!moved &&
     view.width > 0 &&
     view.height > 0 &&
-    (layout.bounds.width * view.scale > view.width || layout.frames.some(({ component }) => component?.sdk)));
+    (isWiderThanView(layout, { ...view, heights }) || layout.frames.some(({ component }) => component?.sdk)));
 
 /** Where a comment box sits next to the pin tip at `anchor`, in viewport pixels: right of the pin and below its tip, or left of it and above it where the viewport has no room, and never outside the viewport. */
 export const commentBoxPlacementOf = ({

@@ -760,11 +760,12 @@ export class CanvasFramesComponent {
     });
   }
 
-  /** The page's width while the frame shows no component: its note needs the room. */
   private aloneWidths() {
-    return this.pageSites().flatMap(({ site }) =>
-      site.alone() ? [[aloneWidthKeyOf(site.frameId()), site.aloneBox()?.width ?? site.width()]] : [],
-    );
+    return this.pageSites().flatMap(({ site }) => {
+      const width = site.aloneWidth();
+
+      return width === null ? [] : [[aloneWidthKeyOf(site.frameId()), width] as const];
+    });
   }
 
   private sectionReach() {
