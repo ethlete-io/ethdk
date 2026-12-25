@@ -1,36 +1,166 @@
 {
   "note": "Erste Vorschläge",
-  "replies": ["Mehr Farbe bitte", "Wirkt mir zu ruhig", "Weniger verspielt"],
+  "replies": [
+    "Mehr Farbe bitte",
+    "Wirkt mir zu ruhig",
+    "Weniger verspielt"
+  ],
   "directions": [
     {
       "id": "a",
       "name": "Ruhiger Salbei",
       "why": "Sanftes Salbeigrün mit viel Luft wirkt natürlich und ruhig, genau wie du es dir wünschst.",
       "recommended": true,
-      "colors": { "primary": "#4f7a5c", "background": "#f5f7f2", "text": "#1f2a22" },
-      "fonts": { "heading": "Fraunces", "body": "Inter" },
-      "radius": 16,
-      "sample": { "brand": "Frischling" }
+      "sample": {
+        "brand": "Frischling"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#40634b",
+          "background": "#e9ebe6",
+          "text": "#1f2a22",
+          "accent": "#40634b",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Fraunces",
+            "weight": 600
+          },
+          "body": {
+            "font": "Inter"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 16,
+            "md": 16,
+            "lg": 16
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     },
     {
       "id": "b",
       "name": "Minzfrisch und klar",
       "why": "Ein helles Minzblau bringt Frische hinein und spricht junge Erwachsene modern an.",
       "recommended": false,
-      "colors": { "primary": "#2a7f86", "background": "#f2f8f8", "text": "#142426" },
-      "fonts": { "heading": "Jost", "body": "Inter" },
-      "radius": 24,
-      "sample": { "brand": "Frischling" }
+      "sample": {
+        "brand": "Frischling"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#21646a",
+          "background": "#e6ecec",
+          "text": "#142426",
+          "accent": "#21646a",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Jost",
+            "weight": 600
+          },
+          "body": {
+            "font": "Inter"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 24,
+            "md": 24,
+            "lg": 24
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     },
     {
       "id": "c",
       "name": "Erdig und schlicht",
       "why": "Tiefes Moosgrün auf Sandton erzählt eine bodenständige Geschichte mit Haltung.",
       "recommended": false,
-      "colors": { "primary": "#3d5a40", "background": "#f4efe6", "text": "#2a2620" },
-      "fonts": { "heading": "Jost", "body": "Fraunces" },
-      "radius": 0,
-      "sample": { "brand": "Frischling" }
+      "sample": {
+        "brand": "Frischling"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#3d5a40",
+          "background": "#f4efe6",
+          "text": "#2a2620",
+          "accent": "#3d5a40",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Jost",
+            "weight": 600
+          },
+          "body": {
+            "font": "Fraunces"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 0,
+            "md": 0,
+            "lg": 0
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     }
   ]
 }

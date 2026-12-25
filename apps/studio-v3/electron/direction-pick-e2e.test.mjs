@@ -31,7 +31,7 @@ const lookOf = ({ hexes, material, ...look }) => ({
 const LOOKS = {
   kerbe: lookOf({
     name: 'Kerbe',
-    hexes: '7a4a21 2f5d50 faf6ef f1e9dc d8c9b2 2a2018 6b5a48 2f7d4a a86a12 b3362d',
+    hexes: '7a4a21 2f5d50 faf6ef ede2d1 d8c9b2 2a2018 6b5a48 2f7d4a a86a12 b3362d',
     typography: { heading: { font: 'Fraunces', weight: 600 }, body: { font: 'Fraunces' } },
     spacing: { base: 5, steps: [1, 2, 3, 5, 8, 13, 20], radius: { sm: 0, md: 2, lg: 4 } },
     icons: { set: 'drawn', name: 'Schnitzwerk', style: 'grob geschnitten' },

@@ -46,11 +46,11 @@ export function typographyRoundNumberOf(fileName) {
   return match ? Number(match[1]) : null;
 }
 
-/** Parses one `start/typography-round-<n>.json`, a round of two to four heading and body font pairings. */
+/** Parses one `start/typography-round-<n>.json`, a round of one to four heading and body font pairings. */
 export function pairingRoundOf(text, number) {
   const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.pairings) || data.pairings.length < 2 || data.pairings.length > 4) {
-    throw new Error('"pairings" braucht zwei bis vier Schriftpaare');
+  if (!data || !Array.isArray(data.pairings) || data.pairings.length < 1 || data.pairings.length > 4) {
+    throw new Error('"pairings" braucht ein bis vier Schriftpaare');
   }
 
   const pairings = data.pairings.map(pairingOf);

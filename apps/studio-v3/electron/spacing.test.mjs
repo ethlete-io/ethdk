@@ -82,7 +82,8 @@ test('invalid spacing rounds are refused with a readable reason', () => {
   const refused = (change, reason) =>
     assert.throws(() => scaleRoundOf(withScales([{ ...first, ...change }, second]), 1), reason);
 
-  assert.throws(() => scaleRoundOf(withScales([first]), 1), /zwei bis vier/);
+  assert.doesNotThrow(() => scaleRoundOf(withScales([first]), 1));
+  assert.throws(() => scaleRoundOf(withScales([]), 1), /ein bis vier/);
   assert.throws(() => scaleRoundOf(withScales([first, first]), 1), /eigene "id"/);
   refused({ base: 0 }, /base muss eine Zahl über 0/);
   refused({ base: '4px' }, /base muss eine Zahl über 0/);

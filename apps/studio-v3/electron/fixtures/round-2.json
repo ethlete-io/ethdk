@@ -1,36 +1,166 @@
 {
   "note": "Leichtere Überschrift",
-  "replies": ["Überschrift noch kürzer", "Farbe kräftiger", "Passt so"],
+  "replies": [
+    "Überschrift noch kürzer",
+    "Farbe kräftiger",
+    "Passt so"
+  ],
   "directions": [
     {
       "id": "a",
       "name": "Frische Werkstatt, kurz",
       "why": "Die Schrift bleibt gleich, die kürzere Überschrift und ein weicherer Textton nehmen ihr Gewicht.",
       "recommended": false,
-      "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
-      "fonts": { "heading": "Jost", "body": "Inter" },
-      "radius": 10,
-      "sample": { "brand": "Minzwerk" }
+      "sample": {
+        "brand": "Minzwerk"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#256851",
+          "background": "#eaf0ec",
+          "text": "#22362d",
+          "accent": "#256851",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Jost",
+            "weight": 600
+          },
+          "body": {
+            "font": "Inter"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 10,
+            "md": 10,
+            "lg": 10
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     },
     {
       "id": "b",
       "name": "Frische Werkstatt, offen",
       "why": "Eine neutrale Schrift für die Überschrift wirkt leichter und lässt mehr Weiß um die Zeile.",
       "recommended": true,
-      "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
-      "fonts": { "heading": "Inter", "body": "Inter" },
-      "radius": 10,
-      "sample": { "brand": "Minzwerk" }
+      "sample": {
+        "brand": "Minzwerk"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#256851",
+          "background": "#eaf0ec",
+          "text": "#22362d",
+          "accent": "#256851",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Inter",
+            "weight": 600
+          },
+          "body": {
+            "font": "Inter"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 10,
+            "md": 10,
+            "lg": 10
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     },
     {
       "id": "c",
       "name": "Frische Werkstatt, fein",
       "why": "Eine feine Serifenschrift macht die Überschrift leicht und unterstreicht das Handwerkliche.",
       "recommended": false,
-      "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
-      "fonts": { "heading": "Fraunces", "body": "Inter" },
-      "radius": 10,
-      "sample": { "brand": "Minzwerk" }
+      "sample": {
+        "brand": "Minzwerk"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#256851",
+          "background": "#eaf0ec",
+          "text": "#22362d",
+          "accent": "#256851",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Fraunces",
+            "weight": 600
+          },
+          "body": {
+            "font": "Inter"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 10,
+            "md": 10,
+            "lg": 10
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     }
   ]
 }

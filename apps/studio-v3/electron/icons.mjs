@@ -56,6 +56,7 @@ export const ADOPTED_SVGS = 'adopted';
 const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DRAWN_MAX_BYTES = 8000;
 const PAINT_ATTRIBUTE = /\s(fill|stroke|color|stop-color)\s*=\s*(["'])(.*?)\2/giu;
+const VIEW_BOX = /^\s*<svg[^>]*\sviewBox\s*=\s*["']([^"']+)["']/iu;
 const FORBIDDEN_MARKUP = [
   [
     /<(?:style|script|image|foreignObject|a|use|filter|pattern|mask|linearGradient|radialGradient)[\s>/]/iu,
@@ -132,7 +133,7 @@ export function drawnIconErrorOf(svg) {
     return 'ist kein einzelnes <svg>';
   }
   if (Buffer.byteLength(svg) > DRAWN_MAX_BYTES) return `ist größer als ${DRAWN_MAX_BYTES / 1000} kB`;
-  if (!/^\s*<svg[^>]*\sviewBox\s*=\s*["'][^"']+["']/iu.test(svg)) return 'braucht ein viewBox auf <svg>';
+  if (!VIEW_BOX.test(svg)) return 'braucht ein viewBox auf <svg>';
   for (const [pattern, reason] of FORBIDDEN_MARKUP) if (pattern.test(svg)) return reason;
   for (const match of svg.matchAll(PAINT_ATTRIBUTE)) {
     const value = match[3].trim();
@@ -145,6 +146,12 @@ export function drawnIconErrorOf(svg) {
   return null;
 }
 
+const viewBoxOf = (svg) =>
+  VIEW_BOX.exec(svg)?.[1]
+    .trim()
+    .split(/[\s,]+/u)
+    .join(' ');
+
 const errorText = (file, reason) => `${file} ${reason}`;
 
 /** The round number of a `start/icons-round-<n>.json` file name, or null for any other file. */
@@ -154,11 +161,11 @@ export function iconsRoundNumberOf(fileName) {
   return match ? Number(match[1]) : null;
 }
 
-/** Parses one `start/icons-round-<n>.json`, a round of two to four bundled icon sets. */
+/** Parses one `start/icons-round-<n>.json`, a round of one to four icon sets. */
 export function iconRoundOf(text, number) {
   const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.sets) || data.sets.length < 2 || data.sets.length > 4) {
-    throw new Error('"sets" braucht zwei bis vier Iconsets');
+  if (!data || !Array.isArray(data.sets) || data.sets.length < 1 || data.sets.length > 4) {
+    throw new Error('"sets" braucht ein bis vier Iconsets');
   }
 
   const sets = data.sets.map(choiceOf(number));
@@ -241,7 +248,7 @@ const svgFilesIn = (dir) =>
  * The SVG text of every icon the canvas shows, by `svgKey` and icon name, in `ICON_NAMES` order: all of them for each
  * library set of a round, every valid file of a drawn set, and every valid file of the adopted set in `assets/icons/`
  * (the copied set plus the icons a layout variant drew). A drawn file that breaks the drawing rules is left out with an
- * error.
+ * error. A drawn set names its icons itself: only what is there is measured.
  */
 export async function iconSvgsOf(folder, iconRounds, adopted, errors = []) {
   const svgs = {};
@@ -261,8 +268,9 @@ export async function iconSvgsOf(folder, iconRounds, adopted, errors = []) {
       if (choice.set === DRAWN_SET) {
         const dir = drawnFolderOf(round.number, choice.id);
         await readValid(dir, dir, choice.svgKey);
-        const missing = ICON_NAMES.filter((name) => !svgs[choice.svgKey][name]);
-        if (missing.length) errors.push(`${dir}/ fehlt: ${missing.map((name) => `${name}.svg`).join(', ')}`);
+        const drawn = Object.values(svgs[choice.svgKey]);
+        if (!drawn.length) errors.push(`${dir}/ hat keine gültigen Icons`);
+        if (new Set(drawn.map(viewBoxOf)).size > 1) errors.push(`${dir}/ mischt verschiedene viewBox`);
         continue;
       }
       svgs[choice.svgKey] ??= {};

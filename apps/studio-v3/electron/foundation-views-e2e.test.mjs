@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
+import { directionRoundOf } from './directions.mjs';
 import { ICON_NAMES } from './icons.mjs';
 
 const port = await appPort('STUDIO_V3_PORT');
@@ -43,7 +44,10 @@ const openStudio = async (t) => {
     await writeFile(join(folder, file), JSON.stringify({ round: 1, ...data[key][0] }));
   };
   const foundations = join(project, '.ethlete', 'design', 'product-a', 'foundations');
-  await adopt('round-1', 'directions', start, 'direction.json');
+  const round = await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8');
+  const direction = { ...directionRoundOf(round, 1).directions[0] };
+  delete direction.foundations;
+  await writeFile(join(start, 'direction.json'), JSON.stringify({ round: 1, ...direction }));
   await adopt('colors-round-1', 'palettes', join(foundations, 'colors'), 'colors.json');
   await adopt('typography-round-1', 'pairings', join(foundations, 'typography'), 'typography.json');
   await writeFile(join(start, 'questions.json'), JSON.stringify({ step: 'icons', questions: [] }));
@@ -95,11 +99,14 @@ test(
     const views = canvas.locator('et-richtung-view');
     await views.nth(3).waitFor({ state: 'attached', timeout: 60_000 });
     const { directions } = JSON.parse(await readFile(new URL('./fixtures/round-1.json', import.meta.url), 'utf8'));
-    for (const [index, { colors, fonts, radius }] of [directions[0], ...directions].entries()) {
+    for (const [index, { foundations }] of [directions[0], ...directions].entries()) {
+      const { primary, background, text: textColour } = foundations.colors;
+      const { heading, body } = foundations.typography;
+      const fonts = [heading.font, body.font];
       const view = views.nth(index);
-      for (const value of [...Object.values(colors), `${radius} px`])
+      for (const value of [primary, background, textColour, `${foundations.spacing.radius.md} px`])
         assert.ok(await view.getByText(value, { exact: true }).count(), value);
-      for (const font of new Set(Object.values(fonts))) assert.ok(await view.getByText(font, { exact: true }).count());
+      for (const font of new Set(fonts)) assert.ok(await view.getByText(font, { exact: true }).count());
       const loaded = await view.evaluate(async (element) => {
         await element.ownerDocument.fonts.ready;
 
@@ -107,8 +114,7 @@ test(
           .filter(({ status }) => status === 'loaded')
           .map(({ family }) => family.replaceAll(/["']/gu, ''));
       });
-      for (const font of Object.values(fonts))
-        assert.ok(loaded.includes(font), `${font} is drawn, not one of ${loaded}`);
+      for (const font of fonts) assert.ok(loaded.includes(font), `${font} is drawn, not one of ${loaded}`);
       const [field, text] = await view.evaluate((element) => [
         getComputedStyle(element.querySelector('input')).color,
         getComputedStyle(element.querySelector('[etSiteSection="Textfarbe"]')).color,

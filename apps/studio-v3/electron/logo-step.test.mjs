@@ -8,7 +8,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { explorerOf } from '../src/app/explorer-tree.ts';
 import { roundsLayoutOf } from '../src/app/canvas-layout.ts';
-import { layoutCanvasOf, logoCanvasOf } from '../src/app/logo-canvas.ts';
+import { layoutCanvasOf } from '../src/app/logo-canvas.ts';
 import { sessionStepFor } from './agent-session.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 import { adoptOption } from './adopt.mjs';
@@ -40,7 +40,7 @@ const productAfterRichtung = async (name) => {
   return folder;
 };
 
-test('the guided start asks for the logo right after Richtung', async () => {
+test('the guided start asks for the logo right after Richtung, and for the Startseite after it', async () => {
   assert.deepEqual(GUIDE_STEPS, [
     'start',
     'fragen',
@@ -58,8 +58,8 @@ test('the guided start asks for the logo right after Richtung', async () => {
 
   copyLogoRound(join(folder, 'start'));
   await adoptOption(folder, { step: 'logo', round: 1, id: 'a' });
-  assert.equal(await stepOf(folder), 'farben');
-  assert.equal((await startStateOf(folder)).step, 'farben');
+  assert.equal(await stepOf(folder), 'startseite');
+  assert.equal((await startStateOf(folder)).step, 'startseite');
 
   const groups = explorerOf(await stepOf(folder), await startStateOf(folder));
   const foundations = groups.find((group) => group.id === 'foundations').nodes;
@@ -68,36 +68,12 @@ test('the guided start asks for the logo right after Richtung', async () => {
     [
       ['richtung', 'done'],
       ['logo', 'done'],
-      ['farben', 'running'],
-      ['schrift', 'open'],
-      ['abstaende', 'open'],
-      ['icons', 'open'],
+      ['farben', 'done'],
+      ['schrift', 'done'],
+      ['abstaende', 'done'],
+      ['icons', 'done'],
     ],
   );
-});
-
-test('before Farben exists the logo screen draws each logo on the direction colours and fonts', async () => {
-  const folder = await productAfterRichtung('ohne-farben');
-  copyLogoRound(join(folder, 'start'));
-
-  const state = await startStateOf(folder);
-  const canvas = logoCanvasOf(state, state.adopted);
-
-  assert.deepEqual(state.errors, []);
-  assert.equal(state.colors, null);
-  assert.deepEqual(
-    canvas.rounds.map((round) => round.options.map((option) => option.id)),
-    [['a', 'b', 'c']],
-  );
-  for (const option of canvas.rounds[0].options) {
-    assert.match(option.logo, /^<svg /);
-    assert.equal(option.direction, state.adopted);
-    assert.equal(option.palette, null);
-    assert.equal(option.typography, null);
-    assert.equal(option.icons, null);
-  }
-  assert.equal(canvas.current, null);
-  assert.equal(canvas.adoptedRound, null);
 });
 
 test('a pick writes the drawings of the logo and removes those the new one does not have', async () => {
@@ -160,7 +136,7 @@ const until = async (check) => {
   assert.fail('timed out');
 };
 
-test('a fake agent run goes Richtung → Logo → Farben and reads the adopted logo for the colours', async () => {
+test('a fake agent run goes Richtung → Logo → Startseite and reads the adopted logo for the page', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-logo-run-'));
   const bin = join(dir, 'bin');
   const runProject = join(dir, 'project');
@@ -190,7 +166,6 @@ process.stdin.on('data', (chunk) => {
     }
     copyFileSync(fixture('logo-round-1.json'), join(start, 'logo-round-1.json'));
   }
-  if (text.startsWith('Schritt Farben.')) copyFileSync(fixture('colors-round-1.json'), join(start, 'colors-round-1.json'));
   process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
 });
 setInterval(() => undefined, 1000);
@@ -229,16 +204,15 @@ setInterval(() => undefined, 1000);
 
     await call('option:adopt', { ...request, step: 'logo', round: 1, id: 'a', text: 'Logo „Blatt“ übernommen.' });
     await until(async () => (await turns()).length === 2);
-    assert.equal(await stepOf(folder), 'farben');
-    await until(async () => (await startStateOf(folder)).colorRounds.length === 1);
+    assert.equal(await stepOf(folder), 'startseite');
+    assert.deepEqual((await startStateOf(folder)).colorRounds, []);
 
-    const [logo, farben] = await turns();
+    const [logo, page] = await turns();
     assert.match(logo.text, /^Schritt Logo\./);
-    assert.match(farben.text, /^Schritt Farben\./);
-    assert.match(farben.text, /^- foundations\/logo\/logo\.json: \{/m, 'the step message carries the adopted logo');
-    assert.match(farben.text, /^- assets\/logo\.svg: <svg/m);
-    assert.match(farben.text, /^- assets\/logo-small\.svg: <svg/m);
-    assert.doesNotMatch(farben.text, /foundations\/colors/);
+    assert.match(page.text, /^Schritt Startseite\./);
+    assert.match(page.text, /^- foundations\/logo\/logo\.json: \{/m, 'the step message carries the adopted logo');
+    assert.match(page.text, /^- assets\/logo\.svg: <svg/m);
+    assert.match(page.text, /^- assets\/logo-small\.svg: <svg/m);
   } finally {
     stop();
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;

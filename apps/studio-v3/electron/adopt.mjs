@@ -59,12 +59,12 @@ export async function adoptOption(folder, request) {
     return { replyRepeatsEvent: false, ...(picked ? { picked } : {}) };
   }
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
-  const { next, remove = [], setsFoundations = false } = await adoptedFilesOf(folder, state, request);
+  const { next, remove = [] } = await adoptedFilesOf(folder, state, request);
   const adopted = await adoptedJsonOf(folder, state, request.step);
   await writeChange(folder, request.change ?? null, {
     next: { ...next, [ADOPTED_JSON]: adopted },
     remove,
-    keepsUndo: setsFoundations || request.step !== (state.step ?? 'richtung'),
+    keepsUndo: request.step === 'richtung' || request.step !== (state.step ?? 'richtung'),
   });
 
   return { replyRepeatsEvent: false };
@@ -662,11 +662,10 @@ const directionFilesOf = async (folder, state, { round, id }) => {
       ...parts.map(({ next }) => next),
     ),
     remove: parts.flatMap(({ remove = [] }) => remove),
-    setsFoundations: parts.length > 0,
   };
 };
 
-/** The files `{ next, remove }` that make option `id` of a foundation step the adopted one; `setsFoundations` when it is a direction that brings the foundations of the steps after it. */
+/** The files `{ next, remove }` that make option `id` of a foundation step the adopted one. */
 async function adoptedFilesOf(folder, state, { step, round, id }) {
   if (step === 'richtung') return directionFilesOf(folder, state, { round, id });
   const optionIn = (rounds, key, label) => {

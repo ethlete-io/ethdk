@@ -4,7 +4,13 @@ import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
-import { adoptedDirectionOf, directionRoundOf, drawnIconsOf, roundNumberOf } from './directions.mjs';
+import {
+  adoptedDirectionOf,
+  directionRoundOf,
+  drawnIconsOf,
+  isWithoutFoundations,
+  roundNumberOf,
+} from './directions.mjs';
 import { dataRowsOf, dataSetOf, dataSetsOf, readDataSets, roundSetsOf } from './data-sets.mjs';
 import { drawnCssOf, startPageFilesIn } from './page-files.mjs';
 import { IMAGES_FILE, imageAssetsOf, imageRecordOf, imagesOf, roundImagesOf } from './images.mjs';
@@ -82,6 +88,7 @@ export async function productsOf(project) {
 
 /** The guide step after what stands: `adopted` is the direction, `hasDirections` whether a round of them is there, `isDrawn` whether the start page has been drawn, which a product can have without a logo. */
 const stepAfter = ({ isDrawn, hasDirections, adopted, logo, colors, typography, spacing, icons }) => {
+  if (adopted && !colors && !isDrawn) return 'richtung';
   if (adopted && !logo && !isDrawn) return 'logo';
   if (icons) return 'startseite';
   if (spacing) return 'icons';
@@ -668,6 +675,9 @@ export async function startStateOf(
   const errors = [];
   const quietErrors = [];
   const parsed = parserInto(errors);
+  const adoptedUpTo = adoptedUpToOf(await readJson(join(start, 'adopted.json')));
+  const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
+  const closedDirections = Math.max(adoptedUpTo.richtung ?? 0, adopted?.round ?? 0);
   for (const file of files) {
     const number = roundNumberOf(file);
     const colorNumber = colorRoundNumberOf(file);
@@ -676,7 +686,9 @@ export async function startStateOf(
     const iconsNumber = iconsRoundNumberOf(file);
     const logoNumber = logoRoundNumberOf(file);
     if (number !== null) {
-      const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
+      const round = await parsed(join(start, file), `start/${file}`, (text) =>
+        number <= closedDirections && isWithoutFoundations(text) ? null : directionRoundOf(text, number),
+      );
       if (round) rounds.push(round);
     } else if (colorNumber !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => paletteRoundOf(text, colorNumber));
@@ -695,7 +707,6 @@ export async function startStateOf(
       if (round) logoRounds.push(round);
     }
   }
-  const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
   const base = await baseOf(dirname(folder), basename(folder));
   const themesText = base === 'sdk' ? await readText(join(folder, THEMES_FILE)) : null;
   const hasColors = base !== 'sdk' || themesText !== null;
@@ -766,7 +777,6 @@ export async function startStateOf(
   const readPages = pagesWithBausteine(folder, pages);
   const iconSvgs = await iconSvgsOf(folder, [...iconRounds, ...rounds.map(drawnIconsOf)], icons, errors);
   const byNumber = (a, b) => a.number - b.number;
-  const adoptedUpTo = adoptedUpToOf(await readJson(join(start, 'adopted.json')));
   const logoSvgs = {};
   const drawn = async (path, label, key, required = true) => {
     const source = await readText(path);

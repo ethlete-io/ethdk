@@ -100,11 +100,11 @@ export function colorRoundNumberOf(fileName) {
   return match ? Number(match[1]) : null;
 }
 
-/** Parses one `start/colors-round-<n>.json`, a round of two to four colour palettes. */
+/** Parses one `start/colors-round-<n>.json`, a round of one to four colour palettes. */
 export function paletteRoundOf(text, number) {
   const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.palettes) || data.palettes.length < 2 || data.palettes.length > 4) {
-    throw new Error('"palettes" braucht zwei bis vier Paletten');
+  if (!data || !Array.isArray(data.palettes) || data.palettes.length < 1 || data.palettes.length > 4) {
+    throw new Error('"palettes" braucht ein bis vier Paletten');
   }
 
   const palettes = data.palettes.map((palette, index) => paletteOf(palette, index));

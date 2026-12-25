@@ -73,11 +73,7 @@ test('a foundation step opened at turn start shows its round until the round fil
   starts.open('chat', 'p', { kind: 'farben' });
   const state = { colorRounds: [] };
   const [round] = starts.marked('p', state, () => session).colorRounds;
-  assert.deepEqual(shownOf(round, 'palettes'), [
-    ['plant-1', 'Palette 1', 'Wird geplant'],
-    ['plant-2', 'Palette 2', 'Wird geplant'],
-    ['plant-3', 'Palette 3', 'Wird geplant'],
-  ]);
+  assert.deepEqual(shownOf(round, 'palettes'), [['plant-1', 'Palette 1', 'Wird geplant']]);
   starts.event(session, write('start/colors-round-1.json'));
   assert.equal(
     starts.marked('p', state, () => session).colorRounds[0].palettes[0].drawing,

@@ -1,36 +1,167 @@
 {
   "note": "Erste Vorschläge",
-  "replies": ["Mehr Farbe bitte", "Wirkt mir zu kühl", "Natürlicher, weniger Technik", "Etwas hochwertiger bitte"],
+  "replies": [
+    "Mehr Farbe bitte",
+    "Wirkt mir zu kühl",
+    "Natürlicher, weniger Technik",
+    "Etwas hochwertiger bitte"
+  ],
   "directions": [
     {
       "id": "a",
       "name": "Frische Minze",
       "why": "Das kräftige Minzgrün auf hellem Grund verbindet Frische mit Natürlichkeit.",
       "recommended": true,
-      "colors": { "primary": "#2b7656", "background": "#f5faf6", "text": "#13261d" },
-      "fonts": { "heading": "Jost", "body": "Inter" },
-      "radius": 12,
-      "sample": { "brand": "Minzwerk" }
+      "sample": {
+        "brand": "Minzwerk"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#2b7656",
+          "background": "#f5faf6",
+          "text": "#13261d",
+          "accent": "#2b7656",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Jost",
+            "weight": 600
+          },
+          "body": {
+            "font": "Inter"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 12,
+            "md": 12,
+            "lg": 12
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     },
     {
       "id": "b",
       "name": "Erdig und warm",
       "why": "Olivgrün und warmes Papierweiß betonen die natürlichen Zutaten und wirken bodenständig.",
       "recommended": false,
-      "colors": { "primary": "#5c6a2e", "background": "#f6f1e7", "text": "#2a2419" },
-      "fonts": { "heading": "Fraunces", "body": "Inter" },
-      "radius": 4,
-      "sample": { "brand": "Minzwerk" }
+      "sample": {
+        "brand": "Minzwerk"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#5c6a2e",
+          "background": "#f6f1e7",
+          "text": "#2a2419",
+          "accent": "#5c6a2e",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Fraunces",
+            "weight": 600
+          },
+          "body": {
+            "font": "Inter"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 4,
+            "md": 4,
+            "lg": 4
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     },
     {
       "id": "c",
       "name": "Klar und ruhig",
       "why": "Ein dunkles Petrol auf reinem Weiß wirkt klar und sorgfältig und lässt die Zutaten für sich sprechen.",
       "recommended": false,
-      "colors": { "primary": "#1f5a5e", "background": "#ffffff", "text": "#121b1c" },
-      "fonts": { "heading": "Inter", "body": "Inter" },
-      "radius": 0,
-      "sample": { "brand": "Minzwerk" }
+      "sample": {
+        "brand": "Minzwerk"
+      },
+      "foundations": {
+        "colors": {
+          "primary": "#1f5a5e",
+          "background": "#ffffff",
+          "text": "#121b1c",
+          "accent": "#1f5a5e",
+          "surface": "#ffffff",
+          "border": "#d5dad2",
+          "textMuted": "#56605a",
+          "success": "#2f7d4a",
+          "warning": "#9a6512",
+          "danger": "#b3362d"
+        },
+        "typography": {
+          "heading": {
+            "font": "Inter",
+            "weight": 600
+          },
+          "body": {
+            "font": "Inter"
+          }
+        },
+        "spacing": {
+          "base": 4,
+          "steps": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            10,
+            16
+          ],
+          "radius": {
+            "sm": 0,
+            "md": 0,
+            "lg": 0
+          }
+        },
+        "icons": {
+          "set": "lucide"
+        }
+      }
     }
   ]
 }

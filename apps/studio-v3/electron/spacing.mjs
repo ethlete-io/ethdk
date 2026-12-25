@@ -58,11 +58,11 @@ export function spacingRoundNumberOf(fileName) {
   return match ? Number(match[1]) : null;
 }
 
-/** Parses one `start/spacing-round-<n>.json`, a round of two to four spacing scales with corner radii. */
+/** Parses one `start/spacing-round-<n>.json`, a round of one to four spacing scales with corner radii. */
 export function scaleRoundOf(text, number) {
   const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.scales) || data.scales.length < 2 || data.scales.length > 4) {
-    throw new Error('"scales" braucht zwei bis vier Abstandsskalen');
+  if (!data || !Array.isArray(data.scales) || data.scales.length < 1 || data.scales.length > 4) {
+    throw new Error('"scales" braucht ein bis vier Abstandsskalen');
   }
 
   const scales = data.scales.map(scaleOf);

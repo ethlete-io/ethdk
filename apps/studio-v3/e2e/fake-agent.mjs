@@ -66,40 +66,8 @@ const NEXT = [
     say: 'Drei Logos gezeichnet.',
   },
   {
-    ready: (folder) => existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
-    done: (folder) =>
-      existsSync(join(folder, 'start', 'colors-round-1.json')) ||
-      existsSync(join(folder, 'foundations', 'colors', 'colors.json')),
-    run: (folder) => write(folder, 'start/colors-round-1.json', 'colors-round-glass.json'),
-    say: 'Drei Farbwelten gezeichnet.',
-  },
-  {
-    ready: (folder) => existsSync(join(folder, 'foundations', 'colors', 'colors.json')),
-    done: (folder) =>
-      existsSync(join(folder, 'start', 'typography-round-1.json')) ||
-      existsSync(join(folder, 'foundations', 'typography', 'typography.json')),
-    run: (folder) => write(folder, 'start/typography-round-1.json', 'typography-round-1.json'),
-    say: 'Drei Schriftpaare gezeichnet.',
-  },
-  {
-    ready: (folder) => existsSync(join(folder, 'foundations', 'typography', 'typography.json')),
-    done: (folder) =>
-      existsSync(join(folder, 'start', 'spacing-round-1.json')) ||
-      existsSync(join(folder, 'foundations', 'spacing', 'spacing.json')),
-    run: (folder) => write(folder, 'start/spacing-round-1.json', 'spacing-round-1.json'),
-    say: 'Drei Abstandsskalen gezeichnet.',
-  },
-  {
-    ready: (folder) => existsSync(join(folder, 'foundations', 'spacing', 'spacing.json')),
-    done: (folder) =>
-      existsSync(join(folder, 'start', 'icons-round-1.json')) ||
-      existsSync(join(folder, 'foundations', 'icons', 'icons.json')),
-    run: (folder) => write(folder, 'start/icons-round-1.json', 'icons-round-1.json'),
-    say: 'Drei Icon-Sets gezeigt.',
-  },
-  {
     ready: (folder) =>
-      !!process.env.FAKE_AGENT_PICTURE_QUESTION && existsSync(join(folder, 'foundations', 'icons', 'icons.json')),
+      !!process.env.FAKE_AGENT_PICTURE_QUESTION && existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
     done: (folder) => readFileSync(join(folder, 'start', 'answers.json'), 'utf8').includes('pictures:start'),
     run: (folder) =>
       writeFileSync(
@@ -109,7 +77,7 @@ const NEXT = [
     say: 'Für den Entwurf fehlen noch Bilder.',
   },
   {
-    ready: (folder) => existsSync(join(folder, 'foundations', 'icons', 'icons.json')),
+    ready: (folder) => existsSync(join(folder, 'foundations', 'logo', 'logo.json')),
     done: (folder) => existsSync(join(folder, 'pages', 'start', 'layouts-round-1')),
     run: (folder) => {
       const dir = join(folder, 'pages', 'start', 'layouts-round-1');

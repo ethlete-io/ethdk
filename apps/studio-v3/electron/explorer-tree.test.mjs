@@ -50,13 +50,9 @@ const treeOf = async (folder) => explorerOf(await stepOf(folder), await startSta
 const statesOf = (groups) =>
   Object.fromEntries(groups.flatMap((group) => group.nodes.map((node) => [node.step, node.state])));
 
-test('mid-setup: Richtung, Logo and Farben are done, Schrift runs, the rest waits', async () => {
-  const folder = await productWith('mitte', [
-    ['round-1.json', 'richtung'],
-    ['logo-round-1.json', 'logo'],
-    ['colors-round-1.json', 'farben'],
-  ]);
-  copyFileSync(fixture('typography-round-1.json'), join(folder, 'start', 'typography-round-1.json'));
+test('mid-setup: Richtung and the foundations it sets are done, Logo runs, the Startseite waits', async () => {
+  const folder = await productWith('mitte', [['round-1.json', 'richtung']]);
+  copyFileSync(fixture('logo-round-1.json'), join(folder, 'start', 'logo-round-1.json'));
 
   const groups = await treeOf(folder);
 
@@ -66,11 +62,11 @@ test('mid-setup: Richtung, Logo and Farben are done, Schrift runs, the rest wait
   );
   assert.deepEqual(statesOf(groups), {
     richtung: 'done',
-    logo: 'done',
+    logo: 'running',
     farben: 'done',
-    schrift: 'running',
-    abstaende: 'open',
-    icons: 'open',
+    schrift: 'done',
+    abstaende: 'done',
+    icons: 'done',
     startseite: 'open',
   });
   const farben = groups[0].nodes[2];
@@ -94,9 +90,9 @@ test('a reopen restores a done or running node and falls back to the running one
   const groups = await treeOf(join(project, 'mitte'));
 
   assert.equal(selectedNodeOf(groups, 'farben'), 'farben');
-  assert.equal(selectedNodeOf(groups, 'schrift'), 'schrift');
-  assert.equal(selectedNodeOf(groups, 'icons'), 'schrift');
-  assert.equal(selectedNodeOf(groups, null), 'schrift');
+  assert.equal(selectedNodeOf(groups, 'logo'), 'logo');
+  assert.equal(selectedNodeOf(groups, 'startseite'), 'logo');
+  assert.equal(selectedNodeOf(groups, null), 'logo');
 });
 
 test('after Icons the Startseite node under Seiten runs', async () => {

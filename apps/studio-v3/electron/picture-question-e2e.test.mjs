@@ -6,6 +6,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
+import { directionRoundOf } from './directions.mjs';
 import { launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { drawnPng, inMain } from './fixtures/in-main.mjs';
@@ -135,7 +136,8 @@ for (const { id, from, way, name } of fixtures)
         }
         await rm(dir, { recursive: true, force: true });
       });
-      const [direction] = JSON.parse(await readFile(join(here, 'fixtures', 'round-1.json'), 'utf8')).directions;
+      const roundText = await readFile(join(here, 'fixtures', 'round-1.json'), 'utf8');
+      const direction = { ...directionRoundOf(roundText, 1).directions[0], foundations: undefined };
       const folder = join(root, id);
       await cp(join(here, 'fixtures', 'split-pages', from), folder, { recursive: true });
       await rm(join(folder, 'pages'), { recursive: true });

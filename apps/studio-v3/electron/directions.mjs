@@ -79,7 +79,8 @@ const partOf = (where, read, data) => {
 };
 
 const foundationsOf = (foundations, head, where) => {
-  const { colors, typography, spacing, icons } = foundations ?? {};
+  if (!foundations) throw new Error(`${where} fehlt`);
+  const { colors, typography, spacing, icons } = foundations;
   const set = partOf(`${where}.icons`, adoptedIconsOf, { ...icons, id: head.id });
   if (set.set === DRAWN_SET && !FOLDER_NAME.test(head.id))
     throw new Error(`${where}.icons braucht eine Richtung mit einer "id" aus a-z, 0-9 und -`);
@@ -92,11 +93,10 @@ const foundationsOf = (foundations, head, where) => {
   };
 };
 
-/** The direction with its `foundations` by step; one that brings none has an empty object there and is picked alone. */
+/** The direction with its `foundations` by step. */
 const directionInRoundOf = (direction, index) => {
-  if (direction?.foundations === undefined) return { ...directionOf(direction, index), foundations: {} };
   const where = `Richtung ${index + 1}`;
-  const foundations = foundationsOf(direction.foundations, headOf(direction, where), `${where}.foundations`);
+  const foundations = foundationsOf(direction?.foundations, headOf(direction, where), `${where}.foundations`);
   const { farben, schrift, abstaende } = foundations;
   const fonts = { heading: schrift.heading.font, body: schrift.body.font };
 
@@ -109,9 +109,12 @@ const directionInRoundOf = (direction, index) => {
 /** The drawn icon sets of the directions of `round`, as the icon round `iconSvgsOf` reads: they lie in `start/icons-round-direction-<n>/<id>/`. */
 export const drawnIconsOf = (round) => {
   const number = `direction-${round.number}`;
-  const drawn = round.directions.filter(({ foundations }) => foundations.icons?.set === DRAWN_SET);
+  const drawn = round.directions.filter(({ foundations }) => foundations.icons.set === DRAWN_SET);
 
-  return { number, sets: drawn.map(({ id }) => ({ id, set: DRAWN_SET, svgKey: drawnIconsKeyOf(round.number, id) })) };
+  return {
+    number,
+    sets: drawn.map(({ id }) => ({ id, set: DRAWN_SET, svgKey: drawnIconsKeyOf(round.number, id) })),
+  };
 };
 
 /** The `iconSvgs` key of the drawn icons of direction `id` of round `number`. */
@@ -123,6 +126,17 @@ export function roundNumberOf(fileName) {
 
   return match ? Number(match[1]) : null;
 }
+
+/** Whether a `start/round-<n>.json` was written before a direction carried its foundations. */
+export const isWithoutFoundations = (text) => {
+  try {
+    const { directions } = JSON.parse(text);
+
+    return directions.length > 0 && directions.every((direction) => direction && !('foundations' in direction));
+  } catch {
+    return false;
+  }
+};
 
 /** Parses one `start/round-<n>.json`, a round of two to four visual directions. */
 export function directionRoundOf(text, number) {

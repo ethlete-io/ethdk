@@ -37,28 +37,24 @@ const FOUNDATIONS = {
     roundsKey: 'colorRounds',
     optionsKey: 'palettes',
     label: 'Palette',
-    count: 3,
     file: /^start\/colors-round-(\d+)\.json$/u,
   },
   schrift: {
     roundsKey: 'typographyRounds',
     optionsKey: 'pairings',
     label: 'Schriftpaar',
-    count: 4,
     file: /^start\/typography-round-(\d+)\.json$/u,
   },
   abstaende: {
     roundsKey: 'spacingRounds',
     optionsKey: 'scales',
     label: 'Abstandsskala',
-    count: 3,
     file: /^start\/spacing-round-(\d+)\.json$/u,
   },
   icons: {
     roundsKey: 'iconRounds',
     optionsKey: 'sets',
     label: 'Iconset',
-    count: 3,
     file: /^start\/icons-round-(\d+)\.json$/u,
   },
 };
@@ -121,9 +117,11 @@ export const roundOfPath = (path) => {
   return null;
 };
 
-/** The step whose first round the turn after an adopt opens: a foundation step without a round yet, else null. */
+const STEPS_OF_START = ['richtung', 'logo'];
+
+/** The step whose first round the turn after an adopt opens: the direction or the logo without a round yet, else null. */
 export const openedFoundationOf = (step, state) =>
-  step in FOUNDATIONS && !(state[FOUNDATIONS[step].roundsKey] ?? []).length ? step : null;
+  STEPS_OF_START.includes(step) && !(state[FOUNDATIONS[step].roundsKey] ?? []).length ? step : null;
 
 const productPathOf = (root, path) => {
   const inside = relative(root, path);
@@ -492,7 +490,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         };
         continue;
       }
-      const { roundsKey, optionsKey, label, count } = FOUNDATIONS[entry.kind];
+      const { roundsKey, optionsKey, label, count = 1 } = FOUNDATIONS[entry.kind];
       const rounds = shown[roundsKey] ?? [];
       const landed = rounds.find(({ number }) => number === entry.number);
       if (landed) {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,7 @@ import { adoptOption, undoChange } from './adopt.mjs';
 import { directionRoundOf } from './directions.mjs';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { ICON_NAMES } from './icons.mjs';
+import { openedFoundationOf } from './round-starts.mjs';
 import { startStateOf, stepOf } from './product-state.mjs';
 import { themesIn } from './product-themes.mjs';
 
@@ -183,4 +184,78 @@ test('with the SDK base another direction picked later sets the themes of its ow
   await pick(folder, 'richtung', 'b');
   assert.notDeepEqual(await themes(), first);
   assert.equal((await startStateOf(folder)).colors.colors.primary, '#123456');
+});
+
+const OLD_ROUND = JSON.stringify({
+  replies: ['Ruhiger'],
+  directions: ['a', 'b'].map((id) => ({
+    id,
+    name: id,
+    why: 'Passt.',
+    colors: { primary: '#7a4a21', background: '#faf6ef', text: '#2a2018' },
+    fonts: { heading: 'Inter', body: 'Inter' },
+    radius: 4,
+    sample: { brand: 'Marke' },
+  })),
+});
+
+test('an old project opens without an error of its picked direction round, a newer round without foundations is one', async (t) => {
+  const folder = await folderOf(t, 'tischlerei');
+  const [direction] = JSON.parse(OLD_ROUND).directions;
+  await writeFiles(folder, {
+    'start/round-1.json': OLD_ROUND,
+    'start/direction.json': JSON.stringify({ round: 1, ...direction }),
+  });
+  const { errors, adopted } = await startStateOf(folder);
+  assert.deepEqual(errors, []);
+  assert.equal(adopted.id, 'a');
+  await writeFiles(folder, { 'start/round-2.json': OLD_ROUND });
+  const later = (await startStateOf(folder)).errors;
+  assert.equal(later.length, 1);
+  assert.match(later[0], /round-2\.json.*foundations fehlt/u);
+});
+
+test('an old project with a picked direction and no colours asks for a direction again, whose pick brings all four', async (t) => {
+  const folder = await folderOf(t, 'tischlerei');
+  const round = await readFile(join(folder, 'start/round-1.json'), 'utf8');
+  const [direction] = JSON.parse(OLD_ROUND).directions;
+  await writeFiles(folder, {
+    'start/round-1.json': OLD_ROUND,
+    'start/direction.json': JSON.stringify({ round: 1, ...direction }),
+  });
+  assert.equal(await stepOf(folder), 'richtung');
+  const old = await startStateOf(folder);
+  assert.equal(old.step, 'richtung');
+  assert.deepEqual(old.rounds, [], 'no frame of the old round');
+  await rename(join(folder, 'start/icons-round-direction-1'), join(folder, 'start/icons-round-direction-2'));
+  await writeFiles(folder, { 'start/round-2.json': round });
+  const { directions } = JSON.parse(round);
+  await adoptOption(folder, { step: 'richtung', round: 2, id: directions[0].id });
+  const { colors, typography, spacing, icons, errors } = await startStateOf(folder);
+  assert.ok(colors && typography && spacing && icons);
+  assert.deepEqual(errors, []);
+  assert.equal(await stepOf(folder), 'logo');
+});
+
+test('the icons drawn for a direction carry names of their own, and only what is there is measured', async (t) => {
+  const folder = await folderOf(t, 'tischlerei');
+  const dir = 'start/icons-round-direction-1';
+  for (const id of ['a', 'b']) await rm(join(folder, dir, id), { recursive: true });
+  await writeFiles(folder, {
+    [`${dir}/a/hobel.svg`]: ICON,
+    [`${dir}/a/saege.svg`]: ICON,
+    [`${dir}/b/hobel.svg`]: ICON,
+  });
+  assert.deepEqual((await startStateOf(folder)).errors, []);
+  await writeFiles(folder, { [`${dir}/b/saege.svg`]: ICON.replace('0 0 24 24', '0 0 48 48') });
+  assert.match((await startStateOf(folder)).errors.join(), /-1\/b\/ mischt verschiedene viewBox$/u);
+  await rm(join(folder, dir, 'b'), { recursive: true });
+  assert.match((await startStateOf(folder)).errors.join(), /-1\/b\/ hat keine gültigen Icons$/u);
+  await pick(folder, 'richtung');
+  assert.deepEqual((await startStateOf(folder)).icons.icons, ['hobel', 'saege']);
+});
+
+test('only the direction and the logo open a round by themselves', () => {
+  for (const step of ['richtung', 'logo']) assert.equal(openedFoundationOf(step, {}), step);
+  for (const step of ['farben', 'schrift', 'abstaende', 'icons']) assert.equal(openedFoundationOf(step, {}), null);
 });

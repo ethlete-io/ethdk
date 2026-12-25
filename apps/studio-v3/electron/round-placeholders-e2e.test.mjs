@@ -48,18 +48,12 @@ const settled = async (page) => {
 const logoSvg = (name, color) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60"><circle cx="30" cy="30" r="20" fill="${color}"/><text x="62" y="40" font-family="Inter" font-size="28" fill="${color}">${name}</text></svg>`;
 
-/** The steps after the logo: its step, the adopt message before it, the round file, its fixture and how many placeholders the step opens with. */
-const LATER_STEPS = [
-  ['farben', 'Logo „', 'colors-round-1.json', 'colors-round-glass.json', 3],
-  ['schrift', 'Farben „', 'typography-round-1.json', 'typography-round-1.json', 4],
-  ['abstaende', 'Schrift „', 'spacing-round-1.json', 'spacing-round-1.json', 3],
-  ['icons', 'Abstände „', 'icons-round-1.json', 'icons-round-1.json', 3],
-];
-
 const PRODUCTS = [
   { id: 'zahnpasta-shop', brand: 'Frischling', color: '#4f7a5c', logos: ['a', 'b', 'c'] },
   { id: 'lagerleitstand', brand: 'Halle 9', color: '#1d4ed8', logos: ['a', 'b', 'c', 'd'] },
 ];
+
+const WISH = 'Zeig mir andere Farben.';
 
 /** Puts a `claude` first on the path that answers from the file `script`. */
 const fakeAgentOf = async (t, { dir, project, script }) => {
@@ -119,7 +113,7 @@ const foundationStudioOf = async (t, { brand }) => {
 
 for (const one of PRODUCTS) {
   test(
-    `${one.id}: every foundation round stands as placeholders as tall as its view, and the view stays when results land`,
+    `${one.id}: the logo round stands as placeholders, and the view stays when results land`,
     { timeout: 420_000 },
     async (t) => {
       const { page, take, script, gate, open } = await foundationStudioOf(t, one);
@@ -133,19 +127,7 @@ for (const one of PRODUCTS) {
       }));
       const [first, ...others] = one.logos;
       const svgOf = (id) => [svgPathOf(id), logoSvg(one.brand, one.color)];
-      const laterRounds = [];
-      for (const [step, when, file, fixtureName, placeholders] of LATER_STEPS) {
-        laterRounds.push({
-          step,
-          placeholders,
-          when,
-          gate: gate(step),
-          files: { [`start/${file}`]: await readFile(fixture(fixtureName), 'utf8') },
-          say: 'Gezeichnet.',
-        });
-      }
       await script([
-        ...laterRounds,
         {
           when: 'Richtung „Ruhiger Salbei“ übernommen',
           steps: [
@@ -165,6 +147,13 @@ for (const one of PRODUCTS) {
           gate: gate('rest'),
           files: Object.fromEntries(others.map(svgOf)),
           say: 'Die Logos stehen.',
+        },
+        {
+          when: WISH,
+          steps: [{ starts: ['start/colors-round-1.json'] }],
+          gate: gate('wished'),
+          files: { 'start/colors-round-1.json': await readFile(fixture('colors-round-1.json'), 'utf8') },
+          say: 'Drei Farbwelten gezeichnet.',
         },
       ]);
       const aktuell = page.locator('[data-row="current"]');
@@ -190,38 +179,28 @@ for (const one of PRODUCTS) {
         assert.deepEqual(boxesOf(view), boxesOf(drawing), `${step}: every logo stands at its placeholder`);
       }
 
-      for (const { step, placeholders } of laterRounds) {
-        await take();
-        await drawnIn(page, placeholders);
-        const stepDrawing = await settled(page);
-        assert.equal(await aktuell.count(), step === 'farben' ? 1 : 0, `${step}: "Aktuell" while the round is open`);
-        const canvas = page.frames().find((frame) => frame.url().includes('canvas.html'));
-        await waitFor(
-          async () => (await canvas.locator('[data-drawing]').count()) === placeholders,
-          `${step}: drawn placeholders`,
-          10_000,
-        );
-        await shot(page, `${one.id}-${step}-1-drawing`);
-        await open(step);
-        await drawnIn(page, 0);
-        const stepAfter = await settled(page);
-        await shot(page, `${one.id}-${step}-2-after`);
-        t.diagnostic(`${step} ${JSON.stringify({ drawing: stepDrawing, after: stepAfter })}`);
-        assert.deepEqual(cameraOf(stepAfter), cameraOf(stepDrawing), `${step}: zoom and position`);
-        const placed = boxesOf(stepDrawing).slice(0, stepAfter.frames.length);
-        const landed = boxesOf(stepAfter);
-        if (step === 'abstaende') {
-          const placeOf = ({ x, y, w }) => ({ x, y, w });
-          assert.deepEqual(landed.map(placeOf), placed.map(placeOf), `${step}: every result stands at its placeholder`);
-        } else {
-          assert.deepEqual(landed, placed, `${step}: every result stands at its placeholder, at its size`);
-        }
-      }
-
+      await take();
+      await page.locator('[data-chip^="r1:"]').first().waitFor({ state: 'hidden', timeout: 30_000 });
       await page.locator('et-tree').getByText('Logo', { exact: true }).first().click();
       await aktuell.waitFor({ timeout: 30_000 });
       await settled(page);
       await shot(page, `${one.id}-logo-4-adopted`);
+
+      await page.locator('et-tree').getByText('Farben', { exact: true }).first().click();
+      const input = page.getByLabel('Nachricht an den Agent');
+      await input.fill(WISH);
+      await input.press('Enter');
+      await drawnIn(page, 1);
+      await settled(page);
+      await shot(page, `${one.id}-colours-1-drawing`);
+      await open('wished');
+      await drawnIn(page, 0);
+      await waitFor(
+        async () => (await page.locator('[data-chip^="r1:"]').count()) === 3,
+        'the three wished palettes stand',
+        30_000,
+      );
+      await shot(page, `${one.id}-colours-2-after`);
     },
   );
 }

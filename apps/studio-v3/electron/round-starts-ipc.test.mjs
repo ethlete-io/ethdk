@@ -311,63 +311,72 @@ test(
 );
 
 test(
-  'a foundation step opened by an adopt shows its round at turn start until the file lands',
+  'the logo step opened by the pick of a direction shows its round at turn start until the file lands',
   { timeout: 60_000 },
   async () => {
     const studio = await studioWith({
-      plan: (colors) => ({
+      plan: ({ round, svg }) => ({
         1: [
           { gate: 'c1' },
-          { stream: 'start/colors-round-1.json' },
+          { stream: 'start/logo-round-1.json' },
           { gate: 'c2' },
-          { write: 'start/colors-round-1.json', text: colors },
+          ...['a', 'b', 'c'].flatMap((id) => [
+            { write: `start/logo-round-1-${id}.svg`, text: svg },
+            { write: `start/logo-round-1-${id}-small.svg`, text: svg },
+          ]),
+          { write: 'start/logo-round-1.json', text: round },
           { gate: 'c3' },
-          { reply: 'Drei Paletten.' },
+          { reply: 'Drei Logos.' },
         ],
       }),
       prepare: async (folder) => {
-        const colors = await readFile(join(folder, 'start', 'colors-round-1.json'), 'utf8');
-        for (const name of ['colors', 'typography', 'spacing', 'icons', 'logo']) {
-          await rm(join(folder, 'foundations', name), { recursive: true, force: true });
-        }
-        for (const step of ['colors', 'typography', 'spacing', 'icons']) {
-          await rm(join(folder, 'start', `${step}-round-1.json`), { force: true });
-        }
+        const fixture = (name) => readFile(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+        await rm(join(folder, 'foundations'), { recursive: true, force: true });
+        await rm(join(folder, 'start'), { recursive: true, force: true });
+        await mkdir(join(folder, 'start'));
+        await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
+        await writeFile(join(folder, 'start', 'round-1.json'), await fixture('round-1.json'));
 
-        return colors;
+        return { round: await fixture('logo-round-1.json'), svg: await fixture('logo-round-1-a.svg') };
       },
     });
     try {
       await studio.call('product:watch', studio.request);
-      await studio.call('option:adopt', { ...studio.request, step: 'logo', round: 1, id: 'a', text: 'Logo „a“.' });
+      await studio.call('option:adopt', {
+        ...studio.request,
+        step: 'richtung',
+        round: 1,
+        id: 'a',
+        text: 'Richtung „a“.',
+      });
       await until(async () => (await studio.turns()).length === 1, 'the adopt turn');
-      await until(() => lastStart(studio.events)?.colorRounds?.length, 'the colour round at turn start');
-      assert.deepEqual(shownOf(lastStart(studio.events).colorRounds[0], 'palettes'), [
-        ['plant-1', 'Palette 1', 'Wird geplant'],
-        ['plant-2', 'Palette 2', 'Wird geplant'],
-        ['plant-3', 'Palette 3', 'Wird geplant'],
+      await until(() => lastStart(studio.events)?.logoRounds?.length, 'the logo round at turn start');
+      assert.deepEqual(shownOf(lastStart(studio.events).logoRounds[0], 'logos'), [
+        ['plant-1', 'Logo 1', 'Wird geplant'],
+        ['plant-2', 'Logo 2', 'Wird geplant'],
+        ['plant-3', 'Logo 3', 'Wird geplant'],
       ]);
 
       await studio.open('c1');
       await until(
-        () => /^Wird gezeichnet/u.test(lastStart(studio.events).colorRounds[0].palettes[0].drawing ?? ''),
+        () => /^Wird gezeichnet/u.test(lastStart(studio.events).logoRounds[0].logos[0].drawing ?? ''),
         'the streamed write turns planning into drawing',
       );
       await studio.open('c2');
       await until(
-        () => lastStart(studio.events).colorRounds[0].palettes.every(({ drawing }) => !drawing),
+        () => lastStart(studio.events).logoRounds[0].logos.every(({ drawing }) => !drawing),
         'the landed file replaces the placeholder',
       );
-      const palettes = lastStart(studio.events).colorRounds[0].palettes;
-      assert.ok(palettes.length > 1);
-      assert.ok(!palettes.some(({ id }) => id.startsWith('plant')));
+      const logos = lastStart(studio.events).logoRounds[0].logos;
+      assert.ok(logos.length > 1);
+      assert.ok(!logos.some(({ id }) => id.startsWith('plant')));
 
       const ends = busyEnds(studio.events);
       await studio.open('c3');
       await until(() => busyEnds(studio.events) > ends, 'turn end');
       await delay(300);
-      assert.equal(lastStart(studio.events).colorRounds.length, 1);
-      assert.ok(lastStart(studio.events).colorRounds[0].palettes.every(({ drawing }) => !drawing));
+      assert.equal(lastStart(studio.events).logoRounds.length, 1);
+      assert.ok(lastStart(studio.events).logoRounds[0].logos.every(({ drawing }) => !drawing));
     } finally {
       await studio.close();
     }

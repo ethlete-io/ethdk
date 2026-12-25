@@ -36,14 +36,14 @@ test('a real icon round keeps its sets and one recommendation', () => {
   assert.ok(round.sets.every((choice) => choice.name && choice.licence));
 });
 
-test('an icon round without exactly one recommendation, with a repeated or unknown set is refused', () => {
+test('an icon round without a set or without exactly one recommendation, with a repeated or unknown set is refused', () => {
   const sets = JSON.parse(fixture).sets;
 
   assert.throws(() => iconRoundOf(withSets(sets.map((choice) => ({ ...choice, recommended: false }))), 1));
   assert.throws(() => iconRoundOf(withSets(sets.map((choice) => ({ ...choice, recommended: true }))), 1));
   assert.throws(() => iconRoundOf(withSets(sets.map((choice) => ({ ...choice, set: sets[0].set }))), 1));
   assert.throws(() => iconRoundOf(withSets([{ ...sets[0], set: 'feather' }, sets[1]]), 1));
-  assert.throws(() => iconRoundOf(withSets([sets[0]]), 1));
+  assert.throws(() => iconRoundOf(withSets([]), 1));
 });
 
 test('icon round file names give their number and never match another round', () => {
@@ -156,9 +156,8 @@ test('the canvas gets every icon of each set of a round in one order, and what a
     assert.deepEqual(Object.keys(svgs[round.sets[0].svgKey]), [...ICON_NAMES, 'ticket']);
     assert.ok(svgs[adopted.svgKey].ticket);
     assert.ok(svgs[adopted.svgKey]['arrow-right']);
-    assert.equal(errors.length, 2);
+    assert.equal(errors.length, 1);
     assert.match(errors[0], /icons-round-1\/eigen\/play\.svg .*currentColor/);
-    assert.match(errors[1], /icons-round-1\/eigen\/ fehlt: bag\.svg, play\.svg/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

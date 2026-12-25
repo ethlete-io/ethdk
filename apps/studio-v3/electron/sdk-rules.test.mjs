@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { productThemesOf } from '../src/app/direction-theme.ts';
+import { adoptOption } from './adopt.mjs';
+import { startStateOf } from './product-state.mjs';
 import { THEMES_FILE, themesTextOf } from './product-themes.mjs';
 import { storeBase } from './sdk-base.mjs';
-import { SDK_PROMPT, sdkCheckOf, sdkFindingsOf, shownColorRoundsOf, shownLineOf } from './sdk-rules.mjs';
+import { SDK_PROMPT, sdkCheckOf, sdkFindingsOf, shownColourRoundsOf, shownLineOf } from './sdk-rules.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
 
 const GOOD = {
@@ -22,6 +24,8 @@ const GOOD = {
   danger: '#b91c1c',
 };
 
+const themesOf = (colors) => productThemesOf(null, { ...GOOD, ...colors });
+
 const rulesOf = (input) => sdkFindingsOf(input).map((finding) => finding.rule);
 
 test('the prompt lines name the rules the agent can break', () => {
@@ -32,62 +36,32 @@ test('the palettes the fake agent draws follow the rules, in their round and onc
   for (const file of ['colors-round-1.json', 'colors-round-glass.json']) {
     const { palettes } = JSON.parse(await readFile(new URL(`./fixtures/${file}`, import.meta.url), 'utf8'));
     for (const { id, colors } of palettes) {
-      const picked = { colors: { colors }, productThemes: productThemesOf(null, colors) };
-      const keys = [{ colors: { colors } }, picked].flatMap(sdkFindingsOf).map(({ key }) => key);
+      const keys = sdkFindingsOf({ productThemes: themesOf(colors) }).map(({ key }) => key);
       assert.deepEqual(keys, [], `${file} ${id}`);
     }
   }
 });
 
 test('a palette that follows the rules has no finding', () => {
-  assert.deepEqual(sdkFindingsOf({ colors: { colors: GOOD }, css: [] }), []);
+  assert.deepEqual(sdkFindingsOf({ productThemes: themesOf(GOOD), css: [] }), []);
 });
 
 test('SURFACE-LEVELS: a card surface close to the background hits, a distinct one misses', () => {
-  const close = { colors: { ...GOOD, surface: '#fafafa' } };
-  assert.deepEqual(rulesOf({ colors: close }), ['SURFACE-LEVELS']);
-  assert.match(sdkFindingsOf({ colors: close })[0].text, /light-elevated \(elevation 1\)/u);
-  assert.deepEqual(rulesOf({ colors: { colors: GOOD } }), []);
-  assert.deepEqual(rulesOf({ colors: close, minDeltaE: 1 }), []);
-});
-
-test('SURFACE-NAMES: a wrongly named surface theme hits, SDK names miss', () => {
-  const themes = (names) => ({
-    surfaceThemes: [
-      {
-        name: names[0],
-        type: 'dark',
-        elevation: 0,
-        background: '10 10 10',
-        color: '240 240 240',
-        colorMuted: '200 200 200',
-      },
-      {
-        name: names[1],
-        type: 'dark',
-        elevation: 1,
-        background: '40 40 40',
-        color: '240 240 240',
-        colorMuted: '200 200 200',
-      },
-    ],
-  });
-  const hit = sdkFindingsOf({ colors: themes(['dark', 'card']) });
-  assert.deepEqual(
-    hit.map((finding) => finding.rule),
-    ['SURFACE-NAMES'],
-  );
-  assert.match(hit[0].text, /named dark-elevated/u);
-  assert.deepEqual(sdkFindingsOf({ colors: themes(['dark', 'dark-elevated']) }), []);
+  const close = themesOf({ surface: '#fafafa' });
+  assert.deepEqual(rulesOf({ productThemes: close }), ['SURFACE-LEVELS']);
+  assert.match(sdkFindingsOf({ productThemes: close })[0].text, /light-elevated \(elevation 1\)/u);
+  assert.deepEqual(rulesOf({ productThemes: themesOf(GOOD) }), []);
+  assert.deepEqual(rulesOf({ productThemes: close, minDeltaE: 1 }), []);
 });
 
 test('CONTRAST: weak muted and subtle text hit, readable ones miss', () => {
-  const weakText = sdkFindingsOf({ colors: { colors: { ...GOOD, textMuted: '#bbbbbb' } } });
+  const weakText = sdkFindingsOf({ productThemes: themesOf({ textMuted: '#bbbbbb' }) });
   assert.deepEqual(
     weakText.map((finding) => finding.key),
     ['CONTRAST:colorMuted:light', 'CONTRAST:colorMuted:light-elevated'],
   );
   const subtle = (value) => ({
+    colorThemes: [],
     surfaceThemes: [
       {
         name: 'light',
@@ -101,17 +75,17 @@ test('CONTRAST: weak muted and subtle text hit, readable ones miss', () => {
     ],
   });
   assert.deepEqual(
-    sdkFindingsOf({ colors: subtle('200 200 200') }).map((finding) => finding.key),
+    sdkFindingsOf({ productThemes: subtle('200 200 200') }).map((finding) => finding.key),
     ['CONTRAST:colorSubtle:light'],
   );
-  assert.deepEqual(sdkFindingsOf({ colors: subtle('110 110 110') }), []);
-  assert.deepEqual(rulesOf({ colors: { colors: GOOD } }), []);
+  assert.deepEqual(sdkFindingsOf({ productThemes: subtle('110 110 110') }), []);
+  assert.deepEqual(rulesOf({ productThemes: themesOf(GOOD) }), []);
 });
 
 test('sdk-theming: a placeholder and a channel use hit, a bare var() read and a neutral fallback miss', () => {
   const css = (text) => [{ file: 'foundations/x.css', css: text }];
   const placeholder = sdkFindingsOf({
-    colors: { colors: GOOD },
+    productThemes: themesOf(GOOD),
     css: css('a { color: var(--studio-placeholder-text); }'),
   });
   assert.deepEqual(
@@ -119,14 +93,14 @@ test('sdk-theming: a placeholder and a channel use hit, a bare var() read and a 
     ['sdk-theming'],
   );
   const channel = sdkFindingsOf({
-    colors: { colors: GOOD },
+    productThemes: themesOf(GOOD),
     css: css('a { color: rgb(var(--et-surface-text)); b: hsl(var(--et-tone-fill-rest) / 50%); }'),
   });
   assert.equal(channel.length, 2);
   assert.match(channel[0].text, /full colour/u);
   assert.deepEqual(
     sdkFindingsOf({
-      colors: { colors: GOOD },
+      productThemes: themesOf(GOOD),
       css: css(
         'a { color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-text) 8%, transparent); --x: var(--et-tone-fill-rest); }',
       ),
@@ -193,26 +167,24 @@ test("sdk-theming reads a component's literal styles and style attribute, not on
 
 test('sdk-theming: a logo declares its own colours from placeholders before a palette exists', () => {
   const logo = [{ file: 'foundations/logo/logo.css', css: ':host { --logo-text: var(--studio-placeholder-text); }' }];
-  assert.deepEqual(sdkFindingsOf({ colors: null, css: logo }), []);
+  assert.deepEqual(sdkFindingsOf({ css: logo }), []);
   const other = [{ file: 'components/x/x.css', css: ':host { --x: var(--studio-placeholder-text); }' }];
-  assert.equal(sdkFindingsOf({ colors: null, css: other }).length, 1);
-  assert.equal(sdkFindingsOf({ colors: { colors: GOOD }, css: logo }).length, 1);
+  assert.equal(sdkFindingsOf({ css: other }).length, 1);
+  assert.equal(sdkFindingsOf({ productThemes: themesOf(GOOD), css: logo }).length, 1);
 });
 
-test('CONTRAST: the on-fill colour of a mid-tone primary hits in a state, tone text and tint are checked', () => {
-  const keys = (colors) => sdkFindingsOf({ colors: { colors } }).map((finding) => finding.key);
-  const hit = keys({ ...GOOD, primary: '#777777' });
-  assert.ok(hit.includes('CONTRAST:on-fill:hover'), hit.join());
-  assert.ok(!hit.includes('CONTRAST:on-fill:rest'));
+test('CONTRAST: tone text and tint are checked', () => {
+  const keys = (colors) => sdkFindingsOf({ productThemes: themesOf(colors) }).map((finding) => finding.key);
   assert.deepEqual(
     keys({ ...GOOD, primary: '#8a8a8a', text: '#bbbbbb' }).filter((key) => key.includes('tint')),
-    ['CONTRAST:tint:background', 'CONTRAST:tint:surface'],
+    ['CONTRAST:tint:light', 'CONTRAST:tint:light-elevated'],
   );
   assert.deepEqual(keys(GOOD), []);
 });
 
 test('HSL colours take part in the contrast and level checks', () => {
   const themes = {
+    colorThemes: [],
     surfaceThemes: [
       {
         name: 'light',
@@ -232,13 +204,14 @@ test('HSL colours take part in the contrast and level checks', () => {
       },
     ],
   };
-  const keys = sdkFindingsOf({ colors: themes }).map((finding) => finding.key);
+  const keys = sdkFindingsOf({ productThemes: themes }).map((finding) => finding.key);
   assert.deepEqual(keys, ['SURFACE-LEVELS:light:light-elevated', 'CONTRAST:color:light', 'CONTRAST:colorMuted:light']);
 });
 
 test('a contrast failure moving to another surface, or a finding moving between files, keeps its key', () => {
   const css = (file) => [{ file, css: 'a { color: var(--studio-placeholder-text); }' }];
-  const keysOf = (file) => sdkFindingsOf({ colors: { colors: GOOD }, css: css(file) }).map((finding) => finding.key);
+  const keysOf = (file) =>
+    sdkFindingsOf({ productThemes: themesOf(GOOD), css: css(file) }).map((finding) => finding.key);
   assert.deepEqual(keysOf('a.css'), keysOf('b.css'));
 });
 
@@ -250,12 +223,13 @@ test('CONTRAST tint: tone text is measured on its tonal fill, so a readable pale
     text: '#444444',
     textMuted: '#444444',
   };
-  const keys = sdkFindingsOf({ colors: { colors: palette } }).map((finding) => finding.key);
+  const keys = sdkFindingsOf({ productThemes: themesOf(palette) }).map((finding) => finding.key);
   assert.ok(!keys.some((key) => key.includes('tint')), keys.join());
 });
 
 test('HSL with a leading-dot hue is parsed', () => {
   const themes = {
+    colorThemes: [],
     surfaceThemes: [
       {
         name: 'light',
@@ -268,7 +242,7 @@ test('HSL with a leading-dot hue is parsed', () => {
     ],
   };
   assert.deepEqual(
-    sdkFindingsOf({ colors: themes }).map((finding) => finding.key),
+    sdkFindingsOf({ productThemes: themes }).map((finding) => finding.key),
     ['CONTRAST:color:light'],
   );
 });
@@ -279,13 +253,13 @@ test('sdk-theming ignores prose and string literals and reads style contexts onl
     file,
     css: '@Component({ template: `<p>Use <code>rgb(var(--et-tone-text))</code></p>`, }) const example = "hsl(var(--et-surface-text))";',
   };
-  assert.deepEqual(sdkFindingsOf({ colors: null, css: [prose] }), []);
+  assert.deepEqual(sdkFindingsOf({ css: [prose] }), []);
   const styled = {
     file,
     css: '@Component({ template: `<p style="color: rgb(var(--et-tone-text))"></p>`, styles: [`a { b: hsl(var(--et-surface-border)); } [x] {}`] })',
   };
   assert.deepEqual(
-    sdkFindingsOf({ colors: null, css: [styled] })
+    sdkFindingsOf({ css: [styled] })
       .map((finding) => finding.key)
       .sort(),
     ['sdk-theming:channel:--et-surface-border', 'sdk-theming:channel:--et-tone-text'],
@@ -299,14 +273,14 @@ test('sdk-theming reads a single-quoted style binding and skips data-style', () 
     css: `@Component({ template: \`<p [style.color]='"rgb(var(--et-tone-text))"'></p>\` })`,
   };
   assert.deepEqual(
-    sdkFindingsOf({ colors: null, css: [single] }).map((finding) => finding.key),
+    sdkFindingsOf({ css: [single] }).map((finding) => finding.key),
     ['sdk-theming:channel:--et-tone-text'],
   );
   const inert = {
     file,
     css: '@Component({ template: `<p data-style="color: rgb(var(--et-tone-text))"></p>` })',
   };
-  assert.deepEqual(sdkFindingsOf({ colors: null, css: [inert] }), []);
+  assert.deepEqual(sdkFindingsOf({ css: [inert] }), []);
 });
 
 test('sdk-theming reads bind-style and ignores literal example text', () => {
@@ -316,14 +290,14 @@ test('sdk-theming reads bind-style and ignores literal example text', () => {
     css: '@Component({ template: `<p bind-style="\'color: rgb(var(--et-tone-text))\'"></p>` })',
   };
   assert.deepEqual(
-    sdkFindingsOf({ colors: null, css: [bound] }).map((finding) => finding.key),
+    sdkFindingsOf({ css: [bound] }).map((finding) => finding.key),
     ['sdk-theming:channel:--et-tone-text'],
   );
   const literal = {
     file,
     css: `@Component({ template: \`<code>[style.color]='rgb(var(--et-tone-text))'</code>\` })`,
   };
-  assert.deepEqual(sdkFindingsOf({ colors: null, css: [literal] }), []);
+  assert.deepEqual(sdkFindingsOf({ css: [literal] }), []);
 });
 
 test('sdk-theming reads a style attribute next to a binding that contains >', () => {
@@ -334,7 +308,7 @@ test('sdk-theming reads a style attribute next to a binding that contains >', ()
   ]) {
     const css = { file, css: `@Component({ template: \`<p ${attributes}></p>\` })` };
     assert.deepEqual(
-      sdkFindingsOf({ colors: null, css: [css] }).map((finding) => finding.key),
+      sdkFindingsOf({ css: [css] }).map((finding) => finding.key),
       ['sdk-theming:channel:--et-tone-text'],
       attributes,
     );
@@ -346,7 +320,7 @@ test('sdk-theming ignores style text inside another attribute value', () => {
     file: 'components/help/help.component.ts',
     css: `@Component({ template: \`<p data-message='bind-style="color: rgb(var(--et-tone-text))"'></p>\` })`,
   };
-  assert.deepEqual(sdkFindingsOf({ colors: null, css: [css] }), []);
+  assert.deepEqual(sdkFindingsOf({ css: [css] }), []);
 });
 
 test('sdk-theming reads [style] and [ngStyle] bindings', () => {
@@ -356,7 +330,7 @@ test('sdk-theming reads [style] and [ngStyle] bindings', () => {
       css: `@Component({ template: \`<p ${binding}="{ color: 'rgb(var(--et-surface-text))' }"></p>\` })`,
     };
     assert.deepEqual(
-      sdkFindingsOf({ colors: null, css: [css] }).map((finding) => finding.key),
+      sdkFindingsOf({ css: [css] }).map((finding) => finding.key),
       ['sdk-theming:channel:--et-surface-text'],
       binding,
     );
@@ -371,12 +345,11 @@ test('CONTRAST tint: a tonal label under 4.5:1 hits even above 3:1', () => {
     text: '#000000',
     textMuted: '#000000',
   };
-  const keys = sdkFindingsOf({ colors: { colors: palette } }).map((finding) => finding.key);
-  assert.ok(keys.includes('CONTRAST:tint:surface'), keys.join());
+  const keys = sdkFindingsOf({ productThemes: themesOf(palette) }).map((finding) => finding.key);
+  assert.ok(keys.includes('CONTRAST:tint:light-elevated'), keys.join());
 });
 
-const channelKeysOf = (file, css) =>
-  sdkFindingsOf({ colors: null, css: [{ file, css }] }).map((finding) => finding.key);
+const channelKeysOf = (file, css) => sdkFindingsOf({ css: [{ file, css }] }).map((finding) => finding.key);
 const BAD_STYLE = 'style="color: rgb(var(--et-tone-text))"';
 
 test('sdk-theming still finds a violation in a template with a parse error', () => {
@@ -424,19 +397,23 @@ const TEETIME = {
 };
 
 test('the press state is not held to the text ratio, rest, hover and focus are', () => {
-  const keys = sdkFindingsOf({ colors: { colors: TEETIME }, css: [] }).map((finding) => finding.key);
-  assert.ok(!keys.includes('CONTRAST:on-fill:active'));
-  assert.deepEqual(keys, ['CONTRAST:tint:background', 'CONTRAST:tint:surface']);
-  const pale = sdkFindingsOf({ colors: { colors: { ...GOOD, primary: '#808080' } }, css: [] }).map(
-    (finding) => finding.key,
-  );
-  assert.ok(pale.includes('CONTRAST:on-fill:hover') && pale.includes('CONTRAST:on-fill:focus'));
+  const [main, ...others] = themesOf(GOOD).colorThemes;
+  const weak = (...states) => {
+    const color = { ...main.primary.color, ...Object.fromEntries(states.map((state) => [state, '150 150 150'])) };
+    const onColor = { default: '255 255 255' };
+    const colorThemes = [{ ...main, primary: { ...main.primary, color, onColor } }, ...others];
+
+    return sdkFindingsOf({ productThemes: { ...themesOf(GOOD), colorThemes } }).map(({ key }) => key);
+  };
+  assert.deepEqual(weak('active'), []);
+  assert.deepEqual(weak('hover', 'focus'), ['CONTRAST:on-fill:hover', 'CONTRAST:on-fill:focus']);
+  assert.ok(weak('default').includes('CONTRAST:on-fill:rest'));
 });
 
 test('a shown line is German, names no rule code and says what the user can do', () => {
   const line = shownLineOf({
     rule: 'CONTRAST',
-    key: 'CONTRAST:tint:surface',
+    key: 'CONTRAST:tint:light-elevated',
     text: 'accent text on its tonal fill is 3.8:1',
   });
   assert.match(line, /Akzenttext ist auf den Flächen/u);
@@ -456,11 +433,11 @@ test('the colour round shown to the user leaves out a palette that breaks a rule
     ],
   };
   assert.deepEqual(
-    shownColorRoundsOf([round])[0].palettes.map((palette) => palette.id),
+    shownColourRoundsOf('farben', [round])[0].palettes.map((palette) => palette.id),
     ['b', 'c'],
   );
-  assert.deepEqual(shownColorRoundsOf([{ ...round, palettes: [round.palettes[0]] }]), []);
-  assert.equal(shownColorRoundsOf([round], 1)[0].palettes.length, 3);
+  assert.deepEqual(shownColourRoundsOf('farben', [{ ...round, palettes: [round.palettes[0]] }]), []);
+  assert.equal(shownColourRoundsOf('farben', [round], 1)[0].palettes.length, 3);
 });
 
 test('a failing palette of the open round goes back to the agent and then shows once', async () => {
@@ -476,7 +453,7 @@ test('a failing palette of the open round goes back to the agent and then shows 
     await storeBase(root, 'shop', 'sdk');
     const findings = await sdkCheckOf({ root, productId: 'shop', folder });
     assert.ok(findings.length > 0);
-    assert.ok(findings.every((finding) => finding.paletteId === 'a'));
+    assert.ok(findings.every((finding) => finding.optionId === 'a'));
     const check = () => turnCheckOf({ tracker, userTurn: 1, questionErrors: [], refusals: [], findings });
     const tracker = checkTrackerOf();
     const repairs = [check(), check(), check()];
@@ -528,7 +505,7 @@ test('a colour round the user settled by adopting from an earlier round is not c
     const findings = await sdkCheckOf({ root, productId: 'shop', folder });
 
     assert.deepEqual(
-      findings.filter((finding) => finding.paletteId),
+      findings.filter((finding) => finding.optionId),
       [],
     );
   } finally {
@@ -541,8 +518,68 @@ test('an open colour round is checked with the product surfaceLevelMinDeltaE', a
   try {
     const findings = await sdkCheckOf({ root, productId: 'shop', folder });
 
-    assert.ok(findings.some((finding) => finding.rule === 'SURFACE-LEVELS' && finding.paletteId === 'b'));
+    assert.ok(findings.some((finding) => finding.rule === 'SURFACE-LEVELS' && finding.optionId === 'b'));
   } finally {
     await rm(root, { recursive: true });
   }
+});
+
+/** Passes on its own, and the subtle text Studio mixes from its text and background is under 3:1. */
+const WEAK_ONCE_PICKED = { ...GOOD, text: '#4d4d4d', textMuted: '#4b5563' };
+
+const FOUNDATIONS = {
+  typography: { heading: { font: 'Inter', weight: 600 }, body: { font: 'Inter' } },
+  spacing: { base: 4, steps: [1, 2, 3, 4, 6, 10, 16], radius: { sm: 4, md: 8, lg: 12 } },
+  icons: { set: 'lucide' },
+};
+
+const directionsFolder = async (t, palettes) => {
+  const { root, folder } = await colorRoundsFolder({});
+  t.after(() => rm(root, { recursive: true }));
+  const directions = Object.entries(palettes).map(([id, colors]) => ({
+    ...{ id, name: `Weg ${id}`, why: 'x', sample: { brand: 'Marke' } },
+    foundations: { ...FOUNDATIONS, colors },
+  }));
+  const file = join(folder, 'start', 'round-1.json');
+  await writeFile(file, JSON.stringify({ replies: ['x'], directions }));
+
+  return { folder, file, check: () => sdkCheckOf({ root, productId: 'shop', folder }) };
+};
+
+test('a direction is checked before the pick with the themes its pick writes, and the pick adds no finding', async (t) => {
+  const { folder, check } = await directionsFolder(t, { schwach: WEAK_ONCE_PICKED, gut: GOOD });
+  const before = await check();
+  assert.ok(before.length > 0, 'the round has a finding before the pick');
+  assert.ok(before.every(({ optionId, key }) => optionId === 'schwach' && key.startsWith('richtung:1:schwach:')));
+  assert.match(before[0].text, /Richtung "Weg schwach" in start\/round-1\.json: .*move those two apart/u);
+  assert.match(shownLineOf(before[0]), /\(Richtung „Weg schwach“\)/u);
+  const { rounds } = await startStateOf(folder);
+  const shown = shownColourRoundsOf('richtung', rounds);
+  assert.deepEqual(
+    shown[0].directions.map(({ id }) => id),
+    ['gut'],
+  );
+  assert.equal(shownColourRoundsOf('richtung', rounds, 1)[0].directions.length, 2, 'a picked round shows whole');
+
+  await adoptOption(folder, { step: 'richtung', round: 1, id: 'schwach' });
+  const after = await check();
+  assert.deepEqual(
+    after.map(({ key }) => `richtung:1:schwach:${key}`),
+    before.map(({ key }) => key),
+  );
+});
+
+test('a direction that passes before the pick has no finding once picked', async (t) => {
+  const { folder, check } = await directionsFolder(t, { gut: GOOD, zwei: GOOD2 });
+  assert.deepEqual(await check(), []);
+  await adoptOption(folder, { step: 'richtung', round: 1, id: 'gut' });
+  assert.deepEqual(await check(), []);
+});
+
+test('a palette of a later colour round is checked with the subtle text its pick writes', async (t) => {
+  const { root, folder } = await colorRoundsFolder({ 1: [['schwach', WEAK_ONCE_PICKED]] });
+  t.after(() => rm(root, { recursive: true }));
+  const findings = await sdkCheckOf({ root, productId: 'shop', folder });
+  assert.ok(findings.length > 0);
+  assert.ok(findings.every(({ key }) => key.startsWith('farben:1:schwach:CONTRAST:colorSubtle:')));
 });

@@ -63,7 +63,8 @@ test('invalid colour rounds are refused with a readable reason', () => {
   const withPalettes = (palettes) => JSON.stringify({ ...data, palettes });
   const [first, second] = data.palettes;
 
-  assert.throws(() => paletteRoundOf(withPalettes([first]), 1), /zwei bis vier/);
+  assert.doesNotThrow(() => paletteRoundOf(withPalettes([first]), 1));
+  assert.throws(() => paletteRoundOf(withPalettes([]), 1), /ein bis vier/);
   assert.throws(() => paletteRoundOf(withPalettes([first, first]), 1), /eigene "id"/);
   assert.throws(
     () => paletteRoundOf(withPalettes([{ ...first, colors: { ...first.colors, danger: 'rot' } }, second]), 1),

@@ -82,7 +82,8 @@ test('invalid font rounds are refused with a readable reason', () => {
   const withPairings = (pairings) => JSON.stringify({ ...data, pairings });
   const [first, second] = data.pairings;
 
-  assert.throws(() => pairingRoundOf(withPairings([first]), 1), /zwei bis vier/);
+  assert.doesNotThrow(() => pairingRoundOf(withPairings([first]), 1));
+  assert.throws(() => pairingRoundOf(withPairings([]), 1), /ein bis vier/);
   assert.throws(() => pairingRoundOf(withPairings([first, first]), 1), /eigene "id"/);
   assert.throws(
     () => pairingRoundOf(withPairings([{ ...first, heading: { font: 'Comic Sans', weight: 700 } }, second]), 1),

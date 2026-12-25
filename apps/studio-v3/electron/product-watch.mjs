@@ -13,7 +13,7 @@ import { missingVariantLineOf } from './turn-check.mjs';
 import { pickRefusalOf } from './adopt.mjs';
 import { roundFindingsOf, splitFindingOf, withRoundsInWorkOf } from './round-check.mjs';
 import { needsStartPage, sizeFindingsOf } from './size-check.mjs';
-import { minDeltaEOf, shownColorRoundsOf } from './sdk-rules.mjs';
+import { minDeltaEOf, shownColourRoundsOf } from './sdk-rules.mjs';
 import { writeSetTypes } from './set-types.mjs';
 
 const isDirectory = (path) => {
@@ -150,7 +150,14 @@ export const productWatchOf = ({
     if (at !== run.generation) return;
     if (state.base === 'sdk') {
       const minDeltaE = await minDeltaEOf(designRootOf(run.project), productId);
-      state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
+      const adoptedOf = (step, picked) => Math.max(state.adoptedUpTo[step] ?? 0, picked?.round ?? 0);
+      state.colorRounds = shownColourRoundsOf(
+        'farben',
+        state.colorRounds,
+        adoptedOf('farben', state.colors),
+        minDeltaE,
+      );
+      state.rounds = shownColourRoundsOf('richtung', state.rounds, adoptedOf('richtung', state.adopted), minDeltaE);
     }
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
     const latest = latestReads.get(shownKey);

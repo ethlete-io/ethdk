@@ -2,9 +2,10 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BindingType, parseTemplate } from '@angular/compiler';
 import ts from 'typescript';
-import { surfaceThemeNameOf } from '../src/app/direction-theme.ts';
+import { productThemesOf } from '../src/app/direction-theme.ts';
 import { paletteRoundOf } from './colors.mjs';
-import { THEMES_FILE, withThemeColors } from './product-themes.mjs';
+import { directionRoundOf } from './directions.mjs';
+import { THEMES_FILE, themesIn } from './product-themes.mjs';
 import { baseOf } from './sdk-base.mjs';
 
 const SURFACE_LEVEL_MIN_DELTA_E = 5;
@@ -147,21 +148,6 @@ const deltaE2000 = (first, second) => {
   return Math.sqrt((dL / sl) ** 2 + (dC / sc) ** 2 + (dH / sh) ** 2 + rt * (dC / sc) * (dH / sh));
 };
 
-/** The surface themes of a product: `surfaceThemes` of `colors.json` when the agent wrote them, else the page background (elevation 0) and the card surface (elevation 1) of the adopted palette. */
-function surfaceThemesOf(colors) {
-  if (Array.isArray(colors?.surfaceThemes)) return colors.surfaceThemes;
-  const palette = colors?.colors;
-  if (!palette) return [];
-  const dark = (rgbOf(palette.background) ? luminanceOf(rgbOf(palette.background)) : 1) < 0.2;
-  const type = dark ? 'dark' : 'light';
-  const own = { type, color: palette.text, colorMuted: palette.textMuted };
-
-  return [
-    { ...own, name: type, elevation: 0, background: palette.background },
-    { ...own, name: `${type}-elevated`, elevation: 1, background: palette.surface },
-  ];
-}
-
 const levelFindingsOf = (themes, minDeltaE) =>
   themes.flatMap((lower) => {
     const upper = themes.find((theme) => theme.type === lower.type && theme.elevation === lower.elevation + 1);
@@ -184,32 +170,19 @@ const levelFindingsOf = (themes, minDeltaE) =>
     ];
   });
 
-const nameFindingsOf = (themes) =>
-  themes.flatMap((theme) => {
-    const to = surfaceThemeNameOf(theme);
-    const shared = themes.filter((other) => surfaceThemeNameOf(other) === to).length > 1;
-    if (theme.name === to || shared || !Number.isInteger(theme.elevation)) return [];
-
-    return [
-      {
-        rule: 'SURFACE-NAMES',
-        key: `SURFACE-NAMES:${theme.name}`,
-        text:
-          `surface theme ${theme.name} (${theme.type}, elevation ${theme.elevation}) is named ${to} in the SDK ` +
-          `scheme (<type> at 0, <type>-elevated, <type>-elevated-<n>, <type>-sunken below 0); a rename changes the ` +
-          `theme and each use of it.`,
-      },
-    ];
-  });
-
 const TEXT_ROLES = [
   { key: 'color', label: 'text', threshold: TEXT_RATIO },
   { key: 'colorMuted', label: 'muted text', threshold: TEXT_RATIO },
-  { key: 'colorSubtle', label: 'subtle text', threshold: MARK_RATIO },
+  {
+    key: 'colorSubtle',
+    label: 'subtle text',
+    threshold: MARK_RATIO,
+    hint: ' In a round Studio mixes it from text and background: move those two apart.',
+  },
 ];
 
 const textFindingsOf = (themes) =>
-  TEXT_ROLES.flatMap(({ key, label, threshold }) =>
+  TEXT_ROLES.flatMap(({ key, label, threshold, hint = '' }) =>
     themes.flatMap((theme) => {
       const ratio = contrastOf(theme[key], theme.background);
 
@@ -218,7 +191,7 @@ const textFindingsOf = (themes) =>
             {
               rule: 'CONTRAST',
               key: `CONTRAST:${key}:${theme.name}`,
-              text: `surface ${label} (${key}) is ${ratio.toFixed(1)}:1 on the ${theme.name} background, under ${threshold}:1. Darken or lighten ${key} on this level.`,
+              text: `surface ${label} (${key}) is ${ratio.toFixed(1)}:1 on the ${theme.name} background, under ${threshold}:1. Darken or lighten ${key} on this level.${hint}`,
             },
           ]
         : [];
@@ -230,22 +203,9 @@ const BLACK = [0, 0, 0];
 
 const mixRgb = (from, [to, amount]) => from.map((value, index) => Math.round(value + (to[index] - value) * amount));
 
-const readableOn = (background, wanted, toward) => {
-  for (let amount = 0; amount <= 1; amount += 0.1) {
-    const candidate = mixRgb(wanted, [toward, amount]);
-    if (contrastRgb(candidate, background) >= TEXT_RATIO) return candidate;
-  }
-
-  return toward;
-};
-
 const TONE_FILL_AMOUNT = 0.16;
 
-const FILL_STATES = [
-  { state: 'rest', amount: 0, toward: null },
-  { state: 'hover', amount: 0.12, toward: 'lift' },
-  { state: 'focus', amount: 0.14, toward: 'lift' },
-];
+const FILL_STATES = ['rest', 'hover', 'focus'];
 
 const DERIVED_LIFT = 0.05;
 
@@ -268,22 +228,15 @@ const groundLevelsOf = ({ surfaceThemes }) => {
   return surfaceThemes.filter((theme) => theme.type === ground.type);
 };
 
-const toneFindingsOf = (palette, productThemes) => {
-  const swatch = productThemes?.colorThemes.find((theme) => theme.isDefault)?.primary;
-  const [primary, background, text, surface] = [palette.primary, palette.background, palette.text, palette.surface].map(
-    rgbOf,
-  );
-  const rest = productThemes ? rgbOf(swatch?.color.default) : primary;
-  if (!rest || (!productThemes && (!background || !text))) return [];
-  const lift = background && luminanceOf(background) < 0.2 ? WHITE : BLACK;
-  const onFill = contrastRgb(WHITE, rest) >= contrastRgb(BLACK, rest) ? WHITE : BLACK;
+const toneFindingsOf = (productThemes) => {
+  const swatch = productThemes.colorThemes.find((theme) => theme.isDefault)?.primary;
+  const rest = rgbOf(swatch?.color.default);
+  if (!rest) return [];
   const found = [];
-  for (const { state, amount, toward } of FILL_STATES) {
+  for (const state of FILL_STATES) {
     const key = state === 'rest' ? 'default' : state;
     const colorOf = (states) => states[key] ?? (key === 'focus' ? states.hover : undefined) ?? states.default;
-    const fill = swatch ? colorOf(swatch.color) : toward ? mixRgb(rest, [lift, amount]) : rest;
-    const ink = swatch ? colorOf(swatch.onColor) : onFill;
-    const ratio = swatch ? contrastOf(ink, fill) : contrastRgb(ink, fill);
+    const ratio = contrastOf(colorOf(swatch.onColor), colorOf(swatch.color));
     if (ratio !== null && ratio < TEXT_RATIO) {
       found.push({
         rule: 'CONTRAST',
@@ -292,14 +245,9 @@ const toneFindingsOf = (palette, productThemes) => {
       });
     }
   }
-  const ink = swatch ? (rgbOf(swatch.inkColor?.default) ?? rest) : readableOn(background, rest, text);
-  const surfaces = productThemes
-    ? groundLevelsOf(productThemes).map(({ name, background }) => [name, rgbOf(background)])
-    : [
-        ['background', background],
-        ['surface', surface],
-      ];
-  for (const [name, fill] of surfaces) {
+  const ink = rgbOf(swatch.inkColor?.default) ?? rest;
+  for (const { name, background } of groundLevelsOf(productThemes)) {
+    const fill = rgbOf(background);
     if (!fill) continue;
     const ratio = contrastRgb(ink, fill);
     if (ratio < TEXT_RATIO) {
@@ -321,11 +269,6 @@ const toneFindingsOf = (palette, productThemes) => {
 
   return found;
 };
-
-const contrastFindingsOf = (themes, palette, productThemes) => [
-  ...textFindingsOf(themes),
-  ...(palette ? toneFindingsOf(palette, productThemes) : []),
-];
 
 const PLACEHOLDER_ROLES = {
   background: '--et-surface-background',
@@ -488,21 +431,17 @@ const themingFindingsOf = (files, hasPalette) => {
   }));
 };
 
-/** The findings of the four SDK rules for the finished page data: `colors` is `colors.json`, `css` the product's own stylesheets as `{ file, css }`. */
-export function sdkFindingsOf({
-  colors = null,
-  productThemes = null,
-  css = [],
-  minDeltaE = SURFACE_LEVEL_MIN_DELTA_E,
-}) {
-  const chosen = productThemes && { ...productThemes, surfaceThemes: chosenLevelsOf(productThemes.surfaceThemes) };
-  const themes = chosen?.surfaceThemes ?? surfaceThemesOf(colors);
+/** The findings of the SDK rules for the finished page data: `productThemes` are the SDK themes the product has or a pick would write, `css` the product's own stylesheets as `{ file, css }`. */
+export function sdkFindingsOf({ productThemes = null, css = [], minDeltaE = SURFACE_LEVEL_MIN_DELTA_E }) {
+  const theming = themingFindingsOf(css, !!productThemes);
+  if (!productThemes) return theming;
+  const surfaceThemes = chosenLevelsOf(productThemes.surfaceThemes);
 
   return [
-    ...themingFindingsOf(css, !!colors?.colors),
-    ...levelFindingsOf(themes, minDeltaE),
-    ...(productThemes ? [] : nameFindingsOf(themes)),
-    ...contrastFindingsOf(themes, colors?.colors, chosen),
+    ...theming,
+    ...levelFindingsOf(surfaceThemes, minDeltaE),
+    ...textFindingsOf(surfaceThemes),
+    ...toneFindingsOf({ ...productThemes, surfaceThemes }),
   ];
 }
 
@@ -512,46 +451,78 @@ const readJson = (path) =>
     () => null,
   );
 
-const COLOR_ROUND_FILE = /^colors-round-\d+\.json$/u;
+/** The rounds that carry colours; `colorsOf` reads the palette an option brings. */
+const COLOUR_ROUNDS = {
+  farben: {
+    file: /^colors-round-(\d+)\.json$/u,
+    fileOf: (number) => `start/colors-round-${number}.json`,
+    adoptedFile: join('foundations', 'colors', 'colors.json'),
+    parse: paletteRoundOf,
+    optionsKey: 'palettes',
+    label: 'Palette',
+    colorsOf: (palette) => palette.colors,
+  },
+  richtung: {
+    file: /^round-(\d+)\.json$/u,
+    fileOf: (number) => `start/round-${number}.json`,
+    adoptedFile: join('start', 'direction.json'),
+    parse: directionRoundOf,
+    optionsKey: 'directions',
+    label: 'Richtung',
+    colorsOf: (direction) => direction.foundations.farben.colors,
+  },
+};
 
-const paletteFindingsOf = (round, minDeltaE = SURFACE_LEVEL_MIN_DELTA_E) =>
-  round.palettes.flatMap((palette) =>
-    sdkFindingsOf({ colors: { colors: palette.colors }, minDeltaE }).map((finding) => ({
+/** The findings of each option of `round` with the themes its pick would write. */
+const roundFindingsOf = (step, round, minDeltaE) => {
+  const { fileOf, optionsKey, label, colorsOf } = COLOUR_ROUNDS[step];
+
+  return round[optionsKey].flatMap((option) => {
+    const productThemes = productThemesOf(null, colorsOf(option));
+
+    return sdkFindingsOf({ productThemes, minDeltaE }).map((finding) => ({
       rule: finding.rule,
-      key: `palette:${round.number}:${palette.id}:${finding.key}`,
-      palette: palette.name,
-      paletteId: palette.id,
-      text: `Palette "${palette.name}" in start/colors-round-${round.number}.json: ${finding.text}`,
-    })),
-  );
+      key: `${step}:${round.number}:${option.id}:${finding.key}`,
+      option: `${label} „${option.name}“`,
+      optionId: option.id,
+      text: `${label} "${option.name}" in ${fileOf(round.number)}: ${finding.text}`,
+    }));
+  });
+};
 
-const pendingColorRoundsOf = async (folder) => {
-  const adoptedRound = (await readJson(join(folder, 'foundations', 'colors', 'colors.json')))?.round ?? 0;
-  const settledUpTo = (await readJson(join(folder, 'start', 'adopted.json')))?.farben;
+const pendingRoundsOf = async (folder, step) => {
+  const { file, adoptedFile, parse } = COLOUR_ROUNDS[step];
+  const adoptedRound = (await readJson(join(folder, adoptedFile)))?.round ?? 0;
+  const settledUpTo = (await readJson(join(folder, 'start', 'adopted.json')))?.[step];
   const adopted = Math.max(adoptedRound, Number.isInteger(settledUpTo) ? settledUpTo : 0);
-  const files = (await readdir(join(folder, 'start')).catch(() => [])).filter((name) => COLOR_ROUND_FILE.test(name));
+  const numbers = (await readdir(join(folder, 'start')).catch(() => []))
+    .flatMap((name) => file.exec(name)?.[1] ?? [])
+    .map(Number)
+    .filter((number) => number > adopted);
   const rounds = await Promise.all(
-    files.map(async (name) => {
-      const text = await readFile(join(folder, 'start', name), 'utf8').catch(() => null);
+    numbers.map(async (number) => {
+      const path = join(folder, COLOUR_ROUNDS[step].fileOf(number));
+      const text = await readFile(path, 'utf8').catch(() => null);
       try {
-        return text === null ? null : paletteRoundOf(text, Number(/\d+/u.exec(name)[0]));
+        return text === null ? null : parse(text, number);
       } catch {
         return null;
       }
     }),
   );
 
-  return rounds.filter((round) => round && round.number > adopted);
+  return rounds.filter(Boolean);
 };
 
-/** The colour rounds the user may see: a palette that breaks an SDK rule is left out, a round without palette left is dropped. `adopted` is the round number already picked. */
-export const shownColorRoundsOf = (rounds, adopted = 0, minDeltaE = SURFACE_LEVEL_MIN_DELTA_E) =>
+/** The rounds of `step` (`farben` or `richtung`) the user may see: an option whose colours break an SDK rule is left out, a round without option left is dropped. `adopted` is the round number already picked. */
+export const shownColourRoundsOf = (step, rounds, adopted = 0, minDeltaE = SURFACE_LEVEL_MIN_DELTA_E) =>
   rounds.flatMap((round) => {
     if (round.number <= adopted) return [round];
-    const failing = new Set(paletteFindingsOf(round, minDeltaE).map((finding) => finding.paletteId));
-    const palettes = round.palettes.filter((palette) => !failing.has(palette.id));
+    const { optionsKey } = COLOUR_ROUNDS[step];
+    const failing = new Set(roundFindingsOf(step, round, minDeltaE).map((finding) => finding.optionId));
+    const options = round[optionsKey].filter(({ id }) => !failing.has(id));
 
-    return palettes.length ? [{ ...round, palettes }] : [];
+    return options.length ? [{ ...round, [optionsKey]: options }] : [];
   });
 
 const STYLE_FILE = /\.(?:css|ts|html|tsx|jsx)$/u;
@@ -578,28 +549,30 @@ export async function sdkCheckOf({ root, productId, folder }) {
     names.map(async (file) => ({ file, css: await readFile(join(folder, file), 'utf8').catch(() => '') })),
   );
 
-  const picked = await readJson(join(folder, 'foundations', 'colors', 'colors.json'));
   const themesText = await readFile(join(folder, THEMES_FILE), 'utf8').catch(() => null);
-  const { data = null, themes = null } = themesText === null ? {} : withThemeColors(picked, themesText);
-  const found = sdkFindingsOf({ colors: data, productThemes: themes, css, minDeltaE });
+  const found = sdkFindingsOf({ productThemes: themesText === null ? null : themesIn(themesText), css, minDeltaE });
+  const open = await Promise.all(
+    Object.keys(COLOUR_ROUNDS).map(async (step) =>
+      (await pendingRoundsOf(folder, step)).flatMap((round) => roundFindingsOf(step, round, minDeltaE)),
+    ),
+  );
 
-  return [...found, ...(await pendingColorRoundsOf(folder)).flatMap((round) => paletteFindingsOf(round, minDeltaE))];
+  return [...found, ...open.flat()];
 }
 
 const PLAIN_PLACES = [
   [/on-fill/u, 'Der Text auf der Hauptfarbe ist zu schwer lesbar'],
-  [/(?:tint|tone-text):surface/u, 'Der Akzenttext ist auf den Flächen zu schwer lesbar'],
-  [/(?:tint|tone-text):background/u, 'Der Akzenttext ist auf dem Seitenhintergrund zu schwer lesbar'],
+  [/(?:tint|tone-text):.*elevated/u, 'Der Akzenttext ist auf den Flächen zu schwer lesbar'],
+  [/(?:tint|tone-text)/u, 'Der Akzenttext ist auf dem Seitenhintergrund zu schwer lesbar'],
   [/CONTRAST/u, 'Ein Text ist auf seinem Hintergrund zu schwer lesbar'],
   [/SURFACE-LEVELS/u, 'Zwei Flächen, die übereinander liegen, sind kaum zu unterscheiden'],
-  [/SURFACE-NAMES/u, 'Eine Fläche hat einen Namen, den das SDK nicht kennt'],
   [/sdk-theming/u, 'Eine Datei nutzt eine Farbe, die nicht aus dem Farbsystem kommt'],
 ];
 
 /** The one chat line for a finding the agent could not fix: German, no rule code, what the user can do. */
 export const shownLineOf = (finding) => {
   const place = PLAIN_PLACES.find(([pattern]) => pattern.test(finding.key))?.[1] ?? 'Eine Farbe passt nicht zum SDK';
-  const where = finding.palette ? ` (Palette „${finding.palette}“)` : '';
+  const where = finding.option ? ` (${finding.option})` : '';
 
   return `${place}${where} und der Agent hat es nicht behoben. Schreib im Chat, was er ändern soll, zum Beispiel „Mach die Farben dunkler und kräftiger“.`;
 };
