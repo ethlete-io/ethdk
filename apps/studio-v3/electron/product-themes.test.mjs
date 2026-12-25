@@ -153,10 +153,18 @@ test('a palette of the other type renames the levels every template names, and t
     await textsOf(),
     paths.map(() => markup('light', 'light-elevated', 'light-elevated-2')),
   );
+  const later = 'components/spaet/spaet.html';
+  await mkdir(join(folder, later, '..'), { recursive: true });
+  await writeFile(join(folder, later), markup('light', 'light-elevated', 'light-elevated-2'));
   await undoChange(folder, 'c1');
   assert.deepEqual(
     await textsOf(),
     paths.map(() => old),
+  );
+  assert.equal(
+    await readFile(join(folder, later), 'utf8'),
+    old,
+    'what was drawn since names the levels that stand now',
   );
   assert.deepEqual(
     (await startStateOf(folder)).colors.colors.themes.surfaceThemes.map(({ name }) => name),

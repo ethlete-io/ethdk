@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { adoptOption, dropSection, moveSection, undoChange } from './adopt.mjs';
 import { LOOKS, writeLook } from './fixtures/picked-look.mjs';
-import { writeFiles } from './fixtures/section-pick.mjs';
+import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { replaceFiles } from './start-page-replace.mjs';
 import { joinedUndoOf } from './undo.mjs';
@@ -255,3 +255,117 @@ test('a change that changed nothing leaves the one before it as the newest', asy
   await moveSection(folder, 'regal', -1, 'start', changeOf('am-rand')).catch(() => undefined);
   assert.equal(await undoIdIn(folder), 'verschoben');
 });
+
+const fixtureOf = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
+const LOGO = await readFile(new URL('./fixtures/logo-round-1-a.svg', import.meta.url), 'utf8');
+const ICON = '<svg viewBox="0 0 24 24"><path d="M4 12h16" stroke="currentColor" fill="none"/></svg>';
+const FOUNDATIONS = [
+  { step: 'schrift', file: 'typography-round-1.json', of: 'pairings' },
+  { step: 'abstaende', file: 'spacing-round-1.json', of: 'scales' },
+  { step: 'icons', file: 'icons-round-1.json', of: 'sets' },
+  { step: 'logo', file: 'logo-round-1.json', of: 'logos' },
+];
+
+const bytesOf = async (folder) =>
+  Object.fromEntries(
+    await Promise.all(
+      (await readdir(folder, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
+        .filter((path) => path !== 'start/chat.json' && !path.startsWith('start/undo/'))
+        .sort()
+        .map(async (path) => [path, await readFile(join(folder, path), 'base64')]),
+    ),
+  );
+
+const logoFilesOf = async (round) =>
+  Object.fromEntries(
+    (await fixtureOf('logo-round-1.json')).logos.flatMap(({ id }) =>
+      ['', '-small', ...(id === 'b' ? ['-inverse'] : [])].map((drawing) => [
+        `start/logo-round-${round}-${id}${drawing}.svg`,
+        LOGO.replace('width="2.5"', `width="${id.charCodeAt(0) - 90 + round}"`),
+      ]),
+    ),
+  );
+
+/** The product of `one` with its start page and the first option of every foundation step taken. */
+const furnishedOf = async (t, one) => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-undo-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await writeSectionPick(folder, one, { replaces: true });
+  for (const { file } of FOUNDATIONS)
+    await cp(new URL(`./fixtures/${file}`, import.meta.url), join(folder, 'start', file));
+  await writeFiles(folder, await logoFilesOf(1));
+  for (const { step, file, of } of FOUNDATIONS)
+    await adoptOption(folder, { step, round: 1, id: (await fixtureOf(file))[of][0].id });
+  await startStateOf(folder);
+
+  return folder;
+};
+
+for (const one of PICKS) {
+  const { name, section } = one;
+  for (const { step, file, of } of FOUNDATIONS) {
+    test(`${name}: a change of ${step} is taken back byte for byte and keeps the undo before it`, async (t) => {
+      const folder = await furnishedOf(t, one);
+      await moveSection(folder, section, -1, 'start', changeOf('verschoben')).catch(() =>
+        moveSection(folder, section, 1, 'start', changeOf('verschoben')),
+      );
+      await writeFiles(folder, { [`start/${file.replace('1', '2')}`]: JSON.stringify(await fixtureOf(file)) });
+      if (step === 'logo') await writeFiles(folder, await logoFilesOf(2));
+      await startStateOf(folder);
+      const before = await bytesOf(folder);
+      const other = (await fixtureOf(file))[of][1].id;
+      await adoptOption(folder, { step, round: 2, id: other, change: changeOf(step) });
+      await startStateOf(folder);
+      assert.notDeepEqual(await bytesOf(folder), before);
+      assert.equal(await undoIdIn(folder), step);
+
+      const since = { 'components/spaet/spaet.html': '<p>Später</p>' };
+      await writeFiles(folder, since);
+      await undoChange(folder, step);
+      const { 'components/spaet/spaet.html': late, ...after } = await bytesOf(folder);
+      assert.equal(Buffer.from(late, 'base64').toString(), since['components/spaet/spaet.html']);
+      assert.deepEqual(after, before);
+      assert.equal(await undoIdIn(folder), 'verschoben');
+      await undoChange(folder, 'verschoben');
+    });
+  }
+
+  test(`${name}: the first pick of a step in the guided start keeps the undo of the change before it`, async (t) => {
+    const folder = await furnishedOf(t, one);
+    await rm(join(folder, 'foundations/icons'), { recursive: true });
+    const adopted = await readFile(join(folder, 'start/adopted.json'), 'utf8');
+    const type = await fixtureOf('typography-round-1.json');
+    await writeFiles(folder, { 'start/typography-round-2.json': JSON.stringify(type) });
+    await adoptOption(folder, { step: 'schrift', round: 2, id: type.pairings[1].id, change: changeOf('schrift') });
+    const { sets } = await fixtureOf('icons-round-1.json');
+    await adoptOption(folder, { step: 'icons', round: 1, id: sets[0].id, change: changeOf('erstes') });
+    assert.equal(await undoIdIn(folder), 'schrift');
+    await undoChange(folder, 'schrift');
+    assert.deepEqual(JSON.parse(await readFile(join(folder, 'start/adopted.json'), 'utf8')), JSON.parse(adopted));
+    assert.equal((await startStateOf(folder)).icons.id, sets[0].id);
+  });
+
+  test(`${name}: an icon the changed set brought in stays when later work shows it, the others go`, async (t) => {
+    const folder = await furnishedOf(t, one);
+    const { icons: names } = JSON.parse(await readFile(join(folder, 'foundations/icons/icons.json'), 'utf8'));
+    const { sets } = await fixtureOf('icons-round-1.json');
+    const drawn = { id: 'eigen', set: 'drawn', name: 'Eigen', style: 'Eigene Linie', why: 'Weil.' };
+    await writeFiles(folder, {
+      'start/icons-round-2.json': JSON.stringify({
+        ...(await fixtureOf('icons-round-1.json')),
+        sets: [sets[0], drawn],
+      }),
+      ...Object.fromEntries(
+        [...names, 'zusatz', 'uebrig'].map((icon) => [`start/icons-round-2/eigen/${icon}.svg`, ICON]),
+      ),
+    });
+    await adoptOption(folder, { step: 'icons', round: 2, id: 'eigen', change: changeOf('icons') });
+    assert.ok((await startStateOf(folder)).iconSvgs.adopted.uebrig);
+    await writeFiles(folder, { 'components/spaet/spaet.html': '<studio-icon name="zusatz"></studio-icon>' });
+    await undoChange(folder, 'icons');
+    const files = await readdir(join(folder, 'assets/icons'));
+    assert.deepEqual([files.includes('zusatz.svg'), files.includes('uebrig.svg')], [true, false]);
+  });
+}

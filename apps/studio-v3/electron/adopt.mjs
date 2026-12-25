@@ -34,7 +34,7 @@ import { spacingCssOf } from './spacing.mjs';
 import { finishReplaceFiles, ownBausteineOf, replaceFiles, replacePage, unusedAfterOf } from './start-page-replace.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { serialized } from './queue.mjs';
-import { UNDO_DIR, undoEntryOf, undoneFilesOf } from './undo.mjs';
+import { ADOPTED_JSON, UNDO_DIR, undoEntryOf, undoneFilesOf } from './undo.mjs';
 import { principlesOf, withPrincipleOf } from './principles.mjs';
 import {
   readJson,
@@ -63,7 +63,7 @@ export async function adoptOption(folder, request) {
   await writeChange(folder, request.change ?? null, {
     next: { ...next, [ADOPTED_JSON]: adopted },
     remove,
-    isUndoable: request.step === 'farben' && state.colors !== null,
+    keepsUndo: request.step !== (state.step ?? 'richtung'),
   });
 
   return { replyRepeatsEvent: false };
@@ -71,7 +71,6 @@ export async function adoptOption(folder, request) {
 
 const COLORS_JSON = join('foundations', 'colors', 'colors.json');
 const COLORS_CSS = join('foundations', 'colors', 'colors.css');
-const ADOPTED_JSON = join('start', 'adopted.json');
 
 const jsonOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -81,10 +80,9 @@ const adoptedJsonOf = async (folder, state, step) => {
   return jsonOf({ ...(await readJson(join(folder, ADOPTED_JSON))), [step]: newest });
 };
 
-/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. */
-const writeChange = async (folder, change, { next, remove, isUndoable = true, draws = true }) => {
-  const forgotten = { next: {}, remove: isUndoable ? [] : [UNDO_DIR] };
-  const undo = change && isUndoable ? await undoEntryOf(folder, change, { next, remove }) : forgotten;
+/** Writes the files of the change the person made; its undo and its line in the chat stand with them or not at all. Without `keepsUndo`, for the first pick of a step or a page, there is no undo of it. */
+const writeChange = async (folder, change, { next, remove, keepsUndo = true, draws = true }) => {
+  const undo = change && keepsUndo ? await undoEntryOf(folder, change, { next, remove }) : { next: {}, remove: [] };
   await replaceFiles(folder, {
     next: { ...next, ...undo.next },
     remove: [...remove, ...undo.remove],
@@ -355,7 +353,8 @@ const adoptFurtherVariant = async (folder, { pageId, round, id, change }, dry) =
   ];
   await (stands
     ? replacePage(folder, pageId, entries, removed, lineOf(change))
-    : writeChange(folder, change, { next: nextOf(folder, entries), remove: [], isUndoable: false }));
+    : // The new page may use a component or a data set that an undo of an earlier pick would take away.
+      writeChange(folder, change, { next: nextOf(folder, entries), remove: [UNDO_DIR], keepsUndo: false }));
 
   return { written: Object.keys(split) };
 };
@@ -448,7 +447,7 @@ async function adoptLayoutVariant(
   ];
   await (stands
     ? replacePage(folder, pageId, entries, removed, lineOf(change))
-    : writeChange(folder, change, { next: nextOf(folder, entries), remove: [], isUndoable: false }));
+    : writeChange(folder, change, { next: nextOf(folder, entries), remove: [], keepsUndo: false }));
 
   return { split, round: newest };
 }

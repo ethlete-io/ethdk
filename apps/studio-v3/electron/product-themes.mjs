@@ -43,7 +43,7 @@ const valueOf = (node) => {
   throw new Error(`themes.ts darf nur feste Werte enthalten, nicht "${node.getText()}"`);
 };
 
-const themesIn = (text) => {
+export const themesIn = (text) => {
   const source = ts.createSourceFile('themes.ts', text, ts.ScriptTarget.Latest, true);
   const lists = new Map(
     source.statements

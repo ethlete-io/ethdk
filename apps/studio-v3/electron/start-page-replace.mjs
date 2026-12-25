@@ -35,8 +35,8 @@ const writeAll = async (entries) => {
 const writeJournal = (folder, journal) =>
   writeAtomic(join(folder, JOURNAL), JSON.stringify({ ...journal, writer: process.pid }));
 
-const storedOf = (content) => (typeof content === 'string' ? content : { base64: content.toString('base64') });
-const contentOf = (stored) => (typeof stored === 'string' ? stored : Buffer.from(stored.base64, 'base64'));
+export const storedOf = (content) => (typeof content === 'string' ? content : { base64: content.toString('base64') });
+export const contentOf = (stored) => (typeof stored === 'string' ? stored : Buffer.from(stored.base64, 'base64'));
 
 let loadsEnded = async () => undefined;
 

@@ -4,14 +4,25 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { COMPONENTS_DIR, ELEMENTS_DIR } from './page-files.mjs';
-import { JOURNAL } from './start-page-replace.mjs';
+import { THEMES_FILE, themesIn } from './product-themes.mjs';
+import { contentOf, JOURNAL, storedOf } from './start-page-replace.mjs';
 
-/** Where the kept changes stand; a change that cannot be undone removes it. */
+/** Where the kept changes stand; a pick that replaces a page or adds a further one removes it. */
 export const UNDO_DIR = join('start', 'undo');
+/** The newest round of each step the person took a pick of. */
+export const ADOPTED_JSON = join('start', 'adopted.json');
+const ICONS = join('assets', 'icons');
 const KEPT_CHANGES = 20;
 const SOURCE = /\.component\.ts$/u;
 
 const readText = (path) => readFile(path, 'utf8').catch(() => null);
+/** The file at `path` as text, as a Buffer when it is none, or null. */
+const readContent = async (path) => {
+  const bytes = await readFile(path).catch(() => null);
+  const text = bytes?.toString('utf8') ?? null;
+
+  return text === null || Buffer.from(text).equals(bytes) ? text : bytes;
+};
 const hashOf = (text) => (text === null ? null : createHash('sha1').update(text).digest('hex'));
 
 const filesUnder = async (folder, path) => {
@@ -38,29 +49,41 @@ const newestIn = async (folder) => {
   return newest ? { ...newest, change: JSON.parse(await readFile(join(folder, newest.path), 'utf8')) } : null;
 };
 
-/** `change` with the files `next` and `remove` touch: the text `before` it and the hash `after` it, and the `folders` of the Bausteine it brings in. */
+const contentIn = ({ before }) => (before === null ? null : contentOf(before));
+
+/** The numbers `ADOPTED_JSON` has before `next` changes them, by step. The undo of a pick puts back only these: the file is shared with every other step. */
+const adoptedBefore = async (folder, next) => {
+  const before = JSON.parse((await readText(join(folder, ADOPTED_JSON))) ?? '{}');
+  const after = JSON.parse(next[ADOPTED_JSON] ?? '{}');
+
+  return Object.keys(after).flatMap((step) => (after[step] === before[step] ? [] : [[step, before[step] ?? null]]));
+};
+
+/** `change` with the files `next` and `remove` touch: the content `before` it and the hash `after` it, and the `folders` of the Bausteine it brings in. */
 const withFilesOf = async (folder, change, { next, remove }) => {
   const files = { ...change.files };
   const removed = (await Promise.all(remove.map((path) => filesUnder(folder, path)))).flat();
   for (const path of new Set([...removed, ...Object.keys(next)])) {
-    const before = path in files ? files[path].before : await readText(join(folder, path));
-    const after = next[path] ?? null;
-    if (before === after) delete files[path];
-    else files[path] = { before, after: hashOf(after) };
+    if (path === ADOPTED_JSON) continue;
+    const before = path in files ? contentIn(files[path]) : await readContent(join(folder, path));
+    const after = hashOf(next[path] ?? null);
+    if (hashOf(before) === after) delete files[path];
+    else files[path] = { before: before === null ? null : storedOf(before), after };
   }
+  const adopted = [...(change.adopted ?? []), ...(await adoptedBefore(folder, next))];
   const owners = Object.keys(next)
     .map((path) => path.split('/').slice(0, 2).join('/'))
     .filter((dir) => [ELEMENTS_DIR, COMPONENTS_DIR].includes(dirname(dir)) && !existsSync(join(folder, dir)));
   const folders = [...new Set([...(change.folders ?? []).filter((dir) => !remove.includes(dir)), ...owners])];
 
-  return { ...change, files, folders };
+  return { ...change, files, folders, adopted };
 };
 
 /** Whether every file of `change` is as the change left it, and nothing else came into a folder it brought in. */
 const stands = async (folder, { files, folders }) => {
   if (!folders) return false;
   for (const [path, { after }] of Object.entries(files))
-    if (hashOf(await readText(join(folder, path))) !== after) return false;
+    if (hashOf(await readContent(join(folder, path))) !== after) return false;
   const inside = await Promise.all(folders.map((dir) => filesUnder(folder, dir)));
 
   return inside.flat().every((path) => path in files);
@@ -95,7 +118,7 @@ export const undoIdOf = async (folder, pageId) => {
 /** What keeps the undo of `change` (`{ id, text, pageId, pick, direct }`, `direct` being the folder of the round it takes over), which writes `next` and deletes `remove`: the `next` and `remove` that belong into the same `replaceFiles`. A change that leaves every file as it is keeps none. */
 export async function undoEntryOf(folder, change, { next, remove }) {
   const entry = await withFilesOf(folder, change, { next, remove });
-  if (!Object.keys(entry.files).length) return { next: {}, remove: [] };
+  if (!Object.keys(entry.files).length && !entry.adopted.length) return { next: {}, remove: [] };
   const kept = await changesIn(folder);
   const path = join(UNDO_DIR, `${(kept.at(-1)?.number ?? 0) + 1}_${change.id}.json`);
 
@@ -125,20 +148,52 @@ export async function sealUndo(folder, path) {
   await writeAtomic(join(folder, path), JSON.stringify(change));
 }
 
-/** What takes back the newest change, which has to be `id`: the `change` and the `next` and `remove` for `replaceFiles`. Only files the change wrote or removed are in it, and the round of a direct change, which would be taken over again. */
+/** The icons among the files `brought` in that anything of the product but `gone` names: work drawn since shows them. */
+const iconsInUse = async (folder, brought, isGone) => {
+  const icons = brought.filter((path) => dirname(path) === ICONS && path.endsWith('.svg'));
+  if (!icons.length) return [];
+  const paths = (
+    await Promise.all(['pages', ELEMENTS_DIR, COMPONENTS_DIR, 'data'].map((dir) => filesUnder(folder, dir)))
+  )
+    .flat()
+    .filter((path) => /\.(?:html|json|ts)$/u.test(path) && !isGone(path));
+  const texts = await Promise.all(paths.map((path) => readText(join(folder, path))));
+
+  return icons.filter((path) => {
+    const named = new RegExp(`(["'\`])${basename(path, '.svg')}\\1`, 'u');
+
+    return texts.some((text) => text && named.test(text));
+  });
+};
+
+/** The templates that name the surface levels of now, work drawn since included, with the names the themes in `before` give them. */
+const olderSurfacesOf = async (folder, before) => {
+  const now = await readText(join(folder, THEMES_FILE));
+  if (typeof before !== 'string' || now === null) return {};
+  const { renamedSurfacesOf } = await import('./surface-names.mjs');
+
+  return renamedSurfacesOf(folder, { before: themesIn(now).surfaceThemes, after: themesIn(before).surfaceThemes });
+};
+
+/** What takes back the newest change, which has to be `id`: the `change` and the `next` and `remove` for `replaceFiles`. In it are the files the change wrote or removed, the round of a direct change, which would be taken over again, and the templates drawn since that name a surface level the older themes lack. An icon that work drawn since shows stays. */
 export async function undoneFilesOf(folder, id) {
   const newest = await newestIn(folder);
   if (newest?.id !== id) throw new Error('Das ist nicht mehr die letzte Änderung.');
   if (!(await stands(folder, newest.change)))
     throw new Error('Das geht nicht mehr zurück: Seitdem hat sich dort etwas geändert.');
-  const { files, folders, ...change } = newest.change;
+  const { files, folders, adopted = [], ...change } = newest.change;
   const gone = [...folders, ...(change.direct ? [change.direct] : [])];
   const isGone = (path) => gone.some((dir) => path.startsWith(`${dir}/`));
-  const entries = Object.entries(files).filter(([path]) => !isGone(path));
+  const paths = Object.keys(files).filter((path) => !isGone(path));
+  const brought = paths.filter((path) => files[path].before === null);
+  const inUse = await iconsInUse(folder, brought, isGone);
+  const next = await olderSurfacesOf(folder, files[THEMES_FILE]?.before);
+  for (const path of paths) if (files[path].before !== null) next[path] = contentIn(files[path]);
+  if (adopted.length) {
+    const numbers = JSON.parse((await readText(join(folder, ADOPTED_JSON))) ?? '{}');
+    for (const [step, number] of adopted) numbers[step] = number ?? undefined;
+    next[ADOPTED_JSON] = `${JSON.stringify(numbers, null, 2)}\n`;
+  }
 
-  return {
-    change,
-    next: Object.fromEntries(entries.flatMap(([path, { before }]) => (before === null ? [] : [[path, before]]))),
-    remove: [...gone, ...entries.flatMap(([path, { before }]) => (before === null ? [path] : [])), newest.path],
-  };
+  return { change, next, remove: [...gone, ...brought.filter((path) => !inUse.includes(path)), newest.path] };
 }
