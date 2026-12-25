@@ -21,7 +21,6 @@ const write = (folder, file, from) => {
 
 const jsonOf = (name) => JSON.parse(readFileSync(fixture(name), 'utf8'));
 
-/** The foundations at each place in the four fixture rounds. */
 const fixtureLooks = () => {
   const { palettes } = jsonOf('colors-round-1.json');
   const { pairings } = jsonOf('typography-round-1.json');
@@ -55,7 +54,36 @@ const writeDirections = (folder) => {
   writeFileSync(join(folder, 'start', 'round-1.json'), JSON.stringify({ ...round, directions }));
 };
 
-/** The next page round, each of its three pages in its own look. */
+const LOOK_CSS =
+  'background: var(--et-surface-background); color: var(--et-surface-text); font-family: var(--et-font-family);';
+const HEADING_CSS = 'h1 { font-family: var(--et-font-family-heading); }\n';
+
+const lookBrief = () =>
+  JSON.stringify({
+    variants: fixtureLooks().map((foundations, at) => ({
+      id: 'abc'[at],
+      name: `Entwurf ${at + 1}`,
+      recommended: at === 0,
+      direction: `Idee ${at + 1}`,
+      why: `Aussehen ${at + 1}.`,
+      foundations,
+    })),
+  });
+
+const drawWorker = (folder, text) => {
+  const html = /`([^`]+\.html)`/u.exec(text)[1];
+  const id = /id `([a-z0-9-]+)`/u.exec(text)[1];
+  const level = /`([a-z0-9-]+)` \((?:light|dark), elevation 1/u.exec(text)?.[1];
+  writeAll(
+    {
+      [html]: `<main class="${id}" data-section="inhalt"><studio-logo></studio-logo><h1>Entwurf</h1><p>Der Text der Seite ${id}.</p><p class="stufe"${level ? ` etProvideSurface="${level}"` : ''}><studio-icon name="search"></studio-icon></p></main>\n`,
+      [html.replace(/html$/u, 'css')]:
+        `.${id} { display: grid; gap: var(--space-4); padding: var(--space-5); min-height: 600px; align-content: start; ${LOOK_CSS} }\n${HEADING_CSS}.stufe { padding: var(--space-4); border-radius: var(--et-radius-md); background: ${level ? 'var(--et-surface-background)' : 'var(--et-surface-next-background)'}; }\n`,
+    },
+    folder,
+  );
+};
+
 const drawLooks = (folder) => {
   const pages = join(folder, 'pages', 'start');
   let number = 1;
@@ -68,7 +96,7 @@ const drawLooks = (folder) => {
     const files = {
       json: JSON.stringify({ name, why: `Aussehen ${at + 1}.`, recommended: at === 0, foundations }),
       html: `<main class="${id}" data-section="inhalt"><studio-logo></studio-logo><h1>${name}</h1><studio-icon name="search"></studio-icon></main>\n`,
-      css: `.${id} { display: grid; gap: var(--space-4); padding: var(--space-5); }\n`,
+      css: `.${id} { display: grid; gap: var(--space-4); padding: var(--space-5); ${LOOK_CSS} }\n${HEADING_CSS}`,
     };
     for (const [ext, content] of Object.entries(files)) writeFileSync(join(dir, `${id}.${ext}`), content);
   });
@@ -221,6 +249,13 @@ const turn = (text) => {
   const entry = folder && entryOf(text);
   if (entry) return scripted(entry, folder);
   if (text.includes(LOOK)) return reply('Passt so.');
+  if (folder && text.includes('answer with only this JSON') && text.includes('"foundations"'))
+    return reply(lookBrief());
+  if (folder && text.includes('Studio runs one session per variant')) {
+    drawWorker(folder, text);
+
+    return reply('Die Seite steht.');
+  }
   if (text.includes(OWN_LOOKS) && folder) {
     drawLooks(folder);
 

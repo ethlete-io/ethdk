@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { writeFiles } from './fixtures/section-pick.mjs';
 import { canvasOf } from '../src/app/shell-canvas.ts';
+import { lookErrorForAgentOf } from './page-look.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf } from './round-check.mjs';
 
@@ -107,7 +108,12 @@ for (const name of Object.keys(PRODUCTS)) {
     assert.equal(state.errors.length, 3);
     assert.match(state.errors[0], /layouts-round-1\/b\.json .*Entwurf b.*foundations\.colors.*accent/u);
     assert.match(state.errors[1], /layouts-round-1\/c\.json .*Entwurf c.*foundations\.icons.*"set"/u);
-    assert.match(state.errors[2], /layouts-round-1\/d\.json .*Entwurf d.*"foundations" fehlt/u);
+    assert.match(
+      state.errors[2],
+      /layouts-round-1\/d\.json .*Die Seite „Entwurf d“ hat noch kein eigenes Aussehen\.$/u,
+    );
+    assert.doesNotMatch(state.errors[2], /foundations/u);
+    assert.match(lookErrorForAgentOf(state.errors[2]), /"foundations"/u);
   });
 
   test(`${name}: an icon is measured against the set of the variant's own look`, async (t) => {

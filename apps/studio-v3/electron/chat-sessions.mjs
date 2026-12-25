@@ -622,7 +622,7 @@ export const chatSessionsOf = ({
           before,
           round,
           images: [...images, ...left.flatMap((message) => message.pasted), ...pasted],
-          fanOut: fanOut && { ...fanOut, request: shown },
+          fanOut: fanOut && { request: shown, ...fanOut },
         };
         // The CLI folds a message that arrives mid-turn into that turn and answers both with one result.
         if (session.openTurns.open) session.waiting.push(turn);

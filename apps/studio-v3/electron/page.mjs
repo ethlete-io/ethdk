@@ -11,7 +11,7 @@ import {
 import { JSDOM } from 'jsdom';
 import { isDroppedTag, keptAttributesOf, studioNodeOf } from '../src/app/free-section.ts';
 import { freeSectionsOf, outermostSectionsOf } from '../src/canvas/free-page-frame.ts';
-import { bringsLook, lookInRoundOf, lookOf } from './page-look.mjs';
+import { bringsLook, lookInRoundOf, lookOf, missingLookOf } from './page-look.mjs';
 import { repliesOf } from './replies.mjs';
 import { sdkRowsOf } from './sdk-hosts.mjs';
 
@@ -458,8 +458,7 @@ export function layoutRoundOf(files, number, { hasFoundations = true } = {}) {
   for (const { id, text, html, css, content, error: refused } of files) {
     try {
       const variant = layoutVariantOf(text, id, { html, css, content, error: refused });
-      if (needsLook && !variant.look)
-        throw new Error(`Variante „${variant.name}“: "foundations" fehlt, das Produkt hat noch keine eigenen`);
+      if (needsLook && !variant.look) throw new Error(missingLookOf(variant.name));
       const twin = variant.key === undefined ? null : variants.find((candidate) => candidate.key === variant.key);
       if (twin) {
         throw new Error(

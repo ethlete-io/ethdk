@@ -23,12 +23,24 @@ export const foundationsOf = (foundations, head, where) => {
   if (!foundations) throw new Error(`${where} fehlt`);
   const { colors, typography, spacing, icons } = foundations;
 
-  return {
-    farben: partOf(`${where}.colors`, adoptedPaletteOf, { ...head, colors }),
-    schrift: partOf(`${where}.typography`, adoptedPairingOf, { ...typography, ...head }),
-    abstaende: partOf(`${where}.spacing`, adoptedScaleOf, { ...spacing, ...head }),
-    icons: partOf(`${where}.icons`, adoptedIconsOf, { ...icons, id: head.id }),
+  const parts = {
+    farben: () => partOf(`${where}.colors`, adoptedPaletteOf, { ...head, colors }),
+    schrift: () => partOf(`${where}.typography`, adoptedPairingOf, { ...typography, ...head }),
+    abstaende: () => partOf(`${where}.spacing`, adoptedScaleOf, { ...spacing, ...head }),
+    icons: () => partOf(`${where}.icons`, adoptedIconsOf, { ...icons, id: head.id }),
   };
+  const errors = [];
+  const read = {};
+  for (const [name, part] of Object.entries(parts)) {
+    try {
+      read[name] = part();
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
+  if (errors.length) throw new Error(errors.join('; '));
+
+  return read;
 };
 
 export const smallFormOf = ({ farben, schrift, abstaende }) => {
@@ -46,6 +58,13 @@ export const lookOf = (foundations, head) => {
 
   return { direction: { ...head, ...smallFormOf(read) }, foundations: read };
 };
+
+const NO_LOOK = 'hat noch kein eigenes Aussehen';
+
+export const missingLookOf = (name) => `Die Seite „${name}“ ${NO_LOOK}.`;
+
+export const lookErrorForAgentOf = (error) =>
+  error.includes(NO_LOOK) ? `${error} In der Datei fehlt "foundations", das Produkt hat noch keine eigenen.` : error;
 
 export const bringsLook = (text) => {
   try {

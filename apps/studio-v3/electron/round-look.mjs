@@ -198,7 +198,6 @@ const foundationsIn = (path) => {
   }
 };
 
-/** What each variant in a round folder draws, by its id: its page files, its own data sets and the look it brings. */
 const drawnIn = (dir) => {
   const drawn = new Map();
   const files = namesIn(dir).filter((name) => /\.(?:html|css|component\.ts)$/u.test(name));

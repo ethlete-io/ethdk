@@ -91,7 +91,6 @@ export const logoCanvasOf = (
   };
 };
 
-/** The Startseite step's canvas before the page exists: the layout rounds, each variant in the look it brings, else in the adopted one. */
 export const layoutCanvasOf = (
   chat: SiteChat & Pick<Chat, 'layoutRounds'> & Partial<Pick<Chat, 'logo'>>,
   direction: AdoptedDirection | null,

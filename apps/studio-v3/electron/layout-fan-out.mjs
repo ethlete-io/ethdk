@@ -10,8 +10,12 @@ import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { DATA_DIR, roundSetsOf } from './data-sets.mjs';
+import { jsonTextOf } from './product-write.mjs';
+import { serialized } from './queue.mjs';
+import { finishReplaceFiles, replaceFiles } from './start-page-replace.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
-import { readText, startStateOf, stepOf } from './product-state.mjs';
+import { lookIconsDirOf, lookOf } from './page-look.mjs';
+import { hasFoundationsOf, readText, startStateOf, stepOf } from './product-state.mjs';
 import { freshLook, mayRefuse, nextLookOf, repairPromptOf } from './round-look.mjs';
 import { copyWritten } from './shown-copy.mjs';
 import { DRAWING, placeholderOf } from './round-starts.mjs';
@@ -19,6 +23,8 @@ import { baseOf } from './sdk-base.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
 import { pickRefusalOf } from './adopt.mjs';
 import { roundFindingsOf } from './round-check.mjs';
+import { themesFactOf } from './vocabulary-prompt.mjs';
+import { productThemesOf } from '../src/app/direction-theme.ts';
 
 const MAX_WORKERS = 3;
 const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
@@ -32,6 +38,20 @@ const VERSION_FILES = ['html', 'css', 'component.ts'];
 const LAYOUT_BRIEF_INSTRUCTION = `Studio draws the start page as two or three variants, one session each. First follow "Pictures for the next design". If you need to ask, write only the question file, reply in one short German sentence and end the turn. Otherwise write no file. Name a different idea for each variant and answer with only this JSON, no other text:
 {"variants": [{"id": "<variant id>", "name": "<Name>", "recommended": true, "direction": "<the idea>", "why": "<the idea in one short German sentence>"}]}
 Ids of lowercase letters, digits and dashes, exactly one with "recommended": true.`;
+
+const LOOK_FORMAT = `"foundations": {
+  "colors": {"primary": "<#rrggbb>", "accent": "<#rrggbb>", "background": "<#rrggbb>", "surface": "<#rrggbb>", "border": "<#rrggbb>", "text": "<#rrggbb>", "textMuted": "<#rrggbb>", "success": "<#rrggbb>", "warning": "<#rrggbb>", "danger": "<#rrggbb>", "material": {"alpha": <number>, "blur": <px>, "edge": <number>}},
+  "typography": {"heading": {"font": "<font>", "weight": <number>}, "body": {"font": "<font>"}},
+  "spacing": {"base": <px>, "steps": [<7 rising whole numbers>], "radius": {"sm": <px>, "md": <px>, "lg": <px>}},
+  "icons": {"set": "<icon set>"}}`;
+
+const LOOK_BRIEF_INSTRUCTION = `The product has no foundations yet, so each variant also carries its own, built as "Foundations" says:
+${LOOK_FORMAT}
+Each page is a different answer to the brief, in how it is built and in how it looks. Choose the values of all pages beside each other.`;
+
+const briefRepairOf = (errors) => `Studio cannot read the brief:
+${errors.map((error) => `- ${error}`).join('\n')}
+Answer again with only the whole corrected JSON.`;
 
 const WORKER_STATE_LABEL = { running: 'zeichnet', repairing: 'prüft', settled: 'fertig', dropped: 'abgebrochen' };
 
@@ -55,6 +75,8 @@ const drawingStatusOf = (workers, startedAt, now) => () => {
 
 const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
+const holdsJson = (text) => /\{[\s\S]*\}/u.test(String(text ?? ''));
+
 const jsonOfReply = (text) => {
   const reply = String(text ?? '');
   const start = reply.indexOf('{');
@@ -64,8 +86,31 @@ const jsonOfReply = (text) => {
   return JSON.parse(reply.slice(start, end + 1));
 };
 
-/** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a direction, its sentence for the canvas and exactly one recommended. Throws when the reply is no such brief. */
-const layoutBriefOf = (text) => {
+/** The layout brief in the reply of the shared turn; with `looks` each variant also needs its own foundations. `brief` is null when `errors` names a fault. */
+const layoutBriefOf = (text, { looks = false } = {}) => {
+  try {
+    const brief = variantsOfBrief(text);
+    const errors = looks ? brief.flatMap(lookErrorsOf) : [];
+
+    return { brief: errors.length ? null : brief.map((variant) => (looks ? variant : withoutLook(variant))), errors };
+  } catch (error) {
+    return { brief: null, errors: [error.message] };
+  }
+};
+
+const withoutLook = (variant) => ({ ...variant, foundations: undefined });
+
+const lookErrorsOf = ({ foundations, ...head }) => {
+  try {
+    lookOf(foundations, head);
+
+    return [];
+  } catch (error) {
+    return error.message.split('; ');
+  }
+};
+
+const variantsOfBrief = (text) => {
   const variants = jsonOfReply(text)?.variants;
   if (!Array.isArray(variants) || variants.length < 2 || variants.length > MAX_WORKERS) {
     throw new Error('Der Brief braucht zwei oder drei Varianten');
@@ -79,7 +124,7 @@ const layoutBriefOf = (text) => {
       throw new Error('Jede Variante braucht "id", "name", "direction" und "why"');
     }
 
-    return { id, name, direction, why, recommended: variant.recommended === true };
+    return { id, name, direction, why, recommended: variant.recommended === true, foundations: variant.foundations };
   });
   if (new Set(brief.map(({ id }) => id)).size !== brief.length)
     throw new Error('Die Varianten-ids sind nicht eindeutig');
@@ -90,27 +135,45 @@ const layoutBriefOf = (text) => {
   return brief;
 };
 
-/** The `<id>.json` text Studio writes for a worker's free page: the name and `why` of the brief, its recommendation and its place in the brief. */
-const variantMetaTextOf = ({ name, why }, { recommended, place }) =>
-  `${JSON.stringify({ name, why, recommended, place }, null, 2)}\n`;
+/** The `<id>.json` text Studio writes for a worker's free page: the name, `why` and look of the brief, its recommendation and its place in the brief. */
+const variantMetaTextOf = ({ name, why, foundations }, { recommended, place }) =>
+  `${JSON.stringify({ name, why, recommended, place, foundations }, null, 2)}\n`;
 
 const setsFileOf = (dir, id) => `${dir}/${DATA_DIR}/${id}.json`;
 
+const lookLineOf = (variant) => {
+  if (!variant.foundations) return '';
+  const { colors, fonts, radius } = lookOf(variant.foundations, variant).direction;
+
+  return ` Look: ${colors.primary} and ${colors.text} on ${colors.background}, ${fonts.heading} with ${fonts.body}, radius ${radius}.`;
+};
+
+const lookFactOf = (variant, sdkBase) => {
+  const { direction, foundations } = lookOf(variant.foundations, variant);
+  const levels = sdkBase ? `\nIts ${themesFactOf(productThemesOf(direction, foundations.farben.colors))}.` : '';
+
+  return `\nYour look, the values Studio sets on your page: ${JSON.stringify(variant.foundations)}${levels}`;
+};
+
 /** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings'. */
-export const workerPromptOf = (variant, brief, folder, request = null) => {
+export const workerPromptOf = (variant, brief, folder, request = null, sdkBase = false) => {
   const siblings = brief
     .filter(({ id }) => id !== variant.id)
-    .map(({ name, direction }) => `- „${name}“: ${direction}`)
+    .map((sibling) => `- „${sibling.name}“: ${sibling.direction}${lookLineOf(sibling)}`)
     .join('\n');
   const facts = stepFactsOf(folder, 'startseite');
   const dir = `${pageFilesOf(START_PAGE_ID).dir}/layouts-round-1`;
+  const hasLook = !!variant.foundations;
+  const icons = hasLook
+    ? `an icon your set lacks as \`${lookIconsDirOf(1, variant.id)}/<name>.svg\`, never in \`assets/icons/\``
+    : 'an icon the adopted set lacks as a new `assets/icons/<name>.svg`';
 
   return `You draw one variant of the first start page round; Studio runs one session per variant in parallel.
-${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}
+${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}${hasLook ? lookFactOf(variant, sdkBase) : ''}
 The other variants:
 ${siblings}
-Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
-Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), \`${dir}/${variant.id}.component.ts\` (only when the html reads values: one exported class that holds all of them; Studio writes the imports and the decorator), and, when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\`. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
+Design this page. Read \`assets/images.json\`, the rows of the sets in \`data/\`${hasLook ? '' : ' and any further file of `foundations/`'} as you need them.
+Write the page as described in „Page files“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` (only for what utilities cannot say), \`${dir}/${variant.id}.component.ts\` (only when the html reads values: one exported class that holds all of them; Studio writes the imports and the decorator), and, when your page repeats over a new data set, \`${setsFileOf(dir, variant.id)}\`. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\`. Write no other file, except ${icons} (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
 const announcementOf = (names, recommended, missing) => {
@@ -213,17 +276,26 @@ export function layoutFanOutOf({
     chat.releaseBusy(session);
   };
 
-  const start = async (key, session, { result, text: held = null, request = null, asksForPictures = false }) => {
+  const start = async (
+    key,
+    session,
+    { result, text: held = null, request = null, asksForPictures = false, looks = false, isRepaired = false },
+  ) => {
     if (asksForPictures) return fallBack(key, session, held);
     const folder = join(session.root, session.productId);
     const at = session.generation;
     const dir = pageFilesOf(START_PAGE_ID).dir;
     const existing = await hasStartPageOf(folder);
-    let brief;
-    try {
-      brief = layoutBriefOf(result);
-    } catch {
-      brief = null;
+    const { brief, errors } = layoutBriefOf(result, { looks });
+    if (!brief && holdsJson(result) && !isRepaired && !existing && !rounds.has(folder) && isCurrent(at)) {
+      return chat.send(key, session.productId, briefRepairOf(errors), {
+        silent: true,
+        quiet: true,
+        step: session.step,
+        only: session,
+        at,
+        fanOut: { pageId: START_PAGE_ID, looks, request, isRepaired: true },
+      });
     }
     if (!brief || existing || rounds.has(folder) || !isCurrent(at)) return fallBack(key, session, held);
 
@@ -294,7 +366,7 @@ export function layoutFanOutOf({
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
       steps: agentStepsOf({ folder: round.folder, now }),
     };
-    const message = workerPromptOf(variant, brief, round.folder, request);
+    const message = workerPromptOf(variant, brief, round.folder, request, sdkBase);
     worker.agent = spawnAgent({
       cwd: round.folder,
       settings,
@@ -344,11 +416,12 @@ export function layoutFanOutOf({
     await Promise.all([
       ...['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
       rm(join(round.folder, setsFileOf(round.dir, worker.id)), { force: true }),
+      rm(join(round.folder, lookIconsDirOf(round.number, worker.id)), { recursive: true, force: true }),
     ]);
   };
 
   const filesNamedOf = (round, worker) =>
-    `${VERSION_FILES.map((ext) => `\`${round.dir}/${worker.id}.${ext}\``).join(', ')} und für Datensätze \`${setsFileOf(round.dir, worker.id)}\``;
+    `${VERSION_FILES.map((ext) => `\`${round.dir}/${worker.id}.${ext}\``).join(', ')} und für Datensätze \`${setsFileOf(round.dir, worker.id)}\`${worker.variant.foundations ? ` (liegt der Fehler im Aussehen: "foundations" in \`${round.dir}/${worker.id}.json\`)` : ''}`;
 
   const plannedSetsOf = async (round, worker) => {
     const file = setsFileOf(round.dir, worker.id);
@@ -377,12 +450,14 @@ export function layoutFanOutOf({
   const replyOf = async (round, worker, event) => {
     if (!active(round, worker)) return;
     if (event.error) return finishWorker(round, worker, 'dropped');
+    const lookErrors = await takeLookOf(round, worker);
     const text = variantMetaTextOf(worker.variant, {
       recommended: worker.id === round.recommended,
       place: round.workers.indexOf(worker),
     });
     const { html, css } = await versionFilesOf(round, worker);
     const { sets, errors } = await plannedSetsOf(round, worker);
+    errors.push(...lookErrors);
     try {
       layoutVariantOf(text, worker.id, { html, css: css ?? '' });
     } catch (error) {
@@ -415,7 +490,7 @@ export function layoutFanOutOf({
     const files = await versionFilesOf(round, worker);
     if (!active(round, worker)) return;
     const next = await nextLookOf(worker, {
-      content: { files, sets },
+      content: { files, sets, look: variantIn(round, worker, state)?.look ?? null, text, variant: worker.variant },
       state,
       open,
       render: async () =>
@@ -430,9 +505,26 @@ export function layoutFanOutOf({
     await sendBack(round, worker, next.lines, next);
   };
 
-  const componentOf = (round, worker, state) =>
-    state.layoutRounds?.find(({ number }) => number === round.number)?.variants.find(({ id }) => id === worker.id)?.page
-      .component ?? {};
+  /** Takes the look the worker left in its `<id>.json`; returns why Studio cannot read it. */
+  const takeLookOf = async (round, worker) => {
+    const { foundations: planned, ...head } = worker.variant;
+    const own = planned ? await readText(fileOf(round, worker)) : null;
+    if (own === null) return [];
+    try {
+      const { foundations } = JSON.parse(own);
+      lookOf(foundations, head);
+      worker.variant = { ...head, foundations };
+
+      return [];
+    } catch (error) {
+      return [`${round.dir}/${worker.id}.json: ${error.message}`];
+    }
+  };
+
+  const variantIn = (round, worker, state) =>
+    state.layoutRounds?.find(({ number }) => number === round.number)?.variants.find(({ id }) => id === worker.id);
+
+  const componentOf = (round, worker, state) => variantIn(round, worker, state)?.page.component ?? {};
 
   const openLinesOf = (round, worker, state) =>
     roundFindingsOf({ state })
@@ -462,18 +554,22 @@ export function layoutFanOutOf({
   };
 
   const restoreBestOf = async (round, worker) => {
-    const { files, sets } = worker.best;
-    const setsFile = join(round.folder, setsFileOf(round.dir, worker.id));
-    await Promise.all([
-      ...Object.entries(files).map(([ext, text]) => {
-        const path = fileOf(round, worker, ext);
-
-        return text === null ? rm(path, { force: true }) : writeAtomic(path, text);
-      }),
-      Object.keys(sets).length
-        ? writeAtomic(setsFile, `${JSON.stringify({ sets }, null, 2)}\n`)
-        : rm(setsFile, { force: true }),
-    ]);
+    const { files, sets, text, variant } = worker.best;
+    const pathOf = (ext) => `${round.dir}/${worker.id}.${ext}`;
+    const setsFile = setsFileOf(round.dir, worker.id);
+    const texts = {
+      [pathOf('json')]: text,
+      ...Object.fromEntries(Object.entries(files).map(([ext, content]) => [pathOf(ext), content])),
+      [setsFile]: Object.keys(sets).length ? jsonTextOf({ sets }) : null,
+    };
+    const next = Object.fromEntries(Object.entries(texts).filter(([, content]) => content !== null));
+    const remove = Object.keys(texts).filter((path) => texts[path] === null);
+    await serialized(round.folder, async () => {
+      if (!live(round)) return;
+      await finishReplaceFiles(round.folder);
+      await replaceFiles(round.folder, { next, remove });
+    });
+    worker.variant = variant;
   };
 
   const finishWorker = async (round, worker, state) => {
@@ -522,7 +618,7 @@ export function layoutFanOutOf({
     const survivors = [];
     for (const worker of round.workers.filter(({ state }) => state === 'settled')) {
       const { html, css } = await versionFilesOf(round, worker);
-      const page = JSON.stringify([html, css ?? '']);
+      const page = JSON.stringify([html, css ?? '', worker.variant.foundations]);
       const twin = survivors.find((survivor) => survivor.page === page);
       if (twin) await removeFilesOf(round, worker);
       else survivors.push({ worker, page, name: worker.name });
@@ -572,9 +668,16 @@ export function layoutFanOutOf({
   const firstRoundOf = async (folder, requested, pageId = START_PAGE_ID) => {
     if (pageId !== START_PAGE_ID || rounds.has(folder)) return {};
     if (readAgentSettingsSync(agentSettingsPath).cli === 'codex') return {};
-    if (sessionStepFor(await stepOf(folder), requested) !== 'startseite' || (await hasStartPageOf(folder))) return {};
+    const step = await stepOf(folder);
+    const looks = !(await hasFoundationsOf(folder));
+    const opens =
+      sessionStepFor(step, requested) === 'startseite' || (looks && step === 'richtung' && requested === 'startseite');
+    if (!opens || (await hasStartPageOf(folder))) return {};
 
-    return { instruction: LAYOUT_BRIEF_INSTRUCTION, fanOut: { pageId: START_PAGE_ID } };
+    return {
+      instruction: looks ? `${LAYOUT_BRIEF_INSTRUCTION}\n${LOOK_BRIEF_INSTRUCTION}` : LAYOUT_BRIEF_INSTRUCTION,
+      fanOut: { pageId: START_PAGE_ID, looks },
+    };
   };
 
   const stop = () => {

@@ -7,6 +7,7 @@ import { sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { principlesOf } from './principles.mjs';
 import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
+import { lookErrorForAgentOf } from './page-look.mjs';
 
 const MAX_ASKS = 3;
 const MAX_REPAIRS = 6;
@@ -141,7 +142,9 @@ export function turnCheckOf({
   const sdk = fix.flatMap(({ finding }) => (finding ? [finding] : []));
   const rounds = fix.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : []));
   const message = [
-    unreadable.length ? `Studio kann diese Dateien nicht lesen:\n${unreadable.join('\n')}\nKorrigiere sie.` : '',
+    unreadable.length
+      ? `Studio kann diese Dateien nicht lesen:\n${unreadable.map(lookErrorForAgentOf).join('\n')}\nKorrigiere sie.`
+      : '',
     sdk.length
       ? `Studio hat bei der Prüfung der SDK-Regeln gefunden:\n${sdk.map(({ rule, text }) => `- ${rule}: ${text}`).join('\n')}\nKorrigiere die Dateien.`
       : '',

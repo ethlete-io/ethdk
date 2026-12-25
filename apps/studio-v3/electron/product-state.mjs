@@ -105,6 +105,8 @@ const standingFoundationsOf = async (folder) => ({
   icons: existsSync(join(iconsFolderOf(folder), 'icons.json')),
 });
 
+export const hasFoundationsOf = async (folder) => Object.values(await standingFoundationsOf(folder)).every(Boolean);
+
 /** The guide step a product folder is at, from its question round and adopted foundations. */
 export async function stepOf(folder) {
   const questions = await readJson(join(folder, 'start', 'questions.json'));
@@ -646,7 +648,7 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
   const skippedUpTo = skipsOldRounds
     ? (adoptedUpToOf(await readJson(join(folder, 'start', 'adopted.json'))).startseite ?? 0)
     : 0;
-  const hasFoundations = Object.values(await standingFoundationsOf(folder)).every(Boolean);
+  const hasFoundations = await hasFoundationsOf(folder);
   const layoutRoundsOf = async (id, start = null) => {
     const files = pageFilesOf(id);
     const rounds = [];
