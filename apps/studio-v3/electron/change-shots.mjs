@@ -5,46 +5,80 @@ const DEVICES = ['desktop', 'phone'];
 const NEIGHBOUR = 80;
 const MAX_HEIGHT = 2400;
 const NOISE = 1;
+const PAGE_NOW = 'jetzt';
+const PAGE_AGAIN = 'jetzt-nochmal';
 
-const isSameRow = (before, after, beforeRow, afterRow) => {
-  const bytes = after.width * 4;
+const isSameRow = (before, after, beforeRow, afterRow, [left, right] = [0, after.width]) => {
   const [one, other] = [
-    before.data.subarray(beforeRow * bytes, (beforeRow + 1) * bytes),
-    after.data.subarray(afterRow * bytes, (afterRow + 1) * bytes),
+    before.data.subarray((beforeRow * before.width + left) * 4, (beforeRow * before.width + right) * 4),
+    after.data.subarray((afterRow * after.width + left) * 4, (afterRow * after.width + right) * 4),
   ];
 
   return one.equals(other) || one.every((value, at) => Math.abs(value - other[at]) <= NOISE);
 };
 
-/** The rows of `after` between those it shares with `before` at the top and at the bottom, `{ top, bottom }` with `bottom` left out; null when both pictures (`{ width, height, data }`, four bytes a pixel) are the same. */
-export const changedRowsOf = (before, after) => {
+/** The rows of `after` between those it shares with `before` at the top and at the bottom, `{ top, bottom }` with `bottom` left out; null when both pictures (`{ width, height, data }`, four bytes a pixel) are the same. A row of `before` that `isIgnored` counts as shared. */
+export const changedRowsOf = (before, after, isIgnored = () => false) => {
   if (before.width !== after.width) return { top: 0, bottom: after.height };
   const shared = Math.min(before.height, after.height);
+  const isShared = (beforeRow, afterRow) => isSameRow(before, after, beforeRow, afterRow) || isIgnored(beforeRow);
   let top = 0;
-  while (top < shared && isSameRow(before, after, top, top)) top++;
+  while (top < shared && isShared(top, top)) top++;
   if (top === shared && before.height === after.height) return null;
   let below = 0;
-  while (below < shared - top && isSameRow(before, after, before.height - 1 - below, after.height - 1 - below)) below++;
+  while (below < shared - top && isShared(before.height - 1 - below, after.height - 1 - below)) below++;
 
   return { top, bottom: after.height - below };
 };
 
-/** The rows to show of a changed page: the box of `section`, else of the first section the change touches, with a little of its neighbours. A new section is the one not in `known`, the ids of before. */
-export const placeOf = ({ height, sections }, rows, section, known = null) => {
-  const touched = sections.filter(
-    (one) => one.y < Math.max(rows.bottom, rows.top + 1) && one.y + one.height > rows.top,
-  );
-  const box = known
-    ? touched.find(({ id }) => !known.includes(id))
-    : (touched.find(({ id }) => id === section) ?? touched[0]);
-  const [from, to] = box ? [box.y, box.y + box.height] : [rows.top, rows.bottom];
-  if (known)
-    return { top: Math.max(0, Math.floor(from) - NEIGHBOUR), bottom: Math.min(height, Math.ceil(to) + NEIGHBOUR) };
-  // A place taller than the picture starts where the change does.
-  const start = to - from > MAX_HEIGHT - 2 * NEIGHBOUR ? Math.max(from, rows.top) : from;
-  const top = Math.max(0, Math.floor(start) - NEIGHBOUR);
+/** The changed rows of `after`, without what already differs between `pages`, two pictures of the page as it is. */
+const steadyRowsOf = (pages, after) => {
+  const [one, again] = pages;
+  const isUnsteady = (row) =>
+    one.width === again.width && one.height === again.height && !isSameRow(one, again, row, row);
+  const ranges = pages.map((page) => changedRowsOf(page, after, isUnsteady));
+  if (ranges.includes(null)) return null;
+  const top = Math.max(...ranges.map((rows) => rows.top));
 
-  return { top, bottom: Math.min(height, Math.ceil(to) + NEIGHBOUR, top + MAX_HEIGHT) };
+  return { top, bottom: Math.max(top, Math.min(...ranges.map((rows) => rows.bottom))) };
+};
+
+/** The rows of section `id` in `after` and the first one that changed, `{ top, bottom, start }`; null while its own box looks the same. */
+const changedSectionOf = (before, after, id) => {
+  const [was, is] = [before, after].map(({ sections }) => sections.find((section) => section.id === id));
+  if (!is) return null;
+  const rows = { top: is.y, bottom: is.y + is.height };
+  if (!was || Math.round(was.width) !== Math.round(is.width) || Math.round(was.x) !== Math.round(is.x)) {
+    return { ...rows, start: is.y };
+  }
+  const columns = [Math.max(0, Math.ceil(is.x)), Math.min(before.width, after.width, Math.floor(is.x + is.width))];
+  const [wasTop, isTop] = [was, is].map(({ y }) => Math.max(0, Math.ceil(y)));
+  const shared = Math.min(Math.floor(was.y + was.height) - wasTop, Math.floor(is.y + is.height) - isTop);
+  let row = 0;
+  while (row < shared && isSameRow(before, after, wasTop + row, isTop + row, columns)) row++;
+  if (row >= shared && Math.round(was.height) === Math.round(is.height)) return null;
+
+  return { ...rows, start: isTop + row };
+};
+
+const newSectionOf = (before, after, rows) => {
+  const added = after.sections.find(
+    ({ id, y, height }) =>
+      y < Math.max(rows.bottom, rows.top + 1) &&
+      y + height > rows.top &&
+      !before.sections.some((section) => section.id === id),
+  );
+
+  return added ? { top: added.y, bottom: added.y + added.height } : null;
+};
+
+/** The rows to show of a page `height` tall: `top` to `bottom` with a little of their neighbours. More than fits in one picture starts at `start`, unless they are shown `whole`. */
+export const placeOf = (height, { top, bottom, start = top }, whole = false) => {
+  const isTall = !whole && bottom - top > MAX_HEIGHT - 2 * NEIGHBOUR;
+  const from = Math.max(0, Math.floor(isTall ? start : top) - NEIGHBOUR);
+  const to = Math.min(height, Math.ceil(bottom) + NEIGHBOUR);
+
+  return { top: from, bottom: whole ? to : Math.min(to, from + MAX_HEIGHT) };
 };
 
 const NAMED_BY_TEXT = ['cut', 'tiny', 'broken-image', 'not-drawn'];
@@ -58,22 +92,24 @@ const newFindingsOf = (before, after) => {
   return after.findings.filter((finding) => !known.has(findingKeyOf(finding)));
 };
 
-/** The picture of the page as it is on `device`, drawn once for each `pageNow`. */
-const pageShotOf = ({ state, device, pageNow, renderBitmaps }) => {
-  if (!pageNow.has(device)) {
-    const drawn = shotOf({ state, id: 'jetzt', component: state.page.component, device, renderBitmaps });
-    pageNow.set(device, drawn);
-    drawn.catch(() => pageNow.delete(device));
+/** The picture of the page as it is on `device`, drawn once for each `pageNow` and `id`. */
+const pageShotOf = ({ state, device, pageNow, renderBitmaps, id = PAGE_NOW }) => {
+  const key = `${id}:${device}`;
+  if (!pageNow.has(key)) {
+    const drawn = shotOf({ state, id, component: state.page.component, device, renderBitmaps });
+    pageNow.set(key, drawn);
+    drawn.catch(() => pageNow.delete(key));
   }
 
-  return pageNow.get(device);
+  return pageNow.get(key);
 };
 
 /** Draws the page as it is on each device into `pageNow`, ahead of `changeShotsOf`. */
 export const drawPageNow = (input) => Promise.all(DEVICES.map((device) => pageShotOf({ ...input, device })));
 
 /**
- * `shots`, the pictures of the changed place of each device where a page with `component` in place of its own looks different, and `findings`, what is broken there and was not before.
+ * `shots`, the pictures of the changed place of each device where a page with `component` in place of its own looks different, `findings`, what is broken there and was not before, and `unchanged`, the devices where it looks the same.
+ * The place is `section` when its own box changed, else the rows that changed: these need a second picture of the page as it is, to leave out what it does not draw the same way twice.
  * `pageNow` keeps the pictures of the page as it is between the alternatives of one round. A new section (`isNew`) is shown whole, in several pictures when it is tall.
  */
 export const changeShotsOf = async ({
@@ -89,13 +125,23 @@ export const changeShotsOf = async ({
 }) => {
   const shots = [];
   const findings = [];
+  const unchanged = [];
   for (const device of DEVICES) {
     const before = await pageShotOf({ state, device, pageNow, renderBitmaps });
     const after = await shotOf({ state, id, component, device, renderBitmaps });
     const rows = changedRowsOf(before, after);
-    if (!rows) continue;
+    const changedSection =
+      rows && (isNew ? newSectionOf(before, after, rows) : changedSectionOf(before, after, section));
+    const changed =
+      changedSection ??
+      (rows &&
+        steadyRowsOf([before, await pageShotOf({ state, device, pageNow, renderBitmaps, id: PAGE_AGAIN })], after));
+    if (!changed) {
+      unchanged.push(device);
+      continue;
+    }
     findings.push(...newFindingsOf(before, after));
-    const place = placeOf(after, rows, section, isNew ? before.sections.map((one) => one.id) : null);
+    const place = placeOf(after.height, changed, isNew);
     const { width } = after;
     for (let { top } = place, part = 1; top < place.bottom; top += MAX_HEIGHT, part++) {
       const height = Math.min(MAX_HEIGHT, place.bottom - top);
@@ -105,5 +151,5 @@ export const changeShotsOf = async ({
     }
   }
 
-  return { shots, findings };
+  return { shots, findings, unchanged };
 };

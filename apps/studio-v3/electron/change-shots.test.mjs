@@ -24,18 +24,105 @@ test('the changed rows lie between what both pictures share at the top and at th
   assert.deepEqual(changedRowsOf(before, pictureOf([10, 100], [30, 100])), { top: 100, bottom: 100 });
 });
 
-test('the place is the changed section with a little of its neighbours, and never the whole of a tall one', () => {
-  const sections = [
-    { id: 'eins', y: 0, height: 1000 },
-    { id: 'zwei', y: 1000, height: 600 },
-    { id: 'drei', y: 1600, height: 5000 },
-  ];
-  const page = { height: 6600, sections };
-  assert.deepEqual(placeOf(page, { top: 1200, bottom: 1240 }, 'zwei'), { top: 920, bottom: 1680 });
-  assert.deepEqual(placeOf(page, { top: 1200, bottom: 1240 }, 'knopf'), { top: 920, bottom: 1680 });
-  assert.deepEqual(placeOf(page, { top: 4000, bottom: 4100 }, 'drei'), { top: 3920, bottom: 6320 });
-  assert.deepEqual(placeOf(page, { top: 1000, bottom: 1000 }, 'weg'), { top: 920, bottom: 1680 });
+test('the place has a little of its neighbours, and never the whole of a tall one', () => {
+  assert.deepEqual(placeOf(6600, { top: 1000, bottom: 1600 }), { top: 920, bottom: 1680 });
+  assert.deepEqual(placeOf(6600, { top: 1200, bottom: 1240 }), { top: 1120, bottom: 1320 });
+  assert.deepEqual(placeOf(6600, { top: 1600, bottom: 6600, start: 4000 }), { top: 3920, bottom: 6320 });
+  assert.deepEqual(placeOf(6600, { top: 0, bottom: 6600 }, true), { top: 0, bottom: 6600 });
 });
+
+const LAYOUTS = [
+  {
+    product: 'tischlerei',
+    section: 'kopf',
+    sections: [
+      { id: 'kopf', x: 0, y: 0, width: 8, height: 60 },
+      { id: 'werke', x: 0, y: 60, width: 8, height: 900 },
+      { id: 'fragen', x: 0, y: 960, width: 8, height: 640 },
+    ],
+    unsteady: { x: 2, y: 300, width: 4, height: 200 },
+  },
+  {
+    product: 'lagerleitstand',
+    section: 'navigation',
+    sections: [
+      { id: 'navigation', x: 0, y: 0, width: 2, height: 1600 },
+      { id: 'kennzahlen', x: 2, y: 0, width: 6, height: 400 },
+      { id: 'auftraege', x: 2, y: 400, width: 6, height: 1200 },
+    ],
+    unsteady: { x: 3, y: 100, width: 4, height: 150 },
+  },
+];
+
+/** `changeShotsOf` for a page whose `unsteady` box has another color in every picture; a variant paints `painted` on top. */
+const looksOf = async ({ section, sections, unsteady }, painted = []) => {
+  const drawn = [];
+  const saved = [];
+  const renderBitmaps = async ({ layoutRounds }, _round, id, { device }) => {
+    drawn.push(`${device}:${id}`);
+    const [width, height] = [8, 1600];
+    const data = Buffer.alloc(width * height * 4, 10);
+    const paint = (box, color) => {
+      for (let y = box.y; y < box.y + box.height; y++) {
+        data.fill(color, (y * width + box.x) * 4, (y * width + box.x + box.width) * 4);
+      }
+    };
+    if (unsteady) paint(unsteady, 40 + drawn.length * 10);
+    if (layoutRounds[0].variants[0].page.component === 'neu') for (const box of painted) paint(box, 250);
+
+    return { shots: [{ device, width, height, bitmap: data, sections }] };
+  };
+  const result = await changeShotsOf({
+    state: { page: { component: 'jetzt' } },
+    id: 'a',
+    section,
+    component: 'neu',
+    pageNow: new Map(),
+    dir: '/shots',
+    renderBitmaps,
+    savePng: async (_path, { height, bitmap }) => saved.push({ height, last: bitmap.at(-1) }),
+  });
+
+  return { ...result, saved, drawn };
+};
+
+for (const layout of LAYOUTS) {
+  const [own] = layout.sections;
+
+  test(`${layout.product}: a round that looks the same shows no other section that is only drawn differently`, async () => {
+    const { shots, unchanged } = await looksOf(layout);
+    assert.deepEqual(shots, []);
+    assert.deepEqual(unchanged, ['desktop', 'phone']);
+  });
+
+  test(`${layout.product}: a change outside the section of its round is shown where it is`, async () => {
+    const { shots, saved, unchanged } = await looksOf(layout, [{ x: 2, y: 1540, width: 6, height: 60 }]);
+    assert.deepEqual(
+      shots.map(({ device, height }) => [device, height]),
+      [
+        ['desktop', 140],
+        ['phone', 140],
+      ],
+    );
+    assert.ok(saved.every(({ last }) => last === 250));
+    assert.deepEqual(unchanged, []);
+  });
+
+  test(`${layout.product}: the changed section of the round is shown, without a second picture of the page`, async () => {
+    const { shots, drawn } = await looksOf(layout, [{ x: 0, y: 10, width: 2, height: 20 }]);
+    assert.deepEqual(
+      shots.map(({ height }) => height),
+      [Math.min(1600, own.height + 80), Math.min(1600, own.height + 80)],
+    );
+    assert.equal(drawn.length, 4);
+  });
+
+  test(`${layout.product}: a page that is drawn the same way needs no second picture when nothing changed`, async () => {
+    const { unchanged, drawn } = await looksOf({ ...layout, unsteady: null });
+    assert.deepEqual(unchanged, ['desktop', 'phone']);
+    assert.equal(drawn.length, 4);
+  });
+}
 
 test('a device whose picture stays the same is left out, and the page as it is renders once', async () => {
   const drawn = [];
@@ -63,8 +150,9 @@ test('a device whose picture stays the same is left out, and the page as it is r
   assert.deepEqual(await shotsOf('a', 'neu'), {
     shots: [{ device: 'phone', width: WIDTH, height: 200, path: '/shots/a-phone.png' }],
     findings: [],
+    unchanged: ['desktop'],
   });
-  assert.deepEqual(await shotsOf('b', 'gleich'), { shots: [], findings: [] });
+  assert.deepEqual(await shotsOf('b', 'gleich'), { shots: [], findings: [], unchanged: ['desktop', 'phone'] });
   assert.deepEqual(saved, ['/shots/a-phone.png']);
   assert.equal(drawn.filter((one) => one.endsWith(':jetzt')).length, 2);
 });
