@@ -247,9 +247,10 @@ export async function replaceFiles(folder, { into = folder, previous = null, lin
 }
 
 /** The markup of the rounds of the component `id`; with `isOpen` only of those that are not settled. */
-const componentDraftsOf = async (folder, id, { isOpen }) => {
+const componentDraftsOf = async (folder, id, { isOpen, next = {} }) => {
   const { dir, changes } = componentRoundsOf(id);
-  const settled = settledAtOf(await readJson(join(folder, changes)))[settleKeyOf(id)] ?? 0;
+  const stored = changes in next ? JSON.parse(next[changes]) : await readJson(join(folder, changes));
+  const settled = settledAtOf(stored)[settleKeyOf(id)] ?? 0;
   const paths = (await filesUnder(folder, dir)).filter((path) => {
     const round = sectionRoundDirOf(basename(dirname(path)));
 
@@ -331,20 +332,23 @@ export const unusedAfterOf = async (folder, { next, remove = [] }) => {
   const components = bausteineIn(folder, basename(folder)).filter(({ kind }) => kind === 'component');
   if (!components.length) return [];
   const paths = (await Promise.all([PAGES_DIR, ELEMENTS_DIR].map((dir) => filesUnder(folder, dir)))).flat();
-  const reachedIn = async (all, textOf) => {
+  const reachedIn = async (all, textOf, written = {}) => {
     const markups = [];
     for (const path of all) {
       if (!path.endsWith('.html') || path.split('/').includes(PREVIOUS) || isGeneratedPage(folder, path)) continue;
       if (!(await isSettledRound(path, textOf))) markups.push((await textOf(path)) ?? '');
     }
 
-    return reachedFrom(folder, markups, components, { textOf });
+    return reachedFrom(folder, markups, components, {
+      textOf,
+      draftsOf: (id) => componentDraftsOf(folder, id, { isOpen: true, next: written }),
+    });
   };
   const isGone = (path) => remove.some((own) => path === own || path.startsWith(`${own}/`));
   const stored = (path) => readText(join(folder, path));
   const before = await reachedIn(paths, stored);
   const left = [...new Set([...paths.filter((path) => !isGone(path)), ...Object.keys(next)])];
-  const after = await reachedIn(left, async (path) => next[path] ?? stored(path));
+  const after = await reachedIn(left, async (path) => next[path] ?? stored(path), next);
 
   return [...before].filter((one) => !after.has(one)).map(({ dir }) => relative(folder, dir));
 };
