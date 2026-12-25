@@ -4,8 +4,15 @@ import { Direction } from './studio-state';
 
 export type ShownFace = { role: string; name: string; family: string; weight: number };
 
+const HEADING_WEIGHT = 700;
+
 export const facesOfDirection = (direction: Direction): ShownFace[] => [
-  { role: 'Überschrift', name: direction.fonts.heading, family: headingFontOf(direction), weight: 700 },
+  {
+    role: 'Überschrift',
+    name: direction.fonts.heading,
+    family: headingFontOf(direction),
+    weight: direction.foundations?.schrift.heading.weight ?? HEADING_WEIGHT,
+  },
   { role: 'Text', name: direction.fonts.body, family: directionStyleOf(direction)['font-family'] ?? '', weight: 400 },
 ];
 
@@ -23,7 +30,7 @@ export const facesOfDirection = (direction: Direction): ShownFace[] => [
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  host: { class: 'flex flex-col gap-2' },
+  host: { class: 'flex min-w-0 flex-col gap-2 wrap-anywhere' },
 })
 export class TypeFaceComponent {
   public face = input.required<ShownFace>();

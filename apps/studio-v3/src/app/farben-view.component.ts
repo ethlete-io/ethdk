@@ -20,7 +20,10 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
   selector: 'et-farben-view',
   template: `
     @if (themes(); as preview) {
-      <div class="flex flex-1 flex-col gap-6 bg-et-surface-background p-6 text-2xl text-et-surface-text">
+      <div
+        [style]="preview.ground"
+        class="flex flex-1 flex-col gap-6 bg-(--et-surface-background) p-6 text-2xl text-(--et-surface-text)"
+      >
         @if (preview.surfaces.length) {
           <section class="grid gap-3">
             <h2 class="m-0 text-3xl font-semibold">Flächen</h2>
@@ -50,7 +53,7 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
         @if (preview.colors.length) {
           <section class="grid gap-3">
             <h2 class="m-0 text-3xl font-semibold">Farben</h2>
-            <div class="grid grid-cols-5 gap-1 text-et-surface-text-muted">
+            <div class="grid grid-cols-5 gap-3 text-(--et-surface-text-muted)">
               @for (state of preview.states; track state.key) {
                 <span>{{ state.label }}</span>
               }
@@ -58,9 +61,17 @@ const FILLS: readonly { role: Role; name: string; class: string }[] = [
             @for (color of preview.colors; track color.name) {
               <section [etSiteSection]="color.label" class="grid gap-1">
                 <h3 class="m-0 text-2xl font-semibold break-words">{{ color.label }}</h3>
-                <div class="grid grid-cols-5 gap-1">
+                <div class="grid grid-cols-5 gap-3">
                   @for (state of color.states; track state.key) {
-                    <span [style.background-color]="state.fill" [style.color]="state.text" class="px-3 py-2">Text</span>
+                    <span
+                      [style.background-color]="state.fill"
+                      [style.color]="state.text"
+                      [style.outline-color]="state.ring"
+                      [class.outline-2]="state.ring"
+                      [class.opacity-(--et-button-disabled-opacity)]="state.key === 'disabled'"
+                      class="px-3 py-2 outline-offset-3"
+                      >Text</span
+                    >
                   }
                 </div>
               </section>

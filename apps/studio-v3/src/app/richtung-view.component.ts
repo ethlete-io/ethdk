@@ -12,7 +12,7 @@ import { sectionNameAt, SiteSectionDirective } from './site-section.directive';
 import { Direction } from './studio-state';
 import { facesOfDirection, TypeFaceComponent } from './type-face.component';
 
-const LETTERS = ['ABCDEFGHIJKLM', 'abcdefghijklm', '0123456789'];
+const LETTERS = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz', '0123456789'];
 
 @Component({
   selector: 'et-richtung-view',
@@ -43,7 +43,7 @@ const LETTERS = ['ABCDEFGHIJKLM', 'abcdefghijklm', '0123456789'];
         </div>
         <div class="grid grid-cols-2 gap-8">
           @for (face of faces(); track face.role) {
-            <et-type-face [face]="face" [lines]="LETTERS" [etSiteSection]="face.role" class="min-w-0" />
+            <et-type-face [face]="face" [lines]="LETTERS" [etSiteSection]="face.role" />
           }
         </div>
         <div class="grid grid-cols-2 items-end gap-8">

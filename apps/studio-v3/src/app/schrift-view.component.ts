@@ -4,7 +4,7 @@ import { fontStackOf, siteStyleOf, TYPE_SCALE } from './direction-theme';
 import { Direction, Pairing, PaletteColors } from './studio-state';
 import { facesOfDirection, TypeFaceComponent } from './type-face.component';
 
-const GLYPHS = ['ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', 'abcdefghijklm', 'nopqrstuvwxyz', '0123456789', 'ÄÖÜ äöü ß'];
+const GLYPHS = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz', '0123456789', 'ÄÖÜ äöü ß'];
 const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
 
 @Component({
@@ -25,18 +25,18 @@ const STEPS = TYPE_SCALE.map(([step, rem]) => ({ step, px: rem * 10 }));
         @for (step of STEPS; track step.step) {
           <div
             [etSiteSection]="'Größe ' + step.step"
-            class="grid grid-cols-2 items-center gap-8 border-t border-(--et-surface-border) py-0.5"
+            class="grid grid-cols-2 items-center gap-8 border-t border-(--et-surface-border) py-3"
           >
             @for (face of faces(); track face.role; let first = $first) {
-              <div class="flex items-center gap-4">
+              <div class="flex min-w-0 items-center gap-4">
                 @if (first) {
-                  <span class="w-[10rem] shrink-0 text-2xl leading-none">{{ step.step }}<br />{{ step.px }} px</span>
+                  <span class="w-[10rem] shrink-0 text-2xl leading-tight">{{ step.step }}<br />{{ step.px }} px</span>
                 }
                 <span
                   [style.font-family]="face.family"
                   [style.font-weight]="face.weight"
                   [style.font-size.px]="step.px"
-                  class="leading-tight whitespace-nowrap"
+                  class="min-w-0 leading-tight wrap-anywhere"
                   >Abcdefg 123</span
                 >
               </div>

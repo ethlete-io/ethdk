@@ -119,6 +119,9 @@ export const canvasOf = (
   const foundation = adopted && foundationCanvasOf(chat, { step, adopted });
   if (foundation) return foundation;
 
+  const { typography } = chat;
+  const schrift = typography && typography.heading.font === adopted?.fonts.heading ? typography : null;
+
   return {
     rounds: chat.rounds.map((round) => ({
       number: round.number,
@@ -139,7 +142,7 @@ export const canvasOf = (
       ? {
           ...adopted,
           recommended: false,
-          direction: adopted,
+          direction: schrift ? { ...adopted, foundations: { schrift } } : adopted,
           palette: null,
           typography: null,
           spacing: null,

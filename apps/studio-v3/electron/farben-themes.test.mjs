@@ -150,9 +150,9 @@ test('reads a file with fewer themes and different colour names', () => {
     preview.colors[0].states.map(({ key, fill, text }) => [key, fill, text]),
     [
       ['default', 'hsl(210 75% 30%)', 'rgb(250 250 250)'],
-      ['hover', `rgb(${primary.color.hover})`, 'rgb(13 14 15)'],
+      ['hover', `rgb(${primary.color.active})`, 'rgb(13 14 15)'],
       ['focus', `rgb(${primary.color.focus})`, 'rgb(13 14 15)'],
-      ['active', `rgb(${primary.color.active})`, 'rgb(250 250 250)'],
+      ['active', 'color-mix(in srgb, hsl(210 75% 30%) 96%, rgb(13 14 15))', 'rgb(13 14 15)'],
       ['disabled', `rgb(${primary.color.disabled})`, 'rgb(42 43 44)'],
     ],
   );

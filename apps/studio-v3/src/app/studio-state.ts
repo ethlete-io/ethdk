@@ -77,6 +77,7 @@ export type Direction = {
   fonts: { heading: DirectionFont; body: DirectionFont };
   radius: number;
   sample: { brand: string };
+  foundations?: { schrift: Pairing };
 };
 
 type DirectionRound = { number: number; note: string; replies: string[]; directions: Direction[] };
