@@ -830,7 +830,7 @@ export const mergerOf = (
         return ` [${name}]="${slotOf(spread(at, own), name, scope, 'value').read}"`;
       }
       const isEvent = given.every((one) => one?.event);
-      if (!isEvent && ((isStudio && !takesBindings) || name.startsWith('#') || first.isHost))
+      if (!isEvent && ((isStudio && !takesBindings) || name.startsWith('#') || (first.isHost && !isDomBinding(name))))
         throw new Refused(`${first.tag} ${name}`);
       const bound = values.some((value) => value && !isStatic(value));
       if (bound && values.some((value) => isStatic(value) || !value))
@@ -974,6 +974,9 @@ export const keptNamesOf = (old, { html, slots, inner }) => {
 
   return new Map([...kept].map(([name, own]) => [name, own.replace('eintrag.', '')]));
 };
+
+/** Writes to the tag itself, never to an input of an SDK part that stands on it. */
+const isDomBinding = (name) => /^\[(?:attr|style)\./u.test(name);
 
 export const oneLook = (places, { known = null, strict = false } = {}) => {
   try {

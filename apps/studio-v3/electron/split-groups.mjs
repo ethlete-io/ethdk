@@ -37,7 +37,7 @@ const isWholeSection = ({ places }) =>
 const canBeComponent = (node) =>
   node.kind === 'element' &&
   !node.isSection &&
-  !node.isHost &&
+  !(node.mark ? node.holdsContent : node.isHost) &&
   !node.isForeign &&
   !node.tag.includes('-') &&
   !node.attributes.some(({ name }) => name.startsWith('studio-') || name.startsWith('#')) &&
@@ -51,7 +51,7 @@ const renderedPiecesOf = (node, root = true) => {
   if (!root && isLink(node)) return ['link'];
   if (
     (!root && node.tag === 'button') ||
-    node.isHost ||
+    (root ? node.holdsContent : node.isHost) ||
     node.isForeign ||
     (node.tag?.includes('-') && !node.isTemplate)
   )
