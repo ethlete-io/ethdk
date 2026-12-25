@@ -24,7 +24,7 @@ import { applyHostListener } from '@ethlete/core';
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [ScrollbarComponent],
-  host: { class: 'absolute w-3 cursor-default', '(pointerdown)': '$event.stopPropagation()' },
+  host: { class: 'absolute isolate w-3 cursor-default', '(pointerdown)': '$event.stopPropagation()' },
 })
 export class CanvasScrollbarComponent {
   public frameHeight = input.required<number>();
