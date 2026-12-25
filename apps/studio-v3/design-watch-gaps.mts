@@ -24,6 +24,15 @@ export const closeWatchGaps = (watcher: FSWatcher, isWatched: (folder: string) =
   const handler = internals._nodeFsHandler;
   if (!handler) return;
   const handleDir = handler._handleDir.bind(handler);
+  const openWatches = new Set<Close>();
+  const closeWatcher = watcher.close.bind(watcher);
+  // Workaround: chokidar 3 never settles the read of a folder it is closed in, so nobody else ends that watch.
+  watcher.close = () => {
+    const closed = closeWatcher();
+    for (const end of openWatches) end();
+
+    return closed;
+  };
   handler._handleDir = async (folder, stats, ...rest) => {
     const [, depth, target, helpers] = rest;
     if (target || !isWatched(folder)) return handleDir(folder, stats, ...rest);
@@ -48,6 +57,12 @@ export const closeWatchGaps = (watcher: FSWatcher, isWatched: (folder: string) =
       }
       handler._handleRead(folder, false, helpers, target, folder, depth);
     };
+    const end = () => {
+      openWatches.delete(end);
+      close?.();
+      close = undefined;
+    };
+    openWatches.add(end);
     // Before the read in `handleDir`: a watch that starts after it cannot tell what came in between.
     watch();
     const closeOwn = await handleDir(folder, stats, ...rest);
@@ -55,6 +70,6 @@ export const closeWatchGaps = (watcher: FSWatcher, isWatched: (folder: string) =
     isRead = true;
     if (isMissed) changed();
 
-    return () => close?.();
+    return end;
   };
 };
