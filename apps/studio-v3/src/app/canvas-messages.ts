@@ -97,6 +97,8 @@ export type CanvasContent = {
   dataSets: readonly ProductDataSet[];
   /** Whether the product builds on the SDK. */
   sdkBase: boolean;
+  /** Whether each frame measures what its presses open. */
+  measuresOpened?: boolean;
 };
 
 export type CanvasInputMode = { operating: string | null; cursor: 'grabbing' | 'crosshair' | 'default' };

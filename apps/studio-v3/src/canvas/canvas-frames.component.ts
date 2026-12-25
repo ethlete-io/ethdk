@@ -181,6 +181,7 @@ const freeSectionsEntryOf = (frameId: string, site: DesignComponentSiteComponent
                 [aloneUse]="frame.page.aloneUse ?? null"
                 [dataSets]="content().dataSets"
                 [sdkBase]="content().sdkBase"
+                [measuresOpened]="content().measuresOpened ?? false"
                 [imageUrls]="content().designImageUrls"
                 [icons]="frame.icons"
                 [logo]="frame.logo"

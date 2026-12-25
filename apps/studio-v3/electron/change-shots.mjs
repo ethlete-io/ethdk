@@ -81,6 +81,14 @@ export const placeOf = (height, { top, bottom, start = top }, whole = false) => 
   return { top: from, bottom: whole ? to : Math.min(to, from + MAX_HEIGHT) };
 };
 
+/** The rows to show of a page `height` tall whose presses opened `opened`: one screen with the opened content in its middle. Content taller than that starts at its top. */
+export const openedPlaceOf = (height, { top, bottom, screen }) => {
+  const from = Math.round(Math.min((top + bottom - screen) / 2, top));
+  const start = Math.max(0, Math.min(from, height - Math.round(screen)));
+
+  return { top: start, bottom: Math.min(height, start + Math.round(screen)) };
+};
+
 const NAMED_BY_TEXT = ['cut', 'tiny', 'broken-image', 'not-drawn'];
 const findingKeyOf = ({ kind, sectionId, element, text }) =>
   JSON.stringify([kind, sectionId, element, NAMED_BY_TEXT.includes(kind) ? text : null]);
@@ -110,6 +118,7 @@ export const drawPageNow = (input) => Promise.all(DEVICES.map((device) => pageSh
 /**
  * `shots`, the pictures of the changed place of each device where a page with `component` in place of its own looks different, `findings`, what is broken there and was not before, `unchanged`, the devices where it looks the same, and `places`, the changed rows of every other device, empty while each of them is in the section itself.
  * The place is `section` when its own box changed, else the rows that changed: these need a second picture of the page as it is, to leave out what it does not draw the same way twice.
+ * What a `press` of `component` opened is shown instead, wherever it stands on the page; a new section stays and gets it as a further picture when it lies outside.
  * `pageNow` keeps the pictures of the page as it is between the alternatives of one round. A new section (`isNew`) is shown whole, in several pictures when it is tall.
  */
 export const changeShotsOf = async ({
@@ -139,6 +148,7 @@ export const changeShotsOf = async ({
       (rows &&
         steadyRowsOf([before, await pageShotOf({ state, device, pageNow, renderBitmaps, id: PAGE_AGAIN })], after));
     if (!changed) {
+      findings.push(...after.findings.filter(({ kind }) => kind === 'press-missing'));
       unchanged.push(device);
       continue;
     }
@@ -146,10 +156,21 @@ export const changeShotsOf = async ({
     places[device] = { top: changed.top, bottom: changed.bottom };
     isElsewhere ||= !changedSection;
     const place = placeOf(after.height, changed, isNew);
+    const { opened } = after;
+    const isInPlace = opened && isNew && opened.top >= place.top && opened.bottom <= place.bottom;
+    const shown = [
+      ...(opened && !isNew ? [] : [place]),
+      ...(opened && !isInPlace ? [openedPlaceOf(after.height, opened)] : []),
+    ];
     const { width } = after;
-    for (let { top } = place, part = 1; top < place.bottom; top += MAX_HEIGHT, part++) {
-      const height = Math.min(MAX_HEIGHT, place.bottom - top);
-      const path = join(dir, `${id}-${device}${part > 1 ? `-${part}` : ''}.png`);
+    const pictures = shown.flatMap(({ top, bottom }) =>
+      Array.from({ length: Math.ceil((bottom - top) / MAX_HEIGHT) }, (_, at) => ({
+        top: top + at * MAX_HEIGHT,
+        height: Math.min(MAX_HEIGHT, bottom - top - at * MAX_HEIGHT),
+      })),
+    );
+    for (const [at, { top, height }] of pictures.entries()) {
+      const path = join(dir, `${id}-${device}${at ? `-${at + 1}` : ''}.png`);
       await savePng(path, { width, height, bitmap: after.data.subarray(top * width * 4, (top + height) * width * 4) });
       shots.push({ device, width, height, path });
     }

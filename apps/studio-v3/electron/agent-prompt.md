@@ -420,6 +420,7 @@ the chat: name what changed, not the look. Change only what the wish names, from
 the change adds or removes something on one frame width: say which.
 A wish that names one screen size changes that size only: its `.json`, direct or in a round, also holds `"only": "phone"`
 or `"only": "desktop"`.
+When what a variant or alternative changes is closed at first, its `.json` also holds `"press": ["<id>", …]`: the `id`s of the elements that open it, in the order to press them.
 
 A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change a closed round, unless
 Studio names a file of it as refused), where `<id>` is the section's `id`. Each alternative is a set of files named by

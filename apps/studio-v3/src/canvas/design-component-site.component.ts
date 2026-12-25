@@ -268,6 +268,7 @@ export class DesignComponentSiteComponent {
   public page = input<StartPage | null>(null);
   /** Whether the product builds on the SDK: its palette is then registered as SDK themes. */
   public sdkBase = input(false);
+  public measuresOpened = input(false);
   public marked = input<string | null>(null);
   /** The component place in the marked section that carries the mark instead of it. */
   public markedComponent = input<MarkedComponent | null>(null);
@@ -711,6 +712,7 @@ export class DesignComponentSiteComponent {
       host: this.host().nativeElement,
       ids,
       skipsMotion: this.pressedFile === file,
+      measuresOpened: this.measuresOpened(),
       renderer: this.renderer,
       draw: () => this.appRef.tick(),
     }).pipe(

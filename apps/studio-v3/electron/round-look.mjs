@@ -39,6 +39,8 @@ const PLACE_JUDGEMENT =
 
 const REFUSED = 'Studio hat deine Variante nicht übernommen:';
 const PLACE_FINDINGS = 'Das fiel beim Zeichnen auf:';
+const LOOKS_LIKE_THE_PAGE =
+  'Die Seite sieht damit aus wie vorher: ist die Änderung zuerst geschlossen, nenne in der `.json` unter `"press"` die `id`s, die sie öffnen';
 
 const onlyLineOf = (only) =>
   only
@@ -66,11 +68,11 @@ export const mayRefuse = (variant) => {
   return true;
 };
 
-const contentKeyOf = ({ files, sets, look = null }, state) => {
+const contentKeyOf = ({ files, sets, look = null, press = null }, state) => {
   const icons = look ? look.foundations.icons : state.icons;
   const svgs = Object.entries(state.iconSvgs?.[icons?.svgKey] ?? {});
 
-  return JSON.stringify([files, sets, look, svgs.filter(([name]) => files.html.includes(name))]);
+  return JSON.stringify([files, sets, look, press, svgs.filter(([name]) => files.html.includes(name))]);
 };
 
 export const nextLookOf = async (variant, { content, state, open = [], render, onFailed }) => {
@@ -190,11 +192,11 @@ const textIn = (path) => {
   }
 };
 
-const foundationsIn = (path) => {
+const variantIn = (path) => {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'))?.foundations;
+    return JSON.parse(readFileSync(path, 'utf8')) ?? {};
   } catch {
-    return undefined;
+    return {};
   }
 };
 
@@ -205,7 +207,8 @@ const drawnIn = (dir) => {
   const add = (id, name, content) => drawn.set(id, `${drawn.get(id) ?? ''}${JSON.stringify([name, content])}`);
   for (const name of [...files, ...sets].sort()) add(basename(name).split('.')[0], name, textIn(join(dir, name)));
   for (const id of [...drawn.keys()]) {
-    const foundations = foundationsIn(join(dir, `${id}.json`));
+    const { foundations, press } = variantIn(join(dir, `${id}.json`));
+    if (press) add(id, 'press', press);
     if (!foundations) continue;
     add(id, 'foundations', foundations);
     for (const name of namesIn(join(dir, 'icons', id)).sort()) add(id, name, textIn(join(dir, 'icons', id, name)));
@@ -413,7 +416,7 @@ export function chatLooksOf({
     };
   };
 
-  const contentOf = async (look, { id, look: ownLook = null }, state) => {
+  const contentOf = async (look, { id, page, look: ownLook = null }, state) => {
     const paths = filesOf(look, id);
     const texts = await Promise.all(VARIANT_FILES.map((ext) => readText(join(look.folder, paths[ext]))));
 
@@ -422,6 +425,7 @@ export function chatLooksOf({
       missing: VARIANT_FILES.filter((_, at) => texts[at] === null),
       sets: state.dataSets ?? null,
       look: ownLook,
+      press: page.component?.press ?? null,
     };
   };
 
@@ -516,7 +520,7 @@ export function chatLooksOf({
     const steps = [];
     for (const { id, name, component, unreadable } of round.alternatives) {
       if (!isLookedAt(look, id) || unreadable || !component || component.error || component.refusals?.length) continue;
-      const { shots, findings, places } = await changeShotsOf({
+      const { shots, findings, unchanged, places } = await changeShotsOf({
         state,
         id: `${look.place.section}-${look.number}-${id}`,
         section: look.place.section,
@@ -530,18 +534,25 @@ export function chatLooksOf({
         console.error(`Studio v3: round render of ${look.place.section} ${id}: ${error.message}`);
         recorder?.verdict({ key: look.session.key, type: 'round-render-failed', variant: id, text: error.message });
 
-        return { shots: [], findings: [], places: {} };
+        return { shots: [], findings: [], unchanged: [], places: {} };
       });
       if (!isLive(look)) return [];
       placeMeasured(look, { state, round, id, places });
-      if (!shots.length) continue;
+      const lines = renderedFindingLinesOf(findings);
+      if (!shots.length && unchanged.length && !component.press) lines.push(LOOKS_LIKE_THE_PAGE);
+      if (!shots.length && !lines.length) continue;
+      const namesPress = !shots.length || findings.some(({ kind }) => kind === 'press-missing');
       const files = namesIn(look.dir)
-        .filter((file) => file.startsWith(`${id}.`) && /\.(?:html|css|component\.ts)$/u.test(file))
+        .filter(
+          (file) =>
+            file.startsWith(`${id}.`) &&
+            (namesPress ? /\.(?:html|css|component\.ts|json)$/u : /\.(?:html|css|component\.ts)$/u).test(file),
+        )
         .map((file) => `\`${relative(look.folder, join(look.dir, file))}\``)
         .join(', ');
       steps.push({
         shots,
-        text: `Variante „${name}“:\n${repairPromptOf(renderedFindingLinesOf(findings), { shots, files, isPlace: true })}`,
+        text: `Variante „${name}“:\n${repairPromptOf(lines, { shots, files, isPlace: true })}`,
       });
     }
 

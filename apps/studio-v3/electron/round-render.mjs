@@ -39,6 +39,7 @@ const KIND_TEXT = {
   'end-covered': ({ numbers }) =>
     `feste Leiste unten (${numbers.height} px hoch) verdeckt das Seitenende, der letzte Inhalt rollt nie unter ihr hervor: gib dem Seitenende mindestens ${numbers.space} px Abstand`,
   'broken-image': () => 'Bild fehlt oder lädt nicht (nimm einen Pfad aus `assets/images.json`)',
+  'press-missing': () => 'in der `.json` nennt eine `id`, die beim Drücken nicht zu sehen war',
   'section-error': () => 'die gerenderten Abschnitte sind ungültig',
   'only-mismatch': ({ device, numbers }) =>
     numbers.shown
@@ -241,7 +242,7 @@ export function roundRenderOf({
 
   const shotsOf = async (frames, keep, job, { whole = false } = {}) => {
     const shots = [];
-    for (const { device, box, screen = false, open = false, sections } of frames) {
+    for (const { device, box, screen = false, open = false, sections, opened } of frames) {
       if (!box || box.width < 1 || box.height < 1) continue;
       const x = Math.max(0, Math.round(box.x));
       const y = Math.max(0, Math.round(box.y));
@@ -253,7 +254,7 @@ export function roundRenderOf({
       owned(job);
       shots.push(
         whole
-          ? { device, ...(sections ? { sections } : {}), ...shot }
+          ? { device, ...(sections ? { sections } : {}), ...(opened ? { opened } : {}), ...shot }
           : {
               device,
               ...(screen ? { screen } : {}),

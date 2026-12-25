@@ -6,6 +6,7 @@ import { layoutCanvasOf } from '../app/logo-canvas';
 import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat } from '../app/studio-state';
 import { designRefOf } from './design-frame-urls';
+import { openedRowsOf } from './frame-opened';
 import { unreadableSizeOf } from './drawn-text-size';
 import { drawsBeyond, isSvgDefinition } from './svg-drawn';
 import { freeSectionIdOf, freeSectionsOf } from './free-page-frame';
@@ -20,6 +21,7 @@ type RenderedFindingKind =
   | 'section-error'
   | 'only-mismatch'
   | 'only-undeclared'
+  | 'press-missing'
   | 'not-drawn';
 
 type RenderedFinding = {
@@ -34,6 +36,9 @@ type RenderedFinding = {
 
 type RenderedSection = { id: string; x: number; y: number; width: number; height: number };
 
+/** The rows with the content the presses opened, and the height of the device's screen. */
+type RenderedOpened = { top: number; bottom: number; screen: number };
+
 type RenderedFrame = {
   id: string;
   device: FrameDevice;
@@ -43,6 +48,7 @@ type RenderedFrame = {
   box: { x: number; y: number; width: number; height: number } | null;
   screen?: boolean;
   sections?: RenderedSection[];
+  opened?: RenderedOpened;
 };
 
 /** The rendered nodes a free page declares for one device, by `data-name`, else tag and first class; absent when no frame is a free page. */
@@ -528,6 +534,14 @@ const onlyOfPresences = (frames: readonly Presence[]): RenderedOnly | null =>
       }
     : null;
 
+const pressMissingOf = (box: HTMLElement, device: FrameDevice): RenderedFinding[] => {
+  const missing = box.querySelector<HTMLElement>('[data-press-missing]')?.dataset['pressMissing'];
+
+  return missing
+    ? [{ device, kind: 'press-missing', sectionId: null, element: '"press"', selector: '', text: missing, numbers: {} }]
+    : [];
+};
+
 const IMAGE_WAIT_MS = 3000;
 
 const imageLoaded = (win: Window, { image, ms }: { image: HTMLImageElement; ms: number }) => {
@@ -629,6 +643,18 @@ const sectionBoxesOf = (box: HTMLElement): RenderedSection[] => {
   });
 };
 
+const openedOf = (box: HTMLElement): RenderedOpened | null => {
+  const rows = openedRowsOf(box);
+  if (!rows) return null;
+  const top = box.getBoundingClientRect().top + box.clientTop;
+
+  return {
+    top: rows.top - top,
+    bottom: rows.bottom - top,
+    screen: parseFloat(getComputedStyle(box).getPropertyValue('--studio-vh')) * 100,
+  };
+};
+
 /** Publishes the round render on the canvas window: renders one layout variant in its desktop and phone frame, exactly as the canvas shows it, and measures both. */
 export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
   const contentOf = (input: RoundRenderInput, frames: CanvasFrame[]): CanvasContent => ({
@@ -638,6 +664,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     designImageUrls: input.state.designImageUrls ?? {},
     dataSets: input.state.dataSets,
     sdkBase: input.state.base === 'sdk',
+    measuresOpened: true,
   });
   const boxOf = (id: string) => win.document.querySelector<HTMLElement>(`[data-frame-box="${CSS.escape(id)}"]`);
   const notDrawnIn = (frames: CanvasFrame[]) =>
@@ -690,6 +717,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
             const element = boxOf(id);
             const rect = element?.getBoundingClientRect();
             const screen = isScreenFrame(id);
+            const opened = input.device && element ? openedOf(element) : null;
 
             return {
               id,
@@ -708,6 +736,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
                   : null,
               ...(screen ? { screen } : {}),
               ...(input.device && element ? { sections: sectionBoxesOf(element) } : {}),
+              ...(opened ? { opened } : {}),
             };
           }),
           findings: notDrawn
@@ -721,6 +750,11 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
                     : [];
                 }),
                 ...presenceFindingsOf(presences),
+                ...frames.flatMap(({ id, device }) => {
+                  const box = isScreenFrame(id) ? null : boxOf(id);
+
+                  return box ? pressMissingOf(box, device ?? 'desktop') : [];
+                }),
               ],
           ...(only ? { only } : {}),
         };

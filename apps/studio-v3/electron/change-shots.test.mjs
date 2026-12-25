@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changedRowsOf, changeShotsOf, placeOf } from './change-shots.mjs';
+import { changedRowsOf, changeShotsOf, openedPlaceOf, placeOf } from './change-shots.mjs';
 
 const WIDTH = 4;
 const pictureOf = (...parts) => {
@@ -29,6 +29,14 @@ test('the place has a little of its neighbours, and never the whole of a tall on
   assert.deepEqual(placeOf(6600, { top: 1200, bottom: 1240 }), { top: 1120, bottom: 1320 });
   assert.deepEqual(placeOf(6600, { top: 1600, bottom: 6600, start: 4000 }), { top: 3920, bottom: 6320 });
   assert.deepEqual(placeOf(6600, { top: 0, bottom: 6600 }, true), { top: 0, bottom: 6600 });
+});
+
+test('what a press opened is shown in one screen of its device, wherever it stands', () => {
+  assert.deepEqual(openedPlaceOf(3200, { top: 1600, bottom: 1700, screen: 800 }), { top: 1250, bottom: 2050 });
+  assert.deepEqual(openedPlaceOf(3200, { top: 20, bottom: 120, screen: 800 }), { top: 0, bottom: 800 });
+  assert.deepEqual(openedPlaceOf(3200, { top: 3100, bottom: 3200, screen: 800 }), { top: 2400, bottom: 3200 });
+  assert.deepEqual(openedPlaceOf(3200, { top: 1000, bottom: 2600, screen: 800 }), { top: 1000, bottom: 1800 });
+  assert.deepEqual(openedPlaceOf(500, { top: 100, bottom: 200, screen: 800 }), { top: 0, bottom: 500 });
 });
 
 const LAYOUTS = [
@@ -196,6 +204,40 @@ test('a new section is shown whole with both of its neighbours, a tall one in se
   assert.deepEqual(await shotsOf(900, false), [1060]);
   assert.deepEqual(await shotsOf(3000, true), [2400, 760]);
 });
+
+for (const [isNew, opened, heights] of [
+  [false, { top: 1500, bottom: 1600, screen: 800 }, [800]],
+  [false, null, [360]],
+  [true, { top: 350, bottom: 400, screen: 800 }, [360]],
+  [true, { top: 1500, bottom: 1600, screen: 800 }, [360, 800]],
+])
+  test(`a dimmed page ${isNew ? 'with a new section' : ''} shows ${heights.join(' and ')} rows, opened: ${opened?.top ?? 'nothing'}`, async () => {
+    const saved = [];
+    const section = { id: 'eins', x: 0, y: 300, width: WIDTH, height: 200 };
+    const renderBitmaps = async ({ layoutRounds }, _round, _id, { device }) => {
+      const isChanged = layoutRounds[0].variants[0].page.component === 'neu';
+      const { data, ...size } = pictureOf([isChanged ? 90 : 10, 3200]);
+      const sections = isChanged || !isNew ? [section] : [];
+
+      return { shots: [{ device, ...size, bitmap: data, sections, ...(isChanged && opened ? { opened } : {}) }] };
+    };
+    const { shots } = await changeShotsOf({
+      state: { page: { component: 'jetzt' } },
+      id: 'a',
+      section: isNew ? 'new-sections' : 'eins',
+      isNew,
+      component: 'neu',
+      pageNow: new Map(),
+      dir: '/shots',
+      renderBitmaps,
+      savePng: async (path) => saved.push(path),
+    });
+    assert.deepEqual(
+      shots.filter(({ device }) => device === 'phone').map(({ height }) => height),
+      heights,
+    );
+    assert.equal(new Set(saved).size, saved.length);
+  });
 
 test('what is broken in a changed place is reported, what the page already had is not', async () => {
   const finding = { device: 'phone', kind: 'cut', sectionId: 'eins', element: 'p', text: 'Alt', numbers: {} };

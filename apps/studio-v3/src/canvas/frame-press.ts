@@ -2,6 +2,7 @@
 import { AngularRenderer } from '@ethlete/core';
 import { animationFrames, concatMap, from, last, map, Observable, scan, takeWhile, tap } from 'rxjs';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
+import { watchOpened } from './frame-opened';
 
 /** Fewer than the frames an SDK overlay needs to enter let it take the focus after `inert` ends. */
 const STILL_FRAMES = 12;
@@ -11,6 +12,7 @@ type PressOptions = {
   host: HTMLElement;
   ids: readonly string[];
   skipsMotion: boolean;
+  measuresOpened: boolean;
   renderer: AngularRenderer;
   draw: () => void;
 };
@@ -56,11 +58,12 @@ const contentsAround = (host: HTMLElement, element: HTMLElement | undefined) => 
   return contents;
 };
 
-export const pressInFrame$ = ({ host, ids, skipsMotion, renderer, draw }: PressOptions) =>
+export const pressInFrame$ = ({ host, ids, skipsMotion, measuresOpened, renderer, draw }: PressOptions) =>
   new Observable<Pressed>((subscriber) => {
     const box = frameBoxOf(host) ?? host;
     const missing: string[] = [];
     const contents = contentsAround(host, elementOf(host, ids[0] ?? ''));
+    const keepOpened = measuresOpened ? watchOpened(box) : null;
     renderer.setProperty(box, 'inert', true);
     subscriber.add(() => renderer.setProperty(box, 'inert', false));
     subscriber.add(
@@ -79,6 +82,7 @@ export const pressInFrame$ = ({ host, ids, skipsMotion, renderer, draw }: PressO
             return still$(box, skipsMotion);
           }),
           last(),
+          tap(() => keepOpened?.()),
           map(() => ({
             missing,
             finishMotion: () => finishMotionIn(box),

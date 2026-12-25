@@ -410,28 +410,33 @@ for (const one of CASES) {
   });
 }
 
-test(`${tischlerei.id}: a changed look of one variant of the open round is looked at again`, async (t) => {
-  const gate = await gateFileOf(t);
-  const meta = 'pages/start/layouts-round-1/zweite.json';
-  const studio = await studioWith(t, tischlerei, {
-    number: 1,
-    prepare: withThird,
-    render: () => [],
-    script: [
-      {
-        when: REWRITE,
-        gate,
-        say: 'Fertig.',
-        files: { [meta]: JSON.stringify({ name: 'Zweite', why: 'Passt.', recommended: false, foundations: OWN_LOOK }) },
-      },
-    ],
+for (const [what, change] of [
+  ['look', { foundations: OWN_LOOK }],
+  ['press', { press: ['mehr'] }],
+]) {
+  test(`${tischlerei.id}: a changed ${what} of one variant of the open round is looked at again`, async (t) => {
+    const gate = await gateFileOf(t);
+    const meta = 'pages/start/layouts-round-1/zweite.json';
+    const studio = await studioWith(t, tischlerei, {
+      number: 1,
+      prepare: withThird,
+      render: () => [],
+      script: [
+        {
+          when: REWRITE,
+          gate,
+          say: 'Fertig.',
+          files: { [meta]: JSON.stringify({ name: 'Zweite', why: 'Passt.', recommended: false, ...change }) },
+        },
+      ],
+    });
+    await until(() => studio.variants().length === 3, 'the open round');
+    await studio.say(REWRITE);
+    await writeFile(gate, '');
+    await until(() => studio.rendered.length, 'the look runs');
+    assert.deepEqual(studio.rendered, ['zweite']);
   });
-  await until(() => studio.variants().length === 3, 'the open round');
-  await studio.say(REWRITE);
-  await writeFile(gate, '');
-  await until(() => studio.rendered.length, 'the look runs');
-  assert.deepEqual(studio.rendered, ['zweite']);
-});
+}
 
 for (const [isFanOut, looked] of [
   [true, []],
