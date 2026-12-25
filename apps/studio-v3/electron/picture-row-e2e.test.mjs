@@ -181,7 +181,11 @@ for (const { name, files, picture, video, once, grouped } of PRODUCTS) {
         20_000,
       );
       await shot('video-page');
-      assert.equal((await readdir(join(assets, 'stills'))).length, 4);
+      await waitFor(
+        async () => (await readdir(join(assets, 'stills')).catch(() => [])).length === 4,
+        'the four stills of the video',
+        10_000,
+      );
 
       await swapTo({ name: 'neu.png', mimeType: 'image/png', buffer });
       await waitFor(
