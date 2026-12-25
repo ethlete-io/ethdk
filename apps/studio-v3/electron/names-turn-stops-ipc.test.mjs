@@ -64,3 +64,14 @@ test('a stop of Studio resolves only when the check after a turn writes nothing 
 
   assert.equal(existsSync(source), false, 'nothing writes into the round after the stop');
 });
+
+test('the folder of a closed Studio is deleted only after an agent that ends slowly has written its last line', async (t) => {
+  const studio = await studioWith(t, CASES[0]);
+  await studio.open('chat');
+  await studio.open('slow-end');
+  await studio.pick(1);
+  await until(async () => (await studio.asked()).length === 1, 'the question');
+  await studio.closed();
+
+  assert.equal((await studio.ended()).length, 1);
+});

@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { agentsEnded } from './fixtures/agents-ended.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { REPAIR_FAILED_TEXT, REPAIR_TEXT, REPAIRED_TEXT } from './pick-repair.mjs';
@@ -116,6 +117,7 @@ const studioWith = async (t, { id, component, section, answer }) => {
   });
   t.after(async () => {
     await stop();
+    await agentsEnded();
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
     await rm(project, { recursive: true, force: true });

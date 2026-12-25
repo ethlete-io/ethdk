@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { completeJsonlLines } from '../jsonl-lines.mjs';
 import { shownProjectOf } from '../shown-copy.mjs';
 import { registerStudioIpc } from '../studio-ipc.mjs';
+import { agentsEnded } from './agents-ended.mjs';
 import { copyOfCase } from './case-dir.mjs';
 
 const PAGES = fileURLToPath(new URL('./split-pages', import.meta.url));
@@ -43,7 +44,8 @@ const gate = (name) => new Promise((resolve) => {
   check();
 });
 let kind = null;
-process.on('SIGTERM', () => {
+process.on('SIGTERM', async () => {
+  if (fs.existsSync(path.join(dir, 'slow-end'))) await new Promise((resolve) => setTimeout(resolve, 1000));
   log({ kind, end: true });
   process.exit(0);
 });
@@ -107,8 +109,12 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
   });
-  t.after(async () => {
+  const closed = async () => {
     await stop();
+    await agentsEnded();
+  };
+  t.after(async () => {
+    await closed();
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
     await rm(project, { recursive: true, force: true });
@@ -125,6 +131,8 @@ export const studioWith = async (t, { id, component, section, answer, prepare = 
     events,
     logged,
     stop,
+    /** Closes Studio and resolves once its agents have ended too. */
+    closed,
     open: (name) => writeFile(join(dir, name), ''),
     close: (name) => rm(join(dir, name)),
     answerWith: (answer) => writeFile(join(dir, 'answer.txt'), JSON.stringify(answer)),
