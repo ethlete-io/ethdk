@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-next.132
+
+### Minor Changes
+
+- `et-carousel` gets the public `--et-carousel-track-inset` variable: sideways padding and scroll padding of a horizontal track, so a carousel can run to the screen edge while its first slide lines up with the content above it. The default `0px` changes nothing.
+- `et-button` gets `--et-button-outline-background` and `et-badge` gets `--et-badge-shadow` and `--et-badge-border-color`. Unset, nothing changes.
+- Overlays and menus can mount inside a given element (`container`), e.g. a scaled preview frame, instead of the document body.
+- `et-tree` has a `markerExpandsOnly` input: a click on the chevron of a branch then only expands or collapses it, without selecting the row. The `etTreeNodeMarker` directive marks the chevron in your own row template.
+
+### Patch Changes
+
+- Carousel: a bound `etCarouselSlide` template inside `@if` or `@for` no longer throws NG0950.
+- Fix `et-segmented-button-group` collapsing in an auto-sized `et-scrollable` when the scrollable's styles load after its own, for example because a group is already elsewhere on the page.
+- Overlays mounted in a `container` ignore window viewport reservations, anchored dialogs grow from the right point inside a scaled container, and the full-screen dialog uses its reduced animation there.
+
 ## 1.0.0-next.131
 
 ### Patch Changes
