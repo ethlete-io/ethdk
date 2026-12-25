@@ -57,6 +57,8 @@ const isScrollableChildIgnored = (el: HTMLElement) => {
 
 const SCROLL_EDGE_TOLERANCE_PX = 1;
 
+const SENTINEL_COUNT = 2;
+
 const ELEMENT_INTERSECTION_THRESHOLD = /* @__PURE__ */ (() => [
   ...Array.from({ length: 21 }, (_, i) => i * 0.05),
   0.01,
@@ -265,6 +267,7 @@ export class ScrollableDirective {
   public hostStyleBindings = signalHostStyles({
     '--item-count': computed(() => this.scrollableChildren().length),
     '--item-gap': this.gapValue,
+    '--_et-scrollable-track-count': computed(() => Math.max(1, this.allScrollableChildren().length - SENTINEL_COUNT)),
     // `scrollMargin` has to reach the CSS snap positions too, or a snapped child would come to rest
     // somewhere a programmatic `scrollToElement` would not put it.
     '--_et-scrollable-scroll-margin': computed(() => `${this.scrollMargin()}px`),

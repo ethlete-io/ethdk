@@ -155,7 +155,7 @@ export const scrollable = (options: ScrollableMockOptions) => {
     `direction="${direction}"`,
     options.snap && 'snap="" snap-origin="auto"',
     `mask-variant="${options.maskVariant ?? 'gradient'}"`,
-    `style="--item-count: ${options.items.length}; --item-gap: ${options.itemGap ?? 0}px; --_et-scrollable-scroll-margin: 0px"`,
+    `style="--item-count: ${options.items.length}; --item-gap: ${options.itemGap ?? 0}px; --_et-scrollable-track-count: ${options.items.length}; --_et-scrollable-scroll-margin: 0px"`,
   ].filter(Boolean);
 
   const itemMarkup = options.items

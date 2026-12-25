@@ -133,18 +133,6 @@
         overscroll-behavior-x: contain;
       }
 
-      &:where(:not(.et-scrollable--placeholder)) .et-scrollable-container {
-        & > :nth-child(2) {
-          grid-column: 1 / 1;
-          grid-row: 1 / 1;
-        }
-
-        & > :nth-last-child(2) {
-          grid-column: var(--item-count) / var(--item-count);
-          grid-row: 1 / 1;
-        }
-      }
-
       &:where([snap]:not([snap-suspended])) .et-scrollable-container {
         scroll-snap-type: x var(--_et-scrollable-snap-strictness);
       }
@@ -157,15 +145,16 @@
 
       & .et-scroll-observer-first-element {
         margin-inline-start: 3px;
-        grid-column: 1 / 1;
-        grid-row: 1 / 1;
+        inset-inline-start: 0;
+        grid-column: 1;
+        grid-row: 1;
       }
 
       & .et-scroll-observer-last-element {
         margin-inline-end: 3px;
-        grid-column: var(--item-count) / var(--item-count);
-        grid-row: 1 / 1;
-        justify-self: end;
+        inset-inline-end: 0;
+        grid-column: var(--_et-scrollable-track-count, 1) / span 1;
+        grid-row: 1;
       }
     }
 
@@ -176,18 +165,6 @@
         overflow-x: hidden;
         overflow-y: auto;
         overscroll-behavior-y: contain;
-      }
-
-      &:where(:not(.et-scrollable--placeholder)) .et-scrollable-container {
-        & > :nth-child(2) {
-          grid-row: 1 / 1;
-          grid-column: 1 / 1;
-        }
-
-        & > :nth-last-child(2) {
-          grid-row: var(--item-count) / var(--item-count);
-          grid-column: 1 / 1;
-        }
       }
 
       &:where([snap]:not([snap-suspended])) .et-scrollable-container {
@@ -202,15 +179,16 @@
 
       & .et-scroll-observer-first-element {
         margin-block-start: 3px;
-        grid-row: 1 / 1;
-        grid-column: 1 / 1;
+        inset-block-start: 0;
+        grid-row: 1;
+        grid-column: 1;
       }
 
       & .et-scroll-observer-last-element {
         margin-block-end: 3px;
-        grid-row: var(--item-count) / var(--item-count);
-        grid-column: 1 / 1;
-        align-self: end;
+        inset-block-end: 0;
+        grid-row: var(--_et-scrollable-track-count, 1) / span 1;
+        grid-column: 1;
       }
     }
 
@@ -224,6 +202,14 @@
     & .et-scroll-observer-first-element,
     & .et-scroll-observer-last-element {
       pointer-events: none;
+    }
+
+    /* In flow, a sentinel would take a grid cell and push the item of that cell one track further. */
+    &:not([item-size='auto']) > .et-scrollable-wrapper > .et-scrollable-container {
+      & > .et-scroll-observer-first-element,
+      & > .et-scroll-observer-last-element {
+        position: absolute;
+      }
     }
 
     &.et-scrollable--can-animate.et-scrollable--darken-non-intersecting-items {

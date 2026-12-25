@@ -1,4 +1,4 @@
-import { Locator, expect, test } from '@playwright/test';
+import { Locator, Page, expect, test } from '@playwright/test';
 import { openStory, settle } from '../support';
 
 const STORY_ID = 'components-data-display-paged-query-trigger--default';
@@ -51,6 +51,101 @@ async function expectScrollingLoadsEverything(root: Locator, name: 'rail' | 'lis
   await expect(items).toHaveCount(TOTAL_ITEMS[name]);
   await expect(root.getByTestId(`${name}-status`)).toContainText('all loaded');
 }
+
+async function expectScrollingReachesEnd(host: Locator, axis: Axis): Promise<void> {
+  await expect(async () => {
+    await scrollTrackToEnd(host.locator(TRACK), axis);
+    await settle(host.page(), 400);
+    await expect(host).toHaveClass(/et-scrollable--is-at-end/, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+}
+
+type FirstFrames = Partial<Record<'rail' | 'list', string[]>>;
+
+async function recordFirstFrames(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const frames: Record<string, string[]> = {};
+
+    const record = () => {
+      for (const name of ['rail', 'list']) {
+        const parts = [...document.querySelectorAll(`[data-testid="${name}-item"], [data-testid="${name}-trigger"]`)];
+
+        if (frames[name] || parts.length < 2) continue;
+
+        const start = (el: Element) => el.getBoundingClientRect()[name === 'rail' ? 'left' : 'top'];
+
+        frames[name] = parts
+          .sort((a, b) => start(a) - start(b))
+          .map((el) => el.querySelector('span')?.textContent ?? 'trigger');
+      }
+
+      requestAnimationFrame(record);
+    };
+
+    requestAnimationFrame(record);
+    Object.assign(window, { firstFrames: frames });
+  });
+}
+
+function readFirstFrames(page: Page): Promise<FirstFrames> {
+  return page.evaluate(() => (window as unknown as { firstFrames: FirstFrames }).firstFrames);
+}
+
+test.describe('paged query trigger / first frame', () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  for (const { storyId, names } of [
+    { storyId: 'components-data-display-paged-query-trigger--full-size-items', names: ['rail', 'list'] },
+    { storyId: 'components-data-display-paged-query-trigger--same-size-items', names: ['rail'] },
+  ] as const) {
+    test(`paints the trigger after the items and loads one page before a scroll (${storyId})`, async ({ page }) => {
+      await recordFirstFrames(page);
+      const root = await openStory(page, storyId, { args: { delay: 100 } });
+
+      for (const name of names) {
+        await expect(root.getByTestId(`${name}-item`).first()).toBeVisible();
+        await expectSettledCount(root.getByTestId(`${name}-trigger`), root.getByTestId(`${name}-item`));
+
+        expect((await readFirstFrames(page))[name]).toEqual(['#1', '#2', 'trigger']);
+        await expect(root.getByTestId(`${name}-item`)).toHaveCount(2);
+      }
+    });
+  }
+
+  test('reaches both edges of a track of full size items', async ({ page }) => {
+    const root = await openStory(page, 'components-data-display-paged-query-trigger--full-size-items', {
+      args: { delay: 100 },
+    });
+
+    for (const [name, axis] of [
+      ['rail', 'horizontal'],
+      ['list', 'vertical'],
+    ] as const) {
+      const host = root.getByTestId(name);
+
+      await expect(host).toHaveClass(/et-scrollable--is-at-start/);
+      await expect(host).not.toHaveClass(/et-scrollable--is-at-end/);
+      await expectScrollingReachesEnd(host, axis);
+      await expect(host).not.toHaveClass(/et-scrollable--is-at-start/);
+    }
+  });
+
+  test('reaches the end of a track that holds a hidden child', async ({ page }) => {
+    const root = await openStory(page, 'components-data-display-paged-query-trigger--full-size-items', {
+      args: { delay: 100, rootMargin: '0px' },
+    });
+    const host = root.getByTestId('rail');
+
+    await expect(root.getByTestId('rail-item')).toHaveCount(2);
+    await host.locator(TRACK).evaluate((el) => {
+      const child = el.ownerDocument.createElement('div');
+      child.style.display = 'none';
+      el.insertBefore(child, el.children[1] ?? null);
+    });
+
+    await expectScrollingReachesEnd(host, 'horizontal');
+  });
+});
 
 test.describe('paged query trigger / scrolling', () => {
   test('fills the rail on load until its end is past the root margin, and no further', async ({ page }) => {

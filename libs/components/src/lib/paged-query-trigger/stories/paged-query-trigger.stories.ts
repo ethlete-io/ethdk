@@ -28,3 +28,11 @@ export default {
 type Story = StoryObj<PagedQueryTriggerStorybookComponent>;
 
 export const Default: Story = {};
+
+export const FullSizeItems: Story = {
+  args: { itemSize: 'full', railItemSize: null, railPageSize: 2, listPageSize: 2 },
+};
+
+export const SameSizeItems: Story = {
+  args: { itemSize: 'same', railItemSize: 760, railPageSize: 2 },
+};
