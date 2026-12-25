@@ -1170,3 +1170,42 @@ No live view of single edits. (2) One record per message of what it led to and w
 the way to a new round, met wishes. (3) A variant is always the whole page, never a crop; then see what "What opens belongs to
 the part that opens it" still needs. (4) Components: SDK parts, names, duplicates. (5) "Direction sets the foundations", then
 the "Inspector".
+
+## Praise on several variants (Tom 25.12., Q2 ok; test 14, H16)
+
+"This is good" on a variant says what the next design holds. When the liked parts lie on several variants of a round, the agent
+draws a new round of one page that joins them and works in the other wishes; the old round stays. A prompt sentence, no check.
+Built with B2032, after the slice on the number of variants.
+
+## A turn appears once: how (Tom 25.12., Q3 ok; B2033)
+
+- Studio keeps a second folder per product with the last finished state; the canvas and the shell read only that one. The agent,
+  checks and looks work in the product folder, which stays the only truth.
+- A message sent while the last turn is still checked waits until that turn has landed; it stands in the chat at once. Each wish
+  has its own checked result and its own undo.
+- When the agent breaks off in the middle of a turn, Studio shows what stands, with the error line (doc session, told to Tom).
+
+## Stop, undo, redo, history (Tom 25.12.)
+
+- Q4 ok (B2038): while the agent works, the send button is a stop button, Escape in the chat does the same. Studio then drops what the
+  agent wrote for this message, the text goes back into the input field; a waiting message can be taken back the same way.
+  Picks, comments and outside edits made meanwhile stay; the agent learns that its work was dropped.
+- Q5 ok (B2038, together with the stop): Studio keeps the whole state of the product after every finished message and every pick. Undo
+  and redo (two buttons, Ctrl+Z and Ctrl+Shift+Z) step state by state, foundations too, and Studio goes to the page concerned. The
+  history is the chat, no list of its own: each message of the person offers "Zurück zu diesem Stand". Going back and then
+  working on differently loses nothing: the later states stay reachable from the chat. Stop is the same mechanism.
+  Today undo.mjs keeps 20 changes, only on the page of the change, only while its files are untouched, and has no redo.
+  Doc session, told to Tom: "Zurück zu diesem Stand" means what came out of that message, not what stood before it; undone messages
+  stay in the chat, paler, with the button. An edit from outside becomes a state of its own. No limit on the number (about
+  16 MB for 200 states of test-14, estimated).
+
+## Order after the Fable check (25.12., doc session; agent-results/fable-order.md)
+
+- One store of states carries the shown copy, stop, undo, redo, history and the record per message: a state is a list path to hash,
+  the shown copy is the newest one, the record is the difference to the state before. B2034 is part of B2038. No further fix in undo.mjs.
+- Studio writes a product only through `replaceFiles`; one test forbids another way (B2033 slice 2).
+- One definition of "somebody works" for landing and undo. A hanging check has a time limit, before slice 3 lands.
+- Order: B2033 1b, 2, 3, the waiting of 6, 4; B2038 with B2034; B2036; the inspector last. Beside it: B2035, "Direction sets the
+  foundations", small independent repairs.
+- B2036 is a deletion first: a later page round uses the product's own sections and components and writes only what is new, instead of
+  typing the page again. The rule against rebuilt SDK parts already stands and failed; no further sentence of that kind.
