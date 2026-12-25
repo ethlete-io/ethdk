@@ -17,7 +17,7 @@ const buttonOf = (icon) => `<button et-button type="button">Los <studio-icon nam
 const WISHES = ['Bitte ruhiger.', 'Mehr Abstand hier.', 'Davon eine kräftigere Fassung.'];
 
 /** A `claude` that answers the n-th wish with round n of the component `piece`, drawn from the files in `from`. */
-const agentOf = async (t, { piece, from }) => {
+const agentOf = async ({ piece, from }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-component-agent-'));
   const nested = Object.fromEntries(
     await Promise.all(
@@ -56,12 +56,12 @@ const agentOf = async (t, { piece, from }) => {
     FAKE_AGENT_TURN_LOG: turns,
     STUDIO_V3_RECORD: '',
   });
-  t.after(async () => {
+  const clear = async () => {
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
-  });
+  };
 
-  return { turns: () => readFile(turns, 'utf8').catch(() => '') };
+  return { turns: () => readFile(turns, 'utf8').catch(() => ''), clear };
 };
 
 /** The id the component `piece` of `files` gets when Studio opens the product. */
@@ -122,8 +122,8 @@ for (const one of PICKS.slice(1)) {
     { timeout: 420_000 },
     async (t) => {
       const { files, from, openedId: piece } = await productOf(t, one);
-      const agent = await agentOf(t, { piece, from });
-      const app = await openProduct(t, files);
+      const agent = await agentOf({ piece, from });
+      const app = await openProduct(t, files).finally(() => t.after(agent.clear));
       const { page, product, canvas } = app;
       const label = JSON.parse(files[`components/${one.piece}/${one.piece}.json`]).name;
       const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
@@ -280,11 +280,11 @@ for (const [width, height] of [
     { timeout: 240_000 },
     async (t) => {
       const { files, from, openedId: piece } = await productOf(t, one);
-      await agentOf(t, { piece, from });
+      const { clear } = await agentOf({ piece, from });
       const gateDir = await mkdtemp(join(tmpdir(), 'studio-component-names-'));
       t.after(() => rm(gateDir, { recursive: true, force: true }));
       process.env.FAKE_AGENT_NAMES_GATE = join(gateDir, 'names');
-      const { page, product, canvas, shot } = await openProduct(t, files);
+      const { page, product, canvas, shot } = await openProduct(t, files).finally(() => t.after(clear));
       await page.setViewportSize({ width, height });
       const label = JSON.parse(files[`components/${one.piece}/${one.piece}.json`]).name;
       const settled = async (id) => {

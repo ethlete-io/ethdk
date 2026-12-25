@@ -29,7 +29,7 @@ const readAll = async (dir, wanted, encoding = 'utf8') =>
   );
 
 /** A `claude` that answers every turn with one sentence and logs it. */
-const agentOf = async (t) => {
+const agentOf = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-undo-agent-'));
   const [bin, scriptPath, turns] = ['bin', 'script.json', 'turns.log'].map((name) => join(dir, name));
   await mkdir(bin);
@@ -44,12 +44,12 @@ const agentOf = async (t) => {
     FAKE_AGENT_TURN_LOG: turns,
     STUDIO_V3_RECORD: '',
   });
-  t.after(async () => {
+  const clear = async () => {
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
-  });
+  };
 
-  return () => readFile(turns, 'utf8').catch(() => '');
+  return { turns: () => readFile(turns, 'utf8').catch(() => ''), clear };
 };
 
 const productOf = async (t, one) => {
@@ -76,8 +76,8 @@ const diffOf = (one, other) => frameDiffOf(...[one, other].map((png) => PNG.sync
 const studioOf = async (t, one) => {
   const { name, section } = one;
   const files = await productOf(t, one);
-  const turns = await agentOf(t);
-  const app = await openProduct(t, files, { exactPixels: true });
+  const { turns, clear } = await agentOf();
+  const app = await openProduct(t, files, { exactPixels: true }).finally(() => t.after(clear));
   const { page, product, canvas } = app;
   const read = () =>
     readAll(

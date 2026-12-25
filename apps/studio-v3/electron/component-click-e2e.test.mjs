@@ -15,7 +15,7 @@ const part = (dir, id, { name, tag, html, page }) => ({
   [`${dir}/${id}/${id}.css`]: ':host { display: block; padding: 24px; }',
 });
 
-const fakeAgentTurns = async (t, script) => {
+const fakeAgentTurns = async (script) => {
   const work = await mkdtemp(join(tmpdir(), 'studio-component-click-'));
   const agent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
   await writeFile(join(work, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${agent}" "$@"\n`);
@@ -29,12 +29,12 @@ const fakeAgentTurns = async (t, script) => {
     FAKE_AGENT_SCRIPT: join(work, 'script.json'),
     FAKE_AGENT_TURN_LOG: turns,
   });
-  t.after(async () => {
+  const clear = async () => {
     process.env = before;
     await rm(work, { recursive: true, force: true });
-  });
+  };
 
-  return turns;
+  return { turns, clear };
 };
 
 const WISH = 'Bitte ruhiger.';
@@ -92,11 +92,11 @@ for (const { name, files, section, outside, target, component } of PRODUCTS) {
     { timeout: 300_000 },
     async (t) => {
       const css = `elements/${section.id}/${section.id}.css`;
-      const turns = await fakeAgentTurns(t, [
+      const { turns, clear } = await fakeAgentTurns([
         { when: REFRESHING_WISH, files: { [css]: `${files[css]} h1 { opacity: 0.9; }` }, say: 'Ist heller.' },
         { when: WISH, say: 'Verstanden.' },
       ]);
-      const { page, canvas } = await openProduct(t, files);
+      const { page, canvas } = await openProduct(t, files).finally(() => t.after(clear));
       const shot = (at) => shotDir && page.screenshot({ path: join(shotDir, `${name.split(' ')[0]}-${at}.png`) });
       const desktop = page.frameLocator('iframe').locator('[data-frame-id="page:desktop"][data-ready]');
       const words = desktop.getByText(target, { exact: true });

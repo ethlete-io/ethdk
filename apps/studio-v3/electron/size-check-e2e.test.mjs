@@ -10,7 +10,7 @@ import { BOTH, chipSettled, CLUB, copyOf, openProduct, roundIds, roundShown, SHO
 
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
 
-const agentOf = async (t, script) => {
+const agentOf = async (script) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-direct-agent-'));
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'bin', 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
@@ -25,12 +25,13 @@ const agentOf = async (t, script) => {
     FAKE_AGENT_TURN_LOG: turnLog,
     STUDIO_V3_RECORD: '',
   });
-  t.after(async () => {
+  const clear = async () => {
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
-  });
+  };
 
   return {
+    clear,
     turns: async () =>
       (await readFile(turnLog, 'utf8'))
         .split('\n')
@@ -79,8 +80,8 @@ const openWithAgent = async (t, { files, id, label }, script) => {
         }).map(([ending, text]) => [`pages/start/${id}-round-${number}/${alternative}.${ending}`, text]),
       ),
     );
-  const { turns } = await agentOf(t, script(drawn));
-  const app = await openProduct(t, files);
+  const { turns, clear } = await agentOf(script(drawn));
+  const app = await openProduct(t, files).finally(() => t.after(clear));
   const { page, pick, framesOf } = app;
   const input = page.getByLabel('Nachricht an den Agent');
   const wish = async (text) => {

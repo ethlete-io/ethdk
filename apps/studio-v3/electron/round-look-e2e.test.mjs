@@ -25,11 +25,12 @@ for (const { one, what, page: pageId, number, wish, name } of ROUNDS) {
     const log = join(dir, 'turns.log');
     const gate = join(dir, 'repair');
     process.env.FAKE_AGENT_TURN_LOG = log;
-    t.after(async () => {
-      delete process.env.FAKE_AGENT_TURN_LOG;
-      await rm(dir, { recursive: true, force: true });
-    });
-    const studio = await studioOf(t, one);
+    const studio = await studioOf(t, one).finally(() =>
+      t.after(async () => {
+        delete process.env.FAKE_AGENT_TURN_LOG;
+        await rm(dir, { recursive: true, force: true });
+      }),
+    );
     const { page, shows } = studio;
     const round = `pages/${pageId}/layouts-round-${number}`;
     const shared = pageId === 'start' ? ' data-shared' : '';
@@ -107,11 +108,12 @@ test(
     const dir = await mkdtemp(join(tmpdir(), 'studio-v3-round-look-'));
     const log = join(dir, 'turns.log');
     process.env.FAKE_AGENT_TURN_LOG = log;
-    t.after(async () => {
-      delete process.env.FAKE_AGENT_TURN_LOG;
-      await rm(dir, { recursive: true, force: true });
-    });
-    const studio = await studioOf(t, lager);
+    const studio = await studioOf(t, lager).finally(() =>
+      t.after(async () => {
+        delete process.env.FAKE_AGENT_TURN_LOG;
+        await rm(dir, { recursive: true, force: true });
+      }),
+    );
     const { page } = studio;
     const drawn = (pageId, number, title, more = {}) => {
       const [section, name, shared] = pageId === 'start' ? ['gruss', 'Gruß', ' data-shared'] : ['dienst', 'Dienst', ''];
@@ -171,11 +173,12 @@ for (const one of CASES) {
       const dir = await mkdtemp(join(tmpdir(), 'studio-v3-rewrite-'));
       const log = join(dir, 'turns.log');
       process.env.FAKE_AGENT_TURN_LOG = log;
-      t.after(async () => {
-        delete process.env.FAKE_AGENT_TURN_LOG;
-        await rm(dir, { recursive: true, force: true });
-      });
-      const studio = await studioOf(t, one);
+      const studio = await studioOf(t, one).finally(() =>
+        t.after(async () => {
+          delete process.env.FAKE_AGENT_TURN_LOG;
+          await rm(dir, { recursive: true, force: true });
+        }),
+      );
       const { page, shows } = studio;
       const chips = page.locator('[data-chip$=":desktop"]');
       const idsOf = async (selector) =>

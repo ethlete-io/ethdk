@@ -90,7 +90,7 @@ const PRODUCTS = [
   },
 ];
 
-const agentOf = async (t, { section, component, inside }) => {
+const agentOf = async ({ section, component, inside }) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-component-wish-'));
   const agent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
   await writeFile(join(dir, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${agent}" "$@"\n`);
@@ -124,12 +124,12 @@ const agentOf = async (t, { section, component, inside }) => {
     FAKE_AGENT_TURN_LOG: join(dir, 'turns.log'),
     STUDIO_V3_RECORD: '',
   });
-  t.after(async () => {
+  const clear = async () => {
     process.env = before;
     await rm(dir, { recursive: true, force: true });
-  });
+  };
 
-  return () => readFile(join(dir, 'turns.log'), 'utf8').catch(() => '');
+  return { turns: () => readFile(join(dir, 'turns.log'), 'utf8').catch(() => ''), clear };
 };
 
 for (const product of PRODUCTS) {
@@ -138,8 +138,8 @@ for (const product of PRODUCTS) {
     `the ${name}: a wish from the page brings a component round, its pick and undo lead back to the place on the page`,
     { timeout: 300_000 },
     async (t) => {
-      const turns = await agentOf(t, product);
-      const app = await openProduct(t, files);
+      const { turns, clear } = await agentOf(product);
+      const app = await openProduct(t, files).finally(() => t.after(clear));
       const { page, canvas } = app;
       const step = async (what, does) => {
         await does().catch(async (error) => {

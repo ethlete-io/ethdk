@@ -36,7 +36,7 @@ const filesOf = async (t, one) => {
   );
 };
 
-const agentOf = async (t, scriptOf) => {
+const agentOf = async (scriptOf) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-look-agent-'));
   const [bin, scriptPath, log, gate] = ['bin', 'script.json', 'turns.log', 'repair'].map((name) => join(dir, name));
   await mkdir(bin);
@@ -51,17 +51,17 @@ const agentOf = async (t, scriptOf) => {
     FAKE_AGENT_TURN_LOG: log,
     STUDIO_V3_RECORD: '',
   });
-  t.after(async () => {
+  const clear = async () => {
     process.env = previous;
     await rm(dir, { recursive: true, force: true });
-  });
+  };
   const looks = async () =>
     (await readFile(log, 'utf8').catch(() => ''))
       .split('\n')
       .filter((line) => line.includes(LOOK))
       .map((line) => JSON.parse(line));
 
-  return { looks, open: () => writeFile(gate, '') };
+  return { looks, open: () => writeFile(gate, ''), clear };
 };
 
 const sizeOfPng = async (path) => {
@@ -70,8 +70,8 @@ const sizeOfPng = async (path) => {
   return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
 };
 
-const opened = async (t, files, label) => {
-  const app = await openProduct(t, files);
+const opened = async (t, { files, label, clear }) => {
+  const app = await openProduct(t, files).finally(() => t.after(clear));
   const { page, pick, framesOf } = app;
   await pick(label);
   await waitFor(async () => (await framesOf()).some((frame) => frame.ready), 'the page paints');
@@ -108,7 +108,7 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
     async (t) => {
       const files = await filesOf(t, one);
       const html = (text) => `${text}\n${BUTTON}\n${HINT}`;
-      const agent = await agentOf(t, (gate) => [
+      const agent = await agentOf((gate) => [
         {
           when: LOOK,
           say: 'Repariert.',
@@ -121,7 +121,11 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
           files: filesWith(files, { html, css: (text) => `${text}${HINT_CSS}${knopfOf('flex-start')}` }),
         },
       ]);
-      const { page, product, send, isTaken, shot } = await opened(t, files, labelOf(files, id));
+      const { page, product, send, isTaken, shot } = await opened(t, {
+        files,
+        label: labelOf(files, id),
+        clear: agent.clear,
+      });
       const htmlNow = () => readFile(join(product, `elements/${id}/${id}.html`), 'utf8');
       const sentAt = Date.now();
       await send('Bau eine Suche ein');
@@ -163,7 +167,7 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
     { timeout: 270_000 },
     async (t) => {
       const files = await filesOf(t, one);
-      const agent = await agentOf(t, (gate) => [
+      const agent = await agentOf((gate) => [
         {
           when: 'Räum das Markup auf',
           say: 'Fertig.',
@@ -171,7 +175,7 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
           files: filesWith(files, { html: (text) => `${text}\n<span class="leer" hidden></span>` }),
         },
       ]);
-      const { send, isTaken } = await opened(t, files, labelOf(files, id));
+      const { send, isTaken } = await opened(t, { files, label: labelOf(files, id), clear: agent.clear });
       await send('Räum das Markup auf');
       await delay(AGENT_WORKS_MS);
       const drawnAt = Date.now();
@@ -196,11 +200,11 @@ for (const one of PICKS.filter(({ name }) => PLACES[name])) {
           }).map(([path, text]) => [path.replace('/a.', `/${id}.`), text]),
         ),
       );
-      const agent = await agentOf(t, (gate) => [
+      const agent = await agentOf((gate) => [
         { when: LOOK, say: 'Gut so.', gate },
         { when: 'Zeig mir zwei Suchen', say: 'Fertig.', files: alternatives },
       ]);
-      const app = await opened(t, files, labelOf(files, id));
+      const app = await opened(t, { files, label: labelOf(files, id), clear: agent.clear });
       const { page, product, send, framesOf } = app;
       await send('Zeig mir zwei Suchen');
       await waitFor(async () => (await agent.looks()).length === 1, 'the agent gets the pictures', 60_000);
