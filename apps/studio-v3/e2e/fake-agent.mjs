@@ -8,6 +8,7 @@ const fixture = (name) => join(fixtures, name);
 const emit = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 const NAMES_MARKER = 'Give names to the building blocks of one web page';
+const OWN_LOOKS = 'Zeig mir drei Seiten mit eigenem Aussehen';
 const LOOK = 'So sieht deine Variante gerendert aus';
 const PRODUCT_ID = 'fake-produkt';
 let created = null;
@@ -20,26 +21,57 @@ const write = (folder, file, from) => {
 
 const jsonOf = (name) => JSON.parse(readFileSync(fixture(name), 'utf8'));
 
-/** Every direction of the fixture round brings the foundations at its place in the four fixture rounds. */
-const writeDirections = (folder) => {
-  const round = jsonOf('round-1.json');
+/** The foundations at each place in the four fixture rounds. */
+const fixtureLooks = () => {
   const { palettes } = jsonOf('colors-round-1.json');
   const { pairings } = jsonOf('typography-round-1.json');
   const { scales } = jsonOf('spacing-round-1.json');
   const { sets } = jsonOf('icons-round-1.json');
-  const directions = round.directions.map(({ id, name, why, recommended, sample }, at) => {
+
+  return palettes.slice(0, 3).map(({ colors }, at) => {
     const { heading, body } = pairings[at];
     const { base, steps, radius } = scales[at];
-    const foundations = {
-      colors: palettes[at].colors,
+
+    return {
+      colors,
       typography: { heading, body },
       spacing: { base, steps, radius },
       icons: { set: sets[at].set },
     };
-
-    return { id, name, why, recommended, sample, foundations };
   });
+};
+
+const writeDirections = (folder) => {
+  const round = jsonOf('round-1.json');
+  const looks = fixtureLooks();
+  const directions = round.directions.map(({ id, name, why, recommended, sample }, at) => ({
+    id,
+    name,
+    why,
+    recommended,
+    sample,
+    foundations: looks[at],
+  }));
   writeFileSync(join(folder, 'start', 'round-1.json'), JSON.stringify({ ...round, directions }));
+};
+
+/** The next page round, each of its three pages in its own look. */
+const drawLooks = (folder) => {
+  const pages = join(folder, 'pages', 'start');
+  let number = 1;
+  while (existsSync(join(pages, `layouts-round-${number}`))) number++;
+  const dir = join(pages, `layouts-round-${number}`);
+  mkdirSync(dir, { recursive: true });
+  fixtureLooks().forEach((foundations, at) => {
+    const id = 'abc'[at];
+    const name = `Entwurf ${at + 1}`;
+    const files = {
+      json: JSON.stringify({ name, why: `Aussehen ${at + 1}.`, recommended: at === 0, foundations }),
+      html: `<main class="${id}" data-section="inhalt"><studio-logo></studio-logo><h1>${name}</h1><studio-icon name="search"></studio-icon></main>\n`,
+      css: `.${id} { display: grid; gap: var(--space-4); padding: var(--space-5); }\n`,
+    };
+    for (const [ext, content] of Object.entries(files)) writeFileSync(join(dir, `${id}.${ext}`), content);
+  });
 };
 
 const NEXT = [
@@ -189,6 +221,11 @@ const turn = (text) => {
   const entry = folder && entryOf(text);
   if (entry) return scripted(entry, folder);
   if (text.includes(LOOK)) return reply('Passt so.');
+  if (text.includes(OWN_LOOKS) && folder) {
+    drawLooks(folder);
+
+    return reply('Drei Seiten mit eigenem Aussehen gezeichnet.');
+  }
   const further = /Bau die Seite „(.+)“\./u.exec(text);
   if (further && folder) {
     const id = further[1].toLowerCase();

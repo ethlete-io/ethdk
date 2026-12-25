@@ -62,7 +62,8 @@ type RoundRenderInput = {
     | 'iconSvgs'
     | 'designImageUrls'
     | 'base'
-  > & { adopted: AdoptedDirection; dataSets: CanvasContent['dataSets'] };
+  > &
+    Partial<Pick<Chat, 'logo'>> & { adopted: AdoptedDirection | null; dataSets: CanvasContent['dataSets'] };
   round: number;
   variantId: string;
   screen?: boolean;

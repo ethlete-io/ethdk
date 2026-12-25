@@ -118,6 +118,9 @@ export const canvasOf = (
     return layoutCanvasOf(chat, adopted);
   }
 
+  if (step === 'startseite' && chat.layoutRounds.some(({ variants }) => variants.some(({ look }) => look)))
+    return layoutCanvasOf(chat, null);
+
   const foundation = adopted && foundationCanvasOf(chat, { step, adopted });
   if (foundation) return foundation;
 

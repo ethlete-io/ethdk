@@ -281,6 +281,16 @@ export type StartPage = {
   sdkParts?: { id: string; name: string; places: SdkPartPlace[] }[];
 };
 
+export type PageLook = {
+  direction: Omit<Direction, 'sample' | 'foundations'>;
+  foundations: {
+    farben: Omit<AdoptedPalette, 'round'>;
+    schrift: Omit<AdoptedPairing, 'round'>;
+    abstaende: Omit<AdoptedScale, 'round'>;
+    icons: Omit<AdoptedIcons, 'round'>;
+  };
+};
+
 type LayoutVariant = {
   id: string;
   name: string;
@@ -288,6 +298,8 @@ type LayoutVariant = {
   recommended: boolean;
   layout: string | null;
   page: StartPage | null;
+  /** The colours, type, spacing and icons the page brings; null for the product's own. */
+  look?: PageLook | null;
   /** Set while Studio's check of the round has an open finding: shown marked "in Arbeit", every action refused. */
   inWork?: boolean;
   /** Set while the variant is still being drawn: its frames show this state text in place of the page. */

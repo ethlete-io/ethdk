@@ -66,10 +66,11 @@ export const mayRefuse = (variant) => {
   return true;
 };
 
-const contentKeyOf = ({ files, sets }, state) => {
-  const svgs = Object.entries(state.iconSvgs?.[state.icons?.svgKey] ?? {});
+const contentKeyOf = ({ files, sets, look = null }, state) => {
+  const icons = look ? look.foundations.icons : state.icons;
+  const svgs = Object.entries(state.iconSvgs?.[icons?.svgKey] ?? {});
 
-  return JSON.stringify([files, sets, svgs.filter(([name]) => files.html.includes(name))]);
+  return JSON.stringify([files, sets, look, svgs.filter(([name]) => files.html.includes(name))]);
 };
 
 export const nextLookOf = async (variant, { content, state, open = [], render, onFailed }) => {
@@ -189,14 +190,26 @@ const textIn = (path) => {
   }
 };
 
-/** What each variant in a round folder draws, by its id: its page files and its own data sets. */
+const foundationsIn = (path) => {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'))?.foundations;
+  } catch {
+    return undefined;
+  }
+};
+
+/** What each variant in a round folder draws, by its id: its page files, its own data sets and the look it brings. */
 const drawnIn = (dir) => {
   const drawn = new Map();
   const files = namesIn(dir).filter((name) => /\.(?:html|css|component\.ts)$/u.test(name));
   const sets = namesIn(join(dir, 'data')).map((name) => join('data', name));
-  for (const name of [...files, ...sets].sort()) {
-    const [id] = basename(name).split('.');
-    drawn.set(id, `${drawn.get(id) ?? ''}${JSON.stringify([name, textIn(join(dir, name))])}`);
+  const add = (id, name, content) => drawn.set(id, `${drawn.get(id) ?? ''}${JSON.stringify([name, content])}`);
+  for (const name of [...files, ...sets].sort()) add(basename(name).split('.')[0], name, textIn(join(dir, name)));
+  for (const id of [...drawn.keys()]) {
+    const foundations = foundationsIn(join(dir, `${id}.json`));
+    if (!foundations) continue;
+    add(id, 'foundations', foundations);
+    for (const name of namesIn(join(dir, 'icons', id)).sort()) add(id, name, textIn(join(dir, 'icons', id, name)));
   }
 
   return drawn;
@@ -401,7 +414,7 @@ export function chatLooksOf({
     };
   };
 
-  const contentOf = async (look, id, state) => {
+  const contentOf = async (look, { id, look: ownLook = null }, state) => {
     const paths = filesOf(look, id);
     const texts = await Promise.all(VARIANT_FILES.map((ext) => readText(join(look.folder, paths[ext]))));
 
@@ -409,13 +422,14 @@ export function chatLooksOf({
       files: Object.fromEntries(VARIANT_FILES.map((ext, at) => [ext, texts[at] ?? ''])),
       missing: VARIANT_FILES.filter((_, at) => texts[at] === null),
       sets: state.dataSets ?? null,
+      look: ownLook,
     };
   };
 
   const restoreBest = async (look, id, content) => {
     const { best } = look.variants.get(id);
-    // A page of before a data set changed may read fields the set no longer has.
-    if (!best || JSON.stringify(best.sets) !== JSON.stringify(content.sets)) return;
+    // A page of before a data set or its look changed may read fields or icons that are gone.
+    if (!best || JSON.stringify([best.sets, best.look]) !== JSON.stringify([content.sets, content.look])) return;
     const paths = filesOf(look, id);
     for (const ext of VARIANT_FILES) {
       if (best.files[ext] === content.files[ext]) continue;
@@ -442,7 +456,7 @@ export function chatLooksOf({
     if (!look.variants.has(id)) look.variants.set(id, { ...freshLook(), done: false });
     const variant = look.variants.get(id);
     if (variant.done) return null;
-    const content = await contentOf(look, id, state);
+    const content = await contentOf(look, shown, state);
     const isRefused =
       shown.page.component?.refusals?.length ||
       (await pickRefusalOf(look.folder, { pageId: look.pageId, round: look.number, id }));

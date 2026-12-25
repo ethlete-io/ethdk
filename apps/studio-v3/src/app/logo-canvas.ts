@@ -1,7 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; node cannot resolve an extensionless value import
 import type { CanvasOption, CanvasRound } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { AdoptedDirection, Chat, Direction, LogoChoice } from './studio-state';
+import type { AdoptedDirection, Chat, Direction, LogoChoice, PageLook } from './studio-state';
 
 type SiteChat = Pick<Chat, 'colors' | 'typography' | 'spacing' | 'icons' | 'iconSvgs' | 'logoSvgs'>;
 type LogoChat = SiteChat & Pick<Chat, 'logo' | 'logoRounds'>;
@@ -15,6 +15,26 @@ export const adoptedSiteOf = (chat: SiteChat, direction: Direction) => ({
   icons: chat.icons ? { svgs: chat.iconSvgs[chat.icons.svgKey] ?? {} } : null,
   logo: chat.logoSvgs['adopted'] ?? null,
   logoInverse: chat.logoSvgs['adopted:inverse'] ?? null,
+});
+
+const siteOfLook = (
+  chat: SiteChat & Partial<Pick<Chat, 'logo'>>,
+  {
+    look: {
+      direction,
+      foundations: { farben, schrift, abstaende, icons },
+    },
+    adopted,
+  }: { look: PageLook; adopted: Direction | null },
+) => ({
+  ...adoptedSiteOf(chat, {
+    ...direction,
+    sample: { brand: adopted?.sample.brand ?? chat.logo?.name ?? '' },
+  }),
+  palette: farben.colors,
+  typography: schrift,
+  spacing: abstaende,
+  icons: { svgs: chat.iconSvgs[icons.svgKey] ?? {} },
 });
 
 /** Stands in for a logo still being drawn, so its hidden view is as tall as with the real one. */
@@ -71,12 +91,12 @@ export const logoCanvasOf = (
   };
 };
 
-/** The Startseite step's canvas before the page exists: the layout rounds, and nothing else while there are none. */
+/** The Startseite step's canvas before the page exists: the layout rounds, each variant in the look it brings, else in the adopted one. */
 export const layoutCanvasOf = (
-  chat: SiteChat & Pick<Chat, 'layoutRounds'>,
-  direction: AdoptedDirection,
+  chat: SiteChat & Pick<Chat, 'layoutRounds'> & Partial<Pick<Chat, 'logo'>>,
+  direction: AdoptedDirection | null,
 ): { rounds: CanvasRound[]; current: null; adoptedRound: null } => {
-  const site = adoptedSiteOf(chat, direction);
+  const site = direction && adoptedSiteOf(chat, direction);
 
   return {
     rounds: chat.layoutRounds.map((round) => ({
@@ -90,7 +110,9 @@ export const layoutCanvasOf = (
         name: variant.name,
         recommended: variant.recommended,
         inWork: variant.inWork,
-        ...site,
+        ...(variant.look
+          ? siteOfLook(chat, { look: variant.look, adopted: direction })
+          : (site ?? adoptedSiteOf(chat, groundOf({ ...variant, colors: undefined })))),
         page: variant.page,
         drawing: variant.drawing ?? null,
       })),

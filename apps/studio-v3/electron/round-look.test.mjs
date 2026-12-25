@@ -307,6 +307,17 @@ test(`${tischlerei.id}: a repair that leaves the page undrawn brings the earlier
 const REWRITE = 'Zeichne die Varianten mit mehr Luft.';
 const CALM = 'h1 { margin: 0; }';
 
+const OWN_LOOK = {
+  colors: Object.fromEntries(
+    'primary accent background surface border text textMuted success warning danger'
+      .split(' ')
+      .map((key, at) => [key, `#${at}${at}4444`]),
+  ),
+  typography: { heading: { font: 'Jost', weight: 700 }, body: { font: 'Inter' } },
+  spacing: { base: 4, steps: [1, 2, 3, 4, 6, 9, 12], radius: { sm: 0, md: 4, lg: 8 } },
+  icons: { set: 'material-sharp' },
+};
+
 const rewriteOf = (ids, gate) => ({
   when: REWRITE,
   say: 'Neu gezeichnet.',
@@ -398,6 +409,29 @@ for (const one of CASES) {
     assert.deepEqual(await studio.looks(), [], 'a picked round gets no look');
   });
 }
+
+test(`${tischlerei.id}: a changed look of one variant of the open round is looked at again`, async (t) => {
+  const gate = await gateFileOf(t);
+  const meta = 'pages/start/layouts-round-1/zweite.json';
+  const studio = await studioWith(t, tischlerei, {
+    number: 1,
+    prepare: withThird,
+    render: () => [],
+    script: [
+      {
+        when: REWRITE,
+        gate,
+        say: 'Fertig.',
+        files: { [meta]: JSON.stringify({ name: 'Zweite', why: 'Passt.', recommended: false, foundations: OWN_LOOK }) },
+      },
+    ],
+  });
+  await until(() => studio.variants().length === 3, 'the open round');
+  await studio.say(REWRITE);
+  await writeFile(gate, '');
+  await until(() => studio.rendered.length, 'the look runs');
+  assert.deepEqual(studio.rendered, ['zweite']);
+});
 
 for (const [isFanOut, looked] of [
   [true, []],

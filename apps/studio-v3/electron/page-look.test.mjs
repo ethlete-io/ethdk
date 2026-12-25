@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { writeFiles } from './fixtures/section-pick.mjs';
+import { canvasOf } from '../src/app/shell-canvas.ts';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf } from './round-check.mjs';
 
@@ -152,3 +153,22 @@ for (const name of Object.keys(PRODUCTS)) {
     );
   });
 }
+
+test('a round whose pages bring looks shows before the product has any foundation, one without looks does not', async (t) => {
+  const at = { step: 'startseite', roundSection: null, roundComponent: null, askedAt: null };
+  const shownOf = async (foundations) => {
+    const folder = await folderOf(t, 'tischlerei', {
+      ...variantFiles('a', { foundations: foundations && PAPER }),
+      ...variantFiles('b', { foundations: foundations && NIGHT }),
+    });
+
+    return canvasOf(await startStateOf(folder), at).rounds.flatMap(({ options }) => options);
+  };
+  const [a, b] = await shownOf(true);
+  assert.equal(a.palette.background, PAPER.colors.background);
+  assert.equal(b.palette.background, NIGHT.colors.background);
+  assert.equal(b.typography.heading.font, 'Inter');
+  assert.equal(a.spacing.base, 5);
+  assert.ok(b.icons.svgs.search);
+  assert.deepEqual(await shownOf(false), []);
+});
