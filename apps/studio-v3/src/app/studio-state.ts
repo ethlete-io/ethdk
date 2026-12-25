@@ -243,6 +243,8 @@ export type StartPage = {
     error?: string;
     pageId?: string;
     dataSets?: Omit<ProductDataSet, 'uses'>[];
+    /** The ids of the elements the frame presses in this order once the page is drawn, to show what is closed at first. */
+    press?: string[];
   };
   /** Set on a free page stored as Angular Bausteine under `elements/` and `components/`. */
   split?: boolean;

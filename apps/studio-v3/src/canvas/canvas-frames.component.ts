@@ -433,7 +433,7 @@ export class CanvasFramesComponent {
 
       merge(...HELD_TYPES.map((type) => fromEvent<MouseEvent>(win, type, { capture: true, passive: false })))
         .pipe(
-          filter((event) => !this.belongsToFrame(event)),
+          filter((event) => event.isTrusted && !this.belongsToFrame(event)),
           tap((event) => {
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -444,7 +444,7 @@ export class CanvasFramesComponent {
 
       fromEvent<KeyboardEvent>(win, 'keydown', { capture: true })
         .pipe(
-          filter((event) => event.key === 'Escape' && !this.overlayManager.openOverlays().length),
+          filter((event) => event.key === 'Escape' && !this.hasOpenOverlay()),
           tap((event) => {
             event.preventDefault();
             if (!modals.escape()) this.input?.({ type: 'escape' });
@@ -585,6 +585,12 @@ export class CanvasFramesComponent {
 
   private operates(event: Event) {
     return event.target instanceof Node && !!this.operatedBox()?.contains(event.target);
+  }
+
+  private hasOpenOverlay() {
+    const used = this.pageSites().find(({ element }) => element.dataset['frameId'] === this.inputMode().operating);
+
+    return !!this.overlayManager.openOverlays().length || !!used?.site.overlays.openOverlays().length;
   }
 
   private belongsToFrame(event: MouseEvent) {

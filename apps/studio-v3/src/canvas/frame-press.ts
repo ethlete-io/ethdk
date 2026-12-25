@@ -1,0 +1,93 @@
+/* eslint-disable ethlete/no-dom-query -- the pressed elements are the agent's own markup; no Angular query sees them */
+import { AngularRenderer } from '@ethlete/core';
+import { animationFrames, concatMap, from, last, map, Observable, scan, takeWhile, tap } from 'rxjs';
+import { frameBoxOf } from '../app/sheet-trigger.directive';
+
+/** Fewer than the frames an SDK overlay needs to enter let it take the focus after `inert` ends. */
+const STILL_FRAMES = 12;
+const LONGEST_WAIT = 2000;
+
+type PressOptions = {
+  host: HTMLElement;
+  ids: readonly string[];
+  skipsMotion: boolean;
+  renderer: AngularRenderer;
+  draw: () => void;
+};
+
+export type Pressed = { missing: string[]; isRebuilt: () => boolean; finishMotion: () => void };
+
+const elementOf = (host: HTMLElement, id: string) => {
+  const found = [...(frameBoxOf(host) ?? host).querySelectorAll<HTMLElement>(`[id=${JSON.stringify(id)}]`)];
+
+  return found.find((element) => element.checkVisibility());
+};
+
+const movingIn = (box: HTMLElement) =>
+  box
+    .getAnimations({ subtree: true })
+    .filter(
+      ({ playState, effect }) => playState === 'running' && Number.isFinite(effect?.getComputedTiming().endTime ?? 0),
+    );
+
+const finishMotionIn = (box: HTMLElement) => movingIn(box).forEach((animation) => animation.finish());
+
+const still$ = (box: HTMLElement, skipsMotion: boolean) =>
+  animationFrames().pipe(
+    scan(
+      ({ count }, { elapsed }) => {
+        const isMoving = movingIn(box).length > 0;
+        if (skipsMotion) finishMotionIn(box);
+
+        return { count: isMoving ? 0 : count + 1, elapsed };
+      },
+      { count: 0, elapsed: 0 },
+    ),
+    takeWhile(({ count, elapsed }) => count < STILL_FRAMES && elapsed < LONGEST_WAIT, true),
+    last(),
+  );
+
+/** The content of every element around the first press; Angular replaces all of it when it draws a changed template again. */
+const contentsAround = (host: HTMLElement, element: HTMLElement | undefined) => {
+  const contents: { holder: HTMLElement; nodes: Node[] }[] = [];
+  for (let holder = element?.parentElement; holder && holder !== host; holder = holder.parentElement)
+    contents.push({ holder, nodes: [...holder.childNodes] });
+
+  return contents;
+};
+
+/** Clicks the elements with these ids in order, each once the frame stands still; what opens never takes the focus from the person. */
+export const pressInFrame$ = ({ host, ids, skipsMotion, renderer, draw }: PressOptions) =>
+  new Observable<Pressed>((subscriber) => {
+    const box = frameBoxOf(host) ?? host;
+    const missing: string[] = [];
+    const contents = contentsAround(host, elementOf(host, ids[0] ?? ''));
+    renderer.setProperty(box, 'inert', true);
+    subscriber.add(() => renderer.setProperty(box, 'inert', false));
+    subscriber.add(
+      from(ids)
+        .pipe(
+          concatMap((id) => {
+            const element = elementOf(host, id);
+            if (element) element.click();
+            else missing.push(id);
+            if (skipsMotion) {
+              // Before the next paint: a frame later the person sees the first step of the open animation again.
+              draw();
+              finishMotionIn(box);
+            }
+
+            return still$(box, skipsMotion);
+          }),
+          last(),
+          map(() => ({
+            missing,
+            finishMotion: () => finishMotionIn(box),
+            isRebuilt: () =>
+              contents.some(({ holder, nodes }) => holder.isConnected && nodes.every((node) => !node.isConnected)),
+          })),
+          tap(subscriber),
+        )
+        .subscribe(),
+    );
+  });

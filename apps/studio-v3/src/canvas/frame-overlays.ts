@@ -1,15 +1,72 @@
-import { inject, InjectionToken, Injector, Provider } from '@angular/core';
 import {
-  injectOverlayManager,
-  OverlayManager,
-  OverlayStrategyBreakpoint,
-  provideOverlayManager,
-} from '@ethlete/components';
-import { injectBreakpointObserver, injectRenderer } from '@ethlete/core';
+  createEnvironmentInjector,
+  DestroyRef,
+  EnvironmentInjector,
+  inject,
+  InjectionToken,
+  Injector,
+  Provider,
+} from '@angular/core';
+import { OverlayManager, OverlayStrategyBreakpoint, provideOverlayManager } from '@ethlete/components';
+import { injectBreakpointObserver, injectRenderer, OverlayRuntime, provideOverlayRuntime } from '@ethlete/core';
 import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { placeFrameScreen } from './frame-screen';
 
-const OVERLAY_MANAGER_PROVIDERS = provideOverlayManager() as { provide: InjectionToken<OverlayManager> }[];
+type RootProvider<T> = { provide: InjectionToken<T>; useFactory: () => T };
+
+const OVERLAY_MANAGER_PROVIDERS = provideOverlayManager() as [RootProvider<OverlayManager>];
+const OVERLAY_RUNTIME_PROVIDERS = provideOverlayRuntime() as [RootProvider<OverlayRuntime>];
+
+/** The document as a page alone in its window would know it: `container` is its body, and only the events and the focus of its own frame `box` exist. */
+const frameDocumentOf = (container: HTMLElement, box: HTMLElement) => {
+  const document = container.ownerDocument;
+  const heard = new WeakMap<EventListener, EventListener>();
+  const isOwn = ({ type, target }: Event) =>
+    type.startsWith('key') ? box.hasAttribute('data-operating') : target instanceof Node && box.contains(target);
+  const ownListenerOf = (listener: EventListener) => {
+    const ownListener = heard.get(listener) ?? ((event: Event) => isOwn(event) && listener(event));
+    heard.set(listener, ownListener);
+
+    return ownListener;
+  };
+  const listenVia =
+    (method: 'addEventListener' | 'removeEventListener') =>
+    (type: string, ...[listener, options]: [EventListener, boolean?]) =>
+      document[method](type, ownListenerOf(listener), options);
+  const own = {
+    body: container,
+    get activeElement() {
+      return box.contains(document.activeElement) ? document.activeElement : container;
+    },
+    addEventListener: listenVia('addEventListener'),
+    removeEventListener: listenVia('removeEventListener'),
+  };
+
+  return new Proxy(document, {
+    get: (target, key) => {
+      if (Object.hasOwn(own, key)) return Reflect.get(own, key);
+      const value = Reflect.get(target, key, target);
+
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+};
+
+const createFrameRuntime = (): OverlayRuntime => {
+  const runtime = OVERLAY_RUNTIME_PROVIDERS[0].useFactory();
+
+  return {
+    ...runtime,
+    mount: ({ container, ...config }, onMount) => {
+      const box = container && frameBoxOf(container);
+
+      return runtime.mount(
+        box ? { ...config, document: frameDocumentOf(container, box) } : { ...config, container },
+        onMount,
+      );
+    },
+  };
+};
 
 /** The one entry of `entries` that holds at the frame's width: the SDK itself would ask the width of the Studio window. */
 const frameStrategyOf = (
@@ -25,30 +82,42 @@ const frameStrategyOf = (
   return entry ? [{ strategy: entry.strategy }] : [];
 };
 
-/** Opens every SDK overlay of the design code below `host` inside the canvas frame `host` sits in, on its screen in view, on the canvas's own overlay manager and with the themes of the page `pageInjector` returns. */
-export const provideFrameOverlays = (host: Element, pageInjector: () => Injector | undefined): Provider => ({
-  provide: OVERLAY_MANAGER_PROVIDERS[0]?.provide,
-  useFactory: (): OverlayManager => {
-    const manager = injectOverlayManager({ skipSelf: true });
-    const frameInjector = inject(Injector);
-    const breakpoints = injectBreakpointObserver();
-    const renderer = injectRenderer();
+/** The SDK overlays of the canvas frame `host` sits in, on a stack of their own: they open inside the frame, on its screen in view, and a press or a key in another frame does not reach them. */
+export const createFrameOverlays = (host: Element) => {
+  const injector = createEnvironmentInjector(
+    [{ provide: OVERLAY_RUNTIME_PROVIDERS[0].provide, useFactory: createFrameRuntime }, OVERLAY_MANAGER_PROVIDERS],
+    inject(EnvironmentInjector),
+  );
+  inject(DestroyRef).onDestroy(() => injector.destroy());
+  const manager = injector.get(OVERLAY_MANAGER_PROVIDERS[0].provide);
 
-    return {
-      ...manager,
-      open: (component, config) => {
-        const strategies = config?.strategies;
-        const container = config?.container ?? frameBoxOf(host);
-        const box = container && frameBoxOf(container);
-        if (box) placeFrameScreen(renderer, box);
+  return {
+    openOverlays: manager.openOverlays,
+    /** Gives the design code these overlays, with the themes of the page `pageInjector` returns. */
+    provide: (pageInjector: () => Injector | undefined): Provider => ({
+      provide: OVERLAY_MANAGER_PROVIDERS[0].provide,
+      useFactory: (): OverlayManager => {
+        const frameInjector = inject(Injector);
+        const breakpoints = injectBreakpointObserver();
+        const renderer = injectRenderer();
 
-        return manager.open(component, {
-          ...config,
-          ...(strategies && breakpoints ? { strategies: () => frameStrategyOf(strategies(), breakpoints) } : {}),
-          container,
-          injector: config?.injector ?? config?.viewContainerRef?.injector ?? pageInjector() ?? frameInjector,
-        });
+        return {
+          ...manager,
+          open: (component, config) => {
+            const strategies = config?.strategies;
+            const container = config?.container ?? frameBoxOf(host);
+            const box = container && frameBoxOf(container);
+            if (box) placeFrameScreen(renderer, box);
+
+            return manager.open(component, {
+              ...config,
+              ...(strategies && breakpoints ? { strategies: () => frameStrategyOf(strategies(), breakpoints) } : {}),
+              container,
+              injector: config?.injector ?? config?.viewContainerRef?.injector ?? pageInjector() ?? frameInjector,
+            });
+          },
+        };
       },
-    };
-  },
-});
+    }),
+  };
+};

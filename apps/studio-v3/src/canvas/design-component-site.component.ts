@@ -64,6 +64,7 @@ import { AloneBox, AloneTarget, aloneBoxOf, aloneBoxPartsOf, isSameBox, showBaus
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
+import { Pressed, pressInFrame$ } from './frame-press';
 import { bausteinFileOf, bausteinFolderOf, folderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
 import { DesignCompileError, importDesign$ } from './design-import';
@@ -72,7 +73,7 @@ import { MarkedComponent } from '../app/canvas-messages';
 import { SoughtPlaces } from '../app/used-places';
 import { soughtElementsOf } from './sought-places-dom';
 import { freeSectionDomOf, renderedSectionAt, sdkNameAtIn } from './free-section-dom';
-import { provideFrameOverlays } from './frame-overlays';
+import { createFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -225,7 +226,11 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  host: { class: 'relative block', '[attr.data-ready]': '(ready() && !isPlacing()) || null' },
+  host: {
+    class: 'relative block',
+    '[attr.data-press-missing]': 'pressMissing()',
+    '[attr.data-ready]': '(ready() && !isPlacing()) || null',
+  },
 })
 export class DesignComponentSiteComponent {
   private appRef = inject(ApplicationRef);
@@ -299,6 +304,13 @@ export class DesignComponentSiteComponent {
     return { ...withoutThemeVars(style), ...(palette && { '--accent': palette.accent }) };
   });
   private frameCss = computed(() => frameCssOf(this.frameId(), { themes: this.themes(), style: this.hostStyle() }));
+  private press = computed(() => this.page()?.component?.press ?? [], {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  private pressed: Pressed | null = null;
+  private pressedFile: string | null = null;
+  /** The ids the variant names to press that its page does not show. */
+  protected pressMissing = signal<string | null>(null);
   private ref: ComponentRef<unknown> | null = null;
   private type: Type<unknown> | null = null;
   /** The file of the component mounted now; it trails `file` while the next one loads. */
@@ -338,6 +350,7 @@ export class DesignComponentSiteComponent {
   private badgeWidths = signal(new Map<string, number>(), {
     equal: (a, b) => a.size === b.size && [...a].every(([set, width]) => b.get(set) === width),
   });
+  public readonly overlays = createFrameOverlays(this.elementRef.nativeElement);
   public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
   protected sectionError = computed(() => {
     this.layoutCount();
@@ -438,6 +451,12 @@ export class DesignComponentSiteComponent {
       });
     });
     effect(() => {
+      this.press();
+      untracked(() => {
+        if (this.ref) this.remount();
+      });
+    });
+    effect(() => {
       this.sentTrial();
       untracked(() => {
         if (this.hasRuntimeError) this.remount();
@@ -460,6 +479,10 @@ export class DesignComponentSiteComponent {
     // eslint-disable-next-line ethlete/no-native-observers -- the signal utility reports in an effect, a frame too late
     const rebuilds = new MutationObserver(() => {
       this.showAlone();
+      if (!this.pressed?.isRebuilt()) return;
+      this.pressed.finishMotion();
+      this.pressed = null;
+      this.remount();
     });
     rebuilds.observe(this.elementRef.nativeElement, { subtree: true, childList: true });
     this.destroyRef.onDestroy(() => rebuilds.disconnect());
@@ -500,6 +523,7 @@ export class DesignComponentSiteComponent {
               return of(null);
             }),
             switchMap(() => painted$()),
+            switchMap(() => this.press$()),
           ),
         ),
         tap(() => {
@@ -629,6 +653,26 @@ export class DesignComponentSiteComponent {
     this.mounts$.next({ file, source: this.frames.moduleUrlOf(file), refusal: this.templateError() });
   }
 
+  private press$() {
+    const ids = this.press();
+    if (!ids.length || !this.ref || this.error() !== null) return of(null);
+    const file = this.mountedFile;
+
+    return pressInFrame$({
+      host: this.host().nativeElement,
+      ids,
+      skipsMotion: this.pressedFile === file,
+      renderer: this.renderer,
+      draw: () => this.appRef.tick(),
+    }).pipe(
+      tap((pressed) => {
+        this.pressed = pressed;
+        this.pressedFile = file;
+        this.pressMissing.set(pressed.missing.join(' ') || null);
+      }),
+    );
+  }
+
   private fail(error: unknown, inChangeDetection: boolean) {
     if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);
     const compiled = error instanceof DesignCompileError ? error.file : null;
@@ -715,6 +759,8 @@ export class DesignComponentSiteComponent {
   }
 
   private unmount() {
+    this.pressed = null;
+    this.pressMissing.set(null);
     this.notDrawn$.next(null);
     this.aloneDrawn.set(null);
     this.aloneMissing.set(false);
@@ -788,7 +834,7 @@ export class DesignComponentSiteComponent {
     const elementInjector = Injector.create({
       providers: [
         ...(hasThemes ? provideFrameThemes(this.themes) : []),
-        provideFrameOverlays(this.elementRef.nativeElement, () => this.ref?.injector),
+        this.overlays.provide(() => this.ref?.injector),
         { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
         { provide: STUDIO_DATA, useValue: rows },
         { provide: STUDIO_ASSETS, useValue: studioAssetsOf(this.file, this.imageUrls) },

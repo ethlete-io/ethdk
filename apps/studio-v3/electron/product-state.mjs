@@ -270,6 +270,16 @@ const withSectionPreviewsOf = async (round, { folder, pageId, roundDir, page, co
   };
 };
 
+const pressOf = (text) => {
+  try {
+    const press = JSON.parse(text)?.press;
+
+    return Array.isArray(press) ? press.filter((id) => typeof id === 'string' && id.trim()) : [];
+  } catch {
+    return [];
+  }
+};
+
 const labelIn = (text) => {
   try {
     const name = JSON.parse(text)?.name;
@@ -369,6 +379,12 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     Object.keys(sets).length
       ? { ...component, dataSets: Object.entries(sets).map(([id, set]) => dataSetOf(JSON.stringify(set), id)) }
       : component;
+  /** `component` with the ids its `<id>.json` names under `press`; anything else there counts as none. */
+  const withPress = async (component, roundDir, id) => {
+    const press = pressOf(await readText(join(folder, roundDir, `${id}.json`)));
+
+    return press.length ? { ...component, press } : component;
+  };
   const clashLinesOf = (clashing, roundDir, id) =>
     clashing.map(
       (set) =>
@@ -390,7 +406,11 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
 
         return {
           ...alternative,
-          component: withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, alternative.id)), sets),
+          component: await withPress(
+            withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, alternative.id)), sets),
+            roundDir,
+            alternative.id,
+          ),
         };
       }),
     );
@@ -418,7 +438,11 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         content,
         html: page.html,
         css: page.css,
-        component: withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, id)), sets),
+        component: await withPress(
+          withOwnSets(withClashes(component, clashLinesOf(clashing, roundDir, id)), sets),
+          roundDir,
+          id,
+        ),
       };
     } catch (error) {
       return { content, error: error.message };
@@ -468,7 +492,13 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
         continue;
       }
       const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder, { inRound: true });
-      roundFiles.push({ id, text, html, css, component: withOwnSets(component, await ownSetsOf(roundDir, id)) });
+      roundFiles.push({
+        id,
+        text,
+        html,
+        css,
+        component: await withPress(withOwnSets(component, await ownSetsOf(roundDir, id)), roundDir, id),
+      });
     }
 
     return roundFiles;
