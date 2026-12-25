@@ -21,6 +21,7 @@ import {
   viewShowsFrame,
   zoomByHandOf,
   zoomToFitHeight,
+  workMarksOf,
 } from '../src/app/canvas-layout.ts';
 import { scaleRoundOf } from './spacing.mjs';
 
@@ -638,4 +639,39 @@ test('a round of a component starts at the width the component has, and refits o
   const wider = { ...known, [`${id}:width`]: 1100 };
   assert.deepEqual(widthsOf(layoutOf(wider)), [500, 200, 1100, 200]);
   assert.equal(layoutChangeNeedsFit(layoutOf(wider), { ...view, heights: wider }), true);
+});
+
+test('a mark of the work stands at its place in each frame that shows it, and nowhere else', () => {
+  const page = { components: [{ id: 'tor', elements: ['hof', 'halle'] }] };
+  const frame = { round: null, optionId: null, page, x: 10, y: 20, h: 500, contentH: 900 };
+  const frames = [
+    { ...frame, id: 'page' },
+    { ...frame, id: 'alone', component: { id: 'tor' } },
+    { ...frame, id: 'option', round: 2, optionId: 'ruhig' },
+    { ...frame, id: 'other', round: 2, optionId: 'laut' },
+  ];
+  const marksOf = (place, { scroll = 0, pinned = [] } = {}) =>
+    workMarksOf(
+      { frames },
+      {
+        places: [place],
+        sectionTops: { page: { hof: 0, halle: 300, lager: 700 } },
+        pinned: { page: pinned },
+        scrolls: { page: scroll },
+      },
+    ).map(({ frameId, x, y }) => [frameId, x, y]);
+  const section = (id) => ({ id, component: false });
+  assert.deepEqual(marksOf(section('halle')), [['page', 10, 320]]);
+  assert.deepEqual(marksOf(section('lager')), [], 'below the screen');
+  assert.deepEqual(marksOf(section('halle'), { scroll: 350 }), [['page', 10, 20]], 'partly scrolled out');
+  assert.deepEqual(marksOf(section('hof'), { scroll: 350 }), [], 'scrolled out');
+  assert.deepEqual(marksOf(section('hof'), { scroll: 350, pinned: ['hof'] }), [['page', 10, 20]]);
+  assert.deepEqual(marksOf({ id: 'tor', component: true }), [
+    ['page', 10, 20],
+    ['page', 10, 320],
+    ['alone', 10, 20],
+  ]);
+  assert.deepEqual(marksOf({ ...section('ruhig'), drawn: { kind: null, round: 2, option: 'ruhig' } }), [
+    ['option', 10, 20],
+  ]);
 });

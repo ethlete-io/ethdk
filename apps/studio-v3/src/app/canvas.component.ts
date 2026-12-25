@@ -63,7 +63,7 @@ import {
   CanvasMeasure,
 } from './canvas-bridge';
 import { injectStudioBridge } from './studio-bridge';
-import { ChangingTarget, GuideStep, ProductDataSet, ViewZoom } from './studio-state';
+import { GuideStep, ProductDataSet, ViewZoom } from './studio-state';
 import { canvasScopeOf, zoomKeyOf } from './view-key';
 import {
   CHIP_H,
@@ -105,6 +105,8 @@ import {
   layoutAwaitsWidth,
   layoutChangeNeedsFit,
   resizeNeedsFit,
+  workMarksOf,
+  WorkPlace,
 } from './canvas-layout';
 import { SdkDrawn } from './sdk-screen';
 import {
@@ -325,7 +327,7 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
               [style.top.px]="change.top"
               class="pointer-events-none absolute rounded-sm bg-et-surface-next-background px-1.5 text-base leading-7 whitespace-nowrap text-et-surface-text-muted"
               data-changing
-              >Wird geändert</span
+              >in Arbeit</span
             >
           }
           @for (pin of group.pins; track pin.id) {
@@ -595,7 +597,7 @@ export class CanvasComponent {
   public busy = input(false);
   public adoptRefusal = input<string | null>(null);
   public begun = input(0);
-  public changing = input<readonly ChangingTarget[]>([]);
+  public changing = input<readonly WorkPlace[]>([]);
   public changeMode = input(false);
   public sectionTools = input<SectionTools | null>(null);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
@@ -761,34 +763,19 @@ export class CanvasComponent {
       })),
   );
 
-  private changingOnScreen = computed(() => {
-    const tops = this.sectionTops();
-    const scrolls = this.scrolls();
-
-    return this.layout()
-      .frames.filter((frame) => frame.round === null && frame.page)
-      .flatMap((frame) =>
-        this.changing().flatMap(({ id, component }) => {
-          const sections = component ? (frame.page?.components?.find((one) => one.id === id)?.elements ?? []) : [id];
-          const ys =
-            component && frame.component?.id === id
-              ? [0]
-              : sections.flatMap((section) => {
-                  const top = tops[frame.id]?.[section];
-                  const y = top === undefined ? -1 : top - (scrolls[frame.id] ?? 0);
-
-                  return y < 0 || y > frame.h ? [] : [y];
-                });
-
-          return ys.map((y) => ({
-            key: `${frame.id}:${id}:${y}`,
-            frameId: frame.id,
-            left: this.tx() + frame.x * this.scale(),
-            top: this.ty() + (frame.y + y) * this.scale(),
-          }));
-        }),
-      );
-  });
+  private changingOnScreen = computed(() =>
+    workMarksOf(this.layout(), {
+      places: this.changing(),
+      sectionTops: this.sectionTops(),
+      pinned: this.measure().pinned,
+      scrolls: this.scrolls(),
+    }).map(({ key, frameId, x, y }) => ({
+      key,
+      frameId,
+      left: this.tx() + x * this.scale(),
+      top: this.ty() + y * this.scale(),
+    })),
+  );
 
   private draftOnScreen = computed(() => {
     const draft = this.draft();

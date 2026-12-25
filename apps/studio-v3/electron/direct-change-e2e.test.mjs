@@ -266,7 +266,11 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(1)) {
         await writeFile(gates.json, '');
         await waitFor(() => readFile(join(product, json), 'utf8'), 'the agent has written the first alternative');
         await page.waitForTimeout(1500);
-        assert.deepEqual(await standing(), before, 'nothing moves while the agent writes');
+        assert.deepEqual(
+          await standing(),
+          { ...before, changing: 2 },
+          'nothing but the mark on both sizes comes while the agent writes',
+        );
         await shot(`g24-${name}-${kind}-2-running`);
         await writeFile(gates.end, '');
         if (kind === 'direct') await waitFor(isPageChanged, 'the page shows the change', 60_000);

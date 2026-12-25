@@ -830,6 +830,60 @@ export const observeBorderBoxes = (elements: readonly Element[], measure: () => 
   return () => observer.disconnect();
 };
 
+/** A place the agent changes: the section or component `id`, or the option of a round that `drawn` names. */
+export type WorkPlace = {
+  id: string;
+  component: boolean;
+  drawn?: { kind: RoundKind | null; round: number; option: string };
+};
+
+const isDrawnIn = (frame: CanvasFrame, { id, drawn }: WorkPlace) =>
+  !!drawn &&
+  !frame.inWork &&
+  frame.round === drawn.round &&
+  frame.optionId === drawn.option &&
+  (frame.kind ?? null) === drawn.kind &&
+  (drawn.kind === null || drawn.kind === 'new' || frame.targetId === id);
+
+/** Where the marks of `places` stand in canvas units, one per frame that shows a place: at its top, or at the top of the frame while the place is scrolled partly out of it. */
+export const workMarksOf = (
+  { frames }: Pick<CanvasLayout, 'frames'>,
+  {
+    places,
+    sectionTops,
+    pinned,
+    scrolls,
+  }: {
+    places: readonly WorkPlace[];
+    sectionTops: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    pinned: Readonly<Record<string, readonly string[]>>;
+    scrolls: Readonly<Record<string, number>>;
+  },
+) =>
+  frames.flatMap((frame) => {
+    const tops = sectionTops[frame.id] ?? {};
+    const topOf = (section: string) => {
+      const top = tops[section];
+      if (top === undefined) return [];
+      if (pinned[frame.id]?.includes(section)) return [Math.max(0, top)];
+      const scroll = Math.min(scrolls[frame.id] ?? 0, scrollMaxOf(frame));
+      const below = Object.values(tops).filter((other) => other > top);
+      const bottom = Math.min(...below, frame.contentH);
+
+      return bottom - scroll <= 0 || top - scroll >= frame.h ? [] : [Math.max(0, top - scroll)];
+    };
+    const ys = places.flatMap((place) => {
+      if (place.drawn) return isDrawnIn(frame, place) ? [0] : [];
+      if (frame.round !== null || !frame.page) return [];
+      if (!place.component) return frame.component ? [] : topOf(place.id);
+      if (frame.component) return frame.component.id === place.id ? [0] : [];
+
+      return (frame.page.components?.find(({ id }) => id === place.id)?.elements ?? []).flatMap(topOf);
+    });
+
+    return [...new Set(ys)].map((y) => ({ key: `${frame.id}:${y}`, frameId: frame.id, x: frame.x, y: frame.y + y }));
+  });
+
 /** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section; a frame that scrolls moves its pins by `scrolls` and hides those scrolled out of it, except the one being edited, which stays at the frame edge with its whole body of `pinHeight` inside): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (
   layout: CanvasLayout,

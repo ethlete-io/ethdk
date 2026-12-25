@@ -166,6 +166,22 @@ export const isAheadOfCopy = async (from, to, paths) => {
   return (await Promise.all(paths.map(isAhead))).includes(true);
 };
 
+/** The product files that differ from the copy `to`, and those it still holds that the product lost; sources that Studio generated in the copy do not count. */
+export const pathsAheadOf = async (from, to) => {
+  const copied = JSON.parse((await orNull(readFile(`${to}.copied.json`, 'utf8'))) ?? 'null');
+  if (!copied) return [];
+  const { files } = await treeOf(from);
+  const isAhead = async (path) => {
+    if (copied[path] && copied[path].stamp === (await stampOf(join(from, path)))) return false;
+
+    return isAheadOfCopy(from, to, [path]);
+  };
+  const ahead = await Promise.all(files.map(isAhead));
+  const standing = new Set(files);
+
+  return [...files.filter((_, index) => ahead[index]), ...Object.keys(copied).filter((path) => !standing.has(path))];
+};
+
 /** The content hash of each product file the copy `to` took; a source that a state read generated in the copy is not among them. */
 export const takenOf = async (to) => {
   const copied = JSON.parse((await orNull(readFile(`${to}.copied.json`, 'utf8'))) ?? '{}');

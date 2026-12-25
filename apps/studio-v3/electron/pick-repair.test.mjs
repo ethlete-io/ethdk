@@ -267,8 +267,19 @@ for (const one of CASES) {
     assert.doesNotMatch(asked, /Die Person hat die Variante/u);
     await studio.repair(repaired);
     await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the repair is over');
-    const lands = studio.events.filter(({ type }) => type === 'start').slice(shownBefore);
+    const starts = studio.events.filter(({ type }) => type === 'start');
+    const [marked, ...lands] = starts.slice(shownBefore);
+    assert.deepEqual(
+      marked.changing.map(({ drawn }) => drawn),
+      [{ kind: null, round: 1, option: 'seite' }],
+    );
+    assert.deepEqual(
+      { ...marked, changing: undefined },
+      { ...starts[shownBefore - 1], changing: undefined },
+      'the repair shows only as a mark',
+    );
     assert.equal(lands.length, 1, 'the repaired variant lands once');
+    assert.equal(lands[0].changing, undefined);
     assert.equal(studio.isHeld(), false);
     assert.equal((await studio.sent()).filter(isRepair).length, 1);
     assert.deepEqual(

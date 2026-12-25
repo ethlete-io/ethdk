@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildPageMessageOf } from '../src/app/explorer-tree.ts';
-import { askedPageOf, roundOfPath, roundStartsOf } from './round-starts.mjs';
+import { askedPageOf, roundOfPath, roundStartsOf, workPlacesOf } from './round-starts.mjs';
 
 const root = '/design';
 const sessionOf = (key = 'chat') => ({ key, root, cwd: join(root, 'p'), layoutBrief: null });
@@ -327,14 +327,11 @@ for (const { product, section, component } of [
         const after = shown();
         if (direct) {
           assert.deepEqual(after.sectionRounds, []);
-          assert.deepEqual(after.changing, [{ id: target, component: isComponent }]);
           const landed = { section: target, component: isComponent, number: 1, direct: true, alternatives: [] };
           starts.turnEnded(session);
           const waiting = starts.marked(product, { ...state, sectionRounds: [landed] }, () => session);
-          assert.deepEqual([waiting.sectionRounds, waiting.changing], [[], after.changing]);
-          assert.equal(shown().changing, undefined);
+          assert.deepEqual(waiting.sectionRounds, []);
         } else {
-          assert.equal(after.changing, undefined);
           assert.deepEqual(
             [after.sectionRounds[0].open, after.sectionRounds[0].alternatives.map(({ name }) => name)],
             [undefined, ['Ruhiger']],
@@ -436,3 +433,33 @@ for (const { product, section } of [
     rmSync(design, { recursive: true, force: true });
   });
 }
+
+test('the files of the work name the places that stand: a section, a component or a drawn option', () => {
+  const state = {
+    pageId: 'start',
+    layoutRounds: [{ number: 2, variants: [{ id: 'ruhig' }] }],
+    sectionRounds: [{ section: 'hof', number: 1, alternatives: [{ id: 'a' }] }],
+  };
+  const placesOf = (...paths) => workPlacesOf(paths, state);
+  const hof = { id: 'hof', component: false };
+  assert.deepEqual(placesOf('elements/hof/hof.css', 'elements/hof/hof.html', 'pages/start/hof-round-2/a.html'), [hof]);
+  assert.deepEqual(placesOf('components/tor/tor.component.ts', 'components/tor/tor-round-1/a.css'), [
+    { id: 'tor', component: true },
+  ]);
+  assert.deepEqual(placesOf('pages/start/layouts-round-2/ruhig.css'), [
+    { id: 'ruhig', component: false, drawn: { kind: null, round: 2, option: 'ruhig' } },
+  ]);
+  const [option] = placesOf('pages/start/hof-round-1/a.css');
+  assert.deepEqual([option.id, option.drawn.round, option.drawn.option], ['hof', 1, 'a']);
+  assert.deepEqual(
+    placesOf(
+      'pages/start/layouts-round-2/neu.html',
+      'pages/start/layouts-round-3/ruhig.html',
+      'pages/kontakt/hof-round-1/a.html',
+      'start/answers.json',
+      'elements/hof/hof.json',
+    ),
+    [],
+    'a new variant, another page and files that draw nothing have no place',
+  );
+});

@@ -111,6 +111,36 @@ export const roundOfPath = (path) => {
   return null;
 };
 
+const PART_FILE = /^(elements|components)\/([a-z0-9][a-z0-9-]*)\/[^/]+\.(?:html|css|component\.ts)$/u;
+
+const workPlaceOf = (path, state) => {
+  const [, folder, id] = PART_FILE.exec(path) ?? [];
+  if (id) return { id, component: folder === 'components' };
+  const round = roundOfPath(path);
+  if (!round || !['layout', 'section'].includes(round.kind)) return null;
+  const { kind, number, variantId, target = null, component = false } = round;
+  if (!component && (state.pageId ?? START_PAGE_ID) !== round.pageId) return null;
+  const isLayout = kind === 'layout';
+  const options = isLayout
+    ? state.layoutRounds?.find((one) => one.number === number)?.variants
+    : state.sectionRounds?.find((one) => isSameTarget(one, round))?.alternatives;
+  if (options?.some((option) => option.id === variantId))
+    return {
+      id: target ?? variantId,
+      component,
+      drawn: { kind: isLayout ? null : roundKindOf(round), round: number, option: variantId },
+    };
+
+  return isLayout || round.after ? null : { id: target, component };
+};
+
+/** The places of the shown `state` that the files `paths` change: a drawn option of a round, else the section or component they belong to. */
+export const workPlacesOf = (paths, state) => {
+  const places = paths.map((path) => workPlaceOf(path, state)).filter(Boolean);
+
+  return [...new Map(places.map((place) => [JSON.stringify(place), place])).values()];
+};
+
 /** The step whose first round the turn after an adopt opens: the logo without a round yet, else null. */
 export const openedFoundationOf = (step, state) =>
   step === 'logo' && !(state[FOUNDATIONS[step].roundsKey] ?? []).length ? step : null;
@@ -514,16 +544,13 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
     return withoutDirectOf(shown, direct);
   };
 
-  /** A direct change is no round for the person: `state` without its rounds, their targets in `changing`. */
+  /** A direct change is no round for the person: `state` without its rounds. */
   const withoutDirectOf = (state, entries) => {
     const rounds = state.sectionRounds ?? [];
     const isDirect = (round) => round.direct || entries.some((entry) => isSameTarget(round, entry));
-    const changing = [
-      ...entries.map(({ target, component }) => ({ id: target, component })),
-      ...rounds.filter(isDirect).map(({ section, component }) => ({ id: section, component: !!component })),
-    ].filter(({ id }, index, all) => all.findIndex((other) => other.id === id) === index);
+    const kept = rounds.filter((round) => !isDirect(round));
 
-    return changing.length ? { ...state, sectionRounds: rounds.filter((round) => !isDirect(round)), changing } : state;
+    return kept.length === rounds.length ? state : { ...state, sectionRounds: kept };
   };
 
   const clear = () => {

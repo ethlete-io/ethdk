@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { copyWritten, setShownCopyOf, shownPathsOf, shownProjectOf, syncShown } from './shown-copy.mjs';
+import { copyWritten, pathsAheadOf, setShownCopyOf, shownPathsOf, shownProjectOf, syncShown } from './shown-copy.mjs';
 
 const foldersOf = async (t, files) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-shown-copy-'));
@@ -192,4 +192,33 @@ test('a message names the copy to the window and the product to Studio', () => {
     bytes,
   });
   assert.deepEqual(toProduct({ [copy]: `Fehler in ${copy}: ${copy}` }), { [own]: `Fehler in ${own}: ${own}` });
+});
+
+test('the paths ahead of the copy are the files written, added and lost since the last sync', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-ahead-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const [from, to] = [join(dir, 'product'), join(dir, 'copy')];
+  const write = async (path, text, root = from) => {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), text);
+  };
+  await write('elements/hof/hof.css', 'eins');
+  await write('elements/hof/hof.html', 'eins');
+  await write('components/tor/tor.css', 'eins');
+  assert.deepEqual(await pathsAheadOf(from, to), [], 'nothing is ahead of a copy that does not stand yet');
+  await syncShown(from, to);
+  await write('data/typen.ts', 'von Studio', to);
+  assert.deepEqual(await pathsAheadOf(from, to), []);
+
+  await write('elements/hof/hof.css', 'zwei');
+  await write('elements/hof/hof.html', 'eins');
+  await write('pages/start/hof-round-1/a.html', 'neu');
+  await rm(join(from, 'components/tor/tor.css'));
+  assert.deepEqual((await pathsAheadOf(from, to)).sort(), [
+    'components/tor/tor.css',
+    'elements/hof/hof.css',
+    'pages/start/hof-round-1/a.html',
+  ]);
+  await syncShown(from, to);
+  assert.deepEqual(await pathsAheadOf(from, to), []);
 });

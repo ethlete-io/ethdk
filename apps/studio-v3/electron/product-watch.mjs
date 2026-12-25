@@ -5,10 +5,11 @@ import { chatLogPathOf, readChatLog, settledQuestionsPathOf } from './chat-log.m
 import { pastedUrlsOf } from './chat-pictures.mjs';
 import { PAGE_DIR, START_PAGE_ID } from './page.mjs';
 import { readJson, readText, startStateOf, writeSources } from './product-state.mjs';
+import { workPlacesOf } from './round-starts.mjs';
 import { questionSetOf } from './questions.mjs';
 import { pictureQuestionAvailable } from './picture-question.mjs';
 import { queueOf, serialized } from './queue.mjs';
-import { isReplacing, readWhole, syncShown } from './shown-copy.mjs';
+import { isReplacing, pathsAheadOf, readWhole, syncShown } from './shown-copy.mjs';
 import { finishReplaceFiles } from './start-page-replace.mjs';
 import { missingVariantLineOf } from './turn-check.mjs';
 import { pickRefusalOf } from './adopt.mjs';
@@ -241,11 +242,14 @@ export const productWatchOf = ({
     const started = startedOf(productId, withRoundsInWorkOf(state, open));
     const marked = fanOut ? fanOut.marked(folder, started) : started;
     const placed = looksOf()?.withPlaces?.(folder, marked) ?? marked;
+    // What the copy does not have yet is what the work wrote since the last landing.
+    const changing = copy && isWorkedOn(productId) ? workPlacesOf(await pathsAheadOf(folder, copy.folder), placed) : [];
     // From the copy: the window loads them there, and an address it cannot load yet is not asked for again.
     const pastedUrls = await pastedUrlsOf(copy?.folder ?? folder);
     const shownUrls = copy ? copy.toProduct(pastedUrls) : pastedUrls;
     const checked = {
       ...placed,
+      ...(changing.length ? { changing } : {}),
       ...(renames.has(folder) ? { renames: renames.get(folder) } : {}),
       pastedUrls: shownUrls,
       ...(found ? { steps } : {}),

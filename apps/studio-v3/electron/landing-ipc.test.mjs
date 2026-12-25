@@ -92,6 +92,7 @@ const studioWith = async (t, id, { files = null, isBeforePages = false } = {}) =
     CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
   });
   const events = [];
+  let shownBefore = null;
   const studioOf = () => {
     const handlers = new Map();
     const stop = registerStudioIpc({
@@ -133,7 +134,14 @@ const studioWith = async (t, id, { files = null, isBeforePages = false } = {}) =
       await studio.call('chat:send', { text: 'Bitte ändern.', step: 'startseite' });
       await until(async () => (await readFile(join(dir, 'sent'), 'utf8').catch(() => '')).length === 1, 'the turn');
       await delay(400);
+      shownBefore = events.findLast(({ type }) => type === 'start');
       events.length = 0;
+    },
+    /** The states sent since `begin` that show anything else than before it; a mark on a place in work is no such thing. */
+    shownChanges: () => {
+      const shownIn = (state) => JSON.stringify({ ...state, changing: undefined });
+
+      return events.filter((event) => event.type === 'start' && shownIn(event) !== shownIn(shownBefore));
     },
     /** Long enough for the watcher and its debounced state read. */
     write: async (path, text) => {
@@ -202,10 +210,16 @@ for (const [product, section] of [
     await studio.write(alternative('html'), await readFile(`${element}.html`, 'utf8'));
     await studio.write(alternative('css'), css);
     await studio.write(alternative('json'), JSON.stringify({ name: 'Mehr Abstand', why: 'Weil.', direct: true }));
-    assert.equal(studio.starts().length, 0);
+    assert.deepEqual(studio.shownChanges(), [], 'only the mark comes before the landing');
+    assert.deepEqual(
+      studio.starts().map(({ changing }) => changing),
+      [[{ id: section, component: false }]],
+    );
+    studio.events.length = 0;
 
     await studio.end('reply');
     landsOnce(studio);
+    assert.equal(studio.starts()[0].changing, undefined, 'the mark goes with the landing');
     assert.match(await readFile(`${element}.css`, 'utf8'), /92px/u);
     assert.deepEqual(
       studio.starts()[0].sectionRounds.filter(({ section: one }) => one === section),
