@@ -19,7 +19,6 @@ const pageOf = (files) => ({
   'pages/start/page.css': files['pages/start/page.css'] + LOOK,
 });
 
-/** Every computed value a bare element inherits in the overlay, in the page of the frame, and in a document of its own with the css of the page. */
 const inheritedOf = (content, css) =>
   content.evaluate((element, pageCss) => {
     const valuesIn = (parent) => {
@@ -60,7 +59,6 @@ const differenceOf = (seen, wanted, names = Object.keys({ ...seen, ...wanted }))
     names.filter((name) => seen[name] !== wanted[name]).map((name) => [name, [seen[name], wanted[name]]]),
   );
 
-/** Pans the canvas at `scale` until the left edge of `box` is in view and `target` stands `y` px under the top of the window. */
 const panTo = async ({ page, box, target, y, scale = 1 }) => {
   await page.evaluate((zoom) => {
     const view = window.ng.getComponent(document.querySelector('et-canvas'));
@@ -85,7 +83,6 @@ const useFrame = async (page, box, { x, y }) => {
   await waitFor(async () => (await box.getAttribute('data-operating')) !== null, 'the frame in use', 10_000);
 };
 
-/** Clicks `opener`. A phone frame is never higher than the desktop frame beside it: what stands lower is scrolled into it with the wheel first. */
 const openByHand = async ({ page, box, opener }) => {
   const at = await opener.boundingBox();
   const frame = await box.boundingBox();

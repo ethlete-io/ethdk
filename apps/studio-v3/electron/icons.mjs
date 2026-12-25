@@ -247,7 +247,7 @@ const svgFilesIn = (dir) =>
 /**
  * The SVG text of every icon the canvas shows, by `svgKey` and icon name, in `ICON_NAMES` order: all of them for each
  * library set of a round, every valid file of a drawn set, and every valid file of the adopted set in `assets/icons/`
- * (the copied set plus the icons a layout variant drew). A set with a `dir` of its own has its drawn files there. A drawn file that breaks the drawing rules is left out with an
+ * (the copied set plus the icons a layout variant drew). A drawn file that breaks the drawing rules is left out with an
  * error. A drawn set names its icons itself: only what is there is measured.
  */
 export async function iconSvgsOf(folder, iconRounds, adopted, errors = []) {

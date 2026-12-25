@@ -115,7 +115,6 @@ const isShown = (element: Element, site: Element) => {
 const clips = (value: string) => value === 'hidden' || value === 'clip';
 const scrolls = (value: string) => value === 'auto' || value === 'scroll';
 
-/** The elements of the page itself, without what an SDK overlay lays over it. */
 const pageElementsOf = (site: Element) =>
   [...site.querySelectorAll('*')].filter((element) => !element.closest('.et-overlay-runtime-root'));
 

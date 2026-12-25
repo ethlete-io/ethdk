@@ -56,7 +56,6 @@ const contentsAround = (host: HTMLElement, element: HTMLElement | undefined) => 
   return contents;
 };
 
-/** Clicks the elements with these ids in order, each once the frame stands still; what opens never takes the focus from the person. */
 export const pressInFrame$ = ({ host, ids, skipsMotion, renderer, draw }: PressOptions) =>
   new Observable<Pressed>((subscriber) => {
     const box = frameBoxOf(host) ?? host;

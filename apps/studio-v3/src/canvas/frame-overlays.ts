@@ -19,7 +19,6 @@ type RootProvider<T> = { provide: InjectionToken<T>; useFactory: () => T };
 const OVERLAY_MANAGER_PROVIDERS = provideOverlayManager() as [RootProvider<OverlayManager>];
 const OVERLAY_RUNTIME_PROVIDERS = provideOverlayRuntime() as [RootProvider<OverlayRuntime>];
 
-/** The document as a page alone in its window would know it: `container` is its body, and only the events and the focus of its own frame `box` exist. */
 const frameDocumentOf = (container: HTMLElement, box: HTMLElement) => {
   const document = container.ownerDocument;
   const heard = new WeakMap<EventListener, EventListener>();
@@ -84,7 +83,6 @@ const frameStrategyOf = (
   return entry ? [{ strategy: entry.strategy }] : [];
 };
 
-/** The SDK overlays of the canvas frame `host` sits in, on a stack of their own: they open inside the frame, on its screen in view, and a press or a key in another frame does not reach them. */
 export const createFrameOverlays = (host: Element) => {
   const injector = createEnvironmentInjector(
     [{ provide: OVERLAY_RUNTIME_PROVIDERS[0].provide, useFactory: createFrameRuntime }, OVERLAY_MANAGER_PROVIDERS],
@@ -95,7 +93,6 @@ export const createFrameOverlays = (host: Element) => {
 
   return {
     openOverlays: manager.openOverlays,
-    /** Gives the design code these overlays; they open in the body of the page `pageOf` returns, with its themes. */
     provide: (pageOf: () => FramePage | null): Provider => ({
       provide: OVERLAY_MANAGER_PROVIDERS[0].provide,
       useFactory: (): OverlayManager => {

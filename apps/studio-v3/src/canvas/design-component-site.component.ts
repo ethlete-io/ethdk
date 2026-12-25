@@ -312,7 +312,6 @@ export class DesignComponentSiteComponent {
   });
   private pressed: Pressed | null = null;
   private pressedFile: string | null = null;
-  /** The ids the variant names to press that its page does not show. */
   protected pressMissing = signal<string | null>(null);
   private ref: ComponentRef<unknown> | null = null;
   private type: Type<unknown> | null = null;

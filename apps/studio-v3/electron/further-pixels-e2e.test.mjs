@@ -72,7 +72,6 @@ const roundFilesOf = (number, { css, contents }, title) =>
     }),
   );
 
-/** Writes every script the last pick kept again, so its change reaches the open window; returns how many there are. */
 const writeKeptAgain = async (product) => {
   const paths = await readdir(join(product, 'pages/team'), { recursive: true });
   const kept = paths.filter((path) => path.startsWith('previous/') && path.endsWith('.ts'));

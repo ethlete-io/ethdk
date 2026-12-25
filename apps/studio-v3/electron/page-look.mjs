@@ -17,7 +17,6 @@ const partOf = (where, read, data) => {
   }
 };
 
-/** The four foundations by step, from `foundations` as the agent writes them; `head` (`id`, `name`, `why`, `recommended`) names whose they are. */
 export const foundationsOf = (foundations, head, where) => {
   if (!foundations) throw new Error(`${where} fehlt`);
   const { colors, typography, spacing, icons } = foundations;
@@ -30,7 +29,6 @@ export const foundationsOf = (foundations, head, where) => {
   };
 };
 
-/** The few values of `foundations` a direction holds itself. */
 export const smallFormOf = ({ farben, schrift, abstaende }) => {
   const { primary, background, text } = farben.colors;
 
@@ -41,14 +39,12 @@ export const smallFormOf = ({ farben, schrift, abstaende }) => {
   };
 };
 
-/** The look `{ direction, foundations }` a page variant brings along; `direction` has no `sample`, the brand is the product's. */
 export const lookOf = (foundations, head) => {
   const read = foundationsOf(foundations, head, `Variante „${head.name}“, foundations`);
 
   return { direction: { ...head, ...smallFormOf(read) }, foundations: read };
 };
 
-/** Whether the `<id>.json` of a page variant brings a look, also a broken one. */
 export const bringsLook = (text) => {
   try {
     return JSON.parse(text)?.foundations !== undefined;
@@ -57,16 +53,13 @@ export const bringsLook = (text) => {
   }
 };
 
-/** The product-relative folder of the icons a start page variant with a look draws: its whole set, or what it needs beyond a shipped one. */
 export const lookIconsDirOf = (number, id) => `pages/start/layouts-round-${number}/icons/${id}`;
 
-/** `look` of variant `id` in round `number`, its icons under an `iconSvgs` key of their own. */
 export const lookInRoundOf = ({ direction, foundations }, number, id) => ({
   direction,
   foundations: { ...foundations, icons: { ...foundations.icons, svgKey: `look:${number}:${id}` } },
 });
 
-/** The icon sets of the looks in a layout round, as the icon round `iconSvgsOf` reads. */
 export const lookIconsOf = ({ number, variants }) => ({
   number,
   sets: variants

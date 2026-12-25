@@ -94,7 +94,6 @@ const isStartPageDrawn = (folder) => {
   return existsSync(dir) && readdirSync(dir, { recursive: true, withFileTypes: true }).some((entry) => entry.isFile());
 };
 
-/** Which of the four foundations stand in a product folder. */
 const standingFoundationsOf = async (folder) => ({
   colors: existsSync(
     (await baseOf(dirname(folder), basename(folder))) === 'sdk'
@@ -385,7 +384,6 @@ const writtenSourcesOf = async (folder, { errors, quietErrors, skipsOldRounds = 
     Object.keys(sets).length
       ? { ...component, dataSets: Object.entries(sets).map(([id, set]) => dataSetOf(JSON.stringify(set), id)) }
       : component;
-  /** `component` with the ids its `<id>.json` names under `press`; anything else there counts as none. */
   const withPress = async (component, roundDir, id) => {
     const press = pressOf(await readText(join(folder, roundDir, `${id}.json`)));
 
