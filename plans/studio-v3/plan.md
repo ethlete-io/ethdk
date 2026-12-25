@@ -1282,6 +1282,9 @@ Replaces "Operate the design" of 19.12. (hover at all times, "Bedienen" by doubl
 
 - **Canvas:** the design rests. No hover, no click into the page, no double click mode. The pointer marks, moves and zooms; the
   wheel always zooms.
+- Nothing moves by itself on the canvas either (Tom 26.12. 00:32, his own words: entry animations play "nur noch im proto. da können
+  sie dann ja auch richtig funktionieren"): every frame shows the finished picture, also of what appears only on scrolling. In the
+  prototype all motion runs as designed, from the start each time it is opened.
 - **Prototype:** a button "Prototyp" at the top of the canvas opens the page or variant that is open now, in place of the canvas.
   The chat stays beside it, the left column folds in. The same button or Esc leads back. One page at real size with a real screen
   edge: hover, clicks, scrolling and fixed parts work as in a browser, links lead to the other pages. When it does not fit, it is
