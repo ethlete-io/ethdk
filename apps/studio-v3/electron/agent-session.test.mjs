@@ -1,5 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fsPromises, { chmod, copyFile, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { freshStepTurnOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds, stateLineOf } from './agent-session.mjs';
 import { useTextWriter } from './atomic-write.mjs';
+import { freeDesignFilesOf, scaffoldDesignComponent } from './design-component.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
 import { productWritesSettled } from './queue.mjs';
@@ -139,8 +141,13 @@ setInterval(() => undefined, 1000);
       const drawn = join(folder, 'pages', 'start', 'layouts-round-1');
       await mkdir(drawn, { recursive: true });
       await writeFile(join(drawn, 'a.json'), '{ "name": "Ruhig", "why": "Ruhe zuerst." }');
-      await writeFile(join(drawn, 'a.html'), '<main data-section="inhalt"><h1>Hallo</h1></main>');
       await writeFile(join(drawn, 'a.css'), '');
+      // Written together: a read of Studio between the two would write the component at a time of its own.
+      writeFileSync(join(drawn, 'a.html'), '<main data-section="inhalt"><h1>Hallo</h1></main>');
+      scaffoldDesignComponent(drawn, ['frischling', 'start', 'layouts-round-1', 'a'], {
+        root: folder,
+        files: freeDesignFilesOf('a'),
+      });
       await second.call('chat:send', {
         ...request,
         step: 'logo',
@@ -163,7 +170,9 @@ setInterval(() => undefined, 1000);
 
     const [logo, sameStep, reopened, startseite, back, ahead, readopted] = await turns();
     assert.equal(back.resume, logo.sessionId);
-    const outside = ['css', 'html', 'json'].map((kind) => `pages/start/layouts-round-1/a.${kind}`).join(', ');
+    const outside = ['component.ts', 'css', 'html', 'json']
+      .map((kind) => `pages/start/layouts-round-1/a.${kind}`)
+      .join(', ');
     const picked = 'assets/logo-small.svg, assets/logo.svg, foundations/logo/logo.json';
     assert.equal(
       back.text,

@@ -420,6 +420,7 @@ export type StartState = {
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
   undoId?: string | null;
+  steps?: Steps;
 };
 
 export type CommentDraft = {
@@ -559,6 +560,8 @@ export type Chat = {
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
   undoId: string | null;
+  steps: Steps;
+  stepping: boolean;
 };
 
 export type StudioEvent =
@@ -600,6 +603,8 @@ export type AgentSettingsView = {
 
 type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
 
+export type Steps = { undo: boolean; redo: boolean };
+
 export type StudioApi = {
   canvasUrl: string;
   project: () => Promise<ProjectInfo | null>;
@@ -640,6 +645,8 @@ export type StudioApi = {
   showPage: (request: { key: string; productId: string; pageId: string }) => Promise<void>;
   moveSection: (request: SectionRequest & { delta: -1 | 1; text: string }) => Promise<void>;
   dropSection: (request: SectionRequest & { text: string }) => Promise<void>;
+  undoState: (request: { key: string; productId: string }) => Promise<Steps>;
+  redoState: (request: { key: string; productId: string }) => Promise<Steps>;
   undoChange: (request: { key: string; productId: string; id: string }) => Promise<void>;
   addComment: (request: {
     key: string;

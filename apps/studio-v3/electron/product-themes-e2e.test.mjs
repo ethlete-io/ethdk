@@ -208,7 +208,7 @@ for (const hasBase of [true, false]) {
       await page.waitForTimeout(1_500);
       await chip.click();
       await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-      const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
+      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
       await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
       if (shotDir) await page.screenshot({ path: join(shotDir, `product-themes-${name}-chat.png`) });
       for (const [at, text] of (await read()).entries()) assert.notEqual(text, before[at], files[at]);

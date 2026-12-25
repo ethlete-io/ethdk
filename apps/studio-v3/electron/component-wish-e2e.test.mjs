@@ -230,7 +230,7 @@ for (const product of PRODUCTS) {
       });
 
       await step('3-undone', async () => {
-        const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
+        const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
         await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
         await undo.click();
         await page.getByText('Rückgängig gemacht:').first().waitFor();

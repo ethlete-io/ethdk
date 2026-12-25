@@ -101,7 +101,8 @@ const studioOf = async (t, one) => {
     );
   const labelOf = (path) => JSON.parse(files[path]).name;
   const row = (text) => page.locator('.et-tree-node-label').filter({ has: page.locator(`[title="${text}"]`) });
-  const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
+  const undoButton = page.getByRole('button', { name: 'Rückgängig', exact: true });
+  const undo = page.locator('et-chat-panel').locator(undoButton);
   const looks = async () => {
     await row('Startseite').first().click();
     await canvas().locator('[data-frame-box="page:desktop"]').first().waitFor();
@@ -136,7 +137,7 @@ const studioOf = async (t, one) => {
     await waitFor(async () => (await page.getByText('Rückgängig gemacht:').count()) === left, 'the line says so');
   };
 
-  const lineOfUndo = () => page.locator('et-chat-panel div').filter({ has: undo }).last().innerText();
+  const lineOfUndo = () => page.locator('et-chat-panel div').filter({ has: undoButton }).last().innerText();
   const move = async () => {
     const down = page.getByRole('button', { name: /nach unten/iu });
     const up = page.getByRole('button', { name: /nach oben/iu });

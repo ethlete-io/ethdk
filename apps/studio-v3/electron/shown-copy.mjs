@@ -166,6 +166,13 @@ export const isAheadOfCopy = async (from, to, paths) => {
   return (await Promise.all(paths.map(isAhead))).includes(true);
 };
 
+/** The content hash of each product file the copy `to` took; a source that a state read generated in the copy is not among them. */
+export const takenOf = async (to) => {
+  const copied = JSON.parse((await orNull(readFile(`${to}.copied.json`, 'utf8'))) ?? '{}');
+
+  return Object.fromEntries(Object.entries(copied).map(([path, { hash }]) => [path, hash]));
+};
+
 const syncs = new Map();
 const syncOf = (to) => {
   if (!syncs.has(to)) syncs.set(to, { queue: queueOf(), waiting: null, callers: [], writes: 0, writing: null });

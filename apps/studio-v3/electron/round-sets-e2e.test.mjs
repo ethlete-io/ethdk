@@ -257,7 +257,7 @@ for (const one of CASES.slice(1)) {
       assert.deepEqual(await listedRows(), ['Zeile vom zweiten Weg'], 'only the set the page reads is listed');
       await studio.row('Startseite').first().click();
 
-      await button('Rückgängig').click();
+      await page.locator('et-chat-panel').locator(button('Rückgängig')).click();
       await roundDraws();
       await listsNoSet('5-undone-section');
     },

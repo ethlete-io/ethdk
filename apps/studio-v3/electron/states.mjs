@@ -12,7 +12,7 @@ import { PASTED_DIR } from './pasted-use.mjs';
 import { queueOf } from './queue.mjs';
 import { SDK_PACKAGES } from './sdk-hosts.mjs';
 import { SET_TYPES_FILE } from './set-types.mjs';
-import { shownProjectOf } from './shown-copy.mjs';
+import { shownProjectOf, takenOf } from './shown-copy.mjs';
 
 const HISTORY = 'history.json';
 const UNREADABLE_HISTORY = 'history.unreadable.json';
@@ -335,6 +335,51 @@ export const historyOf = (dir) =>
       redo: redo[current] ?? null,
       error: history ? null : BROKEN_HISTORY,
     };
+  });
+
+const isKept = (folder, path) => ![path, ...parentsOf([path])].some(isLeftOut) && !isGenerated(folder, path);
+
+const shownListOf = async (shown) => {
+  const taken = Object.entries(await takenOf(shown)).filter(([path]) => isKept(shown, path));
+  const sources = taken.filter(([path]) => path.endsWith('.component.ts'));
+  const own = await Promise.all(
+    sources.map(async ([path, hash]) => {
+      const source = await orNull(readFile(join(shown, path), 'utf8'));
+
+      return [path, source === null ? hash : hashOf(ownSourceOf(source))];
+    }),
+  );
+
+  return { files: Object.fromEntries(taken), own: Object.fromEntries(own) };
+};
+
+const stepsFrom = (history, id) => {
+  const isBack = history.states.some((state) => state.id === history.current && state.parent === id);
+
+  return { undo: stateIn(history, id).parent !== null, redo: isBack || !!history.redo[id] };
+};
+
+/**
+ * The steps from the state whose files the copy `shown` of `folder` holds; an edit not kept yet counts as a step.
+ * With `isBehind` the copy has not taken the current state yet: bring it in step and ask again. Without a `folder` only kept states count.
+ */
+export const stepsOf = (dir, { folder = null, shown = null } = {}) =>
+  queued(dir, async () => {
+    const history = await readHistory(dir);
+    if (!history?.current) return { undo: false, redo: false };
+    const { current, aim, extra } = history;
+    if (!folder) return stepsFrom(history, current);
+    const [kept, list] = await Promise.all([listOf(dir, stateIn(history, current)), shownListOf(shown)]);
+    if (isSameList(kept, list, extra)) return stepsFrom(history, current);
+    if (aim) {
+      // The files of a step stand before the history names them.
+      const next = await listOf(dir, stateIn(history, aim.id));
+      if (isSameList(next, list, extraOf(history, kept, next, aim.keeps))) return stepsFrom(history, aim.id);
+    } else if (isSameList(kept, (await readFolder(dir, folder)).list, extra)) {
+      return { ...stepsFrom(history, current), isBehind: true };
+    }
+
+    return { undo: true, redo: false };
   });
 
 const parentsOf = (paths) => {

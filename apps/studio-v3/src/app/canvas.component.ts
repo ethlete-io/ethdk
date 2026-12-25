@@ -601,6 +601,7 @@ export class CanvasComponent {
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<CanvasSelection | null>();
   public frameDevice = output<FrameDevice>();
+  public stateStep = output<'undo' | 'redo'>();
   public commentAdd = output<CommentEvent>();
   public commentEdit = output<{ id: string; text: string }>();
   public commentDelete = output<string>();
@@ -1431,6 +1432,11 @@ export class CanvasComponent {
     const viewport = this.viewport().nativeElement;
     if (input.type === 'escape') {
       if (!this.endOperate()) viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      return;
+    }
+    if (input.type === 'step') {
+      this.stateStep.emit(input.direction);
 
       return;
     }

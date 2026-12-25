@@ -126,7 +126,7 @@ for (const product of SPACING_PAGES) {
       const to = moveAt + delta;
       await pageBoxes(ids.with(moveAt, ids[to]).with(to, ids[moveAt]), [0, 0, 0]);
       await shot('moved');
-      await button('Rückgängig').click();
+      await app.page.locator('et-chat-panel').locator(button('Rückgängig')).click();
       await pageBoxes(ids, [0, OVERLAP, 0]);
       await shot('undone');
 

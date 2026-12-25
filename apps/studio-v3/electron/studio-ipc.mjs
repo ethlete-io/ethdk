@@ -54,7 +54,7 @@ import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { SECTIONS_OF_STEP } from './prompt-sections.mjs';
 import { finishStep, goToState } from './state-steps.mjs';
-import { historyOf, keepState, statesDirOf, stateSince } from './states.mjs';
+import { historyOf, keepState, statesDirOf, stepsOf, stateSince } from './states.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import { chatLooksOf, shotRootOf } from './round-look.mjs';
@@ -153,6 +153,15 @@ export function registerStudioIpc({
       return marked;
     },
     isWorkedOn: (productId, own) => isWorkedOn(productId, own),
+    stepsOf: (productId, shown) =>
+      stepsOf(statesDirOf(app.getPath('userData'), run.project, productId), {
+        folder: isWorkedOn(productId) ? null : productFolderOf(productId),
+        shown,
+      }).catch((error) => {
+        console.error(`Studio v3: the steps of ${productId} cannot be read: ${error.message}`);
+
+        return { undo: false, redo: false };
+      }),
     onLanding: (productId) => tellLanded(productId),
     questionsHeldFor: (productId) => sessionsOn(productId).some(({ busy }) => busy),
     renderBitmaps,

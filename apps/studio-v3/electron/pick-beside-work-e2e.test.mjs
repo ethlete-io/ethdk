@@ -178,7 +178,7 @@ for (const one of PRODUCTS) {
       assert.equal(await page.getByText('nicht übernommen').count(), 0, 'Studio refuses nothing of the turn');
       await shot(`${name}-3-after-turn`);
 
-      const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
+      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
       await waitFor(async () => (await undo.count()) === 1 && (await undo.isEnabled()), 'the pick can be undone');
       await undo.click();
       await waitFor(async () => !(await textOnPage()).includes(to), 'the page is back');

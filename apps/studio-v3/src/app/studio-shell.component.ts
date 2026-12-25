@@ -17,7 +17,15 @@ import {
   INPUT_IMPORTS,
   RADIO_GROUP_IMPORTS,
   SEGMENTED_BUTTON_IMPORTS,
+  ICON_IMPORTS,
+  KBD_PLATFORM,
+  kbdKeyLabel,
+  parseKbdKeys,
+  provideIcons,
+  REDO_ICON,
   SELECT_IMPORTS,
+  TOOLTIP_IMPORTS,
+  UNDO_ICON,
   TREE_IMPORTS,
   TreeDirective,
   TreeNode,
@@ -135,6 +143,7 @@ import {
   withRenderedSectionsOf,
 } from './explorer-tree';
 import { heldCommentIdsOf } from './chat-reduce';
+import { STEP_CHORDS, stepOfKeys } from './step-keys';
 import { injectStudioBridge } from './studio-bridge';
 import {
   AgentSettings,
@@ -438,14 +447,32 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
           etAutoSurface
           data-canvas-header
         >
-          <span class="text-et-surface-text-muted">{{ productName() }} /</span>
+          <div class="flex flex-1 items-center gap-1">
+            @for (one of steps; track one.direction) {
+              <button
+                [etTooltip]="one.tooltip"
+                [attr.aria-label]="one.name"
+                [disabled]="current.busy || current.stepping || !current.steps[one.direction]"
+                (click)="bridge.step(current, one.direction)"
+                et-icon-button
+                type="button"
+                size="sm"
+                variant="transparent"
+                color="surface"
+                placement="bottom"
+              >
+                <i [etIcon]="one.icon"></i>
+              </button>
+            }
+          </div>
+          <span class="truncate text-et-surface-text-muted">{{ productName() }} /</span>
           @if (board()) {
-            <span class="font-semibold">{{ boardViewName() }}</span>
+            <span class="truncate font-semibold">{{ boardViewName() }}</span>
             @if (boardItemName(); as item) {
               <span class="truncate text-et-surface-text-muted">/ {{ item }}</span>
             }
           } @else {
-            <span class="font-semibold">{{ guided() ? stepName() : 'Übersicht' }}</span>
+            <span class="truncate font-semibold">{{ guided() ? stepName() : 'Übersicht' }}</span>
             @if (selection(); as picked) {
               <span class="truncate text-et-surface-text-muted">/ {{ picked.label }}</span>
             }
@@ -456,6 +483,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
               <span class="truncate text-et-surface-text-muted">/ {{ alone.label }}</span>
             }
           }
+          <span class="flex-1"></span>
         </div>
         <div class="relative flex min-h-0 flex-1">
           @if (board(); as shown) {
@@ -514,6 +542,7 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
             (outlineChange)="outlined($event)"
             (inputsShown)="showInputs($event)"
             (frameDevice)="showDevice($event)"
+            (stateStep)="bridge.step(current, $event)"
           >
           </et-canvas>
         </div>
@@ -547,6 +576,8 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
   encapsulation: ViewEncapsulation.None,
   imports: [
     BUTTON_IMPORTS,
+    ICON_IMPORTS,
+    TOOLTIP_IMPORTS,
     ComponentInputsPanelComponent,
     FORM_FIELD_IMPORTS,
     INPUT_IMPORTS,
@@ -565,13 +596,25 @@ const NO_HEIGHTS: PageHeights = { scope: '', heights: {} };
     SectionBodyDirective,
     SectionActionsDirective,
   ],
+  providers: [provideIcons(UNDO_ICON, REDO_ICON)],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
 })
 export class StudioShellComponent {
   protected bridge = injectStudioBridge();
+  private platform = inject(KBD_PLATFORM);
   private canvas = viewChild(CanvasComponent);
   private canvasElement = viewChild<unknown, ElementRef<HTMLElement>>(CanvasComponent, { read: ElementRef });
   private partBoard = viewChild(PartBoardComponent);
+  protected steps = (
+    [
+      { direction: 'undo', name: 'Rückgängig', icon: UNDO_ICON.name },
+      { direction: 'redo', name: 'Wiederholen', icon: REDO_ICON.name },
+    ] as const
+  ).map((step) => {
+    const keys = parseKbdKeys(STEP_CHORDS[step.direction]).map((key) => kbdKeyLabel(key, this.platform));
+
+    return { ...step, tooltip: `${step.name} (${keys.join(this.platform === 'apple' ? '' : '+')})` };
+  });
   private canvasSize = signalElementDimensions(this.canvasElement);
   private labelWidthOf = labelWidthMeterOf(inject(DOCUMENT));
 
@@ -1965,6 +2008,14 @@ export class StudioShellComponent {
   }
 
   public handleKey(event: KeyboardEvent) {
+    const direction = stepOfKeys(event, this.platform);
+    if (direction) {
+      event.preventDefault();
+      const chat = this.chat();
+      if (chat && !event.repeat) this.bridge.step(chat, direction);
+
+      return;
+    }
     const target = event.target;
     const typing =
       target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName));

@@ -42,7 +42,7 @@ for (const [product, files] of Object.entries({ club: CLUB, shop: SHOP }))
       const app = await openProduct(t, files);
       const { page } = app;
       const chat = page.locator('et-chat-panel');
-      const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
+      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
       const lines = async () =>
         (await chat.innerText()).split('\n').filter((line) => line.startsWith(`Schrift „${NAME}“`));
       const pick = async () => {

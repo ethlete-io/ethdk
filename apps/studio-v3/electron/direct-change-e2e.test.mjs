@@ -81,7 +81,7 @@ for (const { name, files, id, label, gone, to } of PRODUCTS.slice(0, 1)) {
       ]);
       const app = await openProduct(t, files);
       const { page, product, canvas, pick, shot, framesOf } = app;
-      const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
+      const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
       const canUndo = async (what, ms) => {
         let seen;
         await waitFor(

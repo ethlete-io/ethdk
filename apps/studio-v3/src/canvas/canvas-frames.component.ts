@@ -25,8 +25,9 @@ import {
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
 import { AloneInputs, shellOriginOf } from '../app/canvas-messages';
+import { stepOfKeys } from '../app/step-keys';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { injectOverlayManager } from '@ethlete/components';
+import { injectOverlayManager, KBD_PLATFORM } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { auditTime, filter, fromEvent, merge, Subject, tap } from 'rxjs';
 import {
@@ -397,6 +398,7 @@ export class CanvasFramesComponent {
   public constructor() {
     effect(() => this.sendInputs());
     const document = inject(DOCUMENT);
+    const platform = inject(KBD_PLATFORM);
     const win = document.defaultView;
     afterNextRender(() => {
       if (!win) return;
@@ -449,6 +451,19 @@ export class CanvasFramesComponent {
           tap((event) => {
             event.preventDefault();
             if (!modals.escape()) this.input?.({ type: 'escape' });
+          }),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+
+      // Not captured: a page that handles the keys itself has prevented the default by then.
+      fromEvent<KeyboardEvent>(win, 'keydown')
+        .pipe(
+          tap((event) => {
+            const direction = stepOfKeys(event, platform);
+            if (!direction) return;
+            event.preventDefault();
+            if (!event.repeat) this.input?.({ type: 'step', direction });
           }),
           takeUntilDestroyed(),
         )

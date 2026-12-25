@@ -25,6 +25,7 @@ export type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
   | { key: string; type: 'adopting' }
+  | { key: string; type: 'stepping'; stepping: boolean }
   | {
       key: string;
       type: 'sent';
@@ -132,6 +133,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return action.busy
         ? withWork(chat)
         : { ...chat, busy: false, status: null, round: null, items: withoutActivityLines(chat.items) };
+    case 'stepping':
+      return { ...chat, stepping: action.stepping };
     case 'adopting':
       return withBeginning(withWork(chat));
     case 'delivered':
@@ -198,6 +201,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
         undoId: action.undoId ?? null,
+        steps: action.steps ?? { undo: false, redo: false },
       };
     case 'pictures-arriving':
       return { ...chat, arriving: [...chat.arriving, action.id] };
@@ -328,6 +332,8 @@ export const reduce = (state: State, action: Action): State => {
       comments: [],
       adoptedUpTo: {},
       undoId: null,
+      steps: { undo: false, redo: false },
+      stepping: false,
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

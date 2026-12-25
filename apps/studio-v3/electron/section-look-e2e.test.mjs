@@ -80,7 +80,7 @@ const opened = async (t, { files, label, clear }) => {
     await input.fill(text);
     await input.press('Enter');
   };
-  const undo = page.getByRole('button', { name: 'Rückgängig', exact: true });
+  const undo = page.locator('et-chat-panel').getByRole('button', { name: 'Rückgängig', exact: true });
   const isTaken = async () => (await undo.count()) === 1 && (await undo.isEnabled());
 
   return { ...app, send, isTaken };

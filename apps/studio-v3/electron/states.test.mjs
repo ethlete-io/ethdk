@@ -8,7 +8,8 @@ import { promisify } from 'node:util';
 import { useTextWriter } from './atomic-write.mjs';
 import { designSourceOf } from './design-component.mjs';
 import { replaceFiles } from './start-page-replace.mjs';
-import { changeTo, enterState, historyOf, keepState, statesDirOf } from './states.mjs';
+import { syncShown } from './shown-copy.mjs';
+import { aimAt, changeTo, enterState, historyOf, keepState, statesDirOf, stepsOf } from './states.mjs';
 
 const PRODUCTS = ['tischlerei', 'lagerleitstand'];
 const FONT = Buffer.from([0, 1, 0, 0, 0xff, 0xfe, 0x80, 0x0d, 0x0a, 0]);
@@ -48,6 +49,41 @@ const productOf = async (t, product = PRODUCTS[0]) => {
 const ownOf = (files) => Object.fromEntries(Object.entries(files).filter(([path]) => !path.endsWith('.component.ts')));
 
 for (const product of PRODUCTS) {
+  test(`${product}: the steps are those of the files the shown copy holds, at each point of a step`, async (t) => {
+    const { dir, folder, write } = await productOf(t, product);
+    const shown = join(dirname(folder), 'shown', product);
+    const steps = () => stepsOf(dir, { folder, shown });
+    const first = await keepState(dir, folder);
+    await write(PAGE, '<h1>neu</h1>');
+    await write('start/undo/1.json', '{}');
+    await keepState(dir, folder);
+    await syncShown(folder, shown);
+    const [before, after] = [
+      { undo: true, redo: false },
+      { undo: false, redo: true },
+    ];
+    assert.deepEqual(await steps(), before);
+
+    const { next, remove } = await changeTo(dir, folder, first.id);
+    await aimAt(dir, first.id);
+    assert.deepEqual(await steps(), before);
+    await replaceFiles(folder, { next, remove });
+    assert.deepEqual(await steps(), before);
+    await syncShown(folder, shown);
+    assert.deepEqual(await steps(), after);
+    await enterState(dir, first.id);
+    assert.deepEqual(await steps(), after);
+
+    await write(PAGE, '<h1>anders</h1>');
+    await syncShown(folder, shown);
+    assert.deepEqual(await steps(), before);
+    await write(PAGE, '<h1>zuletzt</h1>');
+    await keepState(dir, folder);
+    assert.deepEqual(await steps(), { ...before, isBehind: true });
+    await syncShown(folder, shown);
+    assert.deepEqual(await steps(), before);
+  });
+
   test(`${product}: message, pick and message are three states that store only what changed`, async (t) => {
     const { dir, folder, write, bytes, goTo, contents } = await productOf(t, product);
     const first = await keepState(dir, folder, { ids: ['m1'], page: 'start' });

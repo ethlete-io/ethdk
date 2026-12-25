@@ -98,6 +98,7 @@ export const productWatchOf = ({
   looksOf = () => null,
   stateOf = startStateOf,
   startedOf = (_productId, state) => state,
+  stepsOf = () => null,
   isWorkedOn = () => true,
   onLanding = () => undefined,
   questionsHeldFor = () => false,
@@ -152,7 +153,7 @@ export const productWatchOf = ({
     latestReads.set(shownKey, read);
     // Held outside the read: a newer call that overtakes this one must still announce.
     if (options?.announce) announceWanted.add(shownKey);
-    read.shown = tracked(() => readAndEmit(key, productId, read));
+    read.shown = tracked(() => readAndEmit(key, productId, read, options));
     read.shown
       .catch(() => read.tookChange && watcher?.changed([key]))
       .finally(() => {
@@ -186,7 +187,7 @@ export const productWatchOf = ({
 
     return shownCopyOf(productId).folder;
   };
-  const readAndEmit = async (key, productId, read) => {
+  const readAndEmit = async (key, productId, read, { isAgain = false } = {}) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
     const shownBefore = shownPages.get(shownKey);
@@ -205,7 +206,8 @@ export const productWatchOf = ({
         pageId: shownBefore?.id ?? null,
         knownPageIds: shownBefore?.known ?? null,
       });
-    const drawn = await (copy ? readWhole(copy.folder, readState) : readState());
+    const readShown = async () => ({ drawn: await readState(), steps: await stepsOf(productId, copy?.folder) });
+    const { drawn, steps: found } = await (copy ? readWhole(copy.folder, readShown) : readShown());
     const state = copy ? copy.toProduct(drawn) : drawn;
     if (at !== run.generation) return;
     if (state.base === 'sdk') {
@@ -216,6 +218,9 @@ export const productWatchOf = ({
     // A newer call read the shown page later: this state may be of the page the person just left (page:show).
     const latest = latestReads.get(shownKey);
     if (latest !== read) return latest?.shown.catch(() => undefined);
+    const { isBehind = false, ...steps } = found ?? {};
+    // Only once: a copy that never gets equal to the product must not read for ever.
+    if (isBehind && !isAgain) return emitStart(key, productId, { isAgain: true });
     if (copy) void writeProductSources(key, folder);
     // Only here, after the check of the generation: a read that outlives its watch must not write into a folder that is being deleted.
     if (state.dataRows) {
@@ -243,6 +248,7 @@ export const productWatchOf = ({
       ...placed,
       ...(renames.has(folder) ? { renames: renames.get(folder) } : {}),
       pastedUrls: shownUrls,
+      ...(found ? { steps } : {}),
     };
     const shown = JSON.stringify(checked);
     const watcher = watchers.get(productFolderOf(productId));

@@ -41,6 +41,7 @@ import {
   ProjectInfo,
   StudioApi,
   StudioComment,
+  Steps,
   StudioEvent,
   ViewChange,
   ViewState,
@@ -166,6 +167,20 @@ class StudioBridge {
     if (!productId) return;
 
     this.call(chat, (api) => api.dropSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
+  }
+
+  public step({ key }: Chat, direction: keyof Steps) {
+    // The chat of a template is as old as its last render: a second click before the next one would step again.
+    const chat = this.chats()[key];
+    const productId = chat?.productId;
+    if (!productId || chat.busy || chat.stepping || !chat.steps[direction]) return;
+
+    this.local$.next({ key, type: 'stepping', stepping: true });
+    this.call(chat, (api) =>
+      (direction === 'undo' ? api.undoState({ key, productId }) : api.redoState({ key, productId }))
+        .then(() => undefined)
+        .finally(() => this.local$.next({ key, type: 'stepping', stepping: false })),
+    );
   }
 
   /** Takes back the newest change of the page, `id`. */

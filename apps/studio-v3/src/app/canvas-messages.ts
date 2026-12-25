@@ -51,7 +51,10 @@ export type CanvasPointerInput = {
 };
 
 export type CanvasInput =
-  CanvasPointerInput | { type: 'escape' } | { type: 'frame-scroll'; frameId: string; top: number };
+  | CanvasPointerInput
+  | { type: 'escape' }
+  | { type: 'step'; direction: 'undo' | 'redo' }
+  | { type: 'frame-scroll'; frameId: string; top: number };
 
 /** The values the page gives the component a frame shows alone; `alone` is the attribute that places it. */
 export type AloneInputs = { alone: string; device: 'desktop' | 'phone'; values: ShownInputs };
@@ -249,6 +252,11 @@ const inputOf = (value: unknown): CanvasInput | null => {
   const input = plainOf(value);
   if (!input) return null;
   if (input['type'] === 'escape') return { type: 'escape' };
+  if (input['type'] === 'step') {
+    const direction = input['direction'];
+
+    return direction === 'undo' || direction === 'redo' ? { type: 'step', direction } : null;
+  }
   if (input['type'] === 'frame-scroll') {
     const frameId = textOf(input['frameId']);
     const top = sizeOf(input['top']);
