@@ -62,7 +62,8 @@ tint theming, theming tokens, et-button, surface ΔE); without it, it does not. 
 
 Decided (Tom 17.12., Q2/Q3): from v2's SDK-only rules v3 takes all but unused-sdk-import (lint covers it) and
 the auto-listed unused SDK parts (a part exists only when used). B1804 with C5: base choice, geerbt/überschrieben
-with reason, theming rules (sdk-theming, SURFACE-LEVELS, SURFACE-NAMES, CONTRAST). With C1 (B1797): markup rules
+with reason, theming rules (sdk-theming, SURFACE-NAMES, CONTRAST; SURFACE-LEVELS went on 25.12.: surfaces should
+stand apart, but the agent manages that itself, Tom). With C1 (B1797): markup rules
 (drawn-button, bare-tag-hits-sdk, sdk-host, hand-built-control, sdk-rebuilds, installed `--et-*` vars only). Both as
 agent prompt rules plus one lean check of the finished page; no ready gate, no rounds from findings. v2 source:
 `libs/studio/src/lib/design/system/sdk-base.ts`, `apps/studio-v2/server/ready-checks.mts`.

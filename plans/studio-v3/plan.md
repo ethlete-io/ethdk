@@ -1140,20 +1140,33 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 24.12. Dropped after a real round (le6): the variants of a section wish drawn by one parallel session each. 433 s against
   344 s with one session, and two of the three came out nearly alike; one session that draws all sees what it drew before.
 
-## Direction sets the foundations (Tom 25.12., test 14 H4 and H5)
+## The first page sets the foundations (Tom 25.12., Q4 and Q5 ok; test 14 H4 and H5)
 
-Replaces the separate rounds for colours, type, spacing and icons in the guided start (Tom 16.12.). Built after test 14.
+Replaces "Direction sets the foundations" of the same day and the step "Richtung" (16.12.): an abstract direction screen before
+the first page is strange. The model is v2's "Grundlagen kommen aus der ersten Seite" (B1631, Tom 14.12.), the rule only.
 
-- The guided start is questions → logo → direction → start page (replaces "Logo after Richtung", 19.12.). An own logo is
-  uploaded at the same place.
-- The logo comes with its colours, drawn from the answers, and stays as picked. Every direction is built around it, shows
-  it unchanged (or its inverse drawing where the ground needs it) and differs in what the logo leaves open.
-- The pick of the direction decides colours, type, spacing and icons and stays as picked; the agent derives the missing
-  values itself.
-- To check while building, on two unlike products: logos without a direction are not more generic, and directions around
-  one logo still differ clearly.
-- A direction must show its colours, type and spacing clearly enough to choose by them.
+- The guided start is questions → logo → first page. There is no direction step and no direction screen. An own logo is uploaded
+  at the logo step.
+- The logo comes with its colours, drawn from the answers, and stays as picked. Every first page shows it unchanged (or its
+  inverse drawing where the ground needs it).
+- The first page comes as two to three whole pages with real content. They differ in layout and in look: each carries its own
+  colours, type, spacing and icons.
+- The pick sets the page and all four foundations at once and stays as picked; the agent derives the missing values itself.
+- The look of one page with the layout of another is a wish in the chat and gives a new round, never two separate picks.
+- What a direction said in words (material, light, movement; a named example looked at online) now belongs to these pages.
 - Each foundation can still be changed in its own view or in the chat; alternatives come only when the person asks.
+- To check while building, on two unlike products: logos drawn before any page are not more generic, and pages around one logo
+  still differ clearly in layout and in look.
+
+## The frame of a variant (Tom 25.12., Q1 ok)
+
+What counts is where the person works, never what kind of part it is.
+
+- A component opened alone: its variants show only the component, each frame as tall as its content. This is the one exception
+  to "a variant is always the whole page".
+- A wish on the page (click or comment): each variant is the whole page in a frame one device screen high that stands at the
+  changed place and scrolls through the whole page.
+- A round for a whole page: full height, as before.
 
 ## The start state is not animated (Tom 25.12., test 14 H15)
 
@@ -1167,8 +1180,8 @@ Details and findings per step: test-14-findings.md, last section. (0) Small: eve
 number of variants follows the wish; the agent judges the whole page and decides the phone per section. (1) A turn appears once,
 when it is finished; until then the last finished state stays, marked "in Arbeit"; only the first page round has empty frames.
 No live view of single edits. (2) One record per message of what it led to and where: undo in the chat, handled comments go,
-the way to a new round, met wishes. (3) A variant is always the whole page, never a crop; then see what "What opens belongs to
-the part that opens it" still needs. (4) Components: SDK parts, names, duplicates. (5) "Direction sets the foundations", then
+the way to a new round, met wishes. (3) A variant is always the whole page, never a crop ("The frame of a variant"); then see what "What opens belongs to
+the part that opens it" still needs. (4) Components: SDK parts, names, duplicates. (5) "The first page sets the foundations", then
 the "Inspector".
 
 ## Praise on several variants (Tom 25.12., Q2 ok; test 14, H16)
@@ -1205,7 +1218,7 @@ Built with B2032, after the slice on the number of variants.
   the shown copy is the newest one, the record is the difference to the state before. B2034 is part of B2038. No further fix in undo.mjs.
 - Studio writes a product only through `replaceFiles`; one test forbids another way (B2033 slice 2).
 - One definition of "somebody works" for landing and undo. A hanging check has a time limit, before slice 3 lands.
-- Order: B2033 1b, 2, 3, the waiting of 6, 4; B2038 with B2034; B2036; the inspector last. Beside it: B2035, "Direction sets the
+- Order: B2033 1b, 2, 3, the waiting of 6, 4; B2038 with B2034; B2036; the inspector last. Beside it: B2035, "The first page sets the
   foundations", small independent repairs.
 - B2036 is a deletion first: a later page round uses the product's own sections and components and writes only what is new, instead of
   typing the page again. The rule against rebuilt SDK parts already stands and failed; no further sentence of that kind.
