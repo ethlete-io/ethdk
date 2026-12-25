@@ -268,6 +268,13 @@ the whole page and never cropped to its owner (H33). It holds for everything tha
 names no kinds. A page that was never picked goes when its wish is met elsewhere, with undo. A new round is always
 shown: when it lands at another place than the one on the canvas, the canvas goes there or the chat names the place as a link.
 
+## Open variants have a place (Tom 25.12. 23:49, Q3 ok; test 14, H31 and H47)
+
+- A click on the empty canvas clears only the mark. The variants on the canvas stay until the person opens something else.
+- In "Aufbau" the open variants are a row of their own under the part they are for; a click on it shows them.
+- In "Seiten" a page shows that variants are open on it, also while another page is open.
+- The row and the sign go when the variants are picked or discarded. The link in the chat (above) comes as well.
+
 ## Inspector (Tom 25.12., Q1 and Q2 ok; test 14, H25)
 
 Built after test 14, in two steps. A plain click stays as it is: it marks the whole component.
