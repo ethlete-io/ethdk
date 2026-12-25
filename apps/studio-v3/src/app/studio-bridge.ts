@@ -104,15 +104,16 @@ class StudioBridge {
   public startProduct(base: 'sdk' | null) {
     const key = `new-${Date.now()}`;
     this.local$.next({ key, type: 'open', productId: null, step: 'start' });
-    this.call(key, (api) => api.startChat({ key, base }));
+    this.call({ key, busy: false }, (api) => api.startChat({ key, base }));
 
     return key;
   }
 
   public openProduct(product: Product) {
     const step = laterStepOf(product.step ?? 'start', this.view?.steps[product.id] ?? null);
+    const busy = !!this.chats()[product.id]?.busy;
     this.local$.next({ key: product.id, type: 'open', productId: product.id, step });
-    this.call(product.id, (api) => api.watchProduct({ key: product.id, productId: product.id }));
+    this.call({ key: product.id, busy }, (api) => api.watchProduct({ key: product.id, productId: product.id }));
   }
 
   public agentSettings(claudeConfigDir?: string) {
@@ -147,7 +148,7 @@ class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'adopting' });
-    this.call(chat.key, (api) =>
+    this.call(chat, (api) =>
       api.adopt({ key: chat.key, productId, ...(chat.pageId ? { pageId: chat.pageId } : {}), ...request }),
     );
   }
@@ -156,14 +157,14 @@ class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.call(chat.key, (api) => api.moveSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
+    this.call(chat, (api) => api.moveSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
   }
 
   public dropSection(chat: Chat, request: { section: string; text: string }) {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.call(chat.key, (api) => api.dropSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
+    this.call(chat, (api) => api.dropSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
   }
 
   /** Takes back the newest change of the page, `id`. */
@@ -172,18 +173,18 @@ class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'busy', busy: true });
-    this.call(chat.key, (api) => api.undoChange({ key: chat.key, productId, id }));
+    this.call(chat, (api) => api.undoChange({ key: chat.key, productId, id }));
   }
 
   public showPage(chat: Chat, pageId: string) {
     const productId = chat.productId;
-    if (productId) this.call(chat.key, (api) => api.showPage({ key: chat.key, productId, pageId }));
+    if (productId) this.call(chat, (api) => api.showPage({ key: chat.key, productId, pageId }));
   }
 
   public addComment(chat: Chat, comment: CommentDraft) {
     const productId = chat.productId;
     const renamesSeen = chat.renames.length;
-    if (productId) this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment, renamesSeen }));
+    if (productId) this.call(chat, (api) => api.addComment({ key: chat.key, productId, comment, renamesSeen }));
   }
 
   /** Replaces the placeholder image `id` with the real `file`; every use of the image shows it. */
@@ -191,7 +192,7 @@ class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.call(chat.key, (api) =>
+    this.call(chat, (api) =>
       file
         .arrayBuffer()
         .then((buffer) =>
@@ -203,7 +204,7 @@ class StudioBridge {
   /** Replaces the rows of data set `id`; every section that repeats over it shows them. */
   public setDataRows(chat: Chat, request: { id: string; rows: DataRow[] }) {
     const productId = chat.productId;
-    if (productId) this.call(chat.key, (api) => api.setDataRows({ key: chat.key, productId, ...request }));
+    if (productId) this.call(chat, (api) => api.setDataRows({ key: chat.key, productId, ...request }));
   }
 
   /** Removes the principle `text` from the brief; new sessions no longer get it. */
@@ -212,17 +213,17 @@ class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'noted', text: `Grundsatz entfernt: „${text}“` });
-    this.call(chat.key, (api) => api.removePrinciple({ key: chat.key, productId, text }));
+    this.call(chat, (api) => api.removePrinciple({ key: chat.key, productId, text }));
   }
 
   public updateComment(chat: Chat, draft: { id: string; text: string }) {
     const productId = chat.productId;
-    if (productId) this.call(chat.key, (api) => api.updateComment({ key: chat.key, productId, ...draft }));
+    if (productId) this.call(chat, (api) => api.updateComment({ key: chat.key, productId, ...draft }));
   }
 
   public deleteComment(chat: Chat, id: string) {
     const productId = chat.productId;
-    if (productId) this.call(chat.key, (api) => api.deleteComment({ key: chat.key, productId, id }));
+    if (productId) this.call(chat, (api) => api.deleteComment({ key: chat.key, productId, id }));
   }
 
   /** Opens the picture dialog; what the person picks goes along with the next message of `chat`. */
@@ -329,7 +330,7 @@ class StudioBridge {
       comments,
       held,
     });
-    this.sendWithPicked(chat.key, {
+    this.sendWithPicked(chat, {
       messageId,
       held,
       request: (api, { productId, picked }) =>
@@ -360,7 +361,7 @@ class StudioBridge {
     const skipsPictures = pictureQuestion && answers[pictureQuestion.id]?.[0] === 'skip';
     const held = this.isArriving(chat.key);
     this.local$.next({ key: chat.key, type: 'answered', itemId, answers, held });
-    this.sendWithPicked(chat.key, {
+    this.sendWithPicked(chat, {
       messageId: itemId,
       held,
       goes: (picture) => !skipsPictures || !!picture.isText,
@@ -374,7 +375,7 @@ class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'next-page-answered', itemId, answers });
-    this.call(chat.key, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
+    this.call(chat, (api) => api.answerNextPage({ key: chat.key, productId, answers }));
   }
 
   private isArriving(key: string) {
@@ -383,7 +384,7 @@ class StudioBridge {
 
   /** Calls `request` with the picked files that go along with message `messageId`; a `held` one once all given files are there. */
   private sendWithPicked(
-    key: string,
+    before: Chat,
     {
       messageId,
       held,
@@ -396,23 +397,24 @@ class StudioBridge {
       request: (api: StudioApi, given: { productId: string | null; picked: PickedPicture[] }) => Promise<void>;
     },
   ) {
+    const { key } = before;
     const deliver = () => {
       const chat = this.chats()[key];
       if (!chat?.items.some(({ id }) => id === messageId)) {
-        if (held) this.call(key, (api) => api.letPlaceGo({ key, messageId }));
+        if (held) this.call(chat ?? before, (api) => api.letPlaceGo({ key, messageId }));
 
         return;
       }
       const picked = chat.picked.pictures.filter((picture) => goesAlong(chat, picture) && goes(picture));
       this.local$.next({ key, type: 'pictures-taken', messageId, taken: picked, held });
-      this.call(key, (api) => request(api, { productId: chat.productId, picked }));
+      this.call(held ? chat : before, (api) => request(api, { productId: chat.productId, picked }));
     };
     if (!held) {
       deliver();
 
       return;
     }
-    this.call(key, (api) => api.holdPlace({ key, messageId }));
+    this.call(before, (api) => api.holdPlace({ key, messageId }));
     this.requests$.next(
       this.arrived$.pipe(
         filter((arrived) => arrived === key && !this.isArriving(key)),
@@ -442,14 +444,17 @@ class StudioBridge {
     );
   }
 
-  private call(key: string, request: (api: StudioApi) => Promise<void>) {
+  /** `chat` as it was before the request: one that fails beside a working agent leaves the agent shown as working. */
+  private call({ key, busy }: Pick<Chat, 'key' | 'busy'>, request: (api: StudioApi) => Promise<void>) {
     const api = this.api;
     if (!api) return;
 
     this.requests$.next(
       from(request(api)).pipe(
         mergeMap(() => EMPTY as Observable<Action>),
-        catchError((error: unknown) => from<Action[]>([errorOf(key, error), { key, type: 'busy', busy: false }])),
+        catchError((error: unknown) =>
+          from<Action[]>([errorOf(key, error), ...(busy ? [] : [{ key, type: 'busy' as const, busy: false }])]),
+        ),
       ),
     );
   }

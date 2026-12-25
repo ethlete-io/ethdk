@@ -129,15 +129,11 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ? chat
         : { ...chat, historyRead: true, items: withHistory(chat.items, withoutActivityLines(action.items)) };
     case 'busy':
-      return {
-        ...chat,
-        busy: action.busy,
-        status: null,
-        round: null,
-        items: action.busy ? chat.items : withoutActivityLines(chat.items),
-      };
+      return action.busy
+        ? withWork(chat)
+        : { ...chat, busy: false, status: null, round: null, items: withoutActivityLines(chat.items) };
     case 'adopting':
-      return { ...withBeginning(chat), busy: true, status: null, round: null };
+      return withBeginning(withWork(chat));
     case 'delivered':
       return { ...chat, items: withDeliveredLines(chat.items, action.ids) };
     case 'settled':
