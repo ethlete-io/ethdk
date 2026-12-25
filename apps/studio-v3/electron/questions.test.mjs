@@ -35,6 +35,15 @@ test('the agent prompt requires every pair of multiple-choice options to be comp
   assert.match(prompt, /If any pair conflicts, use `choice: "single"` .* or reword the options/);
 });
 
+test('every step the prompt offers is one a question round may have', () => {
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+  const [, offered] = /^- `step` is (.+?): /mu.exec(prompt);
+  const steps = [...offered.matchAll(/`(\w+)`/gu)].map(([, step]) => step);
+
+  assert.ok(steps.length > 1);
+  for (const step of steps) assert.equal(questionSetOf(JSON.stringify({ ...JSON.parse(fixture), step })).step, step);
+});
+
 test('a real question round keeps step, options and recommendations', () => {
   const set = questionSetOf(fixture);
 

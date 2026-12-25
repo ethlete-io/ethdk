@@ -47,7 +47,7 @@ only introduces them in one sentence. Each write replaces the file with the curr
 }
 ```
 
-- `step` is `start`, `fragen`, `richtung`, `logo`, `farben`, `schrift`, `abstaende`, `icons` or `startseite`: the step the person is in now. The app shows it as progress.
+- `step` is `start`, `fragen`, `logo`, `farben`, `schrift`, `abstaende`, `icons` or `startseite`: the step the person is in now. The app shows it as progress.
 - One to three questions per round, two to five options each, short labels and unique option ids within each
   question. Leave `unsure` and `__own` to the app.
 - Use `choice: "multiple"` (checkboxes) only if every option can be combined with every other option.
