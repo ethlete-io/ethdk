@@ -1,5 +1,15 @@
 # @ethlete/core
 
+## 5.0.0-next.94
+
+### Minor Changes
+
+- Overlays and menus can mount inside a given element (`container`), e.g. a scaled preview frame, instead of the document body.
+
+### Patch Changes
+
+- Overlays mounted in a `container` ignore window viewport reservations, anchored dialogs grow from the right point inside a scaled container, and the full-screen dialog uses its reduced animation there.
+
 ## 5.0.0-next.93
 
 ### Minor Changes

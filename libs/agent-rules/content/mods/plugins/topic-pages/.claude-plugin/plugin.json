@@ -1,5 +1,5 @@
 {
   "name": "topic-pages",
-  "version": "0.1.0-next.68",
+  "version": "0.1.0-next.69",
   "description": "Puts a repository page into the sessions and subagents that work on its topic, as .claude/topic-pages.json says"
 }
